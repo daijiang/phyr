@@ -1422,84 +1422,14 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
   nested <- vapply(terms, function(z) z$nested, TRUE)
   pre <- pglmm_sparse_setup(X, Y, terms, prior.weights = prior.weights)
 
-  if (optimizer %in% c("nlminb", "lbfgs")) {
-    # Default: nlminb() with the analytic gradient (pglmm_sparse_LL_grad()),
-    # on the scale of the variances (relative to the residual variance)
-    # multiplied by the scale factors of their terms (as method = "Laplace"),
-    # with a lower bound of zero: the likelihood is a smooth function of the
-    # variances, with a derivative at zero that tells whether a variance should
-    # be larger. The derivative of a variance at (nearly) zero is computed by
-    # finite differences (d/dv = d/dtheta / (2 theta) is not defined there).
-    sf <- vapply(terms, function(z) z$mean.diag, 1)
-    sf[!is.finite(sf) | sf <= 0] <- 1
-    v0 <- if (is.null(s2.init)) rep(1, nt) else rep_len(s2.init, nt) * sf
-    cache <- new.env(parent = emptyenv())
-    fn <- function(v) {
-      theta <- sqrt(pmax(v, 0) / sf)
-      cache$ev <- NULL # (frees the previous factorization before the next one)
-      ev <- tryCatch(pglmm_sparse_eval(theta, pre), error = function(e) NULL)
-      cache$v <- v
-      cache$theta <- theta
-      cache$ev <- ev
-      LL <- pglmm_sparse_LL_value(ev, pre, REML)
-      if (verbose) show(c(LL, theta))
-      LL
-    }
-    gr <- function(v) {
-      if (!identical(cache$v, v)) fn(v)
-      if (is.null(cache$ev)) return(rep(NA_real_, nt))
-      g <- pglmm_sparse_LL_grad(cache$theta, pre, cache$ev, REML) / (2 * cache$theta * sf)
-      g[!is.finite(g)] <- NA
-      g
-    }
-    ctrl <- list(rel.tol = reltol, eval.max = maxit, iter.max = maxit)
-    lower <- rep(pglmm_var_lb, nt)
-    run <- function(x, iter.max = maxit) {
-      pglmm_grad_optim(fn, gr, pmax(x, lower), lower, modifyList(ctrl, list(iter.max = iter.max)))
-    }
-    S0 <- pglmm_optim_corners(run, v0, pglmm_sparse_pairs(terms))
-    n.eval <- S0$evaluations[["function"]]
-    theta <- sqrt(pglmm_var_snap(S0$par) / sf)
-    LL <- pglmm_sparse_LL(theta, pre, REML)
-    convcode <- S0$convergence
-    conv.msg <- if (convcode != 0) paste0("nlminb: ", S0$message)
-  } else {
-    theta0 <- if (is.null(s2.init)) rep(1, nt) else rep_len(sqrt(s2.init), nt)
-    # Derivative-free optimizers from nloptr: Subplex, Nelder-Mead and BOBYQA.
-    # The likelihood depends on theta^2 only, so there are no bounds and
-    # abs(theta) is used (with a lower bound of zero, Nelder-Mead often stops at
-    # theta = 0); BOBYQA keeps the bound of zero, as in lme4. Derivative-free
-    # optimizers can stop too early on a flat likelihood surface, so the
-    # optimizer is restarted from the solution until there is no improvement.
-    # In a comparison with 72 simulated data sets (nested and non-nested
-    # terms, small to large), Subplex with a tolerance of 1e-8 and restarts
-    # reached the best likelihood found by any method (to 1e-4) in all of them;
-    # Nelder-Mead and BOBYQA did not in about half of them (shortfalls up to
-    # 0.2 log-likelihood units).
-    nlopt_algor <- switch(optimizer,
-      "bobyqa" = "NLOPT_LN_BOBYQA", "nelder-mead-nlopt" = , "Nelder-Mead" = "NLOPT_LN_NELDERMEAD",
-      "NLOPT_LN_SBPLX"
-    )
-    lb <- if (nlopt_algor == "NLOPT_LN_BOBYQA") rep(0, nt)
-    opts <- list(algorithm = nlopt_algor, ftol_rel = reltol, ftol_abs = reltol,
-                 xtol_rel = 1e-6, maxeval = maxit)
-    n.eval <- 0
-    S0 <- NULL
-    for (i.start in 1:10) {
-      S1 <- nloptr::nloptr(
-        x0 = if (is.null(S0)) theta0 else S0$solution, eval_f = pglmm_sparse_LL, lb = lb,
-        opts = opts, pre = pre, REML = REML, verbose = verbose
-      )
-      n.eval <- n.eval + S1$iterations
-      done <- !is.null(S0) && S0$objective - S1$objective < 1e-7 * (abs(S0$objective) + 1)
-      if (is.null(S0) || S1$objective < S0$objective) S0 <- S1
-      if (done) break
-    }
-    theta <- abs(S0$solution)
-    LL <- S0$objective
-    convcode <- S0$status
-    conv.msg <- if (convcode >= 5 || convcode < 0) paste0(optimizer, ", nloptr status = ", convcode)
-  }
+  sf <- pglmm_sparse_sf(terms)
+  op <- pglmm_sparse_gaussian_optim(pre, sf, pglmm_sparse_pairs(terms), REML, s2.init, reltol, maxit,
+                                    verbose, optimizer)
+  theta <- op$theta
+  LL <- op$LL
+  convcode <- op$convcode
+  conv.msg <- op$conv.msg
+  n.eval <- op$n.eval
   ev <- pglmm_sparse_eval(theta, pre)
 
   s2resid <- ev$rss / (if (REML) n - p else n)
@@ -1551,6 +1481,9 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
     convcode = convcode, niter = n.eval,
     sparse = list(
       pre = pglmm_sparse_keep(pre), u = u, theta = theta, formula.order = tm$formula.order,
+      # for refits to new responses (pglmm_refitter())
+      sf = sf, pairs = pglmm_sparse_pairs(terms),
+      control = list(reltol = reltol, maxit = maxit, optimizer = optimizer),
       terms = lapply(terms, function(z) {
         z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick"),
                     names(z))]
@@ -1560,6 +1493,105 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
   )
   class(results) <- c("communityPGLMM", "pglmm")
   results
+}
+
+# Scale factors of the terms (the mean diagonal of their standardized
+# covariance matrices), by which their variances are multiplied for the
+# optimization
+pglmm_sparse_sf <- function(terms) {
+  sf <- vapply(terms, function(z) z$mean.diag, 1)
+  sf[!is.finite(sf) | sf <= 0] <- 1
+  sf
+}
+
+# Maximization of the profiled (restricted) likelihood of a gaussian model
+# over the standard deviations theta of its terms (relative to the residual
+# one), from pre (pglmm_sparse_setup(), with its symbolic factorization L),
+# the scale factors sf of the terms (pglmm_sparse_sf()) and their pairs
+# (pglmm_sparse_pairs()). s2.init: the starting values of theta^2 (NULL: the
+# default). Returns theta, the minimized function LL, the convergence code and
+# message (NULL if it converged) and the number of evaluations. Used by
+# communityPGLMM.gaussian.sparse() and pglmm_refitter().
+pglmm_sparse_gaussian_optim <- function(pre, sf, pairs, REML, s2.init = NULL, reltol = 1e-10,
+                                        maxit = 500, verbose = FALSE, optimizer = "nlminb") {
+  nt <- length(sf)
+  if (optimizer %in% c("nlminb", "lbfgs")) {
+    # Default: nlminb() with the analytic gradient (pglmm_sparse_LL_grad()),
+    # on the scale of the variances (relative to the residual variance)
+    # multiplied by the scale factors of their terms (as method = "Laplace"),
+    # with a lower bound of zero: the likelihood is a smooth function of the
+    # variances, with a derivative at zero that tells whether a variance should
+    # be larger. The derivative of a variance at (nearly) zero is computed by
+    # finite differences (d/dv = d/dtheta / (2 theta) is not defined there).
+    v0 <- if (is.null(s2.init)) rep(1, nt) else rep_len(s2.init, nt) * sf
+    cache <- new.env(parent = emptyenv())
+    fn <- function(v) {
+      theta <- sqrt(pmax(v, 0) / sf)
+      cache$ev <- NULL # (frees the previous factorization before the next one)
+      ev <- tryCatch(pglmm_sparse_eval(theta, pre), error = function(e) NULL)
+      cache$v <- v
+      cache$theta <- theta
+      cache$ev <- ev
+      LL <- pglmm_sparse_LL_value(ev, pre, REML)
+      if (verbose) show(c(LL, theta))
+      LL
+    }
+    gr <- function(v) {
+      if (!identical(cache$v, v)) fn(v)
+      if (is.null(cache$ev)) return(rep(NA_real_, nt))
+      g <- pglmm_sparse_LL_grad(cache$theta, pre, cache$ev, REML) / (2 * cache$theta * sf)
+      g[!is.finite(g)] <- NA
+      g
+    }
+    ctrl <- list(rel.tol = reltol, eval.max = maxit, iter.max = maxit)
+    lower <- rep(pglmm_var_lb, nt)
+    run <- function(x, iter.max = maxit) {
+      pglmm_grad_optim(fn, gr, pmax(x, lower), lower, modifyList(ctrl, list(iter.max = iter.max)))
+    }
+    S0 <- pglmm_optim_corners(run, v0, pairs)
+    n.eval <- S0$evaluations[["function"]]
+    theta <- sqrt(pglmm_var_snap(S0$par) / sf)
+    LL <- pglmm_sparse_LL(theta, pre, REML)
+    convcode <- S0$convergence
+    conv.msg <- if (convcode != 0) paste0("nlminb: ", S0$message)
+  } else {
+    theta0 <- if (is.null(s2.init)) rep(1, nt) else rep_len(sqrt(s2.init), nt)
+    # Derivative-free optimizers from nloptr: Subplex, Nelder-Mead and BOBYQA.
+    # The likelihood depends on theta^2 only, so there are no bounds and
+    # abs(theta) is used (with a lower bound of zero, Nelder-Mead often stops at
+    # theta = 0); BOBYQA keeps the bound of zero, as in lme4. Derivative-free
+    # optimizers can stop too early on a flat likelihood surface, so the
+    # optimizer is restarted from the solution until there is no improvement.
+    # In a comparison with 72 simulated data sets (nested and non-nested
+    # terms, small to large), Subplex with a tolerance of 1e-8 and restarts
+    # reached the best likelihood found by any method (to 1e-4) in all of them;
+    # Nelder-Mead and BOBYQA did not in about half of them (shortfalls up to
+    # 0.2 log-likelihood units).
+    nlopt_algor <- switch(optimizer,
+      "bobyqa" = "NLOPT_LN_BOBYQA", "nelder-mead-nlopt" = , "Nelder-Mead" = "NLOPT_LN_NELDERMEAD",
+      "NLOPT_LN_SBPLX"
+    )
+    lb <- if (nlopt_algor == "NLOPT_LN_BOBYQA") rep(0, nt)
+    opts <- list(algorithm = nlopt_algor, ftol_rel = reltol, ftol_abs = reltol,
+                 xtol_rel = 1e-6, maxeval = maxit)
+    n.eval <- 0
+    S0 <- NULL
+    for (i.start in 1:10) {
+      S1 <- nloptr::nloptr(
+        x0 = if (is.null(S0)) theta0 else S0$solution, eval_f = pglmm_sparse_LL, lb = lb,
+        opts = opts, pre = pre, REML = REML, verbose = verbose
+      )
+      n.eval <- n.eval + S1$iterations
+      done <- !is.null(S0) && S0$objective - S1$objective < 1e-7 * (abs(S0$objective) + 1)
+      if (is.null(S0) || S1$objective < S0$objective) S0 <- S1
+      if (done) break
+    }
+    theta <- abs(S0$solution)
+    LL <- S0$objective
+    convcode <- S0$status
+    conv.msg <- if (convcode >= 5 || convcode < 0) paste0(optimizer, ", nloptr status = ", convcode)
+  }
+  list(theta = theta, LL = LL, convcode = convcode, conv.msg = conv.msg, n.eval = n.eval)
 }
 
 # The value of sparse = NULL (the default of pglmm()): TRUE when the sparse

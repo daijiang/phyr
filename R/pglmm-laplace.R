@@ -546,10 +546,6 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   phi.init <- start$phi
   if (is.null(B.init)) B.init <- start$B
   B.init <- matrix(as.numeric(B.init), ncol = 1)
-  st <- new.env(parent = emptyenv())
-  st$beta <- st$beta0 <- as.vector(B.init)
-  st$v <- rep(0, pre$q)
-  st$o <- rep(0, n)
   # The variances are optimized multiplied by the scale factors of their terms
   # (the mean diagonal of the standardized covariance matrices), i.e. as the
   # variances of an average level: with a covariance matrix standardized to a
@@ -567,116 +563,17 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   # binomial models: the poisson model)
   lower <- c(rep(pglmm_var_lb, q), if (has.disp) lp$disp.lower)
   s20 <- pmax(s20, lower)
-  np <- length(s20)
-  ctrl <- list(rel.tol = reltol, eval.max = maxit, iter.max = maxit)
-  n.eval <- 0
-  at <- new.env(parent = emptyenv()) # the mode at the last evaluation, for the gradient
-  # minus the log-likelihood, for the scaled variances (and b for ML) in par
-  objective <- function(par, REML, fit.beta) {
-    n.eval <<- n.eval + 1
-    x <- par
-    iv <- (if (fit.beta) 0 else p) + iq
-    x[iv] <- sqrt(pmax(x[iv], 0) / sf)
-    ll <- pglmm_laplace_ll(x, lp, st, REML, fit.beta, keep = at)
-    at$par <- par
-    if (verbose) show(c(ll, x))
-    if (is.finite(ll)) -ll else Inf
-  }
-  # its analytic gradient (pglmm_laplace_grad()); NA (finite differences) for
-  # the dispersion phi when the family has no derivatives in phi
-  gradient <- function(par, REML, fit.beta) {
-    if (!identical(at$par, par)) objective(par, REML, fit.beta)
-    out <- rep(NA_real_, length(par))
-    if (is.null(at$md)) return(out)
-    gr <- tryCatch(pglmm_laplace_grad(at$md, at$ss, lp, REML, fit.beta, phi = at$phi),
-                   error = function(e) NULL)
-    if (is.null(gr)) return(out)
-    off <- if (fit.beta) 0 else p
-    if (!fit.beta) out[ip] <- -gr$beta
-    it <- seq_len(nt)
-    gt <- -gr$theta / (2 * at$ss[it] * sf[it])
-    out[off + it] <- gt
-    if (has.obs) out[off + q] <- -gr$s2
-    if (has.disp && !is.null(gr$phi)) out[off + q + id] <- -gr$phi
-    out[!is.finite(out)] <- NA
-    out
-  }
-
-  # variances, with b in the mode (for ML, only the starting point of the
-  # joint estimation: a lower tolerance is enough)
-  ctrl1 <- ctrl
-  if (!REML) ctrl1$rel.tol <- max(reltol, 1e-6)
-  # with restarts from the corners of phylogenetic terms and their partners
-  # (pglmm_optim_corners())
-  o1 <- pglmm_optim_corners(function(x, iter.max = maxit) {
-    pglmm_laplace_optim(function(par) objective(par, REML, TRUE), pmax(x, lower), lower,
-                        modifyList(ctrl1, list(iter.max = iter.max)),
-                        grad = function(par) gradient(par, REML, TRUE))
-  }, s20, pglmm_sparse_pairs(terms))
-  convcode <- o1$convergence
-  message.opt <- o1$message
-  if (REML) {
-    ss <- sqrt(pglmm_var_snap(o1$par[iq]) / sf)
-    phi <- if (has.disp) unname(pmax(o1$par[q + id], lp$disp.lower)) else 0
-    md <- pglmm_laplace_mode(NULL, ss, lp, st, fit.beta = TRUE, phi = phi)
-    B <- md$cur$beta
-    B.cov <- solve(md$G)
-    LL <- pglmm_laplace_ll(c(ss, if (has.disp) phi), lp, st, REML = TRUE)
-  } else {
-    md1 <- pglmm_laplace_mode(NULL, sqrt(o1$par[iq] / sf), lp, st, fit.beta = TRUE,
-                              phi = if (has.disp) unname(pmax(o1$par[q + id], lp$disp.lower)) else 0) # b at the mode
-    # b is optimized divided by its standard errors at the variances of o1
-    # (sqrt(diag(G^-1))), i.e. with curvatures of about one: on badly scaled
-    # data (e.g. counts of up to 1e9, with standard errors of 1e-6 for the
-    # slopes), nlminb() otherwise stops early, at points where the gradient in
-    # b is far from zero
-    sb <- tryCatch(sqrt(diag(solve(md1$G))), error = function(e) NULL)
-    if (length(sb) != p || !all(is.finite(sb) & sb > 0)) sb <- rep(1, p)
-    sc <- c(sb, rep(1, np))
-    o2 <- pglmm_laplace_optim(function(par) objective(par * sc, FALSE, FALSE), c(st$beta, o1$par) / sc,
-                              c(rep(-Inf, p), lower), ctrl,
-                              grad = function(par) gradient(par * sc, FALSE, FALSE) * sc)
-    o2$par <- o2$par * sc
-    convcode <- o2$convergence
-    message.opt <- o2$message
-    B <- o2$par[ip]
-    ss <- sqrt(pglmm_var_snap(o2$par[p + iq]) / sf)
-    phi <- if (has.disp) unname(pmax(o2$par[p + q + id], lp$disp.lower)) else 0
-    o2$par[p + iq] <- ss
-    # covariance matrix of b: inverse of the Hessian of -log L over b, the
-    # standard deviations and the dispersion (as glmmTMB and glmer); the
-    # standard deviations at (nearly) zero are left out (the log-likelihood is
-    # even in them, so that its second derivatives with b are zero at zero),
-    # as is a dispersion at (nearly) zero (e.g. the poisson model for negative
-    # binomial models)
-    keep <- c(ip, p + which(ss > 1e-4), if (has.disp) p + q + which(phi > 1e-3))
-    f <- function(par) {
-      x <- o2$par
-      x[keep] <- par
-      -pglmm_laplace_ll(x, lp, st)
-    }
-    # from central differences of the analytic gradient (the errors of the
-    # mode search in log L, amplified by 1 / h^2 in second differences of
-    # log L, change the standard errors by up to about 1e-3), or of log L
-    # when the gradient is not available (e.g. no derivatives in phi)
-    g <- function(par) {
-      x <- o2$par
-      x[keep] <- par
-      kp <- new.env(parent = emptyenv())
-      pglmm_laplace_ll(x, lp, st, keep = kp)
-      if (is.null(kp$md)) return(NULL)
-      gr <- tryCatch(pglmm_laplace_grad(kp$md, kp$ss, lp, phi = kp$phi), error = function(e) NULL)
-      if (is.null(gr)) return(NULL)
-      -c(gr$beta, gr$theta, if (has.obs) 2 * kp$ss[q] * gr$s2, if (has.disp) gr$phi)[keep]
-    }
-    # (with badly scaled parameters, e.g. counts of up to 1e9, the gradient
-    # can be too inaccurate for its differences: then from log L too)
-    B.cov <- pglmm_laplace_bcov(pglmm_num_hessian_grad(g, o2$par[keep]), ip)
-    if (is.null(B.cov)) B.cov <- pglmm_laplace_bcov(pglmm_num_hessian(f, o2$par[keep]), ip)
-    if (is.null(B.cov)) B.cov <- matrix(NA_real_, p, p)
-    md <- pglmm_laplace_mode(B, ss, lp, st, phi = phi)
-    LL <- md$ll
-  }
+  fit <- pglmm_laplace_fit(lp, sf, pglmm_sparse_pairs(terms), s20, B.init, REML, reltol, maxit,
+                           verbose)
+  B <- fit$B
+  B.cov <- fit$B.cov
+  ss <- fit$ss
+  phi <- fit$phi
+  md <- fit$md
+  LL <- fit$LL
+  convcode <- fit$convcode
+  message.opt <- fit$message.opt
+  n.eval <- fit$n.eval
   ss <- abs(ss)
   if (convcode != 0) {
     warning("The optimizer (nlminb) did not converge: ", message.opt,
@@ -726,6 +623,9 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
     sparse = list(
       pre = pglmm_sparse_keep(pre), u = u, u.obs = u.obs, theta = th, has.obs = has.obs, w = w,
       formula.order = tm$formula.order,
+      # for refits to new responses (pglmm_refitter())
+      sf = sf, pairs = pglmm_sparse_pairs(terms), phi = if (has.disp) phi,
+      control = list(reltol = reltol, maxit = maxit),
       terms = lapply(terms, function(z) {
         z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick"),
                     names(z))]
@@ -741,6 +641,148 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   }
   class(results) <- c("communityPGLMM", "pglmm")
   results
+}
+
+# Maximization of the Laplace approximation of the log-likelihood, from lp
+# (pglmm_laplace_prep()), the scale factors sf of the variances (terms, then
+# 1|obs if any), the pairs of terms (pglmm_sparse_pairs()), the starting
+# values s20 (the scaled variances, then the dispersion phi, if any, within
+# their lower bounds) and B.init (the fixed effects). With cov = FALSE, the
+# covariance matrix of b (numerical Hessian of ML fits) is not computed
+# (B.cov = NULL). Used by communityPGLMM.glmm.laplace() and pglmm_refitter().
+pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 1e-10, maxit = 500,
+                              verbose = FALSE, cov = TRUE) {
+  pre <- lp$pre
+  n <- lp$n
+  p <- lp$p
+  ip <- seq_len(p)
+  nt <- lp$nt
+  has.obs <- lp$has.obs
+  q <- nt + has.obs
+  iq <- seq_len(q)
+  has.disp <- lp$has.disp
+  nd <- lp$ndisp
+  id <- seq_len(nd)
+  lower <- c(rep(pglmm_var_lb, q), if (has.disp) lp$disp.lower)
+  st <- new.env(parent = emptyenv())
+  st$beta <- st$beta0 <- as.vector(B.init)
+  st$v <- rep(0, pre$q)
+  st$o <- rep(0, n)
+  np <- length(s20)
+  ctrl <- list(rel.tol = reltol, eval.max = maxit, iter.max = maxit)
+  n.eval <- 0
+  at <- new.env(parent = emptyenv()) # the mode at the last evaluation, for the gradient
+  # minus the log-likelihood, for the scaled variances (and b for ML) in par
+  objective <- function(par, REML, fit.beta) {
+    n.eval <<- n.eval + 1
+    x <- par
+    iv <- (if (fit.beta) 0 else p) + iq
+    x[iv] <- sqrt(pmax(x[iv], 0) / sf)
+    ll <- pglmm_laplace_ll(x, lp, st, REML, fit.beta, keep = at)
+    at$par <- par
+    if (verbose) show(c(ll, x))
+    if (is.finite(ll)) -ll else Inf
+  }
+  # its analytic gradient (pglmm_laplace_grad()); NA (finite differences) for
+  # the dispersion phi when the family has no derivatives in phi
+  gradient <- function(par, REML, fit.beta) {
+    if (!identical(at$par, par)) objective(par, REML, fit.beta)
+    out <- rep(NA_real_, length(par))
+    if (is.null(at$md)) return(out)
+    gr <- tryCatch(pglmm_laplace_grad(at$md, at$ss, lp, REML, fit.beta, phi = at$phi),
+                   error = function(e) NULL)
+    if (is.null(gr)) return(out)
+    off <- if (fit.beta) 0 else p
+    if (!fit.beta) out[ip] <- -gr$beta
+    it <- seq_len(nt)
+    gt <- -gr$theta / (2 * at$ss[it] * sf[it])
+    out[off + it] <- gt
+    if (has.obs) out[off + q] <- -gr$s2
+    if (has.disp && !is.null(gr$phi)) out[off + q + id] <- -gr$phi
+    out[!is.finite(out)] <- NA
+    out
+  }
+
+  # variances, with b in the mode (for ML, only the starting point of the
+  # joint estimation: a lower tolerance is enough)
+  ctrl1 <- ctrl
+  if (!REML) ctrl1$rel.tol <- max(reltol, 1e-6)
+  # with restarts from the corners of phylogenetic terms and their partners
+  # (pglmm_optim_corners())
+  o1 <- pglmm_optim_corners(function(x, iter.max = maxit) {
+    pglmm_laplace_optim(function(par) objective(par, REML, TRUE), pmax(x, lower), lower,
+                        modifyList(ctrl1, list(iter.max = iter.max)),
+                        grad = function(par) gradient(par, REML, TRUE))
+  }, s20, pairs)
+  convcode <- o1$convergence
+  message.opt <- o1$message
+  if (REML) {
+    ss <- sqrt(pglmm_var_snap(o1$par[iq]) / sf)
+    phi <- if (has.disp) unname(pmax(o1$par[q + id], lp$disp.lower)) else 0
+    md <- pglmm_laplace_mode(NULL, ss, lp, st, fit.beta = TRUE, phi = phi)
+    B <- md$cur$beta
+    B.cov <- solve(md$G)
+    LL <- pglmm_laplace_ll(c(ss, if (has.disp) phi), lp, st, REML = TRUE)
+  } else {
+    md1 <- pglmm_laplace_mode(NULL, sqrt(o1$par[iq] / sf), lp, st, fit.beta = TRUE,
+                              phi = if (has.disp) unname(pmax(o1$par[q + id], lp$disp.lower)) else 0) # b at the mode
+    # b is optimized divided by its standard errors at the variances of o1
+    # (sqrt(diag(G^-1))), i.e. with curvatures of about one: on badly scaled
+    # data (e.g. counts of up to 1e9, with standard errors of 1e-6 for the
+    # slopes), nlminb() otherwise stops early, at points where the gradient in
+    # b is far from zero
+    sb <- tryCatch(sqrt(diag(solve(md1$G))), error = function(e) NULL)
+    if (length(sb) != p || !all(is.finite(sb) & sb > 0)) sb <- rep(1, p)
+    sc <- c(sb, rep(1, np))
+    o2 <- pglmm_laplace_optim(function(par) objective(par * sc, FALSE, FALSE), c(st$beta, o1$par) / sc,
+                              c(rep(-Inf, p), lower), ctrl,
+                              grad = function(par) gradient(par * sc, FALSE, FALSE) * sc)
+    o2$par <- o2$par * sc
+    convcode <- o2$convergence
+    message.opt <- o2$message
+    B <- o2$par[ip]
+    ss <- sqrt(pglmm_var_snap(o2$par[p + iq]) / sf)
+    phi <- if (has.disp) unname(pmax(o2$par[p + q + id], lp$disp.lower)) else 0
+    o2$par[p + iq] <- ss
+    B.cov <- NULL
+    if (cov) {
+      # covariance matrix of b: inverse of the Hessian of -log L over b, the
+      # standard deviations and the dispersion (as glmmTMB and glmer); the
+      # standard deviations at (nearly) zero are left out (the log-likelihood is
+      # even in them, so that its second derivatives with b are zero at zero),
+      # as is a dispersion at (nearly) zero (e.g. the poisson model for negative
+      # binomial models)
+      keep <- c(ip, p + which(ss > 1e-4), if (has.disp) p + q + which(phi > 1e-3))
+      f <- function(par) {
+        x <- o2$par
+        x[keep] <- par
+        -pglmm_laplace_ll(x, lp, st)
+      }
+      # from central differences of the analytic gradient (the errors of the
+      # mode search in log L, amplified by 1 / h^2 in second differences of
+      # log L, change the standard errors by up to about 1e-3), or of log L
+      # when the gradient is not available (e.g. no derivatives in phi)
+      g <- function(par) {
+        x <- o2$par
+        x[keep] <- par
+        kp <- new.env(parent = emptyenv())
+        pglmm_laplace_ll(x, lp, st, keep = kp)
+        if (is.null(kp$md)) return(NULL)
+        gr <- tryCatch(pglmm_laplace_grad(kp$md, kp$ss, lp, phi = kp$phi), error = function(e) NULL)
+        if (is.null(gr)) return(NULL)
+        -c(gr$beta, gr$theta, if (has.obs) 2 * kp$ss[q] * gr$s2, if (has.disp) gr$phi)[keep]
+      }
+      # (with badly scaled parameters, e.g. counts of up to 1e9, the gradient
+      # can be too inaccurate for its differences: then from log L too)
+      B.cov <- pglmm_laplace_bcov(pglmm_num_hessian_grad(g, o2$par[keep]), ip)
+      if (is.null(B.cov)) B.cov <- pglmm_laplace_bcov(pglmm_num_hessian(f, o2$par[keep]), ip)
+      if (is.null(B.cov)) B.cov <- matrix(NA_real_, p, p)
+    }
+    md <- pglmm_laplace_mode(B, ss, lp, st, phi = phi)
+    LL <- md$ll
+  }
+  list(B = B, B.cov = B.cov, ss = ss, phi = phi, md = md, LL = LL, convcode = convcode,
+       message.opt = message.opt, n.eval = n.eval)
 }
 
 # prior weights that multiply the log density (NULL for binomial models,
