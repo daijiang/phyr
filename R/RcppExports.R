@@ -117,8 +117,36 @@ sparse_inv_subset <- function(p, i, x, nz, is_ll, qi, qj) {
     .Call(`_phyr_sparse_inv_subset`, p, i, x, nz, is_ll, qi, qj)
 }
 
+sparse_inv_pos_super <- function(super, pi, px, s, qi, qj) {
+    .Call(`_phyr_sparse_inv_pos_super`, super, pi, px, s, qi, qj)
+}
+
+sparse_inv_super_pos <- function(super, pi, px, s, x, pos) {
+    .Call(`_phyr_sparse_inv_super_pos`, super, pi, px, s, x, pos)
+}
+
 sparse_inv_subset_super <- function(super, pi, px, s, x, qi, qj) {
     .Call(`_phyr_sparse_inv_subset_super`, super, pi, px, s, x, qi, qj)
+}
+
+group_sum_cpp <- function(x, g, k) {
+    .Call(`_phyr_group_sum_cpp`, x, g, k)
+}
+
+sparse_mvals_cpp <- function(qx, ax, ti, tj, theta) {
+    .Call(`_phyr_sparse_mvals_cpp`, qx, ax, ti, tj, theta)
+}
+
+sparse_trace_terms_cpp <- function(z, w, ti, tj, theta) {
+    .Call(`_phyr_sparse_trace_terms_cpp`, z, w, ti, tj, theta)
+}
+
+csc_mv_cpp <- function(p, i, x, nrow, v) {
+    .Call(`_phyr_csc_mv_cpp`, p, i, x, nrow, v)
+}
+
+csc_tmv_cpp <- function(p, i, x, nrow, v) {
+    .Call(`_phyr_csc_tmv_cpp`, p, i, x, nrow, v)
 }
 
 .three_point <- function(parent, child, len, tip_extra, y, ntip, nnode) {

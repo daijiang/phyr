@@ -17,6 +17,7 @@
 #include <Rcpp.h>
 #include <R_ext/BLAS.h>
 #include <R_ext/Lapack.h>
+#include <climits>
 #include <cmath>
 #include <memory>
 #include <utility>
@@ -123,11 +124,10 @@ NumericVector sparse_inv_subset(const IntegerVector& p, const IntegerVector& i,
 // ancestors of J (the pattern is closed, as for the simplicial factor: it is
 // what the supernodal factorization uses too). Z is stored as L (the
 // explicit zeros of relaxed supernodes only make the blocks larger).
-// [[Rcpp::export]]
-NumericVector sparse_inv_subset_super(const IntegerVector& super, const IntegerVector& pi,
-                                      const IntegerVector& px, const IntegerVector& s,
-                                      const NumericVector& x, const IntegerVector& qi,
-                                      const IntegerVector& qj) {
+// The recursion: Z (stored as L) in z, from the slots of the factor.
+static void selinv_super(const IntegerVector& super, const IntegerVector& pi,
+                         const IntegerVector& px, const IntegerVector& s,
+                         const NumericVector& x, double* z) {
   const int ns = super.size() - 1;
   const int n = super[ns];
   const int* sup = INTEGER(super);
@@ -143,10 +143,8 @@ NumericVector sparse_inv_subset_super(const IntegerVector& super, const IntegerV
     if (m > mmax) mmax = m;
     if (m * nc > ymax) ymax = m * nc;
   }
-  // Z (not zero-filled: all its values are written, below), and the full
+  // (z is not zero-filled: all its values are written, below), and the full
   // Z_rr of a supernode (dgemm is much faster than dsymm in some BLAS)
-  std::unique_ptr<double[]> zbuf(new double[x.size()]);
-  double* z = zbuf.get();
   std::vector<double> zrr((size_t) mmax * mmax), y(ymax);
   const double one = 1, mone = -1, zero = 0;
   for (int J = ns - 1; J >= 0; J--) {
@@ -195,12 +193,32 @@ NumericVector sparse_inv_subset_super(const IntegerVector& super, const IntegerV
     F77_CALL(dgemm)("T", "N", &nc, &nc, &m, &mone, y.data(), &m, zx + nc, &nr, &one, zx, &nr
                     FCONE FCONE);
   }
+}
+
+// Positions in the slot x of a supernodal factor (0-based) of the entries
+// (qi, qj) of P A P' (0-based, either triangle), which must be in the pattern
+// of the factor. They depend only on the symbolic factorization, so that they
+// can be found once for all the numeric factorizations of a model.
+// [[Rcpp::export]]
+IntegerVector sparse_inv_pos_super(const IntegerVector& super, const IntegerVector& pi,
+                                   const IntegerVector& px, const IntegerVector& s,
+                                   const IntegerVector& qi, const IntegerVector& qj) {
+  const int ns = super.size() - 1;
+  const int n = super[ns];
+  const int* sup = INTEGER(super);
+  const int* ppi = INTEGER(pi);
+  const int* ppx = INTEGER(px);
+  const int* ss = INTEGER(s);
+  std::vector<int> col2s(n);
+  for (int J = 0; J < ns; J++) {
+    for (int c = sup[J]; c < sup[J + 1]; c++) col2s[c] = J;
+  }
   const R_xlen_t nq = qi.size();
-  NumericVector out(nq);
+  IntegerVector out(nq);
   for (R_xlen_t q = 0; q < nq; q++) {
     int r = qi[q], c = qj[q];
     if (r < c) std::swap(r, c);
-    if (c < 0 || r >= n) stop("sparse_inv_subset_super: index out of range");
+    if (c < 0 || r >= n) stop("sparse_inv_pos_super: index out of range");
     const int K = col2s[c], jk = c - sup[K], nrK = ppi[K + 1] - ppi[K];
     // binary search of row r in column c (rows from the diagonal on)
     int lo = jk, hi = nrK - 1, pos = -1;
@@ -213,8 +231,39 @@ NumericVector sparse_inv_subset_super(const IntegerVector& super, const IntegerV
       }
       if (rm < r) lo = mid + 1; else hi = mid - 1;
     }
-    if (pos < 0) stop("sparse_inv_subset_super: a requested entry is not in the pattern of the factor");
-    out[q] = z[ppx[K] + (size_t) jk * nrK + pos];
+    if (pos < 0) stop("sparse_inv_pos_super: a requested entry is not in the pattern of the factor");
+    const double p = (double) ppx[K] + (double) jk * nrK + pos;
+    if (p > INT_MAX) stop("sparse_inv_pos_super: factor too large");
+    out[q] = (int) p;
   }
   return out;
+}
+
+// Entries of A^-1 at the positions pos (sparse_inv_pos_super()) of a
+// supernodal factor P A P' = L L'
+// [[Rcpp::export]]
+NumericVector sparse_inv_super_pos(const IntegerVector& super, const IntegerVector& pi,
+                                   const IntegerVector& px, const IntegerVector& s,
+                                   const NumericVector& x, const IntegerVector& pos) {
+  std::unique_ptr<double[]> zbuf(new double[x.size()]);
+  double* z = zbuf.get();
+  selinv_super(super, pi, px, s, x, z);
+  const R_xlen_t nq = pos.size(), nx = x.size();
+  NumericVector out(nq);
+  for (R_xlen_t q = 0; q < nq; q++) {
+    const int p = pos[q];
+    if (p < 0 || p >= nx) stop("sparse_inv_super_pos: position out of range");
+    out[q] = z[p];
+  }
+  return out;
+}
+
+// Entries of A^-1 at the positions (qi, qj) of P A P' (0-based), from a
+// supernodal factorization P A P' = L L'
+// [[Rcpp::export]]
+NumericVector sparse_inv_subset_super(const IntegerVector& super, const IntegerVector& pi,
+                                      const IntegerVector& px, const IntegerVector& s,
+                                      const NumericVector& x, const IntegerVector& qi,
+                                      const IntegerVector& qj) {
+  return sparse_inv_super_pos(super, pi, px, s, x, sparse_inv_pos_super(super, pi, px, s, qi, qj));
 }

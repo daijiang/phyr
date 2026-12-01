@@ -681,11 +681,16 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
   M@factors <- list() # Cholesky() caches the factorization in M
   list(
     n = n, p = p, q = q, qa = qa, Z = Z, term.of.col = term.of.col,
-    M = M, qx = qx, ax = ax, wmap = wmap, ti = toc[mi + 1L], tj = toc[mj + 1L], ldl = ldl,
+    M = M, qx = qx, ax = ax, wmap = wmap, ti = as.integer(toc[mi + 1L]), tj = as.integer(toc[mj + 1L]),
+    ldl = ldl,
     mi = mi, mj = mj, ia = ia, Asym = Asym, amult = ifelse(mi[ia] == mj[ia], 1, 2),
+    # the terms of the entries of the pattern of A, and their values times
+    # their multiplicity, for the gradients (pglmm_sparse_ia_terms())
+    ti.ia = as.integer(toc[mi[ia] + 1L]), tj.ia = as.integer(toc[mj[ia] + 1L]),
+    wa.ia = ifelse(mi[ia] == mj[ia], 1, 2) * ax[ia],
     wmap.ia = if (weights) wmap[ia, , drop = FALSE],
     cols = split(seq_len(q), factor(term.of.col, levels = seq_along(terms))),
-    L = L,
+    L = L, inv.pos = pglmm_sparse_inv_pos(L, mi[ia], mj[ia]),
     logdetQ = sum(vapply(terms, function(z) z$logdetQ, 1)) + logdetB,
     ZtXY = as.matrix(Matrix::crossprod(Z, pw * XY)), XYtXY = crossprod(XY, pw * XY),
     prior.w = prior.weights, wconst = if (is.null(prior.weights)) 0 else 0.5 * sum(log(prior.weights))
@@ -707,6 +712,64 @@ pglmm_sparse_inv_at <- function(L, i, j) {
   }
 }
 
+# Positions in the slot x of a supernodal factorization L of the entries
+# (i, j) of M (0-based), for sparse_inv_super_pos(); they depend only on the
+# symbolic factorization (the same for all values of M). NULL for simplicial
+# factorizations.
+pglmm_sparse_inv_pos <- function(L, i, j) {
+  if (!methods::is(L, "dCHMsuper")) return(NULL)
+  ip <- integer(length(L@perm))
+  ip[L@perm + 1L] <- seq_along(L@perm) - 1L
+  sparse_inv_pos_super(L@super, L@pi, L@px, L@s, ip[i + 1L], ip[j + 1L])
+}
+
+# The terms (ti, tj) of the entries of the pattern of A = Z'Z (positions
+# pre$ia of the pattern of M), and their values times their multiplicity
+# (wa), as computed by pglmm_sparse_setup() (or here, for models fitted by
+# earlier versions)
+pglmm_sparse_ia_terms <- function(pre) {
+  if (!is.null(pre$ti.ia)) return(list(ti = pre$ti.ia, tj = pre$tj.ia, wa = pre$wa.ia))
+  ia <- pre$ia
+  list(ti = as.integer(pre$ti[ia]), tj = as.integer(pre$tj[ia]), wa = pre$amult * pre$ax[ia])
+}
+
+# A v and A' v for a sparse matrix A: with C++ loops for dgCMatrix objects
+# (the matrices Z and wmap of pglmm_sparse_setup()), which avoid the dispatch
+# and conversions of the Matrix package in the inner loops; with the Matrix
+# package otherwise
+pglmm_spmv <- function(A, v) {
+  if (inherits(A, "dgCMatrix")) {
+    csc_mv_cpp(A@p, A@i, A@x, A@Dim[1], as.numeric(v))
+  } else {
+    as.vector(A %*% v)
+  }
+}
+
+pglmm_sptmv <- function(A, v) {
+  if (inherits(A, "dgCMatrix")) {
+    csc_tmv_cpp(A@p, A@i, A@x, A@Dim[1], as.numeric(v))
+  } else {
+    as.vector(Matrix::crossprod(A, v))
+  }
+}
+
+# Values of M = Q + Theta A Theta on its pattern, for the standard deviations
+# theta of the terms, with the values ax of A (Z'Z, or Z' W Z)
+pglmm_sparse_mvals <- function(pre, theta, ax = pre$ax) {
+  sparse_mvals_cpp(pre$qx, as.numeric(ax), as.integer(pre$ti), as.integer(pre$tj), as.numeric(theta))
+}
+
+# Entries of M^-1 on the pattern of A = Z'Z (positions pre$ia of the pattern
+# of M), from a factorization L of M obtained from pre$L
+# (pglmm_sparse_factor()), with the positions of pre$inv.pos when available
+pglmm_sparse_inv_ia <- function(L, pre) {
+  if (!is.null(pre$inv.pos) && !is.null(pre$L) && methods::is(L, "dCHMsuper")) {
+    sparse_inv_super_pos(L@super, L@pi, L@px, L@s, L@x, pre$inv.pos)
+  } else {
+    pglmm_sparse_inv_at(L, pre$mi[pre$ia], pre$mj[pre$ia])
+  }
+}
+
 # Factorization of M (with the values of pre$M replaced), from the symbolic
 # factorization pre$L, which fitted models do not keep (pglmm_sparse_keep())
 pglmm_sparse_factor <- function(pre, M) {
@@ -724,6 +787,18 @@ pglmm_sparse_factor <- function(pre, M) {
 # factorization, as large as the rest of pre for large models
 pglmm_sparse_keep <- function(pre) {
   pre$L <- NULL
+  pre$inv.pos <- NULL
+  pre
+}
+
+# pre with the symbolic factorization L (computed again when it was dropped
+# by pglmm_sparse_keep()), and the positions in L of the entries of M^-1
+# needed by the gradients (pglmm_sparse_inv_ia())
+pglmm_sparse_with_L <- function(pre) {
+  if (is.null(pre$L)) {
+    pre$L <- pglmm_sparse_factor(pre, pre$M)
+    pre$inv.pos <- pglmm_sparse_inv_pos(pre$L, pre$mi[pre$ia], pre$mj[pre$ia])
+  }
   pre
 }
 
@@ -738,7 +813,7 @@ pglmm_sparse_solve <- function(L, pre, R) {
 # random terms, relative to the residual standard deviation)
 pglmm_sparse_eval <- function(theta, pre) {
   M <- pre$M
-  M@x <- pre$qx + theta[pre$ti] * theta[pre$tj] * pre$ax
+  M@x <- pglmm_sparse_mvals(pre, theta)
   L <- pglmm_sparse_factor(pre, M)
   R <- theta[pre$term.of.col] * pre$ZtXY
   MiR <- pglmm_sparse_solve(L, pre, R)
@@ -788,10 +863,7 @@ pglmm_sparse_LL <- function(theta, pre, REML, verbose = FALSE) {
 
 # sums of x by group g (integers 1 to k)
 pglmm_sum_by <- function(x, g, k) {
-  out <- numeric(k)
-  s <- rowsum(x, g)
-  out[as.integer(rownames(s))] <- s[, 1]
-  out
+  group_sum_cpp(as.numeric(x), as.integer(g), as.integer(k))
 }
 
 # Gradient of pglmm_sparse_LL() over theta (the standard deviations of the
@@ -813,11 +885,9 @@ pglmm_sparse_LL_grad <- function(theta, pre, ev, REML, s2 = NULL) {
   nt <- length(theta)
   ip <- seq_len(p)
   iy <- p + 1L
-  ia <- pre$ia
-  ti <- pre$ti[ia]
-  tj <- pre$tj[ia]
-  ce <- pre$amult * pglmm_sparse_inv_at(ev$L, pre$mi[ia], pre$mj[ia]) * pre$ax[ia]
-  dlogdetM <- pglmm_sum_by(ce * theta[tj], ti, nt) + pglmm_sum_by(ce * theta[ti], tj, nt)
+  it <- pglmm_sparse_ia_terms(pre)
+  dlogdetM <- sparse_trace_terms_cpp(pglmm_sparse_inv_ia(ev$L, pre), it$wa, it$ti, it$tj,
+                                     as.numeric(theta))
   U <- ev$U
   ATU <- as.matrix(pre$Asym %*% (theta[pre$term.of.col] * U))
   B <- ev$B
@@ -970,7 +1040,7 @@ pglmm_sparse_weval <- function(ss, pre, w, XR, has.obs, full = FALSE) {
   wt <- if (has.obs) w / (1 + ss[nt + 1]^2 * w) else w
   M <- pre$M
   aw <- as.vector(pre$wmap %*% wt) # values of Z' Wt Z on the pattern of M
-  M@x <- pre$qx + th[pre$ti] * th[pre$tj] * aw
+  M@x <- pglmm_sparse_mvals(pre, th, aw)
   L <- pglmm_sparse_factor(pre, M)
   WXR <- wt * XR
   ZW <- as.matrix(Matrix::crossprod(pre$Z, WXR))
@@ -1027,11 +1097,11 @@ pglmm_sparse_glmm_LL_grad <- function(ev, pre, XH, REML, has.obs) {
   ip <- seq_len(p)
   iy <- p + 1L
   ia <- pre$ia
-  ti <- pre$ti[ia]
-  tj <- pre$tj[ia]
-  z <- pre$amult * pglmm_sparse_inv_at(ev$L, pre$mi[ia], pre$mj[ia])
-  ce <- z * ev$aw[ia]
-  dlogdetM <- pglmm_sum_by(ce * th[tj], ti, nt) + pglmm_sum_by(ce * th[ti], tj, nt)
+  it <- pglmm_sparse_ia_terms(pre)
+  ti <- it$ti
+  tj <- it$tj
+  z <- pre$amult * pglmm_sparse_inv_ia(ev$L, pre)
+  dlogdetM <- sparse_trace_terms_cpp(z, ev$aw[ia], it$ti, it$tj, as.numeric(th))
   U <- ev$MiR
   TU <- th[pre$term.of.col] * U
   Aw <- pre$Asym
@@ -1771,7 +1841,7 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
       if (selinv) {
         ia <- pre$ia
         th <- sp$theta
-        z <- pglmm_sparse_inv_at(ev$L, pre$mi[ia], pre$mj[ia])
+        z <- pglmm_sparse_inv_ia(ev$L, pre)
         dZ <- as.vector(Matrix::crossprod(pre$wmap.ia, pre$amult * z * th[pre$ti[ia]] * th[pre$tj[ia]]))
       } else {
         Et <- Matrix::t(pre$Z) * sp$theta[pre$term.of.col]

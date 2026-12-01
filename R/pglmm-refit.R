@@ -34,9 +34,9 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
   if (isTRUE(object$bayes) || is.null(sp$pre) || is.null(sp$sf) || is.null(sp$control)) {
     return(NULL)
   }
-  pre <- sp$pre
-  pre$L <- NULL
-  pre$L <- pglmm_sparse_factor(pre, pre$M) # symbolic (and numeric) factorization, once
+  # the symbolic factorization (and the positions of the entries of M^-1 of
+  # the gradients), once
+  pre <- pglmm_sparse_with_L(sp$pre)
   REML <- isTRUE(object$REML)
   ctl <- sp$control
   X <- object$X

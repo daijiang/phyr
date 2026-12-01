@@ -411,6 +411,38 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// sparse_inv_pos_super
+IntegerVector sparse_inv_pos_super(const IntegerVector& super, const IntegerVector& pi, const IntegerVector& px, const IntegerVector& s, const IntegerVector& qi, const IntegerVector& qj);
+RcppExport SEXP _phyr_sparse_inv_pos_super(SEXP superSEXP, SEXP piSEXP, SEXP pxSEXP, SEXP sSEXP, SEXP qiSEXP, SEXP qjSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type super(superSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type pi(piSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type px(pxSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type s(sSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type qi(qiSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type qj(qjSEXP);
+    rcpp_result_gen = Rcpp::wrap(sparse_inv_pos_super(super, pi, px, s, qi, qj));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sparse_inv_super_pos
+NumericVector sparse_inv_super_pos(const IntegerVector& super, const IntegerVector& pi, const IntegerVector& px, const IntegerVector& s, const NumericVector& x, const IntegerVector& pos);
+RcppExport SEXP _phyr_sparse_inv_super_pos(SEXP superSEXP, SEXP piSEXP, SEXP pxSEXP, SEXP sSEXP, SEXP xSEXP, SEXP posSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type super(superSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type pi(piSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type px(pxSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type s(sSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type pos(posSEXP);
+    rcpp_result_gen = Rcpp::wrap(sparse_inv_super_pos(super, pi, px, s, x, pos));
+    return rcpp_result_gen;
+END_RCPP
+}
 // sparse_inv_subset_super
 NumericVector sparse_inv_subset_super(const IntegerVector& super, const IntegerVector& pi, const IntegerVector& px, const IntegerVector& s, const NumericVector& x, const IntegerVector& qi, const IntegerVector& qj);
 RcppExport SEXP _phyr_sparse_inv_subset_super(SEXP superSEXP, SEXP piSEXP, SEXP pxSEXP, SEXP sSEXP, SEXP xSEXP, SEXP qiSEXP, SEXP qjSEXP) {
@@ -425,6 +457,79 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const IntegerVector& >::type qi(qiSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type qj(qjSEXP);
     rcpp_result_gen = Rcpp::wrap(sparse_inv_subset_super(super, pi, px, s, x, qi, qj));
+    return rcpp_result_gen;
+END_RCPP
+}
+// group_sum_cpp
+NumericVector group_sum_cpp(const NumericVector& x, const IntegerVector& g, int k);
+RcppExport SEXP _phyr_group_sum_cpp(SEXP xSEXP, SEXP gSEXP, SEXP kSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type g(gSEXP);
+    Rcpp::traits::input_parameter< int >::type k(kSEXP);
+    rcpp_result_gen = Rcpp::wrap(group_sum_cpp(x, g, k));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sparse_mvals_cpp
+NumericVector sparse_mvals_cpp(const NumericVector& qx, const NumericVector& ax, const IntegerVector& ti, const IntegerVector& tj, const NumericVector& theta);
+RcppExport SEXP _phyr_sparse_mvals_cpp(SEXP qxSEXP, SEXP axSEXP, SEXP tiSEXP, SEXP tjSEXP, SEXP thetaSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type qx(qxSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type ax(axSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type ti(tiSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type tj(tjSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type theta(thetaSEXP);
+    rcpp_result_gen = Rcpp::wrap(sparse_mvals_cpp(qx, ax, ti, tj, theta));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sparse_trace_terms_cpp
+NumericVector sparse_trace_terms_cpp(const NumericVector& z, const NumericVector& w, const IntegerVector& ti, const IntegerVector& tj, const NumericVector& theta);
+RcppExport SEXP _phyr_sparse_trace_terms_cpp(SEXP zSEXP, SEXP wSEXP, SEXP tiSEXP, SEXP tjSEXP, SEXP thetaSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type z(zSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type w(wSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type ti(tiSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type tj(tjSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type theta(thetaSEXP);
+    rcpp_result_gen = Rcpp::wrap(sparse_trace_terms_cpp(z, w, ti, tj, theta));
+    return rcpp_result_gen;
+END_RCPP
+}
+// csc_mv_cpp
+NumericVector csc_mv_cpp(const IntegerVector& p, const IntegerVector& i, const NumericVector& x, int nrow, const NumericVector& v);
+RcppExport SEXP _phyr_csc_mv_cpp(SEXP pSEXP, SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP vSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type p(pSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type i(iSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type v(vSEXP);
+    rcpp_result_gen = Rcpp::wrap(csc_mv_cpp(p, i, x, nrow, v));
+    return rcpp_result_gen;
+END_RCPP
+}
+// csc_tmv_cpp
+NumericVector csc_tmv_cpp(const IntegerVector& p, const IntegerVector& i, const NumericVector& x, int nrow, const NumericVector& v);
+RcppExport SEXP _phyr_csc_tmv_cpp(SEXP pSEXP, SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP vSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type p(pSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type i(iSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type v(vSEXP);
+    rcpp_result_gen = Rcpp::wrap(csc_tmv_cpp(p, i, x, nrow, v));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -470,7 +575,14 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_pse_cpp", (DL_FUNC) &_phyr_pse_cpp, 2},
     {"_phyr_psv_cpp", (DL_FUNC) &_phyr_psv_cpp, 3},
     {"_phyr_sparse_inv_subset", (DL_FUNC) &_phyr_sparse_inv_subset, 7},
+    {"_phyr_sparse_inv_pos_super", (DL_FUNC) &_phyr_sparse_inv_pos_super, 6},
+    {"_phyr_sparse_inv_super_pos", (DL_FUNC) &_phyr_sparse_inv_super_pos, 6},
     {"_phyr_sparse_inv_subset_super", (DL_FUNC) &_phyr_sparse_inv_subset_super, 7},
+    {"_phyr_group_sum_cpp", (DL_FUNC) &_phyr_group_sum_cpp, 3},
+    {"_phyr_sparse_mvals_cpp", (DL_FUNC) &_phyr_sparse_mvals_cpp, 5},
+    {"_phyr_sparse_trace_terms_cpp", (DL_FUNC) &_phyr_sparse_trace_terms_cpp, 5},
+    {"_phyr_csc_mv_cpp", (DL_FUNC) &_phyr_csc_mv_cpp, 5},
+    {"_phyr_csc_tmv_cpp", (DL_FUNC) &_phyr_csc_tmv_cpp, 5},
     {"_phyr_three_point", (DL_FUNC) &_phyr_three_point, 7},
     {NULL, NULL, 0}
 };

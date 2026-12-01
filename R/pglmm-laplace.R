@@ -75,7 +75,8 @@ pglmm_laplace_prep <- function(pre, X, Y, size, family, has.obs, offset = NULL, 
         as.vector(C %*% Matrix::solve(LB, as.matrix(Matrix::crossprod(C, v)), system = "A"))
     }
   } else {
-    Qmult <- function(v) as.vector(Qs %*% v)
+    Qg <- as(as(Qs, "generalMatrix"), "CsparseMatrix") # both triangles, for pglmm_spmv()
+    Qmult <- function(v) pglmm_spmv(Qg, v)
   }
   # the functions of the family (see pglmm_family_spec()): fam(eta, phi) gives
   # m, g, w, dw (the derivative of w in eta, for the gradient,
@@ -113,7 +114,7 @@ pglmm_laplace_mode <- function(beta, ss, lp, st, fit.beta = FALSE, maxit = 50, t
   s2 <- if (lp$has.obs) unname(ss[nt + 1])^2 else 0
   thc <- th[pre$term.of.col]
   point <- function(beta, v, o) {
-    eta <- as.vector(X %*% beta) + as.vector(Z %*% (thc * v)) + o + lp$offset
+    eta <- as.vector(X %*% beta) + pglmm_spmv(Z, thc * v) + o + lp$offset
     f <- lp$fam(eta, phi)
     Qv <- lp$Qmult(v)
     pen <- f$logp - 0.5 * sum(v * Qv) - (if (s2 > 0) 0.5 * sum(o^2) / s2 else 0)
@@ -136,8 +137,8 @@ pglmm_laplace_mode <- function(beta, ss, lp, st, fit.beta = FALSE, maxit = 50, t
     wt <- w / den
     res <- cur$g # the score of log p(y | eta): y - m for canonical links
     e <- (res + w * cur$o) / den
-    gv <- thc * as.vector(Matrix::crossprod(Z, e)) - cur$Qv
-    M@x <- pre$qx + th[pre$ti] * th[pre$tj] * as.vector(pre$wmap %*% wt)
+    gv <- thc * pglmm_sptmv(Z, e) - cur$Qv
+    M@x <- pglmm_sparse_mvals(pre, th, pglmm_spmv(pre$wmap, wt))
     L <- pglmm_sparse_factor(pre, M)
     if (fit.beta) {
       ip <- seq_len(p)
@@ -153,7 +154,7 @@ pglmm_laplace_mode <- function(beta, ss, lp, st, fit.beta = FALSE, maxit = 50, t
       db <- 0
       dA <- 0
     }
-    dA <- dA + as.vector(Z %*% (thc * dv))
+    dA <- dA + pglmm_spmv(Z, thc * dv)
     do <- if (s2 > 0) (s2 * res - cur$o) / den - s2 * wt * dA else 0
     # Newton decrement: the step times the gradient of the log joint density
     dec <- sum((dA + do) * res) - sum(dv * cur$Qv) -
@@ -285,12 +286,12 @@ pglmm_laplace_grad <- function(md, ss, lp, REML = FALSE, fit.beta = REML, phi = 
   den <- 1 + s2 * w
   wt <- w / den
   L <- md$L
-  ia <- pre$ia
-  ti <- pre$ti[ia]
-  tj <- pre$tj[ia]
-  aw <- as.vector(pre$wmap.ia %*% wt)
-  zi <- pre$amult * pglmm_sparse_inv_at(L, pre$mi[ia], pre$mj[ia])
-  dZ <- as.vector(Matrix::crossprod(pre$wmap.ia, zi * th[ti] * th[tj]))
+  it <- pglmm_sparse_ia_terms(pre)
+  ti <- it$ti
+  tj <- it$tj
+  aw <- pglmm_spmv(pre$wmap.ia, wt)
+  zi <- pre$amult * pglmm_sparse_inv_ia(L, pre)
+  dZ <- pglmm_sptmv(pre$wmap.ia, zi * th[ti] * th[tj])
   reml <- fit.beta && REML
   qi <- 0
   if (fit.beta) {
@@ -308,23 +309,23 @@ pglmm_laplace_grad <- function(md, ss, lp, REML = FALSE, fit.beta = REML, phi = 
   cc <- (if (is.function(cur$dw)) cur$dw() else cur$dw) * Dw
   # adjoint: lambda = H^-1 J'c, with o eliminated as in pglmm_laplace_mode()
   cd <- cc / den
-  rv <- thc * as.vector(Matrix::crossprod(Z, cd))
+  rv <- thc * pglmm_sptmv(Z, cd)
   if (fit.beta) {
     Sr <- as.vector(pglmm_sparse_solve(L, pre, rv))
     lb <- solve(G, as.vector(crossprod(X, cd)) - as.vector(crossprod(thc * Tm, Sr)))
     lv <- Sr - as.vector(S %*% lb)
-    zeta <- as.vector(Z %*% (thc * lv)) + as.vector(X %*% lb)
+    zeta <- pglmm_spmv(Z, thc * lv) + as.vector(X %*% lb)
   } else {
     lv <- as.vector(pglmm_sparse_solve(L, pre, rv))
-    zeta <- as.vector(Z %*% (thc * lv))
+    zeta <- pglmm_spmv(Z, thc * lv)
   }
   lo <- if (s2 > 0) (s2 / den) * (cc - w * zeta) else 0
   zeta <- zeta + lo
   u <- g + cc - w * zeta
-  Zg <- as.vector(Matrix::crossprod(Z, g))
+  Zg <- pglmm_sptmv(Z, g)
+  Zu <- pglmm_sptmv(Z, u) # sum(u * Z[, rk] v[rk]) = sum(Zu[rk] * v[rk])
   v <- cur$v
-  ce <- zi * aw
-  trM <- pglmm_sum_by(ce * th[tj], ti, nt) + pglmm_sum_by(ce * th[ti], tj, nt)
+  trM <- sparse_trace_terms_cpp(zi, aw, ti, tj, as.numeric(th))
   if (reml) {
     Aw <- pre$Asym
     Aw@x <- aw
@@ -332,8 +333,7 @@ pglmm_laplace_grad <- function(md, ss, lp, REML = FALSE, fit.beta = REML, phi = 
   }
   gth <- vapply(seq_len(nt), function(k) {
     rk <- pre$cols[[k]]
-    a <- as.vector(Z[, rk, drop = FALSE] %*% v[rk])
-    out <- sum(u * a) + sum(lv[rk] * Zg[rk]) - 0.5 * trM[k]
+    out <- sum(Zu[rk] * v[rk]) + sum(lv[rk] * Zg[rk]) - 0.5 * trM[k]
     if (reml) {
       E <- crossprod(Tm[rk, , drop = FALSE], S[rk, , drop = FALSE])
       Sk <- crossprod(S[rk, , drop = FALSE], ATS[rk, , drop = FALSE])
