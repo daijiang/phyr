@@ -65,3 +65,49 @@ test_that("pglmm_boot_LRT() simulates binomial responses with trials, and rows w
   expect_equal(tw$stat, t1$stat, tolerance = 1e-6)
   expect_equal(tw$n.failed, 0)
 })
+
+test_that("pglmm_refitter() reproduces the fits, and the bootstrap matches refits from the calls", {
+  b <- boot_data(4, nsp = 25, nsite = 6)
+  d <- b$d
+  phy <- b$phy
+  d$cnt <- rpois(nrow(d), exp(0.3 + 0.5 * d$x))
+  fits <- list(
+    gaussian.ML = qpglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy),
+                         REML = FALSE),
+    gaussian.REML = qpglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy)),
+    gaussian.weights = qpglmm(y ~ x + (1 | sp__), data = d, cov_ranef = list(sp = phy),
+                              weights = n),
+    binomial.ML = qpglmm(cbind(succ, n - succ) ~ x + (1 | sp__), data = d, family = "binomial",
+                         cov_ranef = list(sp = phy), REML = FALSE),
+    poisson.REML = qpglmm(cnt ~ x + (1 | sp__), data = d, family = "poisson",
+                          cov_ranef = list(sp = phy))
+  )
+  for (nm in names(fits)) {
+    m <- fits[[nm]]
+    rf <- pglmm_refitter(m)
+    expect_true(is.function(rf), info = nm)
+    # refitted to its own response: the same maximum
+    expect_equal(rf(m$Y), m$logLik, tolerance = 1e-6, info = nm)
+    expect_equal(pglmm_refitter(m, start = "fit")(m$Y), m$logLik, tolerance = 1e-6, info = nm)
+  }
+  # not supported: PQL and dense fits (refitted from their calls)
+  pql <- qpglmm(pa ~ x + (1 | sp__), data = d, family = "binomial", cov_ranef = list(sp = phy),
+                method = "PQL")
+  expect_null(pglmm_refitter(pql))
+  dense <- qpglmm(y ~ x + (1 | sp__), data = d, cov_ranef = list(sp = phy), sparse = FALSE)
+  expect_null(pglmm_refitter(dense))
+
+  # the same bootstrap statistics with and without the refits
+  boot2 <- function(m1, m0, fast) {
+    old <- options(phyr.fast_refit = fast)
+    on.exit(options(old))
+    suppressWarnings(pglmm_boot_LRT(m1, m0, nsim = 9, seed = 5))
+  }
+  g0 <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = d, cov_ranef = list(sp = phy))
+  expect_equal(boot2(fits$gaussian.REML, g0, TRUE)$stat.sim,
+               boot2(fits$gaussian.REML, g0, FALSE)$stat.sim, tolerance = 1e-5)
+  b0 <- qpglmm(cbind(succ, n - succ) ~ 1 + (1 | sp__), data = d, family = "binomial",
+               cov_ranef = list(sp = phy), REML = FALSE)
+  expect_equal(boot2(fits$binomial.ML, b0, TRUE)$stat.sim,
+               boot2(fits$binomial.ML, b0, FALSE)$stat.sim, tolerance = 1e-5)
+})

@@ -253,7 +253,25 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
 
   if (!is.null(seed)) set.seed(seed)
   Y <- as.matrix(suppressWarnings(simulate(small, nsim = nsim, re.form = NA)))
-  one <- function(k) {
+  # Refits that reuse the setup of the models (pglmm_refitter()), when both
+  # support them and are fitted to the same rows; otherwise (or with the
+  # option phyr.fast_refit = FALSE) the models are refitted from their calls
+  rf.small <- rf.big <- NULL
+  map <- match(rownames(big$data), rownames(small$data))
+  if (isTRUE(getOption("phyr.fast_refit", TRUE)) && !anyNA(map) &&
+      length(map) == nrow(small$X) && length(map) == nrow(big$X) && nrow(Y) == length(map)) {
+    rf.small <- pglmm_refitter(small)
+    rf.big <- if (!is.null(rf.small)) pglmm_refitter(big)
+  }
+  if (!is.null(rf.small) && !is.null(rf.big)) {
+    one <- function(k) {
+      tryCatch({
+        l0 <- suppressWarnings(rf.small(Y[, k]))
+        l1 <- suppressWarnings(rf.big(Y[map, k]))
+        max(2 * (l1 - l0), 0)
+      }, error = function(e) NA_real_)
+    }
+  } else one <- function(k) {
     d <- d0
     y <- rep(NA_real_, nrow(d))
     y[rows] <- if (binom && has.w) Y[, k] / size else Y[, k]
