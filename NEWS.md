@@ -1,4 +1,6 @@
-# phyr (development version)
+# phyr 1.9.1
+
+phyr 1.9.1 adds the families `"beta"` and `"betabinomial"`, zero-inflated poisson and negative binomial models with `bayes = FALSE`, and the probit and complementary log-log links for binomial models; standard errors and confidence intervals of predictions; support of car, multcomp, lmtest, MuMIn and ggeffects; clearer errors for common mistakes; and faster fits (gaussian models about 1.5 times, the Laplace approximation 1.2 to 1.4 times, and `pglmm_boot_LRT()`), with the same estimates.
 
 ## New features
 
