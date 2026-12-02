@@ -47,16 +47,21 @@ the fit.
 
 ## Details
 
-Estimated marginal means and contrasts with `emmeans::emmeans()`,
+Estimated marginal means and contrasts with
+[`emmeans::emmeans()`](https://rvlenth.github.io/emmeans/reference/emmeans.html),
 marginal effects and predictions with the marginaleffects package (e.g.
-`marginaleffects::avg_slopes()`, `marginaleffects::predictions()`), and
-effect plots with `effects::Effect()` and `effects::allEffects()` work
-with models fitted with `bayes = FALSE`. They use the fixed effects and
-their covariance matrix, with the random effects at zero, as for `lme4`
-models; with marginaleffects, use `re.form = NA` for predictions without
-the random effects (the default, `re.form = NULL`, gives predictions
-conditional on the estimated random effects for the levels in the data).
-Degrees of freedom are asymptotic (z tests), as with `glmmTMB()`.
+[`marginaleffects::avg_slopes()`](https://rdrr.io/pkg/marginaleffects/man/slopes.html),
+[`marginaleffects::predictions()`](https://rdrr.io/pkg/marginaleffects/man/predictions.html)),
+and effect plots with
+[`effects::Effect()`](https://rdrr.io/pkg/effects/man/effect.html) and
+[`effects::allEffects()`](https://rdrr.io/pkg/effects/man/effect.html)
+work with models fitted with `bayes = FALSE`. They use the fixed effects
+and their covariance matrix, with the random effects at zero, as for
+`lme4` models; with marginaleffects, use `re.form = NA` for predictions
+without the random effects (the default, `re.form = NULL`, gives
+predictions conditional on the estimated random effects for the levels
+in the data). Degrees of freedom are asymptotic (z tests), as with
+`glmmTMB()`.
 
 marginaleffects accepts only the model classes it knows: until it knows
 those of phyr, set

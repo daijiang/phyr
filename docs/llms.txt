@@ -1,5 +1,35 @@
 # phyr
 
+# What’s new in phyr 1.9.1
+
+- **More families.** `"beta"` for proportions (e.g. percent cover),
+  `"betabinomial"` for overdispersed binomial data, zero-inflated
+  poisson and negative binomial models with `bayes = FALSE`, and the
+  probit and complementary log-log links for binomial models
+  (e.g. presence/absence from plots of different sizes, with
+  `offset(log(area))`). The estimates are those of `glmmTMB()`.
+- **Uncertainty of predictions.**
+  [`predict()`](https://rdrr.io/r/stats/predict.html) gives standard
+  errors (`se.fit = TRUE`) and confidence intervals
+  (`interval = "confidence"`).
+- **Other packages.**
+  [`car::Anova()`](https://rdrr.io/pkg/car/man/Anova.html),
+  `multcomp::glht()`,
+  [`lmtest::lrtest()`](https://rdrr.io/pkg/lmtest/man/lrtest.html),
+  MuMIn’s `dredge()` and ggeffects work with
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
+  models.
+- **Faster fits.** Gaussian models are about 1.5 times faster and the
+  Laplace approximation 1.2 to 1.4 times, with the same estimates, and
+  [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  refits the simulated data sets without rebuilding the model. With
+  phylogenetic terms,
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) is 3
+  to 12 times faster than `lme4` and `glmmTMB`
+  ([benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html)).
+- **Clearer errors** for common mistakes, such as species that are not
+  in the phylogeny.
+
 # What’s new in phyr 1.9.0
 
 - **One engine for all models.** Covariance matrices in `cov_ranef`,
@@ -330,7 +360,7 @@ sparse precision matrix of the phylogeny (`sparse = TRUE`, the default
 when possible), so that time and memory grow about linearly with the
 number of species. For example, binomial and poisson models with 5000
 species at 20 sites (80,000 observations) are fitted by maximum
-likelihood in about 5 seconds, with the same estimates as `glmmTMB()`,
+likelihood in about 6 seconds, with the same estimates as `glmmTMB()`,
 which needs about 11 minutes for these models:
 
 ``` r

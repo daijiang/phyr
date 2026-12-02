@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -67,7 +67,7 @@
                         <h4 data-toc-skip class="author">Daijiang
 Li</h4>
             
-            <h4 data-toc-skip class="date">2026-11-26</h4>
+            <h4 data-toc-skip class="date">2026-12-01</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/vignettes/benchmarks.Rmd" class="external-link"><code>vignettes/benchmarks.Rmd</code></a></small>
       <div class="d-none name"><code>benchmarks.Rmd</code></div>
@@ -152,11 +152,11 @@ Li</h4>
 <p>The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB
 of memory) with R 4.6.0 and Apple’s Accelerate BLAS library, with phyr
 1.4.0, lme4 2.0.1, glmmTMB 1.1.15.2 and Matrix 1.7.5; the times and
-memory of phyr were measured again with phyr 1.9.0 (they changed by less
-than about 15%, which is within the variation between runs). Each model
-was fitted once, in a new R session; times are elapsed seconds, and
-memory is the peak memory of the R session (which uses about 0.3 GB with
-the packages loaded).</p>
+memory of phyr were measured again with phyr 1.9.1 (and Matrix 1.7.6),
+whose fits are faster with the same estimates. Each model was fitted
+once, in a new R session; times are elapsed seconds, and memory is the
+peak memory of the R session (which uses about 0.3 GB with the packages
+loaded).</p>
 <div class="section level3">
 <h3 id="simulated-data">Simulated data<a class="anchor" aria-label="anchor" href="#simulated-data"></a>
 </h3>
@@ -217,7 +217,7 @@ by maximum likelihood with <code><a href="../reference/pglmm.html">pglmm()</a></
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td>gaussian</td>
-<td align="right">0.14</td>
+<td align="right">0.11</td>
 <td align="right">0.62</td>
 <td align="right">1.71</td>
 </tr>
@@ -225,7 +225,7 @@ by maximum likelihood with <code><a href="../reference/pglmm.html">pglmm()</a></
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td>binomial</td>
-<td align="right">0.55</td>
+<td align="right">0.48</td>
 <td align="right">1.68</td>
 <td align="right">1.79</td>
 </tr>
@@ -233,7 +233,7 @@ by maximum likelihood with <code><a href="../reference/pglmm.html">pglmm()</a></
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td>poisson</td>
-<td align="right">0.49</td>
+<td align="right">0.39</td>
 <td align="right">1.60</td>
 <td align="right">1.63</td>
 </tr>
@@ -241,7 +241,7 @@ by maximum likelihood with <code><a href="../reference/pglmm.html">pglmm()</a></
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>gaussian</td>
-<td align="right">0.17</td>
+<td align="right">0.13</td>
 <td align="right">0.72</td>
 <td align="right">2.39</td>
 </tr>
@@ -249,7 +249,7 @@ by maximum likelihood with <code><a href="../reference/pglmm.html">pglmm()</a></
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>binomial</td>
-<td align="right">0.88</td>
+<td align="right">0.73</td>
 <td align="right">3.33</td>
 <td align="right">2.58</td>
 </tr>
@@ -257,7 +257,7 @@ by maximum likelihood with <code><a href="../reference/pglmm.html">pglmm()</a></
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>poisson</td>
-<td align="right">0.91</td>
+<td align="right">0.73</td>
 <td align="right">2.77</td>
 <td align="right">2.22</td>
 </tr>
@@ -265,7 +265,7 @@ by maximum likelihood with <code><a href="../reference/pglmm.html">pglmm()</a></
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>gaussian</td>
-<td align="right">0.60</td>
+<td align="right">0.38</td>
 <td align="right">1.16</td>
 <td align="right">4.94</td>
 </tr>
@@ -273,7 +273,7 @@ by maximum likelihood with <code><a href="../reference/pglmm.html">pglmm()</a></
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>binomial</td>
-<td align="right">2.36</td>
+<td align="right">1.97</td>
 <td align="right">8.44</td>
 <td align="right">5.04</td>
 </tr>
@@ -281,13 +281,13 @@ by maximum likelihood with <code><a href="../reference/pglmm.html">pglmm()</a></
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>poisson</td>
-<td align="right">2.34</td>
+<td align="right">1.99</td>
 <td align="right">9.43</td>
 <td align="right">5.04</td>
 </tr>
 </tbody>
 </table>
-<p>Time (seconds). With 5000 species, the R sessions used 0.6 to 0.7 GB
+<p>Time (seconds). With 5000 species, the R sessions used 0.6 to 0.8 GB
 of memory with phyr and lme4, and 1.0 to 1.2 GB with glmmTMB. The three
 packages give the same estimates: the log-likelihoods of phyr and
 glmmTMB agree to 1e-7, their slopes to 1e-6 and the standard errors of
@@ -334,7 +334,7 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 <td align="right">300</td>
 <td align="right">4,800</td>
 <td>gaussian</td>
-<td align="right">0.12</td>
+<td align="right">0.09</td>
 <td align="right">1.87</td>
 <td align="right">0.4</td>
 <td align="right">0.6</td>
@@ -343,7 +343,7 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 <td align="right">300</td>
 <td align="right">4,800</td>
 <td>binomial</td>
-<td align="right">0.35</td>
+<td align="right">0.29</td>
 <td align="right">2.06</td>
 <td align="right">0.4</td>
 <td align="right">0.5</td>
@@ -352,7 +352,7 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 <td align="right">300</td>
 <td align="right">4,800</td>
 <td>poisson</td>
-<td align="right">0.39</td>
+<td align="right">0.31</td>
 <td align="right">1.77</td>
 <td align="right">0.4</td>
 <td align="right">0.6</td>
@@ -361,7 +361,7 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td>gaussian</td>
-<td align="right">0.36</td>
+<td align="right">0.21</td>
 <td align="right">12.2</td>
 <td align="right">0.4</td>
 <td align="right">2.1</td>
@@ -370,7 +370,7 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td>binomial</td>
-<td align="right">1.43</td>
+<td align="right">1.18</td>
 <td align="right">11.3</td>
 <td align="right">0.4</td>
 <td align="right">2.1</td>
@@ -379,7 +379,7 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td>poisson</td>
-<td align="right">1.27</td>
+<td align="right">1.07</td>
 <td align="right">12.0</td>
 <td align="right">0.4</td>
 <td align="right">2.1</td>
@@ -388,16 +388,16 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>gaussian</td>
-<td align="right">0.56</td>
+<td align="right">0.32</td>
 <td align="right">73.8</td>
-<td align="right">0.5</td>
+<td align="right">0.4</td>
 <td align="right">7.4</td>
 </tr>
 <tr class="even">
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>binomial</td>
-<td align="right">3.12</td>
+<td align="right">2.49</td>
 <td align="right">66.2</td>
 <td align="right">0.5</td>
 <td align="right">7.1</td>
@@ -406,7 +406,7 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>poisson</td>
-<td align="right">3.02</td>
+<td align="right">2.60</td>
 <td align="right">63.0</td>
 <td align="right">0.5</td>
 <td align="right">7.2</td>
@@ -415,7 +415,7 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>gaussian</td>
-<td align="right">1.51</td>
+<td align="right">0.98</td>
 <td align="right">703</td>
 <td align="right">0.7</td>
 <td align="right">13.0</td>
@@ -424,18 +424,18 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>binomial</td>
-<td align="right">7.25</td>
+<td align="right">6.14</td>
 <td align="right">671</td>
-<td align="right">0.9</td>
+<td align="right">0.8</td>
 <td align="right">12.5</td>
 </tr>
 <tr class="even">
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>poisson</td>
-<td align="right">7.80</td>
+<td align="right">6.02</td>
 <td align="right">708</td>
-<td align="right">0.9</td>
+<td align="right">0.8</td>
 <td align="right">11.7</td>
 </tr>
 </tbody>
@@ -444,9 +444,173 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 matrix of the species, so its time and memory grow much faster than the
 number of species, while phyr uses the sparse precision matrix of the
 phylogeny (<code>sparse = TRUE</code>, the default): with 5000 species,
-phyr is 90 to 470 times faster, with less than a tenth of the memory.
+phyr is 110 to 720 times faster, with less than a tenth of the memory.
 The estimates are the same: log-likelihoods within 4e-7, slopes within
 3e-6, and standard errors within 5e-5 (relative).</p>
+</div>
+<div class="section level3">
+<h3 id="comparison-with-mixedmodels-jl">Comparison with MixedModels.jl<a class="anchor" aria-label="anchor" href="#comparison-with-mixedmodels-jl"></a>
+</h3>
+<p><a href="https://github.com/JuliaStats/MixedModels.jl" class="external-link">MixedModels.jl</a>
+(Julia), by the main author of lme4, is often the fastest software for
+mixed models. It cannot fit phylogenetic terms: each of its random terms
+gives one level to each observation, while a phylogenetic term needs a
+known covariance matrix (or, equivalently, one random effect for each
+branch of the phylogeny, several for each observation). So the
+comparison has two parts. First,
+<code>y ~ x + (1 | sp) + (1 | site)</code> with all four packages;
+second, <code>(1 | sp__) + (1 | site)</code> with phyr, lme4 and
+glmmTMB, where lme4 and glmmTMB are given one random effect for each
+branch (the design matrix of the species times the branches above them,
+with the square roots of the branch lengths, swapped into the model
+matrices of <code><a href="https://rdrr.io/pkg/lme4/man/modular.html" class="external-link">lme4::lFormula()</a></code> and
+<code>glmmTMB(doFit = FALSE)</code>; this is much faster than
+<code>propto()</code> in glmmTMB). Data: <code>nsp</code> species at 20
+sites (all combinations), maximum likelihood, the Laplace approximation
+for binary data (without an observation-level term), three data sets of
+each size; times are medians, in seconds, of the fastest of three fits
+(one fit above one second), after a first fit to compile (Julia) or load
+the code. Phyr 1.9.1, MixedModels.jl 5.7.0 (Julia 1.12.2), lme4 2.1.0,
+glmmTMB 1.1.15.2.</p>
+<table class="table">
+<colgroup>
+<col width="14%">
+<col width="14%">
+<col width="11%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+</colgroup>
+<thead><tr class="header">
+<th align="right">Species</th>
+<th align="right">Observations</th>
+<th>Family</th>
+<th align="right">phyr</th>
+<th align="right">MixedModels.jl</th>
+<th align="right">lme4</th>
+<th align="right">glmmTMB</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">300</td>
+<td align="right">6,000</td>
+<td>gaussian</td>
+<td align="right">0.023</td>
+<td align="right">0.0023</td>
+<td align="right">0.042</td>
+<td align="right">0.27</td>
+</tr>
+<tr class="even">
+<td align="right">1000</td>
+<td align="right">20,000</td>
+<td>gaussian</td>
+<td align="right">0.075</td>
+<td align="right">0.008</td>
+<td align="right">0.14</td>
+<td align="right">0.92</td>
+</tr>
+<tr class="odd">
+<td align="right">3000</td>
+<td align="right">60,000</td>
+<td>gaussian</td>
+<td align="right">0.20</td>
+<td align="right">0.024</td>
+<td align="right">0.39</td>
+<td align="right">2.8</td>
+</tr>
+<tr class="even">
+<td align="right">300</td>
+<td align="right">6,000</td>
+<td>binary</td>
+<td align="right">0.13</td>
+<td align="right">0.11</td>
+<td align="right">0.58</td>
+<td align="right">0.29</td>
+</tr>
+<tr class="odd">
+<td align="right">1000</td>
+<td align="right">20,000</td>
+<td>binary</td>
+<td align="right">0.40</td>
+<td align="right">0.43</td>
+<td align="right">1.8</td>
+<td align="right">0.92</td>
+</tr>
+<tr class="even">
+<td align="right">3000</td>
+<td align="right">60,000</td>
+<td>binary</td>
+<td align="right">1.40</td>
+<td align="right">1.39</td>
+<td align="right">6.9</td>
+<td align="right">3.2</td>
+</tr>
+</tbody>
+</table>
+<p>Without phylogeny, MixedModels.jl is about 10 times faster than phyr
+for gaussian models: with <code>(1 | sp)</code> first, the first block
+of its Cholesky factor is diagonal and the block of the sites is a dense
+20 by 20 matrix, so that an evaluation of the likelihood costs about 50
+microseconds with 6000 observations. phyr uses a general sparse Cholesky
+factorization (the precision matrices of phylogenies are not diagonal)
+and analytic gradients. For binary data, phyr and MixedModels.jl are as
+fast: the search of the mode of the random effects (the Laplace
+approximation) takes most of the time.</p>
+<table class="table">
+<thead><tr class="header">
+<th align="right">Species</th>
+<th align="right">Observations</th>
+<th>Family</th>
+<th align="right">phyr</th>
+<th align="right">lme4</th>
+<th align="right">glmmTMB</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">300</td>
+<td align="right">6,000</td>
+<td>gaussian</td>
+<td align="right">0.056</td>
+<td align="right">0.46</td>
+<td align="right">0.85</td>
+</tr>
+<tr class="even">
+<td align="right">1000</td>
+<td align="right">20,000</td>
+<td>gaussian</td>
+<td align="right">0.19</td>
+<td align="right">2.2</td>
+<td align="right">6.2</td>
+</tr>
+<tr class="odd">
+<td align="right">300</td>
+<td align="right">6,000</td>
+<td>binary</td>
+<td align="right">0.36</td>
+<td align="right">6.4</td>
+<td align="right">1.0</td>
+</tr>
+<tr class="even">
+<td align="right">1000</td>
+<td align="right">20,000</td>
+<td>binary</td>
+<td align="right">2.4</td>
+<td align="right">29</td>
+<td align="right">6.3</td>
+</tr>
+</tbody>
+</table>
+<p>With the phylogeny, phyr is 3 to 12 times faster than lme4 and
+glmmTMB with one random effect per branch: their Cholesky factors fill
+in, while the precision matrix of the phylogeny (with its internal
+nodes) has a sparse factor. All packages give the same estimates:
+without phylogeny, log-likelihoods within 4e-7 of the best fit of each
+data set, fixed effects within 2e-5 and standard deviations within 5e-5;
+with the phylogeny, log-likelihoods within 1.4e-5, fixed effects and
+standard deviations within 3e-4 (the variances of <code>(1 | sp)</code>
+and <code>(1 | sp__)</code> are nearly confounded, so that the
+likelihood is flat in their direction).</p>
 </div>
 <div class="section level3">
 <h3 id="large-phylogenies">Large phylogenies<a class="anchor" aria-label="anchor" href="#large-phylogenies"></a>
@@ -472,41 +636,41 @@ binomial and poisson models, and the sparse code):</p>
 <tr class="odd">
 <td align="right">1000</td>
 <td align="right">16,000</td>
-<td align="right">5.7</td>
-<td align="right">8.7</td>
-<td align="right">11.5</td>
-<td align="right">0.6</td>
+<td align="right">4.6</td>
+<td align="right">8.6</td>
+<td align="right">9.7</td>
+<td align="right">0.5 to 0.6</td>
 </tr>
 <tr class="even">
 <td align="right">2000</td>
 <td align="right">32,000</td>
-<td align="right">5.8</td>
-<td align="right">16.3</td>
-<td align="right">27.4</td>
-<td align="right">0.8 to 1.0</td>
+<td align="right">5.3</td>
+<td align="right">15.4</td>
+<td align="right">25.3</td>
+<td align="right">0.7 to 0.9</td>
 </tr>
 <tr class="odd">
 <td align="right">5000</td>
 <td align="right">80,000</td>
-<td align="right">14.6</td>
-<td align="right">50.8</td>
-<td align="right">64.7</td>
-<td align="right">1.5 to 1.8</td>
+<td align="right">12.8</td>
+<td align="right">48.9</td>
+<td align="right">61.7</td>
+<td align="right">1.4 to 1.7</td>
 </tr>
 <tr class="even">
 <td align="right">10000</td>
 <td align="right">160,000</td>
-<td align="right">31.2</td>
-<td align="right">76.8</td>
-<td align="right">149.4</td>
-<td align="right">2.4 to 3.4</td>
+<td align="right">28.1</td>
+<td align="right">74.6</td>
+<td align="right">140.7</td>
+<td align="right">2.1 to 2.7</td>
 </tr>
 </tbody>
 </table>
 <p>Time (seconds) and memory: time and memory grow about linearly with
 the number of species. The nested term <code>(1 | sp__@site)</code> (the
 phylogeny of the species within each site) is the most costly: without
-it, the models with 5000 species of the previous section took 1.5 to 8
+it, the models with 5000 species of the previous section took 1 to 6
 seconds (fitted by maximum likelihood).</p>
 </div>
 <div class="section level3">
@@ -543,62 +707,62 @@ quasi-likelihood for binomial models):</p>
 <td align="right">800</td>
 <td align="right">16.6</td>
 <td align="right">0.36</td>
-<td align="right">0.14</td>
+<td align="right">0.11</td>
 <td align="right">30.2</td>
-<td align="right">0.18</td>
-<td align="right">0.23</td>
+<td align="right">0.16</td>
+<td align="right">0.20</td>
 </tr>
 <tr class="even">
 <td align="right">100</td>
 <td align="right">1,600</td>
 <td align="right">139</td>
 <td align="right">2.2</td>
-<td align="right">0.44</td>
+<td align="right">0.37</td>
 <td align="right">313</td>
-<td align="right">0.42</td>
-<td align="right">0.45</td>
+<td align="right">0.35</td>
+<td align="right">0.41</td>
 </tr>
 <tr class="odd">
 <td align="right">200</td>
 <td align="right">3,200</td>
 <td align="right">&gt; 900</td>
 <td align="right">16.3</td>
-<td align="right">0.70</td>
+<td align="right">0.63</td>
 <td align="right">&gt; 900</td>
-<td align="right">1.2</td>
-<td align="right">1.5</td>
+<td align="right">1.0</td>
+<td align="right">1.3</td>
 </tr>
 <tr class="even">
 <td align="right">400</td>
 <td align="right">6,400</td>
 <td align="right"></td>
 <td align="right">100</td>
-<td align="right">1.8</td>
+<td align="right">1.6</td>
 <td align="right"></td>
-<td align="right">2.7</td>
-<td align="right">4.0</td>
+<td align="right">2.6</td>
+<td align="right">3.9</td>
 </tr>
 <tr class="odd">
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td align="right"></td>
 <td align="right">742</td>
-<td align="right">5.7</td>
+<td align="right">4.6</td>
 <td align="right"></td>
-<td align="right">4.8</td>
-<td align="right">8.7</td>
+<td align="right">4.1</td>
+<td align="right">8.6</td>
 </tr>
 </tbody>
 </table>
 <p>Time (seconds; phyr 1.1.3 was stopped after 900 seconds). The dense
 code needed 3.3 GB of memory with 400 species and 9.3 GB with 1000
-species, the sparse code 0.4 and 0.6 GB. With up to 400 species, the
-estimates of phyr 1.1.3 and 1.4.0, and of the dense and sparse code, are
-the same within the tolerances of the optimizers (variances within
-0.006, slopes within 2e-4). With 1000 species, the optimizer of the
-dense code (L-BFGS) failed after one iteration, with a warning, and the
-dense fit is 668 units of log-likelihood below the sparse one: use the
-sparse code (the default) for large models.</p>
+species, the sparse code 0.4 to 0.5 and 0.5 to 0.6 GB. With up to 400
+species, the estimates of phyr 1.1.3 and 1.4.0, and of the dense and
+sparse code, are the same within the tolerances of the optimizers
+(variances within 0.006, slopes within 2e-4). With 1000 species, the
+optimizer of the dense code (L-BFGS) failed after one iteration, with a
+warning, and the dense fit is 668 units of log-likelihood below the
+sparse one: use the sparse code (the default) for large models.</p>
 </div>
 </div>
 <div class="section level2">

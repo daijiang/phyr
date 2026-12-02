@@ -21,7 +21,7 @@ install.packages('INLA', repos='https://www.math.ntnu.no/inla/R/stable') in R.">
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -1333,16 +1333,16 @@ New Phytologist, 214(2), 607-618.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1|site__      1.921e+00 1.386e+00</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@site   2.168e+00 1.473e+00</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp@site__   1.734e+00 1.317e+00</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@site__ 4.794e-12 2.190e-06</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual      2.045e-06 1.430e-03</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@site__ 4.240e-12 2.059e-06</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual      2.059e-06 1.435e-03</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                Value Std.Error Zscore Pvalue</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.045612  2.721981 0.0168 0.9866</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.045608  2.721977 0.0168 0.9866</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="va">pvalue</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Chisquare.html" class="external-link">pchisq</a></span><span class="op">(</span><span class="fl">2</span><span class="op">*</span><span class="op">(</span><span class="va">mod.f</span><span class="op">$</span><span class="va">logLik</span> <span class="op">-</span> <span class="va">mod.r</span><span class="op">$</span><span class="va">logLik</span><span class="op">)</span>, df <span class="op">=</span> <span class="fl">1</span>, lower.tail <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">pvalue</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.9979059</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>

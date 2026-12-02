@@ -15,7 +15,7 @@ marginaleffects and effects, which work with pglmm() models (see Details)."><met
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -87,10 +87,10 @@ fixed effects, with one row per observation used in the fit.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Estimated marginal means and contrasts with <code>emmeans::emmeans()</code>, marginal
+    <p>Estimated marginal means and contrasts with <code><a href="https://rvlenth.github.io/emmeans/reference/emmeans.html" class="external-link">emmeans::emmeans()</a></code>, marginal
 effects and predictions with the marginaleffects package (e.g.
-<code>marginaleffects::avg_slopes()</code>, <code>marginaleffects::predictions()</code>), and
-effect plots with <code>effects::Effect()</code> and <code>effects::allEffects()</code> work with
+<code><a href="https://rdrr.io/pkg/marginaleffects/man/slopes.html" class="external-link">marginaleffects::avg_slopes()</a></code>, <code><a href="https://rdrr.io/pkg/marginaleffects/man/predictions.html" class="external-link">marginaleffects::predictions()</a></code>), and
+effect plots with <code><a href="https://rdrr.io/pkg/effects/man/effect.html" class="external-link">effects::Effect()</a></code> and <code><a href="https://rdrr.io/pkg/effects/man/effect.html" class="external-link">effects::allEffects()</a></code> work with
 models fitted with <code>bayes = FALSE</code>. They use the fixed effects and their
 covariance matrix, with the random effects at zero, as for <code>lme4</code> models;
 with marginaleffects, use <code>re.form = NA</code> for predictions without the random

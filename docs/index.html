@@ -28,7 +28,7 @@
 
     <a class="navbar-brand me-2" href="index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -68,6 +68,22 @@
 </div>
 <!-- badges: start -->
 
+</div>
+<div class="section level1">
+<h1 id="whats-new-in-phyr-191">What’s new in phyr 1.9.1<a class="anchor" aria-label="anchor" href="#whats-new-in-phyr-191"></a>
+</h1>
+<ul>
+<li>
+<strong>More families.</strong> <code>"beta"</code> for proportions (e.g. percent cover), <code>"betabinomial"</code> for overdispersed binomial data, zero-inflated poisson and negative binomial models with <code>bayes = FALSE</code>, and the probit and complementary log-log links for binomial models (e.g. presence/absence from plots of different sizes, with <code>offset(log(area))</code>). The estimates are those of <code>glmmTMB()</code>.</li>
+<li>
+<strong>Uncertainty of predictions.</strong> <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> gives standard errors (<code>se.fit = TRUE</code>) and confidence intervals (<code>interval = "confidence"</code>).</li>
+<li>
+<strong>Other packages.</strong> <code><a href="https://rdrr.io/pkg/car/man/Anova.html" class="external-link">car::Anova()</a></code>, <code>multcomp::glht()</code>, <code><a href="https://rdrr.io/pkg/lmtest/man/lrtest.html" class="external-link">lmtest::lrtest()</a></code>, MuMIn’s <code>dredge()</code> and ggeffects work with <code><a href="reference/pglmm.html">pglmm()</a></code> models.</li>
+<li>
+<strong>Faster fits.</strong> Gaussian models are about 1.5 times faster and the Laplace approximation 1.2 to 1.4 times, with the same estimates, and <code><a href="reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> refits the simulated data sets without rebuilding the model. With phylogenetic terms, <code><a href="reference/pglmm.html">pglmm()</a></code> is 3 to 12 times faster than <code>lme4</code> and <code>glmmTMB</code> (<a href="https://daijiang.github.io/phyr/articles/benchmarks.html">benchmarks</a>).</li>
+<li>
+<strong>Clearer errors</strong> for common mistakes, such as species that are not in the phylogeny.</li>
+</ul>
 </div>
 <div class="section level1">
 <h1 id="whats-new-in-phyr-190">What’s new in phyr 1.9.0<a class="anchor" aria-label="anchor" href="#whats-new-in-phyr-190"></a>
@@ -283,7 +299,7 @@
 <div class="section level1">
 <h1 id="large-phylogenies">Large phylogenies<a class="anchor" aria-label="anchor" href="#large-phylogenies"></a>
 </h1>
-<p>With phylogenies in <code>cov_ranef</code>, <code><a href="reference/pglmm.html">pglmm()</a></code> uses the sparse precision matrix of the phylogeny (<code>sparse = TRUE</code>, the default when possible), so that time and memory grow about linearly with the number of species. For example, binomial and poisson models with 5000 species at 20 sites (80,000 observations) are fitted by maximum likelihood in about 5 seconds, with the same estimates as <code>glmmTMB()</code>, which needs about 11 minutes for these models:</p>
+<p>With phylogenies in <code>cov_ranef</code>, <code><a href="reference/pglmm.html">pglmm()</a></code> uses the sparse precision matrix of the phylogeny (<code>sparse = TRUE</code>, the default when possible), so that time and memory grow about linearly with the number of species. For example, binomial and poisson models with 5000 species at 20 sites (80,000 observations) are fitted by maximum likelihood in about 6 seconds, with the same estimates as <code>glmmTMB()</code>, which needs about 11 minutes for these models:</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">nsp</span> <span class="op">&lt;-</span> <span class="fl">5000</span></span>
 <span><span class="va">phy</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/rtree.html" class="external-link">rcoal</a></span><span class="op">(</span><span class="va">nsp</span>, tip.label <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"sp"</span>, <span class="fl">1</span><span class="op">:</span><span class="va">nsp</span><span class="op">)</span><span class="op">)</span></span>

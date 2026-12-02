@@ -130,11 +130,11 @@ of species.
 
 As an example, with 5000 species at 20 sites (80,000 observations), the
 binomial and poisson models `y ~ x + (1 | sp__) + (1 | site)` were
-fitted by maximum likelihood in about 7 to 8 seconds each, with less
-than 1 GB of memory, while `glmmTMB()` with the same model (a `propto()`
-term with the phylogenetic correlation matrix) needed about 11 to 12
-minutes and 12 to 13 GB, with the same estimates (see the vignette
-“Performance benchmark”). Nothing special is needed for such models:
+fitted by maximum likelihood in about 6 seconds each, with less than 1
+GB of memory, while `glmmTMB()` with the same model (a `propto()` term
+with the phylogenetic correlation matrix) needed about 11 to 12 minutes
+and 12 to 13 GB, with the same estimates (see the vignette “Performance
+benchmark”). Nothing special is needed for such models:
 
 ``` r
 

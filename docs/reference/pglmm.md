@@ -1525,15 +1525,15 @@ mod.f
 #> 1|site__      1.921e+00 1.386e+00
 #> 1|sp__@site   2.168e+00 1.473e+00
 #> 1|sp@site__   1.734e+00 1.317e+00
-#> 1|sp__@site__ 4.794e-12 2.190e-06
-#> residual      2.045e-06 1.430e-03
+#> 1|sp__@site__ 4.240e-12 2.059e-06
+#> residual      2.059e-06 1.435e-03
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore Pvalue
-#> (Intercept) 0.045612  2.721981 0.0168 0.9866
+#> (Intercept) 0.045608  2.721977 0.0168 0.9866
 #> 
 pvalue <- pchisq(2*(mod.f$logLik - mod.r$logLik), df = 1, lower.tail = FALSE)
 pvalue
-#> [1] 0.9979059
+#> [1] 1
 # }
 ```

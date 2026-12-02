@@ -74,11 +74,11 @@ rbenchmark::benchmark(
 The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB of
 memory) with R 4.6.0 and Apple’s Accelerate BLAS library, with phyr
 1.4.0, lme4 2.0.1, glmmTMB 1.1.15.2 and Matrix 1.7.5; the times and
-memory of phyr were measured again with phyr 1.9.0 (they changed by less
-than about 15%, which is within the variation between runs). Each model
-was fitted once, in a new R session; times are elapsed seconds, and
-memory is the peak memory of the R session (which uses about 0.3 GB with
-the packages loaded).
+memory of phyr were measured again with phyr 1.9.1 (and Matrix 1.7.6),
+whose fits are faster with the same estimates. Each model was fitted
+once, in a new R session; times are elapsed seconds, and memory is the
+peak memory of the R session (which uses about 0.3 GB with the packages
+loaded).
 
 ### Simulated data
 
@@ -134,17 +134,17 @@ glmmTMB::glmmTMB(pa ~ x + (1 | sp) + (1 | site), data = d, family = "binomial")
 
 | Species | Observations | Family   | phyr | lme4 | glmmTMB |
 |--------:|-------------:|----------|-----:|-----:|--------:|
-|    1000 |       16,000 | gaussian | 0.14 | 0.62 |    1.71 |
-|    1000 |       16,000 | binomial | 0.55 | 1.68 |    1.79 |
-|    1000 |       16,000 | poisson  | 0.49 | 1.60 |    1.63 |
-|    2000 |       32,000 | gaussian | 0.17 | 0.72 |    2.39 |
-|    2000 |       32,000 | binomial | 0.88 | 3.33 |    2.58 |
-|    2000 |       32,000 | poisson  | 0.91 | 2.77 |    2.22 |
-|    5000 |       80,000 | gaussian | 0.60 | 1.16 |    4.94 |
-|    5000 |       80,000 | binomial | 2.36 | 8.44 |    5.04 |
-|    5000 |       80,000 | poisson  | 2.34 | 9.43 |    5.04 |
+|    1000 |       16,000 | gaussian | 0.11 | 0.62 |    1.71 |
+|    1000 |       16,000 | binomial | 0.48 | 1.68 |    1.79 |
+|    1000 |       16,000 | poisson  | 0.39 | 1.60 |    1.63 |
+|    2000 |       32,000 | gaussian | 0.13 | 0.72 |    2.39 |
+|    2000 |       32,000 | binomial | 0.73 | 3.33 |    2.58 |
+|    2000 |       32,000 | poisson  | 0.73 | 2.77 |    2.22 |
+|    5000 |       80,000 | gaussian | 0.38 | 1.16 |    4.94 |
+|    5000 |       80,000 | binomial | 1.97 | 8.44 |    5.04 |
+|    5000 |       80,000 | poisson  | 1.99 | 9.43 |    5.04 |
 
-Time (seconds). With 5000 species, the R sessions used 0.6 to 0.7 GB of
+Time (seconds). With 5000 species, the R sessions used 0.6 to 0.8 GB of
 memory with phyr and lme4, and 1.0 to 1.2 GB with glmmTMB. The three
 packages give the same estimates: the log-likelihoods of phyr and
 glmmTMB agree to 1e-7, their slopes to 1e-6 and the standard errors of
@@ -173,26 +173,85 @@ glmmTMB::glmmTMB(pa ~ x + (1 | spf) + propto(0 + spf | g, C) + (1 | site),
 
 | Species | Observations | Family | phyr | glmmTMB | phyr memory (GB) | glmmTMB memory (GB) |
 |---:|---:|----|---:|---:|---:|---:|
-| 300 | 4,800 | gaussian | 0.12 | 1.87 | 0.4 | 0.6 |
-| 300 | 4,800 | binomial | 0.35 | 2.06 | 0.4 | 0.5 |
-| 300 | 4,800 | poisson | 0.39 | 1.77 | 0.4 | 0.6 |
-| 1000 | 16,000 | gaussian | 0.36 | 12.2 | 0.4 | 2.1 |
-| 1000 | 16,000 | binomial | 1.43 | 11.3 | 0.4 | 2.1 |
-| 1000 | 16,000 | poisson | 1.27 | 12.0 | 0.4 | 2.1 |
-| 2000 | 32,000 | gaussian | 0.56 | 73.8 | 0.5 | 7.4 |
-| 2000 | 32,000 | binomial | 3.12 | 66.2 | 0.5 | 7.1 |
-| 2000 | 32,000 | poisson | 3.02 | 63.0 | 0.5 | 7.2 |
-| 5000 | 80,000 | gaussian | 1.51 | 703 | 0.7 | 13.0 |
-| 5000 | 80,000 | binomial | 7.25 | 671 | 0.9 | 12.5 |
-| 5000 | 80,000 | poisson | 7.80 | 708 | 0.9 | 11.7 |
+| 300 | 4,800 | gaussian | 0.09 | 1.87 | 0.4 | 0.6 |
+| 300 | 4,800 | binomial | 0.29 | 2.06 | 0.4 | 0.5 |
+| 300 | 4,800 | poisson | 0.31 | 1.77 | 0.4 | 0.6 |
+| 1000 | 16,000 | gaussian | 0.21 | 12.2 | 0.4 | 2.1 |
+| 1000 | 16,000 | binomial | 1.18 | 11.3 | 0.4 | 2.1 |
+| 1000 | 16,000 | poisson | 1.07 | 12.0 | 0.4 | 2.1 |
+| 2000 | 32,000 | gaussian | 0.32 | 73.8 | 0.4 | 7.4 |
+| 2000 | 32,000 | binomial | 2.49 | 66.2 | 0.5 | 7.1 |
+| 2000 | 32,000 | poisson | 2.60 | 63.0 | 0.5 | 7.2 |
+| 5000 | 80,000 | gaussian | 0.98 | 703 | 0.7 | 13.0 |
+| 5000 | 80,000 | binomial | 6.14 | 671 | 0.8 | 12.5 |
+| 5000 | 80,000 | poisson | 6.02 | 708 | 0.8 | 11.7 |
 
 Time (seconds) and memory. glmmTMB works with the dense covariance
 matrix of the species, so its time and memory grow much faster than the
 number of species, while phyr uses the sparse precision matrix of the
-phylogeny (`sparse = TRUE`, the default): with 5000 species, phyr is 90
-to 470 times faster, with less than a tenth of the memory. The estimates
+phylogeny (`sparse = TRUE`, the default): with 5000 species, phyr is 110
+to 720 times faster, with less than a tenth of the memory. The estimates
 are the same: log-likelihoods within 4e-7, slopes within 3e-6, and
 standard errors within 5e-5 (relative).
+
+### Comparison with MixedModels.jl
+
+[MixedModels.jl](https://github.com/JuliaStats/MixedModels.jl) (Julia),
+by the main author of lme4, is often the fastest software for mixed
+models. It cannot fit phylogenetic terms: each of its random terms gives
+one level to each observation, while a phylogenetic term needs a known
+covariance matrix (or, equivalently, one random effect for each branch
+of the phylogeny, several for each observation). So the comparison has
+two parts. First, `y ~ x + (1 | sp) + (1 | site)` with all four
+packages; second, `(1 | sp__) + (1 | site)` with phyr, lme4 and glmmTMB,
+where lme4 and glmmTMB are given one random effect for each branch (the
+design matrix of the species times the branches above them, with the
+square roots of the branch lengths, swapped into the model matrices of
+[`lme4::lFormula()`](https://rdrr.io/pkg/lme4/man/modular.html) and
+`glmmTMB(doFit = FALSE)`; this is much faster than `propto()` in
+glmmTMB). Data: `nsp` species at 20 sites (all combinations), maximum
+likelihood, the Laplace approximation for binary data (without an
+observation-level term), three data sets of each size; times are
+medians, in seconds, of the fastest of three fits (one fit above one
+second), after a first fit to compile (Julia) or load the code. Phyr
+1.9.1, MixedModels.jl 5.7.0 (Julia 1.12.2), lme4 2.1.0, glmmTMB
+1.1.15.2.
+
+| Species | Observations | Family   |  phyr | MixedModels.jl |  lme4 | glmmTMB |
+|--------:|-------------:|----------|------:|---------------:|------:|--------:|
+|     300 |        6,000 | gaussian | 0.023 |         0.0023 | 0.042 |    0.27 |
+|    1000 |       20,000 | gaussian | 0.075 |          0.008 |  0.14 |    0.92 |
+|    3000 |       60,000 | gaussian |  0.20 |          0.024 |  0.39 |     2.8 |
+|     300 |        6,000 | binary   |  0.13 |           0.11 |  0.58 |    0.29 |
+|    1000 |       20,000 | binary   |  0.40 |           0.43 |   1.8 |    0.92 |
+|    3000 |       60,000 | binary   |  1.40 |           1.39 |   6.9 |     3.2 |
+
+Without phylogeny, MixedModels.jl is about 10 times faster than phyr for
+gaussian models: with `(1 | sp)` first, the first block of its Cholesky
+factor is diagonal and the block of the sites is a dense 20 by 20
+matrix, so that an evaluation of the likelihood costs about 50
+microseconds with 6000 observations. phyr uses a general sparse Cholesky
+factorization (the precision matrices of phylogenies are not diagonal)
+and analytic gradients. For binary data, phyr and MixedModels.jl are as
+fast: the search of the mode of the random effects (the Laplace
+approximation) takes most of the time.
+
+| Species | Observations | Family   |  phyr | lme4 | glmmTMB |
+|--------:|-------------:|----------|------:|-----:|--------:|
+|     300 |        6,000 | gaussian | 0.056 | 0.46 |    0.85 |
+|    1000 |       20,000 | gaussian |  0.19 |  2.2 |     6.2 |
+|     300 |        6,000 | binary   |  0.36 |  6.4 |     1.0 |
+|    1000 |       20,000 | binary   |   2.4 |   29 |     6.3 |
+
+With the phylogeny, phyr is 3 to 12 times faster than lme4 and glmmTMB
+with one random effect per branch: their Cholesky factors fill in, while
+the precision matrix of the phylogeny (with its internal nodes) has a
+sparse factor. All packages give the same estimates: without phylogeny,
+log-likelihoods within 4e-7 of the best fit of each data set, fixed
+effects within 2e-5 and standard deviations within 5e-5; with the
+phylogeny, log-likelihoods within 1.4e-5, fixed effects and standard
+deviations within 3e-4 (the variances of `(1 | sp)` and `(1 | sp__)` are
+nearly confounded, so that the likelihood is flat in their direction).
 
 ### Large phylogenies
 
@@ -211,16 +270,16 @@ pglmm(pa ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = s$d,
 
 | Species | Observations | gaussian | binomial | poisson | Memory (GB) |
 |--------:|-------------:|---------:|---------:|--------:|------------:|
-|    1000 |       16,000 |      5.7 |      8.7 |    11.5 |         0.6 |
-|    2000 |       32,000 |      5.8 |     16.3 |    27.4 |  0.8 to 1.0 |
-|    5000 |       80,000 |     14.6 |     50.8 |    64.7 |  1.5 to 1.8 |
-|   10000 |      160,000 |     31.2 |     76.8 |   149.4 |  2.4 to 3.4 |
+|    1000 |       16,000 |      4.6 |      8.6 |     9.7 |  0.5 to 0.6 |
+|    2000 |       32,000 |      5.3 |     15.4 |    25.3 |  0.7 to 0.9 |
+|    5000 |       80,000 |     12.8 |     48.9 |    61.7 |  1.4 to 1.7 |
+|   10000 |      160,000 |     28.1 |     74.6 |   140.7 |  2.1 to 2.7 |
 
 Time (seconds) and memory: time and memory grow about linearly with the
 number of species. The nested term `(1 | sp__@site)` (the phylogeny of
 the species within each site) is the most costly: without it, the models
-with 5000 species of the previous section took 1.5 to 8 seconds (fitted
-by maximum likelihood).
+with 5000 species of the previous section took 1 to 6 seconds (fitted by
+maximum likelihood).
 
 ### Dense and sparse code, and earlier versions of phyr
 
@@ -231,21 +290,21 @@ binomial models):
 
 | Species | Observations | gaussian, 1.1.3 | gaussian, dense | gaussian, sparse | binomial PQL, 1.1.3 | binomial PQL, sparse | binomial Laplace, sparse |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 50 | 800 | 16.6 | 0.36 | 0.14 | 30.2 | 0.18 | 0.23 |
-| 100 | 1,600 | 139 | 2.2 | 0.44 | 313 | 0.42 | 0.45 |
-| 200 | 3,200 | \> 900 | 16.3 | 0.70 | \> 900 | 1.2 | 1.5 |
-| 400 | 6,400 |  | 100 | 1.8 |  | 2.7 | 4.0 |
-| 1000 | 16,000 |  | 742 | 5.7 |  | 4.8 | 8.7 |
+| 50 | 800 | 16.6 | 0.36 | 0.11 | 30.2 | 0.16 | 0.20 |
+| 100 | 1,600 | 139 | 2.2 | 0.37 | 313 | 0.35 | 0.41 |
+| 200 | 3,200 | \> 900 | 16.3 | 0.63 | \> 900 | 1.0 | 1.3 |
+| 400 | 6,400 |  | 100 | 1.6 |  | 2.6 | 3.9 |
+| 1000 | 16,000 |  | 742 | 4.6 |  | 4.1 | 8.6 |
 
 Time (seconds; phyr 1.1.3 was stopped after 900 seconds). The dense code
 needed 3.3 GB of memory with 400 species and 9.3 GB with 1000 species,
-the sparse code 0.4 and 0.6 GB. With up to 400 species, the estimates of
-phyr 1.1.3 and 1.4.0, and of the dense and sparse code, are the same
-within the tolerances of the optimizers (variances within 0.006, slopes
-within 2e-4). With 1000 species, the optimizer of the dense code
-(L-BFGS) failed after one iteration, with a warning, and the dense fit
-is 668 units of log-likelihood below the sparse one: use the sparse code
-(the default) for large models.
+the sparse code 0.4 to 0.5 and 0.5 to 0.6 GB. With up to 400 species,
+the estimates of phyr 1.1.3 and 1.4.0, and of the dense and sparse code,
+are the same within the tolerances of the optimizers (variances within
+0.006, slopes within 2e-4). With 1000 species, the optimizer of the
+dense code (L-BFGS) failed after one iteration, with a warning, and the
+dense fit is 668 units of log-likelihood below the sparse one: use the
+sparse code (the default) for large models.
 
 ## Why phylogenetic random terms matter: a simulation study
 

@@ -270,32 +270,32 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 
   1
 
-  :   iteration limit reached
+  : iteration limit reached
 
   2
 
-  :   generic failure code (nlopt optimizers only).
+  : generic failure code (nlopt optimizers only).
 
   3
 
-  :   invalid arguments (nlopt optimizers only).
+  : invalid arguments (nlopt optimizers only).
 
   4
 
-  :   out of memory (nlopt optimizers only).
+  : out of memory (nlopt optimizers only).
 
   5
 
-  :   roundoff errors limited progress (nlopt optimizers only).
+  : roundoff errors limited progress (nlopt optimizers only).
 
   6
 
-  :   user-forced termination (nlopt optimizers only).
+  : user-forced termination (nlopt optimizers only).
 
   10
 
-  :   degeneracy of the Nelder-Mead simplex
-      ([`stats::optim`](https://rdrr.io/r/stats/optim.html) only).
+  : degeneracy of the Nelder-Mead simplex
+    ([`stats::optim`](https://rdrr.io/r/stats/optim.html) only).
 
   For more information on the nlopt return codes, see
   <https://nlopt.readthedocs.io/en/latest/NLopt_Reference/#return-values>.

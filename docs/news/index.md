@@ -1,6 +1,16 @@
 # Changelog
 
-## phyr (development version)
+## phyr 1.9.1
+
+phyr 1.9.1 adds the families `"beta"` and `"betabinomial"`,
+zero-inflated poisson and negative binomial models with `bayes = FALSE`,
+and the probit and complementary log-log links for binomial models;
+standard errors and confidence intervals of predictions; support of car,
+multcomp, lmtest, MuMIn and ggeffects; clearer errors for common
+mistakes; and faster fits (gaussian models about 1.5 times, the Laplace
+approximation 1.2 to 1.4 times, and
+[`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)),
+with the same estimates.
 
 ### New features
 
@@ -47,6 +57,25 @@
   on the estimated variances, as `ranef(condVar = TRUE)`). With
   `type = "response"`, they are on the scale of the response (delta
   method).
+
+- Fits with `bayes = FALSE` are faster: about 1.5 times for gaussian
+  models and 1.2 to 1.4 times for the Laplace approximation (300 and
+  1000 species), with the same estimates. The positions in the sparse
+  Cholesky factor of the entries of its inverse that the gradients need
+  are found once per model instead of at each evaluation, and the loops
+  over the entries of the sparse matrices (group sums, values of the
+  matrix to factorize, products with the design matrix of the random
+  effects) are in C++.
+
+- [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  is faster (by about 15% to 35%): the simulated data sets are refitted
+  without rebuilding the random terms, the precision matrices and the
+  symbolic factorization of the sparse code (only the response changes),
+  and without the covariance matrix of the fixed effects, which the test
+  does not need. The simulated statistics are the same as with refits
+  from the calls (within 1e-6). Models fitted with `sparse = FALSE`, by
+  PQL or with a derivative-free optimizer are still refitted from their
+  calls.
 
 - More packages work with
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
@@ -224,15 +253,17 @@ the formula and phylogenies are the same as with phyr 1.5.0.
   [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
   (with `bayes = FALSE`) work with the emmeans, marginaleffects and
   effects packages: estimated marginal means and contrasts
-  (`emmeans::emmeans()`), marginal effects, comparisons and predictions
-  (`marginaleffects::avg_slopes()`, `avg_comparisons()`,
-  `predictions()`), and effect plots (`effects::Effect()`,
-  `effects::allEffects()`). They use the fixed effects and their
-  covariance matrix, with the random effects at zero (with
-  marginaleffects, use `re.form = NA` for that; by default its
-  predictions include the estimated random effects); the results are
-  those of `lmer()` and `glmer()` fits of the same model. Until
-  marginaleffects knows the class of phyr models, set
+  ([`emmeans::emmeans()`](https://rvlenth.github.io/emmeans/reference/emmeans.html)),
+  marginal effects, comparisons and predictions
+  ([`marginaleffects::avg_slopes()`](https://rdrr.io/pkg/marginaleffects/man/slopes.html),
+  `avg_comparisons()`, `predictions()`), and effect plots
+  ([`effects::Effect()`](https://rdrr.io/pkg/effects/man/effect.html),
+  [`effects::allEffects()`](https://rdrr.io/pkg/effects/man/effect.html)).
+  They use the fixed effects and their covariance matrix, with the
+  random effects at zero (with marginaleffects, use `re.form = NA` for
+  that; by default its predictions include the estimated random
+  effects); the results are those of `lmer()` and `glmer()` fits of the
+  same model. Until marginaleffects knows the class of phyr models, set
   `options(marginaleffects_model_classes = "communityPGLMM")` before
   using it. New methods [`terms()`](https://rdrr.io/r/stats/terms.html)
   and [`model.matrix()`](https://rdrr.io/r/stats/model.matrix.html) give
