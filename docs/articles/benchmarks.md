@@ -194,65 +194,6 @@ to 720 times faster, with less than a tenth of the memory. The estimates
 are the same: log-likelihoods within 4e-7, slopes within 3e-6, and
 standard errors within 5e-5 (relative).
 
-### Comparison with MixedModels.jl
-
-[MixedModels.jl](https://github.com/JuliaStats/MixedModels.jl) (Julia),
-by the main author of lme4, is often the fastest software for mixed
-models. It cannot fit phylogenetic terms: each of its random terms gives
-one level to each observation, while a phylogenetic term needs a known
-covariance matrix (or, equivalently, one random effect for each branch
-of the phylogeny, several for each observation). So the comparison has
-two parts. First, `y ~ x + (1 | sp) + (1 | site)` with all four
-packages; second, `(1 | sp__) + (1 | site)` with phyr, lme4 and glmmTMB,
-where lme4 and glmmTMB are given one random effect for each branch (the
-design matrix of the species times the branches above them, with the
-square roots of the branch lengths, swapped into the model matrices of
-[`lme4::lFormula()`](https://rdrr.io/pkg/lme4/man/modular.html) and
-`glmmTMB(doFit = FALSE)`; this is much faster than `propto()` in
-glmmTMB). Data: `nsp` species at 20 sites (all combinations), maximum
-likelihood, the Laplace approximation for binary data (without an
-observation-level term), three data sets of each size; times are
-medians, in seconds, of the fastest of three fits (one fit above one
-second), after a first fit to compile (Julia) or load the code. Phyr
-1.9.1, MixedModels.jl 5.7.0 (Julia 1.12.2), lme4 2.1.0, glmmTMB
-1.1.15.2.
-
-| Species | Observations | Family   |  phyr | MixedModels.jl |  lme4 | glmmTMB |
-|--------:|-------------:|----------|------:|---------------:|------:|--------:|
-|     300 |        6,000 | gaussian | 0.023 |         0.0023 | 0.042 |    0.27 |
-|    1000 |       20,000 | gaussian | 0.075 |          0.008 |  0.14 |    0.92 |
-|    3000 |       60,000 | gaussian |  0.20 |          0.024 |  0.39 |     2.8 |
-|     300 |        6,000 | binary   |  0.13 |           0.11 |  0.58 |    0.29 |
-|    1000 |       20,000 | binary   |  0.40 |           0.43 |   1.8 |    0.92 |
-|    3000 |       60,000 | binary   |  1.40 |           1.39 |   6.9 |     3.2 |
-
-Without phylogeny, MixedModels.jl is about 10 times faster than phyr for
-gaussian models: with `(1 | sp)` first, the first block of its Cholesky
-factor is diagonal and the block of the sites is a dense 20 by 20
-matrix, so that an evaluation of the likelihood costs about 50
-microseconds with 6000 observations. phyr uses a general sparse Cholesky
-factorization (the precision matrices of phylogenies are not diagonal)
-and analytic gradients. For binary data, phyr and MixedModels.jl are as
-fast: the search of the mode of the random effects (the Laplace
-approximation) takes most of the time.
-
-| Species | Observations | Family   |  phyr | lme4 | glmmTMB |
-|--------:|-------------:|----------|------:|-----:|--------:|
-|     300 |        6,000 | gaussian | 0.056 | 0.46 |    0.85 |
-|    1000 |       20,000 | gaussian |  0.19 |  2.2 |     6.2 |
-|     300 |        6,000 | binary   |  0.36 |  6.4 |     1.0 |
-|    1000 |       20,000 | binary   |   2.4 |   29 |     6.3 |
-
-With the phylogeny, phyr is 3 to 12 times faster than lme4 and glmmTMB
-with one random effect per branch: their Cholesky factors fill in, while
-the precision matrix of the phylogeny (with its internal nodes) has a
-sparse factor. All packages give the same estimates: without phylogeny,
-log-likelihoods within 4e-7 of the best fit of each data set, fixed
-effects within 2e-5 and standard deviations within 5e-5; with the
-phylogeny, log-likelihoods within 1.4e-5, fixed effects and standard
-deviations within 3e-4 (the variances of `(1 | sp)` and `(1 | sp__)` are
-nearly confounded, so that the likelihood is flat in their direction).
-
 ### Large phylogenies
 
 The full model of the simulated data,
