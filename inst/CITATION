@@ -1,0 +1,21 @@
+bibentry(
+  bibtype = "Article",
+  header = "To cite phyr in publications, please use:",
+  title = "phyr: An R package for phylogenetic species-distribution modelling in ecological communities",
+  author = c(person("Daijiang", "Li"),
+             person("Russell", "Dinnage"),
+             person(c("Lucas", "A."), "Nell"),
+             person(c("Matthew", "R."), "Helmus"),
+             person(c("Anthony", "R."), "Ives")),
+  journal = "Methods in Ecology and Evolution",
+  year = "2020",
+  volume = "11",
+  number = "11",
+  pages = "1455--1463",
+  doi = "10.1111/2041-210X.13471",
+  textVersion = paste(
+    "Li, D., Dinnage, R., Nell, L. A., Helmus, M. R. and Ives, A. R. (2020).",
+    "phyr: An R package for phylogenetic species-distribution modelling in ecological communities.",
+    "Methods in Ecology and Evolution, 11(11), 1455-1463. https://doi.org/10.1111/2041-210X.13471"
+  )
+)

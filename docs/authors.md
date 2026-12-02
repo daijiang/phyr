@@ -16,16 +16,20 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/daijiang/phyr/blob/HEAD/DESCRIPTION)
+[`inst/CITATION`](https://github.com/daijiang/phyr/blob/HEAD/inst/CITATION)
 
-Ives A, Dinnage R, Nell LA, Helmus M, Li D (2026). *phyr: Model Based
-Phylogenetic Analysis*. R package version 1.9.1,
-<https://daijiang.github.io/phyr/>.
+Li, D., Dinnage, R., Nell, L. A., Helmus, M. R. and Ives, A. R. (2020).
+phyr: An R package for phylogenetic species-distribution modelling in
+ecological communities. Methods in Ecology and Evolution, 11(11),
+1455-1463. https://doi.org/10.1111/2041-210X.13471
 
-    @Manual{,
-      title = {phyr: Model Based Phylogenetic Analysis},
-      author = {Anthony Ives and Russell Dinnage and Lucas A. Nell and Matthew Helmus and Daijiang Li},
-      year = {2026},
-      note = {R package version 1.9.1},
-      url = {https://daijiang.github.io/phyr/},
+    @Article{,
+      title = {phyr: An R package for phylogenetic species-distribution modelling in ecological communities},
+      author = {Daijiang Li and Russell Dinnage and Lucas A. Nell and Matthew R. Helmus and Anthony R. Ives},
+      journal = {Methods in Ecology and Evolution},
+      year = {2020},
+      volume = {11},
+      number = {11},
+      pages = {1455--1463},
+      doi = {10.1111/2041-210X.13471},
     }

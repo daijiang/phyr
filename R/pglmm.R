@@ -732,6 +732,10 @@
 #' \item{inla.model}{Model object fit by underlying \code{inla} function. Only returned
 #' if \code{bayes = TRUE}}
 #' @author Anthony R. Ives, Daijiang Li, Russell Dinnage
+#' @references Li, D., R. Dinnage, L. A. Nell, M. R. Helmus and A. R. Ives. 2020.
+#' phyr: An R package for phylogenetic species-distribution modelling in ecological
+#' communities. Methods in Ecology and Evolution 11:1455-1463.
+#' \doi{10.1111/2041-210X.13471}
 #' @references Ives, A. R. and M. R. Helmus. 2011. Generalized linear
 #' mixed models for phylogenetic analyses of community
 #' structure. Ecological Monographs 81:511-525.
