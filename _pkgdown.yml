@@ -41,6 +41,7 @@ reference:
     desc: "Pagel's lambda and Blomberg's K, with known measurement error, in linear time."
     contents:
       - phylo_signal
+      - tidy.phylo_signal
   - title: "Helper Functions"
     desc: "Functions to help with data processing."
     contents:

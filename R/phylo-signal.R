@@ -384,3 +384,74 @@ print.phylo_signal <- function(x, digits = max(3, getOption("digits") - 3), ...)
   }
   invisible(x)
 }
+
+#' Tidy and glance methods for phylogenetic signal
+#'
+#' Methods of the generics `tidy()` and `glance()` (package generics, used by
+#' broom) for the results of [phylo_signal()], to get them as one-row data
+#' frames. The columns are the same for lambda and K, with or without test, so
+#' the results of several traits (or of both methods) can be combined with
+#' `rbind()` or `dplyr::bind_rows()`.
+#'
+#' `tidy()` gives `term` (`"lambda"` or `"K"`), `estimate`, `statistic` (the
+#' likelihood ratio of the test of lambda = 0; `NA` for K, whose test has no
+#' statistic other than K itself), `p.value` and `method` (the test). Without
+#' test (`test = FALSE`), `statistic`, `p.value` and `method` are `NA`.
+#'
+#' `glance()` gives `nobs` (the number of species), `sig2`, `logLik`,
+#' `logLik0` (the log-likelihood at lambda = 0, for lambda with test) and
+#' `nsim` (the number of randomizations, for K with test); `NA` where they do
+#' not apply. For K, `sig2` and `logLik` are `NA` without standard errors (see
+#' [phylo_signal()]).
+#'
+#' @param x An object of class "phylo_signal", from [phylo_signal()].
+#' @param ... Ignored.
+#' @return A data frame with one row.
+#' @examples
+#' set.seed(1)
+#' phy <- ape::rcoal(100)
+#' dat <- data.frame(sp = phy$tip.label, se = runif(100, 0.1, 0.3))
+#' dat$mass <- as.vector(t(chol(ape::vcv(phy))) %*% rnorm(100)) + rnorm(100, 0, dat$se)
+#' dat$len <- rnorm(100)
+#'
+#' fit <- phylo_signal(mass, phy, se = se, data = dat, species = sp)
+#' tidy(fit)
+#' glance(fit)
+#'
+#' # several traits in one data frame
+#' do.call(rbind, lapply(c("mass", "len"), function(v) {
+#'   cbind(trait = v, tidy(phylo_signal(v, phy, data = dat, species = sp)))
+#' }))
+#' @method tidy phylo_signal
+#' @export
+tidy.phylo_signal <- function(x, ...) {
+  has_test <- !is.null(x$P)
+  method <- if (!has_test) {
+    NA_character_
+  } else if (x$method == "lambda") {
+    "Likelihood-ratio test (lambda = 0)"
+  } else {
+    "Randomization test"
+  }
+  data.frame(
+    term = x$method,
+    estimate = x[[x$method]],
+    statistic = if (x$method == "lambda" && has_test) x$LR else NA_real_,
+    p.value = if (has_test) x$P else NA_real_,
+    method = method,
+    stringsAsFactors = FALSE
+  )
+}
+
+#' @rdname tidy.phylo_signal
+#' @method glance phylo_signal
+#' @export
+glance.phylo_signal <- function(x, ...) {
+  data.frame(
+    nobs = x$n,
+    sig2 = x$sig2,
+    logLik = x$logL,
+    logLik0 = if (is.null(x$logL0)) NA_real_ else x$logL0,
+    nsim = if (is.null(x$sim_K)) NA_integer_ else length(x$sim_K)
+  )
+}

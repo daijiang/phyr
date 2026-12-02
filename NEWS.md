@@ -1,3 +1,7 @@
+# phyr (development version)
+
+* `tidy()` and `glance()` methods for the results of `phylo_signal()`, which return them as one-row data frames: `tidy()` gives the estimate of lambda or K with the statistic, p-value and name of its test, and `glance()` gives the number of species, `sig2`, the log-likelihoods and the number of randomizations. The columns are the same for lambda and K, so the results of several traits can be combined with `rbind()`.
+
 # phyr 1.9.1
 
 phyr 1.9.1 adds the families `"beta"` and `"betabinomial"`, zero-inflated poisson and negative binomial models with `bayes = FALSE`, and the probit and complementary log-log links for binomial models; standard errors and confidence intervals of predictions; support of car, multcomp, lmtest, MuMIn and ggeffects; clearer errors for common mistakes; and faster fits (gaussian models about 1.5 times, the Laplace approximation 1.2 to 1.4 times, and `pglmm_boot_LRT()`), with the same estimates.
