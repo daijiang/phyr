@@ -29,7 +29,7 @@ knitr::opts_chunk$set(
 * **More families.** `"beta"` for proportions (e.g. percent cover), `"betabinomial"` for overdispersed binomial data, zero-inflated poisson and negative binomial models with `bayes = FALSE`, and the probit and complementary log-log links for binomial models (e.g. presence/absence from plots of different sizes, with `offset(log(area))`). The estimates are those of `glmmTMB()`.
 * **Uncertainty of predictions.** `predict()` gives standard errors (`se.fit = TRUE`) and confidence intervals (`interval = "confidence"`).
 * **Other packages.** `car::Anova()`, `multcomp::glht()`, `lmtest::lrtest()`, MuMIn's `dredge()` and ggeffects work with `pglmm()` models.
-* **Faster fits.** Gaussian models are about 1.5 times faster and the Laplace approximation 1.2 to 1.4 times, with the same estimates, and `pglmm_boot_LRT()` refits the simulated data sets without rebuilding the model. With phylogenetic terms, `pglmm()` is 3 to 12 times faster than `lme4` and `glmmTMB` ([benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html)).
+* **Faster fits.** Gaussian models are about 1.5 times faster and the Laplace approximation 1.2 to 1.4 times, with the same estimates, and `pglmm_boot_LRT()` refits the simulated data sets without rebuilding the model.
 * **Clearer errors** for common mistakes, such as species that are not in the phylogeny.
 
 # What's new in phyr 1.9.0

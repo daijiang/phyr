@@ -22,11 +22,7 @@
 - **Faster fits.** Gaussian models are about 1.5 times faster and the
   Laplace approximation 1.2 to 1.4 times, with the same estimates, and
   [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
-  refits the simulated data sets without rebuilding the model. With
-  phylogenetic terms,
-  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) is 3
-  to 12 times faster than `lme4` and `glmmTMB`
-  ([benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html)).
+  refits the simulated data sets without rebuilding the model.
 - **Clearer errors** for common mistakes, such as species that are not
   in the phylogeny.
 
