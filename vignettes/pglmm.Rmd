@@ -155,7 +155,7 @@ anova(fit0, fit)
 pglmm_profile_LRT(fit, re.number = which(names(fit$ss) == "1|sp__"))
 ```
 
-These tests rely on the chi-square distribution of the likelihood ratio, which can be a poor approximation with few levels of the random terms or few effectively independent species: in simulations of binary data with phylogenetic signal (100 species, 15 sites), the Wald test of a fixed effect rejected a true null hypothesis in about 9% of the data sets and the likelihood ratio test of `anova()` in about 11%, instead of 5% (see the vignette "Performance benchmark"). `pglmm_boot_LRT()` gives a parametric bootstrap test instead (as `pbkrtest::PBmodcomp()`), from refits of both models to responses simulated from the smaller one; it rejected the true null hypothesis in 4% of the data sets:
+These tests rely on the chi-square distribution of the likelihood ratio, which can be a poor approximation with few levels of the random terms or few effectively independent species: in simulations of binary data with phylogenetic signal (100 species, 15 sites), the Wald test of a fixed effect rejected a true null hypothesis in about 9% of the data sets and the likelihood ratio test of `anova()` in about 11%, instead of 5%. `pglmm_boot_LRT()` gives a parametric bootstrap test instead (as `pbkrtest::PBmodcomp()`), from refits of both models to responses simulated from the smaller one; it rejected the true null hypothesis in 4% of the data sets:
 
 ```{r boot}
 fit_x0 <- pglmm(y ~ 1 + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))

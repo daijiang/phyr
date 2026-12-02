@@ -48,8 +48,7 @@ version](https://daijiang.r-universe.dev/phyr/badges/version)](https://daijiang.
 - **Better tests for binary data.** `pglmm_boot_LRT()` gives a
   parametric bootstrap test of nested models, which keeps its nominal
   error rate where Wald and chi-square tests reject a true null
-  hypothesis too often (see the [simulation
-  study](https://daijiang.github.io/phyr/articles/benchmarks.html)).
+  hypothesis too often.
 - **Other packages.** Estimated marginal means and contrasts (emmeans),
   marginal effects (marginaleffects) and effect plots (effects) work
   with `pglmm()` models.

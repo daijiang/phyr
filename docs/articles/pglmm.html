@@ -499,11 +499,10 @@ terms or few effectively independent species: in simulations of binary
 data with phylogenetic signal (100 species, 15 sites), the Wald test of
 a fixed effect rejected a true null hypothesis in about 9% of the data
 sets and the likelihood ratio test of <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> in about 11%,
-instead of 5% (see the vignette “Performance benchmark”).
-<code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> gives a parametric bootstrap test instead
-(as <code><a href="https://rdrr.io/pkg/pbkrtest/man/pb__modcomp.html" class="external-link">pbkrtest::PBmodcomp()</a></code>), from refits of both models to
-responses simulated from the smaller one; it rejected the true null
-hypothesis in 4% of the data sets:</p>
+instead of 5%. <code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> gives a parametric
+bootstrap test instead (as <code><a href="https://rdrr.io/pkg/pbkrtest/man/pb__modcomp.html" class="external-link">pbkrtest::PBmodcomp()</a></code>), from
+refits of both models to responses simulated from the smaller one; it
+rejected the true null hypothesis in 4% of the data sets:</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_x0</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT</a></span><span class="op">(</span><span class="va">fit</span>, <span class="va">fit_x0</span>, nsim <span class="op">=</span> <span class="fl">500</span>, seed <span class="op">=</span> <span class="fl">1</span>, ncores <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span></code></pre></div>

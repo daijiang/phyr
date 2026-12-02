@@ -38,8 +38,7 @@
   [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
   gives a parametric bootstrap test of nested models, which keeps its
   nominal error rate where Wald and chi-square tests reject a true null
-  hypothesis too often (see the [simulation
-  study](https://daijiang.github.io/phyr/articles/benchmarks.html)).
+  hypothesis too often.
 - **Other packages.** Estimated marginal means and contrasts (emmeans),
   marginal effects (marginaleffects) and effect plots (effects) work
   with [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)

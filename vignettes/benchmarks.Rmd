@@ -86,6 +86,8 @@ rbenchmark::benchmark(
 
 The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB of memory) with R 4.6.0 and Apple's Accelerate BLAS library, with phyr 1.4.0, lme4 2.0.1, glmmTMB 1.1.15.2 and Matrix 1.7.5; the times and memory of phyr were measured again with phyr 1.9.1 (and Matrix 1.7.6), whose fits are faster with the same estimates. Each model was fitted once, in a new R session; times are elapsed seconds, and memory is the peak memory of the R session (which uses about 0.3 GB with the packages loaded).
 
+This vignette is about speed. For why phylogenetic random terms matter (without them, tests of the effects of traits on community composition reject a true null hypothesis far too often), see Li, D. & Ives, A. R. (2017) The statistical need to include phylogeny in trait-based analyses of community composition. *Methods in Ecology and Evolution*, 8, 1192–1199, [doi:10.1111/2041-210X.12767](https://doi.org/10.1111/2041-210X.12767).
+
 ## Simulated data
 
 Community data: `nsp` species (with a coalescent tree) at 20 sites, with 80% of the combinations of species and sites observed, a covariate `x`, and phylogenetic and non-phylogenetic variation among species, variation among sites, and phylogenetic variation of species within sites. The phylogenetic effects are simulated along the tree (Brownian motion), so that large trees do not need the covariance matrix of the species.
@@ -203,83 +205,6 @@ The same full model, fitted with the sparse code (the default), with the dense c
 | 1000 | 16,000 |  | 742 | 4.6 |  | 4.1 | 8.6 |
 
 Time (seconds; phyr 1.1.3 was stopped after 900 seconds). The dense code needed 3.3 GB of memory with 400 species and 9.3 GB with 1000 species, the sparse code 0.4 to 0.5 and 0.5 to 0.6 GB. With up to 400 species, the estimates of phyr 1.1.3 and 1.4.0, and of the dense and sparse code, are the same within the tolerances of the optimizers (variances within 0.006, slopes within 2e-4). With 1000 species, the optimizer of the dense code (L-BFGS) failed after one iteration, with a warning, and the dense fit is 668 units of log-likelihood below the sparse one: use the sparse code (the default) for large models.
-
-# Why phylogenetic random terms matter: a simulation study
-
-When related species respond alike, the species are not independent replicates. These simulations compare `pglmm()` with the phylogenetic term (PGLMM), the same model without the phylogeny (GLMM, `(1 | sp)` instead of `(1 | sp__)`) and a GLM without random terms, on data simulated with phylogenetic signal.
-
-Design: 100 species (a coalescent tree of height one) at 15 sites (1500 observations), gaussian, binary and poisson responses, and two questions:
-
-- **Trait**: the effect of a species trait `x`, simulated by Brownian motion (so it has phylogenetic signal), with species effects that have a phylogenetic part (variance 1) and an independent part (variance 0.25), and site effects (variance 0.25).
-- **Trait x environment**: the interaction of the trait with an environmental variable `e` of the sites, with, in addition, phylogenetic species slopes on `e` (variance 0.5).
-
-Each case was simulated 500 times with a true slope of zero (type I error, coverage of the 95% confidence intervals) and 500 times with a slope of 0.3 (power), and fitted with the defaults of `pglmm()` (REML, Laplace approximation, Wald tests):
-
-```{r}
-sim_one <- function(seed, family, scenario, beta, nsp = 100, nsite = 15, phylo = TRUE) {
-  set.seed(seed)
-  phy <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
-  phy$edge.length <- phy$edge.length / max(ape::node.depth.edgelength(phy))
-  L <- t(chol(ape::vcv(phy)))
-  trait <- as.numeric(L %*% rnorm(nsp))
-  trait <- (trait - mean(trait)) / sd(trait)
-  env <- rnorm(nsite)
-  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:nsite), stringsAsFactors = FALSE)
-  i <- match(d$sp, phy$tip.label)
-  k <- match(d$site, paste0("s", 1:nsite))
-  d$x <- trait[i]
-  d$e <- env[k]
-  Lu <- if (phylo) L else diag(nsp) # without signal: independent species effects
-  u <- as.numeric(Lu %*% rnorm(nsp)) + rnorm(nsp, sd = 0.5)
-  v <- rnorm(nsite, sd = 0.5)
-  if (scenario == "trait") {
-    eta <- beta * d$x + u[i] + v[k]
-    f <- list(PGLMM = y ~ x + (1 | sp__) + (1 | site), GLMM = y ~ x + (1 | sp) + (1 | site))
-  } else {
-    w <- sqrt(0.5) * as.numeric(Lu %*% rnorm(nsp))
-    eta <- 0.3 * d$e + beta * d$x * d$e + u[i] + v[k] + w[i] * d$e
-    f <- list(PGLMM = y ~ x * e + (1 | sp__) + (1 | site) + (e | sp__),
-              GLMM = y ~ x * e + (1 | sp) + (1 | site) + (e | sp))
-  }
-  d$y <- switch(family, gaussian = eta + rnorm(nrow(d)),
-                binomial = rbinom(nrow(d), 1, plogis(eta)), poisson = rpois(nrow(d), exp(eta)))
-  lapply(f, function(fo) pglmm(fo, data = d, family = family, cov_ranef = list(sp = phy)))
-}
-```
-
-With phylogenetic signal (true slope zero, except the last column):
-
-| Scenario | Family | Type I error: PGLMM | GLMM | GLM | 95% CI coverage: PGLMM | GLMM | GLM | RMSE: PGLMM | GLMM | Power (slope 0.3): PGLMM |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Trait | gaussian | 6.4% | 61.4% | 81.8% | 93.6% | 38.6% | 18.2% | 0.18 | 0.37 | 52.4% |
-| Trait | binomial | 8.6% | 58.2% | 70.8% | 91.4% | 41.8% | 29.2% | 0.22 | 0.37 | 38.8% |
-| Trait | poisson | 7.2% | 61.4% | 87.8% | 92.8% | 38.6% | 12.2% | 0.18 | 0.37 | 49.6% |
-| Trait x environment | gaussian | 7.4% | 66.0% | 72.2% | 92.6% | 34.0% | 27.8% | 0.11 | 0.27 | 82.0% |
-| Trait x environment | binomial | 9.8% | 49.8% | 54.8% | 90.2% | 50.2% | 45.2% | 0.17 | 0.27 | 55.4% |
-| Trait x environment | poisson | 6.8% | 67.4% | 81.2% | 93.2% | 32.6% | 18.8% | 0.11 | 0.27 | 85.2% |
-
-Without the phylogenetic term, the standard errors were only 19% to 30% of the standard deviations of the estimates across data sets (6% to 27% for the GLM), as the model treats the 100 related species as independent; with it, 87% to 95%. Thus, without the phylogeny, a true null hypothesis was rejected in half or more of the data sets. With it, the estimates were also about twice as accurate (root mean squared error). (The GLMM rejects more often when the slope is 0.3 too, but this is no gain in power, as it also does when the slope is zero.)
-
-Without phylogenetic signal (the same design, with independent species effects of the same variances, and a true slope of zero), the phylogenetic term costs little: the type I errors of PGLMM and GLMM were both close to or below 5%, and the RMSE of PGLMM was 8% to 21% larger (the phylogenetic variance, estimated above zero by chance, competes with the trait, which still has phylogenetic signal):
-
-| Scenario | Family | Type I error: PGLMM | GLMM | GLM | RMSE: PGLMM | GLMM |
-|---|---|---:|---:|---:|---:|---:|
-| Trait | gaussian | 3.0% | 3.6% | 48.0% | 0.126 | 0.108 |
-| Trait | binomial | 3.0% | 3.4% | 29.0% | 0.135 | 0.116 |
-| Trait | poisson | 2.8% | 3.4% | 79.2% | 0.118 | 0.107 |
-| Trait x environment | gaussian | 6.4% | 7.2% | 23.4% | 0.087 | 0.081 |
-| Trait x environment | binomial | 3.6% | 4.0% | 11.4% | 0.108 | 0.089 |
-| Trait x environment | poisson | 5.0% | 5.4% | 79.2% | 0.085 | 0.077 |
-
-## Tests for binary data
-
-With binary data and phylogenetic signal, the Wald test of PGLMM rejected a true null hypothesis somewhat too often (8.6% and 9.8% above). Tests from maximum likelihood fits did worse, as maximum likelihood underestimates the phylogenetic variances when there are effectively few independent species: in the same 500 data sets of each scenario, the Wald test of the ML fits rejected it in 14.2% (trait) and 16.2% (trait x environment) of the data sets, and the likelihood ratio test of `anova()` (from ML fits) in 10.6% and 11.2%. The parametric bootstrap test of `pglmm_boot_LRT()` does not rely on the chi-square approximation; with 199 simulations per test, in 100 data sets of the trait scenario, it rejected the true null hypothesis in 4% of them (the Wald and chi-square tests in 8% and 9% of the same data sets):
-
-```{r}
-m <- sim_one(1, "binomial", "trait", beta = 0)
-m0 <- update(m$PGLMM, . ~ . - x)
-pglmm_boot_LRT(m$PGLMM, m0, nsim = 199, ncores = 8)
-```
 
 # Benchmark for `phylo_signal()`
 

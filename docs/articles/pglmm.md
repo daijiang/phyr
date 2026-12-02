@@ -329,7 +329,7 @@ phylogenetic signal (100 species, 15 sites), the Wald test of a fixed
 effect rejected a true null hypothesis in about 9% of the data sets and
 the likelihood ratio test of
 [`anova()`](https://rdrr.io/r/stats/anova.html) in about 11%, instead of
-5% (see the vignette “Performance benchmark”).
+5%.
 [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
 gives a parametric bootstrap test instead (as
 [`pbkrtest::PBmodcomp()`](https://rdrr.io/pkg/pbkrtest/man/pb__modcomp.html)),
