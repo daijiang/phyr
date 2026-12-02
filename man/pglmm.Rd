@@ -1113,6 +1113,10 @@ Statistical science 32(1): 1-28.
 Li, D., Ives, A. R., & Waller, D. M. 2017.
 Can functional traits account for phylogenetic signal in community composition?
 New Phytologist, 214(2), 607-618.
+
+Li, D. and A. R. Ives. 2017. The statistical need to include
+phylogeny in trait-based analyses of community composition.
+Methods in Ecology and Evolution 8:1192-1199. \doi{10.1111/2041-210X.12767}
 }
 \author{
 Anthony R. Ives, Daijiang Li, Russell Dinnage

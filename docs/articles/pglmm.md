@@ -10,6 +10,14 @@ in phyr 1.5.0 (large phylogenies, more families, confidence intervals,
 model comparison and diagnostics) and 1.9.0 (see the next section), and
 some cases that are not documented in details.
 
+Why include phylogenetic random terms at all? When related species
+respond alike, the species are not independent replicates, and models
+without the phylogeny can reject a true null hypothesis (e.g. no effect
+of a trait on community composition) far too often; see [Li & Ives
+(2017)](https://doi.org/10.1111/2041-210X.12767), The statistical need
+to include phylogeny in trait-based analyses of community composition,
+*Methods in Ecology and Evolution* 8: 1192-1199.
+
 ## Changes in phyr 1.9.0
 
 phyr 1.9.0 changes a few defaults and removes old names; code written
