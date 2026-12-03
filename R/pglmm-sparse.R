@@ -230,7 +230,7 @@ chol_H <- function(A) {
 cov_precision <- function(V) {
   V <- as.matrix(V)
   R <- tryCatch(chol(V), error = function(e) {
-    stop("A covariance matrix in cov_ranef is not positive definite.", call. = FALSE)
+    stop(pglmm_cov_problem(V, "a variable in cov_ranef"), call. = FALSE)
   })
   Qd <- chol2inv(R)
   Q <- Matrix::forceSymmetric(Matrix::Matrix((Qd + t(Qd)) / 2, sparse = TRUE))

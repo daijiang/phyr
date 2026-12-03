@@ -131,9 +131,9 @@ pglmm_re_precision <- function(V, i, levels = NULL) {
     out[c("Q", "logdetQ", "identity")] <- list(Matrix::Diagonal(x = 1 / d), -sum(log(d)), all(d == 1))
     return(out)
   }
-  if (!pglmm_is_pd(V)) {
-    stop("the covariance matrix of random.effects[[", i, "]] is not positive definite.",
-         call. = FALSE)
+  if (!pglmm_is_symmetric(V) || !pglmm_is_pd(V)) {
+    dimnames(V) <- list(levels, levels)
+    stop(pglmm_cov_problem(V, paste0("random.effects[[", i, "]]")), call. = FALSE)
   }
   dimnames(V) <- list(paste0("l", seq_len(q)), paste0("l", seq_len(q)))
   tr <- pglmm_matrix_tree(V)

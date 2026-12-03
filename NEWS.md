@@ -1,5 +1,13 @@
 # phyr (development version)
 
+* Clearer errors for covariance matrices in `cov_ranef` (and phylogenies) that cannot be used. Instead of only saying that the matrix is not positive definite, the error says why, in plain words, names the levels at fault, and suggests a fix:
+  * levels with identical rows (e.g. species with the same trait values, or tips joined by branches of length zero);
+  * levels that are (almost) combinations of others (e.g. a Gaussian kernel, or `T %*% t(T)` with fewer traits than species);
+  * matrices that are not valid covariance matrices (e.g. similarities computed as 1 - distance);
+  * matrices that are not symmetric, or that have missing values or variances of zero.
+
+  Phylogenies with tips joined by branches of length zero now get this error too. Before, they gave "A covariance matrix in cov_ranef is not positive definite" without naming the variable.
+* Covariance matrices in `cov_ranef` and `random.effects` that are not symmetric are now an error. Before, a matrix that was not symmetric but otherwise usable was accepted, and only its upper triangle was used.
 * `tidy()` and `glance()` methods for the results of `phylo_signal()`, which return them as one-row data frames: `tidy()` gives the estimate of lambda or K with the statistic, p-value and name of its test, and `glance()` gives the number of species, `sig2`, the log-likelihoods and the number of randomizations. The columns are the same for lambda and K, so the results of several traits can be combined with `rbind()`.
 
 # phyr 1.9.1

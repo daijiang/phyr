@@ -106,3 +106,54 @@ test_that("observation-level nested terms: 1|obs not added twice, warnings when 
   d2$y <- rnorm(nrow(d2))
   expect_no_warning(suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | sp@site), d2, cov_ranef = cr)))
 })
+
+test_that("covariance matrices that cannot be used: the cause, the levels at fault and a fix", {
+  b <- err_data()
+  sp <- b$phy$tip.label
+  fit <- function(V, ...) suppressWarnings(pglmm(y ~ x + (1 | sp__), b$d, cov_ranef = list(sp = V), ...))
+  # a phylogeny with two tips joined by branches of length zero
+  tr0 <- b$phy
+  tips <- which(tr0$edge[, 2] <= 10)
+  sib <- tips[duplicated(tr0$edge[tips, 1])][1] # a tip whose sister is a tip
+  pair <- tr0$edge[tr0$edge[, 1] == tr0$edge[sib, 1], 2]
+  tr0$edge.length[tr0$edge[, 2] %in% pair] <- 0
+  expect_error(fit(tr0), paste0("phylogeny of variable sp.*", tr0$tip.label[pair[1]], " and ",
+                                tr0$tip.label[pair[2]], ".*branches of length zero"))
+  expect_error(fit(tr0, sparse = FALSE), "branches of length zero")
+  # identical trait values
+  s <- setNames(c(1, 1, 2:9), sp)
+  expect_error(fit(exp(-abs(outer(s, s, "-")))),
+               paste0(sp[1], " and ", sp[2], ".*same trait values.*diag\\(V\\).*not positive definite"))
+  # fewer traits than species
+  tt <- matrix(rnorm(20), 10, dimnames = list(sp, NULL))
+  expect_error(fit(tcrossprod(tt)), "exact combinations of other levels.*T %\\*% t\\(T\\)")
+  # not a covariance matrix (e.g. edited by hand)
+  V <- diag(10)
+  dimnames(V) <- list(sp, sp)
+  V[1:3, 1:3] <- c(1, 0.9, 0.1, 0.9, 1, 0.9, 0.1, 0.9, 1)
+  expect_error(fit(V), "not a valid covariance matrix.*nearPD")
+  # not symmetric, missing values and zero variances
+  V2 <- diag(10)
+  dimnames(V2) <- list(sp, sp)
+  V2[1:3, 1:3] <- c(1, 0.9, 0.1, 0.9, 1, 0.9, 0.1, 0.9, 1)
+  V2[2, 5] <- 0.3
+  expect_error(fit(V2), "not symmetric")
+  # also when the matrix would pass the test of positive definiteness, which
+  # uses only its upper triangle
+  V5 <- diag(10) + 0.5
+  dimnames(V5) <- list(sp, sp)
+  V5[1, 2] <- 0.6
+  expect_true(pglmm_is_pd(V5))
+  ab <- rownames(V5)[1:2] # named in either order (the matrix is reordered to the levels)
+  expect_error(fit(V5), paste0("not symmetric: the value for (", ab[1], " and ", ab[2], "|",
+                               ab[2], " and ", ab[1], ") "))
+  V3 <- ape::vcv(b$phy)
+  V3[4, 4] <- 0
+  expect_error(fit(V3), paste0("variance \\(diagonal value\\) of ", sp[4]))
+  V3 <- ape::vcv(b$phy)
+  V3[4, 5] <- V3[5, 4] <- NA
+  expect_error(fit(V3), "missing or infinite values")
+  # the suggested fix works
+  V4 <- tcrossprod(tt)
+  expect_s3_class(fit(V4 + diag(1e-6 * mean(diag(V4)), nrow(V4))), "communityPGLMM")
+})

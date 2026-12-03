@@ -9,6 +9,88 @@ pglmm_is_pd <- function(V, tol = 1e-10) {
   !is.null(R) && min(diag(R))^2 > tol * max(abs(diag(V)))
 }
 
+# Whether a matrix is symmetric, up to rounding (missing values are left to
+# pglmm_cov_problem())
+pglmm_is_symmetric <- function(V) {
+  V <- as.matrix(V)
+  m <- max(abs(V[is.finite(V)]), 0)
+  !any(abs(V - t(V)) > 1e-8 * m, na.rm = TRUE)
+}
+
+# Why the covariance matrix V of `what` (e.g. "variable sp in cov_ranef") is
+# not positive definite, in words that do not need linear algebra: the levels
+# at fault (row names of V), the usual cause and a fix. tree: V comes from a
+# phylogeny. The message ends with the technical term, for those who know it.
+pglmm_cov_problem <- function(V, what, tree = FALSE) {
+  V <- as.matrix(V)
+  lev <- rownames(V)
+  if (is.null(lev)) lev <- as.character(seq_len(nrow(V)))
+  n <- nrow(V)
+  msg <- function(..., tech = TRUE) {
+    paste0("The covariance matrix of ", what, " cannot be used: ", ...,
+           if (tech) "\n(Technically, the matrix is not positive definite.)")
+  }
+  fix_diag <- "add a small amount to its diagonal, e.g. V + diag(1e-6 * mean(diag(V)), nrow(V))"
+  bad <- !is.finite(V)
+  if (any(bad)) {
+    return(msg("it has missing or infinite values (in the rows of ",
+               ps_some(lev[rowSums(bad) > 0]), ")."))
+  }
+  if (!pglmm_is_symmetric(V)) {
+    ij <- which(abs(V - t(V)) > 1e-8 * max(abs(V)), arr.ind = TRUE)[1, ]
+    return(msg("it is not symmetric: the value for ", lev[ij[1]], " and ", lev[ij[2]],
+               " is not the value for ", lev[ij[2]], " and ", lev[ij[1]], ".", tech = FALSE))
+  }
+  if (any(diag(V) <= 0)) {
+    return(msg("the variance (diagonal value) of ", ps_some(lev[diag(V) <= 0]),
+               " is zero or negative; every level needs a positive variance."))
+  }
+  # levels with the same row (up to rounding): their effects are the same
+  # random variable, so the model cannot tell them apart. Rows are compared
+  # through two fixed projections (cheap for large matrices)
+  P <- V %*% cbind(sin(seq_len(n)), cos(1.7 * seq_len(n))) / max(abs(V))
+  key <- paste(signif(P[, 1], 8), signif(P[, 2], 8))
+  grp <- split(lev, factor(key, levels = unique(key)))
+  grp <- grp[lengths(grp) > 1]
+  if (length(grp)) {
+    same <- vapply(utils::head(grp, 3), function(g) {
+      if (length(g) == 2) paste(g, collapse = " and ") else paste(ps_some(g), "(all the same)")
+    }, "")
+    return(msg(
+      "some levels have exactly the same values, so the model cannot tell their effects apart: ",
+      paste(same, collapse = "; "), if (length(grp) > 3) "; ...", ".\n",
+      if (tree) {
+        paste0("In a phylogeny, this happens when tips are joined by branches of length zero. ",
+               "Give these tips short branches, or merge them into one level in the data.")
+      } else {
+        paste0("This happens, for example, when species have the same trait values or sites ",
+               "the same coordinates. Merge these levels into one in the data, or ", fix_diag, ".")
+      }))
+  }
+  # nearly singular if adding a little to the diagonal makes it usable (the
+  # fix suggested below), otherwise it has clearly negative eigenvalues
+  if (!pglmm_is_pd(V + diag(1e-6 * mean(diag(V)), n))) {
+    return(msg(
+      "it is not a valid covariance matrix, as it implies negative variances for some ",
+      "combinations of levels.\nThis happens with similarities computed as 1 - distance, ",
+      "with correlations computed from incomplete data, and with matrices edited by hand. ",
+      "Compute it from distances d with a kernel such as exp(-d / l), or use the closest ",
+      "valid matrix, Matrix::nearPD(V)$mat."))
+  }
+  C <- stats::cov2cor(V)
+  diag(C) <- NA
+  ij <- which(C == max(C, na.rm = TRUE), arr.ind = TRUE)[1, ]
+  msg("some levels are (almost) exact combinations of other levels, so the model cannot tell ",
+      "their effects apart",
+      if (C[ij[1], ij[2]] > 0.9999) {
+        paste0(" (e.g. ", lev[ij[1]], " and ", lev[ij[2]], " are almost identical: correlation ",
+               signif(C[ij[1], ij[2]], 6), ")")
+      }, ".\n",
+      "This happens with a Gaussian kernel exp(-(d / l)^2) of distances d (exp(-d / l) works ",
+      "better), with matrices computed as T %*% t(T) from fewer traits than levels, and with ",
+      "levels that are almost identical. To use the matrix, ", fix_diag, ".")
+}
+
 #' Process the var-cov matrices of random terms
 #'
 #' @param x A named list of var-cov matrices of random terms. The names should be the
@@ -40,6 +122,10 @@ parse_conv_ranef <- function(x, df, standardize = TRUE) {
         xx <- ape::drop.tip(xx, setdiff(xx$tip.label, spl))
       }
       Vphy <- ape::vcv(xx)
+      if (!pglmm_is_pd(Vphy)) {
+        stop(pglmm_cov_problem(Vphy, paste0("the phylogeny of variable ", names(x)[i],
+                                            " in cov_ranef"), tree = TRUE), call. = FALSE)
+      }
       if (standardize) {
         Vphy <- Vphy / max(Vphy)
         Vphy <- Vphy / exp(determinant(Vphy)$modulus[1] / ape::Ntip(xx))
@@ -61,10 +147,10 @@ parse_conv_ranef <- function(x, df, standardize = TRUE) {
                     " must be the same and in the same order"))
       }
       xx <- xx[spl, spl, drop = FALSE]
-      if (!pglmm_is_pd(xx)) {
-        stop("The covariance matrix of variable ", names(x)[i], " in cov_ranef is not positive ",
-             "definite (e.g. two levels with the same rows, such as tips of a phylogeny joined by ",
-             "branches of length zero); pglmm() needs positive definite covariance matrices.",
+      # (chol() uses only the upper triangle, so a matrix that is not
+      # symmetric could pass the test of positive definiteness)
+      if (!pglmm_is_symmetric(xx) || !pglmm_is_pd(xx)) {
+        stop(pglmm_cov_problem(xx, paste0("variable ", names(x)[i], " in cov_ranef")),
              call. = FALSE)
       }
       if (standardize && abs(det(xx) - 1) > 0.0001) {
