@@ -67,36 +67,40 @@ double cor_phylo_LL(NumericVector par,
   // OU transform
   arma::mat C = make_C(n, p, tau, d, Vphy, R);
   
-  arma::mat V = make_V(C, MM);
+  arma::mat& V = C;
+  V.diag() += arma::vectorise(MM);
   if (V.has_nan() || V.has_inf()) return MAX_RETURN;
+  // one Cholesky factorization V = Lc Lc' for the condition number, the
+  // determinant and the quadratic forms (instead of inverting V), in place
+  arma::mat& Lc = V;
   double rcond_dbl = 0;
-  rcond_dbl = arma::rcond(V);
+  if (!chol_rcond(Lc, rcond_dbl)) return MAX_RETURN;
   if (!std::isfinite(rcond_dbl) || rcond_dbl < rcond_threshold) return MAX_RETURN;
   
-  arma::mat iV = arma::inv(V);
-  arma::mat denom = UU.t() * iV * UU;
+  // W = Lc^-1 UU and z = Lc^-1 XX, so that UU' iV UU = W'W, UU' iV XX = W'z
+  arma::mat W = arma::solve(arma::trimatl(Lc), UU);
+  arma::mat z = arma::solve(arma::trimatl(Lc), XX);
+  arma::mat denom = W.t() * W;
   if (denom.has_nan() || denom.has_inf()) return MAX_RETURN;
   rcond_dbl = arma::rcond(denom);
   if (!std::isfinite(rcond_dbl) || rcond_dbl < rcond_threshold) return MAX_RETURN;
   
-  arma::mat num = UU.t() * iV * XX;
+  arma::mat num = W.t() * z;
   arma::vec B0 = arma::solve(denom, num);
-  arma::mat H = XX - UU * B0;
+  // H' iV H, with H = XX - UU B0
+  arma::vec r = z - W * B0;
+  double quad = arma::dot(r, r);
   
-  double logdetV, det_sign;
-  arma::log_det(logdetV, det_sign, iV);
+  double logdetV = 2 * arma::sum(arma::log(Lc.diag()));
   if (!std::isfinite(logdetV)) return MAX_RETURN;
-  logdetV *= -1;
   
   double LL;
   if (REML) {
-    arma::mat to_det = UU.t() * iV * UU;
-    double det_val;
-    arma::log_det(det_val, det_sign, to_det);
-    double lhs = arma::as_scalar(H.t() * iV * H);
-    LL = 0.5 * (logdetV + det_val + lhs);
+    double det_val, det_sign;
+    arma::log_det(det_val, det_sign, denom);
+    LL = 0.5 * (logdetV + det_val + quad);
   } else {
-    LL = 0.5 * arma::as_scalar(logdetV + H.t() * iV * H);
+    LL = 0.5 * (logdetV + quad);
   }
   
   if (verbose) {
@@ -150,16 +154,19 @@ std::vector<double> return_rcond_vals(const LogLikInfo& ll_info) {
   arma::mat C = make_C(n, p, tau, d, Vphy, R);
   
   arma::mat V = make_V(C, MM);
-  double rcond_dbl = 0;
-  if (V.has_nan() || V.has_inf()) {
-    rcond_dbl = arma::datum::nan;
-  } else {
-    rcond_dbl = arma::rcond(V);
-  }
+  arma::mat Lc = V;
+  double rcond_dbl = arma::datum::nan;
+  bool pd = !V.has_nan() && !V.has_inf() && chol_rcond(Lc, rcond_dbl);
+  if (!pd && !V.has_nan() && !V.has_inf()) rcond_dbl = arma::rcond(V);
   rconds_out[0] = rcond_dbl;
   
-  arma::mat iV = arma::inv(V);
-  arma::mat denom = UU.t() * iV * UU;
+  arma::mat denom;
+  if (pd) {
+    arma::mat W = arma::solve(arma::trimatl(Lc), UU);
+    denom = W.t() * W;
+  } else {
+    denom = UU.t() * arma::inv(V) * UU;
+  }
   if (denom.has_nan() || denom.has_inf()) {
     rcond_dbl = arma::datum::nan;
   } else {

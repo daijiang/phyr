@@ -349,26 +349,44 @@ inline arma::vec make_d(const arma::vec& par, const uint_t& p,
 }
 
 
-// OU transform
+// a^b for a matrix b, as exp(b log(a)) (much faster than pow(), the same to
+// rounding), or with pow() for a <= 0
+inline arma::mat pow_mat(const double& a, const arma::mat& b) {
+  if (!(a > 0)) return flex_pow(a, b);
+  return arma::exp(b * std::log(a));
+}
+
+// OU transform: block (i, j) of C, for variates i and j, is
+//   R(i, j) d_i^tau % (d_j^tau)' % (1 - (d_i d_j)^Vphy) / (1 - d_i d_j).
+// d_i^tau is computed once per variate, and C is symmetric (tau' for d_j, and
+// Vphy and R symmetric), so only the blocks i <= j are computed, and the
+// blocks j > i are their transposes.
 inline arma::mat make_C(const uint_t& n, const uint_t& p,
                         const arma::mat& tau, const arma::vec& d, 
                         const arma::mat& Vphy, const arma::mat& R) {
   
-  
-  arma::mat C(p * n, p * n, arma::fill::zeros);
-  arma::mat Cd, w, x, y, z;
+  arma::mat C(p * n, p * n);
+  std::vector<arma::mat> dtau(p);
+  for (uint_t i = 0; i < p; i++) dtau[i] = pow_mat(d(i), tau);
+  arma::mat w;
   for (uint_t i = 0; i < p; i++) {
-    for (uint_t j = 0; j < p; j++) {
-      x = flex_pow(d(i), tau);
-      y = flex_pow(d(j), tau.t());
-      w = flex_pow(d(i) * d(j), Vphy);
-      z = 1 - w;
-      Cd = x % y % z;
-      Cd /= (1 - d(i) * d(j));
-      Cd *= R(i,j);
-      for (uint_t ii = n * i, kk = 0; ii < (i + 1) * n; ii++, kk++) {
-        for (uint_t jj = n * j, ll = 0; jj < (j + 1) * n; jj++, ll++) {
-          C(ii,jj) = Cd(kk,ll);
+    for (uint_t j = i; j < p; j++) {
+      const arma::mat& x = dtau[i];
+      const arma::mat& y = dtau[j];  // used transposed
+      const double dd = d(i) * d(j);
+      const double den = 1 - dd;
+      const double r = R(i, j);
+      w = pow_mat(dd, Vphy);
+      for (uint_t ll = 0; ll < n; ll++) {
+        const double* xl = x.colptr(ll);
+        const double* wl = w.colptr(ll);
+        double* Cl = C.colptr(n * j + ll) + n * i;
+        for (uint_t kk = 0; kk < n; kk++) {
+          double c = xl[kk] * y(ll, kk) * (1 - wl[kk]);
+          c /= den;
+          c *= r;
+          Cl[kk] = c;
+          C(n * j + ll, n * i + kk) = c;
         }
       }
     }
@@ -378,15 +396,27 @@ inline arma::mat make_C(const uint_t& n, const uint_t& p,
 }
 
 inline arma::mat make_V(const arma::mat& C, const arma::mat& MM) {
-  arma::vec MMvec = arma::vectorise(MM);
-  arma::mat MMdiagmat = arma::diagmat(MMvec);
-  arma::mat V(C.n_rows, C.n_cols, arma::fill::zeros);
-  for (uint_t i = 0; i < C.n_rows; i++) {
-    for (uint_t j = 0; j < C.n_cols; j++) {
-      V(i,j) = C(i,j) + MMdiagmat(i,j);
-    }
-  }
+  arma::mat V = C;
+  V.diag() += arma::vectorise(MM);
   return V;
+}
+
+// Replace V by its lower Cholesky factor Lc (V = Lc Lc'; the upper triangle
+// keeps V, so use it as trimatl(V)), and give the reciprocal condition number
+// of V in the 1-norm, estimated from the factor (LAPACK dpotrf and dpocon).
+// Returns false if V is not positive definite.
+inline bool chol_rcond(arma::mat& V, double& rc) {
+  char uplo = 'L';
+  arma::blas_int n = V.n_rows, info = 0;
+  double anorm = arma::norm(V, 1);
+  rc = 0;
+  arma::lapack::potrf(&uplo, &n, V.memptr(), &n, &info);
+  if (info != 0) return false;
+  arma::podarray<double> work(3 * V.n_rows);
+  arma::podarray<arma::blas_int> iwork(V.n_rows);
+  arma::lapack::pocon(&uplo, &n, V.memptr(), &n, &anorm, &rc, work.memptr(),
+                      iwork.memptr(), &info);
+  return info == 0;
 }
 
 // Correlation matrix
