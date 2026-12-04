@@ -24,6 +24,12 @@ knitr::opts_chunk$set(
 [![R-universe version](https://daijiang.r-universe.dev/phyr/badges/version)](https://daijiang.r-universe.dev/phyr)
 <!-- badges: end -->
 
+# What's new in phyr 1.9.3
+
+* **Phylogenetic diversity in one call.** `phylo_alpha()` gives PD, phylogenetic endemism, MPD, MNTD, VPD, PSV, PSR, PSE and PSC of each site, with standardized effect sizes that are exact for PD, MPD, PSV and PSR (no randomizations) and from randomizations for the others. `phylo_beta()` gives PhyloSor, UniFrac (unweighted or weighted) and PCD, with their turnover and nestedness parts, between pairs of sites or among all sites. Both are much faster than picante and betapart (e.g. thousands of times for standardized PD and for PhyloSor); see the article *Phylogenetic diversity: alpha and beta*.
+* **New `pd()` and `mpd()`**, with exact null means and standard deviations, and **correct expected variances of PSV and PSR**, which were wrong in earlier versions (and in picante).
+* **`cor_phylo()` is faster and more reliable**: 4 to 20 times faster, and by default it restarts the optimizer from its solution, which reaches the optimum where one run could stop far from it. Fits can change; see the [NEWS](https://daijiang.github.io/phyr/news/index.html).
+
 # What's new in phyr 1.9.1
 
 * **More families.** `"beta"` for proportions (e.g. percent cover), `"betabinomial"` for overdispersed binomial data, zero-inflated poisson and negative binomial models with `bayes = FALSE`, and the probit and complementary log-log links for binomial models (e.g. presence/absence from plots of different sizes, with `offset(log(area))`). The estimates are those of `glmmTMB()`.

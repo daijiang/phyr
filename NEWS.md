@@ -1,4 +1,4 @@
-# phyr (development version)
+# phyr 1.9.3
 
 * Clearer errors for covariance matrices in `cov_ranef` (and phylogenies) that cannot be used. Instead of only saying that the matrix is not positive definite, the error says why, in plain words, names the levels at fault, and suggests a fix:
   * levels with identical rows (e.g. species with the same trait values, or tips joined by branches of length zero);

@@ -18,7 +18,7 @@ knitr::opts_chunk$set(
 
 # Benchmark for phylogenetic diversity functions
 
-The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB of memory) with R 4.6.0, phyr 1.9.1, picante 1.8.4 and betapart 1.6.1. Times are elapsed seconds per call; calls of less than a second were repeated and their mean taken.
+The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB of memory) with R 4.6.0, phyr 1.9.3, picante 1.8.4 and betapart 1.6.1. Times are elapsed seconds per call; calls of less than a second were repeated and their mean taken.
 
 ## Simulated data
 
