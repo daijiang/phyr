@@ -230,6 +230,74 @@ test_that("pd() gives Faith's PD and its exact mean and standard deviation", {
                suppressWarnings(picante::pd(cm, phylotree, include.root = FALSE))$PD[-1])
 })
 
+test_that("phylo_alpha() gives the alpha diversity indices of each site", {
+  cm <- as.matrix(comm_a)
+  cm[2, ] <- 0                                  # no species
+  cm[3, ] <- 0
+  cm[3, 4] <- 2                                 # one species
+  cm[4, ] <- 0
+  cm[4, 1:2] <- c(3, 1)                         # two species
+  x <- phylo_alpha(cm, phylotree, standardize = TRUE)
+  expect_equal(rownames(x), rownames(cm))
+  expect_equal(names(x), c("SR", paste0(rep(c("PD", "MPD"), each = 4), c("", "_mean", "_sd", "_ses")),
+                           "MNTD", paste0(rep(c("PSV", "PSR"), each = 4), c("", "_mean", "_sd", "_ses")),
+                           "PSE", "PSC"))
+  p <- pd(cm, phylotree)
+  m <- mpd(cm, phylotree)
+  s <- psd(cm, phylotree)
+  expect_equal(x$SR, p$SR)
+  expect_equal(x[c("PD", "PD_mean", "PD_sd", "PD_ses")], unname(p[c("PD", "PD_mean", "PD_sd", "SES")]),
+               ignore_attr = TRUE)
+  expect_equal(x[c("MPD", "MPD_mean", "MPD_sd", "MPD_ses")],
+               unname(m[c("MPD", "MPD_mean", "MPD_sd", "SES")]), ignore_attr = TRUE)
+  expect_equal(x$PSV, s$PSVs)
+  expect_equal(x$PSV_sd^2, s$vars)
+  expect_equal(x$PSR, s$PSR)
+  expect_equal(x$PSE, s$PSEs)
+  expect_equal(x$PSC, s$PSCs)
+  expect_equal(x$PSR_ses, x$PSV_ses)
+  # the null mean of PSV is the PSV of the pool (all the columns of comm)
+  expect_equal(x$PSV_mean[5], psv(stats::setNames(rep(1, ncol(cm)), colnames(cm)), phylotree)$PSVs)
+  # one species on an ultrametric tree: PD does not vary
+  expect_equal(x$PD_sd[3], 0)
+  expect_true(is.na(x$PD_ses[3]))
+  # MNTD and VPD, unweighted and weighted, from the distances
+  D <- ape::cophenetic.phylo(phylotree)
+  ref <- t(apply(cm, 1, function(r) {
+    sp <- names(r)[r > 0]
+    if (length(sp) < 2) return(rep(NA, 5))
+    d <- D[sp, sp]
+    lt <- lower.tri(d)
+    w <- outer(r[sp], r[sp])[lt]
+    diag(d) <- Inf
+    wm <- sum(w * d[lt]) / sum(w)
+    np <- sum(lt)
+    c(mean(apply(d, 1, min)), if (np > 1) var(d[lt]) else NA,
+      wm, sum(r[sp] * apply(d, 1, min)) / sum(r[sp]),
+      if (np > 1) sum(w * (d[lt] - wm)^2) / sum(w) * np / (np - 1) else NA)
+  }))
+  y <- phylo_alpha(cm, phylotree, index = c("mntd", "vpd"))
+  expect_equal(y$MNTD, unname(ref[, 1]))
+  expect_equal(y$VPD, unname(ref[, 2]))
+  z <- phylo_alpha(cm, phylotree, index = c("mpd", "mntd", "vpd"), abundance = TRUE)
+  expect_equal(z$MPD, unname(ref[, 3]))
+  expect_equal(z$MNTD, unname(ref[, 4]))
+  expect_equal(z$VPD, unname(ref[, 5]))
+  expect_message(phylo_alpha(cm, phylotree, index = "mpd", abundance = TRUE, standardize = TRUE),
+                 "no standardized values")
+  # var-cov and distance matrices; species not in the tree, with one message
+  expect_equal(phylo_alpha(cm, ape::vcv(phylotree)), x[c("SR", "MPD", "MNTD", "PSV", "PSR", "PSE", "PSC")])
+  expect_equal(phylo_alpha(cm, D), x[c("SR", "MPD", "MNTD")])
+  expect_error(phylo_alpha(cm, D, index = c("mpd", "psv")), "only MPD, MNTD and VPD")
+  expect_error(phylo_alpha(cm, ape::vcv(phylotree), index = "pd"), "PD needs a phylogeny")
+  msgs <- testthat::capture_messages(phylo_alpha(cbind(cm, not_a_tip = 1), phylotree))
+  expect_length(msgs, 1)
+  expect_match(msgs, "Dropping 1 species")
+  skip_if_not_installed("picante")
+  expect_equal(x$MNTD, picante::mntd(cm, D))
+  expect_equal(z$MNTD, picante::mntd(cm, D, abundance.weighted = TRUE))
+})
+
 test_that("phylo_beta() gives PhyloSor, UniFrac and their partitions", {
   set.seed(3)
   tree <- ape::di2multi(ape::rtree(40), 0.05)   # not ultrametric, with polytomies

@@ -20,6 +20,7 @@ reference:
     desc: >
       Functions to calculate alpha and beta phylogenetic diversity
     contents: 
+      - phylo_alpha
       - starts_with("ps")
       - mpd
       - pd

@@ -11,6 +11,18 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// pair_dist_stats_cpp
+NumericMatrix pair_dist_stats_cpp(const NumericMatrix& W, const NumericMatrix& C);
+RcppExport SEXP _phyr_pair_dist_stats_cpp(SEXP WSEXP, SEXP CSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type W(WSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type C(CSEXP);
+    rcpp_result_gen = Rcpp::wrap(pair_dist_stats_cpp(W, C));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cor_phylo_LL
 double cor_phylo_LL(NumericVector par, const arma::mat& XX, const arma::mat& UU, const arma::mat& MM, const arma::mat& Vphy, const arma::mat& tau, const bool& REML, const bool& constrain_d, const double& lower_d, const bool& verbose, const double& rcond_threshold);
 RcppExport SEXP _phyr_cor_phylo_LL(SEXP parSEXP, SEXP XXSEXP, SEXP UUSEXP, SEXP MMSEXP, SEXP VphySEXP, SEXP tauSEXP, SEXP REMLSEXP, SEXP constrain_dSEXP, SEXP lower_dSEXP, SEXP verboseSEXP, SEXP rcond_thresholdSEXP) {
@@ -564,6 +576,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_phyr_pair_dist_stats_cpp", (DL_FUNC) &_phyr_pair_dist_stats_cpp, 2},
     {"_phyr_cor_phylo_LL", (DL_FUNC) &_phyr_cor_phylo_LL, 11},
     {"_phyr_cor_phylo_cpp", (DL_FUNC) &_phyr_cor_phylo_cpp, 14},
     {"_phyr_one_boot_cpp", (DL_FUNC) &_phyr_one_boot_cpp, 19},

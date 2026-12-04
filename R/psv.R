@@ -208,14 +208,11 @@ mpd <- function(comm, tree, standardize = TRUE, prune.tree = FALSE, cpp = TRUE) 
   x <- psd_compute(dat$comm, dat$Cmatrix, psv = TRUE, cpp = cpp)
   cols <- list(MPD = 2 * x$PSVs, SR = x$SR)
   if (standardize) {
-    moments <- psv_null_moments(dat$Cmatrix, cpp)
-    sds <- 2 * sqrt(psv_expected_var(x$SR, dat$Cmatrix, moments = moments))
-    cols$MPD_mean <- ifelse(x$SR > 1, 2 * moments[1], NA_real_)
-    cols$MPD_sd <- sds
-    ses <- (cols$MPD - cols$MPD_mean) / sds
-    ses[!is.finite(ses)] <- NA
-    cols$SES <- ses
-    cols$NRI <- -ses
+    z <- psv_null_stats(cols$MPD, x$SR, dat$Cmatrix, k = 2, cpp = cpp)
+    cols$MPD_mean <- z$mean
+    cols$MPD_sd <- z$sd
+    cols$SES <- z$ses
+    cols$NRI <- -z$ses
   }
   site_df(cols, dat$comm)
 }
@@ -374,6 +371,19 @@ psv_null_moments <- function(Cmatrix, cpp = TRUE) {
   c(abar, A1 / (N * (N - 1)),
     if (N > 2) A2 / (N * (N - 1) * (N - 2)) else 0,
     if (N > 3) A3 / (N * (N - 1) * (N - 2) * (N - 3)) else 0)
+}
+
+# Mean, standard deviation and standardized effect size of k * PSV (value), for
+# sites of SR species drawn at random from the pool (the species of Cmatrix);
+# k is a number or one per site. NA for sites with fewer than two species, and
+# SES also for sites with all species of the pool.
+psv_null_stats <- function(value, SR, Cmatrix, k = 1, cpp = TRUE,
+                           moments = psv_null_moments(Cmatrix, cpp)) {
+  mean <- ifelse(SR > 1, k * moments[1], NA_real_)
+  sd <- k * sqrt(psv_expected_var(SR, Cmatrix, moments = moments))
+  ses <- (value - mean) / sd
+  ses[!is.finite(ses)] <- NA
+  list(mean = mean, sd = sd, ses = ses)
 }
 
 psv_expected_var <- function(SR, Cmatrix, cpp = TRUE, moments = psv_null_moments(Cmatrix, cpp)) {
