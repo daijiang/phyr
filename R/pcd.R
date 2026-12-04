@@ -130,6 +130,7 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
 #' @return A list of a variety of pairwise dissimilarities.
 #' @references Ives, A. R., & Helmus, M. R. 2010. Phylogenetic metrics of community similarity. 
 #'   The American Naturalist, 176(5), E128-E142.
+#' @seealso \code{\link{phylo_beta}}, which also gives PCD, with PhyloSor and UniFrac
 #' @export
 #' @examples
 #' x1 = pcd_pred(comm_1 = comm_a, comm_2 = comm_b, tree = phylotree, reps = 100)

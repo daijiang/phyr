@@ -1,8 +1,9 @@
-#' Phylogenetic beta diversity: PhyloSor and UniFrac
+#' Phylogenetic beta diversity: PhyloSor, UniFrac and PCD
 #'
 #' Calculate the phylogenetic dissimilarity between each pair of sites (or
 #' among all sites): 1 - PhyloSor (Bryant et al. 2008), UniFrac (Lozupone &
-#' Knight 2005), or their abundance-weighted versions; and optionally their
+#' Knight 2005), their abundance-weighted versions, or the phylogenetic
+#' community dissimilarity (PCD, Ives & Helmus 2010); and optionally their
 #' components.
 #'
 #' @section PhyloSor and UniFrac:
@@ -66,28 +67,52 @@
 #' changes PhyloSor and unweighted UniFrac, by removing branches all sites
 #' share.
 #'
+#' @section PCD:
+#' \code{index = "pcd"} gives the phylogenetic community dissimilarity of Ives &
+#' Helmus (2010) computed by \code{\link{pcd}}: how much of the phylogenetic
+#' variation of the species of a site is not predicted by the species of the
+#' other site, relative to its expected value for random sites of the same
+#' richness. PCD uses presence/absence (no \code{abundance = TRUE}) and has no
+#' multiple-site version. Its expected values come from random draws (see
+#' \code{\link{pcd_pred}}); arguments in \code{...} are passed to \code{pcd()},
+#' e.g. \code{expectation} (the result of \code{pcd_pred()}) or \code{reps}.
+#' With \code{partition = TRUE}, the components are \code{compositional}
+#' (PCDc, the Sorensen dissimilarity relative to its expected value) and
+#' \code{phylogenetic} (PCDp): note that \code{total = compositional *
+#' phylogenetic}, a product, not a sum. PCD is 1 for random sites of the
+#' expected richness and can exceed 1. Unlike PhyloSor and UniFrac, which
+#' measure the branch lengths that sites share, PCD works with the
+#' phylogenetic covariances, so \code{tree} can also be a var-cov matrix.
+#'
 #' @param comm Community data matrix, site as rows and species as columns, site
 #'   names as row names; abundances or presence/absence (any value above zero is
 #'   a presence). Species not in \code{tree} are dropped with a message.
 #' @param tree A phylogeny of class "phylo". If it has no branch lengths, all
-#'   branches have length one.
-#' @param index \code{"phylosor"} (the default) or \code{"unifrac"}.
+#'   branches have length one. With \code{index = "pcd"}, also a phylogenetic
+#'   var-cov matrix (see \code{\link{pcd}}).
+#' @param index \code{"phylosor"} (the default), \code{"unifrac"} or
+#'   \code{"pcd"}.
 #' @param abundance Logical, default is FALSE: use presence/absence. TRUE
 #'   weights branches by the abundances of the species below them (see the
-#'   section on abundance-weighted indices).
+#'   section on abundance-weighted indices); not for \code{index = "pcd"}.
 #' @param partition Logical, default is FALSE: also return the components of
 #'   the dissimilarity.
 #' @param pairwise Logical, default is TRUE: dissimilarities between each pair
 #'   of sites. FALSE gives the multiple-site dissimilarity among all sites; not
-#'   for weighted UniFrac.
+#'   for PCD and weighted UniFrac.
+#' @param ... With \code{index = "pcd"}, arguments passed to \code{\link{pcd}}
+#'   (e.g. \code{expectation}, \code{reps}, \code{cpp}, \code{verbose}, which
+#'   is FALSE by default here).
 #' @return With \code{pairwise = TRUE}, a \code{dist} object of dissimilarities
 #'   between sites or, with \code{partition = TRUE}, a list of three \code{dist}
 #'   objects: the two components and \code{total} (\code{turnover} and
 #'   \code{nestedness} for PhyloSor and UniFrac, \code{balanced} and
-#'   \code{gradient} for abundance-weighted PhyloSor). With \code{pairwise = FALSE}, a number or,
+#'   \code{gradient} for abundance-weighted PhyloSor, \code{compositional} and
+#'   \code{phylogenetic} for PCD). With \code{pairwise = FALSE}, a number or,
 #'   with \code{partition = TRUE}, a named vector of the three. The
 #'   dissimilarity is NA between two sites without species (and the components
-#'   when one site has no species, as they are then 0/0).
+#'   when one site has no species, as they are then 0/0; and PCD for any site
+#'   without species).
 #' @references Bryant J.A., Lamanna C., Morlon H., Kerkhoff A.J., Enquist B.J. &
 #'   Green J.L. 2008. Microbes on mountainsides: contrasting elevational patterns
 #'   of bacterial and plant diversity. Proceedings of the National Academy of
@@ -117,7 +142,9 @@
 #'   D. 2012. Quantifying phylogenetic beta diversity: distinguishing between
 #'   "true" turnover of lineages and phylogenetic diversity gradients. PLoS ONE,
 #'   7, e42760.
-
+#'
+#'   Ives A.R. & Helmus M.R. 2010. Phylogenetic metrics of community similarity.
+#'   The American Naturalist, 176, E128-E142.
 #' @seealso \code{\link{pd}}, \code{\link{pcd}}
 #' @export
 #' @examples
@@ -126,9 +153,16 @@
 #' phylo_beta(comm_a, phylotree, pairwise = FALSE)
 #' phylo_beta(comm_a, phylotree, abundance = TRUE, partition = TRUE)
 #' phylo_beta(comm_a, phylotree, index = "unifrac", abundance = TRUE)
-phylo_beta <- function(comm, tree, index = c("phylosor", "unifrac"),
-                       abundance = FALSE, partition = FALSE, pairwise = TRUE) {
+#' set.seed(1)
+#' phylo_beta(comm_a, phylotree, index = "pcd", reps = 100)
+phylo_beta <- function(comm, tree, index = c("phylosor", "unifrac", "pcd"),
+                       abundance = FALSE, partition = FALSE, pairwise = TRUE, ...) {
   index <- match.arg(index)
+  if (index == "pcd") return(phylo_beta_pcd(comm, tree, abundance, partition, pairwise, ...))
+  if (...length()) {
+    stop("Arguments in `...` are only used with index = \"pcd\": ",
+         name_list(names(list(...))), call. = FALSE)
+  }
   weighted_unifrac <- abundance && index == "unifrac"
   if (weighted_unifrac && partition)
     stop("Weighted UniFrac has no partition: use partition = FALSE.", call. = FALSE)
@@ -187,6 +221,33 @@ beta_parts <- function(family, a, mn, mx) {
     nestedness <- (mx - mn) / (a + mn + mx) * a / (2 * mn + a)
   }
   list(turnover = turnover, nestedness = nestedness, total = total)
+}
+
+# PCD from pcd(), as dist objects over all sites (NA for the sites pcd() drops
+# because they have no species)
+phylo_beta_pcd <- function(comm, tree, abundance, partition, pairwise, ...) {
+  if (abundance)
+    stop("PCD uses presence/absence: abundance = TRUE is not available with ",
+         "index = \"pcd\".", call. = FALSE)
+  if (!pairwise)
+    stop("PCD has no multiple-site version: use pairwise = TRUE.", call. = FALSE)
+  comm <- comm_matrix(comm)
+  if (nrow(comm) < 2) stop("At least two sites are needed.", call. = FALSE)
+  labs <- site_labels(comm)
+  rownames(comm) <- seq_len(nrow(comm))
+  args <- list(...)
+  if (is.null(args$verbose)) args$verbose <- FALSE
+  x <- do.call(pcd, c(list(comm = comm, tree = tree), args))
+  out <- list(compositional = x$PCDc, phylogenetic = x$PCDp, total = x$PCD)
+  out <- lapply(out, function(d) {
+    d <- as.matrix(d)
+    full <- matrix(NA_real_, length(labs), length(labs))
+    keep <- as.integer(rownames(d))
+    full[keep, keep] <- d
+    dimnames(full) <- list(labs, labs)
+    new_dist(full)
+  })
+  if (partition) out else out[["total"]]
 }
 
 site_labels <- function(comm) {

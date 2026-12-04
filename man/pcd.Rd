@@ -37,3 +37,6 @@ pcd(comm = comm_a, tree = phylotree, expectation = x1)
 Ives, A. R., & Helmus, M. R. 2010. Phylogenetic metrics of community similarity.
 The American Naturalist, 176(5), E128-E142.
 }
+\seealso{
+\code{\link{phylo_beta}}, which also gives PCD, with PhyloSor and UniFrac
+}

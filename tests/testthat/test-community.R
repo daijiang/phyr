@@ -331,6 +331,28 @@ test_that("phylo_beta() weights branches by abundances", {
   expect_equal(as.vector(phylo_beta(cm, star, abundance = TRUE)), bray)
 })
 
+test_that("phylo_beta() gives PCD", {
+  set.seed(6)
+  ex <- quiet_c(pcd_pred(comm_a, tree = phylotree, reps = 50))
+  x <- quiet_c(pcd(comm_a, phylotree, expectation = ex, verbose = FALSE))
+  y <- quiet_c(phylo_beta(comm_a, phylotree, "pcd", partition = TRUE, expectation = ex))
+  expect_named(y, c("compositional", "phylogenetic", "total"))
+  expect_equal(y$total, x$PCD, ignore_attr = "call")
+  expect_equal(y$compositional, x$PCDc, ignore_attr = "call")
+  expect_equal(y$phylogenetic, x$PCDp, ignore_attr = "call")
+  expect_equal(quiet_c(phylo_beta(comm_a, phylotree, "pcd", expectation = ex)), y$total)
+  # sites without species are NA, and the other sites keep their values
+  cm <- as.matrix(comm_a)
+  cm[3, ] <- 0
+  z <- as.matrix(quiet_c(phylo_beta(cm, phylotree, "pcd", expectation = ex)))
+  expect_equal(rownames(z), rownames(cm))
+  expect_true(all(is.na(z[3, -3])))
+  expect_equal(z[-3, -3], as.matrix(y$total)[-3, -3])
+  expect_error(phylo_beta(comm_a, phylotree, "pcd", abundance = TRUE), "presence/absence")
+  expect_error(phylo_beta(comm_a, phylotree, "pcd", pairwise = FALSE), "multiple-site")
+  expect_error(phylo_beta(comm_a, phylotree, expectation = ex), "only used with")
+})
+
 test_that("the C++ and R code of pcd_pred() and pcd() agree", {
   set.seed(1)
   x1 <- quiet_c(pcd_pred(comm_a, comm_b, tree = phylotree, reps = 100))

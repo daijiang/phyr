@@ -2,15 +2,16 @@
 % Please edit documentation in R/phylo-beta.R
 \name{phylo_beta}
 \alias{phylo_beta}
-\title{Phylogenetic beta diversity: PhyloSor and UniFrac}
+\title{Phylogenetic beta diversity: PhyloSor, UniFrac and PCD}
 \usage{
 phylo_beta(
   comm,
   tree,
-  index = c("phylosor", "unifrac"),
+  index = c("phylosor", "unifrac", "pcd"),
   abundance = FALSE,
   partition = FALSE,
-  pairwise = TRUE
+  pairwise = TRUE,
+  ...
 )
 }
 \arguments{
@@ -19,35 +20,44 @@ names as row names; abundances or presence/absence (any value above zero is
 a presence). Species not in \code{tree} are dropped with a message.}
 
 \item{tree}{A phylogeny of class "phylo". If it has no branch lengths, all
-branches have length one.}
+branches have length one. With \code{index = "pcd"}, also a phylogenetic
+var-cov matrix (see \code{\link{pcd}}).}
 
-\item{index}{\code{"phylosor"} (the default) or \code{"unifrac"}.}
+\item{index}{\code{"phylosor"} (the default), \code{"unifrac"} or
+\code{"pcd"}.}
 
 \item{abundance}{Logical, default is FALSE: use presence/absence. TRUE
 weights branches by the abundances of the species below them (see the
-section on abundance-weighted indices).}
+section on abundance-weighted indices); not for \code{index = "pcd"}.}
 
 \item{partition}{Logical, default is FALSE: also return the components of
 the dissimilarity.}
 
 \item{pairwise}{Logical, default is TRUE: dissimilarities between each pair
 of sites. FALSE gives the multiple-site dissimilarity among all sites; not
-for weighted UniFrac.}
+for PCD and weighted UniFrac.}
+
+\item{...}{With \code{index = "pcd"}, arguments passed to \code{\link{pcd}}
+(e.g. \code{expectation}, \code{reps}, \code{cpp}, \code{verbose}, which
+is FALSE by default here).}
 }
 \value{
 With \code{pairwise = TRUE}, a \code{dist} object of dissimilarities
 between sites or, with \code{partition = TRUE}, a list of three \code{dist}
 objects: the two components and \code{total} (\code{turnover} and
 \code{nestedness} for PhyloSor and UniFrac, \code{balanced} and
-\code{gradient} for abundance-weighted PhyloSor). With \code{pairwise = FALSE}, a number or,
+\code{gradient} for abundance-weighted PhyloSor, \code{compositional} and
+\code{phylogenetic} for PCD). With \code{pairwise = FALSE}, a number or,
 with \code{partition = TRUE}, a named vector of the three. The
 dissimilarity is NA between two sites without species (and the components
-when one site has no species, as they are then 0/0).
+when one site has no species, as they are then 0/0; and PCD for any site
+without species).
 }
 \description{
 Calculate the phylogenetic dissimilarity between each pair of sites (or
 among all sites): 1 - PhyloSor (Bryant et al. 2008), UniFrac (Lozupone &
-Knight 2005), or their abundance-weighted versions; and optionally their
+Knight 2005), their abundance-weighted versions, or the phylogenetic
+community dissimilarity (PCD, Ives & Helmus 2010); and optionally their
 components.
 }
 \section{PhyloSor and UniFrac}{
@@ -115,12 +125,33 @@ changes PhyloSor and unweighted UniFrac, by removing branches all sites
 share.
 }
 
+\section{PCD}{
+
+\code{index = "pcd"} gives the phylogenetic community dissimilarity of Ives &
+Helmus (2010) computed by \code{\link{pcd}}: how much of the phylogenetic
+variation of the species of a site is not predicted by the species of the
+other site, relative to its expected value for random sites of the same
+richness. PCD uses presence/absence (no \code{abundance = TRUE}) and has no
+multiple-site version. Its expected values come from random draws (see
+\code{\link{pcd_pred}}); arguments in \code{...} are passed to \code{pcd()},
+e.g. \code{expectation} (the result of \code{pcd_pred()}) or \code{reps}.
+With \code{partition = TRUE}, the components are \code{compositional}
+(PCDc, the Sorensen dissimilarity relative to its expected value) and
+\code{phylogenetic} (PCDp): note that \code{total = compositional *
+phylogenetic}, a product, not a sum. PCD is 1 for random sites of the
+expected richness and can exceed 1. Unlike PhyloSor and UniFrac, which
+measure the branch lengths that sites share, PCD works with the
+phylogenetic covariances, so \code{tree} can also be a var-cov matrix.
+}
+
 \examples{
 phylo_beta(comm_a, phylotree)
 phylo_beta(comm_a, phylotree, index = "unifrac", partition = TRUE)
 phylo_beta(comm_a, phylotree, pairwise = FALSE)
 phylo_beta(comm_a, phylotree, abundance = TRUE, partition = TRUE)
 phylo_beta(comm_a, phylotree, index = "unifrac", abundance = TRUE)
+set.seed(1)
+phylo_beta(comm_a, phylotree, index = "pcd", reps = 100)
 }
 \references{
 Bryant J.A., Lamanna C., Morlon H., Kerkhoff A.J., Enquist B.J. &
@@ -152,6 +183,9 @@ Leprieur F., Albouy C., De Bortoli J., Cowman P.F., Bellwood D.R. & Mouillot
 D. 2012. Quantifying phylogenetic beta diversity: distinguishing between
 "true" turnover of lineages and phylogenetic diversity gradients. PLoS ONE,
 7, e42760.
+
+Ives A.R. & Helmus M.R. 2010. Phylogenetic metrics of community similarity.
+The American Naturalist, 176, E128-E142.
 }
 \seealso{
 \code{\link{pd}}, \code{\link{pcd}}
