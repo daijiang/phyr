@@ -27,7 +27,7 @@ independent variables affecting each variate."><meta property="og:image" content
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -41,6 +41,7 @@ independent variables affecting each variate."><meta property="og:image" content
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plot random terms of communityPGLMM</a></li>
+    <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -80,13 +81,14 @@ independent variables affecting each variate.</p>
 <span>          meas_errors <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>          data <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sys.parent.html" class="external-link">sys.frame</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sys.parent.html" class="external-link">sys.parent</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>          REML <span class="op">=</span> <span class="cn">TRUE</span>, </span>
-<span>          method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"nelder-mead-r"</span>, <span class="st">"bobyqa"</span>,</span>
+<span>          method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"bobyqa"</span>, <span class="st">"nelder-mead-r"</span>,</span>
 <span>              <span class="st">"subplex"</span>, <span class="st">"nelder-mead-nlopt"</span>, <span class="st">"sann"</span><span class="op">)</span>,</span>
 <span>          no_corr <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>          constrain_d <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>          lower_d <span class="op">=</span> <span class="fl">1e-7</span>,</span>
 <span>          rel_tol <span class="op">=</span> <span class="fl">1e-6</span>,</span>
 <span>          max_iter <span class="op">=</span> <span class="fl">1000</span>,</span>
+<span>          restart <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>          sann_options <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>          verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>          rcond_threshold <span class="op">=</span> <span class="fl">1e-10</span>,</span>
@@ -164,13 +166,13 @@ Defaults to <code>TRUE</code>.</p></dd>
 
 <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a></dt>
 <dd><p>Method of optimization using <code>nlopt</code> or <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">optim</a></code>.
-Options include <code>"nelder-mead-nlopt"</code>, <code>"bobyqa"</code>, <code>"subplex"</code>, <code>"nelder-mead-r"</code>,
-and <code>"sann"</code>.
+Options include <code>"bobyqa"</code>, <code>"nelder-mead-nlopt"</code>, <code>"subplex"</code>,
+<code>"nelder-mead-r"</code>, and <code>"sann"</code>.
 The first three are carried out by <code>nlopt</code>, and the latter two by
 <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">optim</a></code>.
 See <a href="https://nlopt.readthedocs.io/en/latest/NLopt_Algorithms/" class="external-link">https://nlopt.readthedocs.io/en/latest/NLopt_Algorithms/</a> for information
 on the <code>nlopt</code> algorithms.
-Defaults to <code>"nelder-mead-r"</code>.</p></dd>
+Defaults to <code>"bobyqa"</code> (previously <code>"nelder-mead-r"</code>).</p></dd>
 
 
 <dt id="arg-no-corr">no_corr<a class="anchor" aria-label="anchor" href="#arg-no-corr"></a></dt>
@@ -203,6 +205,19 @@ in the optimization. Defaults to <code>1e-6</code>.</p></dd>
 <dt id="arg-max-iter">max_iter<a class="anchor" aria-label="anchor" href="#arg-max-iter"></a></dt>
 <dd><p>A control parameter dictating the maximum number of iterations
 in the optimization. Defaults to <code>1000</code>.</p></dd>
+
+
+<dt id="arg-restart">restart<a class="anchor" aria-label="anchor" href="#arg-restart"></a></dt>
+<dd><p>Logical: after <code>method</code> converges, restart the optimizer from
+its solution, alternating between another method (<code>"nelder-mead-r"</code> for
+<code>"bobyqa"</code>, <code>"bobyqa"</code> for the others) and <code>method</code>, until the
+log-likelihood improves by less than <code>rel_tol</code> (relative). These
+derivative-free optimizers can stop far from the optimum, and a restart
+resets them: e.g. with 500 species, <code>"nelder-mead-r"</code> alone stopped at a
+log-likelihood 56 units below the optimum in a simulation, and <code>"bobyqa"</code>
+alone with a correlation of 0.08 instead of 0.46 in another, while both
+reached it with restarts. Also used for bootstrap replicates.
+<code>FALSE</code> runs <code>method</code> once, as before. Defaults to <code>TRUE</code>.</p></dd>
 
 
 <dt id="arg-sann-options">sann_options<a class="anchor" aria-label="anchor" href="#arg-sann-options"></a></dt>
@@ -318,11 +333,14 @@ overall likelihood (<code>REML = FALSE</code>).</p></dd>
 overall likelihood (<code>REML = FALSE</code>).</p></dd>
 
 <dt><code>niter</code></dt>
-<dd><p>Number of iterations the optimizer used.</p></dd>
+<dd><p>Number of iterations the optimizer used (in all runs, with
+<code>restart = TRUE</code>).</p></dd>
 
 <dt><code>convcode</code></dt>
 <dd><p>Conversion code for the optimizer.
-This number is <code>0</code> on success and positive on failure.</p><dl><dt>1</dt>
+This number is <code>0</code> on success and positive on failure. With
+<code>restart = TRUE</code>, it is <code>0</code> if the last restart converged without
+improving the fit, and otherwise the code of the best fit.</p><dl><dt>1</dt>
 <dd><p>iteration limit reached</p></dd>
 
 <dt>2</dt>

@@ -15,21 +15,36 @@ align_comm_V(comm, tree, prune.tree = FALSE, scale.vcv = TRUE)
 
 - comm:
 
-  A site by species data frame, with site names as row names.
+  A site by species data frame or matrix, with site names as row names
+  and species names as column names.
 
 - tree:
 
-  A phylogeny with "phylo" as class; or a phylogenetic var-covar matrix.
+  A phylogeny with "phylo" as class; or a phylogenetic var-covar matrix
+  with species names as column names.
 
 - prune.tree:
 
   Whether to prune the tree first then use vcv.phylo function. Default
-  is FALSE: use vcv.phylo first then subsetting the matrix.
+  is FALSE: the var-cov matrix of the whole phylogeny, for the species
+  in `comm`. Pruning first measures the covariances from the most recent
+  common ancestor of the species in `comm` instead of from the root of
+  `tree`.
 
 - scale.vcv:
 
-  Whether to scale vcv to a correlation matrix.
+  Whether to scale vcv to a correlation matrix. This also applies when
+  `tree` is a var-covar matrix.
 
 ## Value
 
 A list of the community data and the phylogenetic var-cov matrix.
+
+## Details
+
+With the default `prune.tree = FALSE`, the matrix is the one of the
+whole phylogeny, restricted to the species of the community data. It is
+computed from the phylogeny pruned to these species and shifted by the
+depth of their most recent common ancestor, which gives exactly the same
+matrix without building the matrix of all tips: large phylogenies need
+no more memory than the species in the community data.

@@ -11,7 +11,7 @@ then convert the phylogeny to a Var-cov matrix."><meta property="og:image" conte
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -25,6 +25,7 @@ then convert the phylogeny to a Var-cov matrix."><meta property="og:image" conte
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plot random terms of communityPGLMM</a></li>
+    <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -59,25 +60,39 @@ then convert the phylogeny to a Var-cov matrix.</p>
 
 
 <dl><dt id="arg-comm">comm<a class="anchor" aria-label="anchor" href="#arg-comm"></a></dt>
-<dd><p>A site by species data frame, with site names as row names.</p></dd>
+<dd><p>A site by species data frame or matrix, with site names as row names
+and species names as column names.</p></dd>
 
 
 <dt id="arg-tree">tree<a class="anchor" aria-label="anchor" href="#arg-tree"></a></dt>
-<dd><p>A phylogeny with "phylo" as class; or a phylogenetic var-covar matrix.</p></dd>
+<dd><p>A phylogeny with "phylo" as class; or a phylogenetic var-covar matrix
+with species names as column names.</p></dd>
 
 
 <dt id="arg-prune-tree">prune.tree<a class="anchor" aria-label="anchor" href="#arg-prune-tree"></a></dt>
 <dd><p>Whether to prune the tree first then use vcv.phylo function. Default
-is FALSE: use vcv.phylo first then subsetting the matrix.</p></dd>
+is FALSE: the var-cov matrix of the whole phylogeny, for the species in <code>comm</code>.
+Pruning first measures the covariances from the most recent common ancestor of
+the species in <code>comm</code> instead of from the root of <code>tree</code>.</p></dd>
 
 
 <dt id="arg-scale-vcv">scale.vcv<a class="anchor" aria-label="anchor" href="#arg-scale-vcv"></a></dt>
-<dd><p>Whether to scale vcv to a correlation matrix.</p></dd>
+<dd><p>Whether to scale vcv to a correlation matrix. This also applies
+when <code>tree</code> is a var-covar matrix.</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A list of the community data and the phylogenetic var-cov matrix.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>With the default <code>prune.tree = FALSE</code>, the matrix is the one of the whole
+phylogeny, restricted to the species of the community data. It is computed
+from the phylogeny pruned to these species and shifted by the depth of their
+most recent common ancestor, which gives exactly the same matrix without
+building the matrix of all tips: large phylogenies need no more memory than
+the species in the community data.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

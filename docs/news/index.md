@@ -1,5 +1,286 @@
 # Changelog
 
+## phyr 1.9.3
+
+- Clearer errors for covariance matrices in `cov_ranef` (and
+  phylogenies) that cannot be used. Instead of only saying that the
+  matrix is not positive definite, the error says why, in plain words,
+  names the levels at fault, and suggests a fix:
+  - levels with identical rows (e.g. species with the same trait values,
+    or tips joined by branches of length zero);
+  - levels that are (almost) combinations of others (e.g. a Gaussian
+    kernel, or `T %*% t(T)` with fewer traits than species);
+  - matrices that are not valid covariance matrices (e.g. similarities
+    computed as 1 - distance);
+  - matrices that are not symmetric, or that have missing values or
+    variances of zero.
+
+  Phylogenies with tips joined by branches of length zero now get this
+  error too. Before, they gave “A covariance matrix in cov_ranef is not
+  positive definite” without naming the variable.
+- Covariance matrices in `cov_ranef` and `random.effects` that are not
+  symmetric are now an error. Before, a matrix that was not symmetric
+  but otherwise usable was accepted, and only its upper triangle was
+  used.
+- [`tidy()`](https://generics.r-lib.org/reference/tidy.html) and
+  [`glance()`](https://generics.r-lib.org/reference/glance.html) methods
+  for the results of
+  [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md),
+  which return them as one-row data frames:
+  [`tidy()`](https://generics.r-lib.org/reference/tidy.html) gives the
+  estimate of lambda or K with the statistic, p-value and name of its
+  test, and
+  [`glance()`](https://generics.r-lib.org/reference/glance.html) gives
+  the number of species, `sig2`, the log-likelihoods and the number of
+  randomizations. The columns are the same for lambda and K, so the
+  results of several traits can be combined with
+  [`rbind()`](https://rdrr.io/r/base/cbind.html).
+- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
+  is faster and finds the optimum more reliably:
+  - The log-likelihood is computed from one Cholesky factorization of
+    the covariance matrix, instead of inverting it and computing two LU
+    decompositions, and the covariance matrix is built once per pair of
+    variates, with fewer powers: each evaluation is 4 to 15 times
+    faster, with the same value to rounding. `rcond_threshold` now
+    applies to the reciprocal condition number estimated from the
+    Cholesky factor, and covariance matrices that are not positive
+    definite are rejected; before, a fit could end on such a matrix, and
+    bootstrapping then failed with “Choleski decomposition failed during
+    bootstrapping-matrices setup”.
+  - The default `method` is now `"bobyqa"` (it was `"nelder-mead-r"`),
+    and the new argument `restart = TRUE` restarts the optimizer from
+    its solution, alternating with another method, until the
+    log-likelihood stops improving, also for bootstrap replicates. One
+    run of either optimizer could stop far from the optimum: in
+    simulations, Nelder-Mead stopped 56 log-likelihood units below it
+    with 500 species, and at the iteration limit 278 units below it with
+    three variates, and bobyqa gave a correlation of 0.08 instead of
+    0.46 with 50 species. With restarts, both reach the optimum. Results
+    can change: fits that had converged change in their last digits, and
+    fits that had not converged can change a lot.
+    `restart = FALSE, method = "nelder-mead-r"` gives the fits of
+    earlier versions (and of
+    [`ape::corphylo()`](https://rdrr.io/pkg/ape/man/corphylo.html)).
+  - 500 species and two variates: 105 s before, 4.5 s now; on the
+    simulation of the example of
+    [`ape::corphylo()`](https://rdrr.io/pkg/ape/man/corphylo.html) with
+    500 species, 45.6 s before, 5.2 s now, and 18.5 s with
+    [`ape::corphylo()`](https://rdrr.io/pkg/ape/man/corphylo.html); 20
+    bootstrap replicates of 50 species: 6 s before, with 4 that did not
+    converge, and 3.1 s now, all converged.
+- New
+  [`phylo_alpha()`](https://daijiang.github.io/phyr/reference/phylo_alpha.md):
+  several phylogenetic alpha diversity indices of each site in one call,
+  as one data frame: Faith’s PD, phylogenetic endemism (PE, Rosauer et
+  al. 2009), MPD, MNTD, VPD (variance of pairwise distances), PSV, PSR,
+  PSE and PSC (`index`; PD, MPD and MNTD by default, all with
+  `index = "all"`). `abundance = TRUE` weights MPD, MNTD and VPD by
+  species abundances; abundance-weighted MPD uses pairs of different
+  species (de Bello et al. 2016), unlike
+  `picante::mpd(abundance.weighted = TRUE)`, which also counts each
+  species with itself. `standardize = TRUE` adds the null mean, standard
+  deviation and standardized effect size (`_mean`, `_sd`, `_ses`): exact
+  for PD, MPD, PSV and PSR (as
+  [`pd()`](https://daijiang.github.io/phyr/reference/pd.md) and
+  [`mpd()`](https://daijiang.github.io/phyr/reference/mpd.md)), and for
+  the other indices from `reps` randomizations that shuffle species
+  across the pool (picante’s “taxa.labels” null model; `MNTD_ses` is
+  minus NTI). 99 randomizations of MNTD and PE for 1000 sites of a
+  4000-species pool take 8 s
+  ([`picante::ses.mntd()`](https://rdrr.io/pkg/picante/man/ses.mntd.html):
+  4 s for 100 sites). `tree` can be a phylogeny, a var-cov matrix (all
+  but PD) or a distance matrix (MPD, MNTD, VPD). The values are those of
+  [`pd()`](https://daijiang.github.io/phyr/reference/pd.md),
+  [`mpd()`](https://daijiang.github.io/phyr/reference/mpd.md),
+  [`psd()`](https://daijiang.github.io/phyr/reference/psd.md) and
+  [`picante::mntd()`](https://rdrr.io/pkg/picante/man/mntd.html); all
+  indices for 1000 sites of a 4000-species pool, with exact standardized
+  values, take 0.4 s
+  ([`picante::mntd()`](https://rdrr.io/pkg/picante/man/mntd.html) alone:
+  0.5 s for 100 sites). For phylogenetic diversity based on Hill
+  numbers, see the hillR package.
+- New
+  [`phylo_beta()`](https://daijiang.github.io/phyr/reference/phylo_beta.md):
+  phylogenetic beta diversity between each pair of sites (`dist`
+  objects) or among all sites (`pairwise = FALSE`), for one or several
+  indices in one call (`index`, or `index = "all"`):
+  - `"phylosor"` (the default): 1 - PhyloSor, from the branch lengths
+    sites share (rooted PD); with `partition = TRUE`, its turnover and
+    nestedness components (Leprieur et al. 2012). The values of
+    [`betapart::phylo.beta.pair()`](https://rdrr.io/pkg/betapart/man/phylo.beta.pair.html)
+    and
+    [`betapart::phylo.beta.multi()`](https://rdrr.io/pkg/betapart/man/phylo.beta.multi.html),
+    and of
+    [`picante::phylosor()`](https://rdrr.io/pkg/picante/man/phylosor.html)
+    (which returns PhyloSor, a similarity). With `abundance = TRUE`,
+    each branch is weighted by the abundance of the species below it:
+    the phylogenetic Bray-Curtis dissimilarity, with its balanced
+    variation and abundance gradient components (Baselga 2013; as
+    [`betapart::beta.pair.abund()`](https://rdrr.io/pkg/betapart/man/beta.pair.abund.html)
+    and
+    [`betapart::beta.multi.abund()`](https://rdrr.io/pkg/betapart/man/beta.multi.abund.html)
+    on a star phylogeny).
+  - `"unifrac"`: unweighted UniFrac, with the same partition; the values
+    of betapart (`index.family = "jaccard"`) and
+    [`picante::unifrac()`](https://rdrr.io/pkg/picante/man/unifrac.html).
+    With `abundance = TRUE`, the (normalized) weighted UniFrac of
+    Lozupone et al. (2007), on relative abundances (the values of
+    [`GUniFrac::GUniFrac()`](https://rdrr.io/pkg/GUniFrac/man/GUniFrac.html),
+    `d_1`, on the phylogeny pruned to the species of the community
+    data), without components or a multiple-site version.
+  - `"pcd"`: PCD from
+    [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md)
+    (arguments such as `expectation` and `reps` are passed to it), with
+    all sites in the result (NA for sites without species), and with
+    `partition = TRUE` its compositional and phylogenetic components
+    (PCDc and PCDp, whose product is PCD).
+
+  Several indices give a named list of `dist` objects
+  (e.g. `phylosor_turnover`, `phylosor_nestedness`, `phylosor`,
+  `unifrac`), or with `long = TRUE` one data frame with a row per pair
+  of sites. One pass over the tree gives the shared branch lengths of
+  all pairs of sites for both PhyloSor and UniFrac (betapart and picante
+  prune the tree for each pair): 0.004 s for 100 sites of a 2000-species
+  pool (betapart 14 s, picante 11 s), and 0.5 s for 500 sites of a
+  20000-species pool, with or without abundances (PhyloMeasures,
+  presence/absence only: 30 s).
+- New article, *Phylogenetic diversity: alpha and beta*
+  ([`vignette("phylo-diversity")`](https://daijiang.github.io/phyr/articles/phylo-diversity.md)):
+  which index to use for what, standardized effect sizes and null
+  models, abundance weighting, and rooted versus pruned phylogenies for
+  beta diversity.
+- New [`pd()`](https://daijiang.github.io/phyr/reference/pd.md): Faith’s
+  phylogenetic diversity (PD) of each site, rooted (with the branches to
+  the root, the default, as
+  [`picante::pd()`](https://rdrr.io/pkg/picante/man/pd.html)) or
+  unrooted (`include.root = FALSE`), and, by default, its exact mean and
+  standard deviation when the species of a site are drawn at random from
+  the species pool, and its standardized effect size (`PD_ses`). The
+  moments are computed from the phylogeny, in time proportional to the
+  number of distinct clade sizes squared plus the sum of the depths of
+  the edges, instead of from randomizations
+  ([`picante::ses.pd()`](https://rdrr.io/pkg/picante/man/ses.pd.html):
+  115 s for 20 sites of a 2000-species pool with 999 runs;
+  [`pd()`](https://daijiang.github.io/phyr/reference/pd.md): 0.005 s,
+  and 0.6 s for 500 sites of a 20000-species pool). Tested against all
+  possible communities of small pools; the same values as
+  [`picante::pd()`](https://rdrr.io/pkg/picante/man/pd.html) and, for
+  unrooted PD, as the PhyloMeasures package. Sites whose PD cannot vary
+  (e.g. one species on an ultrametric tree) get a standard deviation of
+  zero and a `PD_ses` of NA, instead of one from rounding errors.
+- New [`mpd()`](https://daijiang.github.io/phyr/reference/mpd.md): mean
+  pairwise phylogenetic distance (MPD) of each site and, by default, its
+  exact mean and standard deviation when the species of a site are drawn
+  at random from the species pool, its standardized effect size
+  (`MPD_ses`) and the net relatedness index (`NRI = -MPD_ses`). This
+  replaces randomizations
+  (e.g. [`picante::ses.mpd()`](https://rdrr.io/pkg/picante/man/ses.mpd.html),
+  38 s for 50 sites of a 4000-species pool with 999 runs) by exact
+  values (0.3 s for 500 sites), the same as those of the PhyloMeasures
+  package (Tsirogiannis & Sandel 2016), which is no longer on CRAN.
+  `tree` can be a phylogeny, a var-cov matrix or a distance matrix.
+- The expected variances of PSV and PSR (`vars` in
+  [`psv()`](https://daijiang.github.io/phyr/reference/psd.md),
+  [`psr()`](https://daijiang.github.io/phyr/reference/psd.md) and
+  [`psd()`](https://daijiang.github.io/phyr/reference/psd.md)) were
+  wrong, and are now exact. The formula of Helmus et al. (2007, eq. 3
+  and Appendix B, eq. B4), also used by
+  [`picante::psv()`](https://rdrr.io/pkg/picante/man/psd.html), counts
+  only part of the covariances between pairs of species that share a
+  species (in B4, only pairs sharing their first species), so the
+  variance depended on the order of the species (by a factor of 2 in an
+  example with 10 of 40 species), and was too small or too large: for
+  the example data `comm_a`, the standard deviations were 25-30% too
+  small, so that standardized effects looked stronger than they are. The
+  new variances equal the variances over all possible communities of
+  each richness, do not depend on the order of the species, and also
+  hold with `scale.vcv = FALSE` (before, the variance assumed a diagonal
+  of ones, and could be negative). The values of PSV, PSR, PSE and PSC
+  do not change.
+- [`psv()`](https://daijiang.github.io/phyr/reference/psd.md),
+  [`psr()`](https://daijiang.github.io/phyr/reference/psd.md),
+  [`pse()`](https://daijiang.github.io/phyr/reference/psd.md),
+  [`psc()`](https://daijiang.github.io/phyr/reference/psd.md),
+  [`psd()`](https://daijiang.github.io/phyr/reference/psd.md) and
+  [`psv.spp()`](https://daijiang.github.io/phyr/reference/psd.md) are
+  faster, and give the same values as before (to about 1e-13):
+  - [`psc()`](https://daijiang.github.io/phyr/reference/psd.md) is in
+    C++ (43 s before, 1.7 s now, for 4000 species x 1000 sites); it gets
+    a `cpp` argument, like the other functions (`cpp = FALSE` runs the
+    original R code).
+  - [`psd()`](https://daijiang.github.io/phyr/reference/psd.md) builds
+    the var-cov matrix of the phylogeny once and computes all metrics in
+    one pass over it (80 s before, 1.6 s now, for 4000 species x 1000
+    sites). Before, it built the matrix four times and computed PSV
+    twice.
+  - [`psv.spp()`](https://daijiang.github.io/phyr/reference/psd.md) gets
+    the PSV of each site without each species from the sums of the site
+    (8.7 s before, 0.01 s now, for 500 species x 200 sites).
+  - The expected variances of PSV use memory proportional to the number
+    of species instead of making several copies of the var-cov matrix.
+- [`psv()`](https://daijiang.github.io/phyr/reference/psd.md) and co.
+  check their input and give clear errors instead of wrong values or
+  obscure errors:
+  - missing values (`NA`) in the community data are an error naming the
+    sites. Before, they gave “negative length vectors are not allowed”
+    ([`psv()`](https://daijiang.github.io/phyr/reference/psd.md),
+    [`pse()`](https://daijiang.github.io/phyr/reference/psd.md)) or a
+    value with `SR = NA`
+    ([`psc()`](https://daijiang.github.io/phyr/reference/psd.md)).
+    Negative values are an error.
+  - community data or covariance matrices without species names, and no
+    species in common with the phylogeny, are errors. Before, all values
+    were `NA`.
+  - species of the community data that are not in the phylogeny are
+    dropped with a message (before, silently).
+  - covariance matrices given as `tree` must be square and symmetric.
+- Bug fixes in
+  [`psv()`](https://daijiang.github.io/phyr/reference/psd.md) and co.:
+  - a covariance matrix given as `tree` is now scaled to correlations
+    when `scale.vcv = TRUE` (the default), as a phylogeny is. Before, it
+    was used as given, so `psv(comm, vcv(tree))` was not bounded by 1
+    and differed from `psv(comm, tree)`.
+  - with phylogenies of more than 5000 tips, `prune.tree = FALSE`
+    silently pruned the phylogeny, which measures covariances from the
+    common ancestor of the species in the community data instead of from
+    the root, and changes PSV, PSE and PSC (by up to 0.5 in an example
+    with species of one clade). Now the phylogeny is pruned and the
+    covariances are shifted by the depth of that ancestor, which gives
+    exactly the matrix of the whole phylogeny (see
+    [`align_comm_V()`](https://daijiang.github.io/phyr/reference/align_comm_V.md)),
+    for phylogenies of any size, without building the var-cov matrix of
+    all tips.
+  - one site given as a vector named by species gave an error with
+    `cpp = TRUE` (“invalid ‘row.names’ length”), and
+    [`psd()`](https://daijiang.github.io/phyr/reference/psd.md) gave an
+    error with `cpp = FALSE`. Some small data sets (two sites, three
+    species) also gave this error.
+- [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) is about
+  10 times faster and
+  [`pcd_pred()`](https://daijiang.github.io/phyr/reference/pcd_pred.md)
+  2 to 4 times faster, with the same values (and the same random draws)
+  as before. [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md)
+  factors the var-cov matrix of each site once, instead of inverting two
+  matrices for each pair of sites; both use Cholesky factors instead of
+  inverses.
+- [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) and
+  [`pcd_pred()`](https://daijiang.github.io/phyr/reference/pcd_pred.md)
+  work with species that have identical rows in the var-cov matrix
+  (e.g. tips joined by branches of length zero), which count as one
+  species in the conditional covariances (the limit of very short
+  branches). Before, they stopped with “inv(): matrix is singular”.
+- [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) checks
+  that `expectation` has an expected PSV for the number of species of
+  every site, and says which numbers are missing. Before, it gave
+  “as_scalar(): expected 1x1 matrix” or compared only the number of
+  values.
+- [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) and
+  [`pcd_pred()`](https://daijiang.github.io/phyr/reference/pcd_pred.md)
+  scale a var-cov matrix given as `tree` to correlations, as they do
+  with the var-cov matrix of a phylogeny, drop species that are not in
+  it with a message (before, “subscript out of bounds”), and stop with a
+  clear error for missing values in the community data.
+
 ## phyr 1.9.1
 
 phyr 1.9.1 adds the families `"beta"` and `"betabinomial"`,

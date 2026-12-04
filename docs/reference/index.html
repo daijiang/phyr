@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -21,6 +21,7 @@
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plot random terms of communityPGLMM</a></li>
+    <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -49,10 +50,38 @@
 
       <dl><dt>
 
+          <code><a href="phylo_alpha.html">phylo_alpha()</a></code>
+
+        </dt>
+        <dd>Phylogenetic alpha diversity: PD, PE, MPD, MNTD, VPD, PSV, PSR, PSE and PSC</dd>
+
+        <dt>
+
           <code><a href="psd.html">psv()</a></code> <code><a href="psd.html">psr()</a></code> <code><a href="psd.html">pse()</a></code> <code><a href="psd.html">psc()</a></code> <code><a href="psd.html">psv.spp()</a></code> <code><a href="psd.html">psd()</a></code>
 
         </dt>
         <dd>Phylogenetic Species Diversity Metrics</dd>
+
+        <dt>
+
+          <code><a href="mpd.html">mpd()</a></code>
+
+        </dt>
+        <dd>Mean pairwise phylogenetic distance (MPD) and its exact standardized effect size (NRI)</dd>
+
+        <dt>
+
+          <code><a href="pd.html">pd()</a></code>
+
+        </dt>
+        <dd>Faith's phylogenetic diversity (PD) and its exact standardized effect size</dd>
+
+        <dt>
+
+          <code><a href="phylo_beta.html">phylo_beta()</a></code>
+
+        </dt>
+        <dd>Phylogenetic beta diversity: PhyloSor, UniFrac, weighted UniFrac and PCD</dd>
 
         <dt>
 
@@ -367,6 +396,13 @@
 
         </dt>
         <dd>Phylogenetic signal with known measurement error</dd>
+
+        <dt>
+
+          <code><a href="tidy.phylo_signal.html">tidy(<i>&lt;phylo_signal&gt;</i>)</a></code> <code><a href="tidy.phylo_signal.html">glance(<i>&lt;phylo_signal&gt;</i>)</a></code>
+
+        </dt>
+        <dd>Tidy and glance methods for phylogenetic signal</dd>
       </dl></div><div class="section level2">
       <h2 id="helper-functions">Helper Functions<a class="anchor" aria-label="anchor" href="#helper-functions"></a></h2>
 

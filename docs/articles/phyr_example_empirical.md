@@ -319,21 +319,21 @@ summary(mod_bayes)
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -616.1          1097.1          1084.2 
+#>          -616.1          1097.2          1084.2 
 #> 
 #> Random effects:
 #>                  Variance Std.Dev  lower.CI upper.CI
-#> 1|sp             2.157086 1.46870 1.1479171   4.7858
-#> 1|sp__           0.076551 0.27668 0.0133306   1.4703
-#> 1|site           0.002447 0.04947 0.0003599   0.1713
-#> disturbance|sp   1.910158 1.38208 0.9038805   4.8959
-#> disturbance|sp__ 0.018116 0.13460 0.0026608   1.5233
-#> 1|sp__@site      0.107104 0.32727 0.0462407   0.2920
+#> 1|sp             2.158080 1.46904 1.1474677   4.8052
+#> 1|sp__           0.076721 0.27699 0.0133708   1.4553
+#> 1|site           0.002376 0.04874 0.0003493   0.1731
+#> disturbance|sp   1.914199 1.38355 0.9069595   4.9091
+#> disturbance|sp__ 0.017644 0.13283 0.0025899   1.5117
+#> 1|sp__@site      0.107058 0.32720 0.0461860   0.2920
 #> 
 #> Fixed effects:
 #>                  Value   lower.CI upper.CI
-#> (Intercept) -3.3634527 -4.5947737  -2.3523
-#> disturbance  0.9966796 -0.0051396   2.0738
+#> (Intercept) -3.3653161 -4.6017036  -2.3503
+#> disturbance  0.9978498 -0.0039532   2.0764
 ```
 
 “pc.prior.auto” is a good choice to generate priors for binomial models.
@@ -367,10 +367,9 @@ density). For the random effects these aren’t too meaningful, but they
 can help distinguish genuine effects in the fixed effects. If these
 credible intervals overlap zero in the fixed effects, the density will
 be plotted with a lighter color to suggest it is not a strong effect.
-Here, the credible interval of `disturbance` (-0.01 to 2.07) is wider
-than its Wald interval from the maximum likelihood fit, and the evidence
-for an effect of disturbance is weaker than that for the species
-effects.
+Here, the credible interval of `disturbance` (0 to 2.08) is wider than
+its Wald interval from the maximum likelihood fit, and the evidence for
+an effect of disturbance is weaker than that for the species effects.
 
 ## Model Assumption Checks
 
@@ -453,7 +452,7 @@ flavors of R², and supports `phyr`’s `pglmm` model object. Let’s try it!
 #> Models of class pglmm do not have a R2_resid method.
 #> Models of class pglmm with bayes = TRUE do not have a R2_lik method.
 #>   R2_pred 
-#> 0.4573033
+#> 0.4573325
 ```
 
 There we go! R²_(pred) = 0.47 for `mod` and 0.46 for `mod_bayes`! We can

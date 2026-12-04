@@ -1,5 +1,30 @@
 # phyr
 
+# What’s new in phyr 1.9.3
+
+- **Phylogenetic diversity in one call.**
+  [`phylo_alpha()`](https://daijiang.github.io/phyr/reference/phylo_alpha.md)
+  gives PD, phylogenetic endemism, MPD, MNTD, VPD, PSV, PSR, PSE and PSC
+  of each site, with standardized effect sizes that are exact for PD,
+  MPD, PSV and PSR (no randomizations) and from randomizations for the
+  others.
+  [`phylo_beta()`](https://daijiang.github.io/phyr/reference/phylo_beta.md)
+  gives PhyloSor, UniFrac (unweighted or weighted) and PCD, with their
+  turnover and nestedness parts, between pairs of sites or among all
+  sites. Both are much faster than picante and betapart (e.g. thousands
+  of times for standardized PD and for PhyloSor); see the article
+  *Phylogenetic diversity: alpha and beta*.
+- **New [`pd()`](https://daijiang.github.io/phyr/reference/pd.md) and
+  [`mpd()`](https://daijiang.github.io/phyr/reference/mpd.md)**, with
+  exact null means and standard deviations, and **correct expected
+  variances of PSV and PSR**, which were wrong in earlier versions (and
+  in picante).
+- **[`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
+  is faster and more reliable**: 4 to 20 times faster, and by default it
+  restarts the optimizer from its solution, which reaches the optimum
+  where one run could stop far from it. Fits can change; see the
+  [NEWS](https://daijiang.github.io/phyr/news/index.html).
+
 # What’s new in phyr 1.9.1
 
 - **More families.** `"beta"` for proportions (e.g. percent cover),
@@ -148,9 +173,15 @@ remotes::install_github("daijiang/phyr")
 
 The phyr package has four groups of functions:
 
-1.  community phylogenetic diversity metrics (alpha: `psv`, `psr`,
-    `pse`, etc. and beta: `pcd`), which were included in the `picante`
-    package originally. They were updated with C++ to improve speed.
+1.  community phylogenetic diversity metrics:
+    [`phylo_alpha()`](https://daijiang.github.io/phyr/reference/phylo_alpha.md)
+    (PD, phylogenetic endemism, MPD, MNTD, VPD, PSV, PSR, PSE, PSC, with
+    exact or randomized standardized effect sizes) and
+    [`phylo_beta()`](https://daijiang.github.io/phyr/reference/phylo_beta.md)
+    (PhyloSor, UniFrac, weighted UniFrac and PCD, with their turnover
+    and nestedness parts), and functions for single indices (`pd`,
+    `mpd`, `psv`, `psr`, `pse`, `psc`, `pcd`, etc.), in C++. See the
+    article *Phylogenetic diversity: alpha and beta*.
 2.  models to estimate correlation between functional traits while
     accounting for phylogenetic relationships (`cor_phylo`), which was
     included in the `ape` package originally. It has new syntax, much

@@ -9,7 +9,7 @@ phylogenetic species variability, richness, evenness and clustering for one or m
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -23,6 +23,7 @@ phylogenetic species variability, richness, evenness and clustering for one or m
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plot random terms of communityPGLMM</a></li>
+    <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -68,7 +69,7 @@ phylogenetic species variability, richness, evenness and clustering for one or m
 <span></span>
 <span><span class="fu">pse</span><span class="op">(</span><span class="va">comm</span>, <span class="va">tree</span>, scale.vcv <span class="op">=</span> <span class="cn">TRUE</span>, prune.tree <span class="op">=</span> <span class="cn">FALSE</span>, cpp <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu">psc</span><span class="op">(</span><span class="va">comm</span>, <span class="va">tree</span>, scale.vcv <span class="op">=</span> <span class="cn">TRUE</span>, prune.tree <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="fu">psc</span><span class="op">(</span><span class="va">comm</span>, <span class="va">tree</span>, scale.vcv <span class="op">=</span> <span class="cn">TRUE</span>, prune.tree <span class="op">=</span> <span class="cn">FALSE</span>, cpp <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu">psv.spp</span><span class="op">(</span><span class="va">comm</span>, <span class="va">tree</span>, scale.vcv <span class="op">=</span> <span class="cn">TRUE</span>, prune.tree <span class="op">=</span> <span class="cn">FALSE</span>, cpp <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span></span>
@@ -87,11 +88,16 @@ phylogenetic species variability, richness, evenness and clustering for one or m
 
 
 <dl><dt id="arg-comm">comm<a class="anchor" aria-label="anchor" href="#arg-comm"></a></dt>
-<dd><p>Community data matrix, site as rows and species as columns, site names as row names.</p></dd>
+<dd><p>Community data matrix, site as rows and species as columns, site names as row names.
+Abundances or presence/absence (0/1); a vector of one site, named by species, also works.
+PSV, PSR and PSC use presence/absence (any value above zero is a presence),
+PSE uses abundances. Missing values (NA) and negative values are not allowed.
+Species not in <code>tree</code> are dropped with a message.</p></dd>
 
 
 <dt id="arg-tree">tree<a class="anchor" aria-label="anchor" href="#arg-tree"></a></dt>
-<dd><p>A phylo tree object with class "phylo" or a phylogenetic covariance matrix.</p></dd>
+<dd><p>A phylo tree object with class "phylo" or a phylogenetic covariance matrix
+with species names as column names.</p></dd>
 
 
 <dt id="arg-compute-var">compute.var<a class="anchor" aria-label="anchor" href="#arg-compute-var"></a></dt>
@@ -101,17 +107,21 @@ for PSV and PSR for each community.</p></dd>
 
 <dt id="arg-scale-vcv">scale.vcv<a class="anchor" aria-label="anchor" href="#arg-scale-vcv"></a></dt>
 <dd><p>Logical, default is TRUE, scale the phylogenetic covariance
-matrix to bound the metric between 0 and 1 (i.e. correlations).</p></dd>
+matrix to bound the metric between 0 and 1 (i.e. correlations). This also applies
+when <code>tree</code> is a covariance matrix.</p></dd>
 
 
 <dt id="arg-prune-tree">prune.tree<a class="anchor" aria-label="anchor" href="#arg-prune-tree"></a></dt>
 <dd><p>Logical, default is FALSE, prune the phylogeny before converting
 to var-cov matrix? Pruning and then converting VS converting then subsetting may
-have different var-cov matrix resulted.</p></dd>
+have different var-cov matrix resulted. With FALSE, large phylogenies are still
+pruned internally, with an exact correction, so they do not need a var-cov matrix
+of all their tips (see <code><a href="align_comm_V.html">align_comm_V</a></code>).</p></dd>
 
 
 <dt id="arg-cpp">cpp<a class="anchor" aria-label="anchor" href="#arg-cpp"></a></dt>
-<dd><p>Logical, default is TRUE, whether to use cpp for internal calculations.</p></dd>
+<dd><p>Logical, default is TRUE, whether to use cpp for internal calculations.
+<code>cpp = FALSE</code> uses the original R code, which is much slower.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -125,14 +135,23 @@ phylogenetic relatedness decreases the variance of a hypothetical
 unselected/neutral trait shared by all species in a community.
 The expected value of PSV is statistically independent of species richness,
 is one when all species in a community are unrelated (i.e., a star phylogeny)
-and approaches zero as species become more related. PSV is directly related
-to mean phylogenetic distance, except except calculated on a scaled phylogenetic
-covariance matrix. The expected variance around PSV for any community of a particular
-species richness can be approximated. To address how individual species
+and approaches zero as species become more related. PSV is the mean
+pairwise phylogenetic distance (MPD) on another scale: with
+<code>scale.vcv = FALSE</code>, PSV is MPD / 2 on any phylogeny; with
+<code>scale.vcv = TRUE</code>, PSV is MPD / (2T) on an ultrametric phylogeny of
+height T, so that both have the same standardized effect sizes. They
+differ only on phylogenies that are not ultrametric, where the scaling
+weights pairs of species differently. The expected variance of PSV for any community of a particular
+species richness, when its species are drawn at random from the species pool
+(the species in <code>comm</code>), is computed exactly (<code>vars</code>); its expected
+value is the PSV of the pool. See <code><a href="mpd.html">mpd</a></code> for MPD and its
+standardized effect size. To address how individual species
 contribute to the mean PSV of a data set, the function <code>psv.spp</code> gives
 signed proportions of the total deviation from the mean PSV that occurs when
 all species are removed from the data set one at a time. The absolute values
 of these “species effects” tend to positively correlate with species prevalence.</p>
+<p><code>psd</code> computes all the metrics from one var-cov matrix, so it is faster
+than calling <code>psv</code>, <code>psc</code>, <code>psr</code> and <code>pse</code> one by one.</p>
     </div>
     <div class="section level2">
     <h2 id="note">Note<a class="anchor" aria-label="anchor" href="#note"></a></h2>
@@ -155,23 +174,23 @@ Phylogenetic measures of biodiversity. American Naturalist, 169, E68-E83</p>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="fu">psv</span><span class="op">(</span>comm <span class="op">=</span> <span class="va">comm_a</span>, tree <span class="op">=</span> <span class="va">phylotree</span><span class="op">)</span> </span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="fu">psv</span><span class="op">(</span>comm <span class="op">=</span> <span class="va">comm_a</span>, tree <span class="op">=</span> <span class="va">phylotree</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>            PSVs SR        vars</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3293        NA  1          NA</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3294 0.7294797  5 0.002882626</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3295 0.7937525  6 0.001787660</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3296 0.8998803  4 0.005107335</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3297 0.7831887  4 0.005107335</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3299 0.7664551  5 0.002882626</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3300 0.8085234  6 0.001787660</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3294 0.7294797  5 0.005139302</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3295 0.7937525  6 0.003593001</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3296 0.8998803  4 0.007865495</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3297 0.7831887  4 0.007865495</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3299 0.7664551  5 0.005139302</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3300 0.8085234  6 0.003593001</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3301 0.7167665  2 0.033698666</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3302 0.6987934  4 0.005107335</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3302 0.6987934  4 0.007865495</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3303 0.8083833  2 0.033698666</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3304 0.7645509  3 0.010756048</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3307 0.8534491  5 0.002882626</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3308 0.6796509  5 0.002882626</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3309 0.7469461  3 0.010756048</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3311 0.7706318  5 0.002882626</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3304 0.7645509  3 0.013764950</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3307 0.8534491  5 0.005139302</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3308 0.6796509  5 0.005139302</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3309 0.7469461  3 0.013764950</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3311 0.7706318  5 0.005139302</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

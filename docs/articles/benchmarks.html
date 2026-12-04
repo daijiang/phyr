@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -41,6 +41,7 @@
 <li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plot random terms of communityPGLMM</a></li>
+    <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul>
 </li>
@@ -67,7 +68,7 @@
                         <h4 data-toc-skip class="author">Daijiang
 Li</h4>
             
-            <h4 data-toc-skip class="date">2026-12-01</h4>
+            <h4 data-toc-skip class="date">2026-12-04</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/vignettes/benchmarks.Rmd" class="external-link"><code>vignettes/benchmarks.Rmd</code></a></small>
       <div class="d-none name"><code>benchmarks.Rmd</code></div>
@@ -76,74 +77,335 @@ Li</h4>
     
     
 <div class="section level2">
-<h2 id="benchmark-for-psv-family-functions">Benchmark for PSV family functions<a class="anchor" aria-label="anchor" href="#benchmark-for-psv-family-functions"></a>
+<h2 id="benchmark-for-phylogenetic-diversity-functions">Benchmark for phylogenetic diversity functions<a class="anchor" aria-label="anchor" href="#benchmark-for-phylogenetic-diversity-functions"></a>
 </h2>
+<p>The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB
+of memory) with R 4.6.0, phyr 1.9.3, picante 1.8.4 and betapart 1.6.1.
+Times are elapsed seconds per call; calls of less than a second were
+repeated and their mean taken.</p>
 <div class="section level3">
-<h3 id="psv">
-<code>psv</code><a class="anchor" aria-label="anchor" href="#psv"></a>
+<h3 id="simulated-data">Simulated data<a class="anchor" aria-label="anchor" href="#simulated-data"></a>
 </h3>
+<p>Community data: <code>nsite</code> sites and <code>nspp</code>
+species (with a random tree), each species present in a site with
+probability <code>p</code>, with abundances of 1 plus a Poisson variable
+of mean 2.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://daijiang.github.io/phyr/">phyr</a></span><span class="op">)</span></span>
-<span></span>
-<span><span class="co"># simulate data</span></span>
-<span><span class="va">nspp</span> <span class="op">=</span> <span class="fl">500</span></span>
-<span><span class="va">nsite</span> <span class="op">=</span> <span class="fl">100</span></span>
-<span><span class="va">tree_sim</span> <span class="op">=</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/rtree.html" class="external-link">rtree</a></span><span class="op">(</span>n <span class="op">=</span> <span class="va">nspp</span><span class="op">)</span></span>
-<span><span class="va">comm_sim</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">nspp</span> <span class="op">*</span> <span class="va">nsite</span>, size <span class="op">=</span> <span class="fl">1</span>, prob <span class="op">=</span> <span class="fl">0.6</span><span class="op">)</span>, </span>
-<span>                  nrow <span class="op">=</span> <span class="va">nsite</span>, ncol <span class="op">=</span> <span class="va">nspp</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/row.names.html" class="external-link">row.names</a></span><span class="op">(</span><span class="va">comm_sim</span><span class="op">)</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"site_"</span>, <span class="fl">1</span><span class="op">:</span><span class="va">nsite</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">comm_sim</span><span class="op">)</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"t"</span>, <span class="fl">1</span><span class="op">:</span><span class="va">nspp</span><span class="op">)</span></span>
-<span><span class="va">comm_sim</span> <span class="op">=</span> <span class="va">comm_sim</span><span class="op">[</span>, <span class="va">tree_sim</span><span class="op">$</span><span class="va">tip.label</span><span class="op">]</span></span>
-<span><span class="co"># about 40 times faster</span></span>
-<span><span class="fu">rbenchmark</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/rbenchmark/man/benchmark.html" class="external-link">benchmark</a></span><span class="op">(</span></span>
-<span>  <span class="st">"picante"</span> <span class="op">=</span> <span class="op">{</span><span class="fu">picante</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/picante/man/psd.html" class="external-link">psv</a></span><span class="op">(</span><span class="va">comm_sim</span>, <span class="va">tree_sim</span><span class="op">)</span><span class="op">}</span>,</span>
-<span>  <span class="st">"phyr R"</span> <span class="op">=</span> <span class="op">{</span><span class="fu">phyr</span><span class="fu">::</span><span class="fu"><a href="../reference/psd.html">psv</a></span><span class="op">(</span><span class="va">comm_sim</span>, <span class="va">tree_sim</span>, cpp <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span><span class="op">}</span>,</span>
-<span>  <span class="st">"phyr c++"</span> <span class="op">=</span> <span class="op">{</span><span class="fu">phyr</span><span class="fu">::</span><span class="fu"><a href="../reference/psd.html">psv</a></span><span class="op">(</span><span class="va">comm_sim</span>, <span class="va">tree_sim</span>, cpp <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">}</span>,</span>
-<span>  replications <span class="op">=</span> <span class="fl">10</span>,</span>
-<span>  columns <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"test"</span>, <span class="st">"replications"</span>, <span class="st">"elapsed"</span>,</span>
-<span>              <span class="st">"relative"</span>, <span class="st">"user.self"</span>, <span class="st">"sys.self"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt;       test replications elapsed relative user.self sys.self</span></span>
-<span><span class="co">#&gt; 3 phyr c++           10   0.339    1.000     0.298    0.030</span></span>
-<span><span class="co">#&gt; 2   phyr R           10   3.287    9.696     2.907    0.303</span></span>
-<span><span class="co">#&gt; 1  picante           10  16.265   47.979    14.824    0.795</span></span></code></pre></div>
+<span><span class="va">sim</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">nspp</span>, <span class="va">nsite</span>, <span class="va">p</span> <span class="op">=</span> <span class="fl">0.2</span>, <span class="va">seed</span> <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="va">seed</span><span class="op">)</span></span>
+<span>  <span class="va">tree</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/rtree.html" class="external-link">rtree</a></span><span class="op">(</span><span class="va">nspp</span><span class="op">)</span></span>
+<span>  <span class="va">comm</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="va">nspp</span> <span class="op">*</span> <span class="va">nsite</span>, <span class="fl">1</span>, <span class="va">p</span><span class="op">)</span> <span class="op">*</span> <span class="op">(</span><span class="fl">1</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="va">nspp</span> <span class="op">*</span> <span class="va">nsite</span>, <span class="fl">2</span><span class="op">)</span><span class="op">)</span>, <span class="va">nsite</span>, <span class="va">nspp</span>,</span>
+<span>                 dimnames <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"site_"</span>, <span class="fl">1</span><span class="op">:</span><span class="va">nsite</span><span class="op">)</span>, <span class="va">tree</span><span class="op">$</span><span class="va">tip.label</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>tree <span class="op">=</span> <span class="va">tree</span>, comm <span class="op">=</span> <span class="va">comm</span>, pa <span class="op">=</span> <span class="op">(</span><span class="va">comm</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">)</span> <span class="op">*</span> <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="op">}</span></span></code></pre></div>
 </div>
 <div class="section level3">
-<h3 id="pse">
-<code>pse</code><a class="anchor" aria-label="anchor" href="#pse"></a>
+<h3 id="psv-family-and-pcd">PSV family and PCD<a class="anchor" aria-label="anchor" href="#psv-family-and-pcd"></a>
 </h3>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">comm_sim</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="va">nspp</span> <span class="op">*</span> <span class="va">nsite</span>, <span class="fl">3</span><span class="op">)</span>, nrow <span class="op">=</span> <span class="va">nsite</span>, ncol <span class="op">=</span> <span class="va">nspp</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/row.names.html" class="external-link">row.names</a></span><span class="op">(</span><span class="va">comm_sim</span><span class="op">)</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"site_"</span>, <span class="fl">1</span><span class="op">:</span><span class="va">nsite</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">comm_sim</span><span class="op">)</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"t"</span>, <span class="fl">1</span><span class="op">:</span><span class="va">nspp</span><span class="op">)</span></span>
-<span><span class="va">comm_sim</span> <span class="op">=</span> <span class="va">comm_sim</span><span class="op">[</span>, <span class="va">tree_sim</span><span class="op">$</span><span class="va">tip.label</span><span class="op">]</span></span>
-<span><span class="co"># about 2-3 times faster</span></span>
-<span><span class="fu">rbenchmark</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/rbenchmark/man/benchmark.html" class="external-link">benchmark</a></span><span class="op">(</span></span>
-<span>  <span class="st">"picante"</span> <span class="op">=</span> <span class="op">{</span><span class="fu">picante</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/picante/man/psd.html" class="external-link">pse</a></span><span class="op">(</span><span class="va">comm_sim</span>, <span class="va">tree_sim</span><span class="op">)</span><span class="op">}</span>,</span>
-<span>  <span class="st">"phyr R"</span> <span class="op">=</span> <span class="op">{</span><span class="fu">phyr</span><span class="fu">::</span><span class="fu"><a href="../reference/psd.html">pse</a></span><span class="op">(</span><span class="va">comm_sim</span>, <span class="va">tree_sim</span>, cpp <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span><span class="op">}</span>,</span>
-<span>  <span class="st">"phyr c++"</span> <span class="op">=</span> <span class="op">{</span><span class="fu">phyr</span><span class="fu">::</span><span class="fu"><a href="../reference/psd.html">pse</a></span><span class="op">(</span><span class="va">comm_sim</span>, <span class="va">tree_sim</span>, cpp <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">}</span>,</span>
-<span>  replications <span class="op">=</span> <span class="fl">20</span>,</span>
-<span>  columns <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"test"</span>, <span class="st">"replications"</span>, <span class="st">"elapsed"</span>,</span>
-<span>              <span class="st">"relative"</span>, <span class="st">"user.self"</span>, <span class="st">"sys.self"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt;       test replications elapsed relative user.self sys.self</span></span>
-<span><span class="co">#&gt; 3 phyr c++           20   1.456    1.000     1.329    0.105</span></span>
-<span><span class="co">#&gt; 2   phyr R           20   4.233    2.907     3.453    0.555</span></span>
-<span><span class="co">#&gt; 1  picante           20   3.858    2.650     3.319    0.475</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim</span><span class="op">(</span><span class="fl">2000</span>, <span class="fl">100</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/psd.html">psv</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span>      <span class="co"># picante::psv(s$pa, s$tree)</span></span>
+<span><span class="fu"><a href="../reference/psd.html">pse</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">comm</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span>    <span class="co"># picante::pse(s$comm, s$tree)</span></span>
+<span><span class="fu"><a href="../reference/psd.html">psc</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span>      <span class="co"># picante::psc(s$pa, s$tree)</span></span>
+<span><span class="fu"><a href="../reference/psd.html">psd</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">comm</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span>    <span class="co"># picante::psd(s$comm, s$tree)</span></span>
+<span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim</span><span class="op">(</span><span class="fl">500</span>, <span class="fl">30</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/pcd.html">pcd</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span>, reps <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span>  <span class="co"># picante::pcd(s$pa, s$tree, reps = 1000)</span></span></code></pre></div>
+<table class="table">
+<thead><tr class="header">
+<th>Function</th>
+<th align="right">Species</th>
+<th align="right">Sites</th>
+<th align="right">phyr</th>
+<th align="right">picante</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td><code><a href="../reference/psd.html">psv()</a></code></td>
+<td align="right">500</td>
+<td align="right">100</td>
+<td align="right">0.0042</td>
+<td align="right">0.68</td>
+</tr>
+<tr class="even">
+<td><code><a href="../reference/psd.html">pse()</a></code></td>
+<td align="right">500</td>
+<td align="right">100</td>
+<td align="right">0.0038</td>
+<td align="right">0.010</td>
+</tr>
+<tr class="odd">
+<td><code><a href="../reference/psd.html">psc()</a></code></td>
+<td align="right">500</td>
+<td align="right">100</td>
+<td align="right">0.0036</td>
+<td align="right">0.033</td>
+</tr>
+<tr class="even">
+<td><code><a href="../reference/psd.html">psd()</a></code></td>
+<td align="right">500</td>
+<td align="right">100</td>
+<td align="right">0.0038</td>
+<td align="right">1.38</td>
+</tr>
+<tr class="odd">
+<td><code><a href="../reference/psd.html">psv()</a></code></td>
+<td align="right">2000</td>
+<td align="right">100</td>
+<td align="right">0.024</td>
+<td align="right">33.8</td>
+</tr>
+<tr class="even">
+<td><code><a href="../reference/psd.html">pse()</a></code></td>
+<td align="right">2000</td>
+<td align="right">100</td>
+<td align="right">0.027</td>
+<td align="right">0.11</td>
+</tr>
+<tr class="odd">
+<td><code><a href="../reference/psd.html">psc()</a></code></td>
+<td align="right">2000</td>
+<td align="right">100</td>
+<td align="right">0.034</td>
+<td align="right">0.42</td>
+</tr>
+<tr class="even">
+<td><code><a href="../reference/psd.html">psd()</a></code></td>
+<td align="right">2000</td>
+<td align="right">100</td>
+<td align="right">0.040</td>
+<td align="right">67.6</td>
+</tr>
+<tr class="odd">
+<td><code><a href="../reference/pcd.html">pcd()</a></code></td>
+<td align="right">100</td>
+<td align="right">30</td>
+<td align="right">0.064</td>
+<td align="right">1.06</td>
+</tr>
+<tr class="even">
+<td><code><a href="../reference/pcd.html">pcd()</a></code></td>
+<td align="right">500</td>
+<td align="right">30</td>
+<td align="right">0.78</td>
+<td align="right">13.7</td>
+</tr>
+</tbody>
+</table>
+<p>Time (seconds). <code><a href="../reference/psd.html">psv()</a></code> and <code><a href="../reference/psd.html">psd()</a></code> also
+compute the expected variances of PSV and PSR, which take most of the
+time of picante. PSV, PSE and PSC are the same as those of picante,
+within 3e-15; the expected variances are not, as those of picante are
+wrong (see <code><a href="../reference/psd.html">?psv</a></code>).</p>
 </div>
 <div class="section level3">
-<h3 id="pcd">
-<code>pcd</code><a class="anchor" aria-label="anchor" href="#pcd"></a>
+<h3 id="standardized-effect-sizes-of-pd-mpd-and-mntd">Standardized effect sizes of PD, MPD and MNTD<a class="anchor" aria-label="anchor" href="#standardized-effect-sizes-of-pd-mpd-and-mntd"></a>
 </h3>
+<p><code><a href="../reference/pd.html">pd()</a></code> and <code><a href="../reference/mpd.html">mpd()</a></code> compute the mean and
+standard deviation of PD and MPD under the null model exactly, from the
+phylogeny; picante estimates them from randomizations (999 here). For
+MNTD, which has no exact values, <code><a href="../reference/phylo_alpha.html">phylo_alpha()</a></code> uses
+randomizations too, with the same null model
+(<code>"taxa.labels"</code>).</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="co"># pcd is about 20 times faster</span></span>
-<span><span class="fu">rbenchmark</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/rbenchmark/man/benchmark.html" class="external-link">benchmark</a></span><span class="op">(</span></span>
-<span>  <span class="st">"phyr"</span> <span class="op">=</span> <span class="op">{</span><span class="fu">phyr</span><span class="fu">::</span><span class="fu"><a href="../reference/pcd.html">pcd</a></span><span class="op">(</span>comm <span class="op">=</span> <span class="va">comm_a</span>, tree <span class="op">=</span> <span class="va">phylotree</span>, reps <span class="op">=</span> <span class="fl">1000</span>, verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span><span class="op">}</span>,</span>
-<span>  <span class="st">"picante"</span> <span class="op">=</span> <span class="op">{</span><span class="fu">picante</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/picante/man/pcd.html" class="external-link">pcd</a></span><span class="op">(</span>comm <span class="op">=</span> <span class="va">comm_a</span>, tree <span class="op">=</span> <span class="va">phylotree</span>, reps <span class="op">=</span> <span class="fl">1000</span><span class="op">)</span><span class="op">}</span>,</span>
-<span>  replications <span class="op">=</span> <span class="fl">10</span>,</span>
-<span>  columns <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"test"</span>, <span class="st">"replications"</span>, <span class="st">"elapsed"</span>,</span>
-<span>              <span class="st">"relative"</span>, <span class="st">"user.self"</span>, <span class="st">"sys.self"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt;      test replications elapsed relative user.self sys.self</span></span>
-<span><span class="co">#&gt; 1    phyr           10   0.214    1.000     0.192    0.012</span></span>
-<span><span class="co">#&gt; 2 picante           10   4.516   21.103     4.043    0.074</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim</span><span class="op">(</span><span class="fl">1000</span>, <span class="fl">100</span>, p <span class="op">=</span> <span class="fl">0.1</span><span class="op">)</span></span>
+<span><span class="va">D</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/cophenetic.phylo.html" class="external-link">cophenetic.phylo</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/pd.html">pd</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span>                                  <span class="co"># picante::ses.pd(s$pa, s$tree, runs = 999)</span></span>
+<span><span class="fu"><a href="../reference/mpd.html">mpd</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span>                                 <span class="co"># picante::ses.mpd(s$pa, D, runs = 999)</span></span>
+<span><span class="fu"><a href="../reference/phylo_alpha.html">phylo_alpha</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span>, <span class="st">"mntd"</span>, standardize <span class="op">=</span> <span class="cn">TRUE</span>,</span>
+<span>            reps <span class="op">=</span> <span class="fl">999</span><span class="op">)</span>                           <span class="co"># picante::ses.mntd(s$pa, D, runs = 999)</span></span></code></pre></div>
+<table class="table">
+<thead><tr class="header">
+<th>Index</th>
+<th align="right">Species</th>
+<th align="right">Sites</th>
+<th align="right">phyr</th>
+<th align="right">picante</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>PD</td>
+<td align="right">500</td>
+<td align="right">100</td>
+<td align="right">0.0031</td>
+<td align="right">89.3</td>
+</tr>
+<tr class="even">
+<td>PD</td>
+<td align="right">1000</td>
+<td align="right">100</td>
+<td align="right">0.0073</td>
+<td align="right">175</td>
+</tr>
+<tr class="odd">
+<td>MPD</td>
+<td align="right">500</td>
+<td align="right">100</td>
+<td align="right">0.0029</td>
+<td align="right">5.04</td>
+</tr>
+<tr class="even">
+<td>MPD</td>
+<td align="right">1000</td>
+<td align="right">100</td>
+<td align="right">0.0073</td>
+<td align="right">15.7</td>
+</tr>
+<tr class="odd">
+<td>MNTD</td>
+<td align="right">500</td>
+<td align="right">100</td>
+<td align="right">0.97</td>
+<td align="right">14.0</td>
+</tr>
+<tr class="even">
+<td>MNTD</td>
+<td align="right">1000</td>
+<td align="right">100</td>
+<td align="right">2.62</td>
+<td align="right">34.1</td>
+</tr>
+</tbody>
+</table>
+<p>Time (seconds). PD, MPD and MNTD are the same as those of picante,
+within 6e-14; for PD and MPD, phyr is 1,700 to 29,000 times faster, and
+its standardized effect sizes have no random error.</p>
+</div>
+<div class="section level3">
+<h3 id="beta-diversity">Beta diversity<a class="anchor" aria-label="anchor" href="#beta-diversity"></a>
+</h3>
+<p><code><a href="../reference/phylo_beta.html">phylo_beta()</a></code> gets the shared branch lengths of all pairs
+of sites from one pass over the phylogeny, and computes PhyloSor and
+UniFrac with their turnover and nestedness parts from them; picante and
+betapart prune the phylogeny for each pair of sites.</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim</span><span class="op">(</span><span class="fl">2000</span>, <span class="fl">100</span>, p <span class="op">=</span> <span class="fl">0.1</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/phylo_beta.html">phylo_beta</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"phylosor"</span>, <span class="st">"unifrac"</span><span class="op">)</span>, partition <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="fu">picante</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/picante/man/phylosor.html" class="external-link">phylosor</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span></span>
+<span><span class="fu">picante</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/picante/man/unifrac.html" class="external-link">unifrac</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span></span>
+<span><span class="fu">betapart</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/betapart/man/phylo.beta.pair.html" class="external-link">phylo.beta.pair</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span></span></code></pre></div>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+</colgroup>
+<thead><tr class="header">
+<th align="right">Species</th>
+<th align="right">Sites</th>
+<th align="right">phyr (both, with parts)</th>
+<th align="right">picante PhyloSor</th>
+<th align="right">picante UniFrac</th>
+<th align="right">betapart PhyloSor (with parts)</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">500</td>
+<td align="right">100</td>
+<td align="right">0.0039</td>
+<td align="right">5.99</td>
+<td align="right">5.89</td>
+<td align="right">5.88</td>
+</tr>
+<tr class="even">
+<td align="right">2000</td>
+<td align="right">100</td>
+<td align="right">0.0087</td>
+<td align="right">30.7</td>
+<td align="right">30.7</td>
+<td align="right">30.8</td>
+</tr>
+</tbody>
+</table>
+<p>Time (seconds). The values are the same, within 2e-16 (1 - PhyloSor
+for picante, which returns the similarity).</p>
+</div>
+<div class="section level3">
+<h3 id="large-data">Large data<a class="anchor" aria-label="anchor" href="#large-data"></a>
+</h3>
+<p>phyr only, as picante and betapart would take hours:</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim</span><span class="op">(</span><span class="fl">20000</span>, <span class="fl">500</span>, p <span class="op">=</span> <span class="fl">0.01</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/pd.html">pd</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/phylo_beta.html">phylo_beta</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"phylosor"</span>, <span class="st">"unifrac"</span><span class="op">)</span>, partition <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/phylo_beta.html">phylo_beta</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">comm</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"phylosor"</span>, <span class="st">"unifrac"</span><span class="op">)</span>, abundance <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim</span><span class="op">(</span><span class="fl">4000</span>, <span class="fl">1000</span>, p <span class="op">=</span> <span class="fl">0.02</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/mpd.html">mpd</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">pa</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/psd.html">psd</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">comm</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/phylo_alpha.html">phylo_alpha</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">comm</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span>, <span class="st">"all"</span>, standardize <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/phylo_alpha.html">phylo_alpha</a></span><span class="op">(</span><span class="va">s</span><span class="op">$</span><span class="va">comm</span>, <span class="va">s</span><span class="op">$</span><span class="va">tree</span>, <span class="st">"all"</span>, standardize <span class="op">=</span> <span class="cn">TRUE</span>, reps <span class="op">=</span> <span class="fl">999</span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<colgroup>
+<col width="20%">
+<col width="26%">
+<col width="26%">
+<col width="26%">
+</colgroup>
+<thead><tr class="header">
+<th>Function</th>
+<th align="right">Species</th>
+<th align="right">Sites</th>
+<th align="right">phyr</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td>
+<code><a href="../reference/pd.html">pd()</a></code>, with exact standardized effect sizes</td>
+<td align="right">20,000</td>
+<td align="right">500</td>
+<td align="right">0.40</td>
+</tr>
+<tr class="even">
+<td>
+<code><a href="../reference/phylo_beta.html">phylo_beta()</a></code>, PhyloSor and UniFrac with parts</td>
+<td align="right">20,000</td>
+<td align="right">500</td>
+<td align="right">0.28</td>
+</tr>
+<tr class="odd">
+<td>
+<code><a href="../reference/phylo_beta.html">phylo_beta()</a></code>, abundance-weighted PhyloSor and weighted
+UniFrac</td>
+<td align="right">20,000</td>
+<td align="right">500</td>
+<td align="right">0.44</td>
+</tr>
+<tr class="even">
+<td>
+<code><a href="../reference/mpd.html">mpd()</a></code>, with exact standardized effect sizes</td>
+<td align="right">4000</td>
+<td align="right">1000</td>
+<td align="right">0.13</td>
+</tr>
+<tr class="odd">
+<td>
+<code><a href="../reference/psd.html">psd()</a></code>, with expected variances</td>
+<td align="right">4000</td>
+<td align="right">1000</td>
+<td align="right">0.13</td>
+</tr>
+<tr class="even">
+<td>
+<code><a href="../reference/phylo_alpha.html">phylo_alpha()</a></code>, all 9 indices, exact standardized effect
+sizes</td>
+<td align="right">4000</td>
+<td align="right">1000</td>
+<td align="right">0.40</td>
+</tr>
+<tr class="odd">
+<td>
+<code><a href="../reference/phylo_alpha.html">phylo_alpha()</a></code>, all 9 indices, with 999 randomizations
+for PE, MNTD, VPD, PSE and PSC</td>
+<td align="right">4000</td>
+<td align="right">1000</td>
+<td align="right">100</td>
+</tr>
+</tbody>
+</table>
+<p>Time (seconds).</p>
 </div>
 </div>
 <div class="section level2">
@@ -164,7 +426,7 @@ composition reject a true null hypothesis far too often), see Li, D.
 trait-based analyses of community composition. <em>Methods in Ecology
 and Evolution</em>, 8, 1192–1199, <a href="https://doi.org/10.1111/2041-210X.12767" class="external-link">doi:10.1111/2041-210X.12767</a>.</p>
 <div class="section level3">
-<h3 id="simulated-data">Simulated data<a class="anchor" aria-label="anchor" href="#simulated-data"></a>
+<h3 id="simulated-data-1">Simulated data<a class="anchor" aria-label="anchor" href="#simulated-data-1"></a>
 </h3>
 <p>Community data: <code>nsp</code> species (with a coalescent tree) at
 20 sites, with 80% of the combinations of species and sites observed, a
@@ -173,7 +435,7 @@ variation among species, variation among sites, and phylogenetic
 variation of species within sites. The phylogenetic effects are
 simulated along the tree (Brownian motion), so that large trees do not
 need the covariance matrix of the species.</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sim_data</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">nsp</span>, <span class="va">nsite</span> <span class="op">=</span> <span class="fl">20</span>, <span class="va">seed</span> <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="va">seed</span><span class="op">)</span></span>
 <span>  <span class="va">phy</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/rtree.html" class="external-link">rcoal</a></span><span class="op">(</span><span class="va">nsp</span>, tip.label <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"sp"</span>, <span class="fl">1</span><span class="op">:</span><span class="va">nsp</span><span class="op">)</span><span class="op">)</span></span>
@@ -202,7 +464,7 @@ need the covariance matrix of the species.</p>
 by maximum likelihood with <code><a href="../reference/pglmm.html">pglmm()</a></code>,
 <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer()</a></code> and <code><a href="https://rdrr.io/pkg/lme4/man/glmer.html" class="external-link">lme4::glmer()</a></code>, and
 <code>glmmTMB()</code>:</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim_data</span><span class="op">(</span><span class="fl">5000</span><span class="op">)</span></span>
 <span><span class="va">d</span> <span class="op">&lt;-</span> <span class="va">s</span><span class="op">$</span><span class="va">d</span></span>
 <span><span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">pa</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"binomial"</span>, REML <span class="op">=</span> <span class="cn">FALSE</span>,</span>
@@ -306,7 +568,7 @@ in phyr, which is
 <code>(1 | sp) + propto(0 + sp | g, C) + (1 | site)</code> in glmmTMB
 (with <code>g</code> a factor with one level and <code>C</code> the
 phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim_data</span><span class="op">(</span><span class="fl">5000</span><span class="op">)</span></span>
 <span><span class="va">d</span> <span class="op">&lt;-</span> <span class="va">s</span><span class="op">$</span><span class="va">d</span></span>
 <span><span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">pa</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"binomial"</span>,</span>
@@ -461,7 +723,7 @@ The estimates are the same: log-likelihoods within 4e-7, slopes within
 <code>y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)</code>, with the
 defaults of <code><a href="../reference/pglmm.html">pglmm()</a></code> (REML, the Laplace approximation for
 binomial and poisson models, and the sparse code):</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim_data</span><span class="op">(</span><span class="fl">10000</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">pa</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">@</span><span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">d</span>,</span>
 <span>      family <span class="op">=</span> <span class="st">"binomial"</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">phy</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
@@ -627,13 +889,13 @@ fits K with them.</p>
 BLAS), with phytools 2.5.2, geiger 2.0.12, phylosignal 1.3.1, picante
 1.8.4, phylolm 2.6.5, caper 1.0.4 and nlme 3.1.172, on one core.</p>
 <div class="section level3">
-<h3 id="simulated-data-1">Simulated data<a class="anchor" aria-label="anchor" href="#simulated-data-1"></a>
+<h3 id="simulated-data-2">Simulated data<a class="anchor" aria-label="anchor" href="#simulated-data-2"></a>
 </h3>
 <p>A coalescent tree, a trait that evolved by Brownian motion along the
 tree with its branches transformed by Pagel’s lambda, and, for the fits
 with measurement error, standard errors between 0.05 and 0.6 with the
 corresponding noise added to the trait:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">sim_trait</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">n</span>, <span class="va">lambda</span>, <span class="va">se</span> <span class="op">=</span> <span class="cn">TRUE</span>, <span class="va">seed</span> <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="va">seed</span><span class="op">)</span></span>
 <span>  <span class="va">phy</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/rtree.html" class="external-link">rcoal</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
@@ -654,7 +916,7 @@ corresponding noise added to the trait:</p>
 </h3>
 <p>The same model fitted with each package (without <code>se</code> for
 the packages that do not take it):</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/phylo_signal.html">phylo_signal</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">d</span><span class="op">$</span><span class="va">phy</span>, se <span class="op">=</span> <span class="va">se</span>, data <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">data</span>, se <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">se</span><span class="op">)</span>, species <span class="op">=</span> <span class="va">sp</span><span class="op">)</span></span>
 <span><span class="fu">phytools</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/phytools/man/phylosig.html" class="external-link">phylosig</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">phy</span>, <span class="va">d</span><span class="op">$</span><span class="va">x</span>, method <span class="op">=</span> <span class="st">"lambda"</span>, se <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">se</span><span class="op">)</span></span>
 <span><span class="fu">geiger</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/geiger/man/fitContinuous.html" class="external-link">fitContinuous</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">phy</span>, <span class="va">d</span><span class="op">$</span><span class="va">x</span>, SE <span class="op">=</span> <span class="va">d</span><span class="op">$</span><span class="va">se</span>, model <span class="op">=</span> <span class="st">"lambda"</span><span class="op">)</span></span>
@@ -757,7 +1019,7 @@ the dense covariance matrix, and their time grows with its cube.</p>
 same profile log-likelihood (the likelihood of the model maximized over
 the variance and the mean, at that lambda), the one all packages
 maximize:</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">prof_loglik</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">lambda</span>, <span class="va">x</span>, <span class="va">phy</span>, <span class="va">se</span> <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">C</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/vcv.phylo.html" class="external-link">vcv</a></span><span class="op">(</span><span class="va">phy</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">x</span><span class="op">)</span><span class="op">]</span></span>
 <span>  <span class="va">Cl</span> <span class="op">&lt;-</span> <span class="va">lambda</span> <span class="op">*</span> <span class="va">C</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="va">lambda</span><span class="op">)</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="va">C</span><span class="op">)</span><span class="op">)</span></span>
@@ -919,7 +1181,7 @@ it does not depend on starting values.</p>
 <div class="section level3">
 <h3 id="blombergs-k">Blomberg’s K<a class="anchor" aria-label="anchor" href="#blombergs-k"></a>
 </h3>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu">sim_trait</span><span class="op">(</span><span class="fl">2000</span>, lambda <span class="op">=</span> <span class="fl">0.8</span>, se <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/phylo_signal.html">phylo_signal</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">x</span>, <span class="va">d</span><span class="op">$</span><span class="va">phy</span>, method <span class="op">=</span> <span class="st">"K"</span>, nsim <span class="op">=</span> <span class="fl">999</span><span class="op">)</span></span>
 <span><span class="fu">phytools</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/phytools/man/phylosig.html" class="external-link">phylosig</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">phy</span>, <span class="va">d</span><span class="op">$</span><span class="va">x</span>, method <span class="op">=</span> <span class="st">"K"</span>, test <span class="op">=</span> <span class="cn">TRUE</span>, nsim <span class="op">=</span> <span class="fl">999</span><span class="op">)</span></span>
@@ -970,80 +1232,148 @@ for 300 species (the same K), and 0.43 and 2.2 seconds with phyr for
 <div class="section level2">
 <h2 id="benchmark-for-cor_phylo">Benchmark for <code>cor_phylo()</code><a class="anchor" aria-label="anchor" href="#benchmark-for-cor_phylo"></a>
 </h2>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<p>The benchmarks below were run on the same computer (Apple M1 Pro, R
+4.6.0), with ape 5.8.1. <code><a href="../reference/cor_phylo.html">cor_phylo()</a></code> of phyr 1.9.1 ran
+Nelder-Mead (<code>method = "nelder-mead-r"</code>) once, as
+<code><a href="https://rdrr.io/pkg/ape/man/corphylo.html" class="external-link">ape::corphylo()</a></code> does; the current version computes the
+log-likelihood from one Cholesky factorization instead of inverting the
+covariance matrix, and by default runs bobyqa and restarts the optimizer
+from its solution, alternating with Nelder-Mead, until the
+log-likelihood stops improving (<code>restart = TRUE</code>).</p>
+<div class="section level3">
+<h3 id="simulated-data-3">Simulated data<a class="anchor" aria-label="anchor" href="#simulated-data-3"></a>
+</h3>
+<p>Two correlated variates (correlation 0.7) evolving as
+Ornstein-Uhlenbeck processes (<code>d = c(0.3, 0.95)</code>) along a
+coalescent tree of <code>n</code> species, with measurement errors
+(standard errors 0.2 and 1) and a covariate of the second variate, as in
+the example of <code><a href="https://rdrr.io/pkg/ape/man/corphylo.html" class="external-link">ape::corphylo()</a></code>:</p>
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/emmanuelparadis/ape" class="external-link">ape</a></span><span class="op">)</span></span>
-<span><span class="co"># Set up parameter values for simulating data</span></span>
-<span><span class="va">n</span> <span class="op">&lt;-</span> <span class="fl">50</span></span>
-<span><span class="va">phy</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/ape/man/rtree.html" class="external-link">rcoal</a></span><span class="op">(</span><span class="va">n</span>, tip.label <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="va">n</span><span class="op">)</span></span>
-<span><span class="va">trt_names</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"par"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">2</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">R</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">0.7</span>, <span class="fl">0.7</span>, <span class="fl">1</span><span class="op">)</span>, nrow <span class="op">=</span> <span class="fl">2</span>, ncol <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
-<span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.3</span>, <span class="fl">0.95</span><span class="op">)</span></span>
-<span><span class="va">B2</span> <span class="op">&lt;-</span> <span class="fl">1</span></span>
-<span></span>
-<span><span class="va">Se</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.2</span>, <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="va">M</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="va">Se</span>, nrow <span class="op">=</span> <span class="va">n</span>, ncol <span class="op">=</span> <span class="fl">2</span>, byrow <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">M</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">trt_names</span></span>
-<span></span>
-<span><span class="co"># Set up needed matrices for the simulations</span></span>
-<span><span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">star</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/ape/man/stree.html" class="external-link">stree</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span></span>
-<span><span class="va">star</span><span class="op">$</span><span class="va">edge.length</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/array.html" class="external-link">array</a></span><span class="op">(</span><span class="fl">1</span>, dim <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="va">n</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">star</span><span class="op">$</span><span class="va">tip.label</span> <span class="op">&lt;-</span> <span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span></span>
-<span></span>
-<span><span class="va">Vphy</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/ape/man/vcv.phylo.html" class="external-link">vcv</a></span><span class="op">(</span><span class="va">phy</span><span class="op">)</span></span>
-<span><span class="va">Vphy</span> <span class="op">&lt;-</span> <span class="va">Vphy</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">Vphy</span><span class="op">)</span></span>
-<span><span class="va">Vphy</span> <span class="op">&lt;-</span> <span class="va">Vphy</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/det.html" class="external-link">determinant</a></span><span class="op">(</span><span class="va">Vphy</span><span class="op">)</span><span class="op">$</span><span class="va">modulus</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">/</span><span class="va">n</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">tau</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fl">1</span>, nrow <span class="op">=</span> <span class="va">n</span>, ncol <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op"><a href="https://rdrr.io/r/base/matmult.html" class="external-link">%*%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="va">Vphy</span><span class="op">)</span> <span class="op">-</span> <span class="va">Vphy</span></span>
-<span><span class="va">C</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fl">0</span>, nrow <span class="op">=</span> <span class="va">p</span> <span class="op">*</span> <span class="va">n</span>, ncol <span class="op">=</span> <span class="va">p</span> <span class="op">*</span> <span class="va">n</span><span class="op">)</span></span>
-<span><span class="kw">for</span> <span class="op">(</span><span class="va">i</span> <span class="kw">in</span> <span class="fl">1</span><span class="op">:</span><span class="va">p</span><span class="op">)</span> <span class="kw">for</span> <span class="op">(</span><span class="va">j</span> <span class="kw">in</span> <span class="fl">1</span><span class="op">:</span><span class="va">p</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="va">Cd</span> <span class="op">&lt;-</span> <span class="op">(</span><span class="va">d</span><span class="op">[</span><span class="va">i</span><span class="op">]</span><span class="op">^</span><span class="va">tau</span> <span class="op">*</span> <span class="op">(</span><span class="va">d</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">^</span><span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="va">tau</span><span class="op">)</span><span class="op">)</span> <span class="op">*</span> <span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="op">(</span><span class="va">d</span><span class="op">[</span><span class="va">i</span><span class="op">]</span> <span class="op">*</span> <span class="va">d</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">)</span><span class="op">^</span><span class="va">Vphy</span><span class="op">)</span><span class="op">)</span><span class="op">/</span><span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="va">d</span><span class="op">[</span><span class="va">i</span><span class="op">]</span> <span class="op">*</span> <span class="va">d</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">)</span></span>
-<span>  <span class="va">C</span><span class="op">[</span><span class="op">(</span><span class="va">n</span> <span class="op">*</span> <span class="op">(</span><span class="va">i</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span> <span class="op">+</span> <span class="fl">1</span><span class="op">)</span><span class="op">:</span><span class="op">(</span><span class="va">i</span> <span class="op">*</span> <span class="va">n</span><span class="op">)</span>, <span class="op">(</span><span class="va">n</span> <span class="op">*</span> <span class="op">(</span><span class="va">j</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span> <span class="op">+</span> <span class="fl">1</span><span class="op">)</span><span class="op">:</span><span class="op">(</span><span class="va">j</span> <span class="op">*</span> <span class="va">n</span><span class="op">)</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="va">R</span><span class="op">[</span><span class="va">i</span>, <span class="va">j</span><span class="op">]</span> <span class="op">*</span> <span class="va">Cd</span></span>
+<span><span class="va">sim_cp</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">n</span>, <span class="va">seed</span> <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="va">seed</span><span class="op">)</span></span>
+<span>  <span class="va">phy</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/ape/man/rtree.html" class="external-link">rcoal</a></span><span class="op">(</span><span class="va">n</span>, tip.label <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="va">n</span><span class="op">)</span></span>
+<span>  <span class="va">trt_names</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"par"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">2</span><span class="op">)</span></span>
+<span>  <span class="va">R</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">1</span>, <span class="fl">0.7</span>, <span class="fl">0.7</span>, <span class="fl">1</span><span class="op">)</span>, nrow <span class="op">=</span> <span class="fl">2</span>, ncol <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span>
+<span>  <span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.3</span>, <span class="fl">0.95</span><span class="op">)</span></span>
+<span>  <span class="va">B2</span> <span class="op">&lt;-</span> <span class="fl">1</span></span>
+<span>  <span class="va">Se</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.2</span>, <span class="fl">1</span><span class="op">)</span></span>
+<span>  <span class="va">M</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="va">Se</span>, nrow <span class="op">=</span> <span class="va">n</span>, ncol <span class="op">=</span> <span class="fl">2</span>, byrow <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">M</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">trt_names</span></span>
+<span>  <span class="va">p</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span></span>
+<span>  <span class="va">Vphy</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/ape/man/vcv.phylo.html" class="external-link">vcv</a></span><span class="op">(</span><span class="va">phy</span><span class="op">)</span></span>
+<span>  <span class="va">Vphy</span> <span class="op">&lt;-</span> <span class="va">Vphy</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">Vphy</span><span class="op">)</span></span>
+<span>  <span class="va">Vphy</span> <span class="op">&lt;-</span> <span class="va">Vphy</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/det.html" class="external-link">determinant</a></span><span class="op">(</span><span class="va">Vphy</span><span class="op">)</span><span class="op">$</span><span class="va">modulus</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">/</span><span class="va">n</span><span class="op">)</span></span>
+<span>  <span class="va">tau</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fl">1</span>, nrow <span class="op">=</span> <span class="va">n</span>, ncol <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op"><a href="https://rdrr.io/r/base/matmult.html" class="external-link">%*%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="va">Vphy</span><span class="op">)</span> <span class="op">-</span> <span class="va">Vphy</span></span>
+<span>  <span class="va">C</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fl">0</span>, nrow <span class="op">=</span> <span class="va">p</span> <span class="op">*</span> <span class="va">n</span>, ncol <span class="op">=</span> <span class="va">p</span> <span class="op">*</span> <span class="va">n</span><span class="op">)</span></span>
+<span>  <span class="kw">for</span> <span class="op">(</span><span class="va">i</span> <span class="kw">in</span> <span class="fl">1</span><span class="op">:</span><span class="va">p</span><span class="op">)</span> <span class="kw">for</span> <span class="op">(</span><span class="va">j</span> <span class="kw">in</span> <span class="fl">1</span><span class="op">:</span><span class="va">p</span><span class="op">)</span> <span class="op">{</span></span>
+<span>    <span class="va">Cd</span> <span class="op">&lt;-</span> <span class="op">(</span><span class="va">d</span><span class="op">[</span><span class="va">i</span><span class="op">]</span><span class="op">^</span><span class="va">tau</span> <span class="op">*</span> <span class="op">(</span><span class="va">d</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">^</span><span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="va">tau</span><span class="op">)</span><span class="op">)</span> <span class="op">*</span> <span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="op">(</span><span class="va">d</span><span class="op">[</span><span class="va">i</span><span class="op">]</span> <span class="op">*</span> <span class="va">d</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">)</span><span class="op">^</span><span class="va">Vphy</span><span class="op">)</span><span class="op">)</span><span class="op">/</span><span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="va">d</span><span class="op">[</span><span class="va">i</span><span class="op">]</span> <span class="op">*</span> <span class="va">d</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">)</span></span>
+<span>    <span class="va">C</span><span class="op">[</span><span class="op">(</span><span class="va">n</span> <span class="op">*</span> <span class="op">(</span><span class="va">i</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span> <span class="op">+</span> <span class="fl">1</span><span class="op">)</span><span class="op">:</span><span class="op">(</span><span class="va">i</span> <span class="op">*</span> <span class="va">n</span><span class="op">)</span>, <span class="op">(</span><span class="va">n</span> <span class="op">*</span> <span class="op">(</span><span class="va">j</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span> <span class="op">+</span> <span class="fl">1</span><span class="op">)</span><span class="op">:</span><span class="op">(</span><span class="va">j</span> <span class="op">*</span> <span class="va">n</span><span class="op">)</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="va">R</span><span class="op">[</span><span class="va">i</span>, <span class="va">j</span><span class="op">]</span> <span class="op">*</span> <span class="va">Cd</span></span>
+<span>  <span class="op">}</span></span>
+<span>  <span class="va">V</span> <span class="op">&lt;-</span> <span class="va">C</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="va">M</span><span class="op">^</span><span class="fl">2</span>, ncol <span class="op">=</span> <span class="fl">1</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="va">X</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/chol.html" class="external-link">chol</a></span><span class="op">(</span><span class="va">V</span><span class="op">)</span><span class="op">)</span> <span class="op"><a href="https://rdrr.io/r/base/matmult.html" class="external-link">%*%</a></span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">2</span> <span class="op">*</span> <span class="va">n</span><span class="op">)</span>, <span class="va">n</span>, <span class="va">p</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">X</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">trt_names</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">X</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">M</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span></span>
+<span>  <span class="va">U</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span>, mean <span class="op">=</span> <span class="fl">2</span>, sd <span class="op">=</span> <span class="fl">10</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">U</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">trt_names</span><span class="op">[</span><span class="fl">2</span><span class="op">]</span></span>
+<span>  <span class="va">X</span><span class="op">[</span>, <span class="fl">2</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="va">X</span><span class="op">[</span>, <span class="fl">2</span><span class="op">]</span> <span class="op">+</span> <span class="va">B2</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span> <span class="op">*</span> <span class="va">U</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span> <span class="op">-</span> <span class="va">B2</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">U</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span><span class="op">)</span></span>
+<span>  <span class="va">U2</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="cn">NULL</span>, <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="va">U</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span>, nrow <span class="op">=</span> <span class="va">n</span>, ncol <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>                          dimnames <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span>, <span class="st">"par2"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>phy <span class="op">=</span> <span class="va">phy</span>, X <span class="op">=</span> <span class="va">X</span>, U <span class="op">=</span> <span class="va">U</span>, U2 <span class="op">=</span> <span class="va">U2</span>, M <span class="op">=</span> <span class="va">M</span><span class="op">)</span></span>
 <span><span class="op">}</span></span>
-<span><span class="va">MM</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="va">M</span><span class="op">^</span><span class="fl">2</span>, ncol <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="va">V</span> <span class="op">&lt;-</span> <span class="va">C</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/numeric.html" class="external-link">as.numeric</a></span><span class="op">(</span><span class="va">MM</span><span class="op">)</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">iD</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/chol.html" class="external-link">chol</a></span><span class="op">(</span><span class="va">V</span><span class="op">)</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">XX</span> <span class="op">&lt;-</span> <span class="va">iD</span> <span class="op"><a href="https://rdrr.io/r/base/matmult.html" class="external-link">%*%</a></span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">2</span> <span class="op">*</span> <span class="va">n</span><span class="op">)</span></span>
-<span><span class="va">X</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="va">XX</span>, <span class="va">n</span>, <span class="va">p</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">X</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">trt_names</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">X</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">M</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span></span>
-<span></span>
-<span><span class="va">U</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span>, mean <span class="op">=</span> <span class="fl">2</span>, sd <span class="op">=</span> <span class="fl">10</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">U</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">trt_names</span><span class="op">[</span><span class="fl">2</span><span class="op">]</span></span>
-<span></span>
-<span><span class="va">X</span><span class="op">[</span>,<span class="fl">2</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="va">X</span><span class="op">[</span>,<span class="fl">2</span><span class="op">]</span> <span class="op">+</span> <span class="va">B2</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span> <span class="op">*</span> <span class="va">U</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">[</span>,<span class="fl">1</span><span class="op">]</span> <span class="op">-</span> <span class="va">B2</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">U</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span><span class="op">[</span>,<span class="fl">1</span><span class="op">]</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">z</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cor_phylo.html">cor_phylo</a></span><span class="op">(</span>variates <span class="op">=</span> <span class="va">X</span>,</span>
-<span>               covariates <span class="op">=</span> <span class="va">U</span>,</span>
-<span>               meas_errors <span class="op">=</span> <span class="va">M</span>,</span>
-<span>               phy <span class="op">=</span> <span class="va">phy</span>,</span>
-<span>               species <span class="op">=</span> <span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span><span class="op">)</span></span>
-<span></span>
-<span></span>
-<span><span class="va">U2</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="cn">NULL</span>, <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">n</span>, mean <span class="op">=</span> <span class="fl">2</span>, sd <span class="op">=</span> <span class="fl">10</span><span class="op">)</span>, nrow <span class="op">=</span> <span class="va">n</span>, ncol <span class="op">=</span> <span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">U2</span><span class="op">[[</span><span class="fl">2</span><span class="op">]</span><span class="op">]</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">U2</span><span class="op">[[</span><span class="fl">2</span><span class="op">]</span><span class="op">]</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="st">"par2"</span></span>
-<span><span class="va">X2</span> <span class="op">=</span> <span class="va">X</span></span>
-<span><span class="va">X2</span><span class="op">[</span>,<span class="fl">2</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="va">X2</span><span class="op">[</span>,<span class="fl">2</span><span class="op">]</span> <span class="op">+</span> <span class="va">B2</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span> <span class="op">*</span> <span class="va">U2</span><span class="op">[[</span><span class="fl">2</span><span class="op">]</span><span class="op">]</span><span class="op">[</span>,<span class="fl">1</span><span class="op">]</span> <span class="op">-</span> <span class="va">B2</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/mean.html" class="external-link">mean</a></span><span class="op">(</span><span class="va">U2</span><span class="op">[[</span><span class="fl">2</span><span class="op">]</span><span class="op">]</span><span class="op">[</span>,<span class="fl">1</span><span class="op">]</span><span class="op">)</span></span>
-<span></span>
-<span><span class="va">z_r</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/ape/man/corphylo.html" class="external-link">corphylo</a></span><span class="op">(</span>X <span class="op">=</span> <span class="va">X2</span>, SeM <span class="op">=</span> <span class="va">M</span>, U <span class="op">=</span> <span class="va">U2</span>, phy <span class="op">=</span> <span class="va">phy</span>, method <span class="op">=</span> <span class="st">"Nelder-Mead"</span><span class="op">)</span></span>
-<span></span>
-<span><span class="fu">rbenchmark</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/rbenchmark/man/benchmark.html" class="external-link">benchmark</a></span><span class="op">(</span></span>
-<span>  <span class="st">"cor_phylo"</span> <span class="op">=</span> <span class="op">{</span><span class="fu"><a href="../reference/cor_phylo.html">cor_phylo</a></span><span class="op">(</span>variates <span class="op">=</span> <span class="va">X</span>, covariates <span class="op">=</span> <span class="va">U</span>, meas_errors <span class="op">=</span> <span class="va">M</span>,</span>
-<span>                           phy <span class="op">=</span> <span class="va">phy</span>, species <span class="op">=</span> <span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span><span class="op">)</span><span class="op">}</span>,</span>
-<span>  <span class="st">"corphylo"</span> <span class="op">=</span> <span class="op">{</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/corphylo.html" class="external-link">corphylo</a></span><span class="op">(</span>X <span class="op">=</span> <span class="va">X2</span>, SeM <span class="op">=</span> <span class="va">M</span>, U <span class="op">=</span> <span class="va">U2</span>, phy <span class="op">=</span> <span class="va">phy</span>, method <span class="op">=</span> <span class="st">"Nelder-Mead"</span><span class="op">)</span><span class="op">}</span>,</span>
-<span>  replications <span class="op">=</span> <span class="fl">5</span>,</span>
-<span>  columns <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"test"</span>, <span class="st">"replications"</span>, <span class="st">"elapsed"</span>,</span>
-<span>              <span class="st">"relative"</span>, <span class="st">"user.self"</span>, <span class="st">"sys.self"</span><span class="op">)</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt;        test replications elapsed relative user.self sys.self</span></span>
-<span><span class="co">#&gt; 1 cor_phylo            5   4.511    1.000     4.329    0.062</span></span>
-<span><span class="co">#&gt; 2  corphylo            5  16.190    3.589    13.863    1.369</span></span></code></pre></div>
+<span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim_cp</span><span class="op">(</span><span class="fl">500</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/cor_phylo.html">cor_phylo</a></span><span class="op">(</span>variates <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">X</span>, covariates <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">U</span>, meas_errors <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">M</span>,</span>
+<span>          phy <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">phy</span>, species <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/corphylo.html" class="external-link">corphylo</a></span><span class="op">(</span>X <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">X</span>, SeM <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">M</span>, U <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">U2</span>, phy <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">phy</span>, method <span class="op">=</span> <span class="st">"Nelder-Mead"</span><span class="op">)</span></span></code></pre></div>
+<table class="table">
+<thead><tr class="header">
+<th align="right">Species</th>
+<th align="right">phyr 1.9.1</th>
+<th align="right">phyr</th>
+<th align="right">ape</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">50</td>
+<td align="right">0.16</td>
+<td align="right">0.036</td>
+<td align="right">0.24</td>
+</tr>
+<tr class="even">
+<td align="right">200</td>
+<td align="right">7.32</td>
+<td align="right">0.38</td>
+<td align="right">4.76</td>
+</tr>
+<tr class="odd">
+<td align="right">500</td>
+<td align="right">45.6</td>
+<td align="right">5.17</td>
+<td align="right">18.5</td>
+</tr>
+</tbody>
+</table>
+<p>Time (seconds). phyr 1.9.1 gave the estimates of ape (within 1e-7);
+the current version reaches a log-likelihood at least as high (higher by
+up to 0.006), with estimates that differ by less than 0.005.</p>
+</div>
+<div class="section level3">
+<h3 id="restarts">Restarts<a class="anchor" aria-label="anchor" href="#restarts"></a>
+</h3>
+<p>On other data, one run of an optimizer can stop far from the optimum.
+With the simulation of the tests (<code>R</code> with correlations of
+0.6, Brownian motion, measurement errors of 0.2, a covariate of the
+second variate), phyr 1.9.1 stopped at a much lower log-likelihood, or
+at the iteration limit, while the current version reaches the optimum,
+with bobyqa or Nelder-Mead:</p>
+<table style="width:100%;" class="table">
+<colgroup>
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+<col width="16%">
+</colgroup>
+<thead><tr class="header">
+<th align="right">Species</th>
+<th align="right">Variates</th>
+<th align="right">phyr 1.9.1: log-likelihood</th>
+<th align="right">time</th>
+<th align="right">phyr: log-likelihood</th>
+<th align="right">time</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="right">200</td>
+<td align="right">2</td>
+<td align="right">117.69</td>
+<td align="right">7.15</td>
+<td align="right">223.57</td>
+<td align="right">0.59</td>
+</tr>
+<tr class="even">
+<td align="right">500</td>
+<td align="right">2</td>
+<td align="right">-186.40</td>
+<td align="right">105</td>
+<td align="right">-130.11</td>
+<td align="right">4.54</td>
+</tr>
+<tr class="odd">
+<td align="right">200</td>
+<td align="right">3</td>
+<td align="right">-17.02 (iteration limit)</td>
+<td align="right">46.1</td>
+<td align="right">261.05</td>
+<td align="right">3.56</td>
+</tr>
+</tbody>
+</table>
+<p>Time (seconds). With 50 species and 20 bootstrap replicates, phyr
+1.9.1 took 6.0 s, and 4 replicates failed to converge; the current
+version takes 3.1 s, and all converge.</p>
+</div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

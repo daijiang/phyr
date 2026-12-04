@@ -4,9 +4,10 @@ pkgdown_sha: ~
 articles:
   benchmarks: benchmarks.html
   pglmm: pglmm.html
+  phylo-diversity: phylo-diversity.html
   phyr_example_empirical: phyr_example_empirical.html
   plot-re: plot-re.html
-last_built: 2026-12-02T00:11Z
+last_built: 2026-12-04T22:21Z
 urls:
   reference: https://daijiang.github.io/phyr/reference
   article: https://daijiang.github.io/phyr/articles

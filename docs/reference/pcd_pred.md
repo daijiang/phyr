@@ -27,7 +27,8 @@ pcd_pred(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE)
 - tree:
 
   The phylogeny for all species, with "phylo" as class; or a var-cov
-  matrix.
+  matrix with species names as column names (scaled to a correlation
+  matrix, as the var-cov matrix of a phylogeny is).
 
 - reps:
 

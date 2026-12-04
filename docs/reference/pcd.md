@@ -17,7 +17,12 @@ pcd(comm, tree, expectation = NULL, cpp = TRUE, verbose = TRUE, ...)
 
 - tree:
 
-  A phylogeny for species.
+  A phylogeny for species, or a var-cov matrix with species names as
+  column names (scaled to a correlation matrix, as the var-cov matrix of
+  a phylogeny is). Species with identical rows in the var-cov matrix
+  (e.g. tips joined by branches of length zero) are allowed with
+  `cpp = TRUE`: they count as one species in the conditional
+  covariances.
 
 - expectation:
 
@@ -44,6 +49,11 @@ A list of a variety of pairwise dissimilarities.
 
 Ives, A. R., & Helmus, M. R. 2010. Phylogenetic metrics of community
 similarity. The American Naturalist, 176(5), E128-E142.
+
+## See also
+
+[`phylo_beta`](https://daijiang.github.io/phyr/reference/phylo_beta.md),
+which also gives PCD, with PhyloSor and UniFrac
 
 ## Examples
 

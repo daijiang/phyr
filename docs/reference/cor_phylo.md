@@ -21,13 +21,14 @@ cor_phylo(variates, species, phy,
           meas_errors = NULL,
           data = sys.frame(sys.parent()),
           REML = TRUE, 
-          method = c("nelder-mead-r", "bobyqa",
+          method = c("bobyqa", "nelder-mead-r",
               "subplex", "nelder-mead-nlopt", "sann"),
           no_corr = FALSE,
           constrain_d = FALSE,
           lower_d = 1e-7,
           rel_tol = 1e-6,
           max_iter = 1000,
+          restart = TRUE,
           sann_options = NULL,
           verbose = FALSE,
           rcond_threshold = 1e-10,
@@ -104,11 +105,12 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 
   Method of optimization using `nlopt` or
   [`optim`](https://rdrr.io/r/stats/optim.html). Options include
-  `"nelder-mead-nlopt"`, `"bobyqa"`, `"subplex"`, `"nelder-mead-r"`, and
+  `"bobyqa"`, `"nelder-mead-nlopt"`, `"subplex"`, `"nelder-mead-r"`, and
   `"sann"`. The first three are carried out by `nlopt`, and the latter
   two by [`optim`](https://rdrr.io/r/stats/optim.html). See
   <https://nlopt.readthedocs.io/en/latest/NLopt_Algorithms/> for
-  information on the `nlopt` algorithms. Defaults to `"nelder-mead-r"`.
+  information on the `nlopt` algorithms. Defaults to `"bobyqa"`
+  (previously `"nelder-mead-r"`).
 
 - no_corr:
 
@@ -138,6 +140,20 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 
   A control parameter dictating the maximum number of iterations in the
   optimization. Defaults to `1000`.
+
+- restart:
+
+  Logical: after `method` converges, restart the optimizer from its
+  solution, alternating between another method (`"nelder-mead-r"` for
+  `"bobyqa"`, `"bobyqa"` for the others) and `method`, until the
+  log-likelihood improves by less than `rel_tol` (relative). These
+  derivative-free optimizers can stop far from the optimum, and a
+  restart resets them: e.g. with 500 species, `"nelder-mead-r"` alone
+  stopped at a log-likelihood 56 units below the optimum in a
+  simulation, and `"bobyqa"` alone with a correlation of 0.08 instead of
+  0.46 in another, while both reached it with restarts. Also used for
+  bootstrap replicates. `FALSE` runs `method` once, as before. Defaults
+  to `TRUE`.
 
 - sann_options:
 
@@ -261,12 +277,15 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 
 - `niter`:
 
-  Number of iterations the optimizer used.
+  Number of iterations the optimizer used (in all runs, with
+  `restart = TRUE`).
 
 - `convcode`:
 
   Conversion code for the optimizer. This number is `0` on success and
-  positive on failure.
+  positive on failure. With `restart = TRUE`, it is `0` if the last
+  restart converged without improving the fit, and otherwise the code of
+  the best fit.
 
   1
 

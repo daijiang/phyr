@@ -27,7 +27,7 @@ psr(
 
 pse(comm, tree, scale.vcv = TRUE, prune.tree = FALSE, cpp = TRUE)
 
-psc(comm, tree, scale.vcv = TRUE, prune.tree = FALSE)
+psc(comm, tree, scale.vcv = TRUE, prune.tree = FALSE, cpp = TRUE)
 
 psv.spp(comm, tree, scale.vcv = TRUE, prune.tree = FALSE, cpp = TRUE)
 
@@ -46,12 +46,16 @@ psd(
 - comm:
 
   Community data matrix, site as rows and species as columns, site names
-  as row names.
+  as row names. Abundances or presence/absence (0/1); a vector of one
+  site, named by species, also works. PSV, PSR and PSC use
+  presence/absence (any value above zero is a presence), PSE uses
+  abundances. Missing values (NA) and negative values are not allowed.
+  Species not in `tree` are dropped with a message.
 
 - tree:
 
   A phylo tree object with class "phylo" or a phylogenetic covariance
-  matrix.
+  matrix with species names as column names.
 
 - compute.var:
 
@@ -61,18 +65,24 @@ psd(
 - scale.vcv:
 
   Logical, default is TRUE, scale the phylogenetic covariance matrix to
-  bound the metric between 0 and 1 (i.e. correlations).
+  bound the metric between 0 and 1 (i.e. correlations). This also
+  applies when `tree` is a covariance matrix.
 
 - prune.tree:
 
   Logical, default is FALSE, prune the phylogeny before converting to
   var-cov matrix? Pruning and then converting VS converting then
-  subsetting may have different var-cov matrix resulted.
+  subsetting may have different var-cov matrix resulted. With FALSE,
+  large phylogenies are still pruned internally, with an exact
+  correction, so they do not need a var-cov matrix of all their tips
+  (see
+  [`align_comm_V`](https://daijiang.github.io/phyr/reference/align_comm_V.md)).
 
 - cpp:
 
   Logical, default is TRUE, whether to use cpp for internal
-  calculations.
+  calculations. `cpp = FALSE` uses the original R code, which is much
+  slower.
 
 ## Value
 
@@ -86,15 +96,26 @@ relatedness decreases the variance of a hypothetical unselected/neutral
 trait shared by all species in a community. The expected value of PSV is
 statistically independent of species richness, is one when all species
 in a community are unrelated (i.e., a star phylogeny) and approaches
-zero as species become more related. PSV is directly related to mean
-phylogenetic distance, except except calculated on a scaled phylogenetic
-covariance matrix. The expected variance around PSV for any community of
-a particular species richness can be approximated. To address how
-individual species contribute to the mean PSV of a data set, the
-function `psv.spp` gives signed proportions of the total deviation from
-the mean PSV that occurs when all species are removed from the data set
-one at a time. The absolute values of these “species effects” tend to
-positively correlate with species prevalence.
+zero as species become more related. PSV is the mean pairwise
+phylogenetic distance (MPD) on another scale: with `scale.vcv = FALSE`,
+PSV is MPD / 2 on any phylogeny; with `scale.vcv = TRUE`, PSV is MPD /
+(2T) on an ultrametric phylogeny of height T, so that both have the same
+standardized effect sizes. They differ only on phylogenies that are not
+ultrametric, where the scaling weights pairs of species differently. The
+expected variance of PSV for any community of a particular species
+richness, when its species are drawn at random from the species pool
+(the species in `comm`), is computed exactly (`vars`); its expected
+value is the PSV of the pool. See
+[`mpd`](https://daijiang.github.io/phyr/reference/mpd.md) for MPD and
+its standardized effect size. To address how individual species
+contribute to the mean PSV of a data set, the function `psv.spp` gives
+signed proportions of the total deviation from the mean PSV that occurs
+when all species are removed from the data set one at a time. The
+absolute values of these “species effects” tend to positively correlate
+with species prevalence.
+
+`psd` computes all the metrics from one var-cov matrix, so it is faster
+than calling `psv`, `psc`, `psr` and `pse` one by one.
 
 ## Note
 
@@ -118,21 +139,21 @@ Matthew Helmus <mrhelmus@gmail.com>
 ## Examples
 
 ``` r
-psv(comm = comm_a, tree = phylotree) 
+psv(comm = comm_a, tree = phylotree)
 #>            PSVs SR        vars
 #> s3293        NA  1          NA
-#> s3294 0.7294797  5 0.002882626
-#> s3295 0.7937525  6 0.001787660
-#> s3296 0.8998803  4 0.005107335
-#> s3297 0.7831887  4 0.005107335
-#> s3299 0.7664551  5 0.002882626
-#> s3300 0.8085234  6 0.001787660
+#> s3294 0.7294797  5 0.005139302
+#> s3295 0.7937525  6 0.003593001
+#> s3296 0.8998803  4 0.007865495
+#> s3297 0.7831887  4 0.007865495
+#> s3299 0.7664551  5 0.005139302
+#> s3300 0.8085234  6 0.003593001
 #> s3301 0.7167665  2 0.033698666
-#> s3302 0.6987934  4 0.005107335
+#> s3302 0.6987934  4 0.007865495
 #> s3303 0.8083833  2 0.033698666
-#> s3304 0.7645509  3 0.010756048
-#> s3307 0.8534491  5 0.002882626
-#> s3308 0.6796509  5 0.002882626
-#> s3309 0.7469461  3 0.010756048
-#> s3311 0.7706318  5 0.002882626
+#> s3304 0.7645509  3 0.013764950
+#> s3307 0.8534491  5 0.005139302
+#> s3308 0.6796509  5 0.005139302
+#> s3309 0.7469461  3 0.013764950
+#> s3311 0.7706318  5 0.005139302
 ```

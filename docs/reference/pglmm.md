@@ -1396,25 +1396,25 @@ d$Y <- Y.sp + Y.site + Y.attract + Y.e
 
 # Analyze the model
 pglmm(Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d, cov_ranef = list(sp = phy))
-#> boundary (singular) fit: the variance of 1|sp is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> Linear mixed model fit by restricted maximum likelihood
 #> 
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site)
 #> 
 #> logLik    AIC    BIC 
-#> -50.48 112.96 120.03 
+#> -47.12 106.25 113.31 
 #> 
 #> Random effects:
 #>             Variance Std.Dev
-#> 1|sp          0.0000   0.000
-#> 1|sp__        1.5021   1.226
-#> 1|site        2.1634   1.471
-#> 1|sp__@site   0.4135   0.643
-#> residual      2.0198   1.421
+#> 1|sp          0.1487  0.3856
+#> 1|sp__        0.0000  0.0000
+#> 1|site        0.0000  0.0000
+#> 1|sp__@site   1.7499  1.3228
+#> residual      0.8657  0.9305
 #> 
 #> Fixed effects:
-#>                Value Std.Error  Zscore Pvalue
-#> (Intercept) -0.20426   1.31468 -0.1554 0.8765
+#>                Value Std.Error Zscore Pvalue
+#> (Intercept) -0.17353   0.63569 -0.273 0.7849
 #> 
 
 # Display random effects: the function `pglmm_plot_ranef()` does what
@@ -1513,7 +1513,6 @@ plot(rot.phy.site, main = "Site")
 
 mod.r <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__),
                         data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
-#> Warning: The optimizer did not converge (nlminb: singular convergence (7)). Estimates may be unreliable. Consider increasing maxit.
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 mod.f <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
                (1|sp__@site__), data = d,
@@ -1526,25 +1525,25 @@ mod.f
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
 #> 
 #> logLik    AIC    BIC 
-#> -676.3 1370.5 1403.9 
+#> -724.6 1467.3 1500.6 
 #> 
 #> Random effects:
 #>                Variance   Std.Dev
 #> 1|sp          0.000e+00 0.000e+00
-#> 1|sp__        1.625e+00 1.275e+00
+#> 1|sp__        2.201e+00 1.484e+00
 #> 1|site        0.000e+00 0.000e+00
-#> 1|site__      4.335e-01 6.584e-01
-#> 1|sp__@site   1.483e+00 1.218e+00
-#> 1|sp@site__   1.347e+00 1.161e+00
-#> 1|sp__@site__ 1.800e-12 1.342e-06
-#> residual      1.224e-06 1.106e-03
+#> 1|site__      1.921e+00 1.386e+00
+#> 1|sp__@site   2.168e+00 1.473e+00
+#> 1|sp@site__   1.734e+00 1.317e+00
+#> 1|sp__@site__ 4.240e-12 2.059e-06
+#> residual      2.059e-06 1.435e-03
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore Pvalue
-#> (Intercept) 0.058114  2.042058 0.0285 0.9773
+#> (Intercept) 0.045608  2.721977 0.0168 0.9866
 #> 
 pvalue <- pchisq(2*(mod.f$logLik - mod.r$logLik), df = 1, lower.tail = FALSE)
 pvalue
-#> [1] 0.9973079
+#> [1] 1
 # }
 ```

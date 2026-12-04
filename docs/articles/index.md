@@ -8,6 +8,11 @@
 - [Plot random terms of
   communityPGLMM](https://daijiang.github.io/phyr/articles/plot-re.md):
 
+### Phylogenetic diversity
+
+- [Phylogenetic diversity: alpha and
+  beta](https://daijiang.github.io/phyr/articles/phylo-diversity.md):
+
 ### Performance
 
 - [Performance

@@ -4,6 +4,9 @@
 
 Functions to calculate alpha and beta phylogenetic diversity
 
+- [`phylo_alpha()`](https://daijiang.github.io/phyr/reference/phylo_alpha.md)
+  : Phylogenetic alpha diversity: PD, PE, MPD, MNTD, VPD, PSV, PSR, PSE
+  and PSC
 - [`psv()`](https://daijiang.github.io/phyr/reference/psd.md)
   [`psr()`](https://daijiang.github.io/phyr/reference/psd.md)
   [`pse()`](https://daijiang.github.io/phyr/reference/psd.md)
@@ -11,6 +14,14 @@ Functions to calculate alpha and beta phylogenetic diversity
   [`psv.spp()`](https://daijiang.github.io/phyr/reference/psd.md)
   [`psd()`](https://daijiang.github.io/phyr/reference/psd.md) :
   Phylogenetic Species Diversity Metrics
+- [`mpd()`](https://daijiang.github.io/phyr/reference/mpd.md) : Mean
+  pairwise phylogenetic distance (MPD) and its exact standardized effect
+  size (NRI)
+- [`pd()`](https://daijiang.github.io/phyr/reference/pd.md) : Faith's
+  phylogenetic diversity (PD) and its exact standardized effect size
+- [`phylo_beta()`](https://daijiang.github.io/phyr/reference/phylo_beta.md)
+  : Phylogenetic beta diversity: PhyloSor, UniFrac, weighted UniFrac and
+  PCD
 - [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) : pairwise
   site phylogenetic community dissimilarity (PCD) within a community
 - [`pcd_pred()`](https://daijiang.github.io/phyr/reference/pcd_pred.md)
@@ -170,6 +181,9 @@ time.
 
 - [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)
   : Phylogenetic signal with known measurement error
+- [`tidy(`*`<phylo_signal>`*`)`](https://daijiang.github.io/phyr/reference/tidy.phylo_signal.md)
+  [`glance(`*`<phylo_signal>`*`)`](https://daijiang.github.io/phyr/reference/tidy.phylo_signal.md)
+  : Tidy and glance methods for phylogenetic signal
 
 ## Helper Functions
 

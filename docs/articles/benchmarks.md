@@ -1,73 +1,150 @@
 # Performance benchmark
 
-## Benchmark for PSV family functions
+## Benchmark for phylogenetic diversity functions
 
-### `psv`
+The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB of
+memory) with R 4.6.0, phyr 1.9.3, picante 1.8.4 and betapart 1.6.1.
+Times are elapsed seconds per call; calls of less than a second were
+repeated and their mean taken.
+
+### Simulated data
+
+Community data: `nsite` sites and `nspp` species (with a random tree),
+each species present in a site with probability `p`, with abundances of
+1 plus a Poisson variable of mean 2.
 
 ``` r
 
 library(phyr)
-
-# simulate data
-nspp = 500
-nsite = 100
-tree_sim = ape::rtree(n = nspp)
-comm_sim = matrix(rbinom(nspp * nsite, size = 1, prob = 0.6), 
-                  nrow = nsite, ncol = nspp)
-row.names(comm_sim) = paste0("site_", 1:nsite)
-colnames(comm_sim) = paste0("t", 1:nspp)
-comm_sim = comm_sim[, tree_sim$tip.label]
-# about 40 times faster
-rbenchmark::benchmark(
-  "picante" = {picante::psv(comm_sim, tree_sim)},
-  "phyr R" = {phyr::psv(comm_sim, tree_sim, cpp = FALSE)},
-  "phyr c++" = {phyr::psv(comm_sim, tree_sim, cpp = TRUE)},
-  replications = 10,
-  columns = c("test", "replications", "elapsed",
-              "relative", "user.self", "sys.self"))
-#>       test replications elapsed relative user.self sys.self
-#> 3 phyr c++           10   0.339    1.000     0.298    0.030
-#> 2   phyr R           10   3.287    9.696     2.907    0.303
-#> 1  picante           10  16.265   47.979    14.824    0.795
+sim <- function(nspp, nsite, p = 0.2, seed = 1) {
+  set.seed(seed)
+  tree <- ape::rtree(nspp)
+  comm <- matrix(rbinom(nspp * nsite, 1, p) * (1 + rpois(nspp * nsite, 2)), nsite, nspp,
+                 dimnames = list(paste0("site_", 1:nsite), tree$tip.label))
+  list(tree = tree, comm = comm, pa = (comm > 0) * 1)
+}
 ```
 
-### `pse`
+### PSV family and PCD
 
 ``` r
 
-comm_sim = matrix(rpois(nspp * nsite, 3), nrow = nsite, ncol = nspp)
-row.names(comm_sim) = paste0("site_", 1:nsite)
-colnames(comm_sim) = paste0("t", 1:nspp)
-comm_sim = comm_sim[, tree_sim$tip.label]
-# about 2-3 times faster
-rbenchmark::benchmark(
-  "picante" = {picante::pse(comm_sim, tree_sim)},
-  "phyr R" = {phyr::pse(comm_sim, tree_sim, cpp = FALSE)},
-  "phyr c++" = {phyr::pse(comm_sim, tree_sim, cpp = TRUE)},
-  replications = 20,
-  columns = c("test", "replications", "elapsed",
-              "relative", "user.self", "sys.self"))
-#>       test replications elapsed relative user.self sys.self
-#> 3 phyr c++           20   1.456    1.000     1.329    0.105
-#> 2   phyr R           20   4.233    2.907     3.453    0.555
-#> 1  picante           20   3.858    2.650     3.319    0.475
+s <- sim(2000, 100)
+psv(s$pa, s$tree)      # picante::psv(s$pa, s$tree)
+pse(s$comm, s$tree)    # picante::pse(s$comm, s$tree)
+psc(s$pa, s$tree)      # picante::psc(s$pa, s$tree)
+psd(s$comm, s$tree)    # picante::psd(s$comm, s$tree)
+s <- sim(500, 30)
+pcd(s$pa, s$tree, reps = 1000)  # picante::pcd(s$pa, s$tree, reps = 1000)
 ```
 
-### `pcd`
+| Function | Species | Sites | phyr | picante |
+|----|---:|---:|---:|---:|
+| [`psv()`](https://daijiang.github.io/phyr/reference/psd.md) | 500 | 100 | 0.0042 | 0.68 |
+| [`pse()`](https://daijiang.github.io/phyr/reference/psd.md) | 500 | 100 | 0.0038 | 0.010 |
+| [`psc()`](https://daijiang.github.io/phyr/reference/psd.md) | 500 | 100 | 0.0036 | 0.033 |
+| [`psd()`](https://daijiang.github.io/phyr/reference/psd.md) | 500 | 100 | 0.0038 | 1.38 |
+| [`psv()`](https://daijiang.github.io/phyr/reference/psd.md) | 2000 | 100 | 0.024 | 33.8 |
+| [`pse()`](https://daijiang.github.io/phyr/reference/psd.md) | 2000 | 100 | 0.027 | 0.11 |
+| [`psc()`](https://daijiang.github.io/phyr/reference/psd.md) | 2000 | 100 | 0.034 | 0.42 |
+| [`psd()`](https://daijiang.github.io/phyr/reference/psd.md) | 2000 | 100 | 0.040 | 67.6 |
+| [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) | 100 | 30 | 0.064 | 1.06 |
+| [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) | 500 | 30 | 0.78 | 13.7 |
+
+Time (seconds).
+[`psv()`](https://daijiang.github.io/phyr/reference/psd.md) and
+[`psd()`](https://daijiang.github.io/phyr/reference/psd.md) also compute
+the expected variances of PSV and PSR, which take most of the time of
+picante. PSV, PSE and PSC are the same as those of picante, within
+3e-15; the expected variances are not, as those of picante are wrong
+(see [`?psv`](https://daijiang.github.io/phyr/reference/psd.md)).
+
+### Standardized effect sizes of PD, MPD and MNTD
+
+[`pd()`](https://daijiang.github.io/phyr/reference/pd.md) and
+[`mpd()`](https://daijiang.github.io/phyr/reference/mpd.md) compute the
+mean and standard deviation of PD and MPD under the null model exactly,
+from the phylogeny; picante estimates them from randomizations (999
+here). For MNTD, which has no exact values,
+[`phylo_alpha()`](https://daijiang.github.io/phyr/reference/phylo_alpha.md)
+uses randomizations too, with the same null model (`"taxa.labels"`).
 
 ``` r
 
-# pcd is about 20 times faster
-rbenchmark::benchmark(
-  "phyr" = {phyr::pcd(comm = comm_a, tree = phylotree, reps = 1000, verbose = FALSE)},
-  "picante" = {picante::pcd(comm = comm_a, tree = phylotree, reps = 1000)},
-  replications = 10,
-  columns = c("test", "replications", "elapsed",
-              "relative", "user.self", "sys.self"))
-#>      test replications elapsed relative user.self sys.self
-#> 1    phyr           10   0.214    1.000     0.192    0.012
-#> 2 picante           10   4.516   21.103     4.043    0.074
+s <- sim(1000, 100, p = 0.1)
+D <- ape::cophenetic.phylo(s$tree)
+pd(s$pa, s$tree)                                  # picante::ses.pd(s$pa, s$tree, runs = 999)
+mpd(s$pa, s$tree)                                 # picante::ses.mpd(s$pa, D, runs = 999)
+phylo_alpha(s$pa, s$tree, "mntd", standardize = TRUE,
+            reps = 999)                           # picante::ses.mntd(s$pa, D, runs = 999)
 ```
+
+| Index | Species | Sites |   phyr | picante |
+|-------|--------:|------:|-------:|--------:|
+| PD    |     500 |   100 | 0.0031 |    89.3 |
+| PD    |    1000 |   100 | 0.0073 |     175 |
+| MPD   |     500 |   100 | 0.0029 |    5.04 |
+| MPD   |    1000 |   100 | 0.0073 |    15.7 |
+| MNTD  |     500 |   100 |   0.97 |    14.0 |
+| MNTD  |    1000 |   100 |   2.62 |    34.1 |
+
+Time (seconds). PD, MPD and MNTD are the same as those of picante,
+within 6e-14; for PD and MPD, phyr is 1,700 to 29,000 times faster, and
+its standardized effect sizes have no random error.
+
+### Beta diversity
+
+[`phylo_beta()`](https://daijiang.github.io/phyr/reference/phylo_beta.md)
+gets the shared branch lengths of all pairs of sites from one pass over
+the phylogeny, and computes PhyloSor and UniFrac with their turnover and
+nestedness parts from them; picante and betapart prune the phylogeny for
+each pair of sites.
+
+``` r
+
+s <- sim(2000, 100, p = 0.1)
+phylo_beta(s$pa, s$tree, c("phylosor", "unifrac"), partition = TRUE)
+picante::phylosor(s$pa, s$tree)
+picante::unifrac(s$pa, s$tree)
+betapart::phylo.beta.pair(s$pa, s$tree)
+```
+
+| Species | Sites | phyr (both, with parts) | picante PhyloSor | picante UniFrac | betapart PhyloSor (with parts) |
+|---:|---:|---:|---:|---:|---:|
+| 500 | 100 | 0.0039 | 5.99 | 5.89 | 5.88 |
+| 2000 | 100 | 0.0087 | 30.7 | 30.7 | 30.8 |
+
+Time (seconds). The values are the same, within 2e-16 (1 - PhyloSor for
+picante, which returns the similarity).
+
+### Large data
+
+phyr only, as picante and betapart would take hours:
+
+``` r
+
+s <- sim(20000, 500, p = 0.01)
+pd(s$pa, s$tree)
+phylo_beta(s$pa, s$tree, c("phylosor", "unifrac"), partition = TRUE)
+phylo_beta(s$comm, s$tree, c("phylosor", "unifrac"), abundance = TRUE)
+s <- sim(4000, 1000, p = 0.02)
+mpd(s$pa, s$tree)
+psd(s$comm, s$tree)
+phylo_alpha(s$comm, s$tree, "all", standardize = TRUE)
+phylo_alpha(s$comm, s$tree, "all", standardize = TRUE, reps = 999)
+```
+
+| Function | Species | Sites | phyr |
+|----|---:|---:|---:|
+| [`pd()`](https://daijiang.github.io/phyr/reference/pd.md), with exact standardized effect sizes | 20,000 | 500 | 0.40 |
+| [`phylo_beta()`](https://daijiang.github.io/phyr/reference/phylo_beta.md), PhyloSor and UniFrac with parts | 20,000 | 500 | 0.28 |
+| [`phylo_beta()`](https://daijiang.github.io/phyr/reference/phylo_beta.md), abundance-weighted PhyloSor and weighted UniFrac | 20,000 | 500 | 0.44 |
+| [`mpd()`](https://daijiang.github.io/phyr/reference/mpd.md), with exact standardized effect sizes | 4000 | 1000 | 0.13 |
+| [`psd()`](https://daijiang.github.io/phyr/reference/psd.md), with expected variances | 4000 | 1000 | 0.13 |
+| [`phylo_alpha()`](https://daijiang.github.io/phyr/reference/phylo_alpha.md), all 9 indices, exact standardized effect sizes | 4000 | 1000 | 0.40 |
+| [`phylo_alpha()`](https://daijiang.github.io/phyr/reference/phylo_alpha.md), all 9 indices, with 999 randomizations for PE, MNTD, VPD, PSE and PSC | 4000 | 1000 | 100 |
+
+Time (seconds).
 
 ## Benchmark for `pglmm()`
 
@@ -429,79 +506,90 @@ K), and 0.43 and 2.2 seconds with phyr for 1000 and 5000 species.
 
 ## Benchmark for `cor_phylo()`
 
+The benchmarks below were run on the same computer (Apple M1 Pro, R
+4.6.0), with ape 5.8.1.
+[`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
+of phyr 1.9.1 ran Nelder-Mead (`method = "nelder-mead-r"`) once, as
+[`ape::corphylo()`](https://rdrr.io/pkg/ape/man/corphylo.html) does; the
+current version computes the log-likelihood from one Cholesky
+factorization instead of inverting the covariance matrix, and by default
+runs bobyqa and restarts the optimizer from its solution, alternating
+with Nelder-Mead, until the log-likelihood stops improving
+(`restart = TRUE`).
+
+### Simulated data
+
+Two correlated variates (correlation 0.7) evolving as Ornstein-Uhlenbeck
+processes (`d = c(0.3, 0.95)`) along a coalescent tree of `n` species,
+with measurement errors (standard errors 0.2 and 1) and a covariate of
+the second variate, as in the example of
+[`ape::corphylo()`](https://rdrr.io/pkg/ape/man/corphylo.html):
+
 ``` r
 
 library(ape)
-# Set up parameter values for simulating data
-n <- 50
-phy <- rcoal(n, tip.label = 1:n)
-trt_names <- paste0("par", 1:2)
-
-R <- matrix(c(1, 0.7, 0.7, 1), nrow = 2, ncol = 2)
-d <- c(0.3, 0.95)
-B2 <- 1
-
-Se <- c(0.2, 1)
-M <- matrix(Se, nrow = n, ncol = 2, byrow = TRUE)
-colnames(M) <- trt_names
-
-# Set up needed matrices for the simulations
-p <- length(d)
-
-star <- stree(n)
-star$edge.length <- array(1, dim = c(n, 1))
-star$tip.label <- phy$tip.label
-
-Vphy <- vcv(phy)
-Vphy <- Vphy/max(Vphy)
-Vphy <- Vphy/exp(determinant(Vphy)$modulus[1]/n)
-
-tau <- matrix(1, nrow = n, ncol = 1) %*% diag(Vphy) - Vphy
-C <- matrix(0, nrow = p * n, ncol = p * n)
-for (i in 1:p) for (j in 1:p) {
-  Cd <- (d[i]^tau * (d[j]^t(tau)) * (1 - (d[i] * d[j])^Vphy))/(1 - d[i] * d[j])
-  C[(n * (i - 1) + 1):(i * n), (n * (j - 1) + 1):(j * n)] <- R[i, j] * Cd
+sim_cp <- function(n, seed = 1) {
+  set.seed(seed)
+  phy <- rcoal(n, tip.label = 1:n)
+  trt_names <- paste0("par", 1:2)
+  R <- matrix(c(1, 0.7, 0.7, 1), nrow = 2, ncol = 2)
+  d <- c(0.3, 0.95)
+  B2 <- 1
+  Se <- c(0.2, 1)
+  M <- matrix(Se, nrow = n, ncol = 2, byrow = TRUE)
+  colnames(M) <- trt_names
+  p <- length(d)
+  Vphy <- vcv(phy)
+  Vphy <- Vphy/max(Vphy)
+  Vphy <- Vphy/exp(determinant(Vphy)$modulus[1]/n)
+  tau <- matrix(1, nrow = n, ncol = 1) %*% diag(Vphy) - Vphy
+  C <- matrix(0, nrow = p * n, ncol = p * n)
+  for (i in 1:p) for (j in 1:p) {
+    Cd <- (d[i]^tau * (d[j]^t(tau)) * (1 - (d[i] * d[j])^Vphy))/(1 - d[i] * d[j])
+    C[(n * (i - 1) + 1):(i * n), (n * (j - 1) + 1):(j * n)] <- R[i, j] * Cd
+  }
+  V <- C + diag(as.numeric(matrix(M^2, ncol = 1)))
+  X <- matrix(t(chol(V)) %*% rnorm(2 * n), n, p)
+  colnames(X) <- trt_names
+  rownames(X) <- rownames(M) <- phy$tip.label
+  U <- list(cbind(rnorm(n, mean = 2, sd = 10)))
+  names(U) <- trt_names[2]
+  X[, 2] <- X[, 2] + B2[1] * U[[1]][, 1] - B2[1] * mean(U[[1]][, 1])
+  U2 <- list(NULL, matrix(U[[1]][, 1], nrow = n, ncol = 1,
+                          dimnames = list(phy$tip.label, "par2")))
+  list(phy = phy, X = X, U = U, U2 = U2, M = M)
 }
-MM <- matrix(M^2, ncol = 1)
-V <- C + diag(as.numeric(MM))
-
-iD <- t(chol(V))
-
-XX <- iD %*% rnorm(2 * n)
-X <- matrix(XX, n, p)
-colnames(X) <- trt_names
-rownames(X) <- phy$tip.label
-rownames(M) <- phy$tip.label
-
-U <- list(cbind(rnorm(n, mean = 2, sd = 10)))
-names(U) <- trt_names[2]
-
-X[,2] <- X[,2] + B2[1] * U[[1]][,1] - B2[1] * mean(U[[1]][,1])
-
-z <- cor_phylo(variates = X,
-               covariates = U,
-               meas_errors = M,
-               phy = phy,
-               species = phy$tip.label)
-
-
-U2 <- list(NULL, matrix(rnorm(n, mean = 2, sd = 10), nrow = n, ncol = 1))
-rownames(U2[[2]]) <- phy$tip.label
-colnames(U2[[2]]) <- "par2"
-X2 = X
-X2[,2] <- X2[,2] + B2[1] * U2[[2]][,1] - B2[1] * mean(U2[[2]][,1])
-
-z_r <- corphylo(X = X2, SeM = M, U = U2, phy = phy, method = "Nelder-Mead")
-
-rbenchmark::benchmark(
-  "cor_phylo" = {cor_phylo(variates = X, covariates = U, meas_errors = M,
-                           phy = phy, species = phy$tip.label)},
-  "corphylo" = {corphylo(X = X2, SeM = M, U = U2, phy = phy, method = "Nelder-Mead")},
-  replications = 5,
-  columns = c("test", "replications", "elapsed",
-              "relative", "user.self", "sys.self")
-)
-#>        test replications elapsed relative user.self sys.self
-#> 1 cor_phylo            5   4.511    1.000     4.329    0.062
-#> 2  corphylo            5  16.190    3.589    13.863    1.369
+s <- sim_cp(500)
+cor_phylo(variates = s$X, covariates = s$U, meas_errors = s$M,
+          phy = s$phy, species = s$phy$tip.label)
+corphylo(X = s$X, SeM = s$M, U = s$U2, phy = s$phy, method = "Nelder-Mead")
 ```
+
+| Species | phyr 1.9.1 |  phyr |  ape |
+|--------:|-----------:|------:|-----:|
+|      50 |       0.16 | 0.036 | 0.24 |
+|     200 |       7.32 |  0.38 | 4.76 |
+|     500 |       45.6 |  5.17 | 18.5 |
+
+Time (seconds). phyr 1.9.1 gave the estimates of ape (within 1e-7); the
+current version reaches a log-likelihood at least as high (higher by up
+to 0.006), with estimates that differ by less than 0.005.
+
+### Restarts
+
+On other data, one run of an optimizer can stop far from the optimum.
+With the simulation of the tests (`R` with correlations of 0.6, Brownian
+motion, measurement errors of 0.2, a covariate of the second variate),
+phyr 1.9.1 stopped at a much lower log-likelihood, or at the iteration
+limit, while the current version reaches the optimum, with bobyqa or
+Nelder-Mead:
+
+| Species | Variates | phyr 1.9.1: log-likelihood | time | phyr: log-likelihood | time |
+|--------:|---------:|---------------------------:|-----:|---------------------:|-----:|
+|     200 |        2 |                     117.69 | 7.15 |               223.57 | 0.59 |
+|     500 |        2 |                    -186.40 |  105 |              -130.11 | 4.54 |
+|     200 |        3 |   -17.02 (iteration limit) | 46.1 |               261.05 | 3.56 |
+
+Time (seconds). With 50 species and 20 bootstrap replicates, phyr 1.9.1
+took 6.0 s, and 4 replicates failed to converge; the current version
+takes 3.1 s, and all converge.
