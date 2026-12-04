@@ -41,7 +41,6 @@ Suggests:
     rmarkdown,
     covr,
     picante,
-    rbenchmark,
     INLA,
     sn,
     MCMCglmm,
