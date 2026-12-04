@@ -237,7 +237,9 @@ test_that("phylo_alpha() gives the alpha diversity indices of each site", {
   cm[3, 4] <- 2                                 # one species
   cm[4, ] <- 0
   cm[4, 1:2] <- c(3, 1)                         # two species
-  expect_message(x <- phylo_alpha(cm, phylotree, standardize = TRUE),
+  expect_named(phylo_alpha(cm, phylotree), c("SR", "PD", "MPD", "MNTD"))
+  expect_message(x <- phylo_alpha(cm, phylotree, c("pd", "mpd", "mntd", "psv", "psr", "pse", "psc"),
+                                  standardize = TRUE),
                  "No exact standardized values for MNTD, PSE, PSC: set `reps`")
   expect_equal(rownames(x), rownames(cm))
   expect_equal(names(x), c("SR", paste0(rep(c("PD", "MPD"), each = 4), c("", "_mean", "_sd", "_ses")),
@@ -257,6 +259,12 @@ test_that("phylo_alpha() gives the alpha diversity indices of each site", {
   expect_equal(x$PSE, s$PSEs)
   expect_equal(x$PSC, s$PSCs)
   expect_equal(x$PSR_ses, x$PSV_ses)
+  # on an ultrametric tree of height H, PSV is MPD / (2H), with the same ses
+  um <- ape::rcoal(30)
+  cu <- matrix(rbinom(10 * 30, 1, 0.4), 10, 30, dimnames = list(NULL, um$tip.label))
+  u <- phylo_alpha(cu, um, c("mpd", "psv"), standardize = TRUE)
+  expect_equal(u$PSV, u$MPD / (2 * max(ape::node.depth.edgelength(um))))
+  expect_equal(u$PSV_ses, u$MPD_ses)
   # the null mean of PSV is the PSV of the pool (all the columns of comm)
   expect_equal(x$PSV_mean[5], psv(stats::setNames(rep(1, ncol(cm)), colnames(cm)), phylotree)$PSVs)
   # one species on an ultrametric tree: PD does not vary
@@ -287,7 +295,8 @@ test_that("phylo_alpha() gives the alpha diversity indices of each site", {
   expect_message(phylo_alpha(cm, phylotree, index = "mpd", abundance = TRUE, standardize = TRUE),
                  "No exact standardized values for MPD")
   # var-cov and distance matrices; species not in the tree, with one message
-  expect_equal(phylo_alpha(cm, ape::vcv(phylotree)), x[c("SR", "MPD", "MNTD", "PSV", "PSR", "PSE", "PSC")])
+  expect_equal(phylo_alpha(cm, ape::vcv(phylotree)), x[c("SR", "MPD", "MNTD")])
+  expect_equal(phylo_alpha(cm, ape::vcv(phylotree), c("mpd", "psv", "pse")), x[c("SR", "MPD", "PSV", "PSE")])
   expect_equal(phylo_alpha(cm, D), x[c("SR", "MPD", "MNTD")])
   expect_error(phylo_alpha(cm, D, index = c("mpd", "psv")), "only MPD, MNTD and VPD")
   expect_named(phylo_alpha(cm, phylotree, "all"),

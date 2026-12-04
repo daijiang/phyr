@@ -81,9 +81,13 @@ phylogenetic relatedness decreases the variance of a hypothetical
 unselected/neutral trait shared by all species in a community.
 The expected value of PSV is statistically independent of species richness,
 is one when all species in a community are unrelated (i.e., a star phylogeny)
-and approaches zero as species become more related. PSV is directly related
-to mean phylogenetic distance, except except calculated on a scaled phylogenetic
-covariance matrix. The expected variance of PSV for any community of a particular
+and approaches zero as species become more related. PSV is the mean
+pairwise phylogenetic distance (MPD) on another scale: with
+\code{scale.vcv = FALSE}, PSV is MPD / 2 on any phylogeny; with
+\code{scale.vcv = TRUE}, PSV is MPD / (2T) on an ultrametric phylogeny of
+height T, so that both have the same standardized effect sizes. They
+differ only on phylogenies that are not ultrametric, where the scaling
+weights pairs of species differently. The expected variance of PSV for any community of a particular
 species richness, when its species are drawn at random from the species pool
 (the species in \code{comm}), is computed exactly (\code{vars}); its expected
 value is the PSV of the pool. See \code{\link{mpd}} for MPD and its

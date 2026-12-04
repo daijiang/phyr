@@ -57,16 +57,24 @@ The indices measure different things:
 | `PSE` | phylogenetic species evenness: PSV with abundances | always |
 | `PSC` | phylogenetic species clustering: like MNTD, from the covariances | no |
 
-The default gives all of them but PE and VPD; `index` chooses some, and
+The default gives PD, MPD and MNTD; `index` chooses others, and
 `index = "all"` gives all of them:
 
 ```{r}
 phylo_alpha(comm_a, phylotree, index = c("pd", "pe", "mpd", "mntd"))[1:4, ]
 ```
 
-PD grows with the number of species; on average, MPD and PSV do not. MPD is
-twice the PSV of the unscaled phylogenetic covariances
-(`psv(comm, tree, scale.vcv = FALSE)`). PE depends on all the sites of the data:
+PD grows with the number of species; on average, MPD and PSV do not.
+
+PSV and MPD are the same index on different scales. MPD is twice the PSV of the
+unscaled phylogenetic covariances (`psv(comm, tree, scale.vcv = FALSE)`), and
+on an ultrametric phylogeny of height T, the PSV of the default scaled
+covariances is MPD / (2T), with the same standardized effect size. They differ
+only on phylogenies that are not ultrametric, where the scaling weights pairs of
+species differently. In the same way, PSC and MNTD both measure how close each
+species is to its nearest relative in the site. So there is no need to report
+both of a pair: MPD and MNTD, in units of branch length, are the more common
+choice, and PSV, between 0 and 1, is easier to compare between phylogenies. PE depends on all the sites of the data:
 the sum of PE over sites is the PD of all the sites together, divided among
 them. Sites with fewer than two species have no MPD, MNTD, PSV, PSE or PSC.
 

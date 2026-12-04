@@ -33,10 +33,19 @@
 #'     2007; see \code{\link{psd}}), computed from the phylogenetic var-cov
 #'     matrix (scaled to correlations with \code{scale.vcv = TRUE}).}
 #' }
-#' The default computes PD, MPD, MNTD, PSV, PSR, PSE and PSC, and
-#' \code{index = "all"} also PE and VPD, among those \code{tree} allows: a
-#' var-cov matrix as \code{tree} gives all but PD and PE, a distance matrix only
-#' MPD, MNTD and VPD. For phylogenetic diversity based on Hill numbers (Chao et
+#' The default computes PD, MPD and MNTD, and \code{index = "all"} all of the
+#' indices, among those \code{tree} allows: a var-cov matrix as \code{tree}
+#' gives all but PD and PE, a distance matrix only MPD, MNTD and VPD.
+#'
+#' PSV and MPD measure the same thing. With \code{scale.vcv = FALSE}, PSV is
+#' MPD / 2, on any phylogeny. With \code{scale.vcv = TRUE} (the default), the
+#' var-cov matrix of an ultrametric phylogeny of height T is divided by T, so
+#' that PSV is MPD / (2T), and \code{PSV_ses} equals \code{MPD_ses}. Only on
+#' phylogenies that are not ultrametric do they differ: the scaling divides the
+#' covariance of each pair of species by the geometric mean of their distances
+#' to the root, which weights the pairs differently. Likewise, PSC and MNTD both
+#' measure the relatedness of each species to its closest relative in the site,
+#' from the covariances and the distances. For phylogenetic diversity based on Hill numbers (Chao et
 #' al. 2010), which weights branches by the abundances below them with an order
 #' \code{q}, see \code{hillR::hill_phylo()} (Li 2018).
 #'
@@ -81,8 +90,8 @@
 #'   names. If the phylogeny has no branch lengths, all branches have length one.
 #' @param index Indices to compute, among \code{"pd"}, \code{"pe"},
 #'   \code{"mpd"}, \code{"mntd"}, \code{"vpd"}, \code{"psv"}, \code{"psr"},
-#'   \code{"pse"} and \code{"psc"}, or \code{"all"}. Default: all but
-#'   \code{"pe"} and \code{"vpd"} (among those \code{tree} allows).
+#'   \code{"pse"} and \code{"psc"}, or \code{"all"}. Default: \code{"pd"},
+#'   \code{"mpd"} and \code{"mntd"} (among those \code{tree} allows).
 #' @param abundance Logical, default is FALSE: TRUE weights MPD, MNTD and VPD by
 #'   the abundances of the species.
 #' @param standardize Logical, default is FALSE: TRUE adds the mean, standard
@@ -133,12 +142,12 @@
 #' @export
 #' @examples
 #' phylo_alpha(comm_a, phylotree)
-#' phylo_alpha(comm_a, phylotree, index = c("pd", "mpd"), standardize = TRUE)
+#' phylo_alpha(comm_a, phylotree, index = c("pd", "mpd", "psv"), standardize = TRUE)
 #' phylo_alpha(comm_a, phylotree, index = c("mpd", "mntd", "vpd"), abundance = TRUE)
 #' set.seed(1)
 #' phylo_alpha(comm_a, phylotree, index = "all", standardize = TRUE, reps = 99)
 phylo_alpha <- function(comm, tree,
-                        index = c("pd", "mpd", "mntd", "psv", "psr", "pse", "psc"),
+                        index = c("pd", "mpd", "mntd"),
                         abundance = FALSE, standardize = FALSE, reps = 0,
                         include.root = TRUE, scale.vcv = TRUE, prune.tree = FALSE) {
   all_idx <- c("pd", "pe", "mpd", "mntd", "vpd", "psv", "psr", "pse", "psc")
