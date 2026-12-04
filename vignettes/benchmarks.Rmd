@@ -16,129 +16,122 @@ knitr::opts_chunk$set(
 )
 ```
 
-# Benchmark for PSV family functions
+# Benchmark for phylogenetic diversity functions
 
-The benchmarks of phylogenetic diversity functions were run on a MacBook Pro
-(Apple M1 Pro) with R 4.6.0, phyr 1.9.1, picante 1.8.4 and betapart 1.6.1.
+The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB of memory) with R 4.6.0, phyr 1.9.1, picante 1.8.4 and betapart 1.6.1. Times are elapsed seconds per call; calls of less than a second were repeated and their mean taken.
 
-## `psv`
+## Simulated data
+
+Community data: `nsite` sites and `nspp` species (with a random tree), each species present in a site with probability `p`, with abundances of 1 plus a Poisson variable of mean 2.
 
 ```{r}
 library(phyr)
-
-# simulate data
-set.seed(1)
-nspp = 500
-nsite = 100
-tree_sim = ape::rtree(n = nspp)
-comm_sim = matrix(rbinom(nspp * nsite, size = 1, prob = 0.6), 
-                  nrow = nsite, ncol = nspp)
-row.names(comm_sim) = paste0("site_", 1:nsite)
-colnames(comm_sim) = paste0("t", 1:nspp)
-comm_sim = comm_sim[, tree_sim$tip.label]
-# about 200 times faster than picante
-rbenchmark::benchmark(
-  "picante" = {picante::psv(comm_sim, tree_sim)},
-  "phyr R" = {phyr::psv(comm_sim, tree_sim, cpp = FALSE)},
-  "phyr c++" = {phyr::psv(comm_sim, tree_sim, cpp = TRUE)},
-  replications = 10,
-  columns = c("test", "replications", "elapsed",
-              "relative", "user.self", "sys.self"))
-#>       test replications elapsed relative user.self sys.self
-#> 3 phyr c++           10   0.038    1.000     0.038    0.000
-#> 2   phyr R           10   0.376    9.895     0.371    0.006
-#> 1  picante           10   7.556  198.842     7.490    0.047
+sim <- function(nspp, nsite, p = 0.2, seed = 1) {
+  set.seed(seed)
+  tree <- ape::rtree(nspp)
+  comm <- matrix(rbinom(nspp * nsite, 1, p) * (1 + rpois(nspp * nsite, 2)), nsite, nspp,
+                 dimnames = list(paste0("site_", 1:nsite), tree$tip.label))
+  list(tree = tree, comm = comm, pa = (comm > 0) * 1)
+}
 ```
 
-## `pse`
+## PSV family and PCD
 
 ```{r}
-comm_sim = matrix(rpois(nspp * nsite, 3), nrow = nsite, ncol = nspp)
-row.names(comm_sim) = paste0("site_", 1:nsite)
-colnames(comm_sim) = paste0("t", 1:nspp)
-comm_sim = comm_sim[, tree_sim$tip.label]
-# about 8 times faster than picante
-rbenchmark::benchmark(
-  "picante" = {picante::pse(comm_sim, tree_sim)},
-  "phyr R" = {phyr::pse(comm_sim, tree_sim, cpp = FALSE)},
-  "phyr c++" = {phyr::pse(comm_sim, tree_sim, cpp = TRUE)},
-  replications = 20,
-  columns = c("test", "replications", "elapsed",
-              "relative", "user.self", "sys.self"))
-#>       test replications elapsed relative user.self sys.self
-#> 3 phyr c++           20   0.157    1.000     0.157    0.000
-#> 2   phyr R           20   1.377    8.771     1.370    0.006
-#> 1  picante           20   1.192    7.592     1.186    0.006
+s <- sim(2000, 100)
+psv(s$pa, s$tree)      # picante::psv(s$pa, s$tree)
+pse(s$comm, s$tree)    # picante::pse(s$comm, s$tree)
+psc(s$pa, s$tree)      # picante::psc(s$pa, s$tree)
+psd(s$comm, s$tree)    # picante::psd(s$comm, s$tree)
+s <- sim(500, 30)
+pcd(s$pa, s$tree, reps = 1000)  # picante::pcd(s$pa, s$tree, reps = 1000)
 ```
 
-## `pcd`
+| Function | Species | Sites | phyr | picante |
+|---|---:|---:|---:|---:|
+| `psv()` | 500 | 100 | 0.0042 | 0.68 |
+| `pse()` | 500 | 100 | 0.0038 | 0.010 |
+| `psc()` | 500 | 100 | 0.0036 | 0.033 |
+| `psd()` | 500 | 100 | 0.0038 | 1.38 |
+| `psv()` | 2000 | 100 | 0.024 | 33.8 |
+| `pse()` | 2000 | 100 | 0.027 | 0.11 |
+| `psc()` | 2000 | 100 | 0.034 | 0.42 |
+| `psd()` | 2000 | 100 | 0.040 | 67.6 |
+| `pcd()` | 100 | 30 | 0.064 | 1.06 |
+| `pcd()` | 500 | 30 | 0.78 | 13.7 |
 
-```{r, message=FALSE}
-# pcd is about 20 times faster
-rbenchmark::benchmark(
-  "phyr" = {phyr::pcd(comm = comm_a, tree = phylotree, reps = 1000, verbose = FALSE)},
-  "picante" = {picante::pcd(comm = comm_a, tree = phylotree, reps = 1000)},
-  replications = 10,
-  columns = c("test", "replications", "elapsed",
-              "relative", "user.self", "sys.self"))
-#>      test replications elapsed relative user.self sys.self
-#> 1    phyr           10   0.078    1.000     0.076    0.002
-#> 2 picante           10   1.504   19.282     1.495    0.009
-```
+Time (seconds). `psv()` and `psd()` also compute the expected variances of PSV and PSR, which take most of the time of picante. PSV, PSE and PSC are the same as those of picante, within 3e-15; the expected variances are not, as those of picante are wrong (see `?psv`).
 
 ## Standardized effect sizes of PD, MPD and MNTD
 
-`pd()` and `mpd()` compute the null mean and standard deviation exactly, from
-the phylogeny; picante estimates them from randomizations (999 here).
-`phylo_alpha()` uses randomizations for MNTD, as picante does.
+`pd()` and `mpd()` compute the mean and standard deviation of PD and MPD under the null model exactly, from the phylogeny; picante estimates them from randomizations (999 here). For MNTD, which has no exact values, `phylo_alpha()` uses randomizations too, with the same null model (`"taxa.labels"`).
 
 ```{r}
-comm_pa = matrix(rbinom(nspp * nsite, size = 1, prob = 0.1),
-                 nrow = nsite, ncol = nspp,
-                 dimnames = list(paste0("site_", 1:nsite), tree_sim$tip.label))
-D = ape::cophenetic.phylo(tree_sim)
-rbenchmark::benchmark(
-  "picante::ses.pd" = {picante::ses.pd(comm_pa, tree_sim, runs = 999)},
-  "phyr::pd" = {phyr::pd(comm_pa, tree_sim)},
-  "picante::ses.mpd" = {picante::ses.mpd(comm_pa, D, runs = 999)},
-  "phyr::mpd" = {phyr::mpd(comm_pa, tree_sim)},
-  "picante::ses.mntd" = {picante::ses.mntd(comm_pa, D, runs = 999)},
-  "phyr::phylo_alpha mntd" = {phyr::phylo_alpha(comm_pa, tree_sim, "mntd",
-                                                standardize = TRUE, reps = 999)},
-  replications = 1, order = NULL,
-  columns = c("test", "replications", "elapsed",
-              "relative", "user.self", "sys.self"))
-#>                     test replications elapsed  relative user.self sys.self
-#> 1        picante::ses.pd            1  88.323 29441.000    87.936    0.353
-#> 2               phyr::pd            1   0.003     1.000     0.003    0.000
-#> 3       picante::ses.mpd            1   4.766  1588.667     4.742    0.013
-#> 4              phyr::mpd            1   0.003     1.000     0.002    0.000
-#> 5      picante::ses.mntd            1  13.836  4612.000    13.788    0.044
-#> 6 phyr::phylo_alpha mntd            1   0.953   317.667     0.946    0.006
+s <- sim(1000, 100, p = 0.1)
+D <- ape::cophenetic.phylo(s$tree)
+pd(s$pa, s$tree)                                  # picante::ses.pd(s$pa, s$tree, runs = 999)
+mpd(s$pa, s$tree)                                 # picante::ses.mpd(s$pa, D, runs = 999)
+phylo_alpha(s$pa, s$tree, "mntd", standardize = TRUE,
+            reps = 999)                           # picante::ses.mntd(s$pa, D, runs = 999)
 ```
+
+| Index | Species | Sites | phyr | picante |
+|---|---:|---:|---:|---:|
+| PD | 500 | 100 | 0.0031 | 89.3 |
+| PD | 1000 | 100 | 0.0073 | 175 |
+| MPD | 500 | 100 | 0.0029 | 5.04 |
+| MPD | 1000 | 100 | 0.0073 | 15.7 |
+| MNTD | 500 | 100 | 0.97 | 14.0 |
+| MNTD | 1000 | 100 | 2.62 | 34.1 |
+
+Time (seconds). PD, MPD and MNTD are the same as those of picante, within 6e-14; for PD and MPD, phyr is 1,700 to 29,000 times faster, and its standardized effect sizes have no random error.
 
 ## Beta diversity
 
-`phylo_beta()` gets the shared branch lengths of all pairs of sites from one
-pass over the phylogeny, for both PhyloSor and UniFrac, with their turnover and
-nestedness parts; picante and betapart prune the phylogeny for each pair.
+`phylo_beta()` gets the shared branch lengths of all pairs of sites from one pass over the phylogeny, and computes PhyloSor and UniFrac with their turnover and nestedness parts from them; picante and betapart prune the phylogeny for each pair of sites.
 
 ```{r}
-rbenchmark::benchmark(
-  "picante::phylosor" = {picante::phylosor(comm_pa, tree_sim)},
-  "picante::unifrac" = {picante::unifrac(comm_pa, tree_sim)},
-  "betapart::phylo.beta.pair" = {betapart::phylo.beta.pair(comm_pa, tree_sim)},
-  "phyr::phylo_beta" = {phyr::phylo_beta(comm_pa, tree_sim, c("phylosor", "unifrac"),
-                                         partition = TRUE)},
-  replications = 1, order = NULL,
-  columns = c("test", "replications", "elapsed",
-              "relative", "user.self", "sys.self"))
-#>                        test replications elapsed relative user.self sys.self
-#> 1         picante::phylosor            1   6.061 2020.333     6.025    0.027
-#> 2          picante::unifrac            1   6.045 2015.000     6.005    0.035
-#> 3 betapart::phylo.beta.pair            1   5.998 1999.333     5.966    0.032
-#> 4          phyr::phylo_beta            1   0.003    1.000     0.003    0.000
+s <- sim(2000, 100, p = 0.1)
+phylo_beta(s$pa, s$tree, c("phylosor", "unifrac"), partition = TRUE)
+picante::phylosor(s$pa, s$tree)
+picante::unifrac(s$pa, s$tree)
+betapart::phylo.beta.pair(s$pa, s$tree)
 ```
+
+| Species | Sites | phyr (both, with parts) | picante PhyloSor | picante UniFrac | betapart PhyloSor (with parts) |
+|---:|---:|---:|---:|---:|---:|
+| 500 | 100 | 0.0039 | 5.99 | 5.89 | 5.88 |
+| 2000 | 100 | 0.0087 | 30.7 | 30.7 | 30.8 |
+
+Time (seconds). The values are the same, within 2e-16 (1 - PhyloSor for picante, which returns the similarity).
+
+## Large data
+
+phyr only, as picante and betapart would take hours:
+
+```{r}
+s <- sim(20000, 500, p = 0.01)
+pd(s$pa, s$tree)
+phylo_beta(s$pa, s$tree, c("phylosor", "unifrac"), partition = TRUE)
+phylo_beta(s$comm, s$tree, c("phylosor", "unifrac"), abundance = TRUE)
+s <- sim(4000, 1000, p = 0.02)
+mpd(s$pa, s$tree)
+psd(s$comm, s$tree)
+phylo_alpha(s$comm, s$tree, "all", standardize = TRUE)
+phylo_alpha(s$comm, s$tree, "all", standardize = TRUE, reps = 999)
+```
+
+| Function | Species | Sites | phyr |
+|---|---:|---:|---:|
+| `pd()`, with exact standardized effect sizes | 20,000 | 500 | 0.40 |
+| `phylo_beta()`, PhyloSor and UniFrac with parts | 20,000 | 500 | 0.28 |
+| `phylo_beta()`, abundance-weighted PhyloSor and weighted UniFrac | 20,000 | 500 | 0.44 |
+| `mpd()`, with exact standardized effect sizes | 4000 | 1000 | 0.13 |
+| `psd()`, with expected variances | 4000 | 1000 | 0.13 |
+| `phylo_alpha()`, all 9 indices, exact standardized effect sizes | 4000 | 1000 | 0.40 |
+| `phylo_alpha()`, all 9 indices, with 999 randomizations for PE, MNTD, VPD, PSE and PSC | 4000 | 1000 | 100 |
+
+Time (seconds).
 
 # Benchmark for `pglmm()`
 
