@@ -25,20 +25,19 @@ branches have length one. With \code{index = "pcd"} only, also a
 phylogenetic var-cov matrix (see \code{\link{pcd}}).}
 
 \item{index}{One or several of \code{"phylosor"} (the default),
-\code{"unifrac"}, \code{"wunifrac"} (weighted UniFrac) and \code{"pcd"},
-or \code{"all"} for all of them.}
+\code{"unifrac"} and \code{"pcd"}, or \code{"all"} for all of them.}
 
-\item{abundance}{Logical, default is FALSE: TRUE weights the branches of
-PhyloSor by the abundances of the species below them (see the section on
-abundance-weighted indices). The other indices do not change: weighted
-UniFrac is \code{index = "wunifrac"}.}
+\item{abundance}{Logical, default is FALSE: TRUE weights the branches by the
+abundances of the species below them, for abundance-weighted PhyloSor and
+weighted UniFrac (see the section on abundance-weighted indices). PCD
+always uses presence/absence.}
 
 \item{partition}{Logical, default is FALSE: also return the components of
 the dissimilarities.}
 
 \item{pairwise}{Logical, default is TRUE: dissimilarities between each pair
 of sites. FALSE gives the multiple-site dissimilarities among all sites;
-not for weighted UniFrac and PCD.}
+not for weighted UniFrac (UniFrac with \code{abundance = TRUE}) and PCD.}
 
 \item{long}{Logical, default is FALSE: return the pairwise dissimilarities as
 one data frame with a row per pair of sites, instead of \code{dist}
@@ -65,7 +64,7 @@ they are then 0/0; and PCD for any site without species).
 Calculate phylogenetic dissimilarities between each pair of sites (or among
 all sites), one or several in one call: 1 - PhyloSor (Bryant et al. 2008)
 and its abundance-weighted version, unweighted UniFrac (Lozupone & Knight
-2005), weighted UniFrac (Lozupone et al. 2007), and the phylogenetic
+2005) and weighted UniFrac (Lozupone et al. 2007), and the phylogenetic
 community dissimilarity (PCD, Ives & Helmus 2010); and optionally their
 components. \code{index = "all"} computes all of them.
 }
@@ -100,10 +99,11 @@ tree instead of a pruned tree for each pair of sites.
 
 \section{Abundance-weighted PhyloSor and weighted UniFrac}{
 
-For these indices, each branch gets, in each site, the abundance of the
-species of the site below it, \code{x_i} in site i, and the lengths above
-become sums over branches of the branch length times \code{a = min(x_i,
-x_j)}, \code{b = x_i - min(x_i, x_j)} and \code{c = x_j - min(x_i, x_j)}.
+With \code{abundance = TRUE}, each branch gets, in each site, the abundance
+of the species of the site below it, \code{x_i} in site i, and the lengths
+above become sums over branches of the branch length times \code{a =
+min(x_i, x_j)}, \code{b = x_i - min(x_i, x_j)} and \code{c = x_j - min(x_i,
+x_j)}.
 (With presence/absence data, the abundance of a branch is then the number of
 species of the site below it.)
 \itemize{
@@ -117,9 +117,11 @@ those of the turnover and nestedness components above), and
 \code{pairwise = FALSE} gives their multiple-site versions, as
 \code{betapart::beta.pair.abund()} and \code{betapart::beta.multi.abund()}
 (\code{index.family = "bray"}) do for species.
-\item \code{index = "wunifrac"} gives the (normalized) weighted UniFrac of
-Lozupone et al. (2007): the same formula on relative abundances (the
-abundances of each site divided by their sum), which is the sum over
+\item \code{index = "unifrac"} with \code{abundance = TRUE} gives the
+(normalized) weighted UniFrac of Lozupone et al. (2007): the Bray-Curtis
+form above (not the Jaccard form of unweighted UniFrac) on relative
+abundances (the abundances of each site divided by their sum), which is
+the sum over
 branches of the branch length times the difference between the
 proportions of the individuals of the two sites below it, divided by the
 mean distance from the root to the individuals of both sites. It has
@@ -139,10 +141,11 @@ share.
 With several indices (or \code{index = "all"}), or with \code{partition =
 TRUE}, the result is a list of \code{dist} objects named by index, with the
 components of an index before its total: e.g. \code{phylosor_turnover},
-\code{phylosor_nestedness}, \code{phylosor}, \code{unifrac}. Weighted
-UniFrac has no components, so it only gives its total; with \code{pairwise
-= FALSE}, weighted UniFrac and PCD, which have no multiple-site version, are
-NA (with a message). PhyloSor and unweighted UniFrac come from the same pass
+\code{phylosor_nestedness}, \code{phylosor}, \code{unifrac}.
+\code{abundance = TRUE} applies to PhyloSor and UniFrac; PCD always uses
+presence/absence. Weighted UniFrac has no components, so it only gives its
+total; with \code{pairwise = FALSE}, weighted UniFrac and PCD, which have no
+multiple-site version, are NA (with a message). PhyloSor and unweighted UniFrac come from the same pass
 over the tree, so asking for both costs about the same as one. With
 \code{long = TRUE}, the dissimilarities are columns of one data frame with a
 row per pair of sites (\code{site1}, \code{site2}), e.g. for models of
@@ -175,7 +178,7 @@ phylo_beta(comm_a, phylotree)
 phylo_beta(comm_a, phylotree, index = "unifrac", partition = TRUE)
 phylo_beta(comm_a, phylotree, index = c("phylosor", "unifrac"), pairwise = FALSE)
 phylo_beta(comm_a, phylotree, abundance = TRUE, partition = TRUE)
-phylo_beta(comm_a, phylotree, index = "wunifrac")
+phylo_beta(comm_a, phylotree, index = "unifrac", abundance = TRUE)
 set.seed(1)
 head(phylo_beta(comm_a, phylotree, index = "all", long = TRUE, reps = 100))
 }

@@ -360,11 +360,14 @@ test_that("phylo_beta() gives PhyloSor, UniFrac and their partitions", {
   expect_equal(phylo_beta(cm, tree, c("phylosor", "unifrac"), pairwise = FALSE),
                c(phylosor = phylo_beta(cm, tree, pairwise = FALSE),
                  unifrac = phylo_beta(cm, tree, "unifrac", pairwise = FALSE)))
-  expect_message(m <- phylo_beta(cm, tree, c("phylosor", "wunifrac"), pairwise = FALSE),
-                 "No multiple-site version of wunifrac")
-  expect_true(is.na(m[["wunifrac"]]))
-  expect_error(phylo_beta(cm, tree, "wunifrac", pairwise = FALSE), "No multiple-site")
-  expect_error(phylo_beta(cm, tree, "unifrac", abundance = TRUE), "wunifrac")
+  expect_message(m <- phylo_beta(cm, tree, c("phylosor", "unifrac"), abundance = TRUE,
+                                  pairwise = FALSE),
+                 "No multiple-site version of weighted UniFrac")
+  expect_true(is.na(m[["unifrac"]]))
+  expect_equal(m[["phylosor"]], phylo_beta(cm, tree, abundance = TRUE, pairwise = FALSE))
+  expect_error(phylo_beta(cm, tree, "unifrac", abundance = TRUE, pairwise = FALSE),
+               "No multiple-site version of weighted UniFrac")
+  expect_error(phylo_beta(cm, tree, "wunifrac"), "should be one of")
   expect_error(phylo_beta(cm, ape::vcv(tree)), "need a phylogeny")
   # abundances, sites without species, species not in the tree
   cm2 <- cm * (1 + rpois(length(cm), 3))
@@ -422,15 +425,16 @@ test_that("phylo_beta() weights branches by abundances", {
   wu <- apply(pr, 2, function(p) {
     sum(l * abs(P[p[1], ] - P[p[2], ])) / sum(depth * (rel[p[1], ] + rel[p[2], ]))
   })
-  w <- phylo_beta(cm, tree, "wunifrac")
+  w <- phylo_beta(cm, tree, "unifrac", abundance = TRUE)
   expect_equal(as.vector(w), wu, tolerance = 1e-12)
   expect_equal(as.matrix(w)[1, 2], 0)           # same relative abundances
-  expect_equal(phylo_beta(cm, tree, "wunifrac", partition = TRUE), w)  # no components
-  # abundance = TRUE changes PhyloSor only
-  ab <- phylo_beta(cm, tree, c("phylosor", "unifrac", "wunifrac"), abundance = TRUE)
-  expect_equal(ab$phylosor, phylo_beta(cm, tree, abundance = TRUE))
-  expect_equal(ab$unifrac, phylo_beta(cm, tree, "unifrac"))
-  expect_equal(ab$wunifrac, w)
+  expect_equal(phylo_beta(cm, tree, "unifrac", abundance = TRUE, partition = TRUE),
+               w)                               # no components
+  # both weighted indices in one call
+  ab <- phylo_beta(cm, tree, c("phylosor", "unifrac"), abundance = TRUE, partition = TRUE)
+  expect_named(ab, c("phylosor_balanced", "phylosor_gradient", "phylosor", "unifrac"))
+  expect_equal(ab$phylosor, x$total)
+  expect_equal(ab$unifrac, w)
   # Bray-Curtis on a star phylogeny
   star <- ape::stree(30, "star")
   star$edge.length <- rep(1, 30)
@@ -459,16 +463,20 @@ test_that("phylo_beta() gives PCD", {
   expect_equal(rownames(z), rownames(cm))
   expect_true(all(is.na(z[3, -3])))
   expect_equal(z[-3, -3], as.matrix(y$total)[-3, -3])
-  expect_error(phylo_beta(comm_a, phylotree, "pcd", abundance = TRUE), "PhyloSor")
+  expect_error(phylo_beta(comm_a, phylotree, "pcd", abundance = TRUE), "PCD uses presence")
   expect_error(phylo_beta(comm_a, phylotree, "pcd", pairwise = FALSE), "multiple-site")
   expect_error(phylo_beta(comm_a, phylotree, expectation = ex), "only used with")
   # PCD with a var-cov matrix, and all indices at once
   expect_equal(quiet_c(phylo_beta(comm_a, ape::vcv(phylotree), "pcd", expectation = ex)),
                y$total)
-  all4 <- quiet_c(phylo_beta(comm_a, phylotree, "all", expectation = ex))
-  expect_named(all4, c("phylosor", "unifrac", "wunifrac", "pcd"))
-  expect_equal(all4$pcd, y$total)
-  expect_equal(all4$wunifrac, phylo_beta(comm_a, phylotree, "wunifrac"))
+  all3 <- quiet_c(phylo_beta(comm_a, phylotree, "all", expectation = ex))
+  expect_named(all3, c("phylosor", "unifrac", "pcd"))
+  expect_equal(all3$pcd, y$total)
+  expect_equal(all3$unifrac, phylo_beta(comm_a, phylotree, "unifrac"))
+  # abundances weight PhyloSor and UniFrac, not PCD
+  ab <- quiet_c(phylo_beta(comm_a, phylotree, "all", abundance = TRUE, expectation = ex))
+  expect_equal(ab$pcd, y$total)
+  expect_equal(ab$unifrac, phylo_beta(comm_a, phylotree, "unifrac", abundance = TRUE))
 })
 
 test_that("the C++ and R code of pcd_pred() and pcd() agree", {
