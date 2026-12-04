@@ -151,7 +151,7 @@ phylo_alpha <- function(comm, tree,
   if ("pd" %in% index) {
     x <- pd_cols(pd_prep(comm, tree), include.root, standardize)
     SR <- x$SR
-    add("PD", x$PD, list(mean = x$PD_mean, sd = x$PD_sd, ses = x$SES))
+    add("PD", x$PD, list(mean = x$PD_mean, sd = x$PD_sd, ses = x$PD_ses))
   }
   if (any(index != "pd")) {
     dat <- align_comm_V(comm, if (is_dist) -tree / 2 else tree,

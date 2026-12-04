@@ -19,13 +19,14 @@ branches have length one.}
 species of a site and the root of \code{tree}. FALSE gives unrooted PD.}
 
 \item{standardize}{Logical, default is TRUE: compute the mean and standard
-deviation of PD under the null model, and SES.}
+deviation of PD under the null model, and \code{PD_ses}.}
 }
 \value{
 A data frame with one row per site: \code{PD}, species richness
 \code{SR} and, with \code{standardize = TRUE}, \code{PD_mean} and
 \code{PD_sd} (mean and standard deviation of PD under the null model) and
-\code{SES}. SES is NA for sites whose PD does not vary under the null model
+\code{PD_ses}, the standardized effect size. \code{PD_ses} is NA for sites
+whose PD does not vary under the null model
 (no species, all species of the pool, one species for unrooted PD, or one
 species on an ultrametric tree for rooted PD).
 }
@@ -33,7 +34,7 @@ species on an ultrametric tree for rooted PD).
 Calculate Faith's phylogenetic diversity (PD) of each site and, with
 \code{standardize = TRUE}, its exact mean and standard deviation when the
 species of a site are drawn at random from the species pool, and its
-standardized effect size (SES).
+standardized effect size (\code{PD_ses}).
 }
 \details{
 PD is the sum of the lengths of the branches that connect the species of a
@@ -54,10 +55,10 @@ sites). The mean and variance of PD under this null model are computed
 exactly from the phylogeny (for rooted PD, see e.g. O'Dwyer et al. 2012; for
 unrooted PD, Tsirogiannis & Sandel 2016 give the same values), instead of
 being estimated from randomizations as \code{picante::ses.pd()} does, which
-is slow and inexact. \code{SES = (PD - PD_mean) / PD_sd} (the phylogenetic
+is slow and inexact. \code{PD_ses = (PD - PD_mean) / PD_sd} (the phylogenetic
 diversity index, PDI): negative values mean species more closely related
 than expected by chance (less PD for their number). The null distribution of
-PD is skewed for small numbers of species, so the SES is not normally
+PD is skewed for small numbers of species, so \code{PD_ses} is not normally
 distributed there.
 }
 \examples{

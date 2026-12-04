@@ -154,7 +154,8 @@ psd <- function(comm, tree, compute.var = TRUE, scale.vcv = TRUE, prune.tree = F
 #' Calculate the mean pairwise phylogenetic distance (MPD) among the species of
 #' each site and, with \code{standardize = TRUE}, its exact mean and standard
 #' deviation when the species of a site are drawn at random from the species
-#' pool, the standardized effect size (SES) and the net relatedness index (NRI).
+#' pool, the standardized effect size (\code{MPD_ses}) and the net relatedness
+#' index (NRI).
 #'
 #' MPD is the mean of the phylogenetic (patristic) distances between all pairs
 #' of species of a site, and it is twice the PSV computed from the unscaled
@@ -171,22 +172,22 @@ psd <- function(comm, tree, compute.var = TRUE, scale.vcv = TRUE, prune.tree = F
 #' the site, and its variance is computed exactly (Tsirogiannis & Sandel 2016 give
 #' the same values with algorithms on the tree), instead of being estimated from
 #' randomizations as \code{picante::ses.mpd()} does, which is slow and inexact.
-#' \code{SES = (MPD - MPD_mean) / MPD_sd} and \code{NRI = -SES} (Webb et al.
+#' \code{MPD_ses = (MPD - MPD_mean) / MPD_sd} and \code{NRI = -MPD_ses} (Webb et al.
 #' 2002): a positive NRI means species more closely related than expected by
 #' chance (phylogenetic clustering). The null distribution of MPD is skewed for
-#' small numbers of species, so the SES is not normally distributed there.
+#' small numbers of species, so \code{MPD_ses} is not normally distributed there.
 #'
 #' @inheritParams psv
 #' @param tree A phylogeny (class "phylo"), a phylogenetic var-cov matrix, or a
 #'   phylogenetic distance matrix (with zeros on its diagonal, e.g. from
 #'   \code{ape::cophenetic.phylo()}); matrices need species names as column names.
 #' @param standardize Logical, default is TRUE: compute the mean and standard
-#'   deviation of MPD under the null model, SES and NRI.
+#'   deviation of MPD under the null model, \code{MPD_ses} and NRI.
 #' @return A data frame with one row per site: \code{MPD}, species richness
 #'   \code{SR} and, with \code{standardize = TRUE}, \code{MPD_mean} and
 #'   \code{MPD_sd} (mean and standard deviation of MPD under the null model),
-#'   \code{SES} and \code{NRI}. NA for sites with fewer than two species (and
-#'   SES and NRI for sites with all species of the pool, whose MPD does not vary).
+#'   \code{MPD_ses} (standardized effect size) and \code{NRI}. NA for sites
+#'   with fewer than two species (and \code{MPD_ses} and NRI for sites with all species of the pool, whose MPD does not vary).
 #' @references Webb C.O., Ackerly D.D., McPeek M.A. & Donoghue M.J. 2002.
 #'   Phylogenies and community ecology. Annual Review of Ecology and Systematics,
 #'   33, 475-505.
@@ -211,7 +212,7 @@ mpd <- function(comm, tree, standardize = TRUE, prune.tree = FALSE, cpp = TRUE) 
     z <- psv_null_stats(cols$MPD, x$SR, dat$Cmatrix, k = 2, cpp = cpp)
     cols$MPD_mean <- z$mean
     cols$MPD_sd <- z$sd
-    cols$SES <- z$ses
+    cols$MPD_ses <- z$ses
     cols$NRI <- -z$ses
   }
   site_df(cols, dat$comm)

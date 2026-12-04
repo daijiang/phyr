@@ -3,7 +3,7 @@
 #' Calculate Faith's phylogenetic diversity (PD) of each site and, with
 #' \code{standardize = TRUE}, its exact mean and standard deviation when the
 #' species of a site are drawn at random from the species pool, and its
-#' standardized effect size (SES).
+#' standardized effect size (\code{PD_ses}).
 #'
 #' PD is the sum of the lengths of the branches that connect the species of a
 #' site (Faith 1992). With \code{include.root = TRUE} (the default, as in
@@ -23,10 +23,10 @@
 #' exactly from the phylogeny (for rooted PD, see e.g. O'Dwyer et al. 2012; for
 #' unrooted PD, Tsirogiannis & Sandel 2016 give the same values), instead of
 #' being estimated from randomizations as \code{picante::ses.pd()} does, which
-#' is slow and inexact. \code{SES = (PD - PD_mean) / PD_sd} (the phylogenetic
+#' is slow and inexact. \code{PD_ses = (PD - PD_mean) / PD_sd} (the phylogenetic
 #' diversity index, PDI): negative values mean species more closely related
 #' than expected by chance (less PD for their number). The null distribution of
-#' PD is skewed for small numbers of species, so the SES is not normally
+#' PD is skewed for small numbers of species, so \code{PD_ses} is not normally
 #' distributed there.
 #'
 #' @param comm Community data matrix, site as rows and species as columns, site
@@ -38,11 +38,12 @@
 #' @param include.root Logical, default is TRUE: include the branches between the
 #'   species of a site and the root of \code{tree}. FALSE gives unrooted PD.
 #' @param standardize Logical, default is TRUE: compute the mean and standard
-#'   deviation of PD under the null model, and SES.
+#'   deviation of PD under the null model, and \code{PD_ses}.
 #' @return A data frame with one row per site: \code{PD}, species richness
 #'   \code{SR} and, with \code{standardize = TRUE}, \code{PD_mean} and
 #'   \code{PD_sd} (mean and standard deviation of PD under the null model) and
-#'   \code{SES}. SES is NA for sites whose PD does not vary under the null model
+#'   \code{PD_ses}, the standardized effect size. \code{PD_ses} is NA for sites
+#'   whose PD does not vary under the null model
 #'   (no species, all species of the pool, one species for unrooted PD, or one
 #'   species on an ultrametric tree for rooted PD).
 #' @references Faith D.P. 1992. Conservation evaluation and phylogenetic
@@ -64,7 +65,7 @@ pd <- function(comm, tree, include.root = TRUE, standardize = TRUE) {
   site_df(pd_cols(dat, include.root, standardize), dat$comm)
 }
 
-# PD, SR and, with standardize, PD_mean, PD_sd and SES of each site, from the
+# PD, SR and, with standardize, PD_mean, PD_sd and PD_ses of each site, from the
 # result of pd_prep()
 pd_cols <- function(dat, include.root, standardize) {
   tree <- dat$tree
@@ -89,7 +90,7 @@ pd_cols <- function(dat, include.root, standardize) {
     cols$PD_sd[fixed] <- 0
     ses <- (cols$PD - cols$PD_mean) / cols$PD_sd
     ses[!is.finite(ses)] <- NA
-    cols$SES <- ses
+    cols$PD_ses <- ses
   }
   cols
 }

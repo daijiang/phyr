@@ -152,9 +152,9 @@ test_that("mpd() gives MPD and its exact mean and standard deviation", {
   expect_equal(x$MPD, unname(direct))
   expect_equal(x$MPD, 2 * psv(comm, tree, scale.vcv = FALSE)$PSVs)
   expect_equal(x$MPD_mean[-1], rep(mean(D[upper.tri(D)]), 11))
-  expect_true(all(is.na(x[1, c("MPD", "MPD_mean", "MPD_sd", "SES", "NRI")])))
-  expect_equal(x$NRI, -x$SES)
-  expect_equal(x$SES, (x$MPD - x$MPD_mean) / x$MPD_sd)
+  expect_true(all(is.na(x[1, c("MPD", "MPD_mean", "MPD_sd", "MPD_ses", "NRI")])))
+  expect_equal(x$NRI, -x$MPD_ses)
+  expect_equal(x$MPD_ses, (x$MPD - x$MPD_mean) / x$MPD_sd)
   # a distance matrix, a var-cov matrix, and the R code
   expect_equal(mpd(comm, D), x)
   expect_equal(mpd(comm, ape::vcv(tree)), x)
@@ -192,9 +192,9 @@ test_that("pd() gives Faith's PD and its exact mean and standard deviation", {
       expect_equal(x$PD_mean, rep(mean(x$PD), nrow(comm)))
       expect_equal(x$PD_sd[1]^2, mean((x$PD - mean(x$PD))^2), tolerance = 1e-10)
       if (n == 9 || (!root && n == 1)) {
-        expect_true(all(is.na(x$SES)))
+        expect_true(all(is.na(x$PD_ses)))
       } else {
-        expect_equal(x$SES, (x$PD - x$PD_mean) / x$PD_sd)
+        expect_equal(x$PD_ses, (x$PD - x$PD_mean) / x$PD_sd)
       }
     }
   }
@@ -206,12 +206,12 @@ test_that("pd() gives Faith's PD and its exact mean and standard deviation", {
   cs <- matrix(rbinom(20 * 40, 1, 0.3), 20, 40, dimnames = list(NULL, star$tip.label))
   x <- pd(cs, star)
   expect_equal(x$PD_sd, rep(0, 20))
-  expect_true(all(is.na(x$SES)))
+  expect_true(all(is.na(x$PD_ses)))
   one <- diag(10)
   colnames(one) <- paste0("t", 1:10)
   x <- pd(one, ape::rcoal(10))
   expect_equal(x$PD_sd, rep(0, 10))
-  expect_true(all(is.na(x$SES)))
+  expect_true(all(is.na(x$PD_ses)))
   # one site, abundances, a tree without branch lengths
   cm <- as.matrix(comm_a)
   expect_equal(pd(cm[2, ], phylotree), pd(cm, phylotree)[2, ], ignore_attr = TRUE)
@@ -246,10 +246,10 @@ test_that("phylo_alpha() gives the alpha diversity indices of each site", {
   m <- mpd(cm, phylotree)
   s <- psd(cm, phylotree)
   expect_equal(x$SR, p$SR)
-  expect_equal(x[c("PD", "PD_mean", "PD_sd", "PD_ses")], unname(p[c("PD", "PD_mean", "PD_sd", "SES")]),
+  expect_equal(x[c("PD", "PD_mean", "PD_sd", "PD_ses")], unname(p[c("PD", "PD_mean", "PD_sd", "PD_ses")]),
                ignore_attr = TRUE)
   expect_equal(x[c("MPD", "MPD_mean", "MPD_sd", "MPD_ses")],
-               unname(m[c("MPD", "MPD_mean", "MPD_sd", "SES")]), ignore_attr = TRUE)
+               unname(m[c("MPD", "MPD_mean", "MPD_sd", "MPD_ses")]), ignore_attr = TRUE)
   expect_equal(x$PSV, s$PSVs)
   expect_equal(x$PSV_sd^2, s$vars)
   expect_equal(x$PSR, s$PSR)
