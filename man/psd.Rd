@@ -83,8 +83,10 @@ The expected value of PSV is statistically independent of species richness,
 is one when all species in a community are unrelated (i.e., a star phylogeny)
 and approaches zero as species become more related. PSV is directly related
 to mean phylogenetic distance, except except calculated on a scaled phylogenetic
-covariance matrix. The expected variance around PSV for any community of a particular
-species richness can be approximated. To address how individual species
+covariance matrix. The expected variance of PSV for any community of a particular
+species richness, when its species are drawn at random from the species pool
+(the species in \code{comm}), is computed exactly (\code{vars}); its expected
+value is the PSV of the pool. To address how individual species
 contribute to the mean PSV of a data set, the function \code{psv.spp} gives
 signed proportions of the total deviation from the mean PSV that occurs when
 all species are removed from the data set one at a time. The absolute values

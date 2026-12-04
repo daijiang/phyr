@@ -29,8 +29,10 @@
 #'   is one when all species in a community are unrelated (i.e., a star phylogeny)
 #'   and approaches zero as species become more related. PSV is directly related
 #'   to mean phylogenetic distance, except except calculated on a scaled phylogenetic
-#'   covariance matrix. The expected variance around PSV for any community of a particular
-#'   species richness can be approximated. To address how individual species
+#'   covariance matrix. The expected variance of PSV for any community of a particular
+#'   species richness, when its species are drawn at random from the species pool
+#'   (the species in \code{comm}), is computed exactly (\code{vars}); its expected
+#'   value is the PSV of the pool. To address how individual species
 #'   contribute to the mean PSV of a data set, the function \code{psv.spp} gives
 #'   signed proportions of the total deviation from the mean PSV that occurs when
 #'   all species are removed from the data set one at a time. The absolute values
@@ -280,34 +282,36 @@ psd_compute <- function(comm, Cmatrix, psv = FALSE, pse = FALSE, psc = FALSE,
   out
 }
 
-# The expected variance of PSV for a site of richness SR, with species drawn
-# at random from the species of Cmatrix (Helmus et al. 2007, Appendix)
-psv_expected_var <- function(SR, Cmatrix, cpp = TRUE) {
+# The mean and variance of PSV for a site of richness SR, with its species
+# drawn at random (without replacement) from the species of Cmatrix (the
+# pool); exact, see psv_null_moments_cpp() in src/psv.cpp. Helmus et al.
+# (2007, eq. 3 and B4) counted only part of the covariances between pairs of
+# species that share a species.
+psv_null_moments <- function(Cmatrix, cpp = TRUE) {
+  N <- ncol(Cmatrix)
+  if (N < 2) return(c(NA_real_, NA_real_, NA_real_, NA_real_))
+  if (cpp) return(psv_null_moments_cpp(Cmatrix))
+  d <- diag(Cmatrix)
+  A <- outer(d, d, "+") / 2 - Cmatrix  # PSV is the mean of A over pairs
+  abar <- mean(A[upper.tri(A)])
+  X <- A - abar
+  diag(X) <- 0
+  A1 <- sum(X^2) / 2
+  A2 <- sum(rowSums(X)^2) - 2 * A1
+  A3 <- -A1 - A2
+  c(abar, A1 / (N * (N - 1)),
+    if (N > 2) A2 / (N * (N - 1) * (N - 2)) else 0,
+    if (N > 3) A3 / (N * (N - 1) * (N - 2) * (N - 3)) else 0)
+}
+
+psv_expected_var <- function(SR, Cmatrix, cpp = TRUE, moments = psv_null_moments(Cmatrix, cpp)) {
   nspecies <- ncol(Cmatrix)
   vars <- rep(NA_real_, length(SR))
   if (nspecies < 2) return(vars)
-  if (cpp) {
-    S <- psv_var_sums_cpp(Cmatrix)
-  } else {
-    X <- Cmatrix - (sum(Cmatrix - diag(nspecies))) / (nspecies * (nspecies - 1))
-    diag(X) <- 0
-    SS1 <- sum(X * X) / 2
-    SS2 <- 0
-    for (i in seq_len(nspecies - 1)) {
-      sumi <- sum(X[i, ])
-      for (j in (i + 1):nspecies) {
-        SS2 <- SS2 + X[i, j] * (sumi - X[i, j])
-      }
-    }
-    SS3 <- -SS1 - SS2
-    S <- c(SS1 * 2 / (nspecies * (nspecies - 1)),
-           if (nspecies > 2) SS2 * 2 / (nspecies * (nspecies - 1) * (nspecies - 2)) else 0,
-           if (nspecies > 3) SS3 * 2 / (nspecies * (nspecies - 1) * (nspecies - 2) * (nspecies - 3)) else 0)
-  }
   ok <- SR > 1
   n <- SR[ok]
-  v <- 2 / (n * (n - 1)) * (S[1] + (n - 2) * S[2] + (n - 2) * (n - 3) * S[3])
+  v <- 4 / (n * (n - 1)) * (moments[2] + (n - 2) * moments[3] + (n - 2) * (n - 3) * moments[4])
   v[n == nspecies] <- 0  # all species of the pool: PSV does not vary
-  vars[ok] <- v
+  vars[ok] <- pmax(v, 0) # rounding errors near n = nspecies
   vars
 }

@@ -97,8 +97,8 @@ comm_cov_stats_cpp <- function(W, C, weighted, maxrel, chunk = 64L) {
     .Call(`_phyr_comm_cov_stats_cpp`, W, C, weighted, maxrel, chunk)
 }
 
-psv_var_sums_cpp <- function(C) {
-    .Call(`_phyr_psv_var_sums_cpp`, C)
+psv_null_moments_cpp <- function(C) {
+    .Call(`_phyr_psv_null_moments_cpp`, C)
 }
 
 is_symmetric_cpp <- function(V, tol) {

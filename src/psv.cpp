@@ -110,41 +110,63 @@ NumericMatrix comm_cov_stats_cpp(const NumericMatrix& W, const NumericMatrix& C,
   return out;
 }
 
-// The sums S1, S2, S3 of Helmus et al. (2007, Appendix) for the expected
-// variance of PSV, for the symmetric matrix C of the n species of the pool:
-// X = C - mean(off-diagonal of C - I), with a zero diagonal,
-// SS1 = sum_{i<j} X_ij^2, SS2 = sum_{i<j} X_ij (rowsum_i(X) - X_ij),
-// SS3 = -SS1 - SS2. Uses O(n) memory (the old code made several n x n copies).
+// The null distribution of PSV when the n species of a site are drawn at
+// random (without replacement) from the N species of the pool, the species of
+// the symmetric matrix C. PSV is the mean, over the n (n - 1) / 2 pairs of
+// species of the site, of a_ij = (C_ii + C_jj) / 2 - C_ij (1 - C_ij for a
+// correlation matrix; half the phylogenetic distance for a var-cov matrix).
+// With x_ij = a_ij - mean(a) over all pairs of the pool and r_i = sum_j x_ij,
+//   A1 = sum_{i<j} x_ij^2                                (a pair with itself)
+//   A2 = sum_i sum_{j != k} x_ij x_ik = sum_i r_i^2 - 2 A1  (pairs sharing a species)
+//   A3 = -A1 - A2                     (disjoint pairs: sum of all x_ij is 0)
+// and, for P = n (n - 1) / 2 and the probabilities that 2, 3 and 4 given
+// species are all in the site,
+//   Var(PSV_n) = (A1 p2 + A2 p3 + A3 p4) / P^2
+//     = 4 / (n (n - 1)) [T1 + (n - 2) T2 + (n - 2) (n - 3) T3],
+// with T1 = A1 / (N (N - 1)), T2 = A2 / (N (N - 1) (N - 2)) and
+// T3 = A3 / (N (N - 1) (N - 2) (N - 3)). Returns c(mean(a), T1, T2, T3).
+// Helmus et al. (2007, eq. B4) counted only the pairs sharing their first
+// species (j > i in A2), which made the variance depend on the order of the
+// species. O(N^2) time, O(N) memory.
 // [[Rcpp::export]]
-NumericVector psv_var_sums_cpp(const NumericMatrix& C) {
+NumericVector psv_null_moments_cpp(const NumericMatrix& C) {
   const int n = C.ncol();
   const double nd = n;
-  if (n < 2) return NumericVector::create(NA_REAL, NA_REAL, NA_REAL);
-  double total = 0;
-  std::vector<double> r(n, 0.0);  // row sums of C without the diagonal
+  if (n < 2) return NumericVector::create(NA_REAL, NA_REAL, NA_REAL, NA_REAL);
+  std::vector<double> d(n), rs(n, 0.0);  // diagonal, row sums of C
+  double sumd = 0, total = 0;
   for (int j = 0; j < n; j++) {
     const double* col = &C(0, j);
-    for (int i = 0; i < n; i++) {
-      total += col[i];
-      if (i != j) r[i] += col[i];
-    }
+    d[j] = col[j];
+    sumd += col[j];
+    for (int i = 0; i < n; i++) rs[i] += col[i];
   }
-  const double mean = (total - nd) / (nd * (nd - 1));
-  for (int i = 0; i < n; i++) r[i] -= (nd - 1) * mean;  // row sums of X
-  double SS1 = 0, SS2 = 0;
+  for (int i = 0; i < n; i++) total += rs[i];
+  // sum over pairs of a_ij = (N - 1) / 2 sum(d) - (sum(C) - sum(d)) / 2
+  const double npairs = nd * (nd - 1) / 2;
+  const double abar = ((nd - 1) * sumd / 2 - (total - sumd) / 2) / npairs;
+  // r_i = sum_{j != i} a_ij - (N - 1) abar
+  std::vector<double> r(n);
+  double sumr2 = 0;
+  for (int i = 0; i < n; i++) {
+    const double ai = (nd - 1) * d[i] / 2 + (sumd - d[i]) / 2 - (rs[i] - d[i]);
+    r[i] = ai - (nd - 1) * abar;
+    sumr2 += r[i] * r[i];
+  }
+  double A1 = 0;
   for (int j = 1; j < n; j++) {
     const double* col = &C(0, j);
     for (int i = 0; i < j; i++) {
-      const double x = col[i] - mean;
-      SS1 += x * x;
-      SS2 += x * (r[i] - x);
+      const double x = (d[i] + d[j]) / 2 - col[i] - abar;
+      A1 += x * x;
     }
   }
-  const double SS3 = -SS1 - SS2;
-  const double S1 = SS1 * 2.0 / (nd * (nd - 1));
-  const double S2 = n > 2 ? SS2 * 2.0 / (nd * (nd - 1) * (nd - 2)) : 0.0;
-  const double S3 = n > 3 ? SS3 * 2.0 / (nd * (nd - 1) * (nd - 2) * (nd - 3)) : 0.0;
-  return NumericVector::create(S1, S2, S3);
+  const double A2 = sumr2 - 2 * A1;
+  const double A3 = -A1 - A2;
+  const double T1 = A1 / (nd * (nd - 1));
+  const double T2 = n > 2 ? A2 / (nd * (nd - 1) * (nd - 2)) : 0.0;
+  const double T3 = n > 3 ? A3 / (nd * (nd - 1) * (nd - 2) * (nd - 3)) : 0.0;
+  return NumericVector::create(abar, T1, T2, T3);
 }
 
 // Whether the square matrix V is symmetric: |V_ij - V_ji| <= tol * max|V|.

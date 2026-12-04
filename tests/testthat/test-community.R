@@ -18,8 +18,10 @@ test_that("psv(), psr(), pse() and psc() are the columns of psd()", {
 })
 
 test_that("psd() gives the same values as before", {
-  # the values of picante::psd() (the original implementation), checked when
-  # the snapshot was made (skipped on CRAN)
+  # PSV, PSC, PSR and PSE are the values of picante::psd() (the original
+  # implementation), checked when the snapshot was made; the variances are
+  # exact (picante's follow Helmus et al. 2007, eq. B4, which misses some
+  # covariances). Skipped on CRAN.
   expect_snapshot_value(psd(comm_a, phylotree), style = "deparse", tolerance = 1e-8)
 })
 
@@ -107,6 +109,32 @@ test_that("align_comm_V() gives the subset of the var-cov matrix of the whole tr
   # one species
   V1 <- align_comm_V(comm[, 1, drop = FALSE], tree, scale.vcv = FALSE)$Cmatrix
   expect_equal(V1, ape::vcv(tree)[sp[1], sp[1], drop = FALSE])
+})
+
+test_that("the expected variance of PSV is exact", {
+  # all communities of n species from a pool of N: the mean and variance of PSV
+  set.seed(4)
+  N <- 8
+  tree <- ape::rtree(N) # not ultrametric
+  for (scale in c(TRUE, FALSE)) {
+    C <- ape::vcv(tree, corr = scale)
+    for (n in 2:N) {
+      sets <- utils::combn(N, n)
+      comm <- t(apply(sets, 2, function(s) as.numeric(seq_len(N) %in% s)))
+      colnames(comm) <- tree$tip.label
+      x <- psv(comm, tree, scale.vcv = scale)
+      expect_equal(x$vars[1], mean((x$PSVs - mean(x$PSVs))^2), tolerance = 1e-10)
+      expect_equal(x$vars, rep(x$vars[1], nrow(comm)))
+      expect_equal(psv(comm, tree, scale.vcv = scale, cpp = FALSE)$vars, x$vars)
+    }
+  }
+  # does not depend on the order of the species (Helmus et al. 2007, eq. B4, did)
+  tree <- ape::rcoal(40)
+  V <- ape::vcv(tree, corr = TRUE)
+  comm <- matrix(rep(c(rep(1, 10), rep(0, 30)), 2), 2, byrow = TRUE,
+                 dimnames = list(c("a", "b"), tree$tip.label))
+  o <- sample(40)
+  expect_equal(psv(comm[, o], V[o, o])$vars, psv(comm, V)$vars)
 })
 
 test_that("the C++ and R code of pcd_pred() and pcd() agree", {

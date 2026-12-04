@@ -346,14 +346,14 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// psv_var_sums_cpp
-NumericVector psv_var_sums_cpp(const NumericMatrix& C);
-RcppExport SEXP _phyr_psv_var_sums_cpp(SEXP CSEXP) {
+// psv_null_moments_cpp
+NumericVector psv_null_moments_cpp(const NumericMatrix& C);
+RcppExport SEXP _phyr_psv_null_moments_cpp(SEXP CSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const NumericMatrix& >::type C(CSEXP);
-    rcpp_result_gen = Rcpp::wrap(psv_var_sums_cpp(C));
+    rcpp_result_gen = Rcpp::wrap(psv_null_moments_cpp(C));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -545,7 +545,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_pglmm_gaussian_internal_cpp", (DL_FUNC) &_phyr_pglmm_gaussian_internal_cpp, 15},
     {"_phyr_cov2cor_cpp", (DL_FUNC) &_phyr_cov2cor_cpp, 1},
     {"_phyr_comm_cov_stats_cpp", (DL_FUNC) &_phyr_comm_cov_stats_cpp, 5},
-    {"_phyr_psv_var_sums_cpp", (DL_FUNC) &_phyr_psv_var_sums_cpp, 1},
+    {"_phyr_psv_null_moments_cpp", (DL_FUNC) &_phyr_psv_null_moments_cpp, 1},
     {"_phyr_is_symmetric_cpp", (DL_FUNC) &_phyr_is_symmetric_cpp, 2},
     {"_phyr_sparse_inv_subset", (DL_FUNC) &_phyr_sparse_inv_subset, 7},
     {"_phyr_sparse_inv_pos_super", (DL_FUNC) &_phyr_sparse_inv_pos_super, 6},
