@@ -2,12 +2,13 @@
 % Please edit documentation in R/phylo-beta.R
 \name{phylo_beta}
 \alias{phylo_beta}
-\title{Phylogenetic beta diversity: PhyloSor and UniFrac, with their turnover and nestedness components}
+\title{Phylogenetic beta diversity: PhyloSor and UniFrac}
 \usage{
 phylo_beta(
   comm,
   tree,
   index = c("phylosor", "unifrac"),
+  abundance = FALSE,
   partition = FALSE,
   pairwise = TRUE
 )
@@ -22,27 +23,35 @@ branches have length one.}
 
 \item{index}{\code{"phylosor"} (the default) or \code{"unifrac"}.}
 
-\item{partition}{Logical, default is FALSE: also compute the turnover and
-nestedness components of the dissimilarity.}
+\item{abundance}{Logical, default is FALSE: use presence/absence. TRUE
+weights branches by the abundances of the species below them (see the
+section on abundance-weighted indices).}
+
+\item{partition}{Logical, default is FALSE: also return the components of
+the dissimilarity.}
 
 \item{pairwise}{Logical, default is TRUE: dissimilarities between each pair
-of sites. FALSE gives the multiple-site dissimilarity among all sites.}
+of sites. FALSE gives the multiple-site dissimilarity among all sites; not
+for weighted UniFrac.}
 }
 \value{
 With \code{pairwise = TRUE}, a \code{dist} object of dissimilarities
-between sites or, with \code{partition = TRUE}, a list of three: \code{turnover},
-\code{nestedness} and \code{total}. With \code{pairwise = FALSE}, a number
-or, with \code{partition = TRUE}, a named vector of the three. The
-dissimilarity is NA between two sites with no species (and the turnover and
-nestedness components when one site has no species, as they are then 0/0).
+between sites or, with \code{partition = TRUE}, a list of three \code{dist}
+objects: the two components and \code{total} (\code{turnover} and
+\code{nestedness} for PhyloSor and UniFrac, \code{balanced} and
+\code{gradient} for abundance-weighted PhyloSor). With \code{pairwise = FALSE}, a number or,
+with \code{partition = TRUE}, a named vector of the three. The
+dissimilarity is NA between two sites without species (and the components
+when one site has no species, as they are then 0/0).
 }
 \description{
 Calculate the phylogenetic dissimilarity between each pair of sites (or
-among all sites) from the branch lengths they share: 1 - PhyloSor (Bryant et
-al. 2008) or UniFrac (Lozupone & Knight 2005), and optionally their partition
-into a turnover and a nestedness component (Leprieur et al. 2012).
+among all sites): 1 - PhyloSor (Bryant et al. 2008), UniFrac (Lozupone &
+Knight 2005), or their abundance-weighted versions; and optionally their
+components.
 }
-\details{
+\section{PhyloSor and UniFrac}{
+
 For sites i and j, let \code{a} be the total length of the branches shared
 by i and j, and \code{b} and \code{c} the lengths of the branches only in i
 and only in j. The branches of a site are those between its species and the
@@ -67,17 +76,51 @@ multiple-site versions of these indices are computed among all sites. The
 values are those of \code{betapart::phylo.beta.pair()} and
 \code{betapart::phylo.beta.multi()} (\code{index.family = "sorensen"} for
 PhyloSor, \code{"jaccard"} for UniFrac), computed with one pass over the
-tree instead of a pruned tree for each pair of sites, and abundances are
-allowed (any value above zero is a presence).
-
-These indices measure the branches that sites share. \code{\link{pcd}}, the
-phylogenetic community dissimilarity, measures instead how well the species
-of a site predict those of another through the phylogenetic covariances.
+tree instead of a pruned tree for each pair of sites.
 }
+
+\section{Abundance-weighted PhyloSor and UniFrac}{
+
+With \code{abundance = TRUE}, each branch gets, in each site, the abundance
+of the species of the site below it, \code{x_i} in site i, and the lengths
+above become sums over branches of the branch length times \code{a = min(x_i,
+x_j)}, \code{b = x_i - min(x_i, x_j)} and \code{c = x_j - min(x_i, x_j)}.
+(With presence/absence data, the abundance of a branch is then the number of
+species of the site below it.)
+\itemize{
+\item \code{index = "phylosor"} gives the phylogenetic Bray-Curtis
+dissimilarity \code{(b + c) / (2a + b + c)} on the abundances as given,
+which reduces to the Bray-Curtis dissimilarity on a star phylogeny with
+branches of equal lengths. With \code{partition = TRUE}, it is split into
+\code{balanced} variation in abundance and abundance \code{gradient}
+components (Baselga 2013; the formulas are those of the turnover and
+nestedness components above), and \code{pairwise = FALSE} gives their
+multiple-site versions, as \code{betapart::beta.pair.abund()} and
+\code{betapart::beta.multi.abund()} (\code{index.family = "bray"}) do
+for species.
+\item \code{index = "unifrac"} gives the (normalized) weighted UniFrac of
+Lozupone et al. (2007): the same formula on relative abundances (the
+abundances of each site divided by their sum), which is the sum over
+branches of the branch length times the difference between the
+proportions of the individuals of the two sites below it, divided by the
+mean distance from the root to the individuals of both sites. It has
+no partition and no multiple-site version.
+}
+Software for microbial communities (e.g. \code{GUniFrac::GUniFrac()},
+\code{d_1}) usually prunes the phylogeny to the species of the community
+data first, so that the branches below the root of the phylogeny and above
+the common ancestor of these species do not count. To get their values,
+prune it yourself: \code{ape::keep.tip(tree, colnames(comm))}. This also
+changes PhyloSor and unweighted UniFrac, by removing branches all sites
+share.
+}
+
 \examples{
 phylo_beta(comm_a, phylotree)
 phylo_beta(comm_a, phylotree, index = "unifrac", partition = TRUE)
 phylo_beta(comm_a, phylotree, pairwise = FALSE)
+phylo_beta(comm_a, phylotree, abundance = TRUE, partition = TRUE)
+phylo_beta(comm_a, phylotree, index = "unifrac", abundance = TRUE)
 }
 \references{
 Bryant J.A., Lamanna C., Morlon H., Kerkhoff A.J., Enquist B.J. &
@@ -89,12 +132,21 @@ Lozupone C. & Knight R. 2005. UniFrac: a new phylogenetic method for
 comparing microbial communities. Applied and Environmental Microbiology, 71,
 8228-8235.
 
+Lozupone C.A., Hamady M., Kelley S.T. & Knight R. 2007. Quantitative and
+qualitative beta diversity measures lead to different insights into factors
+that structure microbial communities. Applied and Environmental
+Microbiology, 73, 1576-1585.
+
 Baselga A. 2010. Partitioning the turnover and nestedness components of beta
 diversity. Global Ecology and Biogeography, 19, 134-143.
 
 Baselga A. 2012. The relationship between species replacement,
 dissimilarity derived from nestedness, and nestedness. Global Ecology and
 Biogeography, 21, 1223-1232.
+
+Baselga A. 2013. Separating the two components of abundance-based
+dissimilarity: balanced changes in abundance vs. abundance gradients.
+Methods in Ecology and Evolution, 4, 552-557.
 
 Leprieur F., Albouy C., De Bortoli J., Cowman P.F., Bellwood D.R. & Mouillot
 D. 2012. Quantifying phylogenetic beta diversity: distinguishing between

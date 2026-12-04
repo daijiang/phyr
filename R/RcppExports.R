@@ -53,8 +53,8 @@ pd_cpp <- function(parent, child, len, ntip, nnode, tip_col, comm, ns, rooted) {
     .Call(`_phyr_pd_cpp`, parent, child, len, ntip, nnode, tip_col, comm, ns, rooted)
 }
 
-shared_pd_cpp <- function(parent, child, len, ntip, nnode, tip_col, comm) {
-    .Call(`_phyr_shared_pd_cpp`, parent, child, len, ntip, nnode, tip_col, comm)
+beta_pd_cpp <- function(parent, child, len, ntip, nnode, tip_col, comm, presence) {
+    .Call(`_phyr_beta_pd_cpp`, parent, child, len, ntip, nnode, tip_col, comm, presence)
 }
 
 pglmm_iV_logdetV_cpp <- function(par, mu, Zt, St, nested, logdet, family, totalSize) {

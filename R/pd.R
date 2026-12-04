@@ -54,7 +54,7 @@
 #'   Tsirogiannis C. & Sandel B. 2016. PhyloMeasures: a package for computing
 #'   phylogenetic biodiversity measures and their statistical moments. Ecography,
 #'   39, 709-714.
-#' @seealso \code{\link{mpd}}, \code{\link{psv}}
+#' @seealso \code{\link{mpd}}, \code{\link{psv}}, \code{\link{phylo_beta}}
 #' @export
 #' @examples
 #' pd(comm_a, phylotree)

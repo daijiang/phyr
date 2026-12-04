@@ -159,63 +159,89 @@ List pd_cpp(const IntegerVector& parent, const IntegerVector& child,
                       _["var"] = var, _["N"] = N);
 }
 
-// Branch length shared by each pair of sites, with rooted PD (the branches
-// between the species of a site and the root): an m x m matrix S with
-// S[i, j] the length of the edges with species of both site i and site j below
-// them, and S[i, i] the PD of site i. Edges in postorder.
+// Branch lengths shared by pairs of sites, for phylo_beta(). Each edge e has,
+// for site i, a value x_ie: with presence = true, 1 if site i has species
+// below e, else 0; otherwise the sum of the values (abundances) of the species
+// of site i below e. Returns
+//   A: an m x m matrix with A[i, j] = sum_e l_e min(x_ie, x_je), so that
+//      A[i, i] = sum_e l_e x_ie (the PD of site i with presence = true);
+//   multi: sum_e l_e (sum_i x_ie - max_i x_ie), the branch length shared
+//      among all sites of the multiple-site indices (Baselga 2010, 2013).
+// The edges are those of the rooted tree (with the branches to the root), in
+// postorder. Only pairs of sites with x > 0 on an edge are visited.
 // [[Rcpp::export]]
-NumericMatrix shared_pd_cpp(const IntegerVector& parent, const IntegerVector& child,
-                            const NumericVector& len, const int ntip, const int nnode,
-                            const IntegerVector& tip_col, const NumericMatrix& comm) {
+List beta_pd_cpp(const IntegerVector& parent, const IntegerVector& child,
+                 const NumericVector& len, const int ntip, const int nnode,
+                 const IntegerVector& tip_col, const NumericMatrix& comm,
+                 const bool presence) {
   const int ne = parent.size();
   const int nn = ntip + nnode;
   const int m = comm.nrow();
   std::vector<int> edge_of_node(nn + 1, -1);
   for (int e = 0; e < ne; e++) edge_of_node[child[e]] = e;
 
-  // the sites with species below each edge (in increasing order)
+  // the sites with x > 0 on each edge (in increasing order), their x, and the
+  // sum of x over sites
   std::vector<std::vector<int>> sites(ne);
-  std::vector<char> c(nn + 1);
+  std::vector<std::vector<double>> xs(ne);
+  std::vector<double> tot(ne, 0.0);
+  std::vector<double> x(nn + 1);
   for (int i = 0; i < m; i++) {
     Rcpp::checkUserInterrupt();
-    std::fill(c.begin(), c.end(), 0);
+    std::fill(x.begin(), x.end(), 0.0);
     for (int t = 1; t <= ntip; t++) {
       const int col = tip_col[t - 1];
-      if (col >= 0 && comm(i, col) > 0) c[t] = 1;
+      if (col >= 0 && comm(i, col) > 0) x[t] = presence ? 1.0 : comm(i, col);
     }
     for (int e = 0; e < ne; e++) {
-      if (c[child[e]]) { c[parent[e]] = 1; sites[e].push_back(i); }
+      const double xe = x[child[e]];
+      if (xe > 0) {
+        x[parent[e]] = presence ? 1.0 : x[parent[e]] + xe;
+        sites[e].push_back(i);
+        xs[e].push_back(xe);
+        tot[e] += xe;
+      }
     }
   }
 
-  // an edge with the same sites as the edge above it adds its length to that
-  // edge (the sites below an edge are a subset of those of the edge above, so
-  // they are the same if there are as many); postorder carries the lengths up
-  // chains of such edges
+  // an edge with the same values as the edge above it adds its length to that
+  // edge. The values of an edge are at most those of the edge above, so they
+  // are the same if the sites and the sums are. Postorder carries the lengths
+  // up chains of such edges.
   std::vector<double> l(len.begin(), len.end());
   for (int e = 0; e < ne; e++) {
     const int pe = edge_of_node[parent[e]];
-    if (pe >= 0 && !sites[e].empty() && sites[pe].size() == sites[e].size()) {
+    if (pe >= 0 && !sites[e].empty() && sites[pe].size() == sites[e].size() &&
+        tot[pe] == tot[e]) {
       l[pe] += l[e];
       l[e] = 0;
       std::vector<int>().swap(sites[e]);  // edges above e are later in postorder
+      std::vector<double>().swap(xs[e]);
     }
   }
 
-  NumericMatrix S(m, m);
-  double* s = S.begin();
+  NumericMatrix A(m, m);
+  double* s = A.begin();
+  double multi = 0;
   for (int e = 0; e < ne; e++) {
     const std::vector<int>& L = sites[e];
+    const std::vector<double>& X = xs[e];
     const int K = L.size();
     if (K == 0 || l[e] == 0) continue;
     if (e % 64 == 0) Rcpp::checkUserInterrupt();
     const double le = l[e];
+    multi += le * (tot[e] - *std::max_element(X.begin(), X.end()));
     for (int a = 0; a < K; a++) {
       double* col = s + (std::size_t)L[a] * m;  // column L[a], rows L[b] >= L[a]
-      for (int b = a; b < K; b++) col[L[b]] += le;
+      const double xa = X[a];
+      if (presence) {
+        for (int b = a; b < K; b++) col[L[b]] += le;
+      } else {
+        for (int b = a; b < K; b++) col[L[b]] += le * std::min(xa, X[b]);
+      }
     }
   }
   for (int j = 0; j < m; j++)
-    for (int i = j + 1; i < m; i++) S(j, i) = S(i, j);
-  return S;
+    for (int i = j + 1; i < m; i++) A(j, i) = A(i, j);
+  return List::create(_["A"] = A, _["multi"] = multi);
 }

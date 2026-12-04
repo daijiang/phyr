@@ -146,9 +146,9 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// shared_pd_cpp
-NumericMatrix shared_pd_cpp(const IntegerVector& parent, const IntegerVector& child, const NumericVector& len, const int ntip, const int nnode, const IntegerVector& tip_col, const NumericMatrix& comm);
-RcppExport SEXP _phyr_shared_pd_cpp(SEXP parentSEXP, SEXP childSEXP, SEXP lenSEXP, SEXP ntipSEXP, SEXP nnodeSEXP, SEXP tip_colSEXP, SEXP commSEXP) {
+// beta_pd_cpp
+List beta_pd_cpp(const IntegerVector& parent, const IntegerVector& child, const NumericVector& len, const int ntip, const int nnode, const IntegerVector& tip_col, const NumericMatrix& comm, const bool presence);
+RcppExport SEXP _phyr_beta_pd_cpp(SEXP parentSEXP, SEXP childSEXP, SEXP lenSEXP, SEXP ntipSEXP, SEXP nnodeSEXP, SEXP tip_colSEXP, SEXP commSEXP, SEXP presenceSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -159,7 +159,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const int >::type nnode(nnodeSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type tip_col(tip_colSEXP);
     Rcpp::traits::input_parameter< const NumericMatrix& >::type comm(commSEXP);
-    rcpp_result_gen = Rcpp::wrap(shared_pd_cpp(parent, child, len, ntip, nnode, tip_col, comm));
+    Rcpp::traits::input_parameter< const bool >::type presence(presenceSEXP);
+    rcpp_result_gen = Rcpp::wrap(beta_pd_cpp(parent, child, len, ntip, nnode, tip_col, comm, presence));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -570,7 +571,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_predict_cpp", (DL_FUNC) &_phyr_predict_cpp, 4},
     {"_phyr_pcd2_loop", (DL_FUNC) &_phyr_pcd2_loop, 7},
     {"_phyr_pd_cpp", (DL_FUNC) &_phyr_pd_cpp, 9},
-    {"_phyr_shared_pd_cpp", (DL_FUNC) &_phyr_shared_pd_cpp, 7},
+    {"_phyr_beta_pd_cpp", (DL_FUNC) &_phyr_beta_pd_cpp, 8},
     {"_phyr_pglmm_iV_logdetV_cpp", (DL_FUNC) &_phyr_pglmm_iV_logdetV_cpp, 8},
     {"_phyr_pglmm_V", (DL_FUNC) &_phyr_pglmm_V, 8},
     {"_phyr_pglmm_LL_cpp", (DL_FUNC) &_phyr_pglmm_LL_cpp, 11},

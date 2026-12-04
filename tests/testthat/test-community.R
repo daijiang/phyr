@@ -274,6 +274,63 @@ test_that("phylo_beta() gives PhyloSor, UniFrac and their partitions", {
   expect_equal(phylo_beta(cm, tree, "unifrac"), picante::unifrac(cm, tree), ignore_attr = "call")
 })
 
+test_that("phylo_beta() weights branches by abundances", {
+  set.seed(4)
+  tree <- ape::rtree(30)
+  cm <- matrix(rpois(10 * 30, 2) * rbinom(10 * 30, 1, 0.4), 10, 30,
+               dimnames = list(paste0("site", 1:10), tree$tip.label))
+  cm[2, ] <- 2 * cm[1, ]                        # same species, more individuals
+  # reference: abundance of each site below each edge, from the tips below it
+  below <- sapply(seq_len(nrow(tree$edge)), function(e) {
+    tips <- if (tree$edge[e, 2] <= 30) tree$edge[e, 2] else
+      ape::extract.clade(tree, tree$edge[e, 2])$tip.label
+    tree$tip.label %in% if (is.character(tips)) tips else tree$tip.label[tips]
+  })
+  X <- cm[, tree$tip.label] %*% below           # sites x edges
+  l <- tree$edge.length
+  pr <- utils::combn(10, 2)
+  pairs <- function(f) apply(pr, 2, function(p) f(X[p[1], ], X[p[2], ]))
+  a <- pairs(function(x, y) sum(l * pmin(x, y)))
+  b <- pairs(function(x, y) sum(l * (x - pmin(x, y))))
+  c2 <- pairs(function(x, y) sum(l * (y - pmin(x, y))))
+  mn <- pmin(b, c2)
+  x <- phylo_beta(cm, tree, abundance = TRUE, partition = TRUE)
+  expect_named(x, c("balanced", "gradient", "total"))
+  expect_equal(as.vector(x$total), (b + c2) / (2 * a + b + c2), tolerance = 1e-12)
+  expect_equal(as.vector(x$balanced), mn / (mn + a), tolerance = 1e-12)
+  expect_equal(as.vector(x$gradient), as.vector(x$total - x$balanced), tolerance = 1e-12)
+  expect_equal(as.matrix(x$balanced)[1, 2], 0)  # only an abundance gradient
+  expect_gt(as.matrix(x$gradient)[1, 2], 0)
+  # multiple-site version: shared length is sum over edges of l * (sum - max)
+  m <- phylo_beta(cm, tree, abundance = TRUE, partition = TRUE, pairwise = FALSE)
+  A <- sum(l * (colSums(X) - apply(X, 2, max)))
+  expect_equal(m[["total"]], sum(b + c2) / (2 * A + sum(b + c2)))
+  expect_equal(m[["balanced"]], sum(mn) / (sum(mn) + A))
+  # weighted UniFrac (Lozupone et al. 2007): sum of l * |p_i - p_j|, divided by
+  # the mean distance from the root to the individuals of the two sites
+  P <- X / rowSums(cm)
+  depth <- ape::node.depth.edgelength(tree)[seq_len(30)]
+  rel <- cm[, tree$tip.label] / rowSums(cm)
+  wu <- apply(pr, 2, function(p) {
+    sum(l * abs(P[p[1], ] - P[p[2], ])) / sum(depth * (rel[p[1], ] + rel[p[2], ]))
+  })
+  w <- phylo_beta(cm, tree, "unifrac", abundance = TRUE)
+  expect_equal(as.vector(w), wu, tolerance = 1e-12)
+  expect_equal(as.matrix(w)[1, 2], 0)           # same relative abundances
+  expect_error(phylo_beta(cm, tree, "unifrac", abundance = TRUE, partition = TRUE),
+               "no partition")
+  expect_error(phylo_beta(cm, tree, "unifrac", abundance = TRUE, pairwise = FALSE),
+               "no multiple-site")
+  # Bray-Curtis on a star phylogeny
+  star <- ape::stree(30, "star")
+  star$edge.length <- rep(1, 30)
+  star$tip.label <- tree$tip.label
+  bray <- apply(pr, 2, function(p) {
+    sum(abs(cm[p[1], ] - cm[p[2], ])) / sum(cm[p[1], ] + cm[p[2], ])
+  })
+  expect_equal(as.vector(phylo_beta(cm, star, abundance = TRUE)), bray)
+})
+
 test_that("the C++ and R code of pcd_pred() and pcd() agree", {
   set.seed(1)
   x1 <- quiet_c(pcd_pred(comm_a, comm_b, tree = phylotree, reps = 100))
