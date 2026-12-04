@@ -43,7 +43,8 @@
 #'   \code{SR} and, with \code{standardize = TRUE}, \code{PD_mean} and
 #'   \code{PD_sd} (mean and standard deviation of PD under the null model) and
 #'   \code{SES}. SES is NA for sites whose PD does not vary under the null model
-#'   (no species, all species of the pool, or one species for unrooted PD).
+#'   (no species, all species of the pool, one species for unrooted PD, or one
+#'   species on an ultrametric tree for rooted PD).
 #' @references Faith D.P. 1992. Conservation evaluation and phylogenetic
 #'   diversity. Biological Conservation, 61, 1-10.
 #'
@@ -60,6 +61,12 @@
 #' pd(comm_a, phylotree)
 pd <- function(comm, tree, include.root = TRUE, standardize = TRUE) {
   dat <- pd_prep(comm, tree)
+  site_df(pd_cols(dat, include.root, standardize), dat$comm)
+}
+
+# PD, SR and, with standardize, PD_mean, PD_sd and SES of each site, from the
+# result of pd_prep()
+pd_cols <- function(dat, include.root, standardize) {
   tree <- dat$tree
   SR <- as.integer(rowSums(dat$pa[, dat$in_tree, drop = FALSE]))
   ns <- if (standardize) sort(unique(SR[SR > 0])) else integer(0)
@@ -69,9 +76,14 @@ pd <- function(comm, tree, include.root = TRUE, standardize = TRUE) {
   if (standardize) {
     i <- match(x$SR, ns)
     cols$PD_mean <- x$mean[i]
-    cols$PD_sd <- sqrt(pmax(x$var[i], 0))
+    v <- x$var[i]
     # PD does not vary with all species of the pool, or one species for
-    # unrooted PD (the computed variance is then only rounding error)
+    # unrooted PD, and in other cases such as one species on an ultrametric
+    # tree; the computed variance is then only rounding error, much smaller
+    # than any variance of PD (e.g. that of the pool without one species,
+    # (length of its branch)^2 / N)
+    v[v <= 1e4 * .Machine$double.eps * x$total^2] <- 0
+    cols$PD_sd <- sqrt(v)
     fixed <- x$SR == x$N | (!include.root & x$SR == 1)
     cols$PD_mean[fixed] <- cols$PD[fixed]
     cols$PD_sd[fixed] <- 0
@@ -79,7 +91,7 @@ pd <- function(comm, tree, include.root = TRUE, standardize = TRUE) {
     ses[!is.finite(ses)] <- NA
     cols$SES <- ses
   }
-  site_df(cols, dat$comm)
+  cols
 }
 
 # Check the community data and the phylogeny of pd() and phylo_beta(), and

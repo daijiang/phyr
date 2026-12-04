@@ -155,8 +155,10 @@ List pd_cpp(const IntegerVector& parent, const IntegerVector& child,
     mean[j] = mu;
     var[j] = v;
   }
+  double total = 0;  // branch length of the pool (rooted)
+  for (int k = 0; k < nr; k++) total += l[k];
   return List::create(_["PD"] = PD, _["SR"] = SR, _["mean"] = mean,
-                      _["var"] = var, _["N"] = N);
+                      _["var"] = var, _["N"] = N, _["total"] = total);
 }
 
 // Branch lengths shared by pairs of sites, for phylo_beta(). Each edge e has,

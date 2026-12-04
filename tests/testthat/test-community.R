@@ -198,6 +198,20 @@ test_that("pd() gives Faith's PD and its exact mean and standard deviation", {
       }
     }
   }
+  # PD that does not vary, whatever the computed variance's rounding error:
+  # any species on a star tree with branches of equal lengths, and one
+  # species on an ultrametric tree
+  star <- ape::stree(40, "star")
+  star$edge.length <- rep(0.3, 40)
+  cs <- matrix(rbinom(20 * 40, 1, 0.3), 20, 40, dimnames = list(NULL, star$tip.label))
+  x <- pd(cs, star)
+  expect_equal(x$PD_sd, rep(0, 20))
+  expect_true(all(is.na(x$SES)))
+  one <- diag(10)
+  colnames(one) <- paste0("t", 1:10)
+  x <- pd(one, ape::rcoal(10))
+  expect_equal(x$PD_sd, rep(0, 10))
+  expect_true(all(is.na(x$SES)))
   # one site, abundances, a tree without branch lengths
   cm <- as.matrix(comm_a)
   expect_equal(pd(cm[2, ], phylotree), pd(cm, phylotree)[2, ], ignore_attr = TRUE)

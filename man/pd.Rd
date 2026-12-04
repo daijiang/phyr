@@ -26,7 +26,8 @@ A data frame with one row per site: \code{PD}, species richness
 \code{SR} and, with \code{standardize = TRUE}, \code{PD_mean} and
 \code{PD_sd} (mean and standard deviation of PD under the null model) and
 \code{SES}. SES is NA for sites whose PD does not vary under the null model
-(no species, all species of the pool, or one species for unrooted PD).
+(no species, all species of the pool, one species for unrooted PD, or one
+species on an ultrametric tree for rooted PD).
 }
 \description{
 Calculate Faith's phylogenetic diversity (PD) of each site and, with
