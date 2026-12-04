@@ -137,6 +137,47 @@ test_that("the expected variance of PSV is exact", {
   expect_equal(psv(comm[, o], V[o, o])$vars, psv(comm, V)$vars)
 })
 
+test_that("mpd() gives MPD and its exact mean and standard deviation", {
+  set.seed(5)
+  tree <- ape::rtree(30)
+  comm <- matrix(rbinom(12 * 30, 1, 0.3), 12, dimnames = list(paste0("s", 1:12), tree$tip.label))
+  comm[1, ] <- 0
+  comm[1, 1] <- 1
+  D <- ape::cophenetic.phylo(tree)
+  x <- mpd(comm, tree)
+  direct <- apply(comm, 1, function(z) {
+    s <- which(z > 0)
+    if (length(s) < 2) NA else mean(D[s, s][upper.tri(diag(length(s)))])
+  })
+  expect_equal(x$MPD, unname(direct))
+  expect_equal(x$MPD, 2 * psv(comm, tree, scale.vcv = FALSE)$PSVs)
+  expect_equal(x$MPD_mean[-1], rep(mean(D[upper.tri(D)]), 11))
+  expect_true(all(is.na(x[1, c("MPD", "MPD_mean", "MPD_sd", "SES", "NRI")])))
+  expect_equal(x$NRI, -x$SES)
+  expect_equal(x$SES, (x$MPD - x$MPD_mean) / x$MPD_sd)
+  # a distance matrix, a var-cov matrix, and the R code
+  expect_equal(mpd(comm, D), x)
+  expect_equal(mpd(comm, ape::vcv(tree)), x)
+  expect_equal(mpd(comm, tree, cpp = FALSE), x)
+  expect_equal(mpd(comm, tree, standardize = FALSE), x[, c("MPD", "SR")])
+  skip_if_not_installed("picante")
+  expect_equal(x$MPD, unname(picante::mpd(comm, D)))
+})
+
+test_that("the standard deviation of MPD is exact", {
+  set.seed(6)
+  N <- 7
+  tree <- ape::rtree(N)
+  for (n in 2:N) {
+    sets <- utils::combn(N, n)
+    comm <- t(apply(sets, 2, function(s) as.numeric(seq_len(N) %in% s)))
+    colnames(comm) <- tree$tip.label
+    x <- mpd(comm, tree)
+    expect_equal(x$MPD_mean[1], mean(x$MPD))
+    expect_equal(x$MPD_sd[1], sqrt(mean((x$MPD - mean(x$MPD))^2)), tolerance = 1e-10)
+  }
+})
+
 test_that("the C++ and R code of pcd_pred() and pcd() agree", {
   set.seed(1)
   x1 <- quiet_c(pcd_pred(comm_a, comm_b, tree = phylotree, reps = 100))

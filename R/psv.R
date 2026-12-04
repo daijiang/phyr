@@ -32,7 +32,8 @@
 #'   covariance matrix. The expected variance of PSV for any community of a particular
 #'   species richness, when its species are drawn at random from the species pool
 #'   (the species in \code{comm}), is computed exactly (\code{vars}); its expected
-#'   value is the PSV of the pool. To address how individual species
+#'   value is the PSV of the pool. See \code{\link{mpd}} for MPD and its
+#'   standardized effect size. To address how individual species
 #'   contribute to the mean PSV of a data set, the function \code{psv.spp} gives
 #'   signed proportions of the total deviation from the mean PSV that occurs when
 #'   all species are removed from the data set one at a time. The absolute values
@@ -144,6 +145,77 @@ psd <- function(comm, tree, compute.var = TRUE, scale.vcv = TRUE, prune.tree = F
                  vars = x$vars * x$SR^2, PSEs = x$PSEs, SR = x$SR)
   } else {
     cols <- list(PSVs = x$PSVs, PSCs = x$PSCs, PSR = x$PSVs * x$SR, PSEs = x$PSEs, SR = x$SR)
+  }
+  site_df(cols, dat$comm)
+}
+
+#' Mean pairwise phylogenetic distance (MPD) and its exact standardized effect size (NRI)
+#'
+#' Calculate the mean pairwise phylogenetic distance (MPD) among the species of
+#' each site and, with \code{standardize = TRUE}, its exact mean and standard
+#' deviation when the species of a site are drawn at random from the species
+#' pool, the standardized effect size (SES) and the net relatedness index (NRI).
+#'
+#' MPD is the mean of the phylogenetic (patristic) distances between all pairs
+#' of species of a site, and it is twice the PSV computed from the unscaled
+#' phylogenetic var-cov matrix: \code{mpd(comm, tree)$MPD} equals
+#' \code{2 * psv(comm, tree, scale.vcv = FALSE)$PSVs}, for any phylogeny.
+#'
+#' The null model draws the \code{SR} species of a site uniformly at random,
+#' without replacement, from the species pool, keeping species richness (as the
+#' "taxa.labels" or "richness" null models of randomization approaches do). The
+#' pool is the set of species that are columns of \code{comm} and are in
+#' \code{tree}: to use all the tips of the phylogeny as the pool, give \code{comm}
+#' a column for each tip (with zeros for species absent from all sites). The mean
+#' of MPD under this null model is the MPD of the pool, whatever the richness of
+#' the site, and its variance is computed exactly (Tsirogiannis & Sandel 2016 give
+#' the same values with algorithms on the tree), instead of being estimated from
+#' randomizations as \code{picante::ses.mpd()} does, which is slow and inexact.
+#' \code{SES = (MPD - MPD_mean) / MPD_sd} and \code{NRI = -SES} (Webb et al.
+#' 2002): a positive NRI means species more closely related than expected by
+#' chance (phylogenetic clustering). The null distribution of MPD is skewed for
+#' small numbers of species, so the SES is not normally distributed there.
+#'
+#' @inheritParams psv
+#' @param tree A phylogeny (class "phylo"), a phylogenetic var-cov matrix, or a
+#'   phylogenetic distance matrix (with zeros on its diagonal, e.g. from
+#'   \code{ape::cophenetic.phylo()}); matrices need species names as column names.
+#' @param standardize Logical, default is TRUE: compute the mean and standard
+#'   deviation of MPD under the null model, SES and NRI.
+#' @return A data frame with one row per site: \code{MPD}, species richness
+#'   \code{SR} and, with \code{standardize = TRUE}, \code{MPD_mean} and
+#'   \code{MPD_sd} (mean and standard deviation of MPD under the null model),
+#'   \code{SES} and \code{NRI}. NA for sites with fewer than two species (and
+#'   SES and NRI for sites with all species of the pool, whose MPD does not vary).
+#' @references Webb C.O., Ackerly D.D., McPeek M.A. & Donoghue M.J. 2002.
+#'   Phylogenies and community ecology. Annual Review of Ecology and Systematics,
+#'   33, 475-505.
+#'
+#'   Tsirogiannis C. & Sandel B. 2016. PhyloMeasures: a package for computing
+#'   phylogenetic biodiversity measures and their statistical moments. Ecography,
+#'   39, 709-714.
+#' @seealso \code{\link{psv}}
+#' @export
+#' @examples
+#' mpd(comm_a, phylotree)
+mpd <- function(comm, tree, standardize = TRUE, prune.tree = FALSE, cpp = TRUE) {
+  if (!inherits(tree, "phylo")) {
+    tree <- check_cov_matrix(tree)
+    # a distance matrix D: PSV of -D / 2 is the mean of D / 2 over pairs
+    if (all(diag(tree) == 0)) tree <- -tree / 2
+  }
+  dat <- psd_prep(comm, tree, scale.vcv = FALSE, prune.tree = prune.tree)
+  x <- psd_compute(dat$comm, dat$Cmatrix, psv = TRUE, cpp = cpp)
+  cols <- list(MPD = 2 * x$PSVs, SR = x$SR)
+  if (standardize) {
+    moments <- psv_null_moments(dat$Cmatrix, cpp)
+    sds <- 2 * sqrt(psv_expected_var(x$SR, dat$Cmatrix, moments = moments))
+    cols$MPD_mean <- ifelse(x$SR > 1, 2 * moments[1], NA_real_)
+    cols$MPD_sd <- sds
+    ses <- (cols$MPD - cols$MPD_mean) / sds
+    ses[!is.finite(ses)] <- NA
+    cols$SES <- ses
+    cols$NRI <- -ses
   }
   site_df(cols, dat$comm)
 }

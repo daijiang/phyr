@@ -21,6 +21,7 @@ reference:
       Functions to calculate alpha and beta phylogenetic diversity
     contents: 
       - starts_with("ps")
+      - mpd
       - pcd
       - pcd_pred
   - title: "Phylogenetic Correlations"
