@@ -2,14 +2,15 @@
 % Please edit documentation in R/phylo-alpha.R
 \name{phylo_alpha}
 \alias{phylo_alpha}
-\title{Phylogenetic alpha diversity: PD, MPD, MNTD, VPD, PSV, PSR, PSE and PSC}
+\title{Phylogenetic alpha diversity: PD, PE, MPD, MNTD, VPD, PSV, PSR, PSE and PSC}
 \usage{
 phylo_alpha(
   comm,
   tree,
-  index = c("pd", "mpd", "mntd", "vpd", "psv", "psr", "pse", "psc"),
+  index = c("pd", "mpd", "mntd", "psv", "psr", "pse", "psc"),
   abundance = FALSE,
   standardize = FALSE,
+  reps = 0,
   include.root = TRUE,
   scale.vcv = TRUE,
   prune.tree = FALSE
@@ -26,17 +27,23 @@ phylogenetic distance matrix (with zeros on its diagonal, e.g. from
 \code{ape::cophenetic.phylo()}); matrices need species names as column
 names. If the phylogeny has no branch lengths, all branches have length one.}
 
-\item{index}{Indices to compute, among \code{"pd"}, \code{"mpd"},
-\code{"mntd"}, \code{"vpd"}, \code{"psv"}, \code{"psr"}, \code{"pse"} and
-\code{"psc"}, or \code{"all"}. Default: all but \code{"vpd"} (among those
-\code{tree} allows).}
+\item{index}{Indices to compute, among \code{"pd"}, \code{"pe"},
+\code{"mpd"}, \code{"mntd"}, \code{"vpd"}, \code{"psv"}, \code{"psr"},
+\code{"pse"} and \code{"psc"}, or \code{"all"}. Default: all but
+\code{"pe"} and \code{"vpd"} (among those \code{tree} allows).}
 
 \item{abundance}{Logical, default is FALSE: TRUE weights MPD, MNTD and VPD by
 the abundances of the species.}
 
-\item{standardize}{Logical, default is FALSE: TRUE adds the exact mean,
-standard deviation and standardized effect size of PD, MPD (with
-\code{abundance = FALSE}), PSV and PSR under the null model.}
+\item{standardize}{Logical, default is FALSE: TRUE adds the mean, standard
+deviation and standardized effect size of the indices under the null
+model: exact for PD, MPD (with \code{abundance = FALSE}), PSV and PSR, and
+for the others from \code{reps} randomizations.}
+
+\item{reps}{Number of randomizations for the standardized values of the
+indices without exact ones (PE, MNTD, VPD, PSE, PSC, and MPD with
+\code{abundance = TRUE}), with \code{standardize = TRUE}. Default is 0: no
+standardized values for these indices (e.g. 999 gives them).}
 
 \item{include.root}{Logical, default is TRUE: PD includes the branches between
 the species and the root of \code{tree}. FALSE gives unrooted PD.}
@@ -53,16 +60,19 @@ of all their tips (see \code{\link{align_comm_V}}).}
 }
 \value{
 A data frame with one row per site: species richness \code{SR} and,
-in this order, \code{PD}, \code{MPD}, \code{MNTD}, \code{VPD}, \code{PSV},
-\code{PSR}, \code{PSE} and \code{PSC} (those asked for), each followed by
-its \code{_mean}, \code{_sd} and \code{_ses} with \code{standardize = TRUE}.
-MPD, MNTD, PSV, PSR, PSE and PSC are NA for sites with fewer than two
-species, VPD for sites with fewer than three.
+in this order, \code{PD}, \code{PE}, \code{MPD}, \code{MNTD}, \code{VPD},
+\code{PSV}, \code{PSR}, \code{PSE} and \code{PSC} (those asked for), each
+followed by its \code{_mean}, \code{_sd} and \code{_ses} with
+\code{standardize = TRUE} (when it has them). MPD, MNTD, PSV, PSR, PSE and
+PSC are NA for sites with fewer than two species, VPD for sites with fewer
+than three. \code{_ses} is NA when the index does not vary under the null
+model (e.g. for a site with all species of the pool).
 }
 \description{
 Calculate several phylogenetic alpha diversity indices of each site in one
-call, optionally weighted by abundances and with the exact standardized
-effect sizes of PD, MPD, PSV and PSR.
+call, optionally weighted by abundances, with their standardized effect
+sizes: exact for PD, MPD, PSV and PSR, and from randomizations for the
+others.
 }
 \details{
 The indices are
@@ -71,6 +81,13 @@ The indices are
 branches that connect the species of a site, with the branches to the
 root of \code{tree} (\code{include.root = TRUE}) or without them (see
 \code{\link{pd}}).}
+\item{\code{"pe"}}{phylogenetic endemism (Rosauer et al. 2009), the sum
+over the branches between the species of a site and the root of
+\code{tree} of the length of each branch divided by its range, the number
+of sites of \code{comm} with species below it: the PD of a site, with
+each branch weighted by how restricted it is to the site. It depends on
+all sites of \code{comm} (the study area), uses presence/absence, and
+always includes the branches to the root.}
 \item{\code{"mpd"}}{mean pairwise distance, the mean of the phylogenetic
 distances between the pairs of different species of a site (Webb et al.
 2002; see \code{\link{mpd}}).}
@@ -86,9 +103,12 @@ species variability, richness, evenness and clustering (Helmus et al.
 2007; see \code{\link{psd}}), computed from the phylogenetic var-cov
 matrix (scaled to correlations with \code{scale.vcv = TRUE}).}
 }
-The default computes all of them but \code{"vpd"}, and \code{index = "all"}
-all of them, among those \code{tree} allows: a var-cov matrix as \code{tree}
-gives all but PD, a distance matrix only MPD, MNTD and VPD.
+The default computes PD, MPD, MNTD, PSV, PSR, PSE and PSC, and
+\code{index = "all"} also PE and VPD, among those \code{tree} allows: a
+var-cov matrix as \code{tree} gives all but PD and PE, a distance matrix only
+MPD, MNTD and VPD. For phylogenetic diversity based on Hill numbers (Chao et
+al. 2010), which weights branches by the abundances below them with an order
+\code{q}, see \code{hillR::hill_phylo()} (Li 2018).
 
 With \code{abundance = TRUE}, MPD, MNTD and VPD are weighted by the
 abundances of the species: each pair of species by the product of their
@@ -97,18 +117,25 @@ abundances for MPD and VPD, and each species by its abundance for MNTD (as
 different species, so that abundance-weighted MPD is a mean of distances
 between species (de Bello et al. 2016); \code{picante::mpd(abundance.weighted
 = TRUE)} also counts each species paired with itself, at distance zero, which
-makes its values smaller. PSE always uses abundances; PD, PSV, PSR and PSC
-always use presence/absence.
+makes its values smaller. PSE always uses abundances; PD, PE, PSV, PSR and
+PSC always use presence/absence.
 
-With \code{standardize = TRUE}, PD, MPD, PSV and PSR get their exact mean,
-standard deviation and standardized effect size (\code{_mean}, \code{_sd},
-\code{_ses}) when the species of a site are drawn at random from the species
-pool, the species of \code{comm} that are in \code{tree} (see
+With \code{standardize = TRUE}, the indices get their mean, standard
+deviation and standardized effect size (\code{_mean}, \code{_sd},
+\code{_ses}) under a null model that draws the species of a site at random
+from the species pool, the species of \code{comm} that are in \code{tree}.
+For PD, MPD (without abundances), PSV and PSR, these are exact (see
 \code{\link{pd}} and \code{\link{mpd}}). \code{MPD_ses} is minus the net
 relatedness index (NRI), and \code{PSR_ses} equals \code{PSV_ses}, as PSR is
-PSV times species richness. This null model draws species, not
-individuals, so abundance-weighted MPD gets no standardized values; MNTD,
-VPD, PSE and PSC have no exact moments and get none either.
+PSV times species richness. The other indices have no exact moments: with
+\code{reps} above zero, theirs are estimated from \code{reps}
+randomizations that shuffle the species of \code{comm} across the pool,
+with their abundances (the "taxa.labels" null model of
+\code{picante::ses.mntd()}, with the pool of \code{comm}), and
+\code{MNTD_ses} is minus the nearest taxon index (NTI). Set the random seed
+for reproducible values. As the same species are shuffled in all sites,
+each randomization keeps species richness, the abundances of each site, and
+the range of each species; for PE, the ranges of the branches change.
 
 The values are those of \code{\link{pd}}, \code{\link{mpd}} and
 \code{\link{psd}}, computed from one var-cov matrix of the species instead of
@@ -116,13 +143,18 @@ one per function.
 }
 \examples{
 phylo_alpha(comm_a, phylotree)
-phylo_alpha(comm_a, phylotree, index = "all", standardize = TRUE)
 phylo_alpha(comm_a, phylotree, index = c("pd", "mpd"), standardize = TRUE)
 phylo_alpha(comm_a, phylotree, index = c("mpd", "mntd", "vpd"), abundance = TRUE)
+set.seed(1)
+phylo_alpha(comm_a, phylotree, index = "all", standardize = TRUE, reps = 99)
 }
 \references{
 Faith D.P. 1992. Conservation evaluation and phylogenetic
 diversity. Biological Conservation, 61, 1-10.
+
+Rosauer D., Laffan S.W., Crisp M.D., Donnellan S.C. & Cook L.G. 2009.
+Phylogenetic endemism: a new approach for identifying geographical
+concentrations of evolutionary history. Molecular Ecology, 18, 4061-4072.
 
 Webb C.O., Ackerly D.D., McPeek M.A. & Donoghue M.J. 2002. Phylogenies and
 community ecology. Annual Review of Ecology and Systematics, 33, 475-505.
@@ -134,8 +166,15 @@ de Bello F., Carmona C.P., Leps J., Szava-Kovats R. & Partel M. 2016.
 Functional diversity through the mean trait dissimilarity: resolving
 shortcomings with existing paradigms and algorithms. Oecologia, 180,
 933-940.
+
+Chao A., Chiu C.-H. & Jost L. 2010. Phylogenetic diversity measures based
+on Hill numbers. Philosophical Transactions of the Royal Society B, 365,
+3599-3609.
+
+Li D. 2018. hillR: taxonomic, functional, and phylogenetic diversity and
+similarity through Hill Numbers. Journal of Open Source Software, 3, 1041.
 }
 \seealso{
 \code{\link{pd}}, \code{\link{mpd}}, \code{\link{psd}},
-\code{\link{phylo_beta}}
+\code{\link{phylo_beta}}; \code{hillR::hill_phylo()} for Hill numbers
 }

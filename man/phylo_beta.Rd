@@ -217,5 +217,7 @@ Ives A.R. & Helmus M.R. 2010. Phylogenetic metrics of community similarity.
 The American Naturalist, 176, E128-E142.
 }
 \seealso{
-\code{\link{pd}}, \code{\link{pcd}}
+\code{\link{pd}}, \code{\link{pcd}}, \code{\link{phylo_alpha}};
+\code{hillR::hill_phylo_parti_pairwise()} for phylogenetic beta diversity
+based on Hill numbers
 }

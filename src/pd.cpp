@@ -247,3 +247,50 @@ List beta_pd_cpp(const IntegerVector& parent, const IntegerVector& child,
     for (int i = j + 1; i < m; i++) A(j, i) = A(i, j);
   return List::create(_["A"] = A, _["multi"] = multi);
 }
+
+// Phylogenetic endemism (Rosauer et al. 2009) of each site (row of comm): the
+// sum over the edges with a species of the site below them (to the root) of
+// the edge length divided by the range of the edge, the number of sites with a
+// species below it. Two passes over the sites: ranges, then sums. (The edges
+// need not be in postorder.)
+// [[Rcpp::export]]
+NumericVector pe_cpp(const IntegerVector& parent, const IntegerVector& child,
+                     const NumericVector& len, const int ntip, const int nnode,
+                     const IntegerVector& tip_col, const NumericMatrix& comm) {
+  const int ne = parent.size();
+  const int nn = ntip + nnode;
+  const int m = comm.nrow(), N = comm.ncol();
+  // the tips of the species of each site, from one pass over the columns
+  std::vector<int> tip_of_col(N, 0);
+  for (int t = 1; t <= ntip; t++) if (tip_col[t - 1] >= 0) tip_of_col[tip_col[t - 1]] = t;
+  std::vector<std::vector<int>> tips(m);
+  for (int k = 0; k < N; k++) {
+    if (!tip_of_col[k]) continue;
+    const double* x = &comm(0, k);
+    for (int i = 0; i < m; i++) if (x[i] > 0) tips[i].push_back(tip_of_col[k]);
+  }
+  // walk up from the tips of each site, stopping at the edges already seen
+  // for it: each edge of the site once, the others not at all
+  std::vector<int> edge_of_node(nn + 1, -1);
+  for (int e = 0; e < ne; e++) edge_of_node[child[e]] = e;
+  std::vector<int> range(ne, 0), seen(nn + 1, -1);
+  NumericVector PE(m);
+  for (int pass = 0; pass < 2; pass++) {
+    std::fill(seen.begin(), seen.end(), -1);
+    for (int i = 0; i < m; i++) {
+      Rcpp::checkUserInterrupt();
+      double pe = 0;
+      for (int t : tips[i]) {
+        for (int v = t; seen[v] != i; ) {
+          seen[v] = i;
+          const int e = edge_of_node[v];
+          if (e < 0) break;  // the root
+          if (pass == 0) range[e]++; else pe += len[e] / range[e];
+          v = parent[e];
+        }
+      }
+      if (pass == 1) PE[i] = pe;
+    }
+  }
+  return PE;
+}

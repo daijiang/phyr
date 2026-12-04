@@ -22,42 +22,50 @@ using namespace Rcpp;
 NumericMatrix pair_dist_stats_cpp(const NumericMatrix& W, const NumericMatrix& C) {
   const int m = W.nrow(), N = W.ncol();
   NumericMatrix out(m, 4);
-  std::vector<int> idx;
-  std::vector<double> w, nearest;
-  idx.reserve(N);
+  // the species of each site and their weights, from one pass over the columns
+  // (reading W by rows would jump across memory)
+  std::vector<std::vector<int>> idx(m);
+  std::vector<std::vector<double>> wt(m);
+  for (int k = 0; k < N; k++) {
+    const double* Wk = &W(0, k);
+    for (int i = 0; i < m; i++) {
+      if (Wk[i] > 0) { idx[i].push_back(k); wt[i].push_back(Wk[i]); }
+    }
+  }
+  std::vector<double> nearest, d;
   for (int i = 0; i < m; i++) {
     Rcpp::checkUserInterrupt();
-    idx.clear();
-    w.clear();
-    for (int k = 0; k < N; k++) {
-      if (W(i, k) > 0) { idx.push_back(k); w.push_back(W(i, k)); }
-    }
-    const int n = idx.size();
+    const std::vector<int>& id = idx[i];
+    const std::vector<double>& w = wt[i];
+    const int n = id.size();
     if (n < 2) {
       for (int c = 0; c < 4; c++) out(i, c) = NA_REAL;
       continue;
     }
+    // the distances of the pairs a < b, gathered once
+    d.resize((size_t)n * (n - 1) / 2);
     nearest.assign(n, std::numeric_limits<double>::infinity());
     double sw = 0, s1 = 0;
+    size_t p = 0;
     for (int b = 1; b < n; b++) {
-      const double* Cb = &C(0, idx[b]);
-      const double cbb = Cb[idx[b]];
-      for (int a = 0; a < b; a++) {
-        const double d = C(idx[a], idx[a]) + cbb - 2 * Cb[idx[a]];
+      const double* Cb = &C(0, id[b]);
+      const double cbb = Cb[id[b]];
+      for (int a = 0; a < b; a++, p++) {
+        const double dab = C(id[a], id[a]) + cbb - 2 * Cb[id[a]];
+        d[p] = dab;
         const double ww = w[a] * w[b];
         sw += ww;
-        s1 += ww * d;
-        if (d < nearest[a]) nearest[a] = d;
-        if (d < nearest[b]) nearest[b] = d;
+        s1 += ww * dab;
+        if (dab < nearest[a]) nearest[a] = dab;
+        if (dab < nearest[b]) nearest[b] = dab;
       }
     }
     const double mpd = s1 / sw;
     double s2 = 0;
+    p = 0;
     for (int b = 1; b < n; b++) {
-      const double* Cb = &C(0, idx[b]);
-      const double cbb = Cb[idx[b]];
-      for (int a = 0; a < b; a++) {
-        const double dev = C(idx[a], idx[a]) + cbb - 2 * Cb[idx[a]] - mpd;
+      for (int a = 0; a < b; a++, p++) {
+        const double dev = d[p] - mpd;
         s2 += w[a] * w[b] * dev * dev;
       }
     }

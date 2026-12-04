@@ -61,6 +61,10 @@ beta_pd_cpp <- function(parent, child, len, ntip, nnode, tip_col, comm, presence
     .Call(`_phyr_beta_pd_cpp`, parent, child, len, ntip, nnode, tip_col, comm, presence)
 }
 
+pe_cpp <- function(parent, child, len, ntip, nnode, tip_col, comm) {
+    .Call(`_phyr_pe_cpp`, parent, child, len, ntip, nnode, tip_col, comm)
+}
+
 pglmm_iV_logdetV_cpp <- function(par, mu, Zt, St, nested, logdet, family, totalSize) {
     .Call(`_phyr_pglmm_iV_logdetV_cpp`, par, mu, Zt, St, nested, logdet, family, totalSize)
 }

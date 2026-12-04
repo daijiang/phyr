@@ -237,7 +237,8 @@ test_that("phylo_alpha() gives the alpha diversity indices of each site", {
   cm[3, 4] <- 2                                 # one species
   cm[4, ] <- 0
   cm[4, 1:2] <- c(3, 1)                         # two species
-  x <- phylo_alpha(cm, phylotree, standardize = TRUE)
+  expect_message(x <- phylo_alpha(cm, phylotree, standardize = TRUE),
+                 "No exact standardized values for MNTD, PSE, PSC: set `reps`")
   expect_equal(rownames(x), rownames(cm))
   expect_equal(names(x), c("SR", paste0(rep(c("PD", "MPD"), each = 4), c("", "_mean", "_sd", "_ses")),
                            "MNTD", paste0(rep(c("PSV", "PSR"), each = 4), c("", "_mean", "_sd", "_ses")),
@@ -284,21 +285,95 @@ test_that("phylo_alpha() gives the alpha diversity indices of each site", {
   expect_equal(z$MNTD, unname(ref[, 4]))
   expect_equal(z$VPD, unname(ref[, 5]))
   expect_message(phylo_alpha(cm, phylotree, index = "mpd", abundance = TRUE, standardize = TRUE),
-                 "no standardized values")
+                 "No exact standardized values for MPD")
   # var-cov and distance matrices; species not in the tree, with one message
   expect_equal(phylo_alpha(cm, ape::vcv(phylotree)), x[c("SR", "MPD", "MNTD", "PSV", "PSR", "PSE", "PSC")])
   expect_equal(phylo_alpha(cm, D), x[c("SR", "MPD", "MNTD")])
   expect_error(phylo_alpha(cm, D, index = c("mpd", "psv")), "only MPD, MNTD and VPD")
   expect_named(phylo_alpha(cm, phylotree, "all"),
-               c("SR", "PD", "MPD", "MNTD", "VPD", "PSV", "PSR", "PSE", "PSC"))
+               c("SR", "PD", "PE", "MPD", "MNTD", "VPD", "PSV", "PSR", "PSE", "PSC"))
   expect_named(phylo_alpha(cm, D, "all"), c("SR", "MPD", "MNTD", "VPD"))
   expect_error(phylo_alpha(cm, ape::vcv(phylotree), index = "pd"), "PD needs a phylogeny")
+  expect_error(phylo_alpha(cm, ape::vcv(phylotree), index = c("pd", "pe")), "PD, PE needs")
   msgs <- testthat::capture_messages(phylo_alpha(cbind(cm, not_a_tip = 1), phylotree))
   expect_length(msgs, 1)
   expect_match(msgs, "Dropping 1 species")
   skip_if_not_installed("picante")
   expect_equal(x$MNTD, picante::mntd(cm, D))
   expect_equal(z$MNTD, picante::mntd(cm, D, abundance.weighted = TRUE))
+})
+
+test_that("phylo_alpha() gives phylogenetic endemism", {
+  set.seed(2)
+  tree <- ape::rtree(25)
+  tree$root.edge <- 2                           # not counted
+  cm <- matrix(rbinom(8 * 25, 1, 0.3) * rpois(8 * 25, 3), 8, 25,
+               dimnames = list(paste0("s", 1:8), tree$tip.label))
+  cm[, 1] <- 0                                  # a species of the pool in no site
+  cm[8, ] <- 0                                  # a site without species
+  # reference: the sites with species below each edge
+  below <- sapply(seq_len(nrow(tree$edge)), function(e) {
+    ch <- tree$edge[e, 2]
+    colnames(cm) %in% if (ch <= 25) tree$tip.label[ch] else ape::extract.clade(tree, ch)$tip.label
+  })
+  P <- ((cm > 0) %*% below) > 0                 # sites x edges
+  rng <- colSums(P)
+  pe <- drop(P %*% ifelse(rng > 0, tree$edge.length / rng, 0))
+  x <- phylo_alpha(cm, tree, c("pe", "pd"))
+  expect_named(x, c("SR", "PD", "PE"))
+  expect_equal(x$PE, unname(pe))
+  expect_equal(x$PE[8], 0)
+  # a site alone in a study area: PE is PD
+  expect_equal(phylo_alpha(cm[1, ], tree, "pe")$PE, pd(cm[1, ], tree)$PD)
+  # the sum of PE over sites is the PD of all sites together
+  expect_equal(sum(x$PE), pd(colSums(cm), tree)$PD)
+  expect_error(phylo_alpha(cm, ape::vcv(tree), "pe"), "PE needs a phylogeny")
+})
+
+test_that("phylo_alpha() standardizes the other indices with randomizations", {
+  set.seed(5)
+  tree <- ape::rtree(30)
+  cm <- matrix(rbinom(10 * 30, 1, 0.3) * rpois(10 * 30, 3), 10, 30,
+               dimnames = list(NULL, sample(tree$tip.label)))
+  cm[1, ] <- 1                                  # all species of the pool
+  idx <- c("pe", "mntd", "vpd", "pse", "psc")
+  set.seed(1)
+  x <- phylo_alpha(cm, tree, c("pd", idx), standardize = TRUE, reps = 30)
+  expect_named(x, c("SR", paste0(rep(c("PD", "PE", "MNTD", "VPD", "PSE", "PSC"), each = 4),
+                                 c("", "_mean", "_sd", "_ses"))))
+  # the same as shuffling the species of the pool (in the order of the tips)
+  # by hand
+  pool <- cm[, intersect(tree$tip.label, colnames(cm))]
+  set.seed(1)
+  null <- replicate(30, {
+    w <- pool[, sample.int(ncol(pool))]
+    colnames(w) <- colnames(pool)
+    as.matrix(phylo_alpha(w, tree, idx)[, -1])
+  })
+  expect_equal(x$PE_mean, apply(null[, "PE", ], 1, mean))
+  expect_equal(x$MNTD_sd, apply(null[, "MNTD", ], 1, sd))
+  expect_equal(x$PSE_sd[-1], apply(null[, "PSE", ], 1, sd)[-1])
+  expect_equal(x$VPD_ses[-1],
+               ((x$VPD - apply(null[, "VPD", ], 1, mean)) / apply(null[, "VPD", ], 1, sd))[-1])
+  # all species of the pool: no variation, no ses
+  expect_equal(x$MNTD_sd[1], 0)
+  expect_true(all(is.na(unlist(x[1, paste0(c("MNTD", "VPD", "PSC"), "_ses")]))))
+  # exact values do not change
+  expect_equal(x$PD_ses, pd(cm, tree)$PD_ses)
+  # abundance-weighted MPD gets randomizations, not exact values
+  y <- phylo_alpha(cm, tree, "mpd", abundance = TRUE, standardize = TRUE, reps = 5)
+  expect_named(y, c("SR", "MPD", "MPD_mean", "MPD_sd", "MPD_ses"))
+  expect_error(phylo_alpha(cm, tree, "mntd", standardize = TRUE, reps = 1), "`reps`")
+  # without standardize, reps does nothing
+  expect_equal(phylo_alpha(cm, tree, idx, reps = 10), phylo_alpha(cm, tree, idx))
+  skip_if_not_installed("picante")
+  # picante's taxa.labels null model, on a pool of all tips: the same
+  # distribution, within randomization error
+  set.seed(2)
+  a <- phylo_alpha(cm[-1, ], tree, "mntd", standardize = TRUE, reps = 1000)
+  b <- picante::ses.mntd(cm[-1, ], ape::cophenetic.phylo(tree), runs = 1000)
+  expect_equal(a$MNTD_mean, b$mntd.rand.mean, tolerance = 0.05)
+  expect_equal(a$MNTD_sd, b$mntd.rand.sd, tolerance = 0.1)
 })
 
 test_that("phylo_beta() gives PhyloSor, UniFrac and their partitions", {
