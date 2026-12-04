@@ -289,6 +289,9 @@ test_that("phylo_alpha() gives the alpha diversity indices of each site", {
   expect_equal(phylo_alpha(cm, ape::vcv(phylotree)), x[c("SR", "MPD", "MNTD", "PSV", "PSR", "PSE", "PSC")])
   expect_equal(phylo_alpha(cm, D), x[c("SR", "MPD", "MNTD")])
   expect_error(phylo_alpha(cm, D, index = c("mpd", "psv")), "only MPD, MNTD and VPD")
+  expect_named(phylo_alpha(cm, phylotree, "all"),
+               c("SR", "PD", "MPD", "MNTD", "VPD", "PSV", "PSR", "PSE", "PSC"))
+  expect_named(phylo_alpha(cm, D, "all"), c("SR", "MPD", "MNTD", "VPD"))
   expect_error(phylo_alpha(cm, ape::vcv(phylotree), index = "pd"), "PD needs a phylogeny")
   msgs <- testthat::capture_messages(phylo_alpha(cbind(cm, not_a_tip = 1), phylotree))
   expect_length(msgs, 1)
@@ -323,6 +326,8 @@ test_that("phylo_beta() gives PhyloSor, UniFrac and their partitions", {
   # combn() lists pairs in the order of the lower triangle of a dist object
   for (idx in names(ref)) {
     x <- phylo_beta(cm, tree, idx, partition = TRUE)
+    expect_named(x, paste0(idx, c("_turnover", "_nestedness", "")))
+    names(x) <- c("turnover", "nestedness", "total")
     expect_s3_class(x$total, "dist")
     expect_equal(attr(x$total, "Labels"), rownames(cm))
     expect_equal(as.vector(x$turnover), ref[[idx]]$turnover, tolerance = 1e-12)
@@ -333,19 +338,39 @@ test_that("phylo_beta() gives PhyloSor, UniFrac and their partitions", {
     # multiple-site version (betapart::phylo.beta.multi())
     shared <- sum(PD) - pd(colSums(cm), tree, standardize = FALSE)$PD
     m <- phylo_beta(cm, tree, idx, partition = TRUE, pairwise = FALSE)
-    expect_named(m, c("turnover", "nestedness", "total"))
-    expect_equal(m[["total"]], if (idx == "phylosor") {
+    expect_named(m, paste0(idx, c("_turnover", "_nestedness", "")))
+    expect_equal(m[[idx]], if (idx == "phylosor") {
       sum(b + c) / (2 * shared + sum(b + c))
     } else {
       sum(b + c) / (shared + sum(b + c))
     })
-    expect_equal(phylo_beta(cm, tree, idx, pairwise = FALSE), m[["total"]])
+    expect_equal(phylo_beta(cm, tree, idx, pairwise = FALSE), m[[idx]])
   }
+  # several indices: the same values, in one list, a data frame or a vector
+  both <- phylo_beta(cm, tree, c("unifrac", "phylosor"))
+  expect_named(both, c("unifrac", "phylosor"))
+  expect_equal(both$phylosor, phylo_beta(cm, tree))
+  expect_equal(both$unifrac, phylo_beta(cm, tree, "unifrac"))
+  lg <- phylo_beta(cm, tree, c("phylosor", "unifrac"), partition = TRUE, long = TRUE)
+  expect_equal(nrow(lg), choose(12, 2))
+  expect_equal(lg$site1, rownames(cm)[pr[1, ]])
+  expect_equal(lg$site2, rownames(cm)[pr[2, ]])
+  expect_equal(lg$unifrac_turnover, ref$unifrac$turnover, tolerance = 1e-12)
+  expect_equal(lg$phylosor, ref$phylosor$total, tolerance = 1e-12)
+  expect_equal(phylo_beta(cm, tree, c("phylosor", "unifrac"), pairwise = FALSE),
+               c(phylosor = phylo_beta(cm, tree, pairwise = FALSE),
+                 unifrac = phylo_beta(cm, tree, "unifrac", pairwise = FALSE)))
+  expect_message(m <- phylo_beta(cm, tree, c("phylosor", "wunifrac"), pairwise = FALSE),
+                 "No multiple-site version of wunifrac")
+  expect_true(is.na(m[["wunifrac"]]))
+  expect_error(phylo_beta(cm, tree, "wunifrac", pairwise = FALSE), "No multiple-site")
+  expect_error(phylo_beta(cm, tree, "unifrac", abundance = TRUE), "wunifrac")
+  expect_error(phylo_beta(cm, ape::vcv(tree)), "need a phylogeny")
   # abundances, sites without species, species not in the tree
   cm2 <- cm * (1 + rpois(length(cm), 3))
   expect_equal(phylo_beta(cm2, tree), phylo_beta(cm > 0, tree))
   cm2[6:7, ] <- 0
-  x <- as.matrix(phylo_beta(cm2, tree, partition = TRUE)$total)
+  x <- as.matrix(phylo_beta(cm2, tree, partition = TRUE)$phylosor)
   expect_true(is.na(x[6, 7]))
   expect_equal(x[6, 1], 1)
   expect_message(phylo_beta(cbind(cm, not_a_tip = 1), tree), "Dropping 1 species")
@@ -377,7 +402,8 @@ test_that("phylo_beta() weights branches by abundances", {
   c2 <- pairs(function(x, y) sum(l * (y - pmin(x, y))))
   mn <- pmin(b, c2)
   x <- phylo_beta(cm, tree, abundance = TRUE, partition = TRUE)
-  expect_named(x, c("balanced", "gradient", "total"))
+  expect_named(x, c("phylosor_balanced", "phylosor_gradient", "phylosor"))
+  names(x) <- c("balanced", "gradient", "total")
   expect_equal(as.vector(x$total), (b + c2) / (2 * a + b + c2), tolerance = 1e-12)
   expect_equal(as.vector(x$balanced), mn / (mn + a), tolerance = 1e-12)
   expect_equal(as.vector(x$gradient), as.vector(x$total - x$balanced), tolerance = 1e-12)
@@ -386,8 +412,8 @@ test_that("phylo_beta() weights branches by abundances", {
   # multiple-site version: shared length is sum over edges of l * (sum - max)
   m <- phylo_beta(cm, tree, abundance = TRUE, partition = TRUE, pairwise = FALSE)
   A <- sum(l * (colSums(X) - apply(X, 2, max)))
-  expect_equal(m[["total"]], sum(b + c2) / (2 * A + sum(b + c2)))
-  expect_equal(m[["balanced"]], sum(mn) / (sum(mn) + A))
+  expect_equal(m[["phylosor"]], sum(b + c2) / (2 * A + sum(b + c2)))
+  expect_equal(m[["phylosor_balanced"]], sum(mn) / (sum(mn) + A))
   # weighted UniFrac (Lozupone et al. 2007): sum of l * |p_i - p_j|, divided by
   # the mean distance from the root to the individuals of the two sites
   P <- X / rowSums(cm)
@@ -396,13 +422,15 @@ test_that("phylo_beta() weights branches by abundances", {
   wu <- apply(pr, 2, function(p) {
     sum(l * abs(P[p[1], ] - P[p[2], ])) / sum(depth * (rel[p[1], ] + rel[p[2], ]))
   })
-  w <- phylo_beta(cm, tree, "unifrac", abundance = TRUE)
+  w <- phylo_beta(cm, tree, "wunifrac")
   expect_equal(as.vector(w), wu, tolerance = 1e-12)
   expect_equal(as.matrix(w)[1, 2], 0)           # same relative abundances
-  expect_error(phylo_beta(cm, tree, "unifrac", abundance = TRUE, partition = TRUE),
-               "no partition")
-  expect_error(phylo_beta(cm, tree, "unifrac", abundance = TRUE, pairwise = FALSE),
-               "no multiple-site")
+  expect_equal(phylo_beta(cm, tree, "wunifrac", partition = TRUE), w)  # no components
+  # abundance = TRUE changes PhyloSor only
+  ab <- phylo_beta(cm, tree, c("phylosor", "unifrac", "wunifrac"), abundance = TRUE)
+  expect_equal(ab$phylosor, phylo_beta(cm, tree, abundance = TRUE))
+  expect_equal(ab$unifrac, phylo_beta(cm, tree, "unifrac"))
+  expect_equal(ab$wunifrac, w)
   # Bray-Curtis on a star phylogeny
   star <- ape::stree(30, "star")
   star$edge.length <- rep(1, 30)
@@ -418,7 +446,8 @@ test_that("phylo_beta() gives PCD", {
   ex <- quiet_c(pcd_pred(comm_a, tree = phylotree, reps = 50))
   x <- quiet_c(pcd(comm_a, phylotree, expectation = ex, verbose = FALSE))
   y <- quiet_c(phylo_beta(comm_a, phylotree, "pcd", partition = TRUE, expectation = ex))
-  expect_named(y, c("compositional", "phylogenetic", "total"))
+  expect_named(y, c("pcd_compositional", "pcd_phylogenetic", "pcd"))
+  names(y) <- c("compositional", "phylogenetic", "total")
   expect_equal(y$total, x$PCD, ignore_attr = "call")
   expect_equal(y$compositional, x$PCDc, ignore_attr = "call")
   expect_equal(y$phylogenetic, x$PCDp, ignore_attr = "call")
@@ -430,9 +459,16 @@ test_that("phylo_beta() gives PCD", {
   expect_equal(rownames(z), rownames(cm))
   expect_true(all(is.na(z[3, -3])))
   expect_equal(z[-3, -3], as.matrix(y$total)[-3, -3])
-  expect_error(phylo_beta(comm_a, phylotree, "pcd", abundance = TRUE), "presence/absence")
+  expect_error(phylo_beta(comm_a, phylotree, "pcd", abundance = TRUE), "PhyloSor")
   expect_error(phylo_beta(comm_a, phylotree, "pcd", pairwise = FALSE), "multiple-site")
   expect_error(phylo_beta(comm_a, phylotree, expectation = ex), "only used with")
+  # PCD with a var-cov matrix, and all indices at once
+  expect_equal(quiet_c(phylo_beta(comm_a, ape::vcv(phylotree), "pcd", expectation = ex)),
+               y$total)
+  all4 <- quiet_c(phylo_beta(comm_a, phylotree, "all", expectation = ex))
+  expect_named(all4, c("phylosor", "unifrac", "wunifrac", "pcd"))
+  expect_equal(all4$pcd, y$total)
+  expect_equal(all4$wunifrac, phylo_beta(comm_a, phylotree, "wunifrac"))
 })
 
 test_that("the C++ and R code of pcd_pred() and pcd() agree", {

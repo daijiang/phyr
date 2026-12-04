@@ -28,7 +28,8 @@ names. If the phylogeny has no branch lengths, all branches have length one.}
 
 \item{index}{Indices to compute, among \code{"pd"}, \code{"mpd"},
 \code{"mntd"}, \code{"vpd"}, \code{"psv"}, \code{"psr"}, \code{"pse"} and
-\code{"psc"}. Default: all but \code{"vpd"} that \code{tree} allows.}
+\code{"psc"}, or \code{"all"}. Default: all but \code{"vpd"} (among those
+\code{tree} allows).}
 
 \item{abundance}{Logical, default is FALSE: TRUE weights MPD, MNTD and VPD by
 the abundances of the species.}
@@ -85,9 +86,9 @@ species variability, richness, evenness and clustering (Helmus et al.
 2007; see \code{\link{psd}}), computed from the phylogenetic var-cov
 matrix (scaled to correlations with \code{scale.vcv = TRUE}).}
 }
-The default computes all of them but \code{"vpd"}, the ones \code{tree}
-allows: a var-cov matrix as \code{tree} gives all but PD, a distance matrix
-only MPD, MNTD and VPD.
+The default computes all of them but \code{"vpd"}, and \code{index = "all"}
+all of them, among those \code{tree} allows: a var-cov matrix as \code{tree}
+gives all but PD, a distance matrix only MPD, MNTD and VPD.
 
 With \code{abundance = TRUE}, MPD, MNTD and VPD are weighted by the
 abundances of the species: each pair of species by the product of their
@@ -115,6 +116,7 @@ one per function.
 }
 \examples{
 phylo_alpha(comm_a, phylotree)
+phylo_alpha(comm_a, phylotree, index = "all", standardize = TRUE)
 phylo_alpha(comm_a, phylotree, index = c("pd", "mpd"), standardize = TRUE)
 phylo_alpha(comm_a, phylotree, index = c("mpd", "mntd", "vpd"), abundance = TRUE)
 }

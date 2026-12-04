@@ -25,9 +25,9 @@
 #'     2007; see \code{\link{psd}}), computed from the phylogenetic var-cov
 #'     matrix (scaled to correlations with \code{scale.vcv = TRUE}).}
 #' }
-#' The default computes all of them but \code{"vpd"}, the ones \code{tree}
-#' allows: a var-cov matrix as \code{tree} gives all but PD, a distance matrix
-#' only MPD, MNTD and VPD.
+#' The default computes all of them but \code{"vpd"}, and \code{index = "all"}
+#' all of them, among those \code{tree} allows: a var-cov matrix as \code{tree}
+#' gives all but PD, a distance matrix only MPD, MNTD and VPD.
 #'
 #' With \code{abundance = TRUE}, MPD, MNTD and VPD are weighted by the
 #' abundances of the species: each pair of species by the product of their
@@ -63,7 +63,8 @@
 #'   names. If the phylogeny has no branch lengths, all branches have length one.
 #' @param index Indices to compute, among \code{"pd"}, \code{"mpd"},
 #'   \code{"mntd"}, \code{"vpd"}, \code{"psv"}, \code{"psr"}, \code{"pse"} and
-#'   \code{"psc"}. Default: all but \code{"vpd"} that \code{tree} allows.
+#'   \code{"psc"}, or \code{"all"}. Default: all but \code{"vpd"} (among those
+#'   \code{tree} allows).
 #' @param abundance Logical, default is FALSE: TRUE weights MPD, MNTD and VPD by
 #'   the abundances of the species.
 #' @param standardize Logical, default is FALSE: TRUE adds the exact mean,
@@ -96,6 +97,7 @@
 #' @export
 #' @examples
 #' phylo_alpha(comm_a, phylotree)
+#' phylo_alpha(comm_a, phylotree, index = "all", standardize = TRUE)
 #' phylo_alpha(comm_a, phylotree, index = c("pd", "mpd"), standardize = TRUE)
 #' phylo_alpha(comm_a, phylotree, index = c("mpd", "mntd", "vpd"), abundance = TRUE)
 phylo_alpha <- function(comm, tree,
@@ -110,8 +112,9 @@ phylo_alpha <- function(comm, tree,
     tree <- check_cov_matrix(tree)
     is_dist <- all(diag(tree) == 0)
   }
-  if (missing(index)) {
-    index <- setdiff(all_idx, "vpd")
+  use_all <- !missing(index) && "all" %in% index
+  if (missing(index) || use_all) {
+    index <- if (use_all) all_idx else setdiff(all_idx, "vpd")
     if (!is_phylo) index <- setdiff(index, "pd")
     if (is_dist) index <- intersect(index, dist_idx)
   } else {
