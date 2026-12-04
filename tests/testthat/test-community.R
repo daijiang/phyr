@@ -43,6 +43,72 @@ test_that("psr() and psv() with relative abundances", {
   expect_equal(psv(rel, phylotree, cpp = FALSE), psv(comm_a, phylotree, cpp = FALSE))
 })
 
+test_that("the C++ and R code of psc(), psd() and psv.spp() agree", {
+  set.seed(2)
+  tree_sim <- ape::rtree(n = 60)
+  comm_sim <- matrix(rbinom(60 * 30, 1, 0.4) * rpois(60 * 30, 3), nrow = 30,
+                     dimnames = list(paste0("site_", 1:30), tree_sim$tip.label))
+  comm_sim[1, ] <- 0
+  comm_sim[2, ] <- 0
+  comm_sim[2, 5] <- 2
+  expect_equal(psc(comm_sim, tree_sim, cpp = FALSE), psc(comm_sim, tree_sim))
+  expect_equal(psd(comm_sim, tree_sim, cpp = FALSE), psd(comm_sim, tree_sim))
+  expect_equal(psd(comm_sim, tree_sim, compute.var = FALSE, cpp = FALSE),
+               psd(comm_sim, tree_sim, compute.var = FALSE))
+  expect_equal(psv.spp(comm_sim, tree_sim, cpp = FALSE), psv.spp(comm_sim, tree_sim))
+  expect_true(all(is.na(psd(comm_sim, tree_sim)[1:2, c("PSVs", "PSCs", "PSEs")])))
+})
+
+test_that("psv() and co. check the community data and the covariance matrix", {
+  cm <- as.matrix(comm_a)
+  cm_na <- cm
+  cm_na[2, 3] <- NA
+  expect_error(psv(cm_na, phylotree), "missing values")
+  expect_error(pse(-cm, phylotree), "negative")
+  expect_error(psv(unname(cm), phylotree), "species names")
+  expect_error(psv(cm, unname(ape::vcv(phylotree))), "species names")
+  cm_x <- cm
+  colnames(cm_x) <- paste0("x", seq_len(ncol(cm)))
+  expect_error(psv(cm_x, phylotree), "No species in common")
+  expect_error(psv(cm, ape::vcv(phylotree)[, 1:5]), "square")
+  # species not in the phylogeny are dropped, with a message
+  cm_extra <- cbind(cm, not_a_tip = 1)
+  expect_message(x <- psv(cm_extra, phylotree), "Dropping 1 species")
+  expect_equal(x, psv(cm, phylotree))
+  # a covariance matrix is scaled to correlations, as the phylogeny is
+  expect_equal(psd(cm, ape::vcv(phylotree)), psd(cm, phylotree))
+  expect_equal(psd(cm, ape::vcv(phylotree), scale.vcv = FALSE),
+               psd(cm, phylotree, scale.vcv = FALSE))
+  # one site as a vector named by species
+  expect_equal(psd(cm[2, ], phylotree), psd(cm, phylotree)[2, ], ignore_attr = TRUE)
+  expect_equal(psv(cm[2, ], phylotree, cpp = FALSE), psv(cm[2, ], phylotree))
+  # two sites, three species
+  small <- cm[2:3, colSums(cm[2:3, ]) > 0][, 1:3]
+  small[2, ] <- c(1, 0, 0)
+  expect_equal(psd(small, phylotree)$SR, c(sum(small[1, ] > 0), 1))
+})
+
+test_that("align_comm_V() gives the subset of the var-cov matrix of the whole tree", {
+  set.seed(3)
+  tree <- ape::rcoal(400)
+  # species of one clade: their common ancestor is not the root
+  clade <- ape::extract.clade(tree, ape::getMRCA(tree, tree$tip.label[1:2]))$tip.label
+  while (length(clade) < 20) {
+    parent <- tree$edge[tree$edge[, 2] == ape::getMRCA(tree, clade), 1]
+    clade <- ape::extract.clade(tree, parent)$tip.label
+  }
+  sp <- sample(clade, 15)
+  comm <- matrix(rbinom(10 * 15, 1, 0.5), 10, dimnames = list(NULL, sp))
+  for (scale in c(TRUE, FALSE)) {
+    V <- align_comm_V(comm, tree, scale.vcv = scale)$Cmatrix
+    expect_equal(V, ape::vcv(tree, corr = scale)[colnames(V), colnames(V)])
+  }
+  expect_equal(psd(comm, tree), psd(comm, ape::vcv(tree)))
+  # one species
+  V1 <- align_comm_V(comm[, 1, drop = FALSE], tree, scale.vcv = FALSE)$Cmatrix
+  expect_equal(V1, ape::vcv(tree)[sp[1], sp[1], drop = FALSE])
+})
+
 test_that("the C++ and R code of pcd_pred() and pcd() agree", {
   set.seed(1)
   x1 <- quiet_c(pcd_pred(comm_a, comm_b, tree = phylotree, reps = 100))

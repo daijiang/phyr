@@ -93,24 +93,20 @@ pglmm_gaussian_internal_cpp <- function(par, X, Y, Zt, St, nested, REML, verbose
     .Call(`_phyr_pglmm_gaussian_internal_cpp`, par, X, Y, Zt, St, nested, REML, verbose, optimizer, maxit, reltol, q, n, p, Pi)
 }
 
-which2 <- function(x) {
-    .Call(`_phyr_which2`, x)
-}
-
-vcv_loop <- function(xx, n, e1, e2, EL, pp, corr) {
-    .Call(`_phyr_vcv_loop`, xx, n, e1, e2, EL, pp, corr)
-}
-
 cov2cor_cpp <- function(vcv) {
     invisible(.Call(`_phyr_cov2cor_cpp`, vcv))
 }
 
-pse_cpp <- function(comm, Cmatrix) {
-    .Call(`_phyr_pse_cpp`, comm, Cmatrix)
+comm_cov_stats_cpp <- function(W, C, weighted, maxrel, chunk = 64L) {
+    .Call(`_phyr_comm_cov_stats_cpp`, W, C, weighted, maxrel, chunk)
 }
 
-psv_cpp <- function(comm, Cmatrix, compute_var) {
-    .Call(`_phyr_psv_cpp`, comm, Cmatrix, compute_var)
+psv_var_sums_cpp <- function(C) {
+    .Call(`_phyr_psv_var_sums_cpp`, C)
+}
+
+is_symmetric_cpp <- function(V, tol) {
+    .Call(`_phyr_is_symmetric_cpp`, V, tol)
 }
 
 sparse_inv_subset <- function(p, i, x, nz, is_ll, qi, qj) {

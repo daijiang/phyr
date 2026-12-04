@@ -331,34 +331,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// which2
-IntegerVector which2(const LogicalVector x);
-RcppExport SEXP _phyr_which2(SEXP xSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const LogicalVector >::type x(xSEXP);
-    rcpp_result_gen = Rcpp::wrap(which2(x));
-    return rcpp_result_gen;
-END_RCPP
-}
-// vcv_loop
-arma::mat vcv_loop(NumericVector& xx, const int& n, const IntegerVector& e1, const IntegerVector& e2, const NumericVector& EL, const List& pp, bool corr);
-RcppExport SEXP _phyr_vcv_loop(SEXP xxSEXP, SEXP nSEXP, SEXP e1SEXP, SEXP e2SEXP, SEXP ELSEXP, SEXP ppSEXP, SEXP corrSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector& >::type xx(xxSEXP);
-    Rcpp::traits::input_parameter< const int& >::type n(nSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type e1(e1SEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type e2(e2SEXP);
-    Rcpp::traits::input_parameter< const NumericVector& >::type EL(ELSEXP);
-    Rcpp::traits::input_parameter< const List& >::type pp(ppSEXP);
-    Rcpp::traits::input_parameter< bool >::type corr(corrSEXP);
-    rcpp_result_gen = Rcpp::wrap(vcv_loop(xx, n, e1, e2, EL, pp, corr));
-    return rcpp_result_gen;
-END_RCPP
-}
 // cov2cor_cpp
 void cov2cor_cpp(arma::mat& vcv);
 RcppExport SEXP _phyr_cov2cor_cpp(SEXP vcvSEXP) {
@@ -369,28 +341,41 @@ BEGIN_RCPP
     return R_NilValue;
 END_RCPP
 }
-// pse_cpp
-NumericVector pse_cpp(const NumericMatrix& comm, const arma::mat& Cmatrix);
-RcppExport SEXP _phyr_pse_cpp(SEXP commSEXP, SEXP CmatrixSEXP) {
+// comm_cov_stats_cpp
+NumericMatrix comm_cov_stats_cpp(const NumericMatrix& W, const NumericMatrix& C, const bool weighted, const bool maxrel, const int chunk);
+RcppExport SEXP _phyr_comm_cov_stats_cpp(SEXP WSEXP, SEXP CSEXP, SEXP weightedSEXP, SEXP maxrelSEXP, SEXP chunkSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const NumericMatrix& >::type comm(commSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type Cmatrix(CmatrixSEXP);
-    rcpp_result_gen = Rcpp::wrap(pse_cpp(comm, Cmatrix));
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type W(WSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type C(CSEXP);
+    Rcpp::traits::input_parameter< const bool >::type weighted(weightedSEXP);
+    Rcpp::traits::input_parameter< const bool >::type maxrel(maxrelSEXP);
+    Rcpp::traits::input_parameter< const int >::type chunk(chunkSEXP);
+    rcpp_result_gen = Rcpp::wrap(comm_cov_stats_cpp(W, C, weighted, maxrel, chunk));
     return rcpp_result_gen;
 END_RCPP
 }
-// psv_cpp
-DataFrame psv_cpp(const NumericMatrix& comm, const arma::mat& Cmatrix, const bool compute_var);
-RcppExport SEXP _phyr_psv_cpp(SEXP commSEXP, SEXP CmatrixSEXP, SEXP compute_varSEXP) {
+// psv_var_sums_cpp
+NumericVector psv_var_sums_cpp(const NumericMatrix& C);
+RcppExport SEXP _phyr_psv_var_sums_cpp(SEXP CSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const NumericMatrix& >::type comm(commSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type Cmatrix(CmatrixSEXP);
-    Rcpp::traits::input_parameter< const bool >::type compute_var(compute_varSEXP);
-    rcpp_result_gen = Rcpp::wrap(psv_cpp(comm, Cmatrix, compute_var));
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type C(CSEXP);
+    rcpp_result_gen = Rcpp::wrap(psv_var_sums_cpp(C));
+    return rcpp_result_gen;
+END_RCPP
+}
+// is_symmetric_cpp
+bool is_symmetric_cpp(const NumericMatrix& V, const double tol);
+RcppExport SEXP _phyr_is_symmetric_cpp(SEXP VSEXP, SEXP tolSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type V(VSEXP);
+    Rcpp::traits::input_parameter< const double >::type tol(tolSEXP);
+    rcpp_result_gen = Rcpp::wrap(is_symmetric_cpp(V, tol));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -569,11 +554,10 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_pglmm_gaussian_LL_cpp", (DL_FUNC) &_phyr_pglmm_gaussian_LL_cpp, 8},
     {"_phyr_pglmm_gaussian_LL_calc_cpp", (DL_FUNC) &_phyr_pglmm_gaussian_LL_calc_cpp, 7},
     {"_phyr_pglmm_gaussian_internal_cpp", (DL_FUNC) &_phyr_pglmm_gaussian_internal_cpp, 15},
-    {"_phyr_which2", (DL_FUNC) &_phyr_which2, 1},
-    {"_phyr_vcv_loop", (DL_FUNC) &_phyr_vcv_loop, 7},
     {"_phyr_cov2cor_cpp", (DL_FUNC) &_phyr_cov2cor_cpp, 1},
-    {"_phyr_pse_cpp", (DL_FUNC) &_phyr_pse_cpp, 2},
-    {"_phyr_psv_cpp", (DL_FUNC) &_phyr_psv_cpp, 3},
+    {"_phyr_comm_cov_stats_cpp", (DL_FUNC) &_phyr_comm_cov_stats_cpp, 5},
+    {"_phyr_psv_var_sums_cpp", (DL_FUNC) &_phyr_psv_var_sums_cpp, 1},
+    {"_phyr_is_symmetric_cpp", (DL_FUNC) &_phyr_is_symmetric_cpp, 2},
     {"_phyr_sparse_inv_subset", (DL_FUNC) &_phyr_sparse_inv_subset, 7},
     {"_phyr_sparse_inv_pos_super", (DL_FUNC) &_phyr_sparse_inv_pos_super, 6},
     {"_phyr_sparse_inv_super_pos", (DL_FUNC) &_phyr_sparse_inv_super_pos, 6},

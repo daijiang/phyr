@@ -9,6 +9,20 @@
   Phylogenies with tips joined by branches of length zero now get this error too. Before, they gave "A covariance matrix in cov_ranef is not positive definite" without naming the variable.
 * Covariance matrices in `cov_ranef` and `random.effects` that are not symmetric are now an error. Before, a matrix that was not symmetric but otherwise usable was accepted, and only its upper triangle was used.
 * `tidy()` and `glance()` methods for the results of `phylo_signal()`, which return them as one-row data frames: `tidy()` gives the estimate of lambda or K with the statistic, p-value and name of its test, and `glance()` gives the number of species, `sig2`, the log-likelihoods and the number of randomizations. The columns are the same for lambda and K, so the results of several traits can be combined with `rbind()`.
+* `psv()`, `psr()`, `pse()`, `psc()`, `psd()` and `psv.spp()` are faster, and give the same values as before (to about 1e-13):
+  * `psc()` is in C++ (43 s before, 1.7 s now, for 4000 species x 1000 sites); it gets a `cpp` argument, like the other functions (`cpp = FALSE` runs the original R code).
+  * `psd()` builds the var-cov matrix of the phylogeny once and computes all metrics in one pass over it (80 s before, 1.6 s now, for 4000 species x 1000 sites). Before, it built the matrix four times and computed PSV twice.
+  * `psv.spp()` gets the PSV of each site without each species from the sums of the site (8.7 s before, 0.01 s now, for 500 species x 200 sites).
+  * The expected variances of PSV use memory proportional to the number of species instead of making several copies of the var-cov matrix.
+* `psv()` and co. check their input and give clear errors instead of wrong values or obscure errors:
+  * missing values (`NA`) in the community data are an error naming the sites. Before, they gave "negative length vectors are not allowed" (`psv()`, `pse()`) or a value with `SR = NA` (`psc()`). Negative values are an error.
+  * community data or covariance matrices without species names, and no species in common with the phylogeny, are errors. Before, all values were `NA`.
+  * species of the community data that are not in the phylogeny are dropped with a message (before, silently).
+  * covariance matrices given as `tree` must be square and symmetric.
+* Bug fixes in `psv()` and co.:
+  * a covariance matrix given as `tree` is now scaled to correlations when `scale.vcv = TRUE` (the default), as a phylogeny is. Before, it was used as given, so `psv(comm, vcv(tree))` was not bounded by 1 and differed from `psv(comm, tree)`.
+  * with phylogenies of more than 5000 tips, `prune.tree = FALSE` silently pruned the phylogeny, which measures covariances from the common ancestor of the species in the community data instead of from the root, and changes PSV, PSE and PSC (by up to 0.5 in an example with species of one clade). Now the phylogeny is pruned and the covariances are shifted by the depth of that ancestor, which gives exactly the matrix of the whole phylogeny (see `align_comm_V()`), for phylogenies of any size, without building the var-cov matrix of all tips.
+  * one site given as a vector named by species gave an error with `cpp = TRUE` ("invalid 'row.names' length"), and `psd()` gave an error with `cpp = FALSE`. Some small data sets (two sites, three species) also gave this error.
 
 # phyr 1.9.1
 

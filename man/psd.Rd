@@ -29,7 +29,7 @@ psr(
 
 pse(comm, tree, scale.vcv = TRUE, prune.tree = FALSE, cpp = TRUE)
 
-psc(comm, tree, scale.vcv = TRUE, prune.tree = FALSE)
+psc(comm, tree, scale.vcv = TRUE, prune.tree = FALSE, cpp = TRUE)
 
 psv.spp(comm, tree, scale.vcv = TRUE, prune.tree = FALSE, cpp = TRUE)
 
@@ -43,21 +43,30 @@ psd(
 )
 }
 \arguments{
-\item{comm}{Community data matrix, site as rows and species as columns, site names as row names.}
+\item{comm}{Community data matrix, site as rows and species as columns, site names as row names.
+Abundances or presence/absence (0/1); a vector of one site, named by species, also works.
+PSV, PSR and PSC use presence/absence (any value above zero is a presence),
+PSE uses abundances. Missing values (NA) and negative values are not allowed.
+Species not in \code{tree} are dropped with a message.}
 
-\item{tree}{A phylo tree object with class "phylo" or a phylogenetic covariance matrix.}
+\item{tree}{A phylo tree object with class "phylo" or a phylogenetic covariance matrix
+with species names as column names.}
 
 \item{compute.var}{Logical, default is TRUE, computes the expected variances
 for PSV and PSR for each community.}
 
 \item{scale.vcv}{Logical, default is TRUE, scale the phylogenetic covariance
-matrix to bound the metric between 0 and 1 (i.e. correlations).}
+matrix to bound the metric between 0 and 1 (i.e. correlations). This also applies
+when \code{tree} is a covariance matrix.}
 
 \item{prune.tree}{Logical, default is FALSE, prune the phylogeny before converting
 to var-cov matrix? Pruning and then converting VS converting then subsetting may
-have different var-cov matrix resulted.}
+have different var-cov matrix resulted. With FALSE, large phylogenies are still
+pruned internally, with an exact correction, so they do not need a var-cov matrix
+of all their tips (see \code{\link{align_comm_V}}).}
 
-\item{cpp}{Logical, default is TRUE, whether to use cpp for internal calculations.}
+\item{cpp}{Logical, default is TRUE, whether to use cpp for internal calculations.
+\code{cpp = FALSE} uses the original R code, which is much slower.}
 }
 \value{
 Returns a dataframe of the respective phylogenetic species diversity metric values
@@ -80,6 +89,9 @@ contribute to the mean PSV of a data set, the function \code{psv.spp} gives
 signed proportions of the total deviation from the mean PSV that occurs when
 all species are removed from the data set one at a time. The absolute values
 of these \dQuote{species effects} tend to positively correlate with species prevalence.
+
+\code{psd} computes all the metrics from one var-cov matrix, so it is faster
+than calling \code{psv}, \code{psc}, \code{psr} and \code{pse} one by one.
 }
 \note{
 These metrics are bounded either between zero and one (PSV, PSE, PSC)
@@ -90,7 +102,7 @@ need be carefully explored for any data set. The data sets need not be
 species-community data sets but may be any community data set with an associated phylogeny.
 }
 \examples{
-psv(comm = comm_a, tree = phylotree) 
+psv(comm = comm_a, tree = phylotree)
 }
 \references{
 Helmus M.R., Bland T.J., Williams C.K. & Ives A.R. 2007.

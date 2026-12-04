@@ -139,63 +139,140 @@ vcv2 = function(phy, corr = FALSE){
   }
 }
 
-# # for some reason, this version is not fast as expected.
-# vcv2 = function(phy, corr = FALSE){
-#   if (is.null(phy$edge.length)) stop("the tree has no branch lengths")
-#   pp <- ape::prop.part(phy)
-#   phy <- reorder(phy, "postorder")
-#   sp = phy$tip.label
-#   n <- length(sp)
-#   e1 <- phy$edge[, 1]
-#   e2 <- phy$edge[, 2]
-#   EL <- phy$edge.length
-#   xx <- numeric(n + phy$Nnode)
-#   vcv = vcv_loop(xx, n, e1, e2, EL, pp, corr)
-#   row.names(vcv) = colnames(vcv) = sp
-#   vcv
-# }
-
-
 #' Create phylogenetic var-cov matrix based on phylogeny and community data
 #'
 #' This function will remove species from community data that are not in the phylogeny.
 #' It will also remove tips from the phylogeny that are not in the community data. And
 #' then convert the phylogeny to a Var-cov matrix.
 #'
-#' @param comm A site by species data frame, with site names as row names.
-#' @param tree A phylogeny with "phylo" as class; or a phylogenetic var-covar matrix.
+#' With the default \code{prune.tree = FALSE}, the matrix is the one of the whole
+#' phylogeny, restricted to the species of the community data. It is computed
+#' from the phylogeny pruned to these species and shifted by the depth of their
+#' most recent common ancestor, which gives exactly the same matrix without
+#' building the matrix of all tips: large phylogenies need no more memory than
+#' the species in the community data.
+#'
+#' @param comm A site by species data frame or matrix, with site names as row names
+#'   and species names as column names.
+#' @param tree A phylogeny with "phylo" as class; or a phylogenetic var-covar matrix
+#'   with species names as column names.
 #' @param prune.tree Whether to prune the tree first then use vcv.phylo function. Default
-#' is FALSE: use vcv.phylo first then subsetting the matrix.
-#' @param scale.vcv Whether to scale vcv to a correlation matrix.
+#' is FALSE: the var-cov matrix of the whole phylogeny, for the species in \code{comm}.
+#' Pruning first measures the covariances from the most recent common ancestor of
+#' the species in \code{comm} instead of from the root of \code{tree}.
+#' @param scale.vcv Whether to scale vcv to a correlation matrix. This also applies
+#'   when \code{tree} is a var-covar matrix.
 #' @return A list of the community data and the phylogenetic var-cov matrix.
 #' @export
 #'
 align_comm_V = function(comm, tree, prune.tree = FALSE, scale.vcv = TRUE){
-  # remove species and site with no observation
-  # comm = rm_site_noobs(rm_sp_noobs(comm))
-  # remove species not in the tree
-  if (is(tree)[1] == "phylo") {
-    comm = comm[, colnames(comm) %in% tree$tip.label, drop = FALSE]
+  comm_sp = colnames(comm)
+  if (is.null(comm_sp))
+    stop("The community data must have species names as column names.", call. = FALSE)
+  if (anyDuplicated(comm_sp))
+    stop("Species names in the community data are not unique: ",
+         name_list(unique(comm_sp[duplicated(comm_sp)])), call. = FALSE)
+  if (inherits(tree, "phylo")) {
     if (is.null(tree$edge.length)) tree = ape::compute.brlen(tree, 1) # If phylo has no given branch lengths
-    if (ape::Ntip(tree) > 5000 | prune.tree) {
-      if(prune.tree) warning("Prunning the tree before converting to var-cov matrix may have different results")
-      tree = ape::drop.tip(tree, tree$tip.label[tree$tip.label %nin% colnames(comm)])
+    sp = tree$tip.label[tree$tip.label %in% comm_sp] # in the order of the tips
+    check_species_overlap(comm_sp, sp, "phylogeny")
+    if (prune.tree) {
+      warning("Prunning the tree before converting to var-cov matrix may have different results")
+      tree = ape::drop.tip(tree, tree$tip.label[tree$tip.label %nin% comm_sp])
+      Cmatrix = vcv2(tree, corr = FALSE)
+    } else {
+      Cmatrix = vcv_tips(tree, sp)
     }
-    # Attention: prune then vcv VS. vcv then subsetting may have different Cmatrix.
-    # so, by default, we won't prune the tree unless it is huge
-    Cmatrix = vcv2(tree, corr = scale.vcv)  # Make a correlation matrix of the species pool phylogeny
+    Cmatrix = Cmatrix[sp, sp, drop = FALSE]
+    if (scale.vcv) {
+      check_variances(Cmatrix)
+      cov2cor_cpp(Cmatrix)
+    }
   } else {
-    # tree is a matrix
-    comm = comm[, colnames(comm) %in% colnames(tree), drop = FALSE]
-    Cmatrix = tree
+    Cmatrix = check_cov_matrix(tree)
+    sp = colnames(Cmatrix)[colnames(Cmatrix) %in% comm_sp]
+    check_species_overlap(comm_sp, sp, "covariance matrix")
+    Cmatrix = Cmatrix[sp, sp, drop = FALSE]
+    if (scale.vcv && any(abs(diag(Cmatrix) - 1) > 1e-12)) {
+      check_variances(Cmatrix)
+      Cmatrix = stats::cov2cor(Cmatrix)
+    }
   }
-  
-  tokeep = which(colnames(Cmatrix) %in% colnames(comm))
-  
-  Cmatrix = Cmatrix[tokeep, tokeep, drop = FALSE]
   comm = comm[, colnames(Cmatrix), drop = FALSE]
-  
+
   return(list(Cmatrix = Cmatrix, comm = comm))
+}
+
+# The var-cov matrix of `tips` in the phylogeny `tree`, without building the
+# matrix of all tips: the covariances of the pruned phylogeny, plus the depth
+# of the most recent common ancestor of `tips` (the root of the pruned tree)
+# in `tree`. Equal to ape::vcv(tree)[tips, tips].
+vcv_tips = function(tree, tips) {
+  if (length(tips) == length(tree$tip.label)) return(vcv2(tree, corr = FALSE))
+  depth = ape::node.depth.edgelength(tree)
+  if (length(tips) == 1) {
+    return(matrix(depth[match(tips, tree$tip.label)], 1, 1, dimnames = list(tips, tips)))
+  }
+  sub = ape::drop.tip(tree, tree$tip.label[tree$tip.label %nin% tips])
+  V = vcv2(sub, corr = FALSE)
+  V + depth[ape::getMRCA(tree, tips)]
+}
+
+# A covariance matrix given as `tree`: square, symmetric, named, no NA.
+check_cov_matrix = function(V) {
+  if (inherits(V, "Matrix")) V = as.matrix(V)
+  if (is.data.frame(V)) V = as.matrix(V)
+  if (!is.matrix(V) || !is.numeric(V) || nrow(V) != ncol(V)) {
+    stop("`tree` must be a phylogeny (class \"phylo\") or a square ",
+         "phylogenetic var-covar matrix.", call. = FALSE)
+  }
+  if (is.null(colnames(V))) colnames(V) = rownames(V)
+  if (is.null(colnames(V)))
+    stop("The phylogenetic var-covar matrix must have species names as column names.",
+         call. = FALSE)
+  if (is.null(rownames(V))) rownames(V) = colnames(V)
+  if (!identical(rownames(V), colnames(V)))
+    stop("The row names and column names of the phylogenetic var-covar matrix differ.",
+         call. = FALSE)
+  if (anyNA(V))
+    stop("The phylogenetic var-covar matrix has missing values (NA).", call. = FALSE)
+  if (!is_symmetric_cpp(V, 1e-8))
+    stop("The phylogenetic var-covar matrix is not symmetric.", call. = FALSE)
+  V
+}
+
+check_variances = function(V) {
+  bad = diag(V) <= 0
+  if (any(bad)) {
+    stop("Cannot scale the phylogenetic var-covar matrix to correlations: ",
+         "zero or negative variance (distance from the root) for ",
+         name_list(colnames(V)[bad]), ".", call. = FALSE)
+  }
+  invisible(V)
+}
+
+check_species_overlap = function(comm_sp, sp, what) {
+  if (length(sp) == 0) {
+    stop("No species in common between the community data and the ", what,
+         ". Check that the column names of the community data are species names ",
+         "spelled as in the ", what, ".", call. = FALSE)
+  }
+  out = comm_sp[comm_sp %nin% sp]
+  if (length(out)) {
+    message("Dropping ", length(out), " species of the community data not in the ",
+            what, ": ", name_list(out))
+  }
+  invisible(NULL)
+}
+
+# "a, b, c and 7 more"
+name_list = function(x, max = 5) {
+  x = as.character(x)
+  if (length(x) > max) {
+    paste0(paste(x[seq_len(max)], collapse = ", "), " and ", length(x) - max, " more")
+  } else {
+    paste(x, collapse = ", ")
+  }
 }
 
 .onLoad <- function(libname, pkgname){
