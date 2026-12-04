@@ -23,6 +23,10 @@
   * a covariance matrix given as `tree` is now scaled to correlations when `scale.vcv = TRUE` (the default), as a phylogeny is. Before, it was used as given, so `psv(comm, vcv(tree))` was not bounded by 1 and differed from `psv(comm, tree)`.
   * with phylogenies of more than 5000 tips, `prune.tree = FALSE` silently pruned the phylogeny, which measures covariances from the common ancestor of the species in the community data instead of from the root, and changes PSV, PSE and PSC (by up to 0.5 in an example with species of one clade). Now the phylogeny is pruned and the covariances are shifted by the depth of that ancestor, which gives exactly the matrix of the whole phylogeny (see `align_comm_V()`), for phylogenies of any size, without building the var-cov matrix of all tips.
   * one site given as a vector named by species gave an error with `cpp = TRUE` ("invalid 'row.names' length"), and `psd()` gave an error with `cpp = FALSE`. Some small data sets (two sites, three species) also gave this error.
+* `pcd()` is about 10 times faster and `pcd_pred()` 2 to 4 times faster, with the same values (and the same random draws) as before. `pcd()` factors the var-cov matrix of each site once, instead of inverting two matrices for each pair of sites; both use Cholesky factors instead of inverses.
+* `pcd()` and `pcd_pred()` work with species that have identical rows in the var-cov matrix (e.g. tips joined by branches of length zero), which count as one species in the conditional covariances (the limit of very short branches). Before, they stopped with "inv(): matrix is singular".
+* `pcd()` checks that `expectation` has an expected PSV for the number of species of every site, and says which numbers are missing. Before, it gave "as_scalar(): expected 1x1 matrix" or compared only the number of values.
+* `pcd()` and `pcd_pred()` scale a var-cov matrix given as `tree` to correlations, as they do with the var-cov matrix of a phylogeny, drop species that are not in it with a message (before, "subscript out of bounds"), and stop with a clear error for missing values in the community data.
 
 # phyr 1.9.1
 

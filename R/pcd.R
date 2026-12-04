@@ -9,7 +9,9 @@
 #'   This can be useful if we want to calculate temporal beta diversity, i.e. changes of the same site over time.
 #'   Because data of the same site are not independent, setting comm_2 will use both communities as species pool
 #'   to calculate expected PCD.
-#' @param tree The phylogeny for all species, with "phylo" as class; or a var-cov matrix.
+#' @param tree The phylogeny for all species, with "phylo" as class; or a var-cov matrix
+#'   with species names as column names (scaled to a correlation matrix, as the
+#'   var-cov matrix of a phylogeny is).
 #' @param reps Number of random draws, default is 1000 times.
 #' @param cpp Whether to use loops written with c++, default is TRUE. If you came across with errors, try to
 #'   set cpp = FALSE. This normally will run without errors, but slower.
@@ -20,11 +22,11 @@
 pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
   # Make comm matrix a presence-absence matrix
   # Make comm matrix a pa matrix
-  comm_1[comm_1 > 0] = 1
+  comm_1 = (comm_matrix(comm_1) > 0) * 1
   comm_1 = rm_site_noobs(comm_1, warn = TRUE)
   comm_1 = rm_sp_noobs(comm_1)
   if (!is.null(comm_2)) {
-    comm_2[comm_2 > 0] = 1
+    comm_2 = (comm_matrix(comm_2) > 0) * 1
     comm_2 = rm_site_noobs(comm_2, warn = TRUE)
     comm_2 = rm_sp_noobs(comm_2)
   }
@@ -57,8 +59,16 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
       sp_pool = unique(c(colnames(comm_1), colnames(comm_2)))
     }
   } else {
-    V = tree
-    V = V[sp_pool, sp_pool]
+    V = check_cov_matrix(tree)
+    sp_in = sp_pool[sp_pool %in% colnames(V)]
+    check_species_overlap(sp_pool, sp_in, "covariance matrix")
+    if (length(sp_in) < length(sp_pool)) {
+      comm_1 = rm_site_noobs(comm_1[, colnames(comm_1) %in% sp_in, drop = FALSE], warn = TRUE)
+      if (!is.null(comm_2))
+        comm_2 = rm_site_noobs(comm_2[, colnames(comm_2) %in% sp_in, drop = FALSE], warn = TRUE)
+      sp_pool = sp_in
+    }
+    V = cov_to_cor(V[sp_pool, sp_pool, drop = FALSE])
   }
 
   # m=number of communities; n=number of species; nsr=maximum sp richness value across all communities
@@ -108,7 +118,11 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
 #' Calculate pairwise site PCD, users can specify expected values from \code{pcd_pred()}.
 #'
 #' @param comm A site by species data frame or matrix, sites as rows.
-#' @param tree A phylogeny for species.
+#' @param tree A phylogeny for species, or a var-cov matrix with species names as column
+#'   names (scaled to a correlation matrix, as the var-cov matrix of a phylogeny is).
+#'   Species with identical rows in the var-cov matrix (e.g. tips joined by branches
+#'   of length zero) are allowed with \code{cpp = TRUE}: they count as one species
+#'   in the conditional covariances.
 #' @param expectation nsp_pool, psv_bar, psv_pool, and nsr calculated from \code{pcd_pred()}.
 #' @param cpp Whether to use loops written with c++, default is TRUE.
 #' @param verbose Do you want to see the progress?
@@ -130,7 +144,7 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = TRUE, ...) 
   SCii = expectation$psv_pool
 
   # Make comm matrix a pa matrix
-  comm[comm > 0] = 1
+  comm = (comm_matrix(comm) > 0) * 1
   comm = rm_site_noobs(comm, warn = TRUE)
   comm = rm_sp_noobs(comm)
   
@@ -147,19 +161,23 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = TRUE, ...) 
     comm = rm_site_noobs(comm, warn = TRUE)
     comm = rm_sp_noobs(comm)
   } else {
-    V = tree
-    species = colnames(comm)
-    preval = colSums(comm)/sum(comm)
-    species = species[preval > 0]
-    V = V[species, species]
-    comm = comm[, colnames(V)]
+    V = check_cov_matrix(tree)
+    species = colnames(V)[colnames(V) %in% colnames(comm)]
+    check_species_overlap(colnames(comm), species, "covariance matrix")
+    V = cov_to_cor(V[species, species, drop = FALSE])
+    comm = comm[, colnames(V), drop = FALSE]
   }
 
   comm = rm_site_noobs(comm, warn = TRUE)
   comm = rm_sp_noobs(comm)
   
-  if (!is.null(SSii) & length(SSii) < length(unique(rowSums(comm)))) {
-    stop("The length of PSVbar is less than the unique number of species richness of the community.")
+  richness = sort(unique(rowSums(comm)))
+  missing_nsr = richness[richness %nin% nsr]
+  if (length(missing_nsr)) {
+    stop("`expectation` has no expected PSV (psv_bar) for sites with ",
+         name_list(missing_nsr), " species. Compute it with pcd_pred() from these ",
+         "communities, or from communities that have all these numbers of species.",
+         call. = FALSE)
   }
 
   if (cpp) {

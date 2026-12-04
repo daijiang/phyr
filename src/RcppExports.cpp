@@ -96,16 +96,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// set_seed
-void set_seed(unsigned int seed);
-RcppExport SEXP _phyr_set_seed(SEXP seedSEXP) {
-BEGIN_RCPP
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< unsigned int >::type seed(seedSEXP);
-    set_seed(seed);
-    return R_NilValue;
-END_RCPP
-}
 // predict_cpp
 NumericVector predict_cpp(int n, const arma::vec& nsr, int reps, const arma::mat& V);
 RcppExport SEXP _phyr_predict_cpp(SEXP nSEXP, SEXP nsrSEXP, SEXP repsSEXP, SEXP VSEXP) {
@@ -541,7 +531,6 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_cor_phylo_cpp", (DL_FUNC) &_phyr_cor_phylo_cpp, 14},
     {"_phyr_one_boot_cpp", (DL_FUNC) &_phyr_one_boot_cpp, 19},
     {"_phyr_organize_boots", (DL_FUNC) &_phyr_organize_boots, 1},
-    {"_phyr_set_seed", (DL_FUNC) &_phyr_set_seed, 1},
     {"_phyr_predict_cpp", (DL_FUNC) &_phyr_predict_cpp, 4},
     {"_phyr_pcd2_loop", (DL_FUNC) &_phyr_pcd2_loop, 7},
     {"_phyr_pglmm_iV_logdetV_cpp", (DL_FUNC) &_phyr_pglmm_iV_logdetV_cpp, 8},

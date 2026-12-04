@@ -131,6 +131,50 @@ test_that("the C++ and R code of pcd_pred() and pcd() agree", {
                quiet_c(pcd(comm_a, phylotree, expectation = ex)))
 })
 
+test_that("pcd() works with identical species and checks its expectation", {
+  set.seed(5)
+  tr <- ape::rcoal(30)
+  # two sister tips, joined by branches of length zero below
+  sis <- tr$edge[tr$edge[, 1] == tr$edge[which(tr$edge[, 2] <= 30)[1], 1], 2]
+  skip_if_not(all(sis <= 30))
+  cm <- matrix(rbinom(12 * 30, 1, 0.4), 12, 30, dimnames = list(paste0("s", 1:12), tr$tip.label))
+  cm[1:4, sis] <- 1
+  cm[5, sis[1]] <- 1
+  cm[6, sis[2]] <- 1
+  pcd_len <- function(len) {
+    t2 <- tr
+    t2$edge.length[t2$edge[, 2] %in% sis] <- len
+    set.seed(9)
+    ex <- quiet_c(pcd_pred(cm, tree = t2, reps = 50))
+    unlist(quiet_c(pcd(cm, t2, expectation = ex)))
+  }
+  zero <- pcd_len(0)
+  expect_true(all(is.finite(zero)))
+  # the limit of very short branches
+  expect_equal(pcd_len(1e-6), zero, tolerance = 1e-4)
+
+  # the expectation must cover the numbers of species of all sites
+  set.seed(2)
+  ex <- quiet_c(pcd_pred(comm_a[1:3, ], tree = phylotree, reps = 20))
+  expect_error(quiet_c(pcd(comm_a, phylotree, expectation = ex)), "no expected PSV")
+  cm_na <- as.matrix(comm_a)
+  cm_na[1, 1] <- NA
+  expect_error(pcd(cm_na, phylotree, expectation = ex), "missing values")
+})
+
+test_that("pcd() with a var-cov matrix gives the same as with the phylogeny", {
+  cm <- as.matrix(comm_a)
+  tr <- quiet_c(match_comm_tree(cm, phylotree))$tree
+  cm <- cm[, tr$tip.label] # the same species order, so the same random draws
+  set.seed(1)
+  ex <- quiet_c(pcd_pred(cm, tree = tr, reps = 50))
+  set.seed(1)
+  ex_v <- quiet_c(pcd_pred(cm, tree = ape::vcv(tr), reps = 50))
+  expect_equal(ex_v, ex)
+  expect_equal(quiet_c(pcd(cm, ape::vcv(tr), expectation = ex)),
+               quiet_c(pcd(cm, tr, expectation = ex)))
+})
+
 test_that("vcv2() gives the same results as ape::vcv()", {
   phy <- ape::rtree(n = 300)
   expect_equal(ape::vcv(phy, corr = FALSE), vcv2(phy, corr = FALSE))

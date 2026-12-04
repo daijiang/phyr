@@ -14,7 +14,9 @@ This can be useful if we want to calculate temporal beta diversity, i.e. changes
 Because data of the same site are not independent, setting comm_2 will use both communities as species pool
 to calculate expected PCD.}
 
-\item{tree}{The phylogeny for all species, with "phylo" as class; or a var-cov matrix.}
+\item{tree}{The phylogeny for all species, with "phylo" as class; or a var-cov matrix
+with species names as column names (scaled to a correlation matrix, as the
+var-cov matrix of a phylogeny is).}
 
 \item{reps}{Number of random draws, default is 1000 times.}
 

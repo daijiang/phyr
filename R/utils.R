@@ -193,10 +193,7 @@ align_comm_V = function(comm, tree, prune.tree = FALSE, scale.vcv = TRUE){
     sp = colnames(Cmatrix)[colnames(Cmatrix) %in% comm_sp]
     check_species_overlap(comm_sp, sp, "covariance matrix")
     Cmatrix = Cmatrix[sp, sp, drop = FALSE]
-    if (scale.vcv && any(abs(diag(Cmatrix) - 1) > 1e-12)) {
-      check_variances(Cmatrix)
-      Cmatrix = stats::cov2cor(Cmatrix)
-    }
+    if (scale.vcv) Cmatrix = cov_to_cor(Cmatrix)
   }
   comm = comm[, colnames(Cmatrix), drop = FALSE]
 
@@ -239,6 +236,13 @@ check_cov_matrix = function(V) {
   if (!is_symmetric_cpp(V, 1e-8))
     stop("The phylogenetic var-covar matrix is not symmetric.", call. = FALSE)
   V
+}
+
+# A covariance matrix scaled to correlations (unchanged if it already is one)
+cov_to_cor = function(V) {
+  if (all(abs(diag(V) - 1) <= 1e-12)) return(V)
+  check_variances(V)
+  stats::cov2cor(V)
 }
 
 check_variances = function(V) {

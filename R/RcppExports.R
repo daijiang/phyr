@@ -41,10 +41,6 @@ organize_boots <- function(orig_list) {
     .Call(`_phyr_organize_boots`, orig_list)
 }
 
-set_seed <- function(seed) {
-    invisible(.Call(`_phyr_set_seed`, seed))
-}
-
 predict_cpp <- function(n, nsr, reps, V) {
     .Call(`_phyr_predict_cpp`, n, nsr, reps, V)
 }
