@@ -11,13 +11,14 @@ cor_phylo(variates, species, phy,
           meas_errors = NULL,
           data = sys.frame(sys.parent()),
           REML = TRUE, 
-          method = c("nelder-mead-r", "bobyqa",
+          method = c("bobyqa", "nelder-mead-r",
               "subplex", "nelder-mead-nlopt", "sann"),
           no_corr = FALSE,
           constrain_d = FALSE,
           lower_d = 1e-7,
           rel_tol = 1e-6,
           max_iter = 1000,
+          restart = TRUE,
           sann_options = NULL,
           verbose = FALSE,
           rcond_threshold = 1e-10,
@@ -74,13 +75,13 @@ from which \code{cor_phylo} was called.}
 Defaults to \code{TRUE}.}
 
 \item{method}{Method of optimization using \code{nlopt} or \code{\link[stats]{optim}}.
-Options include \code{"nelder-mead-nlopt"}, \code{"bobyqa"}, \code{"subplex"}, \code{"nelder-mead-r"},
-and \code{"sann"}.
+Options include \code{"bobyqa"}, \code{"nelder-mead-nlopt"}, \code{"subplex"},
+\code{"nelder-mead-r"}, and \code{"sann"}.
 The first three are carried out by \code{nlopt}, and the latter two by
 \code{\link[stats]{optim}}.
 See \url{https://nlopt.readthedocs.io/en/latest/NLopt_Algorithms/} for information
 on the \code{nlopt} algorithms.
-Defaults to \code{"nelder-mead-r"}.}
+Defaults to \code{"bobyqa"} (previously \code{"nelder-mead-r"}).}
 
 \item{no_corr}{A single logical for whether to make all correlations zero.
 Running \code{cor_phylo} with \code{no_corr = TRUE} is useful for comparing it to the same
@@ -103,6 +104,17 @@ in the optimization. Defaults to \code{1e-6}.}
 
 \item{max_iter}{A control parameter dictating the maximum number of iterations
 in the optimization. Defaults to \code{1000}.}
+
+\item{restart}{Logical: after \code{method} converges, restart the optimizer from
+its solution, alternating between another method (\code{"nelder-mead-r"} for
+\code{"bobyqa"}, \code{"bobyqa"} for the others) and \code{method}, until the
+log-likelihood improves by less than \code{rel_tol} (relative). These
+derivative-free optimizers can stop far from the optimum, and a restart
+resets them: e.g. with 500 species, \code{"nelder-mead-r"} alone stopped at a
+log-likelihood 56 units below the optimum in a simulation, and \code{"bobyqa"}
+alone with a correlation of 0.08 instead of 0.46 in another, while both
+reached it with restarts. Also used for bootstrap replicates.
+\code{FALSE} runs \code{method} once, as before. Defaults to \code{TRUE}.}
 
 \item{sann_options}{A named list containing the control parameters for SANN
 minimization.
@@ -177,9 +189,12 @@ the coefficients, as in \code{\link[=pglmm]{pglmm()}}, \code{lme4} and \code{nlm
 overall likelihood (\code{REML = FALSE}).}
 \item{\code{BIC}}{BIC for either the restricted likelihood (\code{REML = TRUE}) or the
 overall likelihood (\code{REML = FALSE}).}
-\item{\code{niter}}{Number of iterations the optimizer used.}
+\item{\code{niter}}{Number of iterations the optimizer used (in all runs, with
+\code{restart = TRUE}).}
 \item{\code{convcode}}{Conversion code for the optimizer.
-This number is \code{0} on success and positive on failure.
+This number is \code{0} on success and positive on failure. With
+\code{restart = TRUE}, it is \code{0} if the last restart converged without
+improving the fit, and otherwise the code of the best fit.
 \describe{
 \item{1}{iteration limit reached}
 \item{2}{generic failure code (nlopt optimizers only).}

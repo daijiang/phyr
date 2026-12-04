@@ -690,13 +690,23 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #' @param REML Whether REML (versus ML) should be used for model fitting.
 #'   Defaults to `TRUE`.
 #' @param method Method of optimization using `nlopt` or \code{\link[stats]{optim}}. 
-#'   Options include `"nelder-mead-nlopt"`, `"bobyqa"`, `"subplex"`, `"nelder-mead-r"`,
-#'   and `"sann"`.
+#'   Options include `"bobyqa"`, `"nelder-mead-nlopt"`, `"subplex"`,
+#'   `"nelder-mead-r"`, and `"sann"`.
 #'   The first three are carried out by `nlopt`, and the latter two by
 #'   \code{\link[stats]{optim}}.
 #'   See \url{https://nlopt.readthedocs.io/en/latest/NLopt_Algorithms/} for information
 #'   on the `nlopt` algorithms.
-#'   Defaults to `"nelder-mead-r"`.
+#'   Defaults to `"bobyqa"` (previously `"nelder-mead-r"`).
+#' @param restart Logical: after `method` converges, restart the optimizer from
+#'   its solution, alternating between another method (`"nelder-mead-r"` for
+#'   `"bobyqa"`, `"bobyqa"` for the others) and `method`, until the
+#'   log-likelihood improves by less than `rel_tol` (relative). These
+#'   derivative-free optimizers can stop far from the optimum, and a restart
+#'   resets them: e.g. with 500 species, `"nelder-mead-r"` alone stopped at a
+#'   log-likelihood 56 units below the optimum in a simulation, and `"bobyqa"`
+#'   alone with a correlation of 0.08 instead of 0.46 in another, while both
+#'   reached it with restarts. Also used for bootstrap replicates.
+#'   `FALSE` runs `method` once, as before. Defaults to `TRUE`.
 #' @param no_corr A single logical for whether to make all correlations zero.
 #'   Running `cor_phylo` with `no_corr = TRUE` is useful for comparing it to the same
 #'   model run with correlations != 0.
@@ -763,9 +773,12 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'     overall likelihood (\code{REML = FALSE}).}
 #'   \item{`BIC`}{BIC for either the restricted likelihood (\code{REML = TRUE}) or the
 #'     overall likelihood (\code{REML = FALSE}).}
-#'   \item{`niter`}{Number of iterations the optimizer used.}
+#'   \item{`niter`}{Number of iterations the optimizer used (in all runs, with
+#'     `restart = TRUE`).}
 #'   \item{`convcode`}{Conversion code for the optimizer.
-#'     This number is \code{0} on success and positive on failure.
+#'     This number is \code{0} on success and positive on failure. With
+#'     `restart = TRUE`, it is \code{0} if the last restart converged without
+#'     improving the fit, and otherwise the code of the best fit.
 #'     \describe{
 #'       \item{1}{iteration limit reached}
 #'       \item{2}{generic failure code (nlopt optimizers only).}
@@ -1004,13 +1017,14 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'           meas_errors = NULL,
 #'           data = sys.frame(sys.parent()),
 #'           REML = TRUE, 
-#'           method = c("nelder-mead-r", "bobyqa",
+#'           method = c("bobyqa", "nelder-mead-r",
 #'               "subplex", "nelder-mead-nlopt", "sann"),
 #'           no_corr = FALSE,
 #'           constrain_d = FALSE,
 #'           lower_d = 1e-7,
 #'           rel_tol = 1e-6,
 #'           max_iter = 1000,
+#'           restart = TRUE,
 #'           sann_options = NULL,
 #'           verbose = FALSE,
 #'           rcond_threshold = 1e-10,
@@ -1024,13 +1038,14 @@ cor_phylo <- function(variates,
                       meas_errors = NULL,
                       data = sys.frame(sys.parent()),
                       REML = TRUE, 
-                      method = c("nelder-mead-r", "bobyqa", "subplex",
+                      method = c("bobyqa", "nelder-mead-r", "subplex",
                                  "nelder-mead-nlopt", "sann"),
                       no_corr = FALSE,
                       constrain_d = FALSE,
                       lower_d = 1e-7,
                       rel_tol = 1e-6, 
                       max_iter = 1000, 
+                      restart = TRUE,
                       sann_options = NULL,
                       verbose = FALSE,
                       rcond_threshold = 1e-10,
@@ -1059,7 +1074,7 @@ cor_phylo <- function(variates,
 
   keep_boots <- match.arg(keep_boots, c("fail", "none", "all"))
   
-  method <- match.arg(method, c("nelder-mead-r", "bobyqa", "subplex",
+  method <- match.arg(method, c("bobyqa", "nelder-mead-r", "subplex",
                                 "nelder-mead-nlopt", "sann"))
 
   call_ <- match.call()
@@ -1068,7 +1083,7 @@ cor_phylo <- function(variates,
     call_[1] <- as.call(quote(cor_phylo()))
   }
   # Fixing later errors when users used `T` or `F` instead of `TRUE` or `FALSE`
-  for (log_par in c("REML", "no_corr", "constrain_d", "verbose")) {
+  for (log_par in c("REML", "no_corr", "constrain_d", "verbose", "restart")) {
     if (!is.null(call_[[log_par]]) && inherits(call_[[log_par]], "name")) {
       call_[[log_par]] <- as.logical(paste(call_[[log_par]]))
     }
@@ -1100,7 +1115,7 @@ cor_phylo <- function(variates,
   #     B_cov, logLik, AIC, BIC
   output <- cor_phylo_cpp(X, U, M, Vphy, REML, constrain_d, lower_d, verbose,
                           rcond_threshold, rel_tol, max_iter, method, no_corr, 
-                          sann)
+                          sann, restart)
   # Taking care of row and column names:
   colnames(output$corrs) <- rownames(output$corrs) <- variate_names
   rownames(output$d) <- variate_names
@@ -1116,7 +1131,7 @@ cor_phylo <- function(variates,
                           output$min_par, output$B, output$d, keep_boots,
                           X, U, M, Vphy, REML, constrain_d, lower_d, verbose,
                           rcond_threshold, rel_tol, max_iter, method, no_corr, 
-                          sann)
+                          sann, restart)
       return(.bo)
     }
     if (requireNamespace("future.apply", quietly = TRUE)) {

@@ -25,8 +25,8 @@ cor_phylo_LL <- function(par, XX, UU, MM, Vphy, tau, REML, constrain_d, lower_d,
 #' @noRd
 #' @name cor_phylo_cpp
 #' 
-cor_phylo_cpp <- function(X, U, M, Vphy, REML, constrain_d, lower_d, verbose, rcond_threshold, rel_tol, max_iter, method, no_corr, sann) {
-    .Call(`_phyr_cor_phylo_cpp`, X, U, M, Vphy, REML, constrain_d, lower_d, verbose, rcond_threshold, rel_tol, max_iter, method, no_corr, sann)
+cor_phylo_cpp <- function(X, U, M, Vphy, REML, constrain_d, lower_d, verbose, rcond_threshold, rel_tol, max_iter, method, no_corr, sann, restart) {
+    .Call(`_phyr_cor_phylo_cpp`, X, U, M, Vphy, REML, constrain_d, lower_d, verbose, rcond_threshold, rel_tol, max_iter, method, no_corr, sann, restart)
 }
 
 #' Inner function to do one bootstrapping rep.
@@ -37,8 +37,8 @@ cor_phylo_cpp <- function(X, U, M, Vphy, REML, constrain_d, lower_d, verbose, rc
 #'
 #' @noRd
 #' 
-one_boot_cpp <- function(rnd_vec, min_par, B, d, keep_boots, X, U, M, Vphy, REML, constrain_d, lower_d, verbose, rcond_threshold, rel_tol, max_iter, method, no_corr, sann) {
-    .Call(`_phyr_one_boot_cpp`, rnd_vec, min_par, B, d, keep_boots, X, U, M, Vphy, REML, constrain_d, lower_d, verbose, rcond_threshold, rel_tol, max_iter, method, no_corr, sann)
+one_boot_cpp <- function(rnd_vec, min_par, B, d, keep_boots, X, U, M, Vphy, REML, constrain_d, lower_d, verbose, rcond_threshold, rel_tol, max_iter, method, no_corr, sann, restart) {
+    .Call(`_phyr_one_boot_cpp`, rnd_vec, min_par, B, d, keep_boots, X, U, M, Vphy, REML, constrain_d, lower_d, verbose, rcond_threshold, rel_tol, max_iter, method, no_corr, sann, restart)
 }
 
 organize_boots <- function(orig_list) {

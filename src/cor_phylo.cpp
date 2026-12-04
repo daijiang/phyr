@@ -351,6 +351,51 @@ void fit_cor_phylo_R(LogLikInfo& ll_info,
 
 
 /*
+ Fit with `method`, and with `restart`, restart the optimizer from the solution,
+ alternating between another method ("nelder-mead-r" for "bobyqa", "bobyqa"
+ for the others) and `method` ("nelder-mead-r" for "sann"), until the
+ log-likelihood improves by less than `rel_tol` (relative), each method having
+ been restarted at least once. Derivative-free optimizers can stop far from
+ the optimum on the ridges of this likelihood, and a restart resets the simplex
+ or trust region; switching methods escapes where one of them stalls.
+ `iters` is the total number of iterations; `convcode` is 0 if the last
+ restart converged (without improving the fit), otherwise that of the best fit.
+ */
+void fit_one(LogLikInfo& ll_info, const double& rel_tol, const int& max_iter,
+             const std::string& method, const std::vector<double>& sann) {
+  if (method == "nelder-mead-r" || method == "sann") {
+    fit_cor_phylo_R(ll_info, rel_tol, max_iter, method, sann);
+  } else {
+    fit_cor_phylo_nlopt(ll_info, rel_tol, max_iter, method);
+  }
+}
+
+void fit_cor_phylo(LogLikInfo& ll_info, const double& rel_tol, const int& max_iter,
+                   const std::string& method, const std::vector<double>& sann,
+                   const bool& restart) {
+  fit_one(ll_info, rel_tol, max_iter, method, sann);
+  if (!restart) return;
+  const std::string other = (method == "bobyqa") ? "nelder-mead-r" : "bobyqa";
+  const std::string same = (method == "sann") ? "nelder-mead-r" : method;
+  for (int k = 0; k < 20; k++) {
+    Rcpp::checkUserInterrupt();
+    LogLikInfo trial(ll_info);
+    trial.par0 = ll_info.min_par;
+    fit_one(trial, rel_tol, max_iter, (k % 2 == 0) ? other : same, sann);
+    const uint_t iters = ll_info.iters + trial.iters;
+    const bool better = trial.LL < ll_info.LL - rel_tol * std::abs(ll_info.LL);
+    if (trial.LL < ll_info.LL) ll_info = trial;
+    ll_info.iters = iters;
+    if (!better && k > 0) {
+      if (trial.convcode == 0) ll_info.convcode = 0;
+      break;
+    }
+  }
+}
+
+
+
+/*
  *******************************************************************************
  *******************************************************************************
  *******************************************************************************
@@ -672,23 +717,17 @@ List cor_phylo_cpp(const arma::mat& X,
                    const int& max_iter,
                    const std::string& method,
                    const bool& no_corr,
-                   const std::vector<double>& sann) {
+                   const std::vector<double>& sann,
+                   const bool& restart) {
   
 
   // LogLikInfo is C++ class to use for organizing info for optimizing
   LogLikInfo ll_info(X, U, M, Vphy, REML, no_corr, constrain_d, 
                      lower_d, verbose, rcond_threshold);
 
-  /*
-   Do the fitting.
-   Methods "nelder-mead-r" and "sann" use R's `stats::optim`.
-   Otherwise, use nlopt.
-   */
-  if (method == "nelder-mead-r" || method == "sann") {
-    fit_cor_phylo_R(ll_info, rel_tol, max_iter, method, sann);
-  } else {
-    fit_cor_phylo_nlopt(ll_info, rel_tol, max_iter, method);
-  }
+  // Do the fitting (methods "nelder-mead-r" and "sann" use R's
+  // `stats::optim`, the others nlopt)
+  fit_cor_phylo(ll_info, rel_tol, max_iter, method, sann, restart);
   
   // Retrieve output from `ll_info` object and convert to list
   // Also do bootstrapping if desired
@@ -725,7 +764,8 @@ List one_boot_cpp(const arma::vec& rnd_vec,
                   const int& max_iter,
                   const std::string& method,
                   const bool& no_corr,
-                  const std::vector<double>& sann) {
+                  const std::vector<double>& sann,
+                  const bool& restart) {
   
   uint_t n = X.n_rows;
   uint_t p = X.n_cols;
@@ -756,18 +796,8 @@ List one_boot_cpp(const arma::vec& rnd_vec,
   // Object to store info for new fit
   LogLikInfo ll_info_new(new_X, U, M, ll_info);
   
-  /*
-   Do the fitting.
-   Methods "nelder-mead-r" and "sann" use R's `stats::optim`.
-   Otherwise, use nlopt.
-   */
-  if (method == "nelder-mead-r" || method == "sann") {
-    // Do the fitting:
-    fit_cor_phylo_R(ll_info_new, rel_tol, max_iter, method, sann);
-  } else {
-    // Same thing for nlopt version
-    fit_cor_phylo_nlopt(ll_info_new, rel_tol, max_iter, method);
-  }
+  // Do the fitting
+  fit_cor_phylo(ll_info_new, rel_tol, max_iter, method, sann, restart);
   
   // Primary output objects:
   arma::mat new_corrs;

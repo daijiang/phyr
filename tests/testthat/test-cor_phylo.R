@@ -49,7 +49,7 @@ test_that("cor_phylo produces proper output", {
                        meas_errors = list(par1 ~ se1, par2 ~ se2),
                        data = data_list$data, phy = data_list$phy,
                        species = ~ species, method = "nelder-mead-r",
-                       lower_d = 0)
+                       lower_d = 0, restart = FALSE)
   ape_cp <- ape::corphylo(X = X, SeM = SeM, U = U, phy = data_list$phy, 
                           method = "Nelder-Mead")
   
@@ -94,6 +94,14 @@ test_that("cor_phylo produces proper output", {
   expect_equal(phyr_cp$logLik, ape_cp$logLik - c_reml)
   expect_equal(phyr_cp$AIC, ape_cp$AIC + 2 * c_reml)
   expect_equal(phyr_cp$BIC, ape_cp$BIC + 2 * c_reml)
+  # the default (bobyqa, restarted) reaches at least the same optimum
+  phyr_def <- cor_phylo(variates = ~ par1 + par2,
+                        covariates = list(par2 ~ cov2a),
+                        meas_errors = list(par1 ~ se1, par2 ~ se2),
+                        data = data_list$data, phy = data_list$phy,
+                        species = ~ species, lower_d = 0)
+  expect_gte(phyr_def$logLik, ape_cp$logLik - c_reml - 1e-6)
+  expect_equal(phyr_def$corrs, phyr_cp$corrs, tolerance = 1e-3)
   
   
   # Test that not converging produces proper warning:
@@ -378,4 +386,45 @@ test_that("cor_phylo measurement errors do not depend on the order of rows", {
     meas_errors = as.matrix(setNames(ds[c("se1", "se2")], c("a", "b")))
   ))
   expect_equal(f3$logLik, f1$logLik, tolerance = 1e-4)
+})
+
+
+test_that("cor_phylo restarts the optimizer from its solution", {
+  skip_on_cran()
+  sim <- function(n, p, seed = 1) {
+    set.seed(seed)
+    phy <- ape::rcoal(n, tip.label = paste0("sp", 1:n))
+    C <- ape::vcv(phy)
+    C <- C / max(C)
+    R <- matrix(0.6, p, p)
+    diag(R) <- 1
+    X <- matrix(t(chol(kronecker(R, C) + diag(1e-8, n * p))) %*% rnorm(n * p), n, p)
+    d <- data.frame(species = phy$tip.label)
+    for (i in 1:p) d[[paste0("x", i)]] <- X[, i]
+    d$u <- rnorm(n)
+    d$x2 <- d$x2 + 0.5 * d$u
+    d$se1 <- d$se2 <- 0.2
+    list(d = d, phy = phy)
+  }
+  s <- sim(200, 2)
+  f <- function(...) cor_phylo(~ x1 + x2, ~ species, s$phy, covariates = list(x2 ~ u),
+                               meas_errors = list(x1 ~ se1, x2 ~ se2), data = s$d, ...)
+  # one run of Nelder-Mead stops far from the optimum; with restarts, both
+  # methods reach it
+  once <- f(method = "nelder-mead-r", restart = FALSE)
+  nm <- f(method = "nelder-mead-r")
+  bq <- f()
+  expect_lt(once$logLik, bq$logLik - 50)
+  expect_equal(nm$logLik, bq$logLik, tolerance = 1e-5)
+  expect_equal(nm$corrs, bq$corrs, tolerance = 1e-3)
+  expect_equal(bq$convcode, 0)
+  expect_gt(bq$niter, f(restart = FALSE)$niter)
+  # bootstrap without measurement errors: the fitted d is above one, which
+  # gave a covariance matrix that is not positive definite (and an error in
+  # the Cholesky decomposition) when the likelihood accepted such matrices
+  s <- sim(50, 2)
+  set.seed(2)
+  fb <- cor_phylo(~ x1 + x2, ~ species, s$phy, data = s$d, boot = 5)
+  expect_gt(max(fb$d), 1)
+  expect_equal(dim(fb$bootstrap$corrs), c(2, 2, 5))
 })
