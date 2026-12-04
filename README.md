@@ -131,9 +131,13 @@ remotes::install_github("daijiang/phyr")
 
 The phyr package has four groups of functions:
 
-1.  community phylogenetic diversity metrics (alpha: `psv`, `psr`,
-    `pse`, etc. and beta: `pcd`), which were included in the `picante`
-    package originally. They were updated with C++ to improve speed.
+1.  community phylogenetic diversity metrics: `phylo_alpha()` (PD,
+    phylogenetic endemism, MPD, MNTD, VPD, PSV, PSR, PSE, PSC, with exact
+    or randomized standardized effect sizes) and `phylo_beta()`
+    (PhyloSor, UniFrac, weighted UniFrac and PCD, with their turnover and
+    nestedness parts), and functions for single indices (`pd`, `mpd`,
+    `psv`, `psr`, `pse`, `psc`, `pcd`, etc.), in C++. See the article
+    *Phylogenetic diversity: alpha and beta*.
 2.  models to estimate correlation between functional traits while
     accounting for phylogenetic relationships (`cor_phylo`), which was
     included in the `ape` package originally. It has new syntax, much

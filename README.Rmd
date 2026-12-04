@@ -80,7 +80,7 @@ remotes::install_github("daijiang/phyr")
 
 The phyr package has four groups of functions:
 
-1. community phylogenetic diversity metrics (alpha: `psv`, `psr`, `pse`, etc. and beta: `pcd`), which were included in the `picante` package originally. They were updated with C++ to improve speed.
+1. community phylogenetic diversity metrics: `phylo_alpha()` (PD, phylogenetic endemism, MPD, MNTD, VPD, PSV, PSR, PSE, PSC, with exact or randomized standardized effect sizes) and `phylo_beta()` (PhyloSor, UniFrac, weighted UniFrac and PCD, with their turnover and nestedness parts), and functions for single indices (`pd`, `mpd`, `psv`, `psr`, `pse`, `psc`, `pcd`, etc.), in C++. See the article *Phylogenetic diversity: alpha and beta*.
 2. models to estimate correlation between functional traits while accounting for phylogenetic relationships (`cor_phylo`), which was included in the `ape` package originally. It has new syntax, much improved performance (C++), and bootstrapping option.
 3. phylogenetic generalized linear mixed models (`pglmm`), which was originally included in the `pez` package. It has a model formula syntax similar to that of `lme4`, maximum likelihood fits with sparse matrices that scale to tens of thousands of species, and a Bayesian model fitting framework based on INLA.
     + Gaussian, binomial, poisson, negative binomial (`"nbinomial"`) and Gamma families; binomial and poisson models are fitted with the Laplace approximation by default, with the same estimates as `lme4::glmer()` and `glmmTMB()`.

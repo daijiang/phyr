@@ -10,6 +10,10 @@ articles:
       - pglmm
       - phyr_example_empirical
       - plot-re
+  - title: "Phylogenetic diversity"
+    navbar: ~
+    contents:
+      - phylo-diversity
   - title: "Performance"
     navbar: ~
     contents:
