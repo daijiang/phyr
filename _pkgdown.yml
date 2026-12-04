@@ -23,6 +23,7 @@ reference:
       - starts_with("ps")
       - mpd
       - pd
+      - phylo_beta
       - pcd
       - pcd_pred
   - title: "Phylogenetic Correlations"

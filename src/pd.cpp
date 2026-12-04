@@ -158,3 +158,64 @@ List pd_cpp(const IntegerVector& parent, const IntegerVector& child,
   return List::create(_["PD"] = PD, _["SR"] = SR, _["mean"] = mean,
                       _["var"] = var, _["N"] = N);
 }
+
+// Branch length shared by each pair of sites, with rooted PD (the branches
+// between the species of a site and the root): an m x m matrix S with
+// S[i, j] the length of the edges with species of both site i and site j below
+// them, and S[i, i] the PD of site i. Edges in postorder.
+// [[Rcpp::export]]
+NumericMatrix shared_pd_cpp(const IntegerVector& parent, const IntegerVector& child,
+                            const NumericVector& len, const int ntip, const int nnode,
+                            const IntegerVector& tip_col, const NumericMatrix& comm) {
+  const int ne = parent.size();
+  const int nn = ntip + nnode;
+  const int m = comm.nrow();
+  std::vector<int> edge_of_node(nn + 1, -1);
+  for (int e = 0; e < ne; e++) edge_of_node[child[e]] = e;
+
+  // the sites with species below each edge (in increasing order)
+  std::vector<std::vector<int>> sites(ne);
+  std::vector<char> c(nn + 1);
+  for (int i = 0; i < m; i++) {
+    Rcpp::checkUserInterrupt();
+    std::fill(c.begin(), c.end(), 0);
+    for (int t = 1; t <= ntip; t++) {
+      const int col = tip_col[t - 1];
+      if (col >= 0 && comm(i, col) > 0) c[t] = 1;
+    }
+    for (int e = 0; e < ne; e++) {
+      if (c[child[e]]) { c[parent[e]] = 1; sites[e].push_back(i); }
+    }
+  }
+
+  // an edge with the same sites as the edge above it adds its length to that
+  // edge (the sites below an edge are a subset of those of the edge above, so
+  // they are the same if there are as many); postorder carries the lengths up
+  // chains of such edges
+  std::vector<double> l(len.begin(), len.end());
+  for (int e = 0; e < ne; e++) {
+    const int pe = edge_of_node[parent[e]];
+    if (pe >= 0 && !sites[e].empty() && sites[pe].size() == sites[e].size()) {
+      l[pe] += l[e];
+      l[e] = 0;
+      std::vector<int>().swap(sites[e]);  // edges above e are later in postorder
+    }
+  }
+
+  NumericMatrix S(m, m);
+  double* s = S.begin();
+  for (int e = 0; e < ne; e++) {
+    const std::vector<int>& L = sites[e];
+    const int K = L.size();
+    if (K == 0 || l[e] == 0) continue;
+    if (e % 64 == 0) Rcpp::checkUserInterrupt();
+    const double le = l[e];
+    for (int a = 0; a < K; a++) {
+      double* col = s + (std::size_t)L[a] * m;  // column L[a], rows L[b] >= L[a]
+      for (int b = a; b < K; b++) col[L[b]] += le;
+    }
+  }
+  for (int j = 0; j < m; j++)
+    for (int i = j + 1; i < m; i++) S(j, i) = S(i, j);
+  return S;
+}

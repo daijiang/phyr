@@ -59,30 +59,12 @@
 #' @examples
 #' pd(comm_a, phylotree)
 pd <- function(comm, tree, include.root = TRUE, standardize = TRUE) {
-  if (!inherits(tree, "phylo")) {
-    stop("`tree` must be a phylogeny (class \"phylo\").", call. = FALSE)
-  }
-  comm <- comm_matrix(comm)
-  sp <- colnames(comm)
-  if (is.null(sp))
-    stop("The community data must have species names as column names.", call. = FALSE)
-  if (anyDuplicated(sp))
-    stop("Species names in the community data are not unique: ",
-         name_list(unique(sp[duplicated(sp)])), call. = FALSE)
-  check_species_overlap(sp, sp[sp %in% tree$tip.label], "phylogeny")
-  if (anyDuplicated(tree$tip.label))
-    stop("Tip labels of the phylogeny are not unique.", call. = FALSE)
-  if (is.null(tree$edge.length)) tree <- ape::compute.brlen(tree, 1)
-  if (anyNA(tree$edge.length) || any(tree$edge.length < 0))
-    stop("The phylogeny has missing or negative branch lengths.", call. = FALSE)
-  tree <- ape::reorder.phylo(tree, "postorder")
-  tip_col <- match(tree$tip.label, sp) - 1L
-  tip_col[is.na(tip_col)] <- -1L
-  pa <- (comm > 0) * 1
-  SR <- as.integer(rowSums(pa[, sp %in% tree$tip.label, drop = FALSE]))
+  dat <- pd_prep(comm, tree)
+  tree <- dat$tree
+  SR <- as.integer(rowSums(dat$pa[, dat$in_tree, drop = FALSE]))
   ns <- if (standardize) sort(unique(SR[SR > 0])) else integer(0)
   x <- pd_cpp(tree$edge[, 1], tree$edge[, 2], tree$edge.length, ape::Ntip(tree),
-              tree$Nnode, as.integer(tip_col), pa, as.integer(ns), include.root)
+              tree$Nnode, dat$tip_col, dat$pa, as.integer(ns), include.root)
   cols <- list(PD = x$PD, SR = x$SR)
   if (standardize) {
     i <- match(x$SR, ns)
@@ -97,5 +79,33 @@ pd <- function(comm, tree, include.root = TRUE, standardize = TRUE) {
     ses[!is.finite(ses)] <- NA
     cols$SES <- ses
   }
-  site_df(cols, comm)
+  site_df(cols, dat$comm)
+}
+
+# Check the community data and the phylogeny of pd() and phylo_beta(), and
+# match them: the tree in postorder with branch lengths, the presence/absence
+# matrix, and for each tip its column in it (-1 if none)
+pd_prep <- function(comm, tree) {
+  if (!inherits(tree, "phylo")) {
+    stop("`tree` must be a phylogeny (class \"phylo\").", call. = FALSE)
+  }
+  comm <- comm_matrix(comm)
+  sp <- colnames(comm)
+  if (is.null(sp))
+    stop("The community data must have species names as column names.", call. = FALSE)
+  if (anyDuplicated(sp))
+    stop("Species names in the community data are not unique: ",
+         name_list(unique(sp[duplicated(sp)])), call. = FALSE)
+  in_tree <- sp %in% tree$tip.label
+  check_species_overlap(sp, sp[in_tree], "phylogeny")
+  if (anyDuplicated(tree$tip.label))
+    stop("Tip labels of the phylogeny are not unique.", call. = FALSE)
+  if (is.null(tree$edge.length)) tree <- ape::compute.brlen(tree, 1)
+  if (anyNA(tree$edge.length) || any(tree$edge.length < 0))
+    stop("The phylogeny has missing or negative branch lengths.", call. = FALSE)
+  tree <- ape::reorder.phylo(tree, "postorder")
+  tip_col <- match(tree$tip.label, sp) - 1L
+  tip_col[is.na(tip_col)] <- -1L
+  list(comm = comm, pa = (comm > 0) * 1, tree = tree, tip_col = as.integer(tip_col),
+       in_tree = in_tree)
 }

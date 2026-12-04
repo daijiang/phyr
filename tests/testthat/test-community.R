@@ -216,6 +216,64 @@ test_that("pd() gives Faith's PD and its exact mean and standard deviation", {
                suppressWarnings(picante::pd(cm, phylotree, include.root = FALSE))$PD[-1])
 })
 
+test_that("phylo_beta() gives PhyloSor, UniFrac and their partitions", {
+  set.seed(3)
+  tree <- ape::di2multi(ape::rtree(40), 0.05)   # not ultrametric, with polytomies
+  tree$root.edge <- 1                           # rooted for picante, not counted
+  cm <- matrix(rbinom(12 * 40, 1, 0.2), 12, 40,
+               dimnames = list(paste0("site", 1:12), tree$tip.label))
+  cm[2, ] <- cm[1, ]                            # identical sites
+  cm[3, ] <- pmax(cm[1, ], cm[4, ])             # nested sites
+  cm[5, ] <- 0
+  cm[5, 7] <- 1                                 # one species
+  # reference: shared and unshared branch lengths from the PD of pairs of sites
+  PD <- pd(cm, tree, standardize = FALSE)$PD
+  pr <- utils::combn(12, 2)
+  PDu <- pd(t(apply(pr, 2, function(p) colSums(cm[p, ]))), tree, standardize = FALSE)$PD
+  a <- PD[pr[1, ]] + PD[pr[2, ]] - PDu
+  b <- PD[pr[1, ]] - a
+  c <- PD[pr[2, ]] - a
+  mn <- pmin(b, c)
+  mx <- pmax(b, c)
+  ref <- list(
+    phylosor = list(turnover = mn / (mn + a), total = (b + c) / (2 * a + b + c)),
+    unifrac = list(turnover = 2 * mn / (2 * mn + a), total = (b + c) / (a + b + c)))
+  # combn() lists pairs in the order of the lower triangle of a dist object
+  for (idx in names(ref)) {
+    x <- phylo_beta(cm, tree, idx, partition = TRUE)
+    expect_s3_class(x$total, "dist")
+    expect_equal(attr(x$total, "Labels"), rownames(cm))
+    expect_equal(as.vector(x$turnover), ref[[idx]]$turnover, tolerance = 1e-12)
+    expect_equal(as.vector(x$total), ref[[idx]]$total, tolerance = 1e-12)
+    expect_equal(as.vector(x$nestedness), as.vector(x$total - x$turnover), tolerance = 1e-12)
+    expect_equal(phylo_beta(cm, tree, idx), x$total)
+    expect_equal(as.matrix(x$total)[1, 2], 0)
+    # multiple-site version (betapart::phylo.beta.multi())
+    shared <- sum(PD) - pd(colSums(cm), tree, standardize = FALSE)$PD
+    m <- phylo_beta(cm, tree, idx, partition = TRUE, pairwise = FALSE)
+    expect_named(m, c("turnover", "nestedness", "total"))
+    expect_equal(m[["total"]], if (idx == "phylosor") {
+      sum(b + c) / (2 * shared + sum(b + c))
+    } else {
+      sum(b + c) / (shared + sum(b + c))
+    })
+    expect_equal(phylo_beta(cm, tree, idx, pairwise = FALSE), m[["total"]])
+  }
+  # abundances, sites without species, species not in the tree
+  cm2 <- cm * (1 + rpois(length(cm), 3))
+  expect_equal(phylo_beta(cm2, tree), phylo_beta(cm > 0, tree))
+  cm2[6:7, ] <- 0
+  x <- as.matrix(phylo_beta(cm2, tree, partition = TRUE)$total)
+  expect_true(is.na(x[6, 7]))
+  expect_equal(x[6, 1], 1)
+  expect_message(phylo_beta(cbind(cm, not_a_tip = 1), tree), "Dropping 1 species")
+  expect_error(phylo_beta(cm[1, ], tree), "two sites")
+  # the same as picante
+  skip_if_not_installed("picante")
+  expect_equal(phylo_beta(cm, tree), 1 - picante::phylosor(cm, tree), ignore_attr = "call")
+  expect_equal(phylo_beta(cm, tree, "unifrac"), picante::unifrac(cm, tree), ignore_attr = "call")
+})
+
 test_that("the C++ and R code of pcd_pred() and pcd() agree", {
   set.seed(1)
   x1 <- quiet_c(pcd_pred(comm_a, comm_b, tree = phylotree, reps = 100))
