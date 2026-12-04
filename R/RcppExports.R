@@ -49,6 +49,10 @@ pcd2_loop <- function(SSii, nsr, SCii, comm, V, nsp_pool, verbose) {
     .Call(`_phyr_pcd2_loop`, SSii, nsr, SCii, comm, V, nsp_pool, verbose)
 }
 
+pd_cpp <- function(parent, child, len, ntip, nnode, tip_col, comm, ns, rooted) {
+    .Call(`_phyr_pd_cpp`, parent, child, len, ntip, nnode, tip_col, comm, ns, rooted)
+}
+
 pglmm_iV_logdetV_cpp <- function(par, mu, Zt, St, nested, logdet, family, totalSize) {
     .Call(`_phyr_pglmm_iV_logdetV_cpp`, par, mu, Zt, St, nested, logdet, family, totalSize)
 }

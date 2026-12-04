@@ -178,6 +178,44 @@ test_that("the standard deviation of MPD is exact", {
   }
 })
 
+test_that("pd() gives Faith's PD and its exact mean and standard deviation", {
+  set.seed(7)
+  # all communities of n species from a pool of 9 of the 25 tips, with polytomies
+  tree <- ape::di2multi(ape::rtree(25), 0.1)
+  pool <- sample(tree$tip.label, 9)
+  for (root in c(TRUE, FALSE)) {
+    for (n in 1:9) {
+      sets <- utils::combn(9, n)
+      comm <- t(apply(sets, 2, function(s) as.numeric(seq_len(9) %in% s)))
+      colnames(comm) <- pool
+      x <- pd(comm, tree, include.root = root)
+      expect_equal(x$PD_mean, rep(mean(x$PD), nrow(comm)))
+      expect_equal(x$PD_sd[1]^2, mean((x$PD - mean(x$PD))^2), tolerance = 1e-10)
+      if (n == 9 || (!root && n == 1)) {
+        expect_true(all(is.na(x$SES)))
+      } else {
+        expect_equal(x$SES, (x$PD - x$PD_mean) / x$PD_sd)
+      }
+    }
+  }
+  # one site, abundances, a tree without branch lengths
+  cm <- as.matrix(comm_a)
+  expect_equal(pd(cm[2, ], phylotree), pd(cm, phylotree)[2, ], ignore_attr = TRUE)
+  expect_equal(pd(cm * 3, phylotree), pd(cm, phylotree))
+  tree_nobl <- phylotree
+  tree_nobl$edge.length <- NULL
+  expect_equal(pd(cm, tree_nobl, standardize = FALSE)$PD,
+               pd(cm, ape::compute.brlen(phylotree, 1), standardize = FALSE)$PD)
+  expect_equal(colnames(pd(cm, phylotree, standardize = FALSE)), c("PD", "SR"))
+  expect_error(pd(cm, ape::vcv(phylotree)), "phylogeny")
+  expect_message(pd(cbind(cm, not_a_tip = 1), phylotree), "Dropping 1 species")
+  # the same PD as picante
+  skip_if_not_installed("picante")
+  expect_equal(pd(cm, phylotree)$PD, picante::pd(cm, phylotree)$PD)
+  expect_equal(pd(cm, phylotree, include.root = FALSE)$PD[-1],
+               suppressWarnings(picante::pd(cm, phylotree, include.root = FALSE))$PD[-1])
+})
+
 test_that("the C++ and R code of pcd_pred() and pcd() agree", {
   set.seed(1)
   x1 <- quiet_c(pcd_pred(comm_a, comm_b, tree = phylotree, reps = 100))

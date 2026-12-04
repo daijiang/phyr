@@ -1,0 +1,101 @@
+#' Faith's phylogenetic diversity (PD) and its exact standardized effect size
+#'
+#' Calculate Faith's phylogenetic diversity (PD) of each site and, with
+#' \code{standardize = TRUE}, its exact mean and standard deviation when the
+#' species of a site are drawn at random from the species pool, and its
+#' standardized effect size (SES).
+#'
+#' PD is the sum of the lengths of the branches that connect the species of a
+#' site (Faith 1992). With \code{include.root = TRUE} (the default, as in
+#' \code{picante::pd()}), these are the branches between the species and the
+#' root of \code{tree}; with \code{include.root = FALSE}, the branches of the
+#' smallest subtree that spans the species (unrooted PD, as in the PhyloMeasures
+#' package), so that a site with one species has a PD of zero. The root edge of
+#' \code{tree} (\code{tree$root.edge}) is not included.
+#'
+#' The null model draws the \code{SR} species of a site uniformly at random,
+#' without replacement, from the species pool, keeping species richness (as the
+#' "taxa.labels" or "richness" null models of randomization approaches do). The
+#' pool is the set of species that are columns of \code{comm} and are tips of
+#' \code{tree}: to use all the tips of the phylogeny as the pool, give
+#' \code{comm} a column for each tip (with zeros for species absent from all
+#' sites). The mean and variance of PD under this null model are computed
+#' exactly from the phylogeny (for rooted PD, see e.g. O'Dwyer et al. 2012; for
+#' unrooted PD, Tsirogiannis & Sandel 2016 give the same values), instead of
+#' being estimated from randomizations as \code{picante::ses.pd()} does, which
+#' is slow and inexact. \code{SES = (PD - PD_mean) / PD_sd} (the phylogenetic
+#' diversity index, PDI): negative values mean species more closely related
+#' than expected by chance (less PD for their number). The null distribution of
+#' PD is skewed for small numbers of species, so the SES is not normally
+#' distributed there.
+#'
+#' @param comm Community data matrix, site as rows and species as columns, site
+#'   names as row names; abundances or presence/absence (any value above zero is
+#'   a presence). A vector of one site, named by species, also works. Species not
+#'   in \code{tree} are dropped with a message.
+#' @param tree A phylogeny of class "phylo". If it has no branch lengths, all
+#'   branches have length one.
+#' @param include.root Logical, default is TRUE: include the branches between the
+#'   species of a site and the root of \code{tree}. FALSE gives unrooted PD.
+#' @param standardize Logical, default is TRUE: compute the mean and standard
+#'   deviation of PD under the null model, and SES.
+#' @return A data frame with one row per site: \code{PD}, species richness
+#'   \code{SR} and, with \code{standardize = TRUE}, \code{PD_mean} and
+#'   \code{PD_sd} (mean and standard deviation of PD under the null model) and
+#'   \code{SES}. SES is NA for sites whose PD does not vary under the null model
+#'   (no species, all species of the pool, or one species for unrooted PD).
+#' @references Faith D.P. 1992. Conservation evaluation and phylogenetic
+#'   diversity. Biological Conservation, 61, 1-10.
+#'
+#'   O'Dwyer J.P., Kembel S.W. & Green J.L. 2012. Phylogenetic diversity theory
+#'   sheds light on the structure of microbial communities. PLoS Computational
+#'   Biology, 8, e1002832.
+#'
+#'   Tsirogiannis C. & Sandel B. 2016. PhyloMeasures: a package for computing
+#'   phylogenetic biodiversity measures and their statistical moments. Ecography,
+#'   39, 709-714.
+#' @seealso \code{\link{mpd}}, \code{\link{psv}}
+#' @export
+#' @examples
+#' pd(comm_a, phylotree)
+pd <- function(comm, tree, include.root = TRUE, standardize = TRUE) {
+  if (!inherits(tree, "phylo")) {
+    stop("`tree` must be a phylogeny (class \"phylo\").", call. = FALSE)
+  }
+  comm <- comm_matrix(comm)
+  sp <- colnames(comm)
+  if (is.null(sp))
+    stop("The community data must have species names as column names.", call. = FALSE)
+  if (anyDuplicated(sp))
+    stop("Species names in the community data are not unique: ",
+         name_list(unique(sp[duplicated(sp)])), call. = FALSE)
+  check_species_overlap(sp, sp[sp %in% tree$tip.label], "phylogeny")
+  if (anyDuplicated(tree$tip.label))
+    stop("Tip labels of the phylogeny are not unique.", call. = FALSE)
+  if (is.null(tree$edge.length)) tree <- ape::compute.brlen(tree, 1)
+  if (anyNA(tree$edge.length) || any(tree$edge.length < 0))
+    stop("The phylogeny has missing or negative branch lengths.", call. = FALSE)
+  tree <- ape::reorder.phylo(tree, "postorder")
+  tip_col <- match(tree$tip.label, sp) - 1L
+  tip_col[is.na(tip_col)] <- -1L
+  pa <- (comm > 0) * 1
+  SR <- as.integer(rowSums(pa[, sp %in% tree$tip.label, drop = FALSE]))
+  ns <- if (standardize) sort(unique(SR[SR > 0])) else integer(0)
+  x <- pd_cpp(tree$edge[, 1], tree$edge[, 2], tree$edge.length, ape::Ntip(tree),
+              tree$Nnode, as.integer(tip_col), pa, as.integer(ns), include.root)
+  cols <- list(PD = x$PD, SR = x$SR)
+  if (standardize) {
+    i <- match(x$SR, ns)
+    cols$PD_mean <- x$mean[i]
+    cols$PD_sd <- sqrt(pmax(x$var[i], 0))
+    # PD does not vary with all species of the pool, or one species for
+    # unrooted PD (the computed variance is then only rounding error)
+    fixed <- x$SR == x$N | (!include.root & x$SR == 1)
+    cols$PD_mean[fixed] <- cols$PD[fixed]
+    cols$PD_sd[fixed] <- 0
+    ses <- (cols$PD - cols$PD_mean) / cols$PD_sd
+    ses[!is.finite(ses)] <- NA
+    cols$SES <- ses
+  }
+  site_df(cols, comm)
+}

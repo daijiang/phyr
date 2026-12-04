@@ -127,6 +127,25 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// pd_cpp
+List pd_cpp(const IntegerVector& parent, const IntegerVector& child, const NumericVector& len, const int ntip, const int nnode, const IntegerVector& tip_col, const NumericMatrix& comm, const IntegerVector& ns, const bool rooted);
+RcppExport SEXP _phyr_pd_cpp(SEXP parentSEXP, SEXP childSEXP, SEXP lenSEXP, SEXP ntipSEXP, SEXP nnodeSEXP, SEXP tip_colSEXP, SEXP commSEXP, SEXP nsSEXP, SEXP rootedSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type parent(parentSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type child(childSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type len(lenSEXP);
+    Rcpp::traits::input_parameter< const int >::type ntip(ntipSEXP);
+    Rcpp::traits::input_parameter< const int >::type nnode(nnodeSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type tip_col(tip_colSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type comm(commSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type ns(nsSEXP);
+    Rcpp::traits::input_parameter< const bool >::type rooted(rootedSEXP);
+    rcpp_result_gen = Rcpp::wrap(pd_cpp(parent, child, len, ntip, nnode, tip_col, comm, ns, rooted));
+    return rcpp_result_gen;
+END_RCPP
+}
 // pglmm_iV_logdetV_cpp
 List pglmm_iV_logdetV_cpp(NumericVector par, arma::vec mu, const arma::sp_mat& Zt, const arma::sp_mat& St, const List& nested, bool logdet, const std::string family, arma::vec totalSize);
 RcppExport SEXP _phyr_pglmm_iV_logdetV_cpp(SEXP parSEXP, SEXP muSEXP, SEXP ZtSEXP, SEXP StSEXP, SEXP nestedSEXP, SEXP logdetSEXP, SEXP familySEXP, SEXP totalSizeSEXP) {
@@ -533,6 +552,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_organize_boots", (DL_FUNC) &_phyr_organize_boots, 1},
     {"_phyr_predict_cpp", (DL_FUNC) &_phyr_predict_cpp, 4},
     {"_phyr_pcd2_loop", (DL_FUNC) &_phyr_pcd2_loop, 7},
+    {"_phyr_pd_cpp", (DL_FUNC) &_phyr_pd_cpp, 9},
     {"_phyr_pglmm_iV_logdetV_cpp", (DL_FUNC) &_phyr_pglmm_iV_logdetV_cpp, 8},
     {"_phyr_pglmm_V", (DL_FUNC) &_phyr_pglmm_V, 8},
     {"_phyr_pglmm_LL_cpp", (DL_FUNC) &_phyr_pglmm_LL_cpp, 11},

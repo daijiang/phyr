@@ -22,6 +22,7 @@ reference:
     contents: 
       - starts_with("ps")
       - mpd
+      - pd
       - pcd
       - pcd_pred
   - title: "Phylogenetic Correlations"
