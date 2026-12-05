@@ -56,8 +56,26 @@
 #'   than two species, but conclusions drawn from assigning communities zero values
 #'   need be carefully explored for any data set. The data sets need not be
 #'   species-community data sets but may be any community data set with an associated phylogeny.
+#' @section Names of arguments and columns:
+#'   \code{psv()}, \code{psr()}, \code{pse()}, \code{psc()} and \code{psd()}
+#'   keep the names of \pkg{picante}: the columns \code{PSVs}, \code{PSRs},
+#'   \code{PSEs}, \code{PSCs} and \code{vars}, and the argument
+#'   \code{compute.var}, which gives the expected variances under the null
+#'   model (not standardized effect sizes). \code{\link{pd}()} and
+#'   \code{\link{mpd}()} use instead \code{standardize = TRUE} (the default)
+#'   for the mean, standard deviation and standardized effect size under the
+#'   null model (e.g. \code{MPD_mean}, \code{MPD_sd}, \code{MPD_ses}).
+#'   \code{\link{phylo_alpha}()} computes all these indices in one call, with
+#'   the same names for all of them (\code{PSV}, \code{PSV_mean},
+#'   \code{PSV_sd}, \code{PSV_ses}, ...); its \code{standardize} is
+#'   \code{FALSE} by default, as the indices without exact null moments need
+#'   randomizations. The standardized effect size of PSV is
+#'   \code{(PSVs - PSV of the pool) / sqrt(vars)}, the \code{PSV_ses} of
+#'   \code{phylo_alpha(standardize = TRUE)}.
 #' @references Helmus M.R., Bland T.J., Williams C.K. & Ives A.R. 2007.
 #'   Phylogenetic measures of biodiversity. American Naturalist, 169, E68-E83
+#' @seealso \code{\link{phylo_alpha}} (all the indices, with standardized
+#'   effect sizes), \code{\link{mpd}}, \code{\link{pd}}
 #' @author Matthew Helmus \email{mrhelmus@@gmail.com}
 #' @export
 #' @rdname psd
@@ -203,7 +221,8 @@ psd <- function(comm, tree, compute.var = TRUE, scale.vcv = TRUE, prune.tree = F
 #'   Tsirogiannis C. & Sandel B. 2016. PhyloMeasures: a package for computing
 #'   phylogenetic biodiversity measures and their statistical moments. Ecography,
 #'   39, 709-714.
-#' @seealso \code{\link{psv}}, \code{\link{pd}}
+#' @seealso \code{\link{psv}}, \code{\link{pd}}, \code{\link{phylo_alpha}} (all the
+#'   indices, with the same names; see the section on names in \code{\link{psd}})
 #' @export
 #' @examples
 #' mpd(comm_a, phylotree)

@@ -77,5 +77,7 @@ phylogenetic biodiversity measures and their statistical moments. Ecography,
 39, 709-714.
 }
 \seealso{
-\code{\link{mpd}}, \code{\link{psv}}, \code{\link{phylo_beta}}
+\code{\link{mpd}}, \code{\link{psv}}, \code{\link{phylo_beta}},
+\code{\link{phylo_alpha}} (all the indices, with the same names; see the
+section on names in \code{\link{psd}})
 }

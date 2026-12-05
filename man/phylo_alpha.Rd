@@ -38,7 +38,10 @@ the abundances of the species.}
 \item{standardize}{Logical, default is FALSE: TRUE adds the mean, standard
 deviation and standardized effect size of the indices under the null
 model: exact for PD, MPD (with \code{abundance = FALSE}), PSV and PSR, and
-for the others from \code{reps} randomizations.}
+for the others from \code{reps} randomizations. (\code{\link{pd}()} and
+\code{\link{mpd}()} give their exact values by default; \code{psv()} and
+\code{psr()} give the expected variances, with \code{compute.var}: see
+the section on names in \code{\link{psd}}.)}
 
 \item{reps}{Number of randomizations for the standardized values of the
 indices without exact ones (PE, MNTD, VPD, PSE, PSC, and MPD with
