@@ -718,8 +718,10 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'   branch lengths of `phy` can be transformed so that the "starter" tree
 #'   has strong phylogenetic signal.
 #'   Defaults to `FALSE`.
-#' @param lower_d Lower bound on the phylogenetic signal parameter.
-#'   Defaults to `1e-7`.
+#' @param lower_d Lower bound on the phylogenetic signal parameter:
+#'   \eqn{d}{d} is estimated as `lower_d + exp(par)` (with `constrain_d = FALSE`), so that
+#'   it cannot go below `lower_d` (the likelihood keeps increasing as \eqn{d}{d} goes to
+#'   zero for data without phylogenetic signal). Defaults to `1e-7`.
 #' @param rel_tol A control parameter dictating the relative tolerance for convergence 
 #'   in the optimization. Defaults to `1e-6`.
 #' @param max_iter A control parameter dictating the maximum number of iterations 
@@ -768,11 +770,16 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'     (\code{REML = TRUE}) or the overall likelihood (\code{REML = FALSE}), of the
 #'     standardized variates. The restricted likelihood is the likelihood integrated over
 #'     the coefficients, as in [pglmm()], `lme4` and `nlme`; versions of phyr before 1.5.0
-#'     (and `ape::corphylo()`) added \eqn{\log(p(n-1))/2}{log(p (n - 1)) / 2} to it.}
+#'     (and `ape::corphylo()`) added \eqn{\log(p(n-1))/2}{log(p (n - 1)) / 2} to it. As
+#'     the variates are standardized (each to a standard deviation of one), it can be
+#'     compared between fits of the same data (e.g. with `no_corr = TRUE`), but not with
+#'     the log-likelihood of models of the unstandardized data.}
 #'   \item{`AIC`}{AIC for either the restricted likelihood (\code{REML = TRUE}) or the
 #'     overall likelihood (\code{REML = FALSE}).}
 #'   \item{`BIC`}{BIC for either the restricted likelihood (\code{REML = TRUE}) or the
-#'     overall likelihood (\code{REML = FALSE}).}
+#'     overall likelihood (\code{REML = FALSE}), with a penalty of \eqn{\log(n)}{log(n)}
+#'     per parameter (\eqn{\log(n/\pi)}{log(n / pi)} before phyr 2.0.0, as in
+#'     `ape::corphylo()`).}
 #'   \item{`niter`}{Number of iterations the optimizer used (in all runs, with
 #'     `restart = TRUE`).}
 #'   \item{`convcode`}{Conversion code for the optimizer.

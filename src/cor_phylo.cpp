@@ -524,7 +524,7 @@ LogLikInfo::LogLikInfo(const arma::mat& X,
   safe_chol(L, "model fitting");
   L = L.t();
   
-  par0 = make_par(p, L, no_corr);
+  par0 = make_par(p, L, no_corr, constrain_d);
   min_par = par0;
 
 }
@@ -580,7 +580,7 @@ LogLikInfo::LogLikInfo(const arma::mat& X,
   safe_chol(L, "a bootstrap replicate");
   L = L.t();
   
-  par0 = make_par(p, L, no_corr);
+  par0 = make_par(p, L, no_corr, constrain_d);
   min_par = par0;
 
 }
@@ -663,7 +663,7 @@ List cp_get_output(const arma::mat& X,
   double k = ll_info.min_par.n_elem + ll_info.UU.n_cols;
   double AIC, BIC;
   AIC = -2 * logLik + 2 * k;
-  BIC = -2 * logLik + k * std::log(n / arma::datum::pi);
+  BIC = -2 * logLik + k * std::log(static_cast<double>(n));
   
   std::vector<double> rcond_vals = return_rcond_vals(ll_info);
   

@@ -204,7 +204,12 @@ inline arma::vec pnorm_cpp(const arma::vec& values, const bool& lower_tail) {
  */
 
 
-inline arma::vec make_par(const uint_t& p, const arma::mat& L, const bool& no_corr) {
+// Starting values: the entries of L, then those of d (0.5 on the scale of the
+// parameters: the logit of d with constrain_d, log(d - lower_d) otherwise, for
+// d = 0.5 + lower_d)
+inline arma::vec make_par(const uint_t& p, const arma::mat& L, const bool& no_corr,
+                          const bool& constrain_d) {
+  const double d0 = constrain_d ? 0.5 : std::log(0.5);
   
   
   
@@ -212,7 +217,7 @@ inline arma::vec make_par(const uint_t& p, const arma::mat& L, const bool& no_co
     
     uint_t par_size = (static_cast<double>(p) / 2.0) * (1 + p) + p;
     arma::vec par0(par_size);
-    par0.fill(0.5);
+    par0.fill(d0);
     
     for (uint_t i = 0, j = 0, k = p - 1; i < p; i++) {
       par0(arma::span(j, k)) = L(arma::span(i, p-1), i);
@@ -226,7 +231,7 @@ inline arma::vec make_par(const uint_t& p, const arma::mat& L, const bool& no_co
   
   
   arma::vec par0(p * 2);
-  par0.fill(0.5);
+  par0.fill(d0);
   arma::vec Ldiag = L.diag();
   for (uint_t i = 0; i < p; i++) par0(i) = Ldiag(i);
   
@@ -320,14 +325,17 @@ inline arma::vec make_d(NumericVector par,
     d *= (upper_d - lower_d);
     d += lower_d;
   } else {
+    // d = lower_d + exp(par): lower_d is a bound, and the optimizers can move
+    // d towards it (par towards -Inf) without stopping at d = lower_d
     d.set_size(p);
     for (uint_t i = 0, j = (size_ - p); j < size_; i++, j++) {
-      d(i) = par[j];
+      if (par[j] > std::log(10.0)) {
+        return_max = true;
+        return d;
+      }
+      d(i) = std::exp(par[j]);
     }
     d += lower_d;
-    /*  --------------------------------  */
-    if (arma::max(d) > 10) return_max = true;
-    /*  --------------------------------  */
   }
   return d;
 }
@@ -342,7 +350,7 @@ inline arma::vec make_d(const arma::vec& par, const uint_t& p,
     d *= (upper_d - lower_d);
     d += lower_d;
   } else {
-    d = par.tail(p);
+    d = arma::exp(par.tail(p));
     d += lower_d;
   }
   return d;

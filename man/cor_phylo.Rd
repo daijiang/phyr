@@ -96,8 +96,10 @@ branch lengths of \code{phy} can be transformed so that the "starter" tree
 has strong phylogenetic signal.
 Defaults to \code{FALSE}.}
 
-\item{lower_d}{Lower bound on the phylogenetic signal parameter.
-Defaults to \code{1e-7}.}
+\item{lower_d}{Lower bound on the phylogenetic signal parameter:
+\eqn{d}{d} is estimated as \code{lower_d + exp(par)} (with \code{constrain_d = FALSE}), so that
+it cannot go below \code{lower_d} (the likelihood keeps increasing as \eqn{d}{d} goes to
+zero for data without phylogenetic signal). Defaults to \code{1e-7}.}
 
 \item{rel_tol}{A control parameter dictating the relative tolerance for convergence
 in the optimization. Defaults to \code{1e-6}.}
@@ -184,11 +186,16 @@ respectively. Rownames indicate which coefficient it refers to.}
 (\code{REML = TRUE}) or the overall likelihood (\code{REML = FALSE}), of the
 standardized variates. The restricted likelihood is the likelihood integrated over
 the coefficients, as in \code{\link[=pglmm]{pglmm()}}, \code{lme4} and \code{nlme}; versions of phyr before 1.5.0
-(and \code{ape::corphylo()}) added \eqn{\log(p(n-1))/2}{log(p (n - 1)) / 2} to it.}
+(and \code{ape::corphylo()}) added \eqn{\log(p(n-1))/2}{log(p (n - 1)) / 2} to it. As
+the variates are standardized (each to a standard deviation of one), it can be
+compared between fits of the same data (e.g. with \code{no_corr = TRUE}), but not with
+the log-likelihood of models of the unstandardized data.}
 \item{\code{AIC}}{AIC for either the restricted likelihood (\code{REML = TRUE}) or the
 overall likelihood (\code{REML = FALSE}).}
 \item{\code{BIC}}{BIC for either the restricted likelihood (\code{REML = TRUE}) or the
-overall likelihood (\code{REML = FALSE}).}
+overall likelihood (\code{REML = FALSE}), with a penalty of \eqn{\log(n)}{log(n)}
+per parameter (\eqn{\log(n/\pi)}{log(n / pi)} before phyr 2.0.0, as in
+\code{ape::corphylo()}).}
 \item{\code{niter}}{Number of iterations the optimizer used (in all runs, with
 \code{restart = TRUE}).}
 \item{\code{convcode}}{Conversion code for the optimizer.
