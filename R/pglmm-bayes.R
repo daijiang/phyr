@@ -769,8 +769,13 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
       if (full) {
         s <- INLA::inla.posterior.sample(k, fit, selection = list(Predictor = 0), num.threads = "1:1")
         linkinv(do.call(cbind, lapply(s, function(x) x$latent[seq_len(n)])))
+      } else if (!is.null(fit$marginals.linear.predictor)) {
+        # draws of the linear predictor (those of the interpolated marginals of
+        # the fitted values can be slightly negative near zero)
+        linkinv(do.call(rbind, lapply(fit$marginals.linear.predictor[seq_len(n)],
+                                      INLA::inla.rmarginal, n = k)))
       } else {
-        do.call(rbind, lapply(fit$marginals.fitted.values[seq_len(n)], INLA::inla.rmarginal, n = k))
+        pmax(do.call(rbind, lapply(fit$marginals.fitted.values[seq_len(n)], INLA::inla.rmarginal, n = k)), 0)
       }
     } else {
       beta <- if (full) {
