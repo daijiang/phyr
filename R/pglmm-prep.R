@@ -5,8 +5,10 @@
 # Cholesky decomposition exists and its smallest pivot is not negligible
 pglmm_is_pd <- function(V, tol = 1e-10) {
   V <- as.matrix(V)
+  # (with missing values, chol() fails with some BLAS and gives NaN with others)
+  if (!all(is.finite(V))) return(FALSE)
   R <- tryCatch(chol(V), error = function(e) NULL)
-  !is.null(R) && min(diag(R))^2 > tol * max(abs(diag(V)))
+  !is.null(R) && isTRUE(min(diag(R))^2 > tol * max(abs(diag(V))))
 }
 
 # Whether a matrix is symmetric, up to rounding (missing values are left to

@@ -415,8 +415,10 @@ test_that("cor_phylo restarts the optimizer from its solution", {
   nm <- f(method = "nelder-mead-r")
   bq <- f()
   expect_lt(once$logLik, bq$logLik - 50)
-  expect_equal(nm$logLik, bq$logLik, tolerance = 1e-5)
-  expect_equal(nm$corrs, bq$corrs, tolerance = 1e-3)
+  # (the likelihood is flat near the optimum: the two methods stop within
+  # 0.01 of each other, at slightly different places on different platforms)
+  expect_lt(abs(nm$logLik - bq$logLik), 0.01)
+  expect_equal(nm$corrs, bq$corrs, tolerance = 0.01)
   expect_equal(bq$convcode, 0)
   expect_gt(bq$niter, f(restart = FALSE)$niter)
   # bootstrap without measurement errors: the fitted d is above one, which
