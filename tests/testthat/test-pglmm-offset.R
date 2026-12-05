@@ -24,6 +24,7 @@ make_offset_data <- function(seed = 4, nsp = 30, nsite = 8) {
 od <- make_offset_data()
 
 test_that("offsets give the same fits as glmmTMB", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("glmmTMB")
   d <- od$d
   C <- od$C

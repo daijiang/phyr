@@ -105,6 +105,7 @@ test_that("pglmm_compare is pglmm with (1 | sp__) but without (1 | sp)", {
 })
 
 test_that("gaussian pglmm_compare agrees with phylolm", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("phylolm")
   # phylolm(model = "BM", measurement_error = TRUE): V = s2 C + s2_error I, the
   # model of pglmm_compare(), also for trees that are not ultrametric. With

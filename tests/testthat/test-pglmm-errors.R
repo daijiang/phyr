@@ -202,6 +202,7 @@ test_that("random.effects lists and cov_ranef together with the dense code", {
 })
 
 test_that("sigma() and deviance()", {
+  skip_on_cran() # (compares with another package)
   set.seed(3)
   d <- data.frame(sp = rep(paste0("sp", 1:10), 6), site = rep(paste0("s", 1:6), each = 10))
   d$y <- rnorm(60, sd = 2)

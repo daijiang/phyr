@@ -144,6 +144,7 @@ test_that("pglmm_matrix_structure() does not depend on the family", {
 })
 
 test_that("the log-likelihood of gaussian models is the same as that of lme4", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("lme4")
   set.seed(3)
   d <- expand.grid(sp = paste0("s", 1:12), site = paste0("site", 1:8), stringsAsFactors = FALSE)
@@ -227,6 +228,7 @@ test_that("PQL and dense fits do not depend on the location of covariates", {
 })
 
 test_that("unused factor levels are dropped; models without fixed effects stop clearly", {
+  skip_on_cran() # (compares with another package)
   set.seed(2)
   d <- data.frame(sp = rep(letters[1:8], 6), site = rep(1:6, each = 8), y = rnorm(48), x = rnorm(48),
                   f = factor(sample(c("a", "b", "c"), 48, TRUE), levels = c("a", "b", "c", "z")))

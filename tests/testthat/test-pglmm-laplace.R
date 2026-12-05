@@ -132,6 +132,7 @@ test_that("Laplace likelihood equals an explicit dense computation", {
 })
 
 test_that("Laplace fits match glmer (non-phylogenetic terms)", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("lme4")
   s <- sim_laplace_data(nsp = 30, nsite = 8, seed = 2)
   d <- s$d
@@ -152,6 +153,7 @@ test_that("Laplace fits match glmer (non-phylogenetic terms)", {
 })
 
 test_that("Laplace fits match glmmTMB with a phylogeny (ML and REML)", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("glmmTMB")
   s <- sim_laplace_data(nsp = 40, nsite = 6, seed = 3)
   d <- s$d
@@ -241,6 +243,7 @@ test_that("method = 'Laplace' stops for what it does not support", {
 })
 
 test_that("pglmm_compare(method = 'Laplace') matches glmmTMB", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("glmmTMB")
   set.seed(7)
   phy <- ape::rcoal(60)

@@ -19,6 +19,7 @@ ci_data <- function(seed = 2, nsp = 40, nsite = 10) {
 }
 
 test_that("profile intervals of gaussian ML fits are those of lme4", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("lme4")
   dd <- ci_data()
   m <- qpglmm(y ~ x + (1 | sp) + (1 | site), dd$d, REML = FALSE, sparse = TRUE)

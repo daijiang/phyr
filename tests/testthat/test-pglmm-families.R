@@ -89,6 +89,7 @@ test_that("negative binomial pglmm agrees with glmmTMB", {
 })
 
 test_that("negative binomial pglmm is close to glmer.nb", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("lme4")
   # glmer.nb() maximizes a slightly different Laplace approximation (lme4's
   # approximation for the non-canonical log link of the negative binomial):
@@ -225,6 +226,7 @@ make_gamma_data <- function(seed = 21, nsp = 30, nsite = 8, shape = 3) {
 gd <- make_gamma_data()
 
 test_that("Gamma pglmm gives the same fits as glmmTMB", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("glmmTMB")
   d <- gd$d
   C <- gd$C
@@ -318,6 +320,7 @@ test_that("Gamma models give errors when not supported", {
 })
 
 test_that("binomial models with the probit and cloglog links", {
+  skip_on_cran() # (compares with another package)
   # derivatives of the log density in eta (finite differences)
   for (lk in c("probit", "cloglog")) {
     f <- phyr:::pglmm_family_spec(structure("binomial", link = lk))$laplace(c(0, 1, 3, 2), c(1, 1, 5, 4))$fam
@@ -373,6 +376,7 @@ test_that("binomial models with the probit and cloglog links", {
 })
 
 test_that("beta-binomial models: as glmmTMB(family = betabinomial())", {
+  skip_on_cran() # (compares with another package)
   # log density and derivatives (finite differences), with the sums over the counts
   Y <- c(0, 1, 3, 5, 2, 0, 7)
   size <- c(1, 4, 5, 5, 4, 3, 10)
@@ -435,6 +439,7 @@ test_that("beta-binomial models: as glmmTMB(family = betabinomial())", {
 })
 
 test_that("beta models: as glmmTMB(family = beta_family())", {
+  skip_on_cran() # (compares with another package)
   Y <- c(0.1, 0.5, 0.93, 0.02, 0.7, 0.33)
   wt <- c(1, 2, 0.5, 1, 1, 3)
   lp <- phyr:::pglmm_family_spec("beta")$laplace(Y, NULL, wt)
@@ -493,6 +498,7 @@ test_that("beta models: as glmmTMB(family = beta_family())", {
 })
 
 test_that("zero-inflated poisson and negative binomial models with bayes = FALSE", {
+  skip_on_cran() # (compares with another package)
   Y <- c(0, 0, 1, 3, 0, 7, 2, 0)
   wt <- c(1, 2, 1, 0.5, 1, 1, 3, 1)
   e <- c(-1, 0.5, 0, 1.2, 2, 1.8, 0.3, -2)

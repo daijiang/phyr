@@ -22,6 +22,7 @@ weights_data <- function(seed = 1, nsp = 40, nsite = 8) {
 }
 
 test_that("gaussian weights divide the residual variance, as lmer()", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("lme4")
   d <- weights_data()$d
   for (reml in c(FALSE, TRUE)) {
@@ -68,6 +69,7 @@ test_that("weights can be a column name, a string or a vector; weights of 1 chan
 })
 
 test_that("binomial weights are numbers of trials, as glm() and glmer()", {
+  skip_on_cran() # (compares with another package)
   b <- weights_data()
   d <- b$d
   m1 <- qpglmm(prop ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
@@ -88,6 +90,7 @@ test_that("binomial weights are numbers of trials, as glm() and glmer()", {
 })
 
 test_that("poisson, nbinomial and Gamma weights multiply the log-likelihood", {
+  skip_on_cran() # (compares with another package)
   d <- weights_data()$d
   # integer weights are the same as repeated rows (with the same random effects)
   dd <- d[rep(seq_len(nrow(d)), d$k), ]

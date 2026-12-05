@@ -28,6 +28,7 @@ test_that("terms() and model.matrix() give the fixed effects", {
 })
 
 test_that("emmeans gives the same estimated marginal means as with lmer() and glmer()", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("emmeans")
   skip_if_not_installed("estimability")
   skip_if_not_installed("lme4")
@@ -74,6 +75,7 @@ test_that("emmeans works with phylogenetic models, and not with bayes = TRUE", {
 })
 
 test_that("marginaleffects gives the same slopes and predictions as with lmer() and glmer()", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("marginaleffects")
   skip_if_not_installed("lme4")
   op <- options(marginaleffects_model_classes = "communityPGLMM")
@@ -108,6 +110,7 @@ test_that("marginaleffects gives the same slopes and predictions as with lmer() 
 })
 
 test_that("effects gives the effects of the fixed effects", {
+  skip_on_cran() # (compares with another package)
   skip_if_not_installed("effects")
   d <- compat_data()$d
   # (effects cannot find the data of lmer() models fitted inside test_that(),
