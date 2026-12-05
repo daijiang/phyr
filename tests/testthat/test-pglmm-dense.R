@@ -167,7 +167,10 @@ test_that("deprecated and removed names", {
   # the arguments tree and tree_site are defunct
   expect_error(pglmm(f, d, tree = phylotree), "removed in phyr 1.9.0.*cov_ranef")
   expect_error(pglmm_plot_ranef(f, d, tree = phylotree, show.image = FALSE), "removed in phyr 1.9.0")
-  expect_false(exists("communityPGLMM.profile.LRT", envir = asNamespace("phyr"), inherits = FALSE))
+  # removed in phyr 1.9.0: an error names the replacement
+  expect_error(communityPGLMM.profile.LRT(m2), "pglmm_profile_LRT")
+  expect_error(communityPGLMM.matrix.structure(f, d), "pglmm_matrix_structure")
+  expect_error(communityPGLMM.predicted.values(m2), "pglmm_predicted_values")
 })
 
 test_that("dense fits: starting values relative to the residual variance, PQL log-likelihood", {
