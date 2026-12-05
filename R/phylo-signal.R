@@ -39,10 +39,11 @@
 #' where \eqn{C(\lambda)} is the phylogenetic covariance with off-diagonal
 #' elements multiplied by \eqn{\lambda}. For lambda, \eqn{\sigma^2} and
 #' \eqn{\lambda} are estimated by maximum likelihood with the mean profiled out
-#' by GLS; \eqn{\lambda} is searched on \[0, maximum lambda\] where the
-#' maximum keeps the covariance valid (1 for an ultrametric tree with no
-#' polytomy at the root, often slightly above 1), first on a grid and then
-#' refined, so results do not depend on random starting values.
+#' by GLS; \eqn{\lambda} is searched on \[0, maximum lambda\], first on a
+#' grid and then refined, so results do not depend on random starting values.
+#' For an ultrametric tree, the maximum keeps the covariance valid (1 for a
+#' tree with a polytomy at the root, often slightly above 1); for a tree that
+#' is not ultrametric, it is 1 (as in \code{phytools::phylosig()}).
 #'
 #' For K, \eqn{\sigma^2} of \eqn{V = \sigma^2 C + diag(se^2)} is estimated by
 #' maximum likelihood, multiplied by \eqn{n/(n-1)}, and K is computed from
@@ -223,9 +224,14 @@ ps_prepare <- function(x, phy, se) {
   dep <- ape::node.depth.edgelength(phy)
   h <- dep[1:n] # root-to-tip heights, diag(vcv(phy))
   max_inner <- max(dep[(n + 1):(n + phy$Nnode)])
-  # largest lambda keeping lambda * C + (1 - lambda) * diag(h) a covariance:
-  # max(C) / max(off-diagonal C), as in phytools::maxLambda()
-  max_lambda <- if (max_inner > 0) max(h) / max_inner else 1
+  # largest lambda: for ultrametric trees, the one keeping
+  # lambda * C + (1 - lambda) * diag(h) a covariance, max(C) / max(off-diagonal
+  # C); 1 otherwise (as phytools::maxLambda()): above 1, the variance of the
+  # branch of a tip, lambda * t + (1 - lambda) * h, can be negative for tips
+  # whose height is less than that of other tips, which the three-point
+  # algorithm cannot use
+  ultrametric <- diff(range(h)) <= 1e-8 * max(h)
+  max_lambda <- if (ultrametric && max_inner > 0) max(h) / max_inner else 1
 
   y <- unname(x[phy$tip.label])
   se2 <- if (is.null(se)) rep(0, n) else unname(se[phy$tip.label])^2
@@ -306,7 +312,12 @@ ps_lambda <- function(pr, test) {
   i <- which.max(gl)
   lo <- grid[max(i - 1, 1)]
   hi <- grid[min(i + 1, length(grid))]
-  fit <- stats::optimise(function(l) -prof(l)[1], interval = c(lo, hi), tol = 1e-10)
+  # (a large finite value where V is not a covariance, instead of Inf, which
+  # optimise() warns about)
+  fit <- stats::optimise(function(l) {
+    ll <- prof(l)[1]
+    if (is.finite(ll)) -ll else .Machine$double.xmax
+  }, interval = c(lo, hi), tol = 1e-10)
   if (-fit$objective >= gl[i]) {
     lambda <- fit$minimum
   } else {
@@ -338,6 +349,11 @@ ps_K <- function(pr, test, nsim) {
       logL <- NA_real_
     }
     tp <- ps_tp(p, sig2, se2, y)
+    if (anyNA(tp)) {
+      stop("K cannot be computed: the phylogenetic covariance matrix is singular (tips with ",
+           "branches of length zero, e.g. identical species). Give their standard errors (se), ",
+           "or use method = \"lambda\".", call. = FALSE)
+    }
     a <- tp[3] / tp[2]
     trV <- sig2 * sum_h + sum(se2)
     K <- (sum((y - a)^2) / ps_quad(tp)) / ((trV - n / tp[2]) / (n - 1))

@@ -282,3 +282,19 @@ test_that("tidy() and glance() give one-row data frames with the same columns", 
   expect_equal(nrow(all_g), 4)
   expect_equal(names(all_g), c("nobs", "sig2", "logLik", "logLik0", "nsim"))
 })
+
+test_that("lambda is at most 1 for trees that are not ultrametric, without warnings", {
+  set.seed(4)
+  phy <- ape::rtree(100)
+  x <- setNames(as.vector(t(chol(ape::vcv(phy))) %*% rnorm(100)), phy$tip.label)
+  expect_no_warning(r <- phylo_signal(x, phy, method = "lambda", test = FALSE))
+  expect_lte(r$lambda, 1)
+  expect_gt(r$lambda, 0.9)
+})
+
+test_that("K stops with a clear message when the covariance matrix is singular", {
+  phy <- ape::read.tree(text = "((a:0,b:0):1,(c:0.5,d:0.5):0.5);")
+  x <- c(a = 1, b = 1.2, c = 0.3, d = -0.4)
+  expect_error(phylo_signal(x, phy, method = "K", test = FALSE), "singular")
+  expect_true(is.finite(phylo_signal(x, phy, method = "K", se = rep(0.1, 4), test = FALSE)$K))
+})
