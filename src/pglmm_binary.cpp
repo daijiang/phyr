@@ -385,7 +385,6 @@ static double pql_ll_and_grad(unsigned n_par, const double* x, double* grad,
     bool have_chol_dense = false;
     arma::mat iA_U_g;
     arma::mat iV_dense;
-    bool have_iV_dense = false;
 
     // ===== PATH A: non-nested only, Woodbury with D=diag(iW) =====
     if (q_Nested == 0) {
@@ -540,7 +539,6 @@ static double pql_ll_and_grad(unsigned n_par, const double* x, double* grad,
             } else {
                 iV_dense = iA1; logdetV = logdetA;
             }
-            have_iV_dense = true;
             v    = iV_dense * H;
             HiVH = arma::dot(H, v);
             if (REML) { iVX_d = iV_dense * X; denom = X.t() * iVX_d; have_reml_denom = true; }
