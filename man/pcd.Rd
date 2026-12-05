@@ -15,7 +15,8 @@ Species with identical rows in the var-cov matrix (e.g. tips joined by branches
 of length zero) are allowed with \code{cpp = TRUE}: they count as one species
 in the conditional covariances.}
 
-\item{expectation}{nsp_pool, psv_bar, psv_pool, and nsr calculated from \code{pcd_pred()}.}
+\item{expectation}{nsp_pool, psv_bar, psv_pool, and nsr calculated from \code{pcd_pred()}.
+The species of \code{comm} must be in its pool (an error otherwise).}
 
 \item{cpp}{Whether to use loops written with c++, default is TRUE.}
 

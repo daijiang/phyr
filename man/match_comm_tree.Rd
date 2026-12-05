@@ -7,17 +7,21 @@
 match_comm_tree(comm, tree, comm_2 = NULL)
 }
 \arguments{
-\item{comm}{A site by species data frame, with site names as row names.}
+\item{comm}{A site by species data frame (or matrix), with site names as row names.}
 
 \item{tree}{A phylogeny with "phylo" as class.}
 
-\item{comm_2}{Another optional site by species data frame, if presented, both community data and the phylogeny
-will have the same set of species. This can be useful for PCD with custom species pool.}
+\item{comm_2}{Another optional site by species data frame, e.g. the species pool of
+\code{\link[=pcd]{pcd()}}. The phylogeny then keeps the species of \code{comm} or \code{comm_2} (the union, that
+are in the phylogeny), and both community data sets get the same columns, those
+of the tips: a species that is in only one of them gets a column of zeros in the
+other, with a message.}
 }
 \value{
-A list of the community data and the phylogeny.
+A list of the community data (\code{comm}, and \code{comm_2} if given) and the phylogeny.
 }
 \description{
-This function will remove species from community data that are not in the phylogeny.
-It will also remove tips from the phylogeny that are not in the community data.
+Removes the species of the community data that are not in the phylogeny, and
+the tips of the phylogeny that are not in the community data; the columns of
+the community data are then in the order of the tips.
 }

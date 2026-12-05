@@ -24,8 +24,10 @@ var-cov matrix of a phylogeny is).}
 set cpp = FALSE. This normally will run without errors, but slower.}
 }
 \value{
-A list with species richness of the pool, expected PSV, PSV of the pool,
-and unique number of species richness across sites.
+A list with species richness of the pool (\code{nsp_pool}), expected PSV (\code{psv_bar}),
+PSV of the pool (\code{psv_pool}), the unique numbers of species richness across sites
+(\code{nsr}), and the species of the pool (\code{sp_pool}, used by \code{\link[=pcd]{pcd()}} to check its
+communities).
 }
 \description{
 This function will calculate expected PCD from one or two sets of communities (depends on the species pool)

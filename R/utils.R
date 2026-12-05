@@ -74,14 +74,18 @@ rm_site_noobs = function(df, warn = FALSE) {
 
 #' Match phylogeny with community data
 #'
-#' This function will remove species from community data that are not in the phylogeny.
-#' It will also remove tips from the phylogeny that are not in the community data.
+#' Removes the species of the community data that are not in the phylogeny, and
+#' the tips of the phylogeny that are not in the community data; the columns of
+#' the community data are then in the order of the tips.
 #'
-#' @param comm A site by species data frame, with site names as row names.
+#' @param comm A site by species data frame (or matrix), with site names as row names.
 #' @param tree A phylogeny with "phylo" as class.
-#' @param comm_2 Another optional site by species data frame, if presented, both community data and the phylogeny
-#' will have the same set of species. This can be useful for PCD with custom species pool.
-#' @return A list of the community data and the phylogeny.
+#' @param comm_2 Another optional site by species data frame, e.g. the species pool of
+#'   [pcd()]. The phylogeny then keeps the species of `comm` or `comm_2` (the union, that
+#'   are in the phylogeny), and both community data sets get the same columns, those
+#'   of the tips: a species that is in only one of them gets a column of zeros in the
+#'   other, with a message.
+#' @return A list of the community data (`comm`, and `comm_2` if given) and the phylogeny.
 #' @export
 #'
 match_comm_tree = function(comm, tree, comm_2 = NULL){
@@ -94,9 +98,8 @@ match_comm_tree = function(comm, tree, comm_2 = NULL){
   }
 
   tree_tips = tree$tip.label
-  comm_taxa = colnames(comm)
+  comm_taxa = union(colnames(comm), if (!is.null(comm_2)) colnames(comm_2))
   intersect_taxa = intersect(tree_tips, comm_taxa)
-  if(!is.null(comm_2)) intersect_taxa = intersect(intersect_taxa, colnames(comm_2))
 
   if(length(intersect_taxa) == 0){
     stop("No species in common between the community data and the phylogeny")
@@ -110,10 +113,22 @@ match_comm_tree = function(comm, tree, comm_2 = NULL){
   if(!all(comm_taxa %in% tree_tips)){
     message("Dropping species from the community data that are not in the phylogeny")
   }
-  comm = comm[, tree$tip.label, drop = FALSE] # this will sort the comm data, and remove sp if needed
+  # the columns of the tips (in their order), with zeros for the species that
+  # are only in the other data set
+  fill = function(x, what) {
+    miss = setdiff(tree$tip.label, colnames(x))
+    if (length(miss)) {
+      message(length(miss), " species of the phylogeny that are not in ", what,
+              " were added to it with zeros")
+      z = matrix(0, nrow(x), length(miss), dimnames = list(rownames(x), miss))
+      x = if (is.data.frame(x)) cbind(x, as.data.frame(z)) else cbind(x, z)
+    }
+    x[, tree$tip.label, drop = FALSE]
+  }
+  comm = fill(comm, "comm")
 
   if(!is.null(comm_2)){
-    return(list(comm = comm, tree = tree, comm_2 = comm_2[, tree$tip.label, drop = FALSE]))
+    return(list(comm = comm, tree = tree, comm_2 = fill(comm_2, "comm_2")))
   } else {
     return(list(comm = comm, tree = tree))
   }
@@ -131,7 +146,7 @@ match_comm_tree = function(comm, tree, comm_2 = NULL){
 vcv2 = function(phy, corr = FALSE){
   if(corr){
     vcv = ape::vcv.phylo(phy, corr = FALSE)
-    cov2cor_cpp(vcv)
+    cov2cor_cpp(vcv) # (in place)
     return(vcv)
   } else {
     return(ape::vcv.phylo(phy, corr = FALSE))

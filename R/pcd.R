@@ -22,8 +22,10 @@
 #' @param reps Number of random draws, default is 1000 times.
 #' @param cpp Whether to use loops written with c++, default is TRUE. If you came across with errors, try to
 #'   set cpp = FALSE. This normally will run without errors, but slower.
-#' @return A list with species richness of the pool, expected PSV, PSV of the pool, 
-#'   and unique number of species richness across sites.
+#' @return A list with species richness of the pool (`nsp_pool`), expected PSV (`psv_bar`),
+#'   PSV of the pool (`psv_pool`), the unique numbers of species richness across sites
+#'   (`nsr`), and the species of the pool (`sp_pool`, used by [pcd()] to check its
+#'   communities).
 #' @export
 #'
 pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
@@ -79,7 +81,7 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
 
   SCii = 1 - (sum(V) - sum(diag(V)))/(n * (n - 1))
 
-  return(list(nsp_pool = n, psv_bar = SSii, psv_pool = SCii, nsr = nsr))
+  return(list(nsp_pool = n, psv_bar = SSii, psv_pool = SCii, nsr = nsr, sp_pool = sp_pool))
 }
 
 #' pairwise site phylogenetic community dissimilarity (PCD) within a community
@@ -93,6 +95,7 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
 #'   of length zero) are allowed with \code{cpp = TRUE}: they count as one species
 #'   in the conditional covariances.
 #' @param expectation nsp_pool, psv_bar, psv_pool, and nsr calculated from \code{pcd_pred()}.
+#'   The species of \code{comm} must be in its pool (an error otherwise).
 #' @param cpp Whether to use loops written with c++, default is TRUE.
 #' @param verbose Whether to print the progress (the index of each site).
 #' @param ... Other arguments.
@@ -120,6 +123,17 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
   dat = align_comm_V(comm, tree, scale.vcv = TRUE)
   V = dat$Cmatrix
   comm = rm_site_noobs(dat$comm, warn = TRUE)
+  # the species of the communities must be in the pool of the expectation
+  # (sp_pool; not in the results of pcd_pred() of phyr before 2.0.0)
+  if (!is.null(expectation$sp_pool)) {
+    out.pool = setdiff(colnames(comm)[colSums(comm) > 0], expectation$sp_pool)
+    if (length(out.pool)) {
+      stop("Species of comm are not in the species pool of `expectation`: ",
+           paste(utils::head(out.pool, 5), collapse = ", "), if (length(out.pool) > 5) ", ...",
+           ". Compute the expectation with pcd_pred() from a pool that includes them.",
+           call. = FALSE)
+    }
+  }
 
   richness = sort(unique(rowSums(comm)))
   missing_nsr = richness[richness %nin% nsr]
