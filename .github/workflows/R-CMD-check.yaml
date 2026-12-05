@@ -1,4 +1,4 @@
-# Workflow derived from https://github.com/r-lib/actions/tree/master/examples
+# Workflow derived from https://github.com/r-lib/actions/tree/v2/examples
 # Need help debugging build failures? Start at https://github.com/r-lib/actions#where-to-find-help
 on:
   push:
@@ -12,7 +12,7 @@ jobs:
   R-CMD-check:
     runs-on: ${{ matrix.config.os }}
 
-    name: ${{ matrix.config.os }} (${{ matrix.config.r }})
+    name: ${{ matrix.config.os }} (${{ matrix.config.r }}${{ matrix.config.label }})
 
     strategy:
       fail-fast: false
@@ -20,15 +20,21 @@ jobs:
         config:
           - {os: macOS-latest,   r: 'release'}
           - {os: windows-latest, r: 'release'}
-          - {os: ubuntu-latest,   r: 'release'}
+          - {os: ubuntu-latest,  r: 'release'}
+          - {os: ubuntu-latest,  r: 'devel', http-user-agent: 'release'}
+          - {os: ubuntu-latest,  r: 'oldrel-1'}
+          # the oldest R version of Depends, with the hard dependencies only
+          - {os: ubuntu-latest,  r: '4.1', deps: '"hard"', label: ', hard dependencies'}
+          # as CRAN's noSuggests check: the suggested packages are not installed
+          - {os: ubuntu-latest,  r: 'release', deps: '"hard"', label: ', hard dependencies'}
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
-      _R_CHECK_LENGTH_1_LOGIC2_: FALSE
       # no dependency comes from Bioconductor; skipping its indexes avoids
       # intermittent 'Invalid line 1 in PACKAGES file' failures in pak
       PKG_USE_BIOCONDUCTOR: false
+      _R_CHECK_FORCE_SUGGESTS_: ${{ matrix.config.deps == '"hard"' && 'false' || 'true' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -42,18 +48,24 @@ jobs:
           use-public-rspm: true
           extra-repositories: "https://inla.r-inla-download.org/R/stable"
 
+      # the hard dependencies jobs also need the packages to run the tests and
+      # build the vignettes
       - uses: r-lib/actions/setup-r-dependencies@v2
         id: deps
         continue-on-error: true
         with:
-          dependencies: '"all"'
-          extra-packages: rcmdcheck
+          dependencies: ${{ matrix.config.deps || '"all"' }}
+          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown
+          needs: check
 
       # retry once: repository metadata downloads fail intermittently
       - uses: r-lib/actions/setup-r-dependencies@v2
         if: steps.deps.outcome == 'failure'
         with:
-          dependencies: '"all"'
-          extra-packages: rcmdcheck
+          dependencies: ${{ matrix.config.deps || '"all"' }}
+          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown
+          needs: check
 
       - uses: r-lib/actions/check-r-package@v2
+        with:
+          upload-snapshots: true
