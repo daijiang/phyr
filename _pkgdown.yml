@@ -60,7 +60,7 @@ reference:
       - align_comm_V
       - match_comm_tree
   - title: "Data Sets"
-    desc: "Examplary data sets used in the package"
+    desc: "Example data sets used in the package"
     contents:
       - comm_a
       - comm_b
