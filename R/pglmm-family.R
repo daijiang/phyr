@@ -61,6 +61,11 @@ pglmm_family_spec <- function(family) {
     poisson = pglmm_family_poisson(),
     nbinomial = pglmm_family_nbinomial(),
     Gamma = pglmm_family_gamma(),
+    # names of the zero-inflated families of INLA (bayes = TRUE): for the
+    # methods of fitted models only
+    zeroinflatedpoisson1 = pglmm_family_zi("poisson"),
+    zeroinflatednbinomial1 = pglmm_family_zi("nbinomial"),
+    zeroinflatedbinomial1 = pglmm_family_zib(),
     NULL
   )
 }
@@ -74,7 +79,7 @@ pglmm_laplace_only_families <- c("nbinomial", "Gamma", "betabinomial", "beta", "
 # families whose data are numbers of successes out of trials (cbind(), or
 # proportions with the numbers of trials as weights)
 pglmm_trials_family <- function(family) {
-  isTRUE(family %in% c("binomial", "betabinomial"))
+  isTRUE(family %in% c("binomial", "betabinomial", "zeroinflatedbinomial1"))
 }
 
 # the name of a family given to pglmm(): "gamma" for "Gamma"; a family object
@@ -723,6 +728,41 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial")) {
       zi <- value[length(value)]
       y <- if (nb) stats::rnbinom(length(mu), mu = mu, size = value[1]) else stats::rpois(length(mu), mu)
       y * (stats::runif(length(mu)) >= zi)
+    }
+  )
+}
+
+# Zero-inflated binomial (bayes = TRUE only, as zeroinflatedbinomial1 of
+# INLA: P(y = 0) = zi + (1 - zi) (1 - p)^size): the elements of a family spec
+# used by the methods of fitted models (fitted(), residuals(), simulate(),
+# family()), not by the Laplace code. The response mean is (1 - zi) p (a
+# proportion of the trials).
+pglmm_family_zib <- function() {
+  lk <- stats::make.link("logit")
+  list(
+    family = "zeroinflated.binomial", link = "logit", label = "zero-inflated binomial",
+    linkfun = lk$linkfun, linkinv = lk$linkinv,
+    disp = list(name = "zi", label = "Zero-inflation probability (zi)",
+                value = function(phi) phi / (1 + phi), phi = function(v) v / (1 - v), lower = 0),
+    response = function(mu, value) (1 - value[length(value)]) * mu,
+    glm.family = function(value = NULL) {
+      fam <- stats::binomial()
+      fam$family <- "zeroinflated.binomial"
+      if (is.null(value)) return(fam)
+      zi <- value[length(value)]
+      # y: proportions, wt: numbers of trials
+      fam$dev.resids <- function(y, mu, wt) {
+        k <- round(y * wt)
+        ll <- ifelse(k == 0, log(zi + (1 - zi) * (1 - mu)^wt),
+                     log(1 - zi) + stats::dbinom(k, wt, mu, log = TRUE))
+        sat <- ifelse(k == 0, 0, log(1 - zi) + stats::dbinom(k, wt, k / wt, log = TRUE))
+        2 * (sat - ll)
+      }
+      fam
+    },
+    simulate = function(mu, value, size) {
+      zi <- value[length(value)]
+      stats::rbinom(length(mu), size, mu) * (stats::runif(length(mu)) >= zi)
     }
   )
 }

@@ -143,6 +143,22 @@ test_that("predicted values, residuals and simulations of bayesian models", {
   mg <- pglmm(y ~ x + (1 | sp) + (1 | site), data = d)
   expect_lt(max(abs(fitted(bg) - fitted(mg))), 0.2)
   expect_equal(residuals(bg, scaled = TRUE), residuals(bg) / sqrt(as.numeric(bg$s2resid)))
+  # simulations of gaussian models have residual errors; with re.form = NA,
+  # new values of the random effects (and the means of the fixed part)
+  s <- simulate(bg, nsim = 300, seed = 1)
+  expect_gt(mean(apply(s, 1, var)), 0.8 * as.numeric(bg$s2resid))
+  for (full in c(FALSE, TRUE)) {
+    s <- simulate(bg, nsim = 200, seed = 1, re.form = NA, full = full)
+    expect_gt(mean(apply(s, 1, var)), 0.8 * sum(bg$ss^2))
+    expect_equal(mean(s), mean(d$y), tolerance = 0.3)
+  }
+  # the inverse link is applied once (full = TRUE), and offsets are included
+  bp <- quiet(pglmm(cnt ~ x + offset(log(size)) + (1 | sp) + (1 | site), data = d, family = "poisson",
+                    bayes = TRUE))
+  for (full in c(FALSE, TRUE)) {
+    s <- simulate(bp, nsim = 100, seed = 1, re.form = NA, full = full)
+    expect_equal(mean(s), mean(d$cnt), tolerance = 0.3)
+  }
 
   # pglmm_compare keeps the INLA model
   dc <- data.frame(y = d$y[1:nsp], x = d$x[1:nsp], row.names = phy$tip.label)

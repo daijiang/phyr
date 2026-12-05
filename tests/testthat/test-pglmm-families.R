@@ -180,6 +180,26 @@ test_that("negative binomial models with bayes = TRUE", {
   expect_lt(abs(log(bz$theta / m$theta)), 0.2)
   expect_named(bz$s2r, c("1|sp", "1|sp__", "1|site"))
   expect_output(print(bz), "negative binomial data with zero inflation")
+
+  # methods of zero-inflated models fitted with bayes = TRUE: the mean of y is
+  # (1 - zi) times the fitted values of INLA
+  dz <- dn
+  dz$y[sample(nrow(dz), 60)] <- 0
+  bzp <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), data = dz, family = "zeroinflated.nbinomial",
+                     bayes = TRUE))
+  expect_gt(bzp$zi, 0.1)
+  expect_equal(fitted(bzp), (1 - bzp$zi) * bzp$mu[, 1])
+  mz <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = dz, family = "zeroinflated.nbinomial")
+  expect_gt(cor(log(fitted(bzp)), log(fitted(mz))), 0.95)
+  expect_equal(bzp$zi, mz$zi, tolerance = 0.2)
+  expect_identical(family(bzp)$family, "zeroinflated.nbinomial")
+  expect_equal(residuals(bzp, type = "response"), dz$y - fitted(bzp))
+  expect_true(all(is.finite(residuals(bzp))))
+  sim <- simulate(bzp, nsim = 200, seed = 1)
+  expect_true(all(sim == round(sim)))
+  expect_equal(mean(sim == 0), mean(dz$y == 0), tolerance = 0.15)
+  expect_s3_class(plot_bayes(b), "ggplot")
+  expect_s3_class(plot_bayes(bzp), "ggplot")
 })
 
 ## Gamma ----

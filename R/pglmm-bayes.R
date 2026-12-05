@@ -735,154 +735,123 @@ pglmm_ranef_bayes <- function(object) {
   out
 }
 
+# Simulations from a model fitted with bayes = TRUE: draws of the mean of the
+# response (re.form = NULL: from the posterior of the fitted values; re.form =
+# NA: from the posterior of the fixed effects, plus the offset and new values
+# of the random effects drawn with their posterior mean variances), then
+# responses drawn from the family with these means (gaussian: plus the
+# residual errors). full = TRUE draws from the joint posterior
+# (inla.posterior.sample()), full = FALSE from the marginal posteriors of each
+# fitted value or fixed effect. Columns with missing values (e.g. from the
+# tails of the marginals) are drawn again, up to ntry times.
 bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) {
   if (identical(object$bayes_sparse$method, "flow")) {
     stop("simulate() is not available yet for models fitted with sparse_method = \"flow\".", call. = FALSE)
   }
-  Ntrials <- if (object$family == "binomial") pglmm_binomial_size(object) else 1
+  cond <- is.null(re.form)
+  if (!cond && !(identical(re.form, NA) ||
+                 (inherits(re.form, "formula") && identical(deparse(re.form), "~0")))) {
+    stop("Formula for random effects to condition on currently is not supported yet")
+  }
+  n <- nrow(object$X)
+  spec <- pglmm_family_spec(object$family) # NULL for gaussian
+  linkinv <- if (is.null(spec)) identity else spec$linkinv
+  trials <- pglmm_trials_family(object$family)
+  size <- if (trials) rep_len(pglmm_binomial_size(object), n) else 1
+  value <- if (!is.null(spec)) pglmm_disp_value(object, spec)
+  pw <- if (is.null(object$prior.weights)) 1 else object$prior.weights
+  fit <- object$inla.model
 
-  if (is.null(re.form)) {
-    if (full) {
-      fam <- family(object)
-
-      mu_sim <- INLA::inla.posterior.sample(nsim, object$inla.model,
-        selection = list(Predictor = 0), num.threads = "1:1"
-      )
-      mu_sim <- lapply(mu_sim, function(x) fam$linkinv(x$latent))
-
-      sim <- switch(object$family,
-        binomial = lapply(mu_sim, function(x) rbinom(length(x), Ntrials, x)),
-        poisson = lapply(mu_sim, function(x) rpois(length(x), x)),
-        nbinomial = lapply(mu_sim, function(x) rnbinom(length(x), mu = x, size = object$theta)),
-        mu_sim
-      )
-
-      sim <- do.call(cbind, sim)
-    } else {
-      mu_sim <- do.call(rbind, lapply(object$inla.model$marginals.fitted.values,
-        INLA::inla.rmarginal,
-        n = nsim
-      )) |>
-        as.data.frame()
-
-      sim <- switch(object$family,
-        binomial = lapply(mu_sim, function(x) rbinom(length(x), Ntrials, x)),
-        poisson = lapply(mu_sim, function(x) rpois(length(x), x)),
-        nbinomial = lapply(mu_sim, function(x) rnbinom(length(x), mu = x, size = object$theta)),
-        mu_sim
-      )
-
-      missing <- sapply(sim, function(x) any(is.na(x)))
-
-      if (any(missing) && ntry > 0) {
-        for (i in seq_len(ntry)) {
-          mu_sim[missing] <- do.call(rbind, lapply(object$inla.model$marginals.fitted.values,
-            INLA::inla.rmarginal,
-            n = sum(missing)
-          )) |>
-            as.data.frame()
-          sim[missing] <- switch(object$family,
-            binomial = lapply(mu_sim[missing], function(x) rbinom(length(x), Ntrials, x)),
-            poisson = lapply(mu_sim[missing], function(x) rpois(length(x), x)),
-            nbinomial = lapply(mu_sim[missing], function(x) rnbinom(length(x), mu = x, size = object$theta)),
-            mu_sim
-          )
-          missing <- sapply(sim, function(x) any(is.na(x)))
-          if (!any(missing)) {
-            break
-          }
-        }
-      }
-
-      if (any(missing)) {
-        warning("Simulation resulted in some NA values after ", ntry, " tries. Consider increasing ntry or using full = TRUE")
-      }
-
-      sim <- do.call(cbind, sim)
-    }
-  } else {
-    if (deparse(re.form) == "~0" | deparse(re.form) == "NA") {
-      # condition on none of the random effects
+  # k draws of the mean (of the count distribution, for zero-inflated
+  # families), as an n x k matrix
+  draw_mu <- function(k) {
+    if (cond) {
       if (full) {
-        fam <- family(object)
-
-        beta_names <- rownames(object$inla.model$summary.fixed)
-        selection <- as.list(rep(0, length(beta_names)))
-        names(selection) <- beta_names
-        beta_sim <- INLA::inla.posterior.sample(nsim, object$inla.model,
-          selection = selection, num.threads = "1:1"
-        )
-
-        beta_sim <- sapply(beta_sim, function(x) fam$linkinv(x$latent))
-
-        mu_sim <- (object$X %*% beta_sim) |>
-          as.data.frame()
-
-        mu_sim <- lapply(mu_sim, fam$linkinv)
-
-        sim <- switch(object$family,
-          binomial = lapply(mu_sim, function(x) rbinom(length(x), Ntrials, x)),
-          poisson = lapply(mu_sim, function(x) rpois(length(x), x)),
-          nbinomial = lapply(mu_sim, function(x) rnbinom(length(x), mu = x, size = object$theta)),
-          mu_sim
-        )
-
-        sim <- do.call(cbind, sim)
+        s <- INLA::inla.posterior.sample(k, fit, selection = list(Predictor = 0), num.threads = "1:1")
+        linkinv(do.call(cbind, lapply(s, function(x) x$latent[seq_len(n)])))
       } else {
-        fam <- family(object)
-
-        beta_sim <- do.call(cbind, lapply(object$inla.model$marginals.fixed,
-          INLA::inla.rmarginal,
-          n = nsim
-        ))
-
-        mu_sim <- (object$X %*% t(beta_sim)) |>
-          as.data.frame()
-
-        mu_sim <- lapply(mu_sim, fam$linkinv)
-
-        sim <- switch(object$family,
-          binomial = lapply(mu_sim, function(x) rbinom(length(x), Ntrials, x)),
-          poisson = lapply(mu_sim, function(x) rpois(length(x), x)),
-          nbinomial = lapply(mu_sim, function(x) rnbinom(length(x), mu = x, size = object$theta)),
-          mu_sim
-        )
-
-        missing <- sapply(sim, function(x) any(is.na(x)))
-
-        if (any(missing) && ntry > 0) {
-          for (i in seq_len(ntry)) {
-            beta_sim[missing, ] <- do.call(cbind, lapply(object$inla.model$marginals.fixed,
-              INLA::inla.rmarginal,
-              n = sum(missing)
-            ))
-            mu_sim[missing] <- (object$X %*% t(beta_sim[missing, , drop = FALSE])) |>
-              as.data.frame() |>
-              lapply(fam$linkinv)
-
-            sim[missing] <- switch(object$family,
-              binomial = lapply(mu_sim[missing], function(x) rbinom(length(x), Ntrials, x)),
-              poisson = lapply(mu_sim[missing], function(x) rpois(length(x), x)),
-              nbinomial = lapply(mu_sim[missing], function(x) rnbinom(length(x), mu = x, size = object$theta)),
-              mu_sim
-            )
-            missing <- sapply(sim, function(x) any(is.na(x)))
-            if (!any(missing)) {
-              break
-            }
-          }
-        }
-
-        if (any(missing)) {
-          warning("Simulation resulted in some NA values after ", ntry, " tries. Consider increasing ntry or using full = TRUE")
-        }
-
-        sim <- do.call(cbind, sim)
+        do.call(rbind, lapply(fit$marginals.fitted.values[seq_len(n)], INLA::inla.rmarginal, n = k))
       }
     } else {
-      stop("Formula for random effects to condition on currently is not supported yet")
+      beta <- if (full) {
+        nms <- rownames(fit$summary.fixed)
+        s <- INLA::inla.posterior.sample(k, fit, selection = stats::setNames(as.list(rep(0, length(nms))), nms),
+                                         num.threads = "1:1")
+        do.call(cbind, lapply(s, function(x) as.numeric(x$latent)))
+      } else {
+        do.call(rbind, lapply(fit$marginals.fixed, INLA::inla.rmarginal, n = k))
+      }
+      linkinv(as.matrix(object$X %*% beta) + pglmm_offset(object) + pglmm_sim_ranef_bayes(object, k))
     }
   }
+  # responses for the means mu (an n x k matrix)
+  respond <- function(mu) {
+    if (is.null(spec)) {
+      # with prior weights w, the residual variance is s2resid / w
+      return(mu + sqrt(as.numeric(object$s2resid) / pw) * matrix(stats::rnorm(length(mu)), nrow(mu)))
+    }
+    y <- matrix(spec$simulate(as.vector(mu), value, rep_len(size, length(mu))), nrow(mu))
+    # binomial proportions with the numbers of trials as weights: proportions
+    if (trials && !is.null(object$prior.weights)) y <- y / size
+    y
+  }
 
+  sim <- respond(draw_mu(nsim))
+  for (i in seq_len(ntry)) {
+    bad <- which(colSums(is.na(sim)) > 0)
+    if (!length(bad)) break
+    sim[, bad] <- respond(draw_mu(length(bad)))
+  }
+  if (anyNA(sim)) {
+    warning("Simulation resulted in some NA values after ", ntry, " tries. Consider increasing ntry or using full = TRUE")
+  }
   sim
+}
+
+# New values of the random effects of a model fitted with bayes = TRUE, drawn
+# with the posterior mean standard deviations of its terms (ss), summed for
+# each observation (an n x nsim matrix). The terms are those of the sparse
+# code: from the covariance matrices in random.effects (dense fits, and
+# random.effects lists), or from the formula and cov_ranef (sparse fits, which
+# keep no covariance matrices).
+pglmm_sim_ranef_bayes <- function(object, nsim) {
+  n <- nrow(object$X)
+  obs <- rownames(object$data)
+  if (is.null(obs)) obs <- as.character(seq_len(n))
+  re <- object$random.effects
+  has.cov <- length(re) && all(vapply(re, function(z) length(z) > 0, TRUE))
+  tm <- if (has.cov) {
+    pglmm_sparse_terms_re(re, obs)
+  } else {
+    cr <- object$cov_ranef
+    if (!is.list(cr)) cr <- NULL
+    pglmm_sparse_terms(object$formula_original, object$data, cr,
+                       standardize_cov = !isFALSE(object$standardize_cov))
+  }
+  if (!is.null(tm$singular)) {
+    stop("simulate() with re.form = NA cannot draw the random effects of a term with a singular ",
+         "covariance matrix.", call. = FALSE)
+  }
+  terms <- tm$terms
+  ss <- object$ss[names(object$ss) != "residual"]
+  out <- matrix(0, n, nsim)
+  for (nm in names(ss)) {
+    if (nm == "1|obs" && !nm %in% names(terms)) {
+      out <- out + matrix(stats::rnorm(n * nsim, 0, ss[[nm]]), n)
+      next
+    }
+    z <- terms[[nm]]
+    if (is.null(z)) {
+      stop("simulate() with re.form = NA cannot find the random term ", nm, ".", call. = FALSE)
+    }
+    if (length(z$aux)) {
+      stop("simulate() with re.form = NA is not available yet for models with repulsion.", call. = FALSE)
+    }
+    Q <- Matrix::forceSymmetric(z$Q)
+    L <- Matrix::Cholesky(Q, perm = TRUE, LDL = FALSE, super = FALSE)
+    v <- as.matrix(Matrix::solve(L, Matrix::solve(L, matrix(stats::rnorm(nrow(Q) * nsim), ncol = nsim),
+                                                  system = "Lt"), system = "Pt"))
+    out <- out + as.matrix(z$Z %*% (ss[[nm]] * v))
+  }
+  out
 }

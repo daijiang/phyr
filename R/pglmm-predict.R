@@ -73,6 +73,9 @@ pglmm_predicted_values <- function(x, cpp = TRUE,
       predicted.values <- x$inla.model$summary.linear.predictor[seq_len(nrow(x$X)), marginal.summ, drop = TRUE]
     } else {
       predicted.values <- x$inla.model$summary.fitted.values[seq_len(nrow(x$X)), marginal.summ, drop = TRUE]
+      # zero-inflated families: the fitted values of INLA are the means of the
+      # count (or binomial) distribution; the mean of y is (1 - zi) times them
+      predicted.values <- pglmm_response_mean(x, predicted.values)
     }
   } else {
     if (x$family == "gaussian") {
@@ -127,10 +130,10 @@ pglmm_offset <- function(object) {
 # inverse link function of a fitted model; family is a string, which can be the
 # name used by INLA for zero-inflated models (e.g. zeroinflatedbinomial1). With
 # the fitted model (object), the mean of the response (for zero-inflated
-# families fitted with bayes = FALSE, (1 - zi) times the inverse link)
+# families, (1 - zi) times the inverse link)
 pglmm_linkinv <- function(family, object = NULL) {
   spec <- pglmm_family_spec(family)
-  if (!is.null(spec) && !is.null(object) && !is.null(spec$response) && !isTRUE(object$bayes)) {
+  if (!is.null(spec) && !is.null(object) && !is.null(spec$response)) {
     return(function(eta) pglmm_response_mean(object, spec$linkinv(eta), spec))
   }
   if (!is.null(spec)) return(spec$linkinv)
