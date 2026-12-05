@@ -505,8 +505,10 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
                                         REML = TRUE, s2.init = NULL, B.init = NULL,
                                         reltol = 10^-8, maxit = 500, verbose = FALSE,
                                         standardize_cov = TRUE, repulsion = FALSE,
-                                        add.obs.re = TRUE, phylo_only = FALSE, re.terms = NULL) {
-  dd <- pglmm_glmm_data(formula, data, family, add.obs.re, re.list = !is.null(re.terms))
+                                        add.obs.re = TRUE, phylo_only = FALSE, re.terms = NULL,
+                                        re.parsed = NULL) {
+  dd <- pglmm_glmm_data(formula, data, family, add.obs.re, re.list = !is.null(re.terms),
+                        re.parsed = re.parsed)
   formula.nobars <- dd$formula.nobars
   data <- dd$data
   X <- dd$X
@@ -519,7 +521,8 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
 
   # the terms of random.effects lists (pglmm_sparse_terms_re()), if given
   tm <- if (is.null(re.terms)) {
-    pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only)
+    pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
+                       re.parsed = re.parsed)
   } else {
     re.terms
   }

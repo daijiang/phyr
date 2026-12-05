@@ -324,8 +324,10 @@ pglmm_matrix_hint <- function(what, tree) {
 # lengths), their labels, and `len.scale` to put the rates on the scale of
 # the branch lengths of the phylogenies in cov_ranef.
 pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = TRUE,
-                               repulsion = FALSE, phylo_only = FALSE, flow = FALSE) {
-  re.terms <- pglmm_parse_re(formula, data, phylo_only = phylo_only)$terms
+                               repulsion = FALSE, phylo_only = FALSE, flow = FALSE,
+                               re.parsed = NULL) {
+  if (is.null(re.parsed)) re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
+  re.terms <- re.parsed$terms
   if (!length(re.terms)) stop("No random terms specified, use lm or glm instead")
   if (!is.null(cov_ranef)) names(cov_ranef) <- gsub("__$", "", names(cov_ranef))
   n <- nrow(data)
@@ -1215,9 +1217,10 @@ pglmm_sparse_glmm_LL_grad <- function(ev, pre, XH, REML, has.obs) {
 # binomial models with more than one trial, unless a nested term without
 # phylogeny already has one level per observation; rows with missing values
 # in the response, predictors, or random terms are dropped.
-pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = FALSE) {
+pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = FALSE,
+                            re.parsed = NULL) {
   formula.nobars <- reformulas::nobars(formula)
-  re <- pglmm_parse_re(formula, data)
+  re <- if (is.null(re.parsed)) pglmm_parse_re(formula, data) else re.parsed
   # observation-level term (as prep_dat_pglmm()); not with random.effects
   # lists (re.list = TRUE), which give all the random terms
   has.obs <- !re.list && pglmm_re_obs(re$terms, data, formula.nobars, family, add.obs.re)
@@ -1277,8 +1280,10 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
                                        reltol = 10^-10, maxit = 500, tol.pql = 10^-6,
                                        maxit.pql = 200, verbose = FALSE, optimizer = "nlminb",
                                        standardize_cov = TRUE, repulsion = FALSE,
-                                       add.obs.re = TRUE, phylo_only = FALSE, re.terms = NULL) {
-  dd <- pglmm_glmm_data(formula, data, family, add.obs.re, re.list = !is.null(re.terms))
+                                       add.obs.re = TRUE, phylo_only = FALSE, re.terms = NULL,
+                                       re.parsed = NULL) {
+  dd <- pglmm_glmm_data(formula, data, family, add.obs.re, re.list = !is.null(re.terms),
+                        re.parsed = re.parsed)
   formula.nobars <- dd$formula.nobars
   data <- dd$data
   X <- dd$X
@@ -1289,7 +1294,8 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   p <- ncol(X)
 
   tm <- if (is.null(re.terms)) {
-    pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only)
+    pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
+                       re.parsed = re.parsed)
   } else {
     re.terms
   }
@@ -1547,10 +1553,11 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
                                            s2.init = NULL, reltol = 10^-8, maxit = 500,
                                            verbose = FALSE, optimizer = "nlminb",
                                            standardize_cov = TRUE, repulsion = FALSE,
-                                           phylo_only = FALSE, re.terms = NULL) {
+                                           phylo_only = FALSE, re.terms = NULL,
+                                           re.parsed = NULL) {
   formula.nobars <- reformulas::nobars(formula)
   # rows with missing values in the response, predictors, or random terms are dropped
-  re <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
+  re <- if (is.null(re.parsed)) pglmm_parse_re(formula, data, phylo_only = phylo_only) else re.parsed
   data <- data[pglmm_complete_rows(formula, data, re$vars), , drop = FALSE]
   mf <- model.frame(formula.nobars, data = data, na.action = NULL)
   X <- model.matrix(attr(mf, "terms"), data = mf)
@@ -1561,7 +1568,8 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
 
   # the terms of random.effects lists (pglmm_sparse_terms_re()), if given
   tm <- if (is.null(re.terms)) {
-    pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only)
+    pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
+                       re.parsed = re)
   } else {
     re.terms
   }

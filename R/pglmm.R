@@ -1240,6 +1240,9 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                     vapply(re.parsed$terms, `[[`, "", "name"))
   }
   fm_original <- formula
+  # the parsed random terms, given to the fitting code so that it does not
+  # parse them again
+  re.pass <- if (prep_re) re.parsed
   if (!bayes && !isTRUE(sparse) && !laplace) pglmm_blas_hint(nrow(data))
   # offsets are only used by the Laplace code (and INLA); stop instead of
   # silently fitting the model without them
@@ -1265,7 +1268,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       s2.init = s2.init, B.init = B.init,
       reltol = if (reltol.given) reltol else 1e-10, maxit = maxit, verbose = verbose,
       standardize_cov = standardize_cov, repulsion = repulsion, add.obs.re = add.obs.re,
-      phylo_only = phylo_only, re.terms = re.terms
+      phylo_only = phylo_only, re.terms = re.terms, re.parsed = re.pass
     )
     return(pglmm_store_info(z, fm_original, re.store, standardize_cov, z$cov_ranef_updated,
                             if (!prep_re) random.effects))
@@ -1279,11 +1282,13 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       # rows with missing values are dropped, and 1|obs is added, as for
       # sparse = TRUE with bayes = FALSE (not with random.effects lists, which
       # give all the random terms)
-      gd <- pglmm_glmm_data(formula, data, family, add.obs.re = add.obs.re, re.list = !prep_re)
+      gd <- pglmm_glmm_data(formula, data, family, add.obs.re = add.obs.re, re.list = !prep_re,
+                            re.parsed = re.pass)
       data <- gd$data
       tm <- if (prep_re) {
         pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov = standardize_cov,
-                           phylo_only = phylo_only, flow = sparse_method == "flow")
+                           phylo_only = phylo_only, flow = sparse_method == "flow",
+                           re.parsed = re.pass)
       } else {
         re.terms
       }
@@ -1330,7 +1335,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
         s2.init = s2.init, reltol = sparse.reltol, maxit = maxit,
         verbose = verbose, optimizer = sparse.optimizer,
         standardize_cov = standardize_cov, repulsion = repulsion, phylo_only = phylo_only,
-        re.terms = re.terms
+        re.terms = re.terms, re.parsed = re.pass
       )
     } else {
       z <- communityPGLMM.glmm.sparse(
@@ -1340,7 +1345,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
         tol.pql = tol.pql, maxit.pql = maxit.pql, verbose = verbose,
         optimizer = sparse.optimizer,
         standardize_cov = standardize_cov, repulsion = repulsion, add.obs.re = add.obs.re,
-        phylo_only = phylo_only, re.terms = re.terms
+        phylo_only = phylo_only, re.terms = re.terms, re.parsed = re.pass
       )
     }
     if (family != "gaussian") z$method <- "PQL"
