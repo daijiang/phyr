@@ -101,6 +101,8 @@
 #' @param data A data frame containing the variables named in formula. It must has
 #' the tip labels of the phylogeny as row names; if they are not in the same order,
 #' the data frame will be arranged so that row names match the order of tip labels.
+#' Rows with missing values in the response, the predictors or the weights are
+#' dropped, with their species from the phylogeny, and with a message.
 #' @param family Either "gaussian" for a Linear Mixed Model, or
 #'   "binomial", "poisson", "nbinomial" (negative binomial) or "Gamma" for Generalized Linear
 #'   Mixed Models.
@@ -287,6 +289,9 @@ pglmm_compare <- function(formula, family = "gaussian",
   # rows with missing values in the response or the predictors are not used
   # (as in pglmm()): drop them here, with their tips
   ok <- pglmm_complete_rows(formula, data, character(0))
+  pglmm_na_message(ok, formula, data,
+                   extra = paste0(" (", if (sum(!ok) > 1) "their species were" else "its species was",
+                                  " dropped from the phylogeny)"))
   if (!all(ok)) {
     data <- data[ok, , drop = FALSE]
     phy <- ape::keep.tip(phy, rownames(data))
@@ -441,6 +446,7 @@ pglmm_compare_print_summary <- function(x, digits) {
   
   row.names(w) <- re.names
   print(w, digits = digits)
+  pglmm_print_nobs(x, "Number of species", groups = FALSE)
 
   if (!is.null(x$LRT)) {
     cat("\nTest of phylogenetic signal (H0: s2 = 0, conditional likelihood ratio test):\n")

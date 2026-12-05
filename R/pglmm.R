@@ -151,7 +151,8 @@
 #'   \code{newdata}, the offset is calculated from it).
 #' @param data A \code{\link{data.frame}} containing the variables named in formula.
 #'   Rows with missing values in the response, the fixed effects, the grouping variables
-#'   or the covariates of random slopes are dropped before fitting; this is equivalent to
+#'   or the covariates of random slopes (or the weights) are dropped before fitting, with a
+#'   message giving their number; this is equivalent to
 #'   removing those rows from \code{data} manually before calling \code{pglmm}. As a
 #'   result, \code{pglmm(data_with_NAs)} and \code{pglmm(na.omit(data[, vars]))} (with
 #'   \code{vars} the variables of the model) produce identical estimates. With
@@ -1220,7 +1221,9 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     # covariance matrices) are built only from the rows that are used:
     # fit(data_with_NAs) == fit(data_NAs_removed), with all code paths.
     pglmm_check_vars(formula, data)
-    data <- data[pglmm_complete_rows(formula, data, re.parsed$vars), , drop = FALSE]
+    ok <- pglmm_complete_rows(formula, data, re.parsed$vars)
+    pglmm_na_message(ok, formula, data, re.parsed$vars)
+    data <- data[ok, , drop = FALSE]
     pglmm_check_levels(re.parsed$terms, data)
     drop <- pglmm_check_obs_terms(re.parsed$terms, data, formula, family)
     if (length(drop) && !bayes) {

@@ -218,7 +218,7 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   }
   # the observed statistic, as anova() (with the refits by maximum likelihood,
   # done once)
-  mods <- suppressMessages(pglmm_ml_models(mods))
+  mods <- pglmm_ml_models(mods)
   tab <- suppressMessages(anova(mods[[1]], mods[[2]]))
   if (is.na(tab$Df[2]) || tab$Df[2] <= 0) {
     stop("The models must be nested, with more parameters in one of them.", call. = FALSE)

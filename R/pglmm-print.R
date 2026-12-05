@@ -31,6 +31,17 @@ print.summary.communityPGLMM <- function(x, digits = x$digits, ...) {
   invisible(x)
 }
 
+# The number of observations, and of the levels of the grouping variables of
+# the random terms (as lme4), for the printed summaries
+pglmm_print_nobs <- function(x, label = "Number of observations", groups = TRUE) {
+  g <- if (groups) unique(unlist(lapply(x$re_terms, `[[`, "group")))
+  g <- g[g %in% names(x$data)]
+  lv <- vapply(g, function(v) length(unique(x$data[[v]][!is.na(x$data[[v]])])), 1L)
+  cat("\n", label, ": ", nobs(x),
+      if (length(g)) paste0("; groups: ", paste(g, lv, sep = ", ", collapse = "; ")),
+      "\n", sep = "")
+}
+
 # The printed summary of a fitted model (summary() and print())
 pglmm_print_summary <- function(x, digits) {
 
@@ -97,6 +108,7 @@ pglmm_print_summary <- function(x, digits) {
   }
 
   print(w, digits = digits)
+  pglmm_print_nobs(x)
 
   cat("\nFixed effects:\n")
   coef <- fixef.communityPGLMM(x)

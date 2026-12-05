@@ -228,3 +228,36 @@ test_that("pglmm_compare() drops rows with missing predictors, with their tips",
   expect_equal(nrow(z$X), 19)
   expect_equal(ape::Ntip(z$phy), 19)
 })
+
+test_that("rows with missing values: a message, and the numbers in the summary", {
+  set.seed(9)
+  phy <- ape::rcoal(10, tip.label = paste0("sp", 1:10))
+  d <- data.frame(sp = rep(paste0("sp", 1:10), 6), site = rep(paste0("s", 1:6), each = 10))
+  d$x <- rnorm(60)
+  d$y <- rnorm(60)
+  d$x[1:3] <- NA
+  d$y[5] <- NA
+  expect_message(m <- pglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy)),
+                 "4 rows of the data with missing values \\(in y, x\\) were not used")
+  expect_output(print(m), "Number of observations: 56; groups: sp, 10; site, 6")
+  # no message without missing values
+  m0 <- quiet(pglmm(y ~ 1 + (1 | sp__) + (1 | site), d[-c(1:3, 5), ], cov_ranef = list(sp = phy)))
+  expect_no_message(pglmm(y ~ 1 + (1 | sp) + (1 | site), d[-c(1:3, 5), ]))
+  # anova() says that it refits by ML, once (not the message of the refits)
+  expect_message(anova(m0, m), "refitting model\\(s\\) with ML")
+  msgs <- testthat::capture_messages(anova(m0, m))
+  expect_length(msgs, 1)
+  # missing weights, with random.effects lists
+  w <- rep(1, 60)
+  w[10] <- NA
+  expect_message(pglmm(y ~ 1 + (1 | sp) + (1 | site), d[-c(1:3, 5), ], weights = w[-c(1:3, 5)]),
+                 "1 row of the data with missing values \\(in weights\\) was not used")
+  re <- list(sp = list(1, sp = factor(d$sp), covar = diag(10)))
+  expect_message(pglmm(y ~ x, d, random.effects = re), "4 rows of the data")
+  # pglmm_compare(): the tips are dropped
+  dc <- data.frame(y = rnorm(10), x = rnorm(10), row.names = phy$tip.label)
+  dc$x[2:3] <- NA
+  expect_message(z <- pglmm_compare(y ~ x, data = dc, phy = phy),
+                 "their species were dropped from the phylogeny")
+  expect_output(print(z), "Number of species: 8")
+})

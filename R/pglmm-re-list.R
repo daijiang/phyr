@@ -24,7 +24,9 @@ pglmm_re_list_prepare <- function(formula, data, random.effects) {
          "list(re1 = list(1, sp = sp, covar = Vsp)).", call. = FALSE)
   }
   N <- nrow(data)
-  keep <- which(pglmm_complete_rows(formula, data, character(0)))
+  ok <- pglmm_complete_rows(formula, data, character(0))
+  pglmm_na_message(ok, formula, data)
+  keep <- which(ok)
   # an element with one value per row of the data (or a single value)
   rows <- function(v, i) {
     if (length(v) == N) return(v[keep])

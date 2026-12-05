@@ -65,7 +65,9 @@ response data.}
 
 \item{data}{A data frame containing the variables named in formula. It must has
 the tip labels of the phylogeny as row names; if they are not in the same order,
-the data frame will be arranged so that row names match the order of tip labels.}
+the data frame will be arranged so that row names match the order of tip labels.
+Rows with missing values in the response, the predictors or the weights are
+dropped, with their species from the phylogeny, and with a message.}
 
 \item{phy}{A phylogenetic tree as an object of class "phylo".}
 
