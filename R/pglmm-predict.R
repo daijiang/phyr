@@ -80,8 +80,9 @@ pglmm_predicted_values <- function(x,
     if (x$family == "gaussian") {
       H <- as.vector(x$H) # H is Y - X %*% B
       if (!is.null(x$sparse) && ptype == "nearest_node") {
-        # Xb + Zu
-        return(data.frame(Y_hat = as.vector(x$X %*% x$B) + as.vector(x$sparse$pre$Z %*% x$sparse$u)))
+        # Xb + Zu (+ offset)
+        return(data.frame(Y_hat = as.vector(x$X %*% x$B) + as.vector(x$sparse$pre$Z %*% x$sparse$u) +
+                            pglmm_offset(x)))
       }
       if (!is.null(x$sparse)) { # tip_rm, with the sparse factorization
         pc <- pglmm_sparse_iV_pieces(x)
@@ -92,14 +93,15 @@ pglmm_predicted_values <- function(x,
         iVd <- if (ptype == "tip_rm") pglmm_iV_diag(x)
       }
       if (ptype == "nearest_node") {
-        # Xb + Zu: the random effects are (V - s2resid * I) %*% iV %*% H
+        # Xb + Zu (+ offset): the random effects are (V - s2resid * I) %*% iV %*% H
+        # (H = Y - offset - Xb)
         predicted.values <- as.vector(x$Y) - as.numeric(x$s2resid) * iVH
       }
       if (ptype == "tip_rm") {
         # prediction of H[i] given H[-i], V[i, -i] %*% solve(V[-i, -i]) %*% H[-i],
         # which is H[i] - (iV %*% H)[i] / iV[i, i]
         h <- H - iVH / iVd
-        predicted.values <- as.vector(x$X %*% x$B) + h
+        predicted.values <- as.vector(x$X %*% x$B) + h + pglmm_offset(x)
       }
     } else if (!is.null(spec <- pglmm_family_spec(x$family))) {
       # mu is linkinv(X %*% B + b), with b the estimates of the random effects

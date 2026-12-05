@@ -42,8 +42,8 @@ e.g. \code{(1|sp:site)}, are fitted as the nested terms \code{(1|sp@site)}, and
 
 The formula can have offsets, e.g. \code{+ offset(log(effort))} for counts with
 different sampling efforts or areas: terms of the linear predictor with a known
-coefficient of one. They are supported with \code{method = "Laplace"} (binomial,
-poisson and negative binomial models) and \code{bayes = TRUE}, and are included in the
+coefficient of one. They are supported for gaussian models, with \code{method = "Laplace"}
+(the other families) and with \code{bayes = TRUE}, and are included in the
 predicted values (\code{predict()}, \code{fitted()}, \code{simulate()}; with
 \code{newdata}, the offset is calculated from it).}
 

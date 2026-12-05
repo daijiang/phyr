@@ -33,7 +33,9 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
                                     cpp = TRUE, optimizer = "bobyqa") {
   dm <- get_design_matrix(formula, data, random.effects, na.action = NULL)
   X0 <- dm$X
-  Y <- dm$Y
+  # with an offset, the model is fitted to Y - offset (Y0: the response)
+  Y0 <- dm$Y
+  Y <- if (is.null(dm$offset)) Y0 else Y0 - dm$offset
   St <- dm$St
   Zt <- dm$Zt
   nested <- dm$nested
@@ -175,7 +177,8 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
     B.pvalue = B.pvalue, ss = ss, s2n = out$s2n, s2r = out$s2r,
     s2resid = out$s2resid, scale_factors = scale_factors,
     logLik = logLik, df = k, AIC = AIC, BIC = BIC,
-    REML = REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, X = X, H = out$H,
+    REML = REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y0, X = X, H = out$H,
+    offset = dm$offset,
     mu = NULL, nested = nested, Zt = Zt, St = St,
     convcode = convcode, niter = niter
   )
@@ -638,6 +641,9 @@ get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
   mf <- model.frame(formula = formula, data = data, na.action = na.action)
   X <- model.matrix(attr(mf, "terms"), data = mf)
   Y <- model.response(mf)
+  # offset() terms of the formula (NULL if none; used by gaussian models)
+  offset <- model.offset(mf)
+  if (!is.null(offset)) offset <- as.numeric(offset)
   if (is.matrix(Y) && ncol(Y) == 2) { # success, fails for binomial data
     size <- rowSums(Y)
     Y <- Y[, 1]
@@ -749,6 +755,7 @@ get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
     pickY <- !is.na(Y)
     Y <- Y[pickY]
     size <- size[pickY]
+    if (!is.null(offset)) offset <- offset[pickY]
     X <- X[pickY, , drop = FALSE]
     if (q.nonNested > 0) {
       Zt <- Zt[, pickY]
@@ -760,7 +767,7 @@ get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
 
   return(list(
     St = St, Zt = Zt, X = X, Y = Y, nested = nested,
-    q.nonNested = q.nonNested, q.Nested = q.Nested, size = size
+    q.nonNested = q.nonNested, q.Nested = q.Nested, size = size, offset = offset
   ))
 }
 

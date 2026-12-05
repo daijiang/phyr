@@ -51,10 +51,11 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     s2.init <- ifelse(v0 < 1e-4, 1, v0) / sp$sf
     if (start == "default") s2.init <- object$s2.init # (NULL: the default of the fit)
     const <- -0.5 * (if (REML) n - p else n) * log(2 * pi)
+    off <- pglmm_offset(object) # (the model is fitted to y - offset)
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) stop("the response must have one value for each row of the fit")
-      pr <- pglmm_sparse_set_y(pre, X, y)
+      pr <- pglmm_sparse_set_y(pre, X, y - off)
       op <- pglmm_sparse_gaussian_optim(pr, sp$sf, sp$pairs, REML, s2.init, ctl$reltol, ctl$maxit)
       const - op$LL
     }

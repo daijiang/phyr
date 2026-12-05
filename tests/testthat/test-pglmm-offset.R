@@ -110,10 +110,36 @@ test_that("pglmm_compare() supports offsets", {
   expect_equal(unname(z$theta), sigma(tm), tolerance = 1e-3)
 })
 
-test_that("offsets are not supported with PQL and gaussian models", {
+test_that("offsets are not supported with PQL", {
   d <- od$d
   expect_error(qpglmm(cnt ~ x + offset(log(effort)) + (1 | sp__), data = d, family = "poisson",
                         cov_ranef = list(sp = od$phy), method = "PQL"), "Laplace")
-  expect_error(qpglmm(x ~ offset(log(effort)) + (1 | sp__), data = d, cov_ranef = list(sp = od$phy)),
-               "Laplace")
+})
+
+test_that("gaussian models with an offset: fitted to y - offset, which is added to the predictions", {
+  set.seed(1)
+  d <- data.frame(sp = factor(rep(letters[1:10], each = 6)), site = factor(rep(1:6, 10)))
+  d$x <- rnorm(60)
+  d$o <- runif(60, 0, 5)
+  d$y <- d$x + d$o + rnorm(10)[d$sp] + rnorm(60)
+  d$y2 <- d$y - d$o
+  for (sp in c(TRUE, FALSE)) {
+    m <- suppressMessages(pglmm(y ~ x + offset(o) + (1 | sp) + (1 | site), d, sparse = sp))
+    m2 <- suppressMessages(pglmm(y2 ~ x + (1 | sp) + (1 | site), d, sparse = sp))
+    expect_equal(m$B, m2$B, tolerance = 1e-6)
+    expect_equal(m$logLik, m2$logLik, tolerance = 1e-8)
+    expect_equal(fitted(m), fitted(m2) + d$o, tolerance = 1e-6)
+    expect_equal(residuals(m), residuals(m2), tolerance = 1e-6)
+    nd <- d[1:4, ]
+    expect_equal(predict(m, newdata = nd)[, 1], predict(m2, newdata = nd)[, 1] + nd$o,
+                 tolerance = 1e-6, ignore_attr = TRUE)
+    expect_equal(rowMeans(simulate(m, nsim = 2000, seed = 1, re.form = NA)) - d$o,
+                 rowMeans(simulate(m2, nsim = 2000, seed = 1, re.form = NA)), tolerance = 1e-6)
+  }
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("lme4")
+  l <- lme4::lmer(y ~ x + offset(o) + (1 | sp) + (1 | site), d, REML = FALSE)
+  m <- suppressMessages(pglmm(y ~ x + offset(o) + (1 | sp) + (1 | site), d, REML = FALSE))
+  expect_equal(m$logLik, as.numeric(logLik(l)), tolerance = 1e-6)
+  expect_equal(unname(fitted(m)), unname(fitted(l)), tolerance = 1e-5)
 })

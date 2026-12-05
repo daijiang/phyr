@@ -145,8 +145,8 @@
 #'
 #'   The formula can have offsets, e.g. \code{+ offset(log(effort))} for counts with
 #'   different sampling efforts or areas: terms of the linear predictor with a known
-#'   coefficient of one. They are supported with \code{method = "Laplace"} (binomial,
-#'   poisson and negative binomial models) and \code{bayes = TRUE}, and are included in the
+#'   coefficient of one. They are supported for gaussian models, with \code{method = "Laplace"}
+#'   (the other families) and with \code{bayes = TRUE}, and are included in the
 #'   predicted values (\code{predict()}, \code{fitted()}, \code{simulate()}; with
 #'   \code{newdata}, the offset is calculated from it).
 #' @param data A \code{\link{data.frame}} containing the variables named in formula.
@@ -1254,11 +1254,12 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   # parse them again
   re.pass <- if (prep_re) re.parsed
   if (!bayes && !isTRUE(sparse) && !laplace) pglmm_blas_hint(nrow(data))
-  # offsets are only used by the Laplace code (and INLA); stop instead of
-  # silently fitting the model without them
-  if (!bayes && !laplace && !is.null(attr(terms(reformulas::nobars(formula)), "offset"))) {
+  # offsets are used by the Laplace code, INLA and the gaussian code; stop
+  # instead of silently fitting PQL models without them
+  if (!bayes && !laplace && family != "gaussian" &&
+      !is.null(attr(terms(reformulas::nobars(formula)), "offset"))) {
     stop("offset() in the formula is only supported with method = \"Laplace\" (binomial, poisson ",
-         "and negative binomial models) or bayes = TRUE.", call. = FALSE)
+         "and negative binomial models), for gaussian models, or with bayes = TRUE.", call. = FALSE)
   }
 
   if (!isTRUE(sparse) && !bayes && !laplace && prep_re && length(pglmm_re_phy_vars(re.parsed$terms))) {

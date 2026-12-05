@@ -1572,7 +1572,11 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
   data <- data[pglmm_complete_rows(formula, data, re$vars), , drop = FALSE]
   mf <- model.frame(formula.nobars, data = data, na.action = NULL)
   X <- model.matrix(attr(mf, "terms"), data = mf)
-  Y <- as.numeric(model.response(mf))
+  # with an offset, the model is fitted to Y - offset (Y0: the response)
+  Y0 <- as.numeric(model.response(mf))
+  offset <- model.offset(mf)
+  if (!is.null(offset)) offset <- as.numeric(offset)
+  Y <- if (is.null(offset)) Y0 else Y0 - offset
   n <- nrow(X)
   p <- ncol(X)
   prior.weights <- pglmm_prior_weights(data) # weights of pglmm() (NULL if none)
@@ -1642,7 +1646,7 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
     scale_factors = vapply(terms, function(z) z$mean.diag, 1)[tm$formula.order],
     logLik = logLik, df = k, AIC = -2 * logLik + 2 * k,
     BIC = -2 * logLik + k * log(n),
-    REML = REML, bayes = FALSE, s2.init = s2.init, B.init = NULL, Y = Y, X = X,
+    REML = REML, bayes = FALSE, s2.init = s2.init, B.init = NULL, Y = Y0, X = X, offset = offset,
     prior.weights = prior.weights,
     H = matrix(H, ncol = 1), mu = NULL, nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval,
