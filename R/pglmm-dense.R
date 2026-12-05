@@ -32,14 +32,20 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
                                     reltol = 10^-8, maxit = 500, verbose = FALSE,
                                     cpp = TRUE, optimizer = "bobyqa") {
   dm <- get_design_matrix(formula, data, random.effects, na.action = NULL)
-  X <- dm$X
+  X0 <- dm$X
   Y <- dm$Y
   St <- dm$St
   Zt <- dm$Zt
   nested <- dm$nested
-  p <- ncol(X)
-  n <- nrow(X)
+  p <- ncol(X0)
+  n <- nrow(X0)
   q <- length(random.effects)
+  # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
+  # and transformed back: coefficients A b, covariance A C A', and the REML
+  # log-likelihood corrected by log|det A|
+  cx <- pglmm_x_cond(X0)
+  X <- X0 %*% cx$A
+  dimnames(X) <- dimnames(X0)
 
   # Compute initial estimates assuming no phylogeny if not provided.
   if (!is.null(B.init) && length(B.init) != p) {
@@ -67,7 +73,6 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
     )
     logLik <- out_res$logLik
     out <- out_res$out
-    row.names(out$B) <- colnames(X)
     out$s2r <- as.vector(out$s2r)
     convcode <- out_res$convcode
     niter <- out_res$niter[, 1]
@@ -120,6 +125,15 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
       logLik <- as.numeric(-0.5 * n * log(2 * pi) - LL)
     }
   }
+
+  # the fixed effects of X
+  out$B <- cx$A %*% out$B
+  row.names(out$B) <- colnames(X0)
+  out$B.cov <- as.matrix(cx$A %*% out$B.cov %*% t(cx$A))
+  dimnames(out$B.cov) <- list(colnames(X0), colnames(X0))
+  out$B.se <- as.matrix(sqrt(unname(diag(out$B.cov))))
+  if (REML) logLik <- logLik + cx$logdetA
+  X <- X0
 
   # add names to variance estimates to make sure they are in order
   if (!is.null(names(random.effects))) {
@@ -176,15 +190,20 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
                                 maxit.pql = 200, verbose = FALSE, cpp = TRUE,
                                 optimizer = "bobyqa") {
   dm <- get_design_matrix(formula, data, random.effects, na.action = NULL)
-  X <- dm$X
+  X0 <- dm$X
   Y <- dm$Y
   size <- dm$size
   St <- dm$St
   Zt <- dm$Zt
   nested <- dm$nested
-  p <- ncol(X)
-  n <- nrow(X)
+  p <- ncol(X0)
+  n <- nrow(X0)
   q <- length(random.effects)
+  # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
+  # and transformed back (as communityPGLMM.gaussian())
+  cx <- pglmm_x_cond(X0)
+  X <- X0 %*% cx$A
+  dimnames(X) <- dimnames(X0)
 
   # Compute initial estimates assuming no phylogeny if not provided
   if (!is.null(B.init) & length(B.init) != p) {
@@ -195,7 +214,10 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
   } else {
     B.init <- matrix(B.init, ncol = 1)
   }
+  B.init.orig <- B.init
+  B.init <- solve(cx$A, B.init)
   ss <- as.vector(array(s2.init^0.5, dim = c(1, q)))
+  iterations.pql <- NA
 
   if (cpp) {
     # models with non-nested terms, and nested terms that are all diagonal (or
@@ -234,6 +256,7 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
     convcode <- internal_res$convcode
     niter <- internal_res$niter[, 1]
     LL <- internal_res$LL
+    iterations.pql <- internal_res$iterations.pql
   } else {
     B <- B.init
     b <- matrix(0, nrow = n)
@@ -342,6 +365,10 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
       est.B <- B
     }
     row.names(B) <- colnames(X)
+    iterations.pql <- iteration
+  }
+  if (!is.na(iterations.pql) && iterations.pql > maxit.pql) {
+    warning("The PQL iterations did not converge (maxit.pql = ", maxit.pql, ").", call. = FALSE)
   }
 
   # Extract parameters
@@ -369,7 +396,8 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
   s2r <- sr^2
   s2n <- sn^2
 
-  # (lchoose() and lfactorial(): factorial() overflows above 170)
+  # (lchoose() and lfactorial(): factorial() overflows above 170; X and B
+  # centred and scaled here, see the end for those of the data)
   eta_hat <- as.vector(X %*% B)
   if (family == "binomial") {
     logLik.glm <- sum(Y * plogis(eta_hat, log.p = TRUE) + (size - Y) * plogis(-eta_hat, log.p = TRUE) +
@@ -403,7 +431,14 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
     d.V, s2r, s2n, if (q.nonNested > 0) Zt else NULL, if (q.nonNested > 0) St else NULL, nested
   )
   B.cov <- solve(crossprod(X, pglmm_iV_mult_factors(fac.V, X)))
-  B.se <- as.matrix(diag(B.cov))^0.5
+  # the fixed effects of the data (X0)
+  B <- cx$A %*% B
+  row.names(B) <- colnames(X0)
+  B.cov <- as.matrix(cx$A %*% B.cov %*% t(cx$A))
+  dimnames(B.cov) <- list(colnames(X0), colnames(X0))
+  B.init <- B.init.orig
+  X <- X0
+  B.se <- as.matrix(unname(diag(B.cov)))^0.5
   B.zscore <- B / B.se
   B.pvalue <- 2 * pnorm(abs(B / B.se), lower.tail = FALSE)
 
@@ -433,7 +468,7 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
     logLik = logLik, df = k, AIC = AIC,
     BIC = BIC, REML = REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X,
     H = as.matrix(H), mu = mu, nested = nested, Zt = Zt, St = St,
-    convcode = convcode, niter = niter
+    convcode = convcode, niter = niter, iterations.pql = iterations.pql
   )
   class(results) <- c("communityPGLMM", "pglmm")
   return(results)

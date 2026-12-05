@@ -346,9 +346,10 @@
 #'   initial values are estimated using the maximum likelihood fit; otherwise, the default
 #'   \code{INLA} initial values are used.
 #' @param reltol A control parameter dictating the relative tolerance
-#'   for convergence in the optimization; see \code{\link{optim}}. With \code{sparse = TRUE},
-#'   the default is \code{1e-8} (for each run of the optimizer, including each PQL iteration
-#'   of binomial and poisson models). With \code{method = "Laplace"}, the relative tolerance
+#'   for convergence in the optimization; see \code{\link{optim}}. By default \code{1e-10}
+#'   (\code{1e-8} with the derivative-free optimizers of \code{sparse = TRUE}), for each run
+#'   of the optimizer, including each PQL iteration of binomial and poisson models; with
+#'   \code{bayes = TRUE}, \code{1e-6} for the maximum likelihood fit of \code{ML.init}. With \code{method = "Laplace"}, the relative tolerance
 #'   of \code{nlminb()} (default \code{1e-10}); \code{maxit} is then its maximum number of
 #'   iterations and evaluations.
 #' @param maxit A control parameter dictating the maximum number of
@@ -1238,6 +1239,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   }
   # the terms of the model, stored in the fitted model (named by term), so
   # that methods (ranef(), predict()) do not need to parse the term names
+  data <- pglmm_drop_unused_levels(formula, data)
   pglmm_check_rank(formula, data)
   # (with the repulsion of nested terms)
   re.store <- if (prep_re) {
@@ -1429,6 +1431,10 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       return.fitted.marginals = return.fitted.marginals
     )
   } else { # max likelihood
+    # the dense code: a relative tolerance of 1e-10 by default (as the sparse
+    # code with nlminb()), for PQL estimates that do not depend on the
+    # starting values (1e-6 moved them by about 1%)
+    if (!reltol.given) reltol <- 1e-10
     if (family == "gaussian") {
       z <- communityPGLMM.gaussian(
         formula = formula, data = data,

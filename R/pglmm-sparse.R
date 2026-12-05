@@ -1286,12 +1286,18 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
                         re.parsed = re.parsed)
   formula.nobars <- dd$formula.nobars
   data <- dd$data
-  X <- dd$X
+  X0 <- dd$X
   Y <- dd$Y
   size <- dd$size
   has.obs <- dd$has.obs
-  n <- nrow(X)
-  p <- ncol(X)
+  n <- nrow(X0)
+  p <- ncol(X0)
+  # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
+  # and transformed back at the end: the log-likelihood (with that at zero
+  # variances computed with the same X) needs no correction
+  cx <- pglmm_x_cond(X0)
+  X <- X0 %*% cx$A
+  dimnames(X) <- dimnames(X0)
 
   tm <- if (is.null(re.terms)) {
     pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
@@ -1312,8 +1318,8 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   if (is.null(B.init)) {
     B.init <- glm(formula = formula.nobars, data = data, family = family, na.action = na.omit)$coefficients
   }
-  B <- matrix(as.numeric(B.init), ncol = 1)
-  B.init <- B
+  B.init <- matrix(as.numeric(B.init), ncol = 1)
+  B <- solve(cx$A, B.init)
   # scale factors of the variances (terms, then 1|obs), for nlminb()
   sf <- c(vapply(terms, function(z) z$mean.diag, 1), if (has.obs) 1)
   sf[!is.finite(sf) | sf <= 0] <- 1
@@ -1453,9 +1459,14 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   ev <- pglmm_sparse_weval(ss, pre, w, cbind(X, H), has.obs, full = TRUE)
   ip <- seq_len(p)
   B.cov <- solve(ev$G[ip, ip, drop = FALSE])
-  dimnames(B.cov) <- list(colnames(X), colnames(X))
-  B.se <- as.matrix(diag(B.cov))^0.5
-  B.zscore <- B / B.se
+  # the fixed effects of the data (X0); B and X stay centred and scaled for the
+  # log-likelihood below
+  Bx <- cx$A %*% B
+  rownames(Bx) <- colnames(X0)
+  B.cov <- as.matrix(cx$A %*% B.cov %*% t(cx$A))
+  dimnames(B.cov) <- list(colnames(X0), colnames(X0))
+  B.se <- as.matrix(unname(diag(B.cov)))^0.5
+  B.zscore <- Bx / B.se
   # conditional modes: u = Theta M^-1 Theta Z' Wt H for the terms, and
   # s2_obs V^-1 H for 1|obs
   th.col <- ev$th[pre$term.of.col]
@@ -1502,13 +1513,13 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
 
   results <- list(
     formula = formula.nobars, data = data, family = family, random.effects = random.effects,
-    B = B, B.se = B.se, B.cov = B.cov, B.zscore = B.zscore,
+    B = Bx, B.se = B.se, B.cov = B.cov, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     ss = ss, s2n = s2n, s2r = s2r, s2resid = NULL,
     scale_factors = c(vapply(terms, function(z) z$mean.diag, 1)[tm$formula.order],
                       if (has.obs) c("1|obs" = 1)),
     logLik = logLik, df = k, AIC = -2 * logLik + 2 * k, BIC = -2 * logLik + k * log(n),
-    REML = REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X,
+    REML = REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X0,
     H = matrix(H, ncol = 1), mu = matrix(mu, ncol = 1, dimnames = list(seq_len(n), NULL)),
     nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval, iterations.pql = iteration,

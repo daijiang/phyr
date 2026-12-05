@@ -114,9 +114,10 @@ against Bayesian fitting for non-Gaussian data unless sample sizes are large (>1
 the phylogenetic variance tends to get trapped near zero.}
 
 \item{reltol}{A control parameter dictating the relative tolerance
-for convergence in the optimization; see \code{\link{optim}}. With \code{sparse = TRUE},
-the default is \code{1e-8} (for each run of the optimizer, including each PQL iteration
-of binomial and poisson models). With \code{method = "Laplace"}, the relative tolerance
+for convergence in the optimization; see \code{\link{optim}}. By default \code{1e-10}
+(\code{1e-8} with the derivative-free optimizers of \code{sparse = TRUE}), for each run
+of the optimizer, including each PQL iteration of binomial and poisson models; with
+\code{bayes = TRUE}, \code{1e-6} for the maximum likelihood fit of \code{ML.init}. With \code{method = "Laplace"}, the relative tolerance
 of \code{nlminb()} (default \code{1e-10}); \code{maxit} is then its maximum number of
 iterations and evaluations.}
 

@@ -584,6 +584,14 @@ pglmm_drop_terms <- function(formula, drop) {
   f
 }
 
+# data with the unused levels of the factors of the fixed effects dropped (as
+# lm() and lme4 do), e.g. levels whose rows all have missing values
+pglmm_drop_unused_levels <- function(formula, data) {
+  v <- intersect(all.vars(reformulas::nobars(formula)), names(data))
+  for (z in v) if (is.factor(data[[z]])) data[[z]] <- droplevels(data[[z]])
+  data
+}
+
 # Stops when the design matrix of the fixed effects (rows without missing
 # values) does not have full column rank, naming the columns that are linear
 # combinations of the others (the fitting code otherwise fails with errors
@@ -593,15 +601,20 @@ pglmm_check_rank <- function(formula, data) {
   mf <- tryCatch(model.frame(fm, data = data, na.action = stats::na.omit), error = function(e) NULL)
   if (is.null(mf) || !nrow(mf)) return(invisible(NULL))
   X <- model.matrix(attr(mf, "terms"), data = mf)
-  if (!ncol(X)) return(invisible(NULL))
-  qx <- qr(X)
+  if (!ncol(X)) {
+    stop("Models without fixed effects (e.g. y ~ 0 + (1 | sp)) are not supported: keep the ",
+         "intercept (y ~ 1 + (1 | sp)).", call. = FALSE)
+  }
+  # (centred and scaled as in the fits, so that a covariate with a large mean
+  # is not taken for a multiple of the intercept)
+  qx <- qr(X %*% pglmm_x_cond(X)$A)
   if (qx$rank < ncol(X)) {
     alias <- colnames(X)[qx$pivot[(qx$rank + 1):ncol(X)]]
     stop("The fixed effects are not identifiable: ",
          paste0("\"", alias, "\"", collapse = ", "),
          if (length(alias) > 1) " are linear combinations" else " is a linear combination",
          " of the other columns of the design matrix (e.g. a predictor that is a multiple of ",
-         "another, or a factor level without observations); drop ",
+         "another, or an interaction of factors with a combination without observations); drop ",
          if (length(alias) > 1) "them" else "it", " from the formula.", call. = FALSE)
   }
   invisible(NULL)

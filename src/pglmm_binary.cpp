@@ -1189,7 +1189,8 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
 
   return List::create(_["B"]=B, _["ss"]=ss0, _["iV"]=iV,
                       _["mu"]=mu, _["H"]=H,
-                      _["convcode"]=convcode, _["niter"]=niter, _["LL"]=LL);
+                      _["convcode"]=convcode, _["niter"]=niter, _["LL"]=LL,
+                      _["iterations.pql"]=(double) iteration);
 }
 
 // [[Rcpp::export]]

@@ -227,5 +227,6 @@ List pglmm_internal_q_cpp(const arma::mat& X, const arma::vec& Y, const arma::sp
   return List::create(_["B"] = arma::mat(B), _["ss"] = arma::mat(arma::vec(ss0)), _["mu"] = arma::mat(mu),
                       _["H"] = H, _["convcode"] = convcode, _["LL"] = LL,
                       _["niter"] = arma::mat(1, 1, arma::fill::ones),
+                      _["iterations.pql"] = iteration,
                       _["B.cov"] = arma::inv_sympd(arma::symmatu(X.t() * iV_mult(X))));
 }
