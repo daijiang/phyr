@@ -14,12 +14,31 @@
 \arguments{
 \item{object}{A fitted model with class communityPGLMM.}
 
-\item{type}{Type of residuals, currently only "response" for gaussian pglmm;
-"deviance" (default) and "response" for binomial, poisson, negative
-binomial and Gamma pglmm. For binomial models with more than one trial, the
-response is the proportion of successes.}
+\item{type}{Type of residuals:
+\itemize{
+\item \code{"response"} (the default for gaussian models): the observed values minus
+the fitted values.
+\item \code{"deviance"} (the default for the other families): the signed square
+roots of the contributions to the deviance (not for gaussian models).
+\item \code{"pearson"}: the response residuals divided by the standard deviation
+given by the variance function of the family, times the square root of
+the prior weights (as \code{\link[stats:glm]{stats::glm()}} and \code{lme4}): with the estimated
+\code{theta} of negative binomial models, \code{phi} of beta and beta-binomial
+models and \code{zi} of zero-inflated models, but without the dispersion of
+Gamma models. For gaussian models, the response residuals times the
+square root of the prior weights (as \code{lme4}). The sum of their squares divided by the
+residual degrees of freedom is the usual check of overdispersion.
+\item \code{"working"}: the residuals on the scale of the linear predictor,
+\eqn{(y - \mu) / (d\mu / d\eta)} (not for zero-inflated families).
+}
 
-\item{scaled}{Scale residuals by residual standard deviation for gaussian pglmm.}
+For binomial models with more than one trial, the response is the
+proportion of successes.}
+
+\item{scaled}{For gaussian models, divide the response and Pearson
+residuals by the residual standard deviation of each observation
+(\eqn{\sqrt{s2resid / w}} with prior weights \eqn{w}), so that both are
+standardized residuals.}
 
 \item{\dots}{Additional arguments, ignored for method compatibility.}
 }
@@ -57,4 +76,10 @@ fit_pa <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
 )
 head(residuals(fit_pa))
 head(residuals(fit_pa, type = "response"))
+
+# poisson model: a check of overdispersion with the Pearson residuals
+fit_p <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, family = "poisson", cov_ranef = list(sp = phy)
+)
+sum(residuals(fit_p, type = "pearson")^2) / df.residual(fit_p)
 }

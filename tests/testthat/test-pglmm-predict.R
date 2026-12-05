@@ -366,3 +366,48 @@ test_that("simulate() gives proportions for binomial proportions with weights", 
   mc <- qpglmm(cbind(suc, tr - suc) ~ 1 + (1 | sp) + (1 | site), d, family = "binomial")
   expect_equal(s, simulate(mc, nsim = 3, seed = 1) / d$tr, ignore_attr = TRUE)
 })
+
+test_that("Pearson and working residuals agree with glmmTMB and lme4", {
+  skip_on_cran()
+  skip_if_not_installed("glmmTMB")
+  skip_if_not_installed("lme4")
+  f <- ~ x + (1 | sp) + (1 | site)
+  dd <- d
+  dd$prop <- dd$succ / dd$size
+  set.seed(5)
+  dd$nb <- rnbinom(nrow(dd), mu = exp(0.5 * eta), size = 2)
+  dd$pr <- rbeta(nrow(dd), plogis(eta) * 10, (1 - plogis(eta)) * 10)
+  dd$g <- rgamma(nrow(dd), shape = 3, rate = 3 / exp(0.5 * eta))
+  dd$zip <- dd$cnt * (runif(nrow(dd)) > 0.2)
+  both <- function(resp, fam, tfam, ...) {
+    fo <- stats::update(f, stats::as.formula(paste(resp, "~ .")))
+    list(m = qpglmm(fo, dd, family = fam, REML = FALSE, ...),
+         t = suppressWarnings(glmmTMB::glmmTMB(fo, dd, family = tfam, ...)))
+  }
+  near <- function(a, b) expect_lt(max(abs(a - b)), 1e-4)
+  for (z in list(both("cnt", "poisson", stats::poisson),
+                 both("nb", "nbinomial", glmmTMB::nbinom2),
+                 both("prop", "binomial", stats::binomial, weights = dd$size),
+                 both("pr", "beta", glmmTMB::beta_family()),
+                 both("g", "Gamma", stats::Gamma(link = "log")))) {
+    for (ty in c("pearson", "working")) near(residuals(z$m, type = ty), residuals(z$t, type = ty))
+  }
+  # zero-inflated poisson: the variance (1 - zi) mu (1 + zi mu)
+  mz <- qpglmm(zip ~ x + (1 | sp) + (1 | site), dd, family = "zeroinflated.poisson", REML = FALSE)
+  tz <- glmmTMB::glmmTMB(zip ~ x + (1 | sp) + (1 | site), dd, family = stats::poisson, ziformula = ~1)
+  near(residuals(mz, type = "pearson"), residuals(tz, type = "pearson"))
+  expect_error(residuals(mz, type = "working"), "zero-inflated")
+  # beta-binomial: with the overdispersion (glmmTMB uses the binomial variance)
+  dd$bb <- rbinom(nrow(dd), dd$size, rbeta(nrow(dd), plogis(eta) * 4, (1 - plogis(eta)) * 4)) / dd$size
+  mb <- qpglmm(bb ~ x + (1 | sp) + (1 | site), dd, family = "betabinomial", weights = dd$size, REML = FALSE)
+  mu <- fitted(mb)
+  v <- mu * (1 - mu) / dd$size * (1 + (dd$size - 1) / (mb$phi + 1))
+  expect_equal(residuals(mb, type = "pearson"), (dd$bb - mu) / sqrt(v))
+  # gaussian: as lme4 (Pearson residuals are not scaled)
+  dd$w <- runif(nrow(dd), 0.5, 2)
+  m <- pglmm(y ~ x + (1 | sp) + (1 | site), data = dd, weights = w)
+  l <- lme4::lmer(y ~ x + (1 | sp) + (1 | site), data = dd, weights = w)
+  near(residuals(m, type = "pearson"), residuals(l, type = "pearson"))
+  near(residuals(m, type = "working"), residuals(l, type = "working"))
+  expect_equal(residuals(m, type = "pearson", scaled = TRUE), residuals(m, scaled = TRUE))
+})

@@ -161,6 +161,21 @@ pglmm_binomial_size <- function(object) {
   as.numeric(size)
 }
 
+# the variance of a response y given the mean mu of its distribution, from
+# the variance function of the stats family object fam, for Pearson residuals
+# (y are proportions of the wt trials for binomial models): V(mu) / wt, with
+# the overdispersion of beta-binomial models, and for zero-inflated models,
+# (1 - zi) (V(mu) / wt + zi mu^2)
+pglmm_response_var <- function(fam, mu, wt, value, family, zi.family) {
+  v <- fam$variance(mu) / wt
+  if (identical(family, "betabinomial")) v <- v * (1 + (wt - 1) / (value[1] + 1))
+  if (zi.family) {
+    zi <- value[length(value)]
+    v <- (1 - zi) * (v + zi * mu^2)
+  }
+  v
+}
+
 #' Residuals of communityPGLMM objects
 #'
 #' Getting different types of residuals for communityPGLMM objects. The
@@ -168,11 +183,28 @@ pglmm_binomial_size <- function(object) {
 #' values minus the fitted values (see [fitted.communityPGLMM()]).
 #'
 #' @param object A fitted model with class communityPGLMM.
-#' @param type Type of residuals, currently only "response" for gaussian pglmm;
-#'   "deviance" (default) and "response" for binomial, poisson, negative
-#'   binomial and Gamma pglmm. For binomial models with more than one trial, the
-#'   response is the proportion of successes.
-#' @param scaled Scale residuals by residual standard deviation for gaussian pglmm.
+#' @param type Type of residuals:
+#'   - `"response"` (the default for gaussian models): the observed values minus
+#'     the fitted values.
+#'   - `"deviance"` (the default for the other families): the signed square
+#'     roots of the contributions to the deviance (not for gaussian models).
+#'   - `"pearson"`: the response residuals divided by the standard deviation
+#'     given by the variance function of the family, times the square root of
+#'     the prior weights (as [stats::glm()] and `lme4`): with the estimated
+#'     `theta` of negative binomial models, `phi` of beta and beta-binomial
+#'     models and `zi` of zero-inflated models, but without the dispersion of
+#'     Gamma models. For gaussian models, the response residuals times the
+#'     square root of the prior weights (as `lme4`). The sum of their squares divided by the
+#'     residual degrees of freedom is the usual check of overdispersion.
+#'   - `"working"`: the residuals on the scale of the linear predictor,
+#'     \eqn{(y - \mu) / (d\mu / d\eta)} (not for zero-inflated families).
+#'
+#'   For binomial models with more than one trial, the response is the
+#'   proportion of successes.
+#' @param scaled For gaussian models, divide the response and Pearson
+#'   residuals by the residual standard deviation of each observation
+#'   (\eqn{\sqrt{s2resid / w}} with prior weights \eqn{w}), so that both are
+#'   standardized residuals.
 #' @param \dots Additional arguments, ignored for method compatibility.
 #' @method residuals communityPGLMM
 #' @return A vector of residuals.
@@ -202,6 +234,12 @@ pglmm_binomial_size <- function(object) {
 #' )
 #' head(residuals(fit_pa))
 #' head(residuals(fit_pa, type = "response"))
+#'
+#' # poisson model: a check of overdispersion with the Pearson residuals
+#' fit_p <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+#'   data = dat, family = "poisson", cov_ranef = list(sp = phy)
+#' )
+#' sum(residuals(fit_p, type = "pearson")^2) / df.residual(fit_p)
 #' @export
 residuals.communityPGLMM <- function(
   object,
@@ -212,14 +250,18 @@ residuals.communityPGLMM <- function(
   if (object$family != "gaussian" && is.null(spec)) {
     stop("no residual methods for family ", object$family, " yet", call. = FALSE)
   }
-  type <- match.arg(type, c("deviance", "response"))
+  type <- match.arg(type, c("deviance", "response", "pearson", "working"))
 
   if (object$family == "gaussian") {
     if (type == "deviance") stop("no deviance residuals for gaussian model", call. = FALSE)
     res <- as.numeric(object$Y) - pglmm_predicted_values(object)$Y_hat
     # with prior weights w, the residual variance of an observation is s2resid / w
     pw <- if (is.null(object$prior.weights)) 1 else object$prior.weights
-    if (scaled) res <- res * sqrt(pw / as.numeric(object$s2resid))
+    if (scaled && type != "working") {
+      res <- res * sqrt(pw / as.numeric(object$s2resid))
+    } else if (type == "pearson") {
+      res <- res * sqrt(pw)
+    }
   } else {
     y <- as.numeric(object$Y)
     mu <- as.numeric(object$mu[, 1])
@@ -229,15 +271,26 @@ residuals.communityPGLMM <- function(
       wt <- rep_len(pglmm_binomial_size(object), length(y))
       y <- y / wt # proportion of successes
     }
-    # deviance residuals of the stats family object of the family (with the
-    # estimated dispersion parameter, e.g. theta of negative binomial models)
-    dev <- spec$glm.family(pglmm_disp_value(object, spec))$dev.resids(y, mu, wt)
-    dres <- sqrt(pmax(dev, 0))
+    value <- pglmm_disp_value(object, spec)
+    # the stats family object of the family (with the estimated dispersion
+    # parameter, e.g. theta of negative binomial models)
+    fam <- spec$glm.family(value)
+    zi.family <- grepl("^zeroinflated", spec$family)
     # the mean of y (zero-inflated families: (1 - zi) mu)
     mr <- pglmm_response_mean(object, mu, spec)
     res <- switch(type,
-      deviance = ifelse(y > mr, dres, -dres),
-      response = y - mr
+      deviance = {
+        dres <- sqrt(pmax(fam$dev.resids(y, mu, wt), 0))
+        ifelse(y > mr, dres, -dres)
+      },
+      response = y - mr,
+      pearson = (y - mr) / sqrt(pglmm_response_var(fam, mu, wt, value, spec$family, zi.family)),
+      working = {
+        if (zi.family) {
+          stop("no working residuals for zero-inflated families", call. = FALSE)
+        }
+        (y - mu) / fam$mu.eta(fam$linkfun(mu))
+      }
     )
   }
 
