@@ -285,7 +285,7 @@ test_that("pglmm_compare example runs", {
   expect_error(pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat), NA)
 })
 
-test_that("fitted(), residuals(), predict() and simulate() follow the rows of the data", {
+test_that("fitted(), residuals(), predict(), simulate() and model.frame() follow the rows of the data", {
   set.seed(2)
   phy <- ape::rcoal(8, tip.label = paste0("t", 1:8))
   d <- data.frame(x = rnorm(8), row.names = sample(phy$tip.label))
@@ -300,6 +300,10 @@ test_that("fitted(), residuals(), predict() and simulate() follow the rows of th
   expect_equal(rownames(p$fit), sp)
   expect_named(p$se.fit, sp)
   expect_equal(rownames(simulate(z, nsim = 2, seed = 1)), sp)
+  # model.frame() too (DHARMa takes the observed response from it)
+  mf <- model.frame(z)
+  expect_equal(rownames(mf), sp)
+  expect_equal(unname(model.response(mf)), d$y[-3])
   # predict() with newdata keeps the rows of newdata
   nd <- d[c(5, 1), ]
   expect_equal(rownames(predict(z, newdata = nd)), rownames(nd))

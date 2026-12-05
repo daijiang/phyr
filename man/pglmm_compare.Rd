@@ -6,6 +6,7 @@
 \alias{residuals.pglmm_compare}
 \alias{fitted.pglmm_compare}
 \alias{simulate.pglmm_compare}
+\alias{model.frame.pglmm_compare}
 \title{Phylogenetic Generalized Linear Mixed Model for Comparative Data}
 \usage{
 pglmm_compare(
@@ -48,6 +49,8 @@ pglmm_compare(
 \method{fitted}{pglmm_compare}(object, ...)
 
 \method{simulate}{pglmm_compare}(object, nsim = 1, seed = NULL, ...)
+
+\method{model.frame}{pglmm_compare}(formula, ...)
 }
 \arguments{
 \item{formula}{A two-sided linear formula object describing the
@@ -75,8 +78,8 @@ response data.}
 \item{data}{A data frame containing the variables named in formula. It must has
 the tip labels of the phylogeny as row names; if they are not in the same order,
 the model is fitted with the rows in the order of the tip labels (the element \code{data} of
-the fit), but \code{\link[=fitted]{fitted()}}, \code{\link[=residuals]{residuals()}}, \code{\link[=predict]{predict()}} (without \code{newdata}) and \code{\link[=simulate]{simulate()}}
-give their values in the order of the rows of \code{data}, named by species.
+the fit), but \code{\link[=fitted]{fitted()}}, \code{\link[=residuals]{residuals()}}, \code{\link[=predict]{predict()}} (without \code{newdata}), \code{\link[=simulate]{simulate()}} and
+\code{\link[=model.frame]{model.frame()}} give their values in the order of the rows of \code{data}, named by species.
 Rows with missing values in the response, the predictors or the weights are
 dropped, with their species from the phylogeny, and with a message.}
 

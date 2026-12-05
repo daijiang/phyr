@@ -103,8 +103,8 @@
 #' @param data A data frame containing the variables named in formula. It must has
 #' the tip labels of the phylogeny as row names; if they are not in the same order,
 #' the model is fitted with the rows in the order of the tip labels (the element `data` of
-#' the fit), but [fitted()], [residuals()], [predict()] (without `newdata`) and [simulate()]
-#' give their values in the order of the rows of `data`, named by species.
+#' the fit), but [fitted()], [residuals()], [predict()] (without `newdata`), [simulate()] and
+#' [model.frame()] give their values in the order of the rows of `data`, named by species.
 #' Rows with missing values in the response, the predictors or the weights are
 #' dropped, with their species from the phylogeny, and with a message.
 #' @param family Either "gaussian" for a Linear Mixed Model, or
@@ -407,6 +407,17 @@ simulate.pglmm_compare <- function(object, nsim = 1, seed = NULL, ...) {
   # (with newdata: the rows of newdata)
   if (!is.null(list(...)$newdata)) return(sim)
   pglmm_compare_reorder(object, sim)
+}
+
+#' @rdname pglmm_compare
+#' @method model.frame pglmm_compare
+#' @export
+model.frame.pglmm_compare <- function(formula, ...) {
+  mf <- NextMethod()
+  tt <- attr(mf, "terms")
+  mf <- pglmm_compare_reorder(formula, mf)
+  attr(mf, "terms") <- tt
+  mf
 }
 
 # Values of the species of a pglmm_compare() fit (in the order of the tips, as
