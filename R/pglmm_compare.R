@@ -309,16 +309,12 @@ pglmm_compare <- function(formula, family = "gaussian",
     data <- data[match(phy$tip.label, sp), , drop = FALSE]
   }
 
-  # rows with missing values in the response are not used (as in pglmm()):
-  # drop them here, with their tips
-  resp <- tryCatch(model.response(model.frame(formula, data, na.action = NULL)),
-                   error = function(e) NULL)
-  if (!is.null(resp)) {
-    na.resp <- if (is.matrix(resp)) rowSums(is.na(resp)) > 0 else is.na(resp)
-    if (any(na.resp)) {
-      data <- data[!na.resp, , drop = FALSE]
-      phy <- ape::keep.tip(phy, rownames(data))
-    }
+  # rows with missing values in the response or the predictors are not used
+  # (as in pglmm()): drop them here, with their tips
+  ok <- pglmm_complete_rows(formula, data, character(0))
+  if (!all(ok)) {
+    data <- data[ok, , drop = FALSE]
+    phy <- ape::keep.tip(phy, rownames(data))
   }
 
   # the species of each row, as the grouping variable of the phylogenetic term
@@ -422,14 +418,13 @@ print.summary.pglmm_compare <- function(x, digits = x$digits, ...) {
 
 # The printed summary of a model fitted by pglmm_compare()
 pglmm_compare_print_summary <- function(x, digits) {
-  if(is.null(x$bayes)) x$bayes = FALSE # to be compatible with models fitting by pez
   
-  cat(if (x$bayes) pglmm_bayes_title(x) else pglmm_fit_title(x))
+  cat(if (isTRUE(x$bayes)) pglmm_bayes_title(x) else pglmm_fit_title(x))
   
   # the formula with the random terms, without its environment
   cat("\n\nFormula: ", deparse1(formula(x)), "\n\n", sep = "")
   
-  if(x$bayes) {
+  if(isTRUE(x$bayes)) {
     logLik <- c("marginal logLik" = unname(x$logLik), "DIC" = unname(x$DIC),
                 "WAIC" = unname(x$WAIC))
     print(logLik, digits = digits)
@@ -454,7 +449,7 @@ pglmm_compare_print_summary <- function(x, digits) {
   w <- data.frame(Variance = c(x$s2n, x$s2resid))
   w$Std.Dev = sqrt(w$Variance)
   
-  if(x$bayes) {
+  if(isTRUE(x$bayes)) {
     w$lower.CI <- c(x$s2n.ci[ , 1], x$s2resid.ci[ , 1])
     w$upper.CI <- c(x$s2n.ci[ , 2], x$s2resid.ci[ , 2])
   }
@@ -479,7 +474,7 @@ pglmm_compare_print_summary <- function(x, digits) {
   
   cat("\nFixed effects:\n")
   coef <- fixef.communityPGLMM(x)
-  if(x$bayes) {
+  if(isTRUE(x$bayes)) {
     printCoefmat(coef, P.values = FALSE, has.Pvalue = TRUE)
   } else {
     printCoefmat(coef, P.values = TRUE, has.Pvalue = TRUE)

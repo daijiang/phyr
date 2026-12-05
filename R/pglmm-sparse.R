@@ -1317,7 +1317,7 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   ss <- if (is.null(s2.init)) {
     if (use.grad) sqrt(0.25 / sf) else rep(sqrt(0.25), q)
   } else {
-    rep_len(sqrt(s2.init), q)
+    sqrt(pglmm_s2_init(s2.init, q))
   }
   s2.init <- ss^2
 
@@ -1643,6 +1643,16 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
   results
 }
 
+# s2.init of the sparse and Laplace code, with one value per random term (q):
+# a single value is recycled, other lengths are an error
+pglmm_s2_init <- function(s2.init, q) {
+  if (length(s2.init) != 1 && length(s2.init) != q) {
+    stop("s2.init should have one value, or one value per random term (", q, "); it has ",
+         length(s2.init), ".", call. = FALSE)
+  }
+  rep_len(s2.init, q)
+}
+
 # Scale factors of the terms (the mean diagonal of their standardized
 # covariance matrices), by which their variances are multiplied for the
 # optimization
@@ -1671,7 +1681,7 @@ pglmm_sparse_gaussian_optim <- function(pre, sf, pairs, REML, s2.init = NULL, re
     # variances, with a derivative at zero that tells whether a variance should
     # be larger. The derivative of a variance at (nearly) zero is computed by
     # finite differences (d/dv = d/dtheta / (2 theta) is not defined there).
-    v0 <- if (is.null(s2.init)) rep(1, nt) else rep_len(s2.init, nt) * sf
+    v0 <- if (is.null(s2.init)) rep(1, nt) else pglmm_s2_init(s2.init, nt) * sf
     cache <- new.env(parent = emptyenv())
     fn <- function(v) {
       theta <- sqrt(pmax(v, 0) / sf)
@@ -1703,7 +1713,7 @@ pglmm_sparse_gaussian_optim <- function(pre, sf, pairs, REML, s2.init = NULL, re
     convcode <- S0$convergence
     conv.msg <- if (convcode != 0) paste0("nlminb: ", S0$message)
   } else {
-    theta0 <- if (is.null(s2.init)) rep(1, nt) else rep_len(sqrt(s2.init), nt)
+    theta0 <- if (is.null(s2.init)) rep(1, nt) else sqrt(pglmm_s2_init(s2.init, nt))
     # Derivative-free optimizers from nloptr: Subplex, Nelder-Mead and BOBYQA.
     # The likelihood depends on theta^2 only, so there are no bounds and
     # abs(theta) is used (with a lower bound of zero, Nelder-Mead often stops at

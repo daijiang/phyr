@@ -749,7 +749,7 @@ simulate.communityPGLMM <- function(object, nsim = 1, seed = NULL,
 
   # sim <- INLA::inla.posterior.sample(nsim, object$inla.model)
 
-  if (!object$bayes) {
+  if (!isTRUE(object$bayes)) {
     nn <- nrow(object$X)
 
     if (is.null(re.form)) {

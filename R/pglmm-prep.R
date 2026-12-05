@@ -300,8 +300,10 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
 }
 
 # Rows of data without missing values in the response, the fixed effects
-# (offsets included) and the variables of the random terms (vars)
+# (offsets included), the variables of the random terms (vars) and the prior
+# weights (if any)
 pglmm_complete_rows <- function(formula, data, vars) {
+  vars <- c(vars, if (".pglmm_weights" %in% names(data)) ".pglmm_weights")
   mf <- tryCatch(model.frame(reformulas::nobars(formula), data, na.action = NULL),
                  error = function(e) NULL)
   ok <- stats::complete.cases(data[, intersect(vars, names(data)), drop = FALSE])
@@ -565,4 +567,27 @@ pglmm_drop_terms <- function(formula, drop) {
   f <- stats::as.formula(paste(deparse1(fixed[[2]]), "~", paste(rhs, collapse = " + ")))
   environment(f) <- environment(formula)
   f
+}
+
+# Stops when the design matrix of the fixed effects (rows without missing
+# values) does not have full column rank, naming the columns that are linear
+# combinations of the others (the fitting code otherwise fails with errors
+# such as "exactly singular" or "NA/NaN gradient evaluation")
+pglmm_check_rank <- function(formula, data) {
+  fm <- reformulas::nobars(formula)
+  mf <- tryCatch(model.frame(fm, data = data, na.action = stats::na.omit), error = function(e) NULL)
+  if (is.null(mf) || !nrow(mf)) return(invisible(NULL))
+  X <- model.matrix(attr(mf, "terms"), data = mf)
+  if (!ncol(X)) return(invisible(NULL))
+  qx <- qr(X)
+  if (qx$rank < ncol(X)) {
+    alias <- colnames(X)[qx$pivot[(qx$rank + 1):ncol(X)]]
+    stop("The fixed effects are not identifiable: ",
+         paste0("\"", alias, "\"", collapse = ", "),
+         if (length(alias) > 1) " are linear combinations" else " is a linear combination",
+         " of the other columns of the design matrix (e.g. a predictor that is a multiple of ",
+         "another, or a factor level without observations); drop ",
+         if (length(alias) > 1) "them" else "it", " from the formula.", call. = FALSE)
+  }
+  invisible(NULL)
 }

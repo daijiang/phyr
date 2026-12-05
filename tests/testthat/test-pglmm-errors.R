@@ -158,6 +158,49 @@ test_that("covariance matrices that cannot be used: the cause, the levels at fau
   expect_s3_class(fit(V4 + diag(1e-6 * mean(diag(V4)), nrow(V4))), "communityPGLMM")
 })
 
+test_that("clear errors and checks of inputs", {
+  set.seed(1)
+  phy <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:6))
+  d$x <- rnorm(nrow(d))
+  d$x2 <- 2 * d$x
+  d$y <- rnorm(nrow(d)) + rnorm(20)[as.integer(d$sp)]
+  cr <- list(sp = phy)
+  # rank-deficient fixed effects
+  expect_error(qpglmm(y ~ x + x2 + (1 | sp__) + (1 | site), d, cov_ranef = cr), "\"x2\" is a linear")
+  expect_error(qpglmm(y ~ x + x2 + (1 | sp) + (1 | site), d, family = "gaussian", sparse = FALSE),
+               "not identifiable")
+  # complete separation
+  d$yb <- as.numeric(d$x > 0)
+  expect_error(qpglmm(yb ~ x + (1 | sp__) + (1 | site), d, family = "binomial", cov_ranef = cr),
+               "complete separation")
+  # s2.init with one value per term
+  expect_error(qpglmm(y ~ 1 + (1 | sp__) + (1 | site), d, cov_ranef = cr, s2.init = c(1, 2)),
+               "one value per random term")
+  # rows with missing weights are dropped
+  w <- runif(nrow(d), 0.5, 2)
+  w[3] <- NA
+  m <- qpglmm(y ~ 1 + (1 | sp__) + (1 | site), d, cov_ranef = cr, weights = w)
+  expect_equal(nrow(m$X), nrow(d) - 1)
+  m2 <- qpglmm(y ~ 1 + (1 | sp__) + (1 | site), d[-3, ], cov_ranef = cr, weights = w[-3])
+  expect_equal(m$logLik, m2$logLik)
+  # pglmm_profile_LRT() needs the terms to test
+  expect_error(pglmm_profile_LRT(m), "re.number must give")
+  expect_error(pglmm_profile_LRT(m, 4), "re.number must give")
+})
+
+test_that("random.effects lists and cov_ranef together with the dense code", {
+  set.seed(2)
+  phy <- ape::rcoal(15, tip.label = paste0("sp", 1:15))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:5))
+  d$y <- rnorm(nrow(d))
+  re <- list(sp = list(1, sp = factor(d$sp), covar = diag(15)),
+             site = list(1, site = factor(d$site), covar = diag(5)))
+  m <- qpglmm(y ~ 1, d, random.effects = re, cov_ranef = list(sp = phy), sparse = FALSE)
+  ms <- qpglmm(y ~ 1, d, random.effects = re)
+  expect_equal(m$logLik, ms$logLik, tolerance = 1e-6)
+})
+
 test_that("sigma() and deviance()", {
   set.seed(3)
   d <- data.frame(sp = rep(paste0("sp", 1:10), 6), site = rep(paste0("s", 1:6), each = 10))
@@ -174,4 +217,14 @@ test_that("sigma() and deviance()", {
     expect_equal(sigma(m), sigma(ml), tolerance = 1e-5)
     expect_equal(deviance(m), deviance(ml), tolerance = 1e-6)
   }
+})
+
+test_that("pglmm_compare() drops rows with missing predictors, with their tips", {
+  set.seed(4)
+  phy <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  dc <- data.frame(y = rnorm(20), x = rnorm(20), row.names = phy$tip.label)
+  dc$x[3] <- NA
+  z <- quiet(pglmm_compare(y ~ x, data = dc, phy = phy))
+  expect_equal(nrow(z$X), 19)
+  expect_equal(ape::Ntip(z$phy), 19)
 })

@@ -557,14 +557,26 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   sf <- c(vapply(terms, function(z) z$mean.diag, 1), if (has.obs) 1)
   sf[!is.finite(sf) | sf <= 0] <- 1
   # the scaled variances, then the dispersion phi (if any)
-  s20 <- c(if (is.null(s2.init)) rep(0.25, q) else rep_len(s2.init, q) * sf, phi.init)
+  s20 <- c(if (is.null(s2.init)) rep(0.25, q) else pglmm_s2_init(s2.init, q) * sf, phi.init)
   # lower bounds: pglmm_var_lb for the variances (d/dv is computed analytically
   # down to it), and that of the family for the dispersion (zero for negative
   # binomial models: the poisson model)
   lower <- c(rep(pglmm_var_lb, q), if (has.disp) lp$disp.lower)
   s20 <- pmax(s20, lower)
-  fit <- pglmm_laplace_fit(lp, sf, pglmm_sparse_pairs(terms), s20, B.init, REML, reltol, maxit,
-                           verbose)
+  fit <- tryCatch(
+    pglmm_laplace_fit(lp, sf, pglmm_sparse_pairs(terms), s20, B.init, REML, reltol, maxit, verbose),
+    error = function(e) {
+      if (!grepl("NA/NaN|singular", conditionMessage(e))) stop(e)
+      stop("The model could not be fitted: the log-likelihood or the fixed effects could not be computed near the ",
+           "estimates (", conditionMessage(e), "). ",
+           if (pglmm_trials_family(family)) {
+             paste0("With binomial data, this happens with complete separation: a predictor ",
+                    "(or a combination of them) predicts the response perfectly (glm() then ",
+                    "warns that fitted probabilities are numerically 0 or 1). ")
+           },
+           "Check the fixed effects, or simplify the model.", call. = FALSE)
+    }
+  )
   B <- fit$B
   B.cov <- fit$B.cov
   ss <- fit$ss

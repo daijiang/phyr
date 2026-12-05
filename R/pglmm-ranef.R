@@ -18,7 +18,7 @@
 #' @method fixef communityPGLMM
 #' @export
 fixef.communityPGLMM <- function(object, ...) {
-  if (object$bayes) {
+  if (isTRUE(object$bayes)) {
     in_interval <- function(x, y1, y2) {
       y1 <= x & x <= y2
     }
@@ -422,7 +422,7 @@ VarCorr.communityPGLMM <- function(x, sigma = 1, ...) {
   w <- data.frame(Variance = c(object$s2r, object$s2n, object$s2resid))
   w$Std.Dev <- sqrt(w$Variance)
 
-  if (object$bayes) {
+  if (isTRUE(object$bayes)) {
     w$lower.CI <- c(object$s2r.ci[, 1], object$s2n.ci[, 1], object$s2resid.ci[, 1])
     w$upper.CI <- c(object$s2r.ci[, 2], object$s2n.ci[, 2], object$s2resid.ci[, 2])
   }

@@ -4,7 +4,7 @@
 \alias{pglmm_profile_LRT}
 \title{Testing statistical significance of random effect}
 \usage{
-pglmm_profile_LRT(x, re.number = 0, cpp = TRUE)
+pglmm_profile_LRT(x, re.number, cpp = TRUE)
 }
 \arguments{
 \item{x}{A fitted model with class communityPGLMM with \code{bayes = FALSE}.}

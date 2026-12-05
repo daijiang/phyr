@@ -33,14 +33,13 @@ print.summary.communityPGLMM <- function(x, digits = x$digits, ...) {
 
 # The printed summary of a fitted model (summary() and print())
 pglmm_print_summary <- function(x, digits) {
-  if (is.null(x$bayes)) x$bayes <- FALSE # to be compatible with models fitting by pez
 
-  cat(if (x$bayes) pglmm_bayes_title(x) else pglmm_fit_title(x))
+  cat(if (isTRUE(x$bayes)) pglmm_bayes_title(x) else pglmm_fit_title(x))
 
   # the formula with the random terms, without its environment
   cat("\n\nFormula: ", deparse1(formula(x)), "\n\n", sep = "")
 
-  if (x$bayes) {
+  if (isTRUE(x$bayes)) {
     logLik <- c(
       "marginal logLik" = unname(x$logLik),
       "DIC" = unname(x$DIC),
@@ -71,7 +70,7 @@ pglmm_print_summary <- function(x, digits) {
   w <- data.frame(Variance = c(x$s2r, x$s2n, x$s2resid))
   w$Std.Dev <- sqrt(w$Variance)
 
-  if (x$bayes) {
+  if (isTRUE(x$bayes)) {
     w$lower.CI <- c(x$s2r.ci[, 1], x$s2n.ci[, 1], x$s2resid.ci[, 1])
     w$upper.CI <- c(x$s2r.ci[, 2], x$s2n.ci[, 2], x$s2resid.ci[, 2])
   }
@@ -101,7 +100,7 @@ pglmm_print_summary <- function(x, digits) {
 
   cat("\nFixed effects:\n")
   coef <- fixef.communityPGLMM(x)
-  if (x$bayes) {
+  if (isTRUE(x$bayes)) {
     printCoefmat(coef, P.values = FALSE, has.Pvalue = TRUE)
   } else {
     printCoefmat(coef, P.values = TRUE, has.Pvalue = TRUE)

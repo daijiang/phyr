@@ -1233,6 +1233,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   }
   # the terms of the model, stored in the fitted model (named by term), so
   # that methods (ranef(), predict()) do not need to parse the term names
+  pglmm_check_rank(formula, data)
   # (with the repulsion of nested terms)
   re.store <- if (prep_re) {
     stats::setNames(pglmm_re_repulsion(re.parsed$terms, repulsion),
@@ -1266,13 +1267,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       standardize_cov = standardize_cov, repulsion = repulsion, add.obs.re = add.obs.re,
       phylo_only = phylo_only, re.terms = re.terms
     )
-    z$standardize_cov <- standardize_cov
-    z$formula_original <- fm_original
-    z$re_terms <- re.store
-    z$cov_ranef <- if (length(z$cov_ranef_updated)) z$cov_ranef_updated else NA
-    z$cov_ranef_updated <- NULL
-    if (!prep_re) z$random.effects <- random.effects
-    return(z)
+    return(pglmm_store_info(z, fm_original, re.store, standardize_cov, z$cov_ranef_updated,
+                            if (!prep_re) random.effects))
   }
 
   if (isTRUE(sparse)) {
@@ -1320,12 +1316,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
         sparse_terms = sparse_terms
       )
       z$bayes_sparse$method <- sparse_method
-      z$standardize_cov <- standardize_cov
-      z$formula_original <- fm_original
-      z$re_terms <- re.store
-      z$cov_ranef <- if (length(tm$cov_ranef_updated)) tm$cov_ranef_updated else NA
-      if (!prep_re) z$random.effects <- random.effects
-      return(z)
+      return(pglmm_store_info(z, fm_original, re.store, standardize_cov, tm$cov_ranef_updated,
+                              if (!prep_re) random.effects))
     }
     # nlminb() with analytic gradients by default (also for "lbfgs"), with a
     # relative tolerance of 1e-10; the derivative-free optimizers of nloptr
@@ -1352,13 +1344,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       )
     }
     if (family != "gaussian") z$method <- "PQL"
-    z$standardize_cov <- standardize_cov
-    z$formula_original <- fm_original
-    z$re_terms <- re.store
-    z$cov_ranef <- if (length(z$cov_ranef_updated)) z$cov_ranef_updated else NA
-    z$cov_ranef_updated <- NULL
-    if (!prep_re) z$random.effects <- random.effects
-    return(z)
+    return(pglmm_store_info(z, fm_original, re.store, standardize_cov, z$cov_ranef_updated,
+                            if (!prep_re) random.effects))
   }
 
   if (prep_re) {
@@ -1371,6 +1358,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   } else {
     # (random.effects checked and reordered by pglmm_re_list_prepare())
     formula <- reformulas::nobars(formula)
+    cov_ranef_updated <- NULL
   }
 
   # initial values for bayesian analysis: binomial and gaussian
@@ -1454,10 +1442,19 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   }
 
   if (!bayes && family != "gaussian") z$method <- "PQL"
-  z$formula_original <- fm_original
-  z$re_terms <- re.store
-  z$cov_ranef <- if (is.null(cov_ranef)) NA else cov_ranef_updated
-  z$standardize_cov <- standardize_cov
+  pglmm_store_info(z, fm_original, re.store, standardize_cov, cov_ranef_updated)
+}
 
-  return(z)
+# The information that pglmm_fit() adds to the fits of all code paths: the
+# formula as given, the random terms of the formula (re_terms), the covariance
+# matrices or phylogenies used for them (cov_ranef; NA if none),
+# standardize_cov, and random.effects lists as given (if any)
+pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, random.effects = NULL) {
+  z$standardize_cov <- standardize_cov
+  z$formula_original <- formula
+  z$re_terms <- re.store
+  z$cov_ranef <- if (length(cov_ranef)) cov_ranef else NA
+  z$cov_ranef_updated <- NULL
+  if (!is.null(random.effects)) z$random.effects <- random.effects
+  z
 }

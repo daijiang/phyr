@@ -31,8 +31,15 @@
 #' @return A list of likelihood, df, and p-value.
 #' @export
 #'
-pglmm_profile_LRT <- function(x, re.number = 0, cpp = TRUE) {
-  if (x$bayes) stop("pglmm_profile_LRT only works with models fitted with `bayes = FALSE`")
+pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
+  if (isTRUE(x$bayes)) stop("pglmm_profile_LRT only works with models fitted with `bayes = FALSE`")
+  nre <- sum(names(x$ss) != "residual")
+  if (missing(re.number) || !length(re.number) || anyNA(re.number) ||
+      any(!re.number %in% seq_len(nre))) {
+    stop("re.number must give the random term(s) to test, as positions in x$ss (1 to ", nre,
+         ", without the residual): ", paste0(seq_len(nre), " = ", names(x$ss)[seq_len(nre)],
+                                              collapse = ", "), ".", call. = FALSE)
+  }
   n <- dim(x$X)[1]
   p <- dim(x$X)[2]
   par <- x$ss
