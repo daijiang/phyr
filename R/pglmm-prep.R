@@ -617,5 +617,29 @@ pglmm_check_rank <- function(formula, data) {
          "another, or an interaction of factors with a combination without observations); drop ",
          if (length(alias) > 1) "them" else "it", " from the formula.", call. = FALSE)
   }
-  invisible(NULL)
+  invisible(colnames(X))
+}
+
+# Checks the starting values given to pglmm(), once for all the engines:
+# s2.init must be finite and non-negative (variances of exactly 0 are moved to
+# 1e-4, since the optimizers cannot leave a variance of 0), and B.init must
+# have one value per column of the design matrix (xcols, from
+# pglmm_check_rank()). Returns s2.init.
+pglmm_check_init <- function(s2.init, B.init, xcols) {
+  if (!is.null(s2.init)) {
+    if (!is.numeric(s2.init) || !length(s2.init) || any(!is.finite(s2.init)) || any(s2.init < 0)) {
+      stop("s2.init should contain finite, non-negative variances.", call. = FALSE)
+    }
+    s2.init <- pmax(as.numeric(s2.init), 1e-4)
+  }
+  if (!is.null(B.init) && !is.null(xcols)) {
+    if (!is.numeric(B.init) || any(!is.finite(B.init))) {
+      stop("B.init should contain finite numbers.", call. = FALSE)
+    }
+    if (length(B.init) != length(xcols)) {
+      stop("B.init should have one value per fixed effect (", length(xcols), ": ",
+           paste(xcols, collapse = ", "), "); it has ", length(B.init), ".", call. = FALSE)
+    }
+  }
+  s2.init
 }

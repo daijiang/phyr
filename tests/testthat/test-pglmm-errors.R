@@ -261,3 +261,20 @@ test_that("rows with missing values: a message, and the numbers in the summary",
                  "their species were dropped from the phylogeny")
   expect_output(print(z), "Number of species: 8")
 })
+
+test_that("s2.init and B.init are checked once, and variances of 0 are moved away from 0", {
+  set.seed(1)
+  d <- data.frame(sp = factor(rep(letters[1:10], each = 6)), site = factor(rep(1:6, 10)))
+  d$x <- rnorm(60)
+  d$y <- d$x + rnorm(10)[d$sp] + rnorm(60)
+  expect_error(pglmm(y ~ x + (1 | sp), d, B.init = c(1, 2, 3)),
+               "one value per fixed effect \\(2: \\(Intercept\\), x\\); it has 3")
+  expect_error(pglmm(y ~ x + (1 | sp), d, s2.init = -1), "finite, non-negative")
+  expect_error(pglmm(y ~ x + (1 | sp), d, s2.init = NA), "finite, non-negative")
+  expect_error(pglmm(y ~ x + (1 | sp), d, s2.init = "a"), "finite, non-negative")
+  # the dense code started at a variance of 0 stayed there
+  m0 <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d, sparse = FALSE, s2.init = 0))
+  m1 <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d, sparse = FALSE))
+  expect_equal(m0$s2r, m1$s2r, tolerance = 1e-5)
+  expect_gt(m0$s2r[1], 0.5)
+})

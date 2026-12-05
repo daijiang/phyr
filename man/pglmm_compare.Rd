@@ -179,7 +179,7 @@ defaults of \code{\link[=pglmm]{pglmm()}}).}
 \item{B.init}{Initial estimates of \eqn{B}{B}, a matrix containing
 regression coefficients in the model for the fixed effects. This
 matrix must have \code{dim(B.init) = c(p + 1, 1)}, where \code{p} is the
-number of predictor (independent) variables; the first element of
+number of predictor (independent) variables (an error is given otherwise); the first element of
 \code{B} corresponds to the intercept, and the remaining elements
 correspond in order to the predictor (independent) variables in the
 formula. If \code{B.init} is not provided, these are estimated

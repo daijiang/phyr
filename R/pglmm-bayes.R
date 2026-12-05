@@ -118,7 +118,8 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
       s2.init <- rep(var(glm_bayes$residuals) / q, q)
     }
   }
-  s2.init <- log(1 / s2.init)
+  # (as precisions; variances of 0, e.g. from ML.init, would give infinite ones)
+  s2.init <- log(1 / pmax(s2.init, 1e-4))
 
   if (family == "gaussian") {
     resid.init <- s2.init[q]

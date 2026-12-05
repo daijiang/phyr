@@ -332,11 +332,13 @@
 #'   \code{method = "Laplace"}, 0.25 for the variances multiplied by \code{scale_factors}).
 #'   For \code{family = "gaussian"} and \code{bayes = FALSE}, the model is parameterized with the
 #'   variances of random terms relative to the residual variance (see \code{ss} in the Value
-#'   section), and \code{s2.init} gives the starting values of these ratios.
+#'   section), and \code{s2.init} gives the starting values of these ratios. The values must be
+#'   finite and non-negative; values below \code{1e-4} (e.g. 0) are raised to \code{1e-4}, since
+#'   the optimizers cannot move a variance away from 0.
 #' @param B.init Initial estimates of \eqn{B}{B}, a matrix containing
 #'   regression coefficients in the model for the fixed effects. This
 #'   matrix must have \code{dim(B.init) = c(p + 1, 1)}, where \code{p} is the
-#'   number of predictor (independent) variables; the first element of
+#'   number of predictor (independent) variables (an error is given otherwise); the first element of
 #'   \code{B} corresponds to the intercept, and the remaining elements
 #'   correspond in order to the predictor (independent) variables in the
 #'   formula. If \code{B.init} is not provided, these are estimated
@@ -1240,7 +1242,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   # the terms of the model, stored in the fitted model (named by term), so
   # that methods (ranef(), predict()) do not need to parse the term names
   data <- pglmm_drop_unused_levels(formula, data)
-  pglmm_check_rank(formula, data)
+  xcols <- pglmm_check_rank(formula, data)
+  s2.init <- pglmm_check_init(s2.init, B.init, xcols)
   # (with the repulsion of nested terms)
   re.store <- if (prep_re) {
     stats::setNames(pglmm_re_repulsion(re.parsed$terms, repulsion),
