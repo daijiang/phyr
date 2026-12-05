@@ -1,6 +1,6 @@
 Package: phyr
 Type: Package
-Title: Model Based Phylogenetic Analysis
+Title: Model-Based Phylogenetic Analysis
 Version: 1.9.3
 Authors@R: c(
     person("Anthony", "Ives", , "arives@wisc.edu", role = c("aut")),
@@ -8,12 +8,17 @@ Authors@R: c(
     person(c("Lucas", "A."), "Nell", , "lucas@lucasnell.com", role = c("aut"), comment = c(ORCID = "0000-0003-3209-0517")),
     person("Matthew", "Helmus", , "mrhelmus@temple.edu", role = c("aut")),
     person("Daijiang", "Li", , "daijianglee@gmail.com", role = c("aut", "cre"), comment = c(ORCID = "0000-0002-0925-3421")))
-Description: A collection of functions to do model-based phylogenetic analysis. 
-    It includes functions to calculate community phylogenetic diversity,
-    to estimate correlations among functional traits while accounting for 
-    phylogenetic relationships, and to fit phylogenetic generalized linear
-    mixed models. The Bayesian phylogenetic generalized linear mixed models
-    are fitted with the 'INLA' package (<https://www.r-inla.org>).
+Description: Model-based phylogenetic analysis of ecological communities
+    and comparative data (Li et al. 2020 <doi:10.1111/2041-210X.13471>).
+    It fits phylogenetic generalized linear mixed models for communities
+    and comparative data, by maximum likelihood with sparse matrices that
+    scale to tens of thousands of species (gaussian, binomial, poisson,
+    negative binomial, Gamma, beta and zero-inflated families) or by
+    Bayesian inference with the 'INLA' package (<https://www.r-inla.org>).
+    It also estimates correlations among functional traits while
+    accounting for phylogenetic relationships, measures the phylogenetic
+    signal of traits (lambda and K), and computes phylogenetic diversity
+    metrics of communities (alpha and beta diversity, PSV, PD, MPD, PCD).
 License: GPL-3
 Encoding: UTF-8
 LazyData: true
@@ -30,26 +35,24 @@ Imports:
     MASS,
     reformulas,
     nloptr,
-    generics
+    generics,
+    utils,
+    parallel
 Roxygen: list(markdown = TRUE)
 LinkingTo:
     Rcpp, RcppArmadillo, nloptr
 Suggests: 
     testthat,
-    pez,
     knitr,
     rmarkdown,
-    covr,
     picante,
     INLA,
     sn,
-    MCMCglmm,
     logistf,
     phylolm,
     ggplot2,
     ggridges,
     DHARMa,
-    rr2,
     future.apply,
     glmmTMB,
     lme4,
