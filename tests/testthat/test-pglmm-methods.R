@@ -179,3 +179,23 @@ test_that("logLik() of PQL fits warns", {
   ml <- suppressMessages(pglmm(b ~ x + (1 | sp), d, family = "binomial", method = "Laplace"))
   expect_no_warning(logLik(ml))
 })
+
+test_that("tidy(labels = \"broom.mixed\") labels the random terms as broom.mixed", {
+  set.seed(1)
+  d <- data.frame(sp = factor(rep(letters[1:10], each = 6)), site = factor(rep(1:6, 10)))
+  d$x <- rnorm(60)
+  d$y <- d$x + rnorm(10)[d$sp] + rnorm(60)
+  m <- suppressMessages(pglmm(y ~ x + (1 | sp) + (0 + x | sp) + (1 | site), d, REML = FALSE))
+  tb <- tidy(m, labels = "broom.mixed")
+  r <- tb[tb$effect == "ran_pars", ]
+  expect_equal(r$group, c("sp", "sp", "site", "Residual"))
+  expect_equal(r$term, c("sd__(Intercept)", "sd__x", "sd__(Intercept)", "sd__Observation"))
+  expect_equal(r$estimate, sqrt(tidy(m, effects = "ran_pars")$estimate))
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("broom.mixed")
+  skip_if_not_installed("lme4")
+  bm <- broom.mixed::tidy(lme4::lmer(y ~ x + (1 | sp) + (0 + x | sp) + (1 | site), d, REML = FALSE))
+  bm <- bm[bm$effect == "ran_pars", ]
+  expect_equal(r$term, bm$term)
+  expect_equal(r$estimate, bm$estimate, tolerance = 1e-3)
+})

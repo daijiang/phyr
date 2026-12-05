@@ -69,7 +69,8 @@ Suggests:
     MuMIn,
     car,
     multcomp,
-    lmtest
+    lmtest,
+    broom.mixed
 VignetteBuilder: knitr
 URL: https://daijiang.github.io/phyr/, https://github.com/daijiang/phyr/
 BugReports: https://github.com/daijiang/phyr/issues

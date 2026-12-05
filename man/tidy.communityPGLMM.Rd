@@ -10,6 +10,7 @@
   effects = c("fixed", "ran_pars"),
   conf.int = FALSE,
   conf.level = 0.95,
+  labels = c("phyr", "broom.mixed"),
   ...
 )
 
@@ -23,6 +24,10 @@
 \item{conf.int}{Add confidence intervals (\code{conf.low}, \code{conf.high})?}
 
 \item{conf.level}{Their confidence level.}
+
+\item{labels}{The labels of the random terms: \code{"phyr"} (variances, labelled by the
+names of the terms) or \code{"broom.mixed"} (standard deviations, labelled as
+\code{broom.mixed}, see Details).}
 
 \item{...}{Ignored.}
 }
@@ -45,6 +50,13 @@ standardized covariance matrices for phylogenetic terms; see
 \code{scale_factors}). With \code{conf.int = TRUE}, the confidence intervals of
 \code{\link[=confint.communityPGLMM]{confint.communityPGLMM()}} (profile likelihood intervals for the variances,
 which need several fits of the model).
+
+With \code{labels = "broom.mixed"}, the rows of the random terms are labelled as
+\code{broom.mixed::tidy()} labels those of \code{lme4} fits (with its default \code{scales = "sdcor"}): standard deviations, with \code{group} the grouping variable(s) of the
+term (e.g. \code{"sp__"} for \code{(1 | sp__)}, \code{"sp__@site"} for \code{(1 | sp__@site)}, and
+\code{"Residual"}), and \code{term} \code{"sd__(Intercept)"}, \code{"sd__x"} for a slope of \code{x}, or
+\code{"sd__Observation"} for the residual standard deviation; their confidence
+intervals are the square roots of those of the variances.
 }
 \examples{
 dat <- data.frame(

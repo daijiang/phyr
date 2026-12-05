@@ -212,8 +212,19 @@ pglmm_refit <- function(object, ...) {
 #' [confint.communityPGLMM()] (profile likelihood intervals for the variances,
 #' which need several fits of the model).
 #'
+#' With `labels = "broom.mixed"`, the rows of the random terms are labelled as
+#' `broom.mixed::tidy()` labels those of `lme4` fits (with its default `scales =
+#' "sdcor"`): standard deviations, with `group` the grouping variable(s) of the
+#' term (e.g. `"sp__"` for `(1 | sp__)`, `"sp__@site"` for `(1 | sp__@site)`, and
+#' `"Residual"`), and `term` `"sd__(Intercept)"`, `"sd__x"` for a slope of `x`, or
+#' `"sd__Observation"` for the residual standard deviation; their confidence
+#' intervals are the square roots of those of the variances.
+#'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param effects The rows to return: `"fixed"`, `"ran_pars"` or both.
+#' @param labels The labels of the random terms: `"phyr"` (variances, labelled by the
+#'   names of the terms) or `"broom.mixed"` (standard deviations, labelled as
+#'   `broom.mixed`, see Details).
 #' @param conf.int Add confidence intervals (`conf.low`, `conf.high`)?
 #' @param conf.level Their confidence level.
 #' @param ... Ignored.
@@ -246,8 +257,9 @@ pglmm_refit <- function(object, ...) {
 #' @method tidy communityPGLMM
 #' @export
 tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = FALSE,
-                                conf.level = 0.95, ...) {
+                                conf.level = 0.95, labels = c("phyr", "broom.mixed"), ...) {
   effects <- match.arg(effects, several.ok = TRUE)
+  labels <- match.arg(labels)
   out <- list()
   ci <- if (conf.int) {
     confint(x, parm = c(if ("fixed" %in% effects) "fixed", if ("ran_pars" %in% effects) "random"),
@@ -274,6 +286,22 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
     if (conf.int) {
       r$conf.low <- ci[rownames(vc), 1]
       r$conf.high <- ci[rownames(vc), 2]
+    }
+    if (labels == "broom.mixed") {
+      res <- rownames(vc) == "residual"
+      lhs <- vapply(rownames(vc), function(k) {
+        if (k == "residual") return("Observation")
+        info <- pglmm_term_info(x, k)
+        l <- if (is.null(info)) sub("\\|.*$", "", k) else info$lhs
+        if (l == "1") "(Intercept)" else l
+      }, "")
+      r$group <- ifelse(res, "Residual", sub("^[^|]*\\|", "", rownames(vc)))
+      r$term <- paste0("sd__", lhs)
+      r$estimate <- sqrt(r$estimate)
+      if (conf.int) {
+        r$conf.low <- sqrt(pmax(r$conf.low, 0))
+        r$conf.high <- sqrt(pmax(r$conf.high, 0))
+      }
     }
     out$ran_pars <- r
   }
