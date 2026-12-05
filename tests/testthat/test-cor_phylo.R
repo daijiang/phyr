@@ -430,3 +430,41 @@ test_that("cor_phylo restarts the optimizer from its solution", {
   expect_gt(max(fb$d), 1)
   expect_equal(dim(fb$bootstrap$corrs), c(2, 2, 5))
 })
+
+
+test_that("cor_phylo coefficients are on the scale of the data, in the order of their names", {
+  skip_on_cran()
+  set.seed(2)
+  n <- 80
+  phy <- ape::rcoal(n)
+  L <- t(chol(ape::vcv(phy)))
+  d <- data.frame(sp = phy$tip.label, u = rnorm(n, 20, 5))
+  d$x1 <- as.vector(L %*% rnorm(n)) + 3 + 0.8 * d$u
+  d$x2 <- as.vector(L %*% rnorm(n)) - 2
+  fit <- function(v, cv, data = d, ...) {
+    cor_phylo(v, ~ sp, phy, covariates = cv, data = data, rel_tol = 1e-12, ...)
+  }
+  f12 <- fit(~ x1 + x2, list(x1 ~ u))
+  f21 <- fit(~ x2 + x1, list(x1 ~ u))
+  expect_equal(rownames(f12$B), c("x1_0", "x1_u", "x2_0"))
+  # the same model with the variates in the other order
+  expect_equal(f12$B[rownames(f21$B), ], f21$B, tolerance = 1e-4)
+  expect_equal(f12$B_cov[rownames(f21$B), rownames(f21$B)], f21$B_cov, tolerance = 1e-4)
+  expect_equal(f12$B["x1_u", 1], 0.8, tolerance = 0.05)
+  # shifting the covariate changes only the intercept, by slope * shift
+  d2 <- d
+  d2$u <- d2$u - 20
+  fs <- fit(~ x1 + x2, list(x1 ~ u), data = d2)
+  expect_equal(fs$B[-1, ], f12$B[-1, ], tolerance = 1e-4)
+  expect_equal(fs$B["x1_0", 1], f12$B["x1_0", 1] + 20 * f12$B["x1_u", 1], tolerance = 1e-4)
+  expect_equal(fs$B_cov[-1, -1], f12$B_cov[-1, -1], tolerance = 1e-4)
+  # multiplying the variates by 10 multiplies the coefficients by 10
+  d3 <- d
+  d3[, c("x1", "x2")] <- 10 * d3[, c("x1", "x2")]
+  f10 <- fit(~ x1 + x2, list(x1 ~ u), data = d3)
+  expect_equal(f10$B[, 1:2], 10 * f12$B[, 1:2], tolerance = 1e-3)
+  # bootstrap replicates are centred on the estimates
+  set.seed(3)
+  fb <- fit(~ x1 + x2, list(x1 ~ u), boot = 20)
+  expect_equal(rowMeans(fb$bootstrap$B0)[2], f12$B[2, 1], tolerance = 0.05, ignore_attr = TRUE)
+})

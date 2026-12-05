@@ -457,49 +457,57 @@ inline arma::mat clean_Vphy(const arma::mat& Vphy_) {
 
 /*
  Make matrices of coefficient estimates and standard errors, and matrix of covariances.
+
+ `b` holds the estimates for the standardized data, in the order of the columns of
+ `UU` (the p intercepts, then the slopes of variate 1, variate 2, ...). The output
+ is on the scale of the original data, in the order of `cp_get_row_names()` in R
+ (intercept of variate 1, its slopes, intercept of variate 2, ...). With
+ X_i = m_i + s_i Xs_i and Us_ij = (U_ij - mu_ij) / su_ij, the intercept is
+ m_i + s_i b0_i - sum_j s_i b_ij mu_ij / su_ij and the slopes s_i b_ij / su_ij,
+ so B = c + T b and B_cov = T (UU' iV UU)^-1 T'.
  */
-inline void make_B_B_cov(arma::mat& B, arma::mat& B_cov, arma::vec& B0,
+inline void make_B_B_cov(arma::mat& B, arma::mat& B_cov, const arma::vec& b,
                          const arma::mat& iV,
                          const arma::mat& UU,
                          const arma::mat& X,
                          const std::vector<arma::mat>& U) {
-  
-  arma::mat mean_sd_X(X.n_cols, 2);
-  mean_sd_X.col(0) = arma::conv_to<arma::vec>::from(arma::mean(X));
-  mean_sd_X.col(1) = arma::conv_to<arma::vec>::from(arma::stddev(X));
-  std::vector<arma::vec> sd_U(U.size());
-  for (uint_t i = 0; i < U.size(); i++) {
-    if (U[i].n_cols > 0) sd_U[i] = arma::conv_to<arma::vec>::from(arma::stddev(U[i]));
-  }
-  
-  arma::vec sd_vec(UU.n_cols, arma::fill::zeros);
-  
-  for (uint_t counter = 0, i = 0; i < X.n_cols; counter++, i++) {
-    B0[counter] += mean_sd_X(i,0);
-    sd_vec[counter] = mean_sd_X(i,1);
-    if (sd_U[i].n_elem > 0) {
-      const arma::vec& sd_Ui(sd_U[i]);
-      for (uint_t j = 0; j < sd_Ui.n_elem; j++) {
-        if (sd_Ui(j) > 0) {
-          counter++;
-          double sd_ratio = mean_sd_X(i,1) / sd_Ui(j);
-          B0[counter] *= sd_ratio;
-          sd_vec[counter] = sd_ratio;
+
+  uint_t p = X.n_cols;
+  uint_t k = UU.n_cols;
+  arma::mat T(k, k, arma::fill::zeros);
+  arma::vec c(k, arma::fill::zeros);
+
+  uint_t out = 0;      // row of the output
+  uint_t slope = p;    // column of UU of the next slope
+  for (uint_t i = 0; i < p; i++) {
+    double m = arma::mean(X.col(i));
+    double s = arma::stddev(X.col(i));
+    uint_t out_int = out++;
+    c(out_int) = m;
+    T(out_int, i) = s;
+    if (U.size() > 0 && U[i].n_cols > 0) {
+      for (uint_t j = 0; j < U[i].n_cols; j++) {
+        double su = arma::stddev(U[i].col(j));
+        if (su > 0) {
+          double mu = arma::mean(U[i].col(j));
+          T(out, slope) = s / su;
+          T(out_int, slope) = -s * mu / su;
+          out++;
+          slope++;
         }
       }
     }
   }
-  
-  B_cov = arma::inv(UU.t() * iV * UU);
-  B_cov = arma::diagmat(sd_vec) * B_cov * arma::diagmat(sd_vec);
-  
+
+  arma::vec B0 = c + T * b;
+  B_cov = T * arma::inv(UU.t() * iV * UU) * T.t();
+
   B.set_size(B0.n_elem, 4);
   B.col(0) = B0;  // Estimates
-  B.col(1) = arma::diagvec(B_cov);
-  for (uint_t i = 0; i < B.n_rows; i++) B(i,1) = std::sqrt(B(i,1));
+  B.col(1) = arma::sqrt(arma::diagvec(B_cov));
   B.col(2) = B0 / B.col(1); // Z-score
   B.col(3) = 2 * pnorm_cpp(arma::abs(B.col(2)), false);  // P-value
-  
+
   return;
 }
 

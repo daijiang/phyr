@@ -496,7 +496,8 @@ LogLikInfo::LogLikInfo(const arma::mat& X,
       dd[i] = 1;
       arma::mat u = arma::kron(dd, Us[i]);
       for (uint_t j = 0; j < u.n_cols; j++) {
-        if (arma::diff(u.col(j)).max() > 0) {
+        // constant covariates are dropped (as in make_B_B_cov)
+        if (arma::stddev(U[i].col(j)) > 0) {
           UU.insert_cols(UU.n_cols,1);
           UU.col(UU.n_cols-1) = u.col(j);
         }
@@ -777,12 +778,18 @@ List one_boot_cpp(const arma::vec& rnd_vec,
   // Matrix to simulate error with phylogenetic signal
   arma::mat iD = make_iD(ll_info, p, d);
   
-  // For predicted X values (i.e., without error)
-  arma::mat pred_X = ll_info.UU.t();
-  arma::rowvec tmp = B.col(0).t();
-  pred_X = tmp * pred_X;
-  pred_X = pred_X.t();
-  pred_X.reshape(n, p);
+  // Predicted X values (i.e., without error) on the original scale: B holds the
+  // intercept of each variate followed by its slopes (see make_B_B_cov)
+  arma::mat pred_X(n, p);
+  uint_t row = 0;
+  for (uint_t i = 0; i < p; i++) {
+    pred_X.col(i).fill(B(row++, 0));
+    if (U.size() > 0 && U[i].n_cols > 0) {
+      for (uint_t j = 0; j < U[i].n_cols; j++) {
+        if (arma::stddev(U[i].col(j)) > 0) pred_X.col(i) += B(row++, 0) * U[i].col(j);
+      }
+    }
+  }
   
   // Add error with phylogenetic signal (rnd_vec should be ~ N(0,1)):
   arma::mat rnd_X = iD * rnd_vec;
