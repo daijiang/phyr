@@ -4,7 +4,7 @@
 \alias{pcd}
 \title{pairwise site phylogenetic community dissimilarity (PCD) within a community}
 \usage{
-pcd(comm, tree, expectation = NULL, cpp = TRUE, verbose = TRUE, ...)
+pcd(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
 }
 \arguments{
 \item{comm}{A site by species data frame or matrix, sites as rows.}
@@ -19,7 +19,7 @@ in the conditional covariances.}
 
 \item{cpp}{Whether to use loops written with c++, default is TRUE.}
 
-\item{verbose}{Do you want to see the progress?}
+\item{verbose}{Whether to print the progress (the index of each site).}
 
 \item{...}{Other arguments.}
 }

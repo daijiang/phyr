@@ -73,10 +73,11 @@ With measurement error, the covariance of the trait is
 where \eqn{C(\lambda)} is the phylogenetic covariance with off-diagonal
 elements multiplied by \eqn{\lambda}. For lambda, \eqn{\sigma^2} and
 \eqn{\lambda} are estimated by maximum likelihood with the mean profiled out
-by GLS; \eqn{\lambda} is searched on [0, maximum lambda] where the
-maximum keeps the covariance valid (1 for an ultrametric tree with no
-polytomy at the root, often slightly above 1), first on a grid and then
-refined, so results do not depend on random starting values.
+by GLS; \eqn{\lambda} is searched on [0, maximum lambda], first on a
+grid and then refined, so results do not depend on random starting values.
+For an ultrametric tree, the maximum keeps the covariance valid (1 for a
+tree with no polytomy at the root, often slightly above 1); for a tree that
+is not ultrametric, it is 1 (as in \code{phytools::phylosig()}).
 
 For K, \eqn{\sigma^2} of \eqn{V = \sigma^2 C + diag(se^2)} is estimated by
 maximum likelihood, multiplied by \eqn{n/(n-1)}, and K is computed from

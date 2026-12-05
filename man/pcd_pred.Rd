@@ -30,3 +30,11 @@ and unique number of species richness across sites.
 \description{
 This function will calculate expected PCD from one or two sets of communities (depends on the species pool)
 }
+\details{
+The species pool is all the species (columns) of \code{comm_1} (and
+\code{comm_2}) that are in \code{tree}, also those that are absent from all
+sites, as for \code{\link{psv}()}: add columns of zeros to include species
+of a regional pool. The correlation matrix of the species is computed from
+the whole phylogeny (from its root), so that a phylogeny and its var-cov
+matrix give the same results.
+}

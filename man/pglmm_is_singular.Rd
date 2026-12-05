@@ -10,8 +10,9 @@ pglmm_is_singular(x, tol = 1e-04)
 \item{x}{A model fitted by \code{\link[=pglmm]{pglmm()}} or \code{\link[=pglmm_compare]{pglmm_compare()}}.}
 
 \item{tol}{Tolerance: a term is at the boundary when its standard deviation
-is smaller than \code{tol}, relative to the residual standard deviation for
-gaussian models (on the scale of the link function for the other
+(for an average level, i.e. with the mean diagonal of its covariance
+matrix) is smaller than \code{tol}, relative to the residual standard deviation
+for gaussian models (on the scale of the link function for the other
 families). The default, \code{1e-4}, is that of \code{lme4::isSingular()}.}
 }
 \value{

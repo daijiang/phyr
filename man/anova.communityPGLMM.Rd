@@ -12,7 +12,8 @@
 \item{...}{Other models fitted to the same data.}
 
 \item{refit}{Refit the REML fits by maximum likelihood when the fixed
-effects of the models differ.}
+effects of the models differ, or when some of the models are fitted by
+REML and others by maximum likelihood.}
 }
 \value{
 A data frame of class \code{anova}, with the number of parameters,
