@@ -387,9 +387,12 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     nested <- sapply(random.effects, length) %in% c(1, 2, 4)
   }
 
-  variances <- 1 / out$summary.hyperpar[, marginal.summ]
-  # names(variances) <- gsub("Precision for ", "", rownames(out$summary.hyperpar))
+  # the variances are summaries of the posteriors of 1 / precision: their
+  # quantiles are those of the precisions inverted, but not their means and
+  # modes (1 / E[precision] is not E[1 / precision])
+  variances <- pglmm_bayes_inv_summary(out, marginal.summ)
   variances.ci <- 1 / out$summary.hyperpar[, c("0.975quant", "0.025quant")]
+  if (prior == "inla.default") pglmm_bayes_prior_check(out, variances, family, base_family, random.effects)
 
   if (family == "gaussian") {
     resid_var <- variances[1]
@@ -404,7 +407,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
 
   # negative binomial: the first hyperparameter is the size theta (not a precision)
   if (base_family == "nbinomial") {
-    nb_theta <- unname(1 / variances[1])
+    nb_theta <- unname(out$summary.hyperpar[1, marginal.summ])
     nb_theta.ci <- rev(1 / variances.ci[1, ])
     variances <- variances[-1]
     variances.ci <- variances.ci[-1, ]
@@ -414,7 +417,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   }
 
   if (grepl("zeroinflated", family)) {
-    zeroinlated_param <- 1 / variances[1]
+    zeroinlated_param <- out$summary.hyperpar[if (base_family == "nbinomial") 2 else 1, marginal.summ]
     variances <- variances[-1]
     zeroinflated_param.ci <- rev(1 / variances.ci[1, ])
     variances.ci <- variances.ci[-1, ]
@@ -860,4 +863,49 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
     out <- out + as.matrix(z$Z %*% (ss[[nm]] * v))
   }
   out
+}
+
+# The summaries (marginal.summ: "mean", "0.5quant" or "mode") of the
+# posteriors of 1 / hyperparameter, from their marginals (1 / the summaries of
+# the hyperparameters when the marginals are not available)
+pglmm_bayes_inv_summary <- function(out, marginal.summ) {
+  hp <- out$summary.hyperpar[, marginal.summ]
+  mg <- out$marginals.hyperpar
+  if (marginal.summ == "0.5quant" || is.null(mg) || length(mg) != length(hp)) return(1 / hp)
+  vapply(seq_along(hp), function(i) {
+    v <- tryCatch({
+      if (marginal.summ == "mean") {
+        INLA::inla.emarginal(function(x) 1 / x, mg[[i]])
+      } else {
+        INLA::inla.mmarginal(INLA::inla.tmarginal(function(x) 1 / x, mg[[i]]))
+      }
+    }, error = function(e) NA_real_)
+    if (is.finite(v)) v else 1 / hp[i]
+  }, 1)
+}
+
+# With the default prior of INLA on the precisions (log-gamma(1, 5e-5), whose
+# median is log(2) / 5e-5, about 13900, i.e. a variance of 7e-5), a posterior
+# that is about the prior shows that the data say little about the variance,
+# and that the prior, which gives most of its weight to variances near 0,
+# decides the estimate: warned, with the terms
+pglmm_bayes_prior_check <- function(out, variances, family, base_family, random.effects) {
+  shp <- out$summary.hyperpar
+  prec <- grepl("^Precision", rownames(shp))
+  med <- shp[, "0.5quant"]
+  hit <- prec & med > 0.5 * log(2) / 5e-5
+  if (!any(hit)) return(invisible(NULL))
+  # the names of the terms, in the order of the hyperparameters
+  lab <- rownames(shp)
+  re.names <- names(random.effects)
+  ire <- which(prec & !grepl("observations", rownames(shp)))
+  if (!is.null(re.names) && length(ire) == length(re.names)) lab[ire] <- re.names
+  lab[grepl("observations", rownames(shp)) & prec] <- "residual"
+  warning("The posterior of the variance of ", paste(lab[hit], collapse = ", "),
+          " is about its prior (the default prior of INLA, log-gamma(1, 5e-5) on the precision, ",
+          "which puts most of its weight on variances near 0, about 1e-4): the data do not tell ",
+          if (sum(hit) > 1) "these variances" else "this variance",
+          " from 0, and the estimate is set by the prior. prior = \"pc.prior.auto\" is a weakly ",
+          "informative alternative.", call. = FALSE)
+  invisible(NULL)
 }

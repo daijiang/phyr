@@ -311,3 +311,28 @@ test_that("ranef(), predict(newdata) and simulate(re.form = NA) of sparse fits m
   ms <- q(f, s$d, cov_ranef = list(sp = s$phy), bayes = TRUE)
   expect_equal(dim(simulate(ms, nsim = 3, re.form = NA)), c(nrow(s$d), 3))
 })
+
+test_that("the bayesian variances summarise the posteriors of 1 / precision", {
+  testthat::skip_on_cran()
+  skip_if_no_inla()
+  s <- sim_bayes_sparse_data()
+  f <- y ~ x + (1 | sp__) + (1 | site)
+  for (ms in c("mean", "mode", "median")) {
+    m <- suppressWarnings(pglmm(f, s$d, cov_ranef = list(sp = s$phy), bayes = TRUE, sparse = TRUE,
+                                prior = "pc.prior.auto", marginal.summ = ms))
+    mg <- m$inla.model$marginals.hyperpar
+    v <- vapply(mg, function(z) {
+      switch(ms, mean = INLA::inla.emarginal(function(x) 1 / x, z),
+             mode = INLA::inla.mmarginal(INLA::inla.tmarginal(function(x) 1 / x, z)),
+             median = 1 / INLA::inla.qmarginal(0.5, z))
+    }, 1)
+    # (the residual variance is the first hyperparameter)
+    expect_equal(unname(c(m$s2resid, m$s2r)), unname(v), tolerance = 0.02)
+  }
+  # the default prior of INLA: the variances it sets are named
+  sb <- s
+  sb$d$yb <- rbinom(nrow(sb$d), 1, 0.5)
+  expect_warning(pglmm(yb ~ x + (1 | sp) + (1 | site), sb$d, family = "binomial", bayes = TRUE,
+                       add.obs.re = FALSE),
+                 "The posterior of the variance of .*1\\|sp.* is about its prior")
+})
