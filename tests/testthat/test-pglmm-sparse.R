@@ -106,8 +106,8 @@ test_that("methods work for models fitted with sparse = TRUE", {
   # estimates)
   expect_identical(names(m2$ss)[2], "1|sp__")
   m0 <- pglmm(y ~ x + (1 | sp) + (1 | site), s$d, sparse = TRUE, reltol = 1e-10)
-  expect_equal(pglmm_profile_LRT(m2, 2)$LR, m2$logLik - m0$logLik, tolerance = 1e-5)
-  expect_lte(pglmm_profile_LRT(m2, 2)$LR, pglmm_profile_LRT(m1, 2)$LR + 1e-6)
+  expect_equal(pglmm_profile_LRT(m2, 2)$LR, 2 * (m2$logLik - m0$logLik), tolerance = 1e-5)
+  expect_lte(pglmm_profile_LRT(m2, 2)$LR, suppressWarnings(pglmm_profile_LRT(m1, 2))$LR + 1e-6)
   expect_equal(dim(simulate(m2, nsim = 2)), c(nrow(s$d), 2L))
   # estimates of the internal nodes
   rn <- phyr:::pglmm_cond_modes_sparse(m2, nodes = TRUE)[["1|sp__"]]
@@ -301,7 +301,7 @@ test_that("methods work for models with nested terms fitted with sparse = TRUE",
   i.nested <- length(m2$s2r) + seq_along(m2$s2n)
   lr <- pglmm_profile_LRT(m2, i.nested[1])$LR
   expect_gte(lr, 0)
-  expect_lte(lr, pglmm_profile_LRT(m1, i.nested[1])$LR + 1e-6)
+  expect_lte(lr, suppressWarnings(pglmm_profile_LRT(m1, i.nested[1]))$LR + 1e-6)
 })
 
 test_that("sparse and dense likelihoods are the same for nested terms with repulsion", {
@@ -499,7 +499,8 @@ test_that("pglmm(sparse = TRUE) gives the same fit and methods as the default co
     nd$x <- 0
     expect_equal(predict(m2, nd, type = "response"), predict(m1, nd, type = "response"), tolerance = 1e-5)
     expect_same_ranef(m2, m1, tolerance = 1e-4)
-    expect_equal(pglmm_profile_LRT(m2, 2)$LR, pglmm_profile_LRT(m1, 2)$LR, tolerance = 1e-4)
+    expect_equal(suppressWarnings(pglmm_profile_LRT(m2, 2))$LR,
+                 suppressWarnings(pglmm_profile_LRT(m1, 2))$LR, tolerance = 1e-4)
     expect_output(print(m2), "1\\|sp__")
     expect_equal(dim(simulate(m2, nsim = 2)), c(nrow(s$d), 2L))
     # inverse of the covariance matrix of the working response

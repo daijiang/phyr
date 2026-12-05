@@ -54,7 +54,7 @@ coef.communityPGLMM <- function(object, ...) {
 df.residual.communityPGLMM <- function(object, ...) {
   n <- nrow(object$X)
   npar <- if (!isTRUE(object$bayes) && !is.null(object$AIC)) {
-    attr(logLik(object), "df")
+    attr(pglmm_logLik(object), "df")
   } else {
     ncol(object$X) + nrow(VarCorr(object))
   }
@@ -287,7 +287,7 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
 #' @export
 glance.communityPGLMM <- function(x, ...) {
   bayes <- isTRUE(x$bayes)
-  ll <- if (!bayes && !is.null(x$AIC)) logLik(x)
+  ll <- if (!bayes && !is.null(x$AIC)) pglmm_logLik(x)
   n <- nrow(x$X)
   data.frame(
     nobs = n,
@@ -394,7 +394,8 @@ nobs.communityPGLMM <- function(object, use.fallback = FALSE, ...) {
 #' log-likelihood (the same as `lme4::glmer()` and `glmmTMB()` with
 #' `REML = FALSE`), and `df` is the number of fixed effects and variances; with
 #' `method = "PQL"`, the log-likelihood of the gaussian model of the working
-#' response, which is not comparable with that of other software. The number of
+#' response, which is not comparable with that of other software nor between
+#' models (a warning is given; [anova()] refuses PQL fits). The number of
 #' observations is attribute `nobs`, so that [stats::BIC()] gives `x$BIC`.
 #'
 #' @param object A fitted model with class communityPGLMM.
@@ -403,6 +404,17 @@ nobs.communityPGLMM <- function(object, use.fallback = FALSE, ...) {
 #' @method logLik communityPGLMM
 #' @export
 logLik.communityPGLMM <- function(object, ...) {
+  ll <- pglmm_logLik(object)
+  if (identical(object$method, "PQL")) {
+    warning("The log-likelihood of PQL fits is that of the gaussian model of the working ",
+            "response: it cannot be used to compare models (AIC(), BIC(), likelihood ratio ",
+            "tests). Fit the models with method = \"Laplace\" for that.", call. = FALSE)
+  }
+  ll
+}
+
+# logLik() without the warning for PQL fits (for the number of parameters)
+pglmm_logLik <- function(object) {
   if (isTRUE(object$bayes)) {
     stop("logLik() is not available for models fitted with bayes = TRUE; ",
          "the marginal log-likelihood of INLA is in $logLik, and DIC and WAIC in $DIC and $WAIC.",

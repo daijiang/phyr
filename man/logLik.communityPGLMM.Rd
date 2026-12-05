@@ -23,6 +23,7 @@ it is the approximate log-likelihood calculated by \code{\link[=pglmm]{pglmm()}}
 log-likelihood (the same as \code{lme4::glmer()} and \code{glmmTMB()} with
 \code{REML = FALSE}), and \code{df} is the number of fixed effects and variances; with
 \code{method = "PQL"}, the log-likelihood of the gaussian model of the working
-response, which is not comparable with that of other software. The number of
+response, which is not comparable with that of other software nor between
+models (a warning is given; \code{\link[=anova]{anova()}} refuses PQL fits). The number of
 observations is attribute \code{nobs}, so that \code{\link[stats:BIC]{stats::BIC()}} gives \code{x$BIC}.
 }

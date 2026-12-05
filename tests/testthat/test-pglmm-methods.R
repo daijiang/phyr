@@ -37,8 +37,9 @@ test_that("the BIC of the fit is that of stats::BIC() for all code paths", {
            sparse = FALSE)
   )
   for (m in fits) {
-    expect_equal(m$BIC, BIC(m))
-    expect_equal(m$BIC, -2 * m$logLik + attr(logLik(m), "df") * log(nrow(dd$d)))
+    # (PQL fits: the warning of logLik())
+    expect_equal(m$BIC, suppressWarnings(BIC(m)))
+    expect_equal(m$BIC, -2 * m$logLik + attr(suppressWarnings(logLik(m)), "df") * log(nrow(dd$d)))
   }
 })
 
@@ -155,7 +156,7 @@ test_that("the number of parameters is stored in the fit, and nobs() counts the 
                  qpglmm(y ~ x + (1 | sp) + (1 | site), d, sparse = FALSE),
                  qpglmm(cnt ~ x + (1 | sp) + (1 | site), d, family = "poisson"),
                  qpglmm(cnt ~ x + (1 | sp) + (1 | site), d, family = "poisson", method = "PQL"))) {
-    ll <- logLik(m)
+    ll <- suppressWarnings(logLik(m))
     expect_equal(attr(ll, "df"), m$df)
     expect_equal(stats::AIC(ll), m$AIC)
     expect_equal(nobs(m), 57)
@@ -164,5 +165,17 @@ test_that("the number of parameters is stored in the fit, and nobs() counts the 
   }
   # fits of older versions of phyr, without df: from AIC
   m$df <- NULL
-  expect_equal(attr(logLik(m), "df"), round((m$AIC + 2 * m$logLik) / 2))
+  expect_equal(attr(suppressWarnings(logLik(m)), "df"), round((m$AIC + 2 * m$logLik) / 2))
+})
+
+test_that("logLik() of PQL fits warns", {
+  set.seed(1)
+  d <- data.frame(sp = factor(rep(letters[1:10], each = 6)), x = rnorm(60))
+  d$b <- rbinom(60, 1, plogis(d$x))
+  m <- suppressMessages(pglmm(b ~ x + (1 | sp), d, family = "binomial", method = "PQL"))
+  expect_warning(logLik(m), "cannot be used to compare models")
+  expect_warning(AIC(m), "cannot be used to compare models")
+  expect_no_warning(df.residual(m))
+  ml <- suppressMessages(pglmm(b ~ x + (1 | sp), d, family = "binomial", method = "Laplace"))
+  expect_no_warning(logLik(ml))
 })

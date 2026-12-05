@@ -250,7 +250,7 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   if (is.na(tab$Df[2]) || tab$Df[2] <= 0) {
     stop("The models must be nested, with more parameters in one of them.", call. = FALSE)
   }
-  npar <- vapply(mods, function(m) attr(logLik(m), "df"), 1)
+  npar <- vapply(mods, function(m) attr(pglmm_logLik(m), "df"), 1)
   small <- mods[[which.min(npar)]]
   big <- mods[[which.max(npar)]]
   stat <- max(tab$Chisq[2], 0)
