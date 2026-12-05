@@ -66,7 +66,7 @@ test_that("simulate() without conditioning on random effects works", {
   expect_equal(mean(apply(s, 1, var)) / mean(diag(V)), 1, tolerance = 0.05)
   expect_gt(cor(as.vector(cov(t(s))), as.vector(V)), 0.98)
   expect_equal(dim(simulate(m, nsim = 3, re.form = ~0)), c(nrow(d), 3L))
-  expect_error(simulate(m, re.form = ~ (1 | sp)), "not supported")
+  expect_error(simulate(m, re.form = ~ (1 | foo)), "not in the model")
 
   # conditional on random effects: around fitted values, with residual variance
   s <- simulate(m, nsim = 4000, seed = 1)
@@ -207,7 +207,10 @@ test_that("predict() with newdata agrees with lme4", {
   expect_error(predict(m, newdata = nd), "new_sp.*allow.new.levels = TRUE")
   expect_error(predict(m, newdata = nd[c("sp", "x", "g")], allow.new.levels = TRUE), "random terms: site")
   expect_error(predict(m, newdata = nd[c("sp", "site", "g")]), "predictor\\(s\\): x")
-  expect_error(predict(m, newdata = nd, re.form = ~ (1 | sp)), "not supported")
+  # re.form with some of the terms
+  expect_error(predict(m, newdata = nd, re.form = ~ (1 | sp)), "new_sp.*allow.new.levels = TRUE")
+  expect_lt(max(abs(predict(m, newdata = nd[1:2, ], re.form = ~ (1 | sp))[, 1] -
+                      predict(l, newdata = nd[1:2, ], re.form = ~ (1 | sp)))), 1e-3)
 })
 
 test_that("predict() with newdata works with phylogenetic and nested terms", {
@@ -431,4 +434,102 @@ test_that("predict() without newdata gives the same fit with se.fit and interval
     expect_equal(unname(p2[, "Y_hat"]), unname(fitted(m)))
     expect_true(all(p2[, "lower"] < p2[, "Y_hat"] & p2[, "Y_hat"] < p2[, "upper"]))
   }
+})
+
+pred_phy_data <- function() {
+  set.seed(1)
+  phy <- ape::rcoal(12, tip.label = paste0("t", 1:12))
+  V <- ape::vcv(phy)
+  u <- as.vector(t(chol(V)) %*% rnorm(12)) * 2
+  names(u) <- phy$tip.label
+  d <- expand.grid(sp = paste0("t", 1:10), site = paste0("s", 1:5), stringsAsFactors = FALSE)
+  d$x <- rnorm(50)
+  d$y <- d$x + 3 * u[d$sp] + rnorm(5)[as.integer(factor(d$site))] + rnorm(50, sd = 0.5)
+  # t13: a sister species of t1, with a branch of (almost) zero length
+  phy2 <- ape::bind.tree(phy, ape::read.tree(text = "(t13:1e-9);"), where = which(phy$tip.label == "t1"),
+                         position = 1e-9)
+  list(d = d, phy = phy, phy2 = phy2, V = V)
+}
+
+test_that("predict(newdata, cov_ranef): new species of phylogenetic terms from the phylogeny", {
+  p <- pred_phy_data()
+  m <- suppressWarnings(suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | site), p$d,
+                                                cov_ranef = list(sp = p$phy))))
+  nd <- data.frame(sp = c("t11", "t1", "t13"), site = "s1", x = 0)
+  # without cov_ranef: zero for the new species
+  p0 <- predict(m, newdata = nd, allow.new.levels = TRUE)
+  expect_equal(p0[1, 1], unname(m$B[1] + ranef(m)[["1|site"]]$estimate[1]))
+  pr <- predict(m, newdata = nd, allow.new.levels = TRUE, se.fit = TRUE, cov_ranef = list(sp = p$phy2))
+  # the best linear unbiased prediction from the species of the data
+  r <- ranef(m)[["1|sp__"]]
+  w <- solve(p$V[r$sp, r$sp], p$V[r$sp, "t11"])
+  expect_equal(pr$fit[1, 1], unname(m$B[1] + sum(w * r$estimate) + ranef(m)[["1|site"]]$estimate[1]),
+               tolerance = 1e-8)
+  # a sister species with a branch of length zero: the phylogenetic effect of t1
+  # (and zero for the new level of the non-phylogenetic 1|sp)
+  r1 <- ranef(m)[["1|sp"]]
+  expect_equal(pr$fit[3, 1], pr$fit[2, 1] - r1$estimate[r1$sp == "t1"], tolerance = 1e-6)
+  expect_true(is.finite(pr$se.fit[[3]]))
+  # a new species is less certain than an observed one
+  expect_gt(pr$se.fit[[1]], pr$se.fit[[2]])
+  # nested terms: a species at a site where it was not observed
+  d <- p$d[-1, ] # (t1 at s1)
+  mn <- suppressWarnings(suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), d,
+                                                 cov_ranef = list(sp = p$phy))))
+  nd1 <- data.frame(sp = "t1", site = "s1", x = 0)
+  expect_error(predict(mn, newdata = nd1), "not in the data used to fit")
+  rn <- ranef(mn)[["1|sp__@site"]]
+  rn <- rn[rn$site == "s1", ]
+  w <- solve(p$V[rn$sp, rn$sp], p$V[rn$sp, "t1"])
+  pn <- predict(mn, newdata = nd1, cov_ranef = list(sp = p$phy), se.fit = TRUE)
+  expect_equal(pn$fit[1, 1], predict(mn, newdata = nd1, re.form = ~ (1 | sp) + (1 | sp__) + (1 | site))[1, 1] +
+                 sum(w * rn$estimate), tolerance = 1e-8)
+  expect_true(is.finite(pn$se.fit))
+})
+
+test_that("predict() with re.form giving some of the random terms", {
+  p <- pred_phy_data()
+  m <- suppressWarnings(suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | site), p$d,
+                                                cov_ranef = list(sp = p$phy))))
+  r <- ranef(m)
+  fx <- as.vector(m$X %*% m$B)
+  ps <- predict(m, re.form = ~ (1 | site))[, 1]
+  expect_equal(unname(ps), fx + r[["1|site"]]$estimate[match(p$d$site, r[["1|site"]]$site)])
+  pall <- predict(m, re.form = ~ (1 | sp) + (1 | sp__) + (1 | site))[, 1]
+  expect_equal(unname(pall), unname(predict(m)[, 1]), tolerance = 1e-6)
+  expect_equal(predict(m, newdata = p$d[1:3, ], re.form = ~ (1 | site))[, 1], ps[1:3], ignore_attr = TRUE)
+  expect_error(predict(m, re.form = ~ (1 | foo)), "not in the model")
+  expect_error(predict(m, re.form = ~ (1 | site), se.fit = TRUE), "re.form = NULL")
+})
+
+test_that("simulate(newdata): conditional, or with new values of the random effects", {
+  p <- pred_phy_data()
+  m <- suppressWarnings(suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | site), p$d,
+                                                cov_ranef = list(sp = p$phy))))
+  s1 <- simulate(m, nsim = 4000, seed = 1, newdata = p$d[1:4, ])
+  expect_equal(dim(s1), c(4, 4000))
+  expect_equal(rowMeans(s1), unname(predict(m, newdata = p$d[1:4, ])[, 1]), tolerance = 0.05)
+  # new values of the random effects: the covariances of simulate(re.form = NA)
+  a <- simulate(m, nsim = 20000, seed = 1, re.form = NA)[1:4, ]
+  b <- simulate(m, nsim = 20000, seed = 2, re.form = NA, newdata = p$d[1:4, ])
+  expect_equal(cov(t(b)), cov(t(a)), tolerance = 0.06, ignore_attr = TRUE)
+  # new species need the phylogeny
+  nd <- data.frame(sp = c("t11", "t1"), site = "s1", x = 0)
+  expect_error(simulate(m, newdata = nd, re.form = NA), "give it in cov_ranef")
+  expect_equal(dim(simulate(m, nsim = 2, newdata = nd, re.form = NA, cov_ranef = list(sp = p$phy))), c(2, 2))
+  # poisson: 1|obs drawn for each row
+  p$d$cnt <- rpois(50, exp(0.3 * p$d$y))
+  mp <- suppressWarnings(suppressMessages(pglmm(cnt ~ x + (1 | sp__) + (1 | site), p$d, family = "poisson",
+                                                 cov_ranef = list(sp = p$phy))))
+  a <- simulate(mp, nsim = 20000, seed = 1, re.form = NA)[1:3, ]
+  b <- simulate(mp, nsim = 20000, seed = 2, re.form = NA, newdata = p$d[1:3, ])
+  expect_equal(rowMeans(b), rowMeans(a), tolerance = 0.05)
+  expect_error(simulate(m, newdata = p$d[1:2, ], re.form = NA, nsim = 1)[1, ], NA)
+  # re.form with some terms, without newdata: conditional on 1|site, new values of the others
+  s <- simulate(m, nsim = 20000, seed = 3, re.form = ~ (1 | site))
+  expect_equal(dim(s), c(50L, 20000L))
+  expect_equal(unname(rowMeans(s)), unname(predict(m, re.form = ~ (1 | site))[, 1]), tolerance = 0.03)
+  v <- m$s2resid + m$s2r[["1|sp"]] * m$scale_factors[["1|sp"]] + m$s2r[["1|sp__"]] * m$scale_factors[["1|sp__"]]
+  expect_equal(mean(apply(s, 1, var)), unname(v), tolerance = 0.03)
+  expect_error(simulate(m, re.form = ~ (1 | site), full = TRUE), "re.form = NULL or NA")
 })

@@ -13,6 +13,7 @@
   se.fit = FALSE,
   interval = c("none", "confidence"),
   level = 0.95,
+  cov_ranef = NULL,
   ...
 )
 }
@@ -26,7 +27,10 @@ the data used to fit the model, see \code{\link[=pglmm_predicted_values]{pglmm_p
 
 \item{re.form}{(formula, \code{NULL}, or \code{NA}) specify which random effects to condition on when predicting.
 If \code{NULL}, include all random effects (i.e Xb + Zu);
-if \code{NA} or \code{~0}, include no random effects (i.e. Xb).}
+if \code{NA} or \code{~0}, include no random effects (i.e. Xb); a formula with random terms
+(e.g. \code{~ (1 | sp__) + (1 | site)}, written as in the names of \code{\link[=ranef]{ranef()}}) includes
+these terms only (not the observation-level term \code{1|obs}; without \code{se.fit} and
+\code{interval}).}
 
 \item{type}{Whether the predicted values are on the scale of the linear
 predictor (\code{"link"}, default) or of the response (\code{"response"}).}
@@ -55,6 +59,11 @@ and the standard errors leave out the uncertainty of the estimates of \code{1|ob
 (on the scale of the linear predictor, transformed with \code{type = "response"}), from the standard errors of \code{se.fit}.}
 
 \item{level}{Confidence level of the intervals.}
+
+\item{cov_ranef}{A named list as \code{cov_ranef} of \code{\link[=pglmm]{pglmm()}}, with phylogenies (or
+covariance matrices) that include species of \code{newdata} that are not in the data
+used to fit the model, to predict their random effects from the phylogeny (see
+Details).}
 
 \item{...}{Additional arguments passed to \code{\link[=pglmm_predicted_values]{pglmm_predicted_values()}} when
 \code{newdata} is \code{NULL}, e.g. \code{gaussian.pred}.}
@@ -87,7 +96,16 @@ data used to fit the model have no estimate. They give an error, unless
 \code{allow.new.levels = TRUE}, in which case their random effects are set to
 zero (the predictions for them are then unconditional on these random
 terms). This also applies to species that are in the phylogeny but not in
-the data used to fit the model.
+the data used to fit the model, unless \code{cov_ranef} is given (see below).
+\item New species of phylogenetic terms (e.g. \code{(1 | sp__)}, and new combinations of
+nested terms such as \code{(1 | sp__@site)}) are predicted from the phylogeny when
+\code{cov_ranef} gives a phylogeny (or covariance matrix) that includes them: their
+random effects are the best linear unbiased predictions from the estimates of
+the species of the data, \eqn{u_s = C_{sS} C_{SS}^{-1} u_S}{u_s = C[s, S]
+  C[S, S]^-1 u_S}, with \eqn{S}{S} the species of the data (at the same site for
+\code{(1 | sp__@site)}), and their standard errors (\code{se.fit}) include the variance of
+\eqn{u_s}{u_s} given \eqn{u_S}{u_S}. The non-phylogenetic term \code{(1 | sp)} of a new
+species still needs \code{allow.new.levels = TRUE}.
 \item The observation-level random term (\code{1|obs}), which is added by default
 for poisson and binomial (with more than one trial) models, is always set
 to zero, as the rows of \code{newdata} are treated as new observations. As a

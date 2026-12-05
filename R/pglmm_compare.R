@@ -403,7 +403,10 @@ fitted.pglmm_compare <- function(object, ...) {
 #' @param nsim,seed As for [simulate.communityPGLMM()].
 #' @export
 simulate.pglmm_compare <- function(object, nsim = 1, seed = NULL, ...) {
-  pglmm_compare_reorder(object, NextMethod())
+  sim <- NextMethod()
+  # (with newdata: the rows of newdata)
+  if (!is.null(list(...)$newdata)) return(sim)
+  pglmm_compare_reorder(object, sim)
 }
 
 # Values of the species of a pglmm_compare() fit (in the order of the tips, as

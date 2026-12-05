@@ -11,6 +11,9 @@
   re.form = NULL,
   ntry = 5,
   full = FALSE,
+  newdata = NULL,
+  allow.new.levels = FALSE,
+  cov_ranef = NULL,
   ...
 )
 }
@@ -24,7 +27,9 @@
 
 \item{re.form}{(formula, \code{NULL}, or \code{NA}) specify which random effects to condition on when predicting.
 If \code{NULL}, include all random effects and the conditional modes of those random effects will be included in the deterministic part of the simulation (i.e Xb + Zu);
-if \code{NA} or \code{~0}, condition on none of the random effects: new values of the random effects are drawn for each group with the estimated variances of random terms.}
+if \code{NA} or \code{~0}, condition on none of the random effects: new values of the random effects are drawn for each group with the estimated variances of random terms;
+a formula with random terms (as for \code{\link[=predict.communityPGLMM]{predict.communityPGLMM()}}; \code{bayes = FALSE}) conditions on these terms and
+draws new values of the others (with the observation-level term \code{1|obs} drawn for each observation).}
 
 \item{ntry}{Number of times to retry simulation in the case of \code{NA} values. Only applies
 to models fit with \code{bayes = TRUE}. If there are still \code{NA}s after \code{ntry} times, the
@@ -36,13 +41,27 @@ with an approximation of the full joint posterior (rather than the marginal post
 which is the default). This method is much slower but is often more stable, and is
 technically more accurate.}
 
+\item{newdata}{An optional data frame (models fitted with \code{bayes = FALSE}): responses are
+simulated for its rows, as new observations, from the predictions of \code{\link[=predict]{predict()}} with
+\code{newdata} (with \code{re.form = NULL}, conditional on the estimates of the random effects;
+with \code{re.form = NA}, with new values of the random effects of the levels of \code{newdata},
+drawn with their covariances; with a formula, conditional on its terms and with new
+values for the others). The observation-level term \code{1|obs} is drawn anew for each
+row. For binomial models with more than one trial, the numbers of trials are taken
+from the response of \code{newdata} (\code{cbind(successes, failures)}). Gaussian responses
+are simulated without prior weights.}
+
+\item{allow.new.levels, cov_ranef}{As for \code{\link[=predict.communityPGLMM]{predict.communityPGLMM()}} (with \code{newdata});
+with \code{re.form = NA}, the species of phylogenetic terms must be in the phylogeny of
+the fit or in \code{cov_ranef}.}
+
 \item{...}{optional additional arguments (none are used in
     \code{.simulateFormula})}
 }
 \value{
 A matrix of simulated responses, one row per observation (in the
-order of the data used in the fit) and one column per simulation. Binomial
-responses given as proportions with the numbers of trials as \code{weights} are
+order of the data used in the fit, or of \code{newdata}) and one column per simulation.
+Binomial responses given as proportions with the numbers of trials as \code{weights} are
 simulated as proportions.
 }
 \description{

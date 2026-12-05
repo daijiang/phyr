@@ -755,7 +755,7 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
   cond <- is.null(re.form)
   if (!cond && !(identical(re.form, NA) ||
                  (inherits(re.form, "formula") && identical(deparse(re.form), "~0")))) {
-    stop("Formula for random effects to condition on currently is not supported yet")
+    stop("For models fitted with bayes = TRUE, re.form must be NULL or NA.", call. = FALSE)
   }
   n <- nrow(object$X)
   spec <- pglmm_family_spec(object$family) # NULL for gaussian
