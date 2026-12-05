@@ -54,9 +54,11 @@ test_that("pglmm_compare gives the same estimates as the earlier implementation"
                    s2n = 0.1204388284, logLik = -52.52195283)
   )
   for (r in ref) {
-    # add.obs.re = FALSE: the model of earlier versions (which ignored the argument)
+    # add.obs.re = FALSE: the model of earlier versions (which ignored the argument);
+    # reltol = 1e-6: their tolerance (the default is now 1e-10, which moves the PQL
+    # estimates by about 1e-3, closer to those of sparse = TRUE)
     z <- qfit(r$f, family = r$fam, data = cmp$d, phy = cmp$phy, REML = r$REML, add.obs.re = FALSE,
-              sparse = FALSE, method = "PQL")
+              sparse = FALSE, method = "PQL", reltol = 1e-6)
     expect_equal(as.vector(z$B), r$B, tolerance = 1e-5)
     expect_equal(as.vector(z$B.se), r$se, tolerance = 1e-5)
     expect_equal(unname(z$s2n), r$s2n, tolerance = 1e-5)
@@ -79,8 +81,10 @@ test_that("pglmm_compare with bayes = TRUE gives the same estimates as before", 
   skip_if_no_inla()
   z <- qfit(yg ~ x, data = cmp$d, phy = cmp$phy, bayes = TRUE)
   expect_equal(as.vector(z$B), c(2.445322988, 0.3942937328), tolerance = 1e-3)
-  expect_equal(unname(z$s2n), 0.1444006164, tolerance = 1e-3)
-  expect_equal(unname(z$s2resid), 0.2753523645, tolerance = 1e-3)
+  # the posterior means of the variances (1 / the posterior means of the
+  # precisions before phyr 2.0.0: 0.1444006164 and 0.2753523645)
+  expect_equal(unname(z$s2n), 0.1714701586, tolerance = 1e-3)
+  expect_equal(unname(z$s2resid), 0.3031554685, tolerance = 1e-3)
   expect_s3_class(z, "communityPGLMM")
   expect_true(all(c("DIC", "WAIC") %in% names(z)))
   expect_false(is.null(z$bayes_sparse)) # the sparse code by default
@@ -269,4 +273,24 @@ test_that("pglmm_compare example runs", {
   sim.dat$Y <- ape::binaryPGLMM.sim(Y ~ X1, phy = phy, data = sim.dat, s2 = 1,
       B = matrix(c(0, .25), nrow = 2, ncol = 1), nrep = 1)$Y
   expect_error(pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat), NA)
+})
+
+test_that("fitted(), residuals(), predict() and simulate() follow the rows of the data", {
+  set.seed(2)
+  phy <- ape::rcoal(8, tip.label = paste0("t", 1:8))
+  d <- data.frame(x = rnorm(8), row.names = sample(phy$tip.label))
+  d$y <- d$x + rnorm(8)
+  d$x[3] <- NA
+  z <- suppressWarnings(suppressMessages(pglmm_compare(y ~ x, data = d, phy = phy)))
+  sp <- rownames(d)[-3]
+  expect_named(residuals(z), sp)
+  expect_equal(unname(residuals(z)), d$y[-3] - unname(fitted(z)))
+  expect_equal(rownames(predict(z)), sp)
+  p <- predict(z, se.fit = TRUE)
+  expect_equal(rownames(p$fit), sp)
+  expect_named(p$se.fit, sp)
+  expect_equal(rownames(simulate(z, nsim = 2, seed = 1)), sp)
+  # predict() with newdata keeps the rows of newdata
+  nd <- d[c(5, 1), ]
+  expect_equal(rownames(predict(z, newdata = nd)), rownames(nd))
 })
