@@ -130,3 +130,15 @@ test_that("mice::pool() combines fits with several trees", {
   expect_equal(as.character(s$term), c("(Intercept)", "x"))
   expect_equal(s$estimate, unname(rowMeans(sapply(fits, coef))))
 })
+
+test_that("anova() refits REML fits when the other models are fitted by ML", {
+  dd <- methods_data()
+  cr <- list(sp = dd$phy)
+  m1 <- qpglmm(y ~ x + (1 | sp__) + (1 | site), dd$d, cov_ranef = cr, REML = TRUE)
+  m0 <- qpglmm(y ~ x + (1 | site), dd$d, REML = FALSE)
+  m1ml <- qpglmm(y ~ x + (1 | sp__) + (1 | site), dd$d, cov_ranef = cr, REML = FALSE)
+  a <- suppressMessages(anova(m1, m0))
+  expect_equal(a$logLik, c(logLik(m0), logLik(m1ml)), ignore_attr = TRUE)
+  expect_message(anova(m1, m0), "refitting")
+  expect_warning(anova(m1, m0, refit = FALSE), "not comparable")
+})

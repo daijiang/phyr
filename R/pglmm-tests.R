@@ -209,14 +209,13 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
     if (!inherits(m, "communityPGLMM")) stop("full and reduced must be models fitted by pglmm().", call. = FALSE)
     if (isTRUE(m$bayes)) stop("pglmm_boot_LRT() needs models fitted with bayes = FALSE.", call. = FALSE)
   }
-  # the observed statistic, as anova() (with the refits by maximum likelihood)
-  tab <- suppressMessages(anova(full, reduced))
+  # the observed statistic, as anova() (with the refits by maximum likelihood,
+  # done once)
+  mods <- suppressMessages(pglmm_ml_models(mods))
+  tab <- suppressMessages(anova(mods[[1]], mods[[2]]))
   if (is.na(tab$Df[2]) || tab$Df[2] <= 0) {
     stop("The models must be nested, with more parameters in one of them.", call. = FALSE)
   }
-  same.fixed <- ncol(full$X) == ncol(reduced$X) && isTRUE(all.equal(unname(full$X), unname(reduced$X)))
-  reml <- vapply(mods, function(m) isTRUE(m$REML), TRUE)
-  if (any(reml) && !same.fixed) mods <- lapply(mods, pglmm_refit, REML = FALSE)
   npar <- vapply(mods, function(m) attr(logLik(m), "df"), 1)
   small <- mods[[which.min(npar)]]
   big <- mods[[which.max(npar)]]
@@ -253,6 +252,9 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
 
   if (!is.null(seed)) set.seed(seed)
   Y <- as.matrix(suppressWarnings(simulate(small, nsim = nsim, re.form = NA)))
+  # numbers of successes (simulate() gives proportions for binomial data
+  # with weights)
+  if (binom && has.w) Y <- round(Y * size)
   # Refits that reuse the setup of the models (pglmm_refitter()), when both
   # support them and are fitted to the same rows; otherwise (or with the
   # option phyr.fast_refit = FALSE) the models are refitted from their calls

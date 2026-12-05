@@ -97,7 +97,8 @@ formula.communityPGLMM <- function(x, fixed.only = FALSE, ...) {
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param ... Other models fitted to the same data.
 #' @param refit Refit the REML fits by maximum likelihood when the fixed
-#'   effects of the models differ.
+#'   effects of the models differ, or when some of the models are fitted by
+#'   REML and others by maximum likelihood.
 #' @return A data frame of class `anova`, with the number of parameters,
 #'   `AIC`, `BIC` (with `log(nobs)`), the log-likelihood, the deviance (minus
 #'   twice the log-likelihood), and the likelihood ratio statistic `Chisq`, its
@@ -133,19 +134,7 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
   if (length(unique(vapply(mods, function(m) m$family, ""))) > 1) {
     stop("The models must have the same family.", call. = FALSE)
   }
-  reml <- vapply(mods, function(m) isTRUE(m$REML), TRUE)
-  same.fixed <- all(vapply(mods[-1], function(m) {
-    ncol(m$X) == ncol(mods[[1]]$X) && isTRUE(all.equal(unname(m$X), unname(mods[[1]]$X)))
-  }, TRUE))
-  if (any(reml) && !same.fixed) {
-    if (!refit) {
-      warning("Restricted log-likelihoods (REML = TRUE) of models with different fixed ",
-              "effects are not comparable; use refit = TRUE.", call. = FALSE)
-    } else {
-      message("refitting model(s) with ML (instead of REML)")
-      mods[reml] <- lapply(mods[reml], pglmm_refit, REML = FALSE)
-    }
-  }
+  mods <- pglmm_ml_models(mods, refit)
   ll <- lapply(mods, logLik)
   npar <- vapply(ll, function(z) attr(z, "df"), 1)
   llv <- vapply(ll, as.numeric, 1)
@@ -164,6 +153,31 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
   forms <- vapply(mods[o], function(m) deparse1(formula(m)), "")
   structure(tab, heading = c(paste0(nms[o], ": ", forms, collapse = "\n"), ""),
             class = c("anova", "data.frame"))
+}
+
+# Models whose log-likelihoods can be compared (for anova() and
+# pglmm_boot_LRT()): the REML fits are refitted by ML when the fixed effects
+# differ, or when some models are fitted by REML and others by ML (a
+# restricted log-likelihood cannot be compared with a full one). With refit =
+# FALSE, a warning instead.
+pglmm_ml_models <- function(mods, refit = TRUE) {
+  reml <- vapply(mods, function(m) isTRUE(m$REML), TRUE)
+  same.fixed <- all(vapply(mods[-1], function(m) {
+    ncol(m$X) == ncol(mods[[1]]$X) && isTRUE(all.equal(unname(m$X), unname(mods[[1]]$X)))
+  }, TRUE))
+  if (any(reml) && (!same.fixed || !all(reml))) {
+    if (!refit) {
+      warning(if (!same.fixed) {
+        "Restricted log-likelihoods (REML = TRUE) of models with different fixed effects "
+      } else {
+        "Restricted log-likelihoods (REML = TRUE) and log-likelihoods (REML = FALSE) "
+      }, "are not comparable; use refit = TRUE.", call. = FALSE)
+    } else {
+      message("refitting model(s) with ML (instead of REML)")
+      mods[reml] <- lapply(mods[reml], pglmm_refit, REML = FALSE)
+    }
+  }
+  mods
 }
 
 # The model refitted with changed arguments (e.g. REML = FALSE), from its

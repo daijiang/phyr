@@ -598,7 +598,9 @@ pglmm_predict_X <- function(object, newdata) {
       call. = FALSE
     )
   }
-  contr <- attr(model.matrix(terms(mf0), data = mf0), "contrasts")
+  # the contrasts of the fit (not those of the current options("contrasts"))
+  contr <- attr(object$X, "contrasts")
+  if (is.null(contr)) contr <- attr(model.matrix(terms(mf0), data = mf0), "contrasts")
   mf <- model.frame(tt, data = newdata, na.action = na.pass, xlev = .getXlevels(tt, mf0))
   X <- model.matrix(tt, data = mf, contrasts.arg = contr)
   if (ncol(X) != length(object$B) || !identical(colnames(X), colnames(object$X))) {
@@ -773,6 +775,11 @@ simulate.communityPGLMM <- function(object, nsim = 1, seed = NULL,
       value <- pglmm_disp_value(object, spec)
       size <- if (pglmm_trials_family(object$family)) pglmm_binomial_size(object) else 1
       sim <- apply(mu_sim, MARGIN = 2, FUN = function(x) spec$simulate(x, value, size))
+      # binomial proportions with the numbers of trials as weights: proportions,
+      # as the response (as lme4)
+      if (pglmm_trials_family(object$family) && !is.null(object$prior.weights)) {
+        sim <- sim / size
+      }
     }
   } else { # beyes version
 
