@@ -1,3 +1,73 @@
+# phyr 2.0.0
+
+phyr 2.0.0 is the first release on CRAN since phyr 1.1.3; it includes the changes of phyr 1.5.0 to 1.9.3 below (which were released on GitHub only). This section lists the changes since 1.9.3. Some results change: see "Changes in results" first.
+
+## Changes in results
+
+* `pglmm_profile_LRT()`: `LR` is now the likelihood ratio statistic, twice the difference of the log-likelihoods (it was the difference itself, while the p-value was computed from twice that). For several variances tested at once (`re.number` of length > 1), the p-value comes from the chi-bar-square mixture of chi-square distributions with 0 to `df` degrees of freedom, instead of a chi-square with `df` degrees of freedom; it is 1 only for a statistic of zero. The result has the `method` of the test (`"conditional"` or `"profile"`), and the printed summary says which. Conditional tests of a model with other random terms warn that they are anticonservative.
+* `pglmm_boot_LRT()`: statistics below 1e-6 count as zero, so that an observed statistic of zero gives a p-value of 1.
+* `pglmm_compare()`: `fitted()`, `residuals()`, `predict()`, `simulate()` and `model.frame()` return values in the order of the rows of the data, named by species (they were in the order of the tips of the phylogeny). DHARMa residuals use them together, and are unchanged. The elements of the fit (`Y`, `X`, `mu`, `data`, and `pglmm_predicted_values()`) stay in the order of the tips.
+* `bayes = TRUE`: the variances of the random terms summarise the posteriors of the variances (1 / precision): their means and modes were 1 / the means and modes of the precisions, which are smaller. With the default priors (`prior = "inla.default"`), a warning says when the posterior of a variance is about its prior (log-gamma(1, 5e-5) on the precision, which puts most of its weight on variances near 1e-4), so that the estimate is set by the prior; `prior = "pc.prior.auto"` (gaussian and binomial models) or `"pc.prior"` are weakly informative alternatives. The dispersion parameter of negative binomial models and the probability of zero inflation are summarised from their own posteriors. `simulate()` draws the means from the marginals of the linear predictor.
+* `logLik()` of PQL fits (`method = "PQL"`, or `sparse = FALSE` for binomial and poisson models) warns that it cannot be used to compare models, e.g. in `AIC()` and `BIC()`: it is the log-likelihood of the working gaussian model.
+* `sigma()` gives the dispersion parameter as `glmmTMB::sigma()`: `theta` for negative binomial models, `phi` for beta and beta-binomial models, and 1 for binomial, poisson and zero-inflated poisson models.
+* `s2.init` values of zero are raised to 1e-4 (a variance of zero cannot move away from it); negative and missing values are an error. `B.init` of the wrong length is an error (before, it was ignored, or failed later).
+* Fixed effects are estimated for centred and scaled columns of the model matrix by all engines (sparse and dense, gaussian, Laplace and PQL), and transformed back to the scale of the data (coefficients, their covariance and the REML log-likelihood). Estimates do not change, except for covariates with a large mean (e.g. years, coordinates in metres), where the Laplace standard errors were wrong by orders of magnitude and other fits failed. Unused levels of factors are dropped, as by `lm()` and lme4.
+* The dense code (`sparse = FALSE`) uses a relative tolerance of 1e-10 by default, and its default `s2.init` for gaussian models is relative to the residual variance (an absolute one could stop at a worse optimum for responses with a large scale). Dense PQL warns when its iterations do not converge. PQL fits no longer count a residual variance for binomial and poisson models (one fewer degree of freedom in `logLik()`, `AIC()` and `BIC()`).
+* `cor_phylo()`:
+  * `d = lower_d + exp(par)`, so that `lower_d` is a lower bound of the phylogenetic signal; before, the optimizers could cross it, and different optimizers stopped at different places near it.
+  * BIC uses log(n) (it used log(n / pi)).
+  * Intercepts and their standard errors are on the scale of the data (they were mean(X) + b0, and ignored the covariances with the slopes, an error inherited from `ape::corphylo()`), and estimates with covariates on any variate but the last are matched to the right names. Bootstrap data are simulated on the scale of the data (the slopes were shrunk by 1 / sd(U)).
+  * Constant covariates are dropped with a message (they crashed it), and tips of the phylogeny without data are dropped with a message.
+* `match_comm_tree(comm_2 = )`: the phylogeny keeps the species of either community (the union), and both communities get columns for all its tips. `pcd_pred()` returns the species pool, and `pcd()` checks that the species of `comm` are in it.
+* `pcd()` and `pcd_pred()` use the covariances of the whole phylogeny, as `psv()` (before, they pruned the phylogeny to the species of the communities, so a phylogeny and its var-cov matrix gave different PCD); the species pool is all columns of `comm`. `pcd()` no longer prints its progress by default (`verbose = FALSE`).
+* `psd()` names the expected variance of PSR `PSR_vars` (both were named `vars`).
+* `phylo_signal()`: lambda of trees that are not ultrametric is searched up to 1, as in phytools (it stopped at an artificial limit).
+* Pearson residuals (`residuals(type = "pearson")`) use the variance function of the family with its estimated dispersion, including the overdispersion of beta-binomial models (which glmmTMB's do not); new working residuals.
+* `simulate()` returns proportions for binomial proportions given with weights, as lme4 (it returned numbers of successes, so that DHARMa residuals were wrong).
+* `anova()` refits REML models by ML whenever the models do not all use REML (it compared a restricted log-likelihood with an ML one when the fixed effects were the same).
+* `predict(newdata = )` uses the contrasts of the fit (it used the current `options("contrasts")`).
+
+## New features
+
+* `predict(newdata = , cov_ranef = )`: species of phylogenetic terms (`(1 | sp__)`, `(x | sp__)`, `(1 | sp__@site)`, ...) that were not in the data are predicted from the phylogeny: the best linear unbiased predictions from the random effects of the species of the data, with their standard errors (`se.fit = TRUE`), instead of zero. `cov_ranef` gives a phylogeny (or covariance matrix) with the species of the fit and the new ones.
+* `predict()` and `simulate()` accept `re.form` formulas with some of the random terms (e.g. `~ (1 | site)`, written as in the names of `ranef()`): predictions with these terms only, and simulations conditional on them with new values of the others.
+* `simulate(newdata = )` (models fitted with `bayes = FALSE`): responses for the rows of `newdata`, conditional on the estimated random effects (`re.form = NULL`), with new values of the random effects of the levels of `newdata` drawn with their covariances, including the phylogenetic ones (`re.form = NA`), or conditional on some terms.
+* Offsets in gaussian models (sparse and dense code), as `lmer()`: the model is fitted to y - offset, and the offset is included in the fitted values, predictions and simulations.
+* `tidy(labels = "broom.mixed")`: standard deviations of the random terms named as by broom.mixed (`group`, `sd__(Intercept)`, `sd__Observation`), to combine results of phyr and lme4 or glmmTMB.
+* `sigma()` and `deviance()` methods; `glance()` gives `sigma` for all families.
+* `nobs()` is the number of rows used in the fit. The printed summary gives the numbers of observations and of levels of the grouping variables.
+* `pglmm_plot_ranef()` accepts a fitted model as its first argument, and works with `bayes = TRUE, sparse = TRUE` fits.
+* Package help page (`?phyr`), documenting the options of phyr.
+
+## Clearer errors and messages
+
+* Messages for rows dropped because of missing values, and for the ML refits of REML models in `pglmm_boot_LRT()`.
+* Errors that name the problem:
+  * aliased columns of the model matrix;
+  * complete separation of binomial data;
+  * levels of factors of the fixed effects whose responses are all 0 (or all successes) in binomial, beta-binomial, poisson and negative binomial models;
+  * non-integer binomial successes;
+  * zero-inflated binomial models with `bayes = FALSE` (they need `bayes = TRUE`);
+  * `family` that is neither a string nor a family object (with a hint when the data frame was given as the second argument of `pglmm_compare()`);
+  * models without fixed effects; the `level` of prediction intervals; the length of `s2.init`; `re.number` of `pglmm_profile_LRT()`, which is now required.
+* `pglmm()` drops rows with missing weights, and `pglmm_compare()` drops rows with missing predictors (and their tips).
+* Covariance matrices are standardized without a warning.
+* `phylo_signal()` stops with a message for K with zero-length tip branches and no `se` (it returned NA).
+* `psv()` and the functions using `align_comm_V()` stop for duplicated tip labels or duplicated names of covariance matrices.
+
+## Other bug fixes
+
+* `bayes = TRUE`: `simulate()` adds residual errors to gaussian models, draws new random effects with `re.form = NA` and includes offsets; zero-inflated models: `fitted()`, `predict(type = "response")` and `residuals()` use the mean of the response, and `family()` works; `plot_bayes()` works for negative binomial and zero-inflated models; `predict(newdata = )` works with `sparse = TRUE`.
+* `pglmm_is_singular()` flagged gaussian fits of responses with a large scale.
+* The log-likelihood of PQL fits was -Inf for counts above 170 and NaN for large linear predictors.
+* `predict()` without `newdata` gives the same fit with and without `se.fit` and `interval`.
+
+## Removed and internal changes
+
+* `communityPGLMM.profile.LRT()`, `communityPGLMM.matrix.structure()` and `communityPGLMM.predicted.values()`, removed after CRAN phyr 1.1.3, are defunct, with errors naming their replacements.
+* Requires Matrix >= 1.6-0 and ape >= 5.5. utils and parallel are in Imports; unused suggested packages (pez, covr, MCMCglmm, rr2) were dropped, and broom.mixed is suggested.
+* Tests that compare with other packages (lme4, glmmTMB, phylolm) are skipped on CRAN.
+
 # phyr 1.9.3
 
 * Clearer errors for covariance matrices in `cov_ranef` (and phylogenies) that cannot be used. Instead of only saying that the matrix is not positive definite, the error says why, in plain words, names the levels at fault, and suggests a fix:
