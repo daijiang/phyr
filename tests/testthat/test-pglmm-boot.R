@@ -111,3 +111,15 @@ test_that("pglmm_refitter() reproduces the fits, and the bootstrap matches refit
   expect_equal(boot2(fits$binomial.ML, b0, TRUE)$stat.sim,
                boot2(fits$binomial.ML, b0, FALSE)$stat.sim, tolerance = 1e-5)
 })
+
+test_that("pglmm_boot_LRT(): a statistic of 0 gives a p-value of 1", {
+  set.seed(1)
+  d <- data.frame(sp = factor(rep(letters[1:10], each = 6)), site = factor(rep(1:6, 10)))
+  d$y <- rnorm(10)[d$sp] + rnorm(60)
+  m1 <- qpglmm(y ~ 1 + (1 | sp) + (1 | site), d, REML = FALSE) # the variance of site is 0
+  m0 <- qpglmm(y ~ 1 + (1 | sp), d, REML = FALSE)
+  t0 <- pglmm_boot_LRT(m1, m0, nsim = 9, seed = 1)
+  expect_identical(t0$stat, 0)
+  expect_equal(t0$p.boot, 1)
+  expect_true(all(t0$stat.sim == 0 | t0$stat.sim >= 1e-6))
+})

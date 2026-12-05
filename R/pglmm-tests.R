@@ -328,6 +328,11 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   } else {
     vapply(seq_len(nsim), one, 1)
   }
+  # statistics of (about) 0, with differences of the log-likelihoods within
+  # the tolerance of the optimizers, are 0: otherwise an observed statistic of
+  # 1e-9 is compared with simulated ones of -1e-9 to 1e-9 (made 0)
+  stat.sim[!is.na(stat.sim) & stat.sim < 1e-6] <- 0
+  if (stat < 1e-6) stat <- 0
   ok <- !is.na(stat.sim)
   if (!any(ok)) stop("The models could not be fitted to any simulated data set.", call. = FALSE)
   if (mean(!ok) > 0.05) {
