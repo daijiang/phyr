@@ -414,7 +414,7 @@ logLik.communityPGLMM <- function(object, ...) {
   ll <- as.numeric(object$logLik)
   # the number of parameters (from AIC for fits of older versions of phyr)
   df <- if (!is.null(object$df)) object$df else round((as.numeric(object$AIC) + 2 * ll) / 2)
-  structure(ll, df = df, nobs = nobs(object), class = "logLik")
+  structure(ll, df = as.numeric(df), nobs = nobs(object), class = "logLik")
 }
 
 #' Extracting the Model Frame from a communityPGLMM Model
