@@ -155,11 +155,12 @@ parse_conv_ranef <- function(x, df, standardize = TRUE) {
         stop(pglmm_cov_problem(xx, paste0("variable ", names(x)[i], " in cov_ranef")),
              call. = FALSE)
       }
-      if (standardize && abs(det(xx) - 1) > 0.0001) {
-        warning("The cov matrix is not standardized, we will do this now...", call. = FALSE, immediate. = TRUE)
+      # standardized to a determinant of one (standardize_cov = TRUE, as
+      # documented: no warning), on the log scale (det() under- or overflows
+      # for large matrices)
+      if (standardize && abs(determinant(xx)$modulus[1]) > 1e-4) {
         xx <- xx / max(xx)
         xx <- xx / exp(determinant(xx)$modulus[1] / nrow(xx))
-        if (abs(det(xx) - 1) > 0.0001) warning("Failed to standardize the cov matrix", call. = FALSE, immediate. = TRUE)
       }
       Vphy <- xx
     }
@@ -489,6 +490,9 @@ pglmm_check_family <- function(family, bayes) {
   if (is.character(family) && length(family) == 1 && family %in% fams) return(invisible(NULL))
   if (bayes && identical(family, "Gamma")) {
     stop('family = "Gamma" is only available with bayes = FALSE.', call. = FALSE)
+  }
+  if (!bayes && identical(family, "zeroinflated.binomial")) {
+    stop('family = "zeroinflated.binomial" is only available with bayes = TRUE.', call. = FALSE)
   }
   near <- if (is.character(family) && length(family) == 1) {
     fams[utils::adist(tolower(family), tolower(fams)) <= 2]

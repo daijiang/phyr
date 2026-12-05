@@ -188,9 +188,14 @@ pglmm_family_binomial <- function(link = "logit") {
       )
     },
     check = function(Y, size) {
-      if (any(Y < 0 | Y > size | abs(Y - round(Y)) > 1e-7)) {
+      if (any(Y < 0 | Y > size)) {
         stop("The response of binomial models should be 0 or 1, cbind(successes, failures), or ",
              "proportions with the numbers of trials as weights.", call. = FALSE)
+      }
+      if (any(abs(Y - round(Y)) > 1e-7)) {
+        stop("The numbers of successes of binomial models should be integers: 0 or 1, ",
+             "cbind(successes, failures), or proportions times the numbers of trials given as ",
+             "weights.", call. = FALSE)
       }
       if (all(Y == 0) || all(Y == size)) {
         stop("The response is ", if (all(Y == 0)) "0 (no success)" else "1 (all successes)",

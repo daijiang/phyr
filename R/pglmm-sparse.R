@@ -1257,7 +1257,7 @@ pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = 
       }
       Y <- Y * prior.weights
       size <- prior.weights
-      if (any(abs(Y - round(Y)) > 1e-7)) warning("non-integer #successes in a binomial pglmm!", call. = FALSE)
+      # (non-integer numbers of successes: an error of the check of the family)
     } else {
       wt <- prior.weights
     }

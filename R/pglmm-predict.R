@@ -469,6 +469,10 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
                                    interval = c("none", "confidence"), level = 0.95, ...) {
   type <- match.arg(type)
   interval <- match.arg(interval)
+  if (interval == "confidence" && (!is.numeric(level) || length(level) != 1 || !is.finite(level) ||
+                                   level <= 0 || level >= 1)) {
+    stop("level should be a number between 0 and 1 (e.g. 0.95).", call. = FALSE)
+  }
   no.re <- !is.null(re.form)
   if (no.re && !(identical(re.form, NA) ||
     (inherits(re.form, "formula") && identical(deparse(re.form), "~0")))) {
