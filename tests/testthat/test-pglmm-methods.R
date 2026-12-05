@@ -142,3 +142,26 @@ test_that("anova() refits REML fits when the other models are fitted by ML", {
   expect_message(anova(m1, m0), "refitting")
   expect_warning(anova(m1, m0, refit = FALSE), "not comparable")
 })
+
+test_that("the number of parameters is stored in the fit, and nobs() counts the rows used", {
+  set.seed(8)
+  d <- data.frame(sp = rep(paste0("sp", 1:10), 6), site = rep(paste0("s", 1:6), each = 10))
+  d$x <- rnorm(60)
+  d$y <- rnorm(60)
+  d$cnt <- rpois(60, 2)
+  d$x[1:3] <- NA
+  for (m in list(qpglmm(y ~ x + (1 | sp) + (1 | site), d),
+                 qpglmm(y ~ x + (1 | sp) + (1 | site), d, sparse = FALSE),
+                 qpglmm(cnt ~ x + (1 | sp) + (1 | site), d, family = "poisson"),
+                 qpglmm(cnt ~ x + (1 | sp) + (1 | site), d, family = "poisson", method = "PQL"))) {
+    ll <- logLik(m)
+    expect_equal(attr(ll, "df"), m$df)
+    expect_equal(stats::AIC(ll), m$AIC)
+    expect_equal(nobs(m), 57)
+    expect_equal(attr(ll, "nobs"), 57)
+    expect_equal(df.residual(m), 57 - m$df)
+  }
+  # fits of older versions of phyr, without df: from AIC
+  m$df <- NULL
+  expect_equal(attr(logLik(m), "df"), round((m$AIC + 2 * m$logLik) / 2))
+})

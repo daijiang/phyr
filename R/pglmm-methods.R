@@ -381,7 +381,7 @@ deviance.communityPGLMM <- function(object, ...) {
 #' @method nobs communityPGLMM
 #' @export
 nobs.communityPGLMM <- function(object, use.fallback = FALSE, ...) {
-  nrow(object$data)
+  if (!is.null(object$X)) nrow(object$X) else nrow(object$data)
 }
 
 #' Log-likelihood of a communityPGLMM Model
@@ -412,10 +412,9 @@ logLik.communityPGLMM <- function(object, ...) {
     stop("The fitted model does not have a log-likelihood.", call. = FALSE)
   }
   ll <- as.numeric(object$logLik)
-  structure(ll,
-    df = round((as.numeric(object$AIC) + 2 * ll) / 2),
-    nobs = nrow(object$X), class = "logLik"
-  )
+  # the number of parameters (from AIC for fits of older versions of phyr)
+  df <- if (!is.null(object$df)) object$df else round((as.numeric(object$AIC) + 2 * ll) / 2)
+  structure(ll, df = df, nobs = nobs(object), class = "logLik")
 }
 
 #' Extracting the Model Frame from a communityPGLMM Model
