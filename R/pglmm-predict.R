@@ -406,8 +406,9 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   adds the variance of the term, and other new levels give `NA`. With
 #'   `type = "response"`, the standard errors are on the scale of the response
 #'   (delta method). With `newdata = NULL`, the predictions are those of the
-#'   rows of the data used for the fit, without the observation-level term
-#'   `1|obs` of binomial and poisson models.
+#'   rows of the data used for the fit (the same as without `se.fit`, with the
+#'   estimates of the observation-level term `1|obs` of binomial and poisson models),
+#'   and the standard errors leave out the uncertainty of the estimates of `1|obs`.
 #' @param interval `"confidence"` for confidence intervals of the predictions
 #'   (on the scale of the linear predictor, transformed with `type =
 #'   "response"`), from the standard errors of `se.fit`.
@@ -481,7 +482,8 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     stop("se.fit and interval are available for models fitted with bayes = FALSE; with ",
          "bayes = TRUE, use the posterior distribution (e.g. simulate()).", call. = FALSE)
   }
-  if (is.null(newdata)) {
+  in.sample <- is.null(newdata)
+  if (in.sample) {
     # the rows of the data used for the fit
     keep <- pglmm_kept_rows(object)
     newdata <- if (is.null(keep)) object$data else object$data[keep, , drop = FALSE]
@@ -489,10 +491,16 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
 
   newdata <- as.data.frame(newdata) # in case of tibbles
   fx <- pglmm_predict_X(object, newdata)
-  eta <- as.vector(fx$X %*% as.vector(object$B))
-  if (!is.null(fx$offset)) eta <- eta + fx$offset
-  if (!no.re) {
-    eta <- eta + pglmm_predict_ranef(object, newdata, allow.new.levels = allow.new.levels)
+  if (in.sample) {
+    # the predictions of the fit (as without se.fit), with the modes of the
+    # observation-level term 1|obs
+    eta <- as.vector(pglmm_predicted_values(object, re.form = re.form, type = "link", ...)$Y_hat)
+  } else {
+    eta <- as.vector(fx$X %*% as.vector(object$B))
+    if (!is.null(fx$offset)) eta <- eta + fx$offset
+    if (!no.re) {
+      eta <- eta + pglmm_predict_ranef(object, newdata, allow.new.levels = allow.new.levels)
+    }
   }
   se <- NULL
   if (want.se) {

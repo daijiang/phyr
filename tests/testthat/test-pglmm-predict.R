@@ -411,3 +411,20 @@ test_that("Pearson and working residuals agree with glmmTMB and lme4", {
   near(residuals(m, type = "working"), residuals(l, type = "working"))
   expect_equal(residuals(m, type = "pearson", scaled = TRUE), residuals(m, scaled = TRUE))
 })
+
+test_that("predict() without newdata gives the same fit with se.fit and interval (1|obs)", {
+  set.seed(1)
+  d <- data.frame(sp = factor(rep(letters[1:10], each = 6)), site = factor(rep(1:6, 10)))
+  d$x <- rnorm(60)
+  d$cnt <- rpois(60, exp(0.5 + d$x + rnorm(10)[d$sp] + rnorm(60, sd = 0.5)))
+  for (meth in c("Laplace", "PQL")) {
+    m <- suppressMessages(pglmm(cnt ~ x + (1 | sp), d, family = "poisson", method = meth))
+    expect_true("1|obs" %in% names(m$ss))
+    p0 <- predict(m)
+    p1 <- predict(m, se.fit = TRUE)
+    p2 <- predict(m, interval = "confidence", type = "response")
+    expect_equal(unname(p1$fit[, 1]), unname(p0[, 1]))
+    expect_equal(unname(p2[, "Y_hat"]), unname(fitted(m)))
+    expect_true(all(p2[, "lower"] < p2[, "Y_hat"] & p2[, "Y_hat"] < p2[, "upper"]))
+  }
+})

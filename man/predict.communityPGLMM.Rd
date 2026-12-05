@@ -47,8 +47,9 @@ without phylogeny that is not in the data (\code{allow.new.levels = TRUE})
 adds the variance of the term, and other new levels give \code{NA}. With
 \code{type = "response"}, the standard errors are on the scale of the response
 (delta method). With \code{newdata = NULL}, the predictions are those of the
-rows of the data used for the fit, without the observation-level term
-\code{1|obs} of binomial and poisson models.}
+rows of the data used for the fit (the same as without \code{se.fit}, with the
+estimates of the observation-level term \code{1|obs} of binomial and poisson models),
+and the standard errors leave out the uncertainty of the estimates of \code{1|obs}.}
 
 \item{interval}{\code{"confidence"} for confidence intervals of the predictions
 (on the scale of the linear predictor, transformed with \code{type = "response"}), from the standard errors of \code{se.fit}.}
