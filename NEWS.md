@@ -161,7 +161,7 @@ phyr 1.5.0 fits phylogenetic generalized linear mixed models with large phylogen
 
 # phyr 1.1.2
 
-* pglmm_profile_LRT() now works with guassian models.
+* pglmm_profile_LRT() now works with gaussian models.
 
 # phyr 1.1.1
 

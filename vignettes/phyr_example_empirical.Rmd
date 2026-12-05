@@ -21,7 +21,7 @@ knitr::opts_chunk$set(
 
 This vignette will show a complete analysis example for `pglmm` on a simple empirical dataset. The dataset is taken from [Dinnage (2009)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0007071). Here we will demonstrate how to fit a PGLMM, including main phylogenetic effects, nested phylogenetic effects, as well as including environmental covariates. First let's load the dataset and take a look at what we have. The data is included in `phyr`, so we can just call `data(oldfield)` to load it.
 
-## Modelling Old Field Plants as a Function of Phylogeny and Disturbance
+## Modeling Old Field Plants as a Function of Phylogeny and Disturbance
 
 ```{r setup}
 library(phyr)
@@ -30,7 +30,7 @@ library(dplyr)
 data("oldfield")
 ```
 
-The data is a list with two elements. The first element is a phylogeny containing 47 species of plants (all herbaceous forbs) that live in old field habitats in Southern Ontario, Canada. Oldfield habitats typically are found in areas that were formerly cultivated but are now abandoned. This is often considered a successional stage between farmland and secondary forest. These data come from plots that had experienced two "treatments": one set of plots had been disturbed by field ploughing within a few years of sampling, whereas the other set had not been disturbed in this way recently. Let's have a look at the phylogeny and data.
+The data is a list with two elements. The first element is a phylogeny containing 47 species of plants (all herbaceous forbs) that live in old field habitats in Southern Ontario, Canada. Oldfield habitats typically are found in areas that were formerly cultivated but are now abandoned. This is often considered a successional stage between farmland and secondary forest. These data come from plots that had experienced two "treatments": one set of plots had been disturbed by field plowing within a few years of sampling, whereas the other set had not been disturbed in this way recently. Let's have a look at the phylogeny and data.
 
 ```{r init_plots, out.width="80%", fig.width=8, fig.height=12}
 plot(oldfield$phy)

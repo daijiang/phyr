@@ -17,6 +17,26 @@
 #'     \code{\link{phylo_beta}()}.
 #' }
 #'
+#' @section Options:
+#' These options change messages and methods of the package (set them with
+#' [options()], e.g. `options(phyr.blas.hint = FALSE)`); all are `TRUE` by default.
+#' \describe{
+#'   \item{`phyr.blas.hint`}{a message, once per session, when a large model is fitted
+#'     on a Mac whose R uses the slow reference BLAS (see the section Speed of [pglmm()]).}
+#'   \item{`phyr.sparse.hint`}{a message, once per session, suggesting `sparse = TRUE` for
+#'     large models with a phylogeny fitted with `sparse = FALSE`.}
+#'   \item{`phyr.matrix.hint`}{a message, once per session, when a covariance matrix of
+#'     `cov_ranef` is that of a phylogeny (give the phylogeny instead) or is not (a dense
+#'     precision matrix is used).}
+#'   \item{`phyr.compare.hint`}{a message, once per session, suggesting [pglmm_compare()]
+#'     for data with one row per species.}
+#'   \item{`phyr.boundary.message`}{the message of [pglmm()] and [pglmm_compare()] when a
+#'     variance is estimated at (or close to) zero (see [pglmm_is_singular()]).}
+#'   \item{`phyr.fast_refit`}{[pglmm_boot_LRT()] refits the models to the simulated responses
+#'     by reusing their matrices; with `FALSE`, it refits them from their calls (slower, for
+#'     checks).}
+#' }
+#'
 #' @references Li, D., Dinnage, R., Nell, L. A., Helmus, M. R., and Ives, A. R.
 #'   (2020). phyr: An R package for phylogenetic species-distribution
 #'   modelling in ecological communities. \emph{Methods in Ecology and

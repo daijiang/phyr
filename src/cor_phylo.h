@@ -43,16 +43,16 @@ public:
   arma::mat MM;
   arma::mat Vphy;
   arma::mat tau;
-  bool REML;
-  bool no_corr;
-  bool constrain_d;
-  double lower_d;
-  bool verbose;
-  double rcond_threshold;
-  uint_t iters;
+  bool REML = true;
+  bool no_corr = false;
+  bool constrain_d = false;
+  double lower_d = 1e-7;
+  bool verbose = false;
+  double rcond_threshold = 1e-10;
+  uint_t iters = 0;
   arma::vec min_par; // par for minimum LL
-  double LL;
-  int convcode;
+  double LL = 0;
+  int convcode = 0;
   
   LogLikInfo() {}
   LogLikInfo(const arma::mat& X,
@@ -70,25 +70,7 @@ public:
           const std::vector<arma::mat>& U,
           const arma::mat& M,
           const LogLikInfo& other);
-  // Copy constructor
-  LogLikInfo(const LogLikInfo& ll_info2) {
-    par0 = ll_info2.par0;
-    XX = ll_info2.XX;
-    UU = ll_info2.UU;
-    MM = ll_info2.MM;
-    Vphy = ll_info2.Vphy;
-    tau = ll_info2.tau;
-    REML = ll_info2.REML;
-    no_corr = ll_info2.no_corr;
-    constrain_d = ll_info2.constrain_d;
-    lower_d = ll_info2.lower_d;
-    verbose = ll_info2.verbose;
-    rcond_threshold = ll_info2.rcond_threshold;
-    iters = ll_info2.iters;
-    min_par = ll_info2.min_par;
-    LL = ll_info2.LL;
-    convcode = ll_info2.convcode;
-  }
+  // (the implicit copy constructor copies all the members)
   
 };
 

@@ -28,14 +28,11 @@ pglmm_blas_hint <- function(n, min.n = 1000) {
     return(invisible(FALSE))
   }
   .phyr_state$blas.hint.shown <- TRUE
-  lib <- R.home("lib")
   message(
     "R is using the reference BLAS library, which is slow for large models. ",
-    "On a Mac, R can use Apple's Accelerate instead, which can make pglmm() several times faster. ",
-    "To switch, run in a terminal and restart R:\n",
-    "  cd ", lib, "\n",
-    "  ln -sf libRblas.vecLib.dylib libRblas.dylib\n",
-    "(to switch back: ln -sf libRblas.0.dylib libRblas.dylib). ",
+    "On a Mac, R can use Apple's Accelerate instead, which can make pglmm() several times faster: ",
+    "see 'Which BLAS is used and how can it be changed?' in the R for macOS FAQ ",
+    "(https://cran.r-project.org/bin/macosx/RMacOSX-FAQ.html). ",
     "This message is shown once per session; set options(phyr.blas.hint = FALSE) to turn it off."
   )
   invisible(TRUE)

@@ -763,10 +763,9 @@
 #' (BLAS and LAPACK), so the BLAS library that R uses matters a lot for large
 #' data sets. The reference BLAS that R uses by default on some systems is much
 #' slower than optimized ones. On a Mac, R comes with a version that uses
-#' Apple's Accelerate; R can be switched to it by running, in a terminal,
-#' `ln -sf libRblas.vecLib.dylib libRblas.dylib` in the folder given by
-#' `R.home("lib")`, and restarting R (see the section about BLAS in the manual
-#' 'R Installation and Administration'). `pglmm()` shows a message once per
+#' Apple's Accelerate (see 'Which BLAS is used and how can it be changed?' in the
+#' R for macOS FAQ, <https://cran.r-project.org/bin/macosx/RMacOSX-FAQ.html>, and the
+#' section about BLAS in the manual 'R Installation and Administration'). `pglmm()` shows a message once per
 #' session when a model with at least 1000 observations is fitted on a Mac
 #' with the reference BLAS; use `options(phyr.blas.hint = FALSE)` to turn it
 #' off. `extSoftVersion()["BLAS"]` shows the BLAS library that R uses.

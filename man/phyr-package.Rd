@@ -23,6 +23,28 @@ other bounded metrics, \code{\link{pd}()}, \code{\link{mpd}()},
 \code{\link{phylo_beta}()}.
 }
 }
+\section{Options}{
+
+These options change messages and methods of the package (set them with
+\code{\link[=options]{options()}}, e.g. \code{options(phyr.blas.hint = FALSE)}); all are \code{TRUE} by default.
+\describe{
+\item{\code{phyr.blas.hint}}{a message, once per session, when a large model is fitted
+on a Mac whose R uses the slow reference BLAS (see the section Speed of \code{\link[=pglmm]{pglmm()}}).}
+\item{\code{phyr.sparse.hint}}{a message, once per session, suggesting \code{sparse = TRUE} for
+large models with a phylogeny fitted with \code{sparse = FALSE}.}
+\item{\code{phyr.matrix.hint}}{a message, once per session, when a covariance matrix of
+\code{cov_ranef} is that of a phylogeny (give the phylogeny instead) or is not (a dense
+precision matrix is used).}
+\item{\code{phyr.compare.hint}}{a message, once per session, suggesting \code{\link[=pglmm_compare]{pglmm_compare()}}
+for data with one row per species.}
+\item{\code{phyr.boundary.message}}{the message of \code{\link[=pglmm]{pglmm()}} and \code{\link[=pglmm_compare]{pglmm_compare()}} when a
+variance is estimated at (or close to) zero (see \code{\link[=pglmm_is_singular]{pglmm_is_singular()}}).}
+\item{\code{phyr.fast_refit}}{\code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}} refits the models to the simulated responses
+by reusing their matrices; with \code{FALSE}, it refits them from their calls (slower, for
+checks).}
+}
+}
+
 \references{
 Li, D., Dinnage, R., Nell, L. A., Helmus, M. R., and Ives, A. R.
 (2020). phyr: An R package for phylogenetic species-distribution

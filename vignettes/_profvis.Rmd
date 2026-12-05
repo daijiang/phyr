@@ -19,7 +19,7 @@ knitr::opts_chunk$set(
 
 In this file, we show the memory and time used for `phyr::communityPGLMM()`. It seems that for Gaussian models, use `bobyqa` as optimizer can save time and memory. But for Binomial models, the optimizer does not affect too much. Thus, may use `Nelder-Mead` for its robustness.
 
-Also, note the hugh differences in memory usage between `cpp = TRUE` and `cpp = FALSE`.
+Also, note the huge differences in memory usage between `cpp = TRUE` and `cpp = FALSE`.
 
 First, let's prepare some toy data.
 

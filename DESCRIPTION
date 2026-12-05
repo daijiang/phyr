@@ -21,14 +21,15 @@ Description: Model-based phylogenetic analysis of ecological communities
     metrics of communities (alpha and beta diversity, PSV, PD, MPD, PCD).
 License: GPL-3
 Encoding: UTF-8
+Language: en-US
 LazyData: true
 Depends:
     R (>= 4.1.0)
 Imports: 
     stats,
-    ape,
+    ape (>= 5.5),
     Rcpp,
-    Matrix,
+    Matrix (>= 1.6-0),
     methods,
     graphics,
     nlme,

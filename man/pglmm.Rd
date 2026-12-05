@@ -821,10 +821,9 @@ Models with \code{bayes = FALSE} spend most of their time in linear algebra
 (BLAS and LAPACK), so the BLAS library that R uses matters a lot for large
 data sets. The reference BLAS that R uses by default on some systems is much
 slower than optimized ones. On a Mac, R comes with a version that uses
-Apple's Accelerate; R can be switched to it by running, in a terminal,
-\verb{ln -sf libRblas.vecLib.dylib libRblas.dylib} in the folder given by
-\code{R.home("lib")}, and restarting R (see the section about BLAS in the manual
-'R Installation and Administration'). \code{pglmm()} shows a message once per
+Apple's Accelerate (see 'Which BLAS is used and how can it be changed?' in the
+R for macOS FAQ, \url{https://cran.r-project.org/bin/macosx/RMacOSX-FAQ.html}, and the
+section about BLAS in the manual 'R Installation and Administration'). \code{pglmm()} shows a message once per
 session when a model with at least 1000 observations is fitted on a Mac
 with the reference BLAS; use \code{options(phyr.blas.hint = FALSE)} to turn it
 off. \code{extSoftVersion()["BLAS"]} shows the BLAS library that R uses.

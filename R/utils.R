@@ -21,12 +21,11 @@ logit <- make.link("logit")$linkfun
 
 inv.logit <- make.link("logit")$linkinv
 
-#' Remove species that not observed in any site
+#' Remove species that are not observed in any site
+#'
+#' Removes the species (columns) that have no observations in any site.
 #'
 #' @author Daijiang Li
-#'
-#' This function will remove species that has no observations in any site.
-#'
 #' @param df A data frame in wide form, i.e. site by species data frame, with site names as row name.
 #' @param warn Whether to warn when any species does not occur in at least one site? Default is `FALSE`.
 #' @export

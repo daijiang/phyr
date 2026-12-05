@@ -1214,7 +1214,7 @@ refit_boots <- function(cp_obj, inds = NULL, ...) {
 print.cp_refits <- function(x, digits = max(3, getOption("digits") - 3), ...) {
   if (length(x) == 0) {
     cat("< Empty refits to cor_phylo bootstraps >\n")
-    invisible(NULL)
+    return(invisible(x))
   }
   cat("< Refits to cor_phylo bootstraps >\n")
   cat(sprintf("* Total bootstraps: %i\n", length(x)))
@@ -1226,8 +1226,11 @@ print.cp_refits <- function(x, digits = max(3, getOption("digits") - 3), ...) {
                         return(FALSE)
                       })
   cat(sprintf("* Converged refits: %i\n", sum(converged)))
-  cat("\nNew call:\n")
-  cat(paste(trimws(deparse(x[[non_na[1]]]$call)), collapse = " "), "\n\n")
+  if (length(non_na)) {
+    cat("\nNew call:\n")
+    cat(paste(trimws(deparse(x[[non_na[1]]]$call)), collapse = " "), "\n\n")
+  }
+  invisible(x)
 }
 
 
@@ -1437,5 +1440,6 @@ print.cor_phylo <- function(x, digits = max(3, getOption("digits") - 3), ...) {
     }
   }
   cat("\n")
+  invisible(x)
 }
 
