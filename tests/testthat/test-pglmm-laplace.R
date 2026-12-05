@@ -390,3 +390,29 @@ test_that("nested phylogenetic terms give the same fits as glmmTMB for all famil
   fit_both("zeroinflated.nbinomial, sp__@site", zn ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site),
            "zeroinflated.nbinomial", list(sp = phy))
 })
+
+test_that("covariates with a large mean do not change slopes, standard errors or logLik", {
+  skip_on_cran()
+  set.seed(6)
+  phy <- ape::rcoal(30, tip.label = paste0("sp", 1:30))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:8))
+  d$x <- rnorm(nrow(d))
+  d$y <- rnorm(nrow(d)) + rnorm(30)[as.integer(d$sp)] + 0.5 * rnorm(8)[as.integer(d$site)]
+  d$yb <- rbinom(nrow(d), 1, plogis(d$y - mean(d$y)))
+  d$cnt <- rpois(nrow(d), exp(0.5 + 0.3 * (d$y - mean(d$y))))
+  d2 <- d
+  d2$x <- d$x + 1e5 # e.g. coordinates in metres
+  for (fam in c("gaussian", "binomial", "poisson")) {
+    for (reml in c(TRUE, FALSE)) {
+      f <- as.formula(paste(c(gaussian = "y", binomial = "yb", poisson = "cnt")[fam],
+                            "~ x + (1 | sp__) + (1 | site)"))
+      m1 <- qpglmm(f, data = d, family = fam, cov_ranef = list(sp = phy), REML = reml)
+      m2 <- qpglmm(f, data = d2, family = fam, cov_ranef = list(sp = phy), REML = reml)
+      lab <- paste(fam, reml)
+      expect_equal(m2$B[2], m1$B[2], tolerance = 1e-5, label = lab)
+      expect_equal(m2$B.se[2], m1$B.se[2], tolerance = 1e-4, label = lab)
+      expect_equal(m2$B[1] + 1e5 * m2$B[2], m1$B[1], tolerance = 1e-4, label = lab)
+      expect_equal(m2$logLik, m1$logLik, tolerance = 1e-7, label = lab)
+    }
+  }
+})

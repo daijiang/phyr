@@ -44,8 +44,6 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
   p <- ncol(X)
   if (identical(object$family, "gaussian") && is.null(object$method)) {
     if (!ctl$optimizer %in% c("nlminb", "lbfgs")) return(NULL)
-    pw <- if (is.null(pre$prior.w)) 1 else pre$prior.w
-    iy <- p + 1L
     # (scaled) variances at or near zero start from the default (1) instead:
     # pglmm_optim_corners() checks for a better optimum inside only the
     # variances that do not start at zero
@@ -56,11 +54,7 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) stop("the response must have one value for each row of the fit")
-      pr <- pre
-      pr$ZtXY[, iy] <- as.vector(Matrix::crossprod(pre$Z, pw * y))
-      xy <- as.vector(crossprod(cbind(X, y), pw * y))
-      pr$XYtXY[, iy] <- xy
-      pr$XYtXY[iy, ] <- xy
+      pr <- pglmm_sparse_set_y(pre, X, y)
       op <- pglmm_sparse_gaussian_optim(pr, sp$sf, sp$pairs, REML, s2.init, ctl$reltol, ctl$maxit)
       const - op$LL
     }

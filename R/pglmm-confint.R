@@ -209,7 +209,7 @@ pglmm_profile_fun <- function(object) {
       at$ev <- ev
       at$theta <- theta
       -0.5 * (m * log(2 * pi * s2) + ev$logdetV + ev$rss / s2 +
-                (if (REML) as.numeric(determinant(ev$XiVX)$modulus) else 0))
+                (if (REML) ev$logdetXiVX else 0))
     }
     # from the gradient over theta = sqrt(v / s2) (pglmm_sparse_LL_grad())
     grad <- function(y) {

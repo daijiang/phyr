@@ -581,6 +581,69 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = TRUE,
 # A = Z' diag(w) Z on the pattern of M are wmap %*% w: each row of Z has at
 # most one non-zero value for each term, so the map is built from the pairs of
 # terms, without forming Z' diag(w) Z for each value of the weights w.
+# Linear map A of the columns of X used for the computations, Xs = X A: the
+# columns other than the intercept are centred (when X has an intercept) and
+# scaled to a standard deviation of one (to a root mean square of one without
+# an intercept). The normal equations square the condition number of X, so
+# that covariates with a large mean (e.g. years, or coordinates in metres) give
+# inaccurate or singular X' V^-1 X otherwise. The coefficients of X are A b,
+# with b those of Xs, and log|X' V^-1 X| = log|Xs' V^-1 Xs| - 2 log|det A|.
+# Returns A, logdetA (log|det A|) and int (the column of the intercept, NA if
+# none).
+pglmm_x_cond <- function(X) {
+  p <- ncol(X)
+  A <- diag(p)
+  int <- NA_integer_
+  if (p == 0 || nrow(X) < 2) return(list(A = A, logdetA = 0, int = int))
+  ones <- which(apply(X, 2, function(x) all(x == 1)))
+  if (length(ones)) int <- ones[1]
+  logdetA <- 0
+  for (j in setdiff(seq_len(p), int)) {
+    x <- X[, j]
+    m <- if (is.na(int)) 0 else mean(x)
+    s <- sqrt(mean((x - m)^2))
+    if (!is.finite(s) || s <= 0) next
+    A[j, j] <- 1 / s
+    if (!is.na(int)) A[int, j] <- -m / s
+    logdetA <- logdetA - log(s)
+  }
+  list(A = A, logdetA = logdetA, int = int)
+}
+
+# Coefficients of X from those (bs) of the centred and scaled Xs and response
+# of pglmm_sparse_setup() (identity for pre without them, e.g. of models
+# fitted with earlier versions)
+pglmm_sparse_B <- function(pre, bs) {
+  if (is.null(pre$xA)) return(bs)
+  B <- as.vector(pre$xA %*% bs)
+  if (!is.na(pre$xint)) B[pre$xint] <- B[pre$xint] + pre$yc
+  B
+}
+
+# Covariance matrix of the coefficients of X, s2 (X' V^-1 X)^-1, from the
+# pieces ev of pglmm_sparse_eval()
+pglmm_sparse_bcov <- function(pre, ev, s2) {
+  C <- s2 * solve(ev$XiVX)
+  if (!is.null(pre$xA)) C <- pre$xA %*% C %*% t(pre$xA)
+  C
+}
+
+# Cross products of [Xs y] (centred and scaled as in pglmm_sparse_setup())
+# for the response y, from the fitted model's X, for refits
+pglmm_sparse_set_y <- function(pre, X, y) {
+  pw <- if (is.null(pre$prior.w)) 1 else pre$prior.w
+  if (!is.null(pre$xA)) {
+    X <- X %*% pre$xA
+    y <- y - pre$yc
+  }
+  iy <- ncol(X) + 1L
+  pre$ZtXY[, iy] <- as.vector(Matrix::crossprod(pre$Z, pw * y))
+  xy <- as.vector(crossprod(cbind(X, y), pw * y))
+  pre$XYtXY[, iy] <- xy
+  pre$XYtXY[iy, ] <- xy
+  pre
+}
+
 pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NULL) {
   n <- nrow(X)
   p <- ncol(X)
@@ -672,6 +735,18 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
   Asym <- Matrix::sparseMatrix(i = mi[ia], j = mj[ia], x = ax[ia], dims = c(q, q),
                                symmetric = TRUE, index1 = FALSE)
   stopifnot(identical(Asym@i, mi[ia]))
+  # gaussian models: X centred and scaled (pglmm_x_cond()), and Y centred
+  # when X has an intercept (which changes only the intercept)
+  cx <- NULL
+  yc <- 0
+  if (!is.null(Y)) {
+    cx <- pglmm_x_cond(X)
+    X <- X %*% cx$A
+    if (!is.na(cx$int)) {
+      yc <- mean(Y)
+      Y <- Y - yc
+    }
+  }
   XY <- cbind(X, Y)
   ldl <- qa > q
   # supernodal LL' factorizations (several times faster than simplicial
@@ -693,7 +768,8 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
     L = L, inv.pos = pglmm_sparse_inv_pos(L, mi[ia], mj[ia]),
     logdetQ = sum(vapply(terms, function(z) z$logdetQ, 1)) + logdetB,
     ZtXY = as.matrix(Matrix::crossprod(Z, pw * XY)), XYtXY = crossprod(XY, pw * XY),
-    prior.w = prior.weights, wconst = if (is.null(prior.weights)) 0 else 0.5 * sum(log(prior.weights))
+    prior.w = prior.weights, wconst = if (is.null(prior.weights)) 0 else 0.5 * sum(log(prior.weights)),
+    xA = cx$A, xint = cx$int, logdetA = if (is.null(cx)) 0 else cx$logdetA, yc = yc
   )
 }
 
@@ -823,16 +899,20 @@ pglmm_sparse_eval <- function(theta, pre) {
   ip <- seq_len(p)
   XiVX <- G[ip, ip, drop = FALSE]
   XiVY <- G[ip, p + 1L]
-  B <- solve(XiVX, XiVY)
+  Bs <- solve(XiVX, XiVY)
   # log|det K| from D of the LDL' factorization (negative for auxiliary variables)
   logdetM <- if (isTRUE(pre$ldl)) {
     sum(log(abs(Matrix::diag(L))))
   } else {
     as.numeric(Matrix::determinant(L, sqrt = FALSE)$modulus)
   }
+  # (XiVX and Bs: for the centred and scaled Xs and Y of pglmm_sparse_setup();
+  # B and logdetXiVX: for X and Y)
   list(
-    L = L, B = B, XiVX = XiVX,
-    rss = G[p + 1L, p + 1L] - sum(XiVY * B), # H' V^-1 H
+    L = L, B = pglmm_sparse_B(pre, Bs), Bs = Bs, XiVX = XiVX,
+    logdetXiVX = as.numeric(determinant(XiVX)$modulus) -
+      2 * (if (is.null(pre$logdetA)) 0 else pre$logdetA),
+    rss = G[p + 1L, p + 1L] - sum(XiVY * Bs), # H' V^-1 H
     logdetV = logdetM - pre$logdetQ,
     U = MiR # M^-1 R, for the gradient
   )
@@ -848,7 +928,7 @@ pglmm_sparse_LL_value <- function(ev, pre, REML) {
   wconst <- if (is.null(pre$wconst)) 0 else pre$wconst
   if (REML) {
     0.5 * ((n - p) * log(ev$rss / (n - p)) + ev$logdetV + (n - p) +
-      as.numeric(determinant(ev$XiVX)$modulus)) - wconst
+      ev$logdetXiVX) - wconst
   } else {
     0.5 * (n * log(ev$rss / n) + ev$logdetV + n) - wconst
   }
@@ -890,7 +970,7 @@ pglmm_sparse_LL_grad <- function(theta, pre, ev, REML, s2 = NULL) {
                                      as.numeric(theta))
   U <- ev$U
   ATU <- as.matrix(pre$Asym %*% (theta[pre$term.of.col] * U))
-  B <- ev$B
+  B <- ev$Bs # (Xs and Y of pglmm_sparse_setup(), as pre$ZtXY)
   iXX <- if (REML) solve(ev$XiVX)
   vapply(seq_len(nt), function(k) {
     rk <- pre$cols[[k]]
@@ -1504,7 +1584,7 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
 
   s2resid <- ev$rss / (if (REML) n - p else n)
   B <- matrix(ev$B, ncol = 1, dimnames = list(colnames(X), NULL))
-  B.cov <- s2resid * solve(ev$XiVX)
+  B.cov <- pglmm_sparse_bcov(pre, ev, s2resid)
   dimnames(B.cov) <- NULL
   B.se <- matrix(sqrt(diag(B.cov)), ncol = 1)
   H <- Y - as.vector(X %*% B)

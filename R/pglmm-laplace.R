@@ -664,6 +664,12 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
   nd <- lp$ndisp
   id <- seq_len(nd)
   lower <- c(rep(pglmm_var_lb, q), if (has.disp) lp$disp.lower)
+  # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
+  # then transformed back: with covariates that have a large mean, the
+  # Hessian in b (and its finite differences) is otherwise badly conditioned
+  cx <- pglmm_x_cond(lp$X)
+  lp$X <- lp$X %*% cx$A
+  B.init <- solve(cx$A, as.vector(B.init))
   st <- new.env(parent = emptyenv())
   st$beta <- st$beta0 <- as.vector(B.init)
   st$v <- rep(0, pre$q)
@@ -781,6 +787,11 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
     md <- pglmm_laplace_mode(B, ss, lp, st, phi = phi)
     LL <- md$ll
   }
+  # back to the coefficients of X; the REML log-likelihood has
+  # -log|X' V^-1 X| / 2 = -log|Xs' V^-1 Xs| / 2 + log|det A|
+  B <- as.vector(cx$A %*% B)
+  if (!is.null(B.cov)) B.cov <- cx$A %*% B.cov %*% t(cx$A)
+  if (REML) LL <- LL + cx$logdetA
   list(B = B, B.cov = B.cov, ss = ss, phi = phi, md = md, LL = LL, convcode = convcode,
        message.opt = message.opt, n.eval = n.eval)
 }
