@@ -48,7 +48,9 @@ and it will be coerced to a character vector like \code{phy}'s tip labels.}
 matrix.
 If it is a phylogeny, we will coerce tip labels to a character vector, and
 convert it to a variance-covariance matrix assuming brownian motion evolution.
-We will also standardize all var-cov matrices to have determinant of one.}
+We will also standardize all var-cov matrices to have determinant of one.
+Species of the phylogeny (or rows and columns of the matrix) without data are dropped,
+with a message.}
 
 \item{covariates}{A list specifying covariate(s) for each variate.
 The list can contain only two-sided formulas or matrices.
@@ -57,7 +59,8 @@ If using a list of matrices, each item must be named (e.g.,
 \code{list(y = matrix(...))} specifying variate \code{y}'s covariates).
 If the matrix columns aren't named, \code{cor_phylo} will name them \verb{cov_1 ... cov_q},
 where \code{q} is the total number of covariates for all variates.
-Having factor covariates is not supported.
+Having factor covariates is not supported. Constant covariates (confounded with the
+intercepts) are dropped, with a message.
 Defaults to \code{NULL}, which indicates no covariates.}
 
 \item{meas_errors}{A list or matrix containing standard errors for each variate.

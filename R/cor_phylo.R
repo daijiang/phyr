@@ -221,11 +221,6 @@ cp_get_species <- function(species, data, Vphy) {
     
   }
   
-  if (length(spp_vec) != n) {
-    stop("\nIn `cor_phylo`, the `species` argument is not the same length as the ",
-         "number of tips in the phylogeny.", call. = FALSE)
-  }
-  
   if (sum(duplicated(spp_vec)) > 0) {
     stop("\nDuplicate species not allowed in `cor_phylo`.", call. = FALSE)
   }
@@ -233,11 +228,8 @@ cp_get_species <- function(species, data, Vphy) {
     stop("\nIn `cor_phylo`, the following species in the `species` argument are not ",
          "found in the phylogeny: ",
          paste(spp_vec[!spp_vec %in% rownames(Vphy)], collapse = " "), call. = FALSE)
-  } else if (!all(rownames(Vphy) %in% spp_vec)) {
-    stop("\nIn `cor_phylo`, the following species in the phylogeny are not found ",
-         "in the `species` argument: ",
-         paste(rownames(Vphy)[!rownames(Vphy) %in% spp_vec], collapse = " "), call. = FALSE)
   }
+  # (species of the phylogeny that are not in the data are dropped by cor_phylo())
   return(spp_vec)
 }
 
@@ -447,6 +439,27 @@ extract_meas_errors <- function(meas_errors, phy_order, variate_names, data) {
 #' 
 #' @noRd
 #'
+# Constant covariates (confounded with the intercept of their variate; the
+# fitting code leaves them out) are dropped, with a message. A variate without
+# covariates has a column of zeros.
+cp_drop_constant_covariates <- function(U) {
+  dropped <- character(0)
+  for (i in seq_along(U)) {
+    u <- U[[i]]
+    if (all(u == 0)) next
+    const <- apply(u, 2, function(z) all(z == z[1]))
+    if (any(const)) {
+      dropped <- c(dropped, paste0(names(U)[i], ": ", colnames(u)[const]))
+      U[[i]] <- if (all(const)) matrix(0, nrow(u), 1) else u[, !const, drop = FALSE]
+    }
+  }
+  if (length(dropped)) {
+    message("Constant covariates were dropped (they are confounded with the intercepts): ",
+            paste(dropped, collapse = ", "), ".")
+  }
+  U
+}
+
 cp_get_row_names <- function(variate_names, U) {
   
   cov_names <- lapply(U, colnames)
@@ -669,6 +682,8 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'   If it is a phylogeny, we will coerce tip labels to a character vector, and
 #'   convert it to a variance-covariance matrix assuming brownian motion evolution.
 #'   We will also standardize all var-cov matrices to have determinant of one.
+#'   Species of the phylogeny (or rows and columns of the matrix) without data are dropped,
+#'   with a message.
 #' @param covariates A list specifying covariate(s) for each variate.
 #'   The list can contain only two-sided formulas or matrices.
 #'   Formulas should be of the typical form: `y ~ x1 + x2` or `y ~ x1 * x2`.
@@ -676,7 +691,8 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'   `list(y = matrix(...))` specifying variate `y`'s covariates).
 #'   If the matrix columns aren't named, `cor_phylo` will name them `cov_1 ... cov_q`,
 #'   where `q` is the total number of covariates for all variates.
-#'   Having factor covariates is not supported.
+#'   Having factor covariates is not supported. Constant covariates (confounded with the
+#'   intercepts) are dropped, with a message.
 #'   Defaults to `NULL`, which indicates no covariates.
 #' @param meas_errors A list or matrix containing standard errors for each variate.
 #'   If a list, it must contain only two-sided formulas like those for `covariates`
@@ -948,6 +964,19 @@ cor_phylo <- function(variates,
   Vphy <- get_Vphy(phy)
 
   spp_vec <- cp_get_species(species, data, Vphy)
+  # tips of the phylogeny without data are dropped
+  extra <- setdiff(rownames(Vphy), spp_vec)
+  if (length(extra)) {
+    message(length(extra), " species of the phylogeny without data ",
+            if (length(extra) > 1) "were" else "was", " dropped: ",
+            paste(utils::head(extra, 5), collapse = ", "), if (length(extra) > 5) ", ...", ".")
+    Vphy <- if (inherits(phy, "phylo")) {
+      get_Vphy(ape::keep.tip(phy, spp_vec))
+    } else {
+      keep <- rownames(Vphy) %in% spp_vec
+      get_Vphy(phy[keep, keep, drop = FALSE])
+    }
+  }
   
   phy_order <- match(rownames(Vphy), spp_vec)
   X <- extract_variates(variates, phy_order, data)
@@ -964,6 +993,7 @@ cor_phylo <- function(variates,
   if (sum(is.na(M)) > 0) {
     stop("\nIn `cor_phylo`, no NAs allowed in `meas_errors`.", call. = FALSE)
   }
+  U <- cp_drop_constant_covariates(U)
 
 
   # `cor_phylo_cpp` returns a list with the following objects:

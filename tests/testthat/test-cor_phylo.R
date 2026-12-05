@@ -474,3 +474,23 @@ test_that("cor_phylo coefficients are on the scale of the data, in the order of 
   fb <- fit(~ x1 + x2, list(x1 ~ u), boot = 20)
   expect_equal(rowMeans(fb$bootstrap$B0)[2], f12$B[2, 1], tolerance = 0.05, ignore_attr = TRUE)
 })
+
+test_that("cor_phylo() drops constant covariates and the tips without data", {
+  set.seed(8)
+  n <- 30
+  phy <- ape::rcoal(n + 3)
+  phy$tip.label <- paste0("s", 1:(n + 3))
+  d <- data.frame(species = phy$tip.label[1:n], x1 = rnorm(n), x2 = rnorm(n), u = rnorm(n), k = 1)
+  expect_message(f0 <- cor_phylo(~ x1 + x2, ~ species, phy, data = d),
+                 "3 species of the phylogeny without data were dropped: s31, s32, s33")
+  f1 <- cor_phylo(~ x1 + x2, ~ species, ape::keep.tip(phy, d$species), data = d)
+  expect_equal(f0$corrs, f1$corrs)
+  expect_equal(f0$logLik, f1$logLik)
+  # constant covariates
+  fu <- suppressMessages(cor_phylo(~ x1 + x2, ~ species, phy, data = d,
+                                   covariates = list(x1 ~ u)))
+  expect_message(fk <- suppressWarnings(cor_phylo(~ x1 + x2, ~ species, phy, data = d,
+                                                  covariates = list(x1 ~ u + k))),
+                 "Constant covariates were dropped .*x1: k")
+  expect_equal(fk$B, fu$B)
+})
