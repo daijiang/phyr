@@ -675,7 +675,8 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE) {
   n <- nrow(newdata)
   out <- rep(0, n)
   # observation-level random term added by pglmm(): rows of newdata are new observations
-  use <- !(names(r) == "1|obs" & vapply(re, length, 1L) == 1)
+  # (with length 1; bayesian fits with sparse = TRUE keep length-0 placeholders)
+  use <- !(names(r) == "1|obs" & vapply(re, length, 1L) <= 1)
 
   # variables of each random term: grouping variables, and the covariate of slopes
   term.vars <- vector("list", length(r))

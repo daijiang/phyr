@@ -204,7 +204,8 @@ elements (repulsion for sp and repulsion for site). Therefore, if your nested te
 \code{(1|sp__@site) + (1|sp@site__) + (1|sp__@site__)}, then you should set the
 repulsion to be something like \code{c(TRUE, FALSE, TRUE, TRUE)} (length of 4).}
 
-\item{x}{A fitted model with class communityPGLMM.}
+\item{x}{A fitted model with class communityPGLMM (it can also be given as the first
+argument).}
 
 \item{show.image}{Whether to show the images of random effects.}
 

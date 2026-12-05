@@ -195,7 +195,8 @@ plot_bayes <- function(x, ...) {
 #' @rdname pglmm-plot-re
 #' @inheritParams pglmm
 #' @inheritParams plot_data
-#' @param x A fitted model with class communityPGLMM.
+#' @param x A fitted model with class communityPGLMM (it can also be given as the first
+#'   argument).
 #' @param show.image Whether to show the images of random effects.
 #' @param show.sim.image Whether to show the images of simulated site by sp matrix. 
 #'   This can be useful to see how the phylogenetic information were included.
@@ -231,11 +232,10 @@ pglmm_plot_ranef <- function(
   tree.panel.space = 0.5, title.space = 5, tree.size = 3, ...) {
   pglmm_defunct_tree(tree, tree_site)
 
-  if(hasArg(formula)){
-    if(inherits(formula, "communityPGLMM")){
-      stop("You supplied a fitted model, please use the argument `x`, 
-           i.e. `x = your_model`.", call. = FALSE)
-    }
+  # a fitted model given as the first argument
+  if (inherits(formula, "communityPGLMM") && is.null(x)) {
+    x <- formula
+    formula <- NULL
   }
   
   if (inherits(x, "pglmm_compare")) {
@@ -254,9 +254,12 @@ pglmm_plot_ranef <- function(
     formula <- x$formula
     data <- x$data
     cov_ranef_update = x$cov_ranef
-    if (any(vapply(random.effects, function(r) length(r) >= 3 && is.null(r[[3]]), TRUE))) {
-      # models fitted with sparse = TRUE or method = "Laplace" do not keep the
-      # covariance matrices of their random terms: built as the dense code does
+    if (any(vapply(random.effects, function(r) !length(r) || (length(r) >= 3 && is.null(r[[3]])),
+                   TRUE))) {
+      # models fitted with sparse = TRUE or method = "Laplace" (and bayesian
+      # fits with sparse = TRUE, which keep only the names of the terms) do not
+      # keep the covariance matrices of their random terms: built as the dense
+      # code does
       pd <- pglmm_dense_random_effects(x)
       random.effects <- pd$random.effects
       cov_ranef_update <- pd$cov_ranef_updated
