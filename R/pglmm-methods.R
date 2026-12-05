@@ -212,7 +212,7 @@ pglmm_refit <- function(object, ...) {
 #' [confint.communityPGLMM()] (profile likelihood intervals for the variances,
 #' which need several fits of the model).
 #'
-#' With `labels = "broom.mixed"`, the rows of the random terms are labelled as
+#' With `labels = "broom.mixed"`, the rows of the random terms are labeled as
 #' `broom.mixed::tidy()` labels those of `lme4` fits (with its default `scales =
 #' "sdcor"`): standard deviations, with `group` the grouping variable(s) of the
 #' term (e.g. `"sp__"` for `(1 | sp__)`, `"sp__@site"` for `(1 | sp__@site)`, and
@@ -222,8 +222,8 @@ pglmm_refit <- function(object, ...) {
 #'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param effects The rows to return: `"fixed"`, `"ran_pars"` or both.
-#' @param labels The labels of the random terms: `"phyr"` (variances, labelled by the
-#'   names of the terms) or `"broom.mixed"` (standard deviations, labelled as
+#' @param labels The labels of the random terms: `"phyr"` (variances, labeled by the
+#'   names of the terms) or `"broom.mixed"` (standard deviations, labeled as
 #'   `broom.mixed`, see Details).
 #' @param conf.int Add confidence intervals (`conf.low`, `conf.high`)?
 #' @param conf.level Their confidence level.

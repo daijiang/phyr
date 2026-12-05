@@ -135,7 +135,7 @@ phylo_precision <- function(tree, standardize = TRUE) {
 #' on its path from the root, and zero elsewhere (the root-to-tip matrix of the
 #' phylogenetic flow representation, as in the phyf package). Each column is
 #' the branch leading to one row of the precision matrix of
-#' `phylo_precision()`, in the same order, so that the branches are labelled
+#' `phylo_precision()`, in the same order, so that the branches are labeled
 #' by `pp$node.label`. With independent rates `r` on the branches, with
 #' variances proportional to the inverse of their lengths
 #' (\code{r ~ N(0, s2 diag(1 / edge.len))}), the values of the tips `F r` have the

@@ -25,8 +25,8 @@
 
 \item{conf.level}{Their confidence level.}
 
-\item{labels}{The labels of the random terms: \code{"phyr"} (variances, labelled by the
-names of the terms) or \code{"broom.mixed"} (standard deviations, labelled as
+\item{labels}{The labels of the random terms: \code{"phyr"} (variances, labeled by the
+names of the terms) or \code{"broom.mixed"} (standard deviations, labeled as
 \code{broom.mixed}, see Details).}
 
 \item{...}{Ignored.}
@@ -51,7 +51,7 @@ standardized covariance matrices for phylogenetic terms; see
 \code{\link[=confint.communityPGLMM]{confint.communityPGLMM()}} (profile likelihood intervals for the variances,
 which need several fits of the model).
 
-With \code{labels = "broom.mixed"}, the rows of the random terms are labelled as
+With \code{labels = "broom.mixed"}, the rows of the random terms are labeled as
 \code{broom.mixed::tidy()} labels those of \code{lme4} fits (with its default \code{scales = "sdcor"}): standard deviations, with \code{group} the grouping variable(s) of the
 term (e.g. \code{"sp__"} for \code{(1 | sp__)}, \code{"sp__@site"} for \code{(1 | sp__@site)}, and
 \code{"Residual"}), and \code{term} \code{"sd__(Intercept)"}, \code{"sd__x"} for a slope of \code{x}, or
