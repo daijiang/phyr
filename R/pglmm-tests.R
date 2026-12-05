@@ -6,7 +6,7 @@
 #' Testing statistical significance of random effect
 #'
 #' \code{pglmm_profile_LRT} tests statistical significance of the
-#' phylogenetic random effect using profile likelihoods when bayes = F.
+#' phylogenetic random effect using profile likelihoods when bayes = FALSE.
 #'
 #' For models fitted with \code{sparse = TRUE} (gaussian) or
 #' \code{method = "Laplace"}, it is a likelihood ratio test: the variances of
@@ -14,9 +14,14 @@
 #' estimated again (as for the profile likelihood intervals of
 #' [confint.communityPGLMM()]). For the other models, the p-values are
 #' conditional on the estimates of the other parameters (which are not
-#' estimated again), in contrast to a standard likelihood ratio test. As a
-#' variance of zero is at the boundary of its range, the p-value of the
-#' chi-square test is halved.
+#' estimated again), in contrast to a standard likelihood ratio test: with other random terms
+#' that could take up the variance tested, this test is
+#' anticonservative, and a warning is given (compare the models fitted with and without the
+#' term with [anova()], or use [pglmm_boot_LRT()]). As a variance of zero is at the boundary
+#' of its range, the p-value is that of a mixture of chi-square distributions with 0 to
+#' `length(re.number)` degrees of freedom, with binomial weights (for one term, half the
+#' p-value of the chi-square test with one degree of freedom); a statistic of 0 gives a
+#' p-value of 1.
 #'
 #' For binomial and poisson models fitted with `method = "Laplace"`, the
 #' log-likelihoods are the Laplace approximations of the (restricted) marginal
@@ -28,7 +33,9 @@
 #' @param re.number Which random term to test: positions in `x$ss` (the standard deviations
 #'   of the random terms, in the order of the fit). Can be a vector with length >1.
 #' @inheritParams pglmm
-#' @return A list of likelihood, df, and p-value.
+#' @return A list with the likelihood ratio statistic `LR` (twice the difference of the
+#'   log-likelihoods), its degrees of freedom `df`, the p-value `Pr`, and `method`:
+#'   `"profile"` (the other parameters estimated again) or `"conditional"`.
 #' @export
 #'
 pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
@@ -56,18 +63,26 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
       stop("re.number must give random terms (positions in x$ss, without the residual).",
            call. = FALSE)
     }
-    LR <- max(prof$ll0 - prof$prof(k, pglmm_var_lb), 0)
-    Pr <- pchisq(2 * LR, df = df, lower.tail = FALSE) / 2
-    return(list(LR = LR, df = df, Pr = if (Pr > 0.499) 1 else Pr))
+    return(pglmm_lrt_result(prof$ll0 - prof$prof(k, pglmm_var_lb), df, "profile"))
+  }
+  # the other fits: the test is conditional on the estimates of the other
+  # parameters, which are not estimated again; with other random terms that
+  # could take up the variance of the terms tested, the statistic is too large
+  # (the residual variance of gaussian models is profiled out)
+  if (nre > df) {
+    warning("The likelihood ratio test of this fit is conditional on the estimates of the other ",
+            "variances (they are not estimated again), and is anticonservative with several ",
+            "random terms: compare the models fitted with and without the term(s) with anova(), ",
+            "or use pglmm_boot_LRT(); with sparse = TRUE (gaussian models) or method = ",
+            "\"Laplace\", the test re-estimates the other parameters.", call. = FALSE)
   }
 
   if (identical(x$method, "Laplace")) {
     # Laplace approximation of the log-likelihood with the variances of the
     # terms re.number set to zero, the other parameters unchanged (for REML,
     # the fixed effects are integrated out)
-    LR <- pglmm_laplace_logLik_at(x, x$ss) - pglmm_laplace_logLik_at(x, par)
-    Pr <- pchisq(2 * LR, df = df, lower.tail = FALSE) / 2
-    return(list(LR = LR, df = df, Pr = if (Pr > 0.499) 1 else Pr))
+    return(pglmm_lrt_result(pglmm_laplace_logLik_at(x, x$ss) - pglmm_laplace_logLik_at(x, par),
+                            df, "conditional"))
   }
   if (!is.null(x$sparse)) {
     if (x$family == "gaussian") {
@@ -79,8 +94,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
       LR <- pglmm_sparse_glmm_LL(par, x$sparse$pre, x$sparse$w, XH, x$REML, x$sparse$has.obs) -
         pglmm_sparse_glmm_LL(x$ss, x$sparse$pre, x$sparse$w, XH, x$REML, x$sparse$has.obs)
     }
-    Pr <- pchisq(2 * LR, df = df, lower.tail = FALSE) / 2
-    return(list(LR = LR, df = df, Pr = if (Pr > 0.499) 1 else Pr))
+    return(pglmm_lrt_result(LR, df, "conditional"))
   }
 
   # models with nested terms only can have an St with no rows (as for cpp)
@@ -92,7 +106,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   if (x$family == "gaussian") {
     LL <- pglmm_gaussian_LL_calc(
       par = x$ss, X = x$X, Y = x$Y, Zt = Zt,
-      St = St, nested = x$nested, REML = x$REML, verbose = F, optim_ll = TRUE
+      St = St, nested = x$nested, REML = x$REML, verbose = FALSE, optim_ll = TRUE
     )
   } else {
     if (cpp) {
@@ -119,7 +133,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   if (x$family == "gaussian") {
     LL0 <- pglmm_gaussian_LL_calc(
       par = par, X = x$X, Y = x$Y, Zt = Zt,
-      St = St, nested = x$nested, REML = x$REML, verbose = F, optim_ll = TRUE
+      St = St, nested = x$nested, REML = x$REML, verbose = FALSE, optim_ll = TRUE
     )
   } else {
     if (cpp) {
@@ -143,12 +157,25 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
     logLik0 <- -0.5 * n * log(2 * pi) - LL0
   }
 
-  P.H0.s2 <- pchisq(2 * (logLik - logLik0), df = df, lower.tail = FALSE) / 2
-  if (P.H0.s2 > 0.499) {
-    P.H0.s2 <- 1
-  }
+  pglmm_lrt_result(logLik - logLik0, df, "conditional")
+}
 
-  list(LR = logLik - logLik0, df = df, Pr = P.H0.s2)
+# The result of pglmm_profile_LRT() for the difference of the log-likelihoods
+# of the model and of the model with df variances at zero: the statistic LR =
+# 2 * difference, and its p-value from the mixture of chi-square distributions
+# with 0 to df degrees of freedom, with binomial(df, 1/2) weights (the
+# variances are on the boundary of their range; for df = 1, half the p-value of
+# the chi-square test with one degree of freedom). A statistic of (about) 0
+# gives a p-value of 1.
+pglmm_lrt_result <- function(lldiff, df, method) {
+  LR <- max(2 * lldiff, 0)
+  Pr <- if (LR < 1e-8) {
+    1
+  } else {
+    k <- seq_len(df)
+    sum(stats::dbinom(k, df, 0.5) * stats::pchisq(LR, df = k, lower.tail = FALSE))
+  }
+  list(LR = LR, df = df, Pr = Pr, method = method)
 }
 
 #' Parametric bootstrap likelihood ratio test of nested models

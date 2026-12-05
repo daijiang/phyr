@@ -218,7 +218,7 @@ test_that("methods work for models fitted with method = 'Laplace'", {
   m0 <- m
   ss0 <- m$ss
   ss0[2] <- 0
-  expect_equal(lrt$LR, m$logLik - phyr:::pglmm_laplace_logLik_at(m, ss0), tolerance = 1e-8)
+  expect_equal(lrt$LR, 2 * (m$logLik - phyr:::pglmm_laplace_logLik_at(m, ss0)), tolerance = 1e-8)
   expect_equal(phyr:::pglmm_laplace_logLik_at(m, m$ss), m$logLik, tolerance = 1e-8)
   # inverse of the covariance matrix of the working response at the mode
   iv <- pglmm_iV(m)

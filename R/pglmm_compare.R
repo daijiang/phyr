@@ -3,7 +3,7 @@
 #' `pglmm_compare` performs linear regression for Gaussian, binomial and Poisson
 #' phylogenetic data, estimating regression coefficients with approximate standard 
 #' errors. It simultaneously estimates the strength of phylogenetic signal in the
-#' residuals and gives an approximate conditional likelihood ratio test for the
+#' residuals and gives an approximate likelihood ratio test for the
 #' hypothesis that there is no signal (returned as `LRT`, see Details). Therefore, when
 #' applied without predictor (independent) variables, it gives a test for phylogenetic signal. 
 #' `pglmm_compare` is a wrapper for `pglmm` tailored for comparative data in
@@ -66,10 +66,12 @@
 #'
 #' **Test of phylogenetic signal.** For models fitted with `bayes = FALSE`,
 #' the element `LRT` is `pglmm_profile_LRT(fit, re.number = 1)`: a likelihood
-#' ratio test of the hypothesis that the phylogenetic variance `s2` is zero,
-#' conditional on the other estimates (the log-likelihood is compared with the
-#' one obtained by setting `s2` to zero, without re-estimating the other
-#' parameters). As `s2 = 0` is on the boundary of the parameter space, the
+#' ratio test of the hypothesis that the phylogenetic variance `s2` is zero. `LR` is
+#' twice the difference between the log-likelihood of the fit and that of the model
+#' with `s2 = 0`. With `sparse = TRUE` (gaussian models) and `method = "Laplace"`, the other
+#' parameters are estimated again with `s2 = 0` (`method = "profile"`); otherwise the test is
+#' conditional on their estimates (`method = "conditional"`; the residual variance of gaussian
+#' models is estimated again). As `s2 = 0` is on the boundary of the parameter space, the
 #' p-value `Pr` is half of the p-value of a chi-square distribution with one
 #' degree of freedom. For binomial and poisson data, the log-likelihood is
 #' the Laplace approximation of the log-likelihood (with `method = "Laplace"`,
@@ -150,7 +152,8 @@
 #' \item{vcv.phy}{a list with the (standardized) covariance matrix of the species
 #'   in the order of the rows of the data, \code{covar}; \code{NULL} with \code{sparse = TRUE}}
 #' \item{LRT}{for \code{bayes = FALSE}, the test of phylogenetic signal: a list with the
-#'   likelihood ratio \code{LR}, \code{df}, and the p-value \code{Pr} (see Details)}
+#'   likelihood ratio statistic \code{LR} (twice the difference of the log-likelihoods),
+#'   \code{df}, the p-value \code{Pr} and \code{method} (see Details)}
 #' \item{sp_var}{the name of the column of species added to the data}
 #' The elements most often used are:
 #' \item{B, B.se, B.cov, B.zscore, B.pvalue}{estimates of the regression
@@ -501,7 +504,9 @@ pglmm_compare_print_summary <- function(x, digits) {
   pglmm_print_nobs(x, "Number of species", groups = FALSE)
 
   if (!is.null(x$LRT)) {
-    cat("\nTest of phylogenetic signal (H0: s2 = 0, conditional likelihood ratio test):\n")
+    cat("\nTest of phylogenetic signal (H0: s2 = 0, ",
+        if (identical(x$LRT$method, "profile")) "likelihood ratio test" else
+          "likelihood ratio test conditional on the other estimates", "):\n", sep = "")
     print(c(LR = x$LRT$LR, df = x$LRT$df, Pr = x$LRT$Pr), digits = digits)
   }
   

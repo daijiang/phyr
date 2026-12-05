@@ -70,7 +70,7 @@ test_that("anova() gives likelihood ratio tests, refitting REML fits when needed
   expect_equal(a$Chisq[2], 2 * (m$logLik - m1$logLik))
   # the same as the profile likelihood ratio test of 1|sp__
   lrt <- pglmm_profile_LRT(m, re.number = which(names(m$ss) == "1|sp__"))
-  expect_equal(lrt$LR, max(a$Chisq[2] / 2, 0), tolerance = 1e-5)
+  expect_equal(lrt$LR, max(a$Chisq[2], 0), tolerance = 1e-5)
   # different fixed effects: refitted by ML
   m0 <- qpglmm(y ~ 1 + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy))
   expect_message(a <- anova(m0, m), "refitting")
@@ -94,8 +94,9 @@ test_that("pglmm_profile_LRT() of Laplace fits re-estimates the other parameters
   m0 <- qpglmm(pa ~ x + (1 | sp__), d, family = "binomial",
                cov_ranef = list(sp = phy), REML = FALSE, add.obs.re = FALSE)
   lrt <- pglmm_profile_LRT(m, re.number = which(names(m$ss) == "1|site"))
-  expect_equal(lrt$LR, m$logLik - m0$logLik, tolerance = 1e-4)
-  expect_equal(lrt$Pr, pchisq(2 * lrt$LR, 1, lower.tail = FALSE) / 2)
+  expect_equal(lrt$LR, 2 * (m$logLik - m0$logLik), tolerance = 1e-4)
+  expect_equal(lrt$Pr, pchisq(lrt$LR, 1, lower.tail = FALSE) / 2)
+  expect_equal(lrt$method, "profile")
 })
 
 test_that("tidy() and glance()", {

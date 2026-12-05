@@ -62,8 +62,13 @@ test_that("the C++ and R versions of the dense code give the same fits", {
   # profile likelihood ratio tests
   mb <- pglmm_dense(pa ~ 1 + shade + (1 | sp__) + (1 | site) + (1 | sp__@site), d, family = "binomial",
                     cov_ranef = list(sp = phylotree), REML = FALSE, optimizer = "Nelder-Mead")
-  expect_equal(pglmm_profile_LRT(mb, re.number = c(1, 3), cpp = TRUE),
-               pglmm_profile_LRT(mb, re.number = c(1, 3), cpp = FALSE), tolerance = 1e-5)
+  # (conditional on the estimates of the other terms: a warning)
+  expect_warning(l1 <- pglmm_profile_LRT(mb, re.number = c(1, 3), cpp = TRUE), "anticonservative")
+  l2 <- suppressWarnings(pglmm_profile_LRT(mb, re.number = c(1, 3), cpp = FALSE))
+  expect_equal(l1, l2, tolerance = 1e-5)
+  # two variances on the boundary: a mixture of chi-square distributions
+  expect_equal(l1$Pr, if (l1$LR < 1e-8) 1 else
+    0.5 * pchisq(l1$LR, 1, lower.tail = FALSE) + 0.25 * pchisq(l1$LR, 2, lower.tail = FALSE))
 })
 
 test_that("the sparse and dense code agree with the phylogeny of the package data", {

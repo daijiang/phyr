@@ -20,11 +20,13 @@ these models are fitted with R code, with the sparse Cholesky factorizations of 
 package (CHOLMOD).}
 }
 \value{
-A list of likelihood, df, and p-value.
+A list with the likelihood ratio statistic \code{LR} (twice the difference of the
+log-likelihoods), its degrees of freedom \code{df}, the p-value \code{Pr}, and \code{method}:
+\code{"profile"} (the other parameters estimated again) or \code{"conditional"}.
 }
 \description{
 \code{pglmm_profile_LRT} tests statistical significance of the
-phylogenetic random effect using profile likelihoods when bayes = F.
+phylogenetic random effect using profile likelihoods when bayes = FALSE.
 }
 \details{
 For models fitted with \code{sparse = TRUE} (gaussian) or
@@ -33,9 +35,14 @@ the terms \code{re.number} are set to zero and the other parameters are
 estimated again (as for the profile likelihood intervals of
 \code{\link[=confint.communityPGLMM]{confint.communityPGLMM()}}). For the other models, the p-values are
 conditional on the estimates of the other parameters (which are not
-estimated again), in contrast to a standard likelihood ratio test. As a
-variance of zero is at the boundary of its range, the p-value of the
-chi-square test is halved.
+estimated again), in contrast to a standard likelihood ratio test: with other random terms
+that could take up the variance tested, this test is
+anticonservative, and a warning is given (compare the models fitted with and without the
+term with \code{\link[=anova]{anova()}}, or use \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}}). As a variance of zero is at the boundary
+of its range, the p-value is that of a mixture of chi-square distributions with 0 to
+\code{length(re.number)} degrees of freedom, with binomial weights (for one term, half the
+p-value of the chi-square test with one degree of freedom); a statistic of 0 gives a
+p-value of 1.
 
 For binomial and poisson models fitted with \code{method = "Laplace"}, the
 log-likelihoods are the Laplace approximations of the (restricted) marginal

@@ -139,11 +139,12 @@ test_that("gaussian pglmm_compare agrees with phylolm", {
 test_that("pglmm_compare with sparse = TRUE gives the same estimates", {
   for (fam in c("gaussian", "binomial", "poisson")) {
     f <- switch(fam, gaussian = yg ~ x, binomial = yb ~ x, poisson = yp ~ x)
-    # tight tolerances, so that both fits reach the same optimum
-    a <- qfit(f, family = fam, data = cmp$d, phy = cmp$phy, optimizer = "subplex",
-              reltol = 1e-12, maxit = 5000, tol.pql = 1e-8, sparse = FALSE, method = "PQL")
-    b <- qfit(f, family = fam, data = cmp$d, phy = cmp$phy, sparse = TRUE,
-              optimizer = "subplex", reltol = 1e-12, maxit = 5000, tol.pql = 1e-8, method = "PQL")
+    # tight tolerances, so that both fits reach the same optimum (poisson: the
+    # warning of the test conditional on the variance of 1|obs)
+    a <- suppressWarnings(qfit(f, family = fam, data = cmp$d, phy = cmp$phy, optimizer = "subplex",
+              reltol = 1e-12, maxit = 5000, tol.pql = 1e-8, sparse = FALSE, method = "PQL"))
+    b <- suppressWarnings(qfit(f, family = fam, data = cmp$d, phy = cmp$phy, sparse = TRUE,
+              optimizer = "subplex", reltol = 1e-12, maxit = 5000, tol.pql = 1e-8, method = "PQL"))
     expect_equal(as.vector(b$B), as.vector(a$B), tolerance = 1e-4)
     expect_equal(as.vector(b$B.se), as.vector(a$B.se), tolerance = 1e-4)
     expect_equal(unname(b$s2n), unname(a$s2n), tolerance = 1e-3)
@@ -204,10 +205,17 @@ test_that("methods of pglmm() work with pglmm_compare models", {
       }
     }
   }
-  # the gaussian LRT is the likelihood ratio with the residual variance fixed:
-  # it is larger than (or equal to) the one with the model without phylogeny refitted
+  # the gaussian LRT (sparse = TRUE) is the likelihood ratio test against the model
+  # without phylogeny, refitted
   z <- qfit(yg ~ x, data = cmp$d, phy = cmp$phy, REML = FALSE)
-  expect_gte(z$LRT$LR, z$logLik - as.numeric(logLik(lm(yg ~ x, data = cmp$d))) - 1e-8)
+  expect_equal(z$LRT$method, "profile")
+  expect_equal(z$LRT$LR, 2 * (z$logLik - as.numeric(logLik(lm(yg ~ x, data = cmp$d)))),
+               tolerance = 1e-6)
+  expect_output(print(summary(z)), "H0: s2 = 0, likelihood ratio test")
+  # with the dense code, the residual variance is estimated again
+  zd <- qfit(yg ~ x, data = cmp$d, phy = cmp$phy, REML = FALSE, sparse = FALSE)
+  expect_equal(zd$LRT$method, "conditional")
+  expect_equal(zd$LRT$LR, z$LRT$LR, tolerance = 1e-4)
   # observation-level term for poisson data
   z <- qfit(yp ~ x, family = "poisson", data = cmp$d, phy = cmp$phy) # add.obs.re = TRUE by default
   expect_equal(names(z$s2n), c("1|sp__", "1|obs"))
