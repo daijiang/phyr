@@ -100,7 +100,9 @@
 #'   \code{method = "Laplace"} and \code{bayes = TRUE}.
 #' @param data A data frame containing the variables named in formula. It must has
 #' the tip labels of the phylogeny as row names; if they are not in the same order,
-#' the data frame will be arranged so that row names match the order of tip labels.
+#' the model is fitted with the rows in the order of the tip labels (the element `data` of
+#' the fit), but [fitted()], [residuals()], [predict()] (without `newdata`) and [simulate()]
+#' give their values in the order of the rows of `data`, named by species.
 #' Rows with missing values in the response, the predictors or the weights are
 #' dropped, with their species from the phylogeny, and with a message.
 #' @param family Either "gaussian" for a Linear Mixed Model, or
@@ -274,6 +276,9 @@ pglmm_compare <- function(formula, family = "gaussian",
   data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),
                             function() weights)
   sp <- rownames(data)
+  # the order of the rows of the data: residuals(), fitted(), predict() and
+  # simulate() give their values in this order (the fit uses that of the tips)
+  sp_order <- sp
   if(!all(is.element(sp, phy$tip.label)))  stop("\nSorry, but it appears that there are some species in the rownames of data that are not in phy")
   if(!all(is.element(phy$tip.label, sp)))  {
     warning("\nIt appears that there are some species in phy are not contained in the rownames of data; 
@@ -324,6 +329,7 @@ pglmm_compare <- function(formula, family = "gaussian",
   z$formula <- formula
   z$phy <- phy
   z$sp_var <- sp_var
+  z$sp_order <- sp_order[sp_order %in% rownames(data)]
   # the covariance matrix of the species in the data (not formed with sparse = TRUE)
   re1 <- z$random.effects[[1]]
   z$vcv.phy <- if (length(re1) == 1) list(covar = re1[[1]]) # shares memory, no copy
@@ -367,8 +373,54 @@ predict.pglmm_compare <- function(object, newdata = NULL, ...) {
     v <- object$sp_var
     if (is.null(v)) v <- "sp"
     if (v %nin% names(newdata)) newdata[[v]] <- rownames(newdata)
+    return(predict.communityPGLMM(object, newdata = newdata, ...))
   }
-  predict.communityPGLMM(object, newdata = newdata, ...)
+  p <- predict.communityPGLMM(object, newdata = NULL, ...)
+  if (is.list(p) && !is.data.frame(p)) lapply(p, pglmm_compare_reorder, object = object)
+  else pglmm_compare_reorder(object, p)
+}
+
+#' @rdname pglmm_compare
+#' @method residuals pglmm_compare
+#' @export
+residuals.pglmm_compare <- function(object, ...) {
+  pglmm_compare_reorder(object, NextMethod())
+}
+
+#' @rdname pglmm_compare
+#' @method fitted pglmm_compare
+#' @export
+fitted.pglmm_compare <- function(object, ...) {
+  pglmm_compare_reorder(object, NextMethod())
+}
+
+#' @rdname pglmm_compare
+#' @method simulate pglmm_compare
+#' @param nsim,seed As for [simulate.communityPGLMM()].
+#' @export
+simulate.pglmm_compare <- function(object, nsim = 1, seed = NULL, ...) {
+  pglmm_compare_reorder(object, NextMethod())
+}
+
+# Values of the species of a pglmm_compare() fit (in the order of the tips, as
+# the fit), in the order of the rows of the data, named by species (vectors)
+# or with the species as row names (matrices and data frames)
+pglmm_compare_reorder <- function(object, x) {
+  sp <- as.character(object$data[[if (is.null(object$sp_var)) "sp" else object$sp_var]])
+  n <- if (is.null(dim(x))) length(x) else nrow(x)
+  if (is.null(sp) || length(sp) != n) return(x)
+  idx <- if (is.null(object$sp_order)) seq_len(n) else match(object$sp_order, sp)
+  if (anyNA(idx)) idx <- seq_len(n)
+  if (is.null(dim(x))) {
+    a <- attributes(x)
+    x <- x[idx]
+    names(x) <- sp[idx]
+    attributes(x) <- c(attributes(x), a[setdiff(names(a), c("names", names(attributes(x))))])
+  } else {
+    x <- x[idx, , drop = FALSE]
+    rownames(x) <- sp[idx]
+  }
+  x
 }
 
 
