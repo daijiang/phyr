@@ -61,16 +61,6 @@ model.matrix.communityPGLMM <- function(object, ...) {
   object$X
 }
 
-# stats family object of a fitted model (link functions, for emmeans and
-# effects)
-pglmm_stats_family <- function(object) {
-  fam <- object$family
-  if (identical(fam, "gaussian")) return(stats::gaussian())
-  spec <- pglmm_family_spec(fam)
-  if (!is.null(spec)) return(spec$glm.family(pglmm_disp_value(object, spec)))
-  stats::family(object)
-}
-
 pglmm_compat_check <- function(object, pkg) {
   if (isTRUE(object$bayes)) {
     stop(pkg, " is available for models fitted with bayes = FALSE.", call. = FALSE)
@@ -94,7 +84,7 @@ emm_basis.communityPGLMM <- function(object, trms, xlev, grid, ...) {
   X <- stats::model.matrix(trms, m, contrasts.arg = attr(object$X, "contrasts"))
   bhat <- fixef(object)[, 1]
   V <- vcov(object)
-  misc <- emmeans::.std.link.labels(pglmm_stats_family(object), list())
+  misc <- emmeans::.std.link.labels(family.communityPGLMM(object), list())
   list(X = X, bhat = bhat, nbasis = estimability::all.estble, V = V,
        dffun = function(k, dfargs) Inf, dfargs = list(), misc = misc)
 }
@@ -141,7 +131,7 @@ effSources.communityPGLMM <- function(mod) {
   # them where the model was fitted
   list(type = "glm",
        call = as.call(list(as.name("glm"), formula = fixed, data = mod$data)),
-       formula = fixed, family = pglmm_stats_family(mod),
+       formula = fixed, family = family.communityPGLMM(mod),
        coefficients = b, vcov = vcov(mod))
 }
 

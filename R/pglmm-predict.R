@@ -9,7 +9,6 @@
 #'
 #' @rdname pglmm-predicted-values
 #' @param x A fitted model with class communityPGLMM.
-#' @param cpp Not used anymore.
 #' @param gaussian.pred When family is gaussian and `bayes = FALSE`, which type
 #'   of prediction to calculate? Option `nearest_node` (default) gives the
 #'   fitted values conditional on the estimated random effects (i.e. Xb + Zu,
@@ -22,7 +21,7 @@
 #' if `NA` or `~0`, include no random effects (i.e. Xb).
 #' @param type Whether the predicted values are on the scale of the linear
 #'   predictor (`"link"`, default) or of the response (`"response"`).
-#' @param ... Optional additional parameters. None are used at present.
+#' @param ... Not used (nor is the argument `cpp` of older versions of phyr).
 #' @export
 #' @return A data frame with column Y_hat (predicted values accounting for
 #'   both fixed and random terms, unless `re.form` is `NA` or `~0`).
@@ -53,7 +52,7 @@
 #' )
 #' head(pglmm_predicted_values(fit_pa))
 #' head(pglmm_predicted_values(fit_pa, type = "response"))
-pglmm_predicted_values <- function(x, cpp = TRUE,
+pglmm_predicted_values <- function(x,
                                    gaussian.pred = c("nearest_node", "tip_rm"),
                                    re.form = NULL,
                                    type = c("link", "response"), ...) {
@@ -634,17 +633,9 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE) {
   out
 }
 
-# Fixed part (Xb) of the predictions for new data. The design matrix is built
-# with the factor levels, contrasts, and data-dependent terms (e.g. poly(),
-# scale()) of the data used to fit the model.
-pglmm_predict_fixed <- function(object, newdata) {
-  fx <- pglmm_predict_X(object, newdata)
-  out <- as.vector(fx$X %*% as.vector(object$B))
-  if (!is.null(fx$offset)) out <- out + fx$offset
-  out
-}
-
-# Design matrix of the fixed effects (and offset, NULL if none) for new data
+# Design matrix of the fixed effects (and offset, NULL if none) for new data,
+# built with the factor levels, contrasts, and data-dependent terms (e.g.
+# poly(), scale()) of the data used to fit the model
 pglmm_predict_X <- function(object, newdata) {
   mf0 <- model.frame(object$formula, data = object$data, na.action = NULL)
   tt <- delete.response(terms(mf0))

@@ -6,7 +6,6 @@
 \usage{
 pglmm_predicted_values(
   x,
-  cpp = TRUE,
   gaussian.pred = c("nearest_node", "tip_rm"),
   re.form = NULL,
   type = c("link", "response"),
@@ -15,8 +14,6 @@ pglmm_predicted_values(
 }
 \arguments{
 \item{x}{A fitted model with class communityPGLMM.}
-
-\item{cpp}{Not used anymore.}
 
 \item{gaussian.pred}{When family is gaussian and \code{bayes = FALSE}, which type
 of prediction to calculate? Option \code{nearest_node} (default) gives the
@@ -33,7 +30,7 @@ if \code{NA} or \code{~0}, include no random effects (i.e. Xb).}
 \item{type}{Whether the predicted values are on the scale of the linear
 predictor (\code{"link"}, default) or of the response (\code{"response"}).}
 
-\item{...}{Optional additional parameters. None are used at present.}
+\item{...}{Not used (nor is the argument \code{cpp} of older versions of phyr).}
 }
 \value{
 A data frame with column Y_hat (predicted values accounting for

@@ -48,7 +48,7 @@ test_that("leave-one-out predictions of gaussian models include fixed effects", 
     XB[i] + V[i, -i] %*% solve(V[-i, -i], m$H[-i])
   })
   expect_equal(pglmm_predicted_values(m, gaussian.pred = "tip_rm")$Y_hat, loo, tolerance = 1e-8)
-  expect_equal(pglmm_predicted_values(m, cpp = FALSE, gaussian.pred = "tip_rm")$Y_hat, loo,
+  expect_equal(pglmm_predicted_values(m, gaussian.pred = "tip_rm")$Y_hat, loo,
     tolerance = 1e-8
   )
   expect_equal(fitted(m, gaussian.pred = "tip_rm"), loo, tolerance = 1e-8)
