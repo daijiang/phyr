@@ -360,6 +360,8 @@ test_that("nested phylogenetic terms give the same fits as glmmTMB for all famil
     if (grepl("^zeroinflated", fname)) {
       expect_equal(m$zi, plogis(glmmTMB::fixef(tm)$zi[[1]]), tolerance = 1e-3, label = lab)
     }
+    # sigma(): as glmmTMB
+    expect_equal(sigma(m), sigma(tm), tolerance = 1e-3, label = lab)
     # glmmTMB's logLik() is NA when its Hessian is not positive definite (e.g. a
     # variance near zero, which can depend on the platform): then phyr's
     # log-likelihood should be at least that at glmmTMB's optimum (-objective)

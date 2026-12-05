@@ -332,10 +332,11 @@ family.communityPGLMM <- function(object, ...) {
 #' `sigma()` gives the residual standard deviation of gaussian models, as
 #' [lme4::sigma()]: the square root of `s2resid` (the posterior summary for
 #' `bayes = TRUE`). For Gamma models it is the square root of the dispersion
-#' (`1 / shape`, as `sigma()` of [lme4::glmer()]), for binomial and poisson
-#' models 1 (no dispersion parameter), and `NA` for the other families, whose
-#' dispersion parameters are elements of the fit (e.g. `theta` of negative
-#' binomial models).
+#' (`1 / shape`, as `sigma()` of [lme4::glmer()] and `glmmTMB`). As `sigma()` of
+#' `glmmTMB`, it is the dispersion parameter `theta` of negative binomial models
+#' (also zero-inflated ones) and the precision parameter `phi` of beta and
+#' beta-binomial models; 1 for binomial and (zero-inflated) poisson models (no
+#' dispersion parameter).
 #'
 #' `deviance()` gives minus twice the log-likelihood (the restricted
 #' log-likelihood for `REML = TRUE`) of models fitted with `bayes = FALSE`, as
@@ -362,7 +363,18 @@ sigma.communityPGLMM <- function(object, ...) {
   if (identical(object$family, "Gamma") && !is.null(object$shape)) {
     return(sqrt(1 / as.numeric(object$shape)))
   }
-  if (isTRUE(object$family %in% c("binomial", "poisson"))) return(1)
+  if (isTRUE(object$family %in% c("nbinomial", "zeroinflated.nbinomial", "zeroinflatednbinomial1")) &&
+      !is.null(object$theta)) {
+    return(as.numeric(object$theta[[1]]))
+  }
+  if (isTRUE(object$family %in% c("beta", "betabinomial")) && !is.null(object$phi)) {
+    return(as.numeric(object$phi[[1]]))
+  }
+  if (isTRUE(object$family %in% c("binomial", "poisson", "zeroinflated.poisson",
+                                  "zeroinflatedpoisson1", "zeroinflated.binomial",
+                                  "zeroinflatedbinomial1"))) {
+    return(1)
+  }
   NA_real_
 }
 

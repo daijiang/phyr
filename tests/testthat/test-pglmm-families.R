@@ -43,6 +43,7 @@ test_that("negative binomial pglmm agrees with glmmTMB", {
       expect_lt(abs(m$logLik - as.numeric(logLik(tm))), 1e-4)
       expect_lt(max(abs(m$B - glmmTMB::fixef(tm)$cond)), 1e-3)
       expect_lt(abs(m$theta / sigma(tm) - 1), 1e-3)
+      expect_equal(sigma(m), m$theta)
       expect_lt(max(abs(m$s2r[c("1|sp", "1|sp__", "1|site")] / s2 - 1)), 1e-3)
       expect_equal(m$AIC, -2 * m$logLik + 2 * 6) # 2 fixed effects, 3 variances, theta
     }
@@ -436,6 +437,7 @@ test_that("beta-binomial models: as glmmTMB(family = betabinomial())", {
   expect_equal(unname(m$B[, 1]), unname(glmmTMB::fixef(g)$cond), tolerance = 1e-4)
   expect_equal(unname(m$B.se[, 1]), unname(sqrt(diag(vcov(g)$cond))), tolerance = 1e-3)
   expect_equal(m$phi, sigma(g), tolerance = 1e-3)
+  expect_equal(sigma(m), sigma(g), tolerance = 1e-3)
 })
 
 test_that("beta models: as glmmTMB(family = beta_family())", {
@@ -495,6 +497,7 @@ test_that("beta models: as glmmTMB(family = beta_family())", {
   if (all(is.finite(se.g))) expect_equal(unname(m$B.se[, 1]), unname(se.g), tolerance = 1e-3)
   expect_true(all(is.finite(m$B.se)))
   expect_equal(m$phi, sigma(g), tolerance = 1e-3)
+  expect_equal(sigma(m), sigma(g), tolerance = 1e-3)
 })
 
 test_that("zero-inflated poisson and negative binomial models with bayes = FALSE", {
