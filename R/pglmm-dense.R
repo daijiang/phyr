@@ -42,16 +42,18 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
   q <- length(random.effects)
 
   # Compute initial estimates assuming no phylogeny if not provided.
-  # Call lm() at most once regardless of which combination of B.init/s2.init is NULL.
   if (!is.null(B.init) && length(B.init) != p) {
     warning("B.init not correct length, so computed B.init using lm()")
     B.init <- NULL
   }
-  if (is.null(B.init) || is.null(s2.init)) {
+  if (is.null(B.init)) {
     lm0 <- lm(formula = formula, data = data)
-    if (is.null(B.init)) B.init <- t(matrix(lm0$coefficients, ncol = p))
-    if (is.null(s2.init)) s2.init <- var(lm0$residuals) / q
+    B.init <- t(matrix(lm0$coefficients, ncol = p))
   }
+  # the variances relative to the residual one (s are relative standard
+  # deviations): by default, the residual variance of lm() split equally
+  # among the random terms
+  if (is.null(s2.init)) s2.init <- 1 / q
   B <- B.init
   s <- as.vector(array(s2.init^0.5, dim = c(1, q)))
 
@@ -236,7 +238,7 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
     B <- B.init
     b <- matrix(0, nrow = n)
     beta <- rbind(B, b)
-    if (family == "binomial") mu <- exp(X %*% B) / (1 + exp(X %*% B))
+    if (family == "binomial") mu <- plogis(X %*% B)
     if (family == "poisson") mu <- exp(X %*% B)
     XX <- cbind(X, diag(1, nrow = n, ncol = n))
 
@@ -281,7 +283,7 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
         iV_r <- as.matrix(iV %*% r)
         b <- r - iW_vec * iV_r
         beta <- rbind(B, matrix(b))
-        if (family == "binomial") mu <- exp(XX %*% beta) / (1 + exp(XX %*% beta))
+        if (family == "binomial") mu <- plogis(XX %*% beta)
         if (family == "poisson") mu <- exp(XX %*% beta)
 
         est.B.m <- B
@@ -367,18 +369,13 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
   s2r <- sr^2
   s2n <- sn^2
 
+  # (lchoose() and lfactorial(): factorial() overflows above 170)
+  eta_hat <- as.vector(X %*% B)
   if (family == "binomial") {
-    mu_hat <- exp(X %*% B) / (1 + exp(X %*% B))
-    if (any(size > 1)) {
-      logLik.glm <-
-        sum(Y * log(mu_hat) + (size - Y) * log(1 - mu_hat) +
-          log(factorial(size) / (factorial(Y) * factorial(size - Y))))
-    } else {
-      logLik.glm <- sum(Y * log(mu_hat) + (1 - Y) * log(1 - mu_hat))
-    }
+    logLik.glm <- sum(Y * plogis(eta_hat, log.p = TRUE) + (size - Y) * plogis(-eta_hat, log.p = TRUE) +
+                        lchoose(size, Y))
   } else {
-    mu_hat <- exp(X %*% B)
-    logLik.glm <- sum(-mu_hat + Y * log(mu_hat) - log(factorial(Y)))
+    logLik.glm <- sum(-exp(eta_hat) + Y * eta_hat - lfactorial(Y))
   }
 
   if (!is.null(St) && all(dim(St) == 0)) St <- NULL
@@ -394,7 +391,9 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
     LL_null <- 0.5 * (logdetV_null + HiVH_null)
   }
   logLik <- logLik.glm + as.numeric(-LL + LL_null)
-  k <- p + q + 1
+  # the fixed effects and the variances (binomial and poisson models have no
+  # residual variance)
+  k <- p + q
   AIC <- -2 * logLik + 2 * k
   BIC <- -2 * logLik + k * log(n)
 

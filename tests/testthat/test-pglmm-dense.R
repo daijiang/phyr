@@ -169,3 +169,24 @@ test_that("deprecated and removed names", {
   expect_error(pglmm_plot_ranef(f, d, tree = phylotree, show.image = FALSE), "removed in phyr 1.9.0")
   expect_false(exists("communityPGLMM.profile.LRT", envir = asNamespace("phyr"), inherits = FALSE))
 })
+
+test_that("dense fits: starting values relative to the residual variance, PQL log-likelihood", {
+  set.seed(1)
+  phy <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:6))
+  d$y <- 1e4 * (rnorm(6)[as.integer(d$site)] + rnorm(20, sd = 0.5)[as.integer(d$sp)] + rnorm(nrow(d)))
+  ms <- qpglmm(y ~ 1 + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
+  md <- qpglmm(y ~ 1 + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy), sparse = FALSE)
+  expect_equal(md$logLik, ms$logLik, tolerance = 1e-6)
+  # counts above 170 (factorial() overflows) and the number of parameters
+  # (no residual variance for poisson models)
+  d$cnt <- rpois(nrow(d), 300 * exp(rnorm(20, sd = 0.3)[as.integer(d$sp)]))
+  mp <- qpglmm(cnt ~ 1 + (1 | sp) + (1 | site), data = d, family = "poisson", method = "PQL",
+               sparse = FALSE, add.obs.re = FALSE)
+  mps <- qpglmm(cnt ~ 1 + (1 | sp) + (1 | site), data = d, family = "poisson", method = "PQL",
+                add.obs.re = FALSE)
+  expect_true(is.finite(mp$logLik))
+  expect_equal(mp$logLik, mps$logLik, tolerance = 1e-4)
+  expect_equal(mp$AIC, -2 * mp$logLik + 2 * 3)
+  expect_equal(mps$AIC, -2 * mps$logLik + 2 * 3)
+})

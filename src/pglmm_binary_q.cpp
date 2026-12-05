@@ -144,7 +144,7 @@ List pglmm_internal_q_cpp(const arma::mat& X, const arma::vec& Y, const arma::sp
   int q_nn = P.q_nn;
   arma::vec B = B_init.col(0), b(n, arma::fill::zeros), mu, Z, H, W;
   auto linkinv = [&](const arma::vec& eta) -> arma::vec {
-    if (family == "binomial") return arma::vec(arma::exp(eta) / (1 + arma::exp(eta)));
+    if (family == "binomial") return arma::vec(1 / (1 + arma::exp(-(eta))));
     return arma::vec(arma::exp(eta));
   };
   auto workW = [&]() -> arma::vec { return (family == "binomial") ? arma::vec(totalSize % mu % (1.0 - mu)) : mu; };

@@ -17,8 +17,9 @@
 #'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param tol Tolerance: a term is at the boundary when its standard deviation
-#'   is smaller than `tol`, relative to the residual standard deviation for
-#'   gaussian models (on the scale of the link function for the other
+#'   (for an average level, i.e. with the mean diagonal of its covariance
+#'   matrix) is smaller than `tol`, relative to the residual standard deviation
+#'   for gaussian models (on the scale of the link function for the other
 #'   families). The default, `1e-4`, is that of `lme4::isSingular()`.
 #' @return `pglmm_is_singular()`: `TRUE` or `FALSE`, with the names of the
 #'   terms at the boundary in the attribute `"terms"`. Always `FALSE` for models
@@ -36,15 +37,23 @@ pglmm_is_singular <- function(x, tol = 1e-4) {
   structure(length(b) > 0, terms = b)
 }
 
-# Names of the random terms whose standard deviation is below tol (relative to
-# the residual standard deviation for gaussian models)
+# Names of the random terms whose standard deviation is below tol (for
+# gaussian models, ss is already relative to the residual standard deviation),
+# for an average level: multiplied by the square root of the mean variance of
+# the levels of the term (the scale factor), which is far from one for
+# covariance matrices that are not standardized or for large phylogenies
+# standardized to a determinant of one
 pglmm_boundary_terms <- function(x, tol = 1e-4) {
   if (isTRUE(x$bayes) || is.null(x$ss)) return(character(0))
   ss <- abs(x$ss)
-  res <- ss[names(ss) == "residual"]
   ss <- ss[names(ss) != "residual"]
-  scale <- if (length(res) && identical(x$family, "gaussian")) res[[1]] else 1
-  names(ss)[is.finite(ss) & ss / scale < tol]
+  sf <- rep(1, length(ss))
+  if (!is.null(names(ss)) && !is.null(names(x$scale_factors))) {
+    m <- x$scale_factors[names(ss)]
+    ok <- is.finite(m) & m > 0
+    sf[ok] <- m[ok]
+  }
+  names(ss)[is.finite(ss) & ss * sqrt(sf) < tol]
 }
 
 # Message of pglmm() and pglmm_compare() for a fit at the boundary

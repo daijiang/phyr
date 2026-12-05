@@ -1466,11 +1466,7 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   # log-likelihood, as communityPGLMM.glmm()
   mu_hat <- linkinv(as.vector(X %*% B))
   if (family == "binomial") {
-    if (any(size > 1)) {
-      logLik.glm <- sum(Y * log(mu_hat) + (size - Y) * log(1 - mu_hat) + lchoose(size, Y))
-    } else {
-      logLik.glm <- sum(Y * log(mu_hat) + (1 - Y) * log(1 - mu_hat))
-    }
+    logLik.glm <- sum(Y * log(mu_hat) + (size - Y) * log1p(-mu_hat) + lchoose(size, Y))
   } else {
     logLik.glm <- sum(-mu_hat + Y * log(mu_hat) - lfactorial(Y))
   }
@@ -1482,7 +1478,9 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
     LL_null <- 0.5 * (logdetV_null + HiVH_null)
   }
   logLik <- logLik.glm + as.numeric(-LL + LL_null)
-  k <- p + q + 1
+  # the fixed effects and the variances (binomial and poisson models have no
+  # residual variance)
+  k <- p + q
   if (if (use.grad) convcode != 0 else (convcode >= 5 || convcode < 0)) {
     warning("Optimizer (", optimizer, ") did not converge (",
             if (use.grad) paste("nlminb:", S0$message) else paste("nloptr status =", convcode),

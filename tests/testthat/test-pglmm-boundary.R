@@ -48,3 +48,15 @@ test_that("fits away from the boundary are not singular, without a message", {
   # a larger tolerance flags the term with the smallest standard deviation
   expect_true(pglmm_is_singular(m, tol = 10))
 })
+
+test_that("the boundary check does not depend on the scale of a gaussian response", {
+  set.seed(1)
+  phy <- ape::rcoal(30, tip.label = paste0("sp", 1:30))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:10))
+  d$y <- rnorm(30, sd = 0.7)[as.integer(d$sp)] + rnorm(10)[as.integer(d$site)] + rnorm(nrow(d))
+  m1 <- qpglmm(y ~ 1 + (1 | sp) + (1 | site), data = d)
+  d$y <- d$y * 1e4
+  m2 <- qpglmm(y ~ 1 + (1 | sp) + (1 | site), data = d)
+  expect_false(pglmm_is_singular(m1))
+  expect_false(pglmm_is_singular(m2))
+})

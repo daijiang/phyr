@@ -718,7 +718,7 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
   mat b(n, 1, fill::zeros);
   mat beta = join_vert(B, b);
   vec mu;
-  if(family=="binomial") mu = arma::exp(X*B)/(1+arma::exp(X*B));
+  if(family=="binomial") mu = 1 / (1 + arma::exp(-(X*B)));
   if(family=="poisson")  mu = arma::exp(X*B);
   mat XX = join_horiz(X, arma::eye(n,n));
 
@@ -806,7 +806,7 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
         b = U_d * (Ut_d * iVr);
 
         beta = join_vert(B, b);
-        if(family=="binomial") mu = arma::exp(XX*beta)/(1+arma::exp(XX*beta));
+        if(family=="binomial") mu = 1 / (1 + arma::exp(-(XX*beta)));
         if(family=="poisson")  mu = arma::exp(XX*beta);
         est_B_m = B;
         if(verbose) Rcout << "mean part: " << iteration_m << " " << trans(B);
@@ -904,7 +904,7 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
         b = b_vec;
 
         beta = join_vert(B, b);
-        if(family=="binomial") mu = arma::exp(XX*beta)/(1+arma::exp(XX*beta));
+        if(family=="binomial") mu = 1 / (1 + arma::exp(-(XX*beta)));
         if(family=="poisson")  mu = arma::exp(XX*beta);
         est_B_m = B;
         if(verbose) Rcout << "mean part: " << iteration_m << " " << trans(B);
@@ -994,7 +994,7 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
         b = b_vec;
 
         beta = join_vert(B, b);
-        if(family=="binomial") mu = arma::exp(XX*beta)/(1+arma::exp(XX*beta));
+        if(family=="binomial") mu = 1 / (1 + arma::exp(-(XX*beta)));
         if(family=="poisson")  mu = arma::exp(XX*beta);
         est_B_m = B;
         if(verbose) Rcout << "mean part: " << iteration_m << " " << trans(B);
