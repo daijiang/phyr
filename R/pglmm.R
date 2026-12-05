@@ -1014,19 +1014,21 @@
 #' # the full model, because it s numerically easier to fit the reduced model,
 #' # and then the parameter estimates from the reduced model can be given to the
 #' # full model. In this case, I have used the estimates of the random effects
-#' # from the reduce model, mod.r$ss, as the initial estimates for the same
-#' # parameters in the full model in the statement s2.init=c(mod.r$ss, 0.01)^2.
-#' # The final 0.01 is for the last random effect in the full model, (1|sp__@site__).
-#' # Note also that the output of the random effects from communityPGLMM(), mod.r$ss,
-#' # are the standard deviations, so they have to be squared for use as initial
-#' # values of variances in mod.f.
+#' # from the reduced model, mod.r$ss, as the initial estimates for the same
+#' # parameters in the full model, with 0.01 for the last random effect in the
+#' # full model, (1|sp__@site__). The elements of mod.r$ss are standard
+#' # deviations (the last one that of the residual), and the starting values of
+#' # gaussian models are variances relative to the residual variance: the
+#' # standard deviations of the random terms are divided by the residual one
+#' # and squared.
 #'
 #' mod.r <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__),
 #'                         data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
 #' mod.f <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
 #'                (1|sp__@site__), data = d,
 #'                cov_ranef = list(sp = phy.sp, site = phy.site),
-#'                s2.init = c(mod.r$ss, 0.01)^2)
+#'                s2.init = c((mod.r$ss[names(mod.r$ss) != "residual"] /
+#'                             mod.r$ss[["residual"]])^2, 0.01))
 #' mod.f
 #' pvalue <- pchisq(2*(mod.f$logLik - mod.r$logLik), df = 1, lower.tail = FALSE)
 #' pvalue
