@@ -1244,6 +1244,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   data <- pglmm_drop_unused_levels(formula, data)
   xcols <- pglmm_check_rank(formula, data)
   s2.init <- pglmm_check_init(s2.init, B.init, xcols)
+  if (!bayes) pglmm_check_extreme_levels(formula, data, family)
   # (with the repulsion of nested terms)
   re.store <- if (prep_re) {
     stats::setNames(pglmm_re_repulsion(re.parsed$terms, repulsion),

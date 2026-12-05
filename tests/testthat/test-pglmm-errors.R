@@ -278,3 +278,20 @@ test_that("s2.init and B.init are checked once, and variances of 0 are moved awa
   expect_equal(m0$s2r, m1$s2r, tolerance = 1e-5)
   expect_gt(m0$s2r[1], 0.5)
 })
+
+test_that("levels of the fixed effects whose responses are all 0 (or all successes) are named", {
+  set.seed(1)
+  d <- data.frame(sp = factor(rep(letters[1:10], each = 6)), site = factor(rep(paste0("s", 1:6), 10)))
+  d$x <- rnorm(60)
+  d$cnt <- rpois(60, exp(0.5 + d$x + rnorm(10)[d$sp]))
+  d$cnt[d$site == "s3"] <- 0
+  d$b <- rbinom(60, 1, 0.5)
+  d$b[d$site == "s3"] <- 1
+  expect_error(pglmm(cnt ~ x + site + (1 | sp), d, family = "poisson"), "site = s3 \\(all 0\\)")
+  expect_error(pglmm(cnt ~ x + site + (1 | sp), d, family = "poisson", method = "PQL"), "site = s3")
+  expect_error(pglmm(b ~ x + site + (1 | sp), d, family = "binomial"),
+               "site = s3 \\(all successes\\)")
+  # as a random term
+  expect_no_error(suppressWarnings(suppressMessages(pglmm(cnt ~ x + (1 | site) + (1 | sp), d,
+                                                          family = "poisson"))))
+})

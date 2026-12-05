@@ -643,3 +643,49 @@ pglmm_check_init <- function(s2.init, B.init, xcols) {
   }
   s2.init
 }
+
+# Factor levels (of the fixed effects) whose responses are all 0 (poisson and
+# negative binomial data), or all 0 or all successes (binomial data): their
+# fixed effect is infinite, and the fits fail with a generic error (or stop
+# with a huge estimate). Stops, naming them.
+pglmm_check_extreme_levels <- function(formula, data, family) {
+  fam <- if (is.character(family)) family else family$family
+  bin <- fam %in% c("binomial", "betabinomial")
+  cnt <- fam %in% c("poisson", "nbinomial")
+  if (!bin && !cnt) return(invisible(NULL))
+  fm <- reformulas::nobars(formula)
+  mf <- tryCatch(model.frame(fm, data = data, na.action = stats::na.omit), error = function(e) NULL)
+  if (is.null(mf) || !nrow(mf)) return(invisible(NULL))
+  y <- model.response(mf)
+  if (is.matrix(y)) {
+    if (ncol(y) != 2) return(invisible(NULL))
+    tot <- rowSums(y)
+    y <- ifelse(tot > 0, y[, 1] / tot, NA)
+  }
+  if (!is.numeric(y) && !is.logical(y)) return(invisible(NULL))
+  y <- as.numeric(y)
+  vars <- intersect(all.vars(delete.response(terms(fm))), names(mf))
+  bad <- character(0)
+  for (v in vars) {
+    x <- mf[[v]]
+    if (!is.factor(x) && !is.character(x) && !is.logical(x)) next
+    x <- as.character(x)
+    for (lev in unique(x)) {
+      yy <- y[x == lev & !is.na(y)]
+      if (!length(yy)) next
+      if (all(yy == 0)) {
+        bad <- c(bad, paste0(v, " = ", lev, " (all 0)"))
+      } else if (bin && all(yy == 1)) {
+        bad <- c(bad, paste0(v, " = ", lev, " (all successes)"))
+      }
+    }
+  }
+  if (length(bad)) {
+    stop("The responses of ", if (length(bad) > 1) "these levels" else "this level",
+         " of the fixed effects are all at a bound: ", paste(bad, collapse = ", "),
+         ". Their fixed effects would be infinite (complete separation), and the model ",
+         "cannot be fitted: drop these rows, merge the level with another, or model the ",
+         "variable as a random term (e.g. (1 | ", sub(" = .*", "", bad[1]), ")).", call. = FALSE)
+  }
+  invisible(NULL)
+}
