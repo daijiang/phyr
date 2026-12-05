@@ -289,7 +289,7 @@ glance.communityPGLMM <- function(x, ...) {
   n <- nrow(x$X)
   data.frame(
     nobs = n,
-    sigma = if (identical(x$family, "gaussian") && !is.null(x$s2resid)) sqrt(x$s2resid[[1]]) else NA_real_,
+    sigma = sigma(x),
     logLik = if (!is.null(ll)) as.numeric(ll) else if (!is.null(x$logLik)) as.numeric(x$logLik) else NA_real_,
     AIC = if (is.null(ll)) NA_real_ else stats::AIC(ll),
     BIC = if (is.null(ll)) NA_real_ else stats::BIC(ll),
@@ -320,6 +320,53 @@ family.communityPGLMM <- function(object, ...) {
   if (grepl("nbinomial", object$family)) return(pglmm_nb_family(object[["theta"]]))
   fam <- match.fun(object$family)
   fam()
+}
+
+#' Residual standard deviation and deviance of a communityPGLMM model
+#'
+#' `sigma()` gives the residual standard deviation of gaussian models, as
+#' [lme4::sigma()]: the square root of `s2resid` (the posterior summary for
+#' `bayes = TRUE`). For Gamma models it is the square root of the dispersion
+#' (`1 / shape`, as `sigma()` of [lme4::glmer()]), for binomial and poisson
+#' models 1 (no dispersion parameter), and `NA` for the other families, whose
+#' dispersion parameters are elements of the fit (e.g. `theta` of negative
+#' binomial models).
+#'
+#' `deviance()` gives minus twice the log-likelihood (the restricted
+#' log-likelihood for `REML = TRUE`) of models fitted with `bayes = FALSE`, as
+#' `deviance()` of `lme4` for maximum likelihood fits; `NA` for `bayes = TRUE`.
+#' The deviance residuals are given by [residuals.communityPGLMM()].
+#'
+#' @param object A model fitted by [pglmm()] or [pglmm_compare()].
+#' @param ... Not used.
+#' @return A number.
+#' @method sigma communityPGLMM
+#' @rdname sigma.communityPGLMM
+#' @export
+#' @examples
+#' set.seed(1)
+#' d <- data.frame(sp = rep(paste0("sp", 1:10), 5), site = rep(paste0("s", 1:5), each = 10))
+#' d$y <- rnorm(50) + rnorm(10)[as.integer(factor(d$sp))]
+#' m <- pglmm(y ~ 1 + (1 | sp) + (1 | site), data = d)
+#' sigma(m)
+#' deviance(m)
+sigma.communityPGLMM <- function(object, ...) {
+  if (identical(object$family, "gaussian")) {
+    return(if (is.null(object$s2resid)) NA_real_ else sqrt(as.numeric(object$s2resid[[1]])))
+  }
+  if (identical(object$family, "Gamma") && !is.null(object$shape)) {
+    return(sqrt(1 / as.numeric(object$shape)))
+  }
+  if (isTRUE(object$family %in% c("binomial", "poisson"))) return(1)
+  NA_real_
+}
+
+#' @method deviance communityPGLMM
+#' @rdname sigma.communityPGLMM
+#' @export
+deviance.communityPGLMM <- function(object, ...) {
+  if (isTRUE(object$bayes) || is.null(object$logLik)) return(NA_real_)
+  -2 * as.numeric(object$logLik)
 }
 
 #' Number of Observation in a communityPGLMM Model

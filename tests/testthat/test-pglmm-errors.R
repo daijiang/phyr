@@ -157,3 +157,21 @@ test_that("covariance matrices that cannot be used: the cause, the levels at fau
   V4 <- tcrossprod(tt)
   expect_s3_class(fit(V4 + diag(1e-6 * mean(diag(V4)), nrow(V4))), "communityPGLMM")
 })
+
+test_that("sigma() and deviance()", {
+  set.seed(3)
+  d <- data.frame(sp = rep(paste0("sp", 1:10), 6), site = rep(paste0("s", 1:6), each = 10))
+  d$y <- rnorm(60, sd = 2)
+  d$cnt <- rpois(60, 3)
+  m <- qpglmm(y ~ 1 + (1 | sp) + (1 | site), d, REML = FALSE)
+  expect_equal(sigma(m), sqrt(as.numeric(m$s2resid)))
+  expect_equal(deviance(m), -2 * as.numeric(logLik(m)))
+  expect_equal(glance(m)$sigma, sigma(m))
+  mp <- qpglmm(cnt ~ 1 + (1 | sp) + (1 | site), d, family = "poisson")
+  expect_equal(sigma(mp), 1)
+  if (requireNamespace("lme4", quietly = TRUE)) {
+    ml <- lme4::lmer(y ~ 1 + (1 | sp) + (1 | site), d, REML = FALSE)
+    expect_equal(sigma(m), sigma(ml), tolerance = 1e-5)
+    expect_equal(deviance(m), deviance(ml), tolerance = 1e-6)
+  }
+})
