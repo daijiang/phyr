@@ -303,3 +303,8 @@ test_that("fitted(), residuals(), predict() and simulate() follow the rows of th
   nd <- d[c(5, 1), ]
   expect_equal(rownames(predict(z, newdata = nd)), rownames(nd))
 })
+
+test_that("pglmm_compare() with the data as second argument says to use data =", {
+  expect_error(pglmm_compare(yg ~ x, cmp$d, phy = cmp$phy), "Give it as data = d")
+  expect_error(pglmm(yg ~ x + (1 | sp), family = 2), "family should be a character string")
+})

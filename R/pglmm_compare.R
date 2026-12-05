@@ -274,6 +274,7 @@ pglmm_compare <- function(formula, family = "gaussian",
     stop("The formula of pglmm_compare() has fixed effects only: the phylogenetic random term ",
          "is added automatically. Use pglmm() for models with other random terms.", call. = FALSE)
   }
+  family <- pglmm_family_name(family) # (stops when the data are given as family)
   data <- as.data.frame(data) # in case of tibbles
   wexpr <- substitute(weights)
   data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),
