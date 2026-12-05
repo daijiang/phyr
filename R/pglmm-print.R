@@ -114,6 +114,7 @@ pglmm_print_summary <- function(x, digits) {
 #' @param x A fitted communityPGLMM model.
 #' @param digits Minimal number of significant digits for printing, as in \code{\link{print.default}}.
 #' @param ... Additional arguments, currently ignored.
+#' @return `x`, invisibly.
 #' @export
 print.communityPGLMM <- function(x, digits = max(3, getOption("digits") - 3), ...) {
   pglmm_print_summary(x, digits)

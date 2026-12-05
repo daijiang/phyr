@@ -14,6 +14,9 @@
 
 \item{...}{further arguments to be passed to methods.}
 }
+\value{
+The number of observations used to fit the model (an integer).
+}
 \description{
 Number of Observation in a communityPGLMM Model
 }

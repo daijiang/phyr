@@ -21,6 +21,9 @@ object}
     For \code{get_all_vars}, further named columns to include
     in the model frame.}
 }
+\value{
+A data frame with the variables of the fixed-effects formula.
+}
 \description{
 Extracting the Model Frame from a communityPGLMM Model
 object

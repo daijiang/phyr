@@ -39,6 +39,12 @@ technically more accurate.}
 \item{...}{optional additional arguments (none are used in
     \code{.simulateFormula})}
 }
+\value{
+A matrix of simulated responses, one row per observation (in the
+order of the data used in the fit) and one column per simulation. Binomial
+responses given as proportions with the numbers of trials as \code{weights} are
+simulated as proportions.
+}
 \description{
 Simulate from a communityPGLMM object
 }

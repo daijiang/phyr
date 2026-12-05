@@ -13,6 +13,9 @@
 
 \item{...}{Additional arguments, currently ignored.}
 }
+\value{
+\code{x}, invisibly.
+}
 \description{
 Print summary information of fitted model
 }

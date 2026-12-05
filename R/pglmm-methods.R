@@ -231,14 +231,16 @@ pglmm_refit <- function(object, ...) {
 #' )
 #' tidy(fit)
 #' glance(fit)
-#' \dontrun{
+#' \donttest{
 #' # the same model with 10 candidate trees, combined with Rubin's rules
+#' if (requireNamespace("mice", quietly = TRUE)) {
 #' trees <- replicate(10, ape::rcoal(length(phy$tip.label), tip.label = phy$tip.label),
 #'                    simplify = FALSE)
 #' fits <- lapply(trees, function(tr) {
 #'   pglmm(freq ~ shade + (1 | sp__) + (1 | site), data = dat, cov_ranef = list(sp = tr))
 #' })
 #' summary(mice::pool(mice::as.mira(fits)))
+#' }
 #' }
 #' @importFrom generics tidy glance
 #' @method tidy communityPGLMM
@@ -311,6 +313,9 @@ generics::glance
 #' Family Objects for communityPGLMM objects
 #'
 #' @inheritParams stats::family
+#' @return An object of class `family` (see [stats::family()]), with the
+#'   estimated dispersion parameter of the families that have one (e.g. the
+#'   `theta` of negative binomial models).
 #' @method family communityPGLMM
 #'
 #' @export
@@ -372,6 +377,7 @@ deviance.communityPGLMM <- function(object, ...) {
 #' Number of Observation in a communityPGLMM Model
 #'
 #' @inheritParams stats::nobs
+#' @return The number of observations used to fit the model (an integer).
 #' @method nobs communityPGLMM
 #' @export
 nobs.communityPGLMM <- function(object, use.fallback = FALSE, ...) {
@@ -416,6 +422,7 @@ logLik.communityPGLMM <- function(object, ...) {
 #' object
 #'
 #' @inheritParams stats::model.frame
+#' @return A data frame with the variables of the fixed-effects formula.
 #' @method model.frame communityPGLMM
 #'
 #' @export

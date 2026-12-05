@@ -13,6 +13,11 @@
 
 \item{...}{further arguments passed to methods.}
 }
+\value{
+An object of class \code{family} (see \code{\link[stats:family]{stats::family()}}), with the
+estimated dispersion parameter of the families that have one (e.g. the
+\code{theta} of negative binomial models).
+}
 \description{
 Family Objects for communityPGLMM objects
 }

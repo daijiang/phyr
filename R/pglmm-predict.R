@@ -695,6 +695,10 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE) {
 #' with an approximation of the full joint posterior (rather than the marginal posterior,
 #' which is the default). This method is much slower but is often more stable, and is
 #' technically more accurate.
+#' @return A matrix of simulated responses, one row per observation (in the
+#'   order of the data used in the fit) and one column per simulation. Binomial
+#'   responses given as proportions with the numbers of trials as `weights` are
+#'   simulated as proportions.
 #'
 #' @section Residual diagnostics with DHARMa:
 #' The DHARMa package calculates scaled (quantile) residuals from simulations

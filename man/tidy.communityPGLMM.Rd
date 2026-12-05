@@ -59,13 +59,15 @@ fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
 )
 tidy(fit)
 glance(fit)
-\dontrun{
+\donttest{
 # the same model with 10 candidate trees, combined with Rubin's rules
+if (requireNamespace("mice", quietly = TRUE)) {
 trees <- replicate(10, ape::rcoal(length(phy$tip.label), tip.label = phy$tip.label),
                    simplify = FALSE)
 fits <- lapply(trees, function(tr) {
   pglmm(freq ~ shade + (1 | sp__) + (1 | site), data = dat, cov_ranef = list(sp = tr))
 })
 summary(mice::pool(mice::as.mira(fits)))
+}
 }
 }

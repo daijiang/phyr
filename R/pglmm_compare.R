@@ -243,31 +243,6 @@
 #' if (requireNamespace("logistf", quietly = TRUE)) {
 #'   logistf::logistf(Y ~ X1, data = sim.dat)
 #' }
-#' 
-#' ## Fit model with bayes = TRUE
-#' # pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat, 
-#' #               bayes = TRUE, calc.DIC = TRUE)
-#' 
-#' # Compare with `MCMCglmm`
-#' 
-#' V <- vcv(phy)
-#' V <- V/max(V)
-#' detV <- exp(determinant(V)$modulus[1])
-#' V <- V/detV^(1/n)
-#' 
-#' invV <- Matrix::Matrix(solve(V),sparse = TRUE)
-#' sim.dat$species <- phy$tip.label
-#' rownames(invV) <- sim.dat$species
-#' 
-#' nitt <- 43000
-#' thin <- 10
-#' burnin <- 3000
-#' 
-#' prior <- list(R=list(V=1, fix=1), G=list(G1=list(V=1, nu=1000, alpha.mu=0, alpha.V=1)))
-#' # commented out to save time
-#' # summary(MCMCglmm::MCMCglmm(Y ~ X1, random = ~species, ginvers = list(species = invV),
-#' #     data = sim.dat, slice = TRUE, nitt = nitt, thin = thin, burnin = burnin,
-#' #    family = "categorical", prior = prior, verbose = FALSE))
 #'
 pglmm_compare <- function(formula, family = "gaussian", 
                           data = list(), 
@@ -488,6 +463,7 @@ pglmm_compare_print_summary <- function(x, digits) {
 #' @param x A fitted pglmm_compare.
 #' @param digits Minimal number of significant digits for printing, as in \code{\link{print.default}}.
 #' @param ... Additional arguments, currently ignored.
+#' @return `x`, invisibly.
 #' @export
 print.pglmm_compare <- function(x, digits = max(3, getOption("digits") - 3), ...) {
   pglmm_compare_print_summary(x, digits)
