@@ -1,22 +1,32 @@
 ---
-title: "Plot random terms of communityPGLMM"
+title: "Plotting the random terms of pglmm() models"
 author: "Daijiang Li"
 date: "`r Sys.Date()`"
 output: 
   rmarkdown::html_vignette:
     self_contained: yes
 vignette: >
-  %\VignetteIndexEntry{Plot random terms of communityPGLMM}
+  %\VignetteIndexEntry{Plotting the random terms of pglmm() models}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
 ```{r setup, include = FALSE}
+# the code needs these suggested packages: without them, it is shown but not run
+pkgs <- c("dplyr", "gridExtra", "latticeExtra")
+has_pkgs <- all(vapply(pkgs, requireNamespace, logical(1), quietly = TRUE))
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "##",
-  fig.width = 15, fig.align = 'center', out.width = '100%'
+  fig.width = 8, fig.align = 'center', out.width = '100%',
+  dpi = 72,
+  eval = has_pkgs
 )
+```
+
+```{r pkgs-note, echo = FALSE, eval = !has_pkgs, results = "asis"}
+cat("**The code of this vignette is not run: it needs the packages",
+    paste(pkgs, collapse = ", "), ".**\n")
 ```
 
 This vignette will show how to visualize the var-covariance matrix of random terms for `communityPGLMM` models. 
@@ -217,7 +227,7 @@ The individual simulated matrices are saved as `mod1sim$sim` and individual plot
 
 We can control the space between the phylogeny and the matrix plot with `key.top` argument in `lattice::levelplot()`, which has a default value of 1 (line).
 
-```{r fig.width = 12, fig.asp=0.6}
+```{r fig.width = 10, fig.asp=0.6}
 gridExtra::grid.arrange(grobs = mod1sim$plt_sim_list[c(2, 6)], nrow = 1)
 gridExtra::grid.arrange(grobs = lapply(mod1sim$plt_sim_list[c(2, 6)], 
                                        update, 

@@ -200,9 +200,11 @@ plot_bayes <- function(x, ...) {
 #' @param show.sim.image Whether to show the images of simulated site by sp matrix. 
 #'   This can be useful to see how the phylogenetic information were included.
 #' @param add.tree.sp Whether to add a phylogeny of species at the top of the 
-#'   simulated site by sp matrix plot, default is TRUE.
+#'   simulated site by sp matrix plot, default is TRUE. Needs the package
+#'   latticeExtra; ignored when no image is shown (`show.image = FALSE` and
+#'   `show.sim.image = FALSE`).
 #' @param add.tree.site Whether to add a phylogeny of sites at the right of the 
-#'   simulated site by sp matrix plot, default is FALSE.
+#'   simulated site by sp matrix plot, default is FALSE. As `add.tree.sp`.
 #' @param tree.panel.space The number of lines between the phylogeny and 
 #'   the matrix plot, if add.tree is TRUE.
 #' @param title.space The number of lines between the title and the matrix plot, if add.tree is TRUE.
@@ -239,6 +241,11 @@ pglmm_plot_ranef <- function(
   if (inherits(x, "pglmm_compare")) {
     stop("pglmm_plot_ranef() is for community data (species and sites); the covariance ",
          "matrix of a pglmm_compare() model is in its element vcv.phy.", call. = FALSE)
+  }
+  # the phylogenies are drawn only on the images
+  if (!show.image && !show.sim.image) {
+    add.tree.sp <- FALSE
+    add.tree.site <- FALSE
   }
   pglmm_need_pkgs(c(if (show.image || show.sim.image) "gridExtra",
                     if (add.tree.sp || add.tree.site) "latticeExtra"), "pglmm_plot_ranef")
@@ -336,7 +343,7 @@ pglmm_plot_ranef <- function(
   
   if(add.tree.site){
     tree_site = cov_ranef_update[[site.var]]
-    if(inherits(tree, "phylo")){
+    if(inherits(tree_site, "phylo")){
       if(!ape::is.ultrametric(tree_site)){
         # correct round offs, force to be ultrametric
         h <- diag(ape::vcv(tree_site))

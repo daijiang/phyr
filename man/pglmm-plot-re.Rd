@@ -233,10 +233,12 @@ with the Laplace approximation by default (PQL before phyr 1.9.0); no
 observation-level term is added, as \code{random.effects} gives all the random terms.}
 
 \item{add.tree.sp}{Whether to add a phylogeny of species at the top of the
-simulated site by sp matrix plot, default is TRUE.}
+simulated site by sp matrix plot, default is TRUE. Needs the package
+latticeExtra; ignored when no image is shown (\code{show.image = FALSE} and
+\code{show.sim.image = FALSE}).}
 
 \item{add.tree.site}{Whether to add a phylogeny of sites at the right of the
-simulated site by sp matrix plot, default is FALSE.}
+simulated site by sp matrix plot, default is FALSE. As \code{add.tree.sp}.}
 
 \item{cov_ranef}{A named list of covariance matrices of random terms. The names should be the
 group variables that are used as random terms with specified covariance matrices
