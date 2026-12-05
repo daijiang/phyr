@@ -137,7 +137,9 @@ List pcd2_loop(arma::vec SSii, arma::vec nsr, double SCii, const arma::mat& comm
       const double SS11 = (n1 * trS11 - sumS11) / (n1 > 1 ? double(n1) * (n1 - 1) : double(n1) * n1);
       const double SS22 = (n2 * trS22 - sumS22) / (n2 > 1 ? double(n2) * (n2 - 1) : double(n2) * n2);
 
-      double D = (n1 * SS11 + n2 * SS22) / double(n1 * SC[i] + n2 * SC[j]);
+      // (two sites of one species each: 0 / 0, NA)
+      const double den = n1 * SC[i] + n2 * SC[j];
+      double D = den > 0 ? (n1 * SS11 + n2 * SS22) / den : NA_REAL;
       // number of species in both sites (idx are sorted)
       int shared = 0;
       for (uword a = 0, b = 0; a < idx[i].n_elem && b < idx[j].n_elem; ) {

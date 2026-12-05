@@ -4,6 +4,13 @@
 #'
 #' This function will calculate expected PCD from one or two sets of communities (depends on the species pool)
 #'
+#' The species pool is all the species (columns) of \code{comm_1} (and
+#' \code{comm_2}) that are in \code{tree}, also those that are absent from all
+#' sites, as for \code{\link{psv}()}: add columns of zeros to include species
+#' of a regional pool. The correlation matrix of the species is computed from
+#' the whole phylogeny (from its root), so that a phylogeny and its var-cov
+#' matrix give the same results.
+#'
 #' @param comm_1 A site by species dataframe or matrix, with sites as rows and species as columns.
 #' @param comm_2 An optional second site by species data frame. It should have the same number of rows as comm_1.
 #'   This can be useful if we want to calculate temporal beta diversity, i.e. changes of the same site over time.
@@ -20,56 +27,18 @@
 #' @export
 #'
 pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
-  # Make comm matrix a presence-absence matrix
-  # Make comm matrix a pa matrix
+  # presence/absence; the species pool: all columns of the communities
   comm_1 = (comm_matrix(comm_1) > 0) * 1
-  comm_1 = rm_site_noobs(comm_1, warn = TRUE)
-  comm_1 = rm_sp_noobs(comm_1)
-  if (!is.null(comm_2)) {
-    comm_2 = (comm_matrix(comm_2) > 0) * 1
-    comm_2 = rm_site_noobs(comm_2, warn = TRUE)
-    comm_2 = rm_sp_noobs(comm_2)
-  }
-
-  if (is.null(comm_2)) {
-    sp_pool = colnames(comm_1)
-  } else {
-    sp_pool = unique(c(colnames(comm_1), colnames(comm_2)))
-  }
-
-  # convert trees to VCV format
-  if (is(tree)[1] == "phylo") {
-    if (is.null(tree$edge.length)) {
-      # If phylo has no given branch lengths
-      tree = compute.brlen(tree, 1)
-    }
-    tree = drop.tip(tree, tip = tree$tip.label[tree$tip.label %nin% sp_pool])
-    V = vcv2(tree, corr = TRUE)
-    comm_1 = comm_1[, tree$tip.label[tree$tip.label %in% colnames(comm_1)]]
-    comm_1 = rm_site_noobs(comm_1, warn = TRUE)
-    comm_1 = rm_sp_noobs(comm_1)
-    if (!is.null(comm_2)) {
-      comm_2 = comm_2[, tree$tip.label[tree$tip.label %in% colnames(comm_2)]]
-      comm_2 = rm_site_noobs(comm_2, warn = TRUE)
-      comm_2 = rm_sp_noobs(comm_2)
-    }
-    if (is.null(comm_2)) {
-      sp_pool = colnames(comm_1)
-    } else {
-      sp_pool = unique(c(colnames(comm_1), colnames(comm_2)))
-    }
-  } else {
-    V = check_cov_matrix(tree)
-    sp_in = sp_pool[sp_pool %in% colnames(V)]
-    check_species_overlap(sp_pool, sp_in, "covariance matrix")
-    if (length(sp_in) < length(sp_pool)) {
-      comm_1 = rm_site_noobs(comm_1[, colnames(comm_1) %in% sp_in, drop = FALSE], warn = TRUE)
-      if (!is.null(comm_2))
-        comm_2 = rm_site_noobs(comm_2[, colnames(comm_2) %in% sp_in, drop = FALSE], warn = TRUE)
-      sp_pool = sp_in
-    }
-    V = cov_to_cor(V[sp_pool, sp_pool, drop = FALSE])
-  }
+  if (!is.null(comm_2)) comm_2 = (comm_matrix(comm_2) > 0) * 1
+  sp_pool = unique(c(colnames(comm_1), colnames(comm_2)))
+  # correlation matrix of the pool, as psv() (the covariances of the whole
+  # phylogeny, from its root): the same for a phylogeny and its var-cov matrix
+  pool = matrix(1, 1, length(sp_pool), dimnames = list(NULL, sp_pool))
+  V = align_comm_V(pool, tree, scale.vcv = TRUE)$Cmatrix
+  sp_pool = colnames(V)
+  comm_1 = rm_site_noobs(comm_1[, colnames(comm_1) %in% sp_pool, drop = FALSE], warn = TRUE)
+  if (!is.null(comm_2))
+    comm_2 = rm_site_noobs(comm_2[, colnames(comm_2) %in% sp_pool, drop = FALSE], warn = TRUE)
 
   # m=number of communities; n=number of species; nsr=maximum sp richness value across all communities
   n = length(sp_pool)
@@ -125,7 +94,7 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
 #'   in the conditional covariances.
 #' @param expectation nsp_pool, psv_bar, psv_pool, and nsr calculated from \code{pcd_pred()}.
 #' @param cpp Whether to use loops written with c++, default is TRUE.
-#' @param verbose Do you want to see the progress?
+#' @param verbose Whether to print the progress (the index of each site).
 #' @param ... Other arguments.
 #' @return A list of a variety of pairwise dissimilarities.
 #' @references Ives, A. R., & Helmus, M. R. 2010. Phylogenetic metrics of community similarity. 
@@ -135,7 +104,7 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
 #' @examples
 #' x1 = pcd_pred(comm_1 = comm_a, comm_2 = comm_b, tree = phylotree, reps = 100)
 #' pcd(comm = comm_a, tree = phylotree, expectation = x1)
-pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = TRUE, ...) {
+pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...) {
   if (is.null(expectation)) {
     expectation = pcd_pred(comm_1 = comm, tree = tree, ...)
   }
@@ -144,34 +113,14 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = TRUE, ...) 
   SSii = expectation$psv_bar
   SCii = expectation$psv_pool
 
-  # Make comm matrix a pa matrix
+  # presence/absence, and the correlation matrix of the species (as in
+  # pcd_pred(): the covariances of the whole phylogeny, so that D does not
+  # depend on the other species of the pool)
   comm = (comm_matrix(comm) > 0) * 1
-  comm = rm_site_noobs(comm, warn = TRUE)
-  comm = rm_sp_noobs(comm)
-  
-  # convert trees to VCV format
-  if (is(tree)[1] == "phylo") {
-    if (is.null(tree$edge.length)) {
-      # If phylo has no given branch lengths
-      tree = ape::compute.brlen(tree, 1)
-    }
-    dat = match_comm_tree(comm, tree)
-    tree = dat$tree
-    V = vcv2(tree, corr = TRUE)
-    comm = dat$comm
-    comm = rm_site_noobs(comm, warn = TRUE)
-    comm = rm_sp_noobs(comm)
-  } else {
-    V = check_cov_matrix(tree)
-    species = colnames(V)[colnames(V) %in% colnames(comm)]
-    check_species_overlap(colnames(comm), species, "covariance matrix")
-    V = cov_to_cor(V[species, species, drop = FALSE])
-    comm = comm[, colnames(V), drop = FALSE]
-  }
+  dat = align_comm_V(comm, tree, scale.vcv = TRUE)
+  V = dat$Cmatrix
+  comm = rm_site_noobs(dat$comm, warn = TRUE)
 
-  comm = rm_site_noobs(comm, warn = TRUE)
-  comm = rm_sp_noobs(comm)
-  
   richness = sort(unique(rowSums(comm)))
   missing_nsr = richness[richness %nin% nsr]
   if (length(missing_nsr)) {
@@ -244,7 +193,8 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = TRUE, ...) 
           SS22 = (n2 * sum(diag(S22)) - sum(S22))/(n2 * n2)
         }
 
-        D = (n1 * SS11 + n2 * SS22)/(n1 * SC11 + n2 * SC22)
+        # (two sites of one species each: 0 / 0, NA)
+        D = if (n1 * SC11 + n2 * SC22 > 0) (n1 * SS11 + n2 * SS22)/(n1 * SC11 + n2 * SC22) else NA
 
         dsor = 1 - 2 * length(intersect(pick1, pick2))/(n1 + n2)
 

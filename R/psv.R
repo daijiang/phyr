@@ -45,7 +45,11 @@
 #'
 #'   \code{psd} computes all the metrics from one var-cov matrix, so it is faster
 #'   than calling \code{psv}, \code{psc}, \code{psr} and \code{pse} one by one.
-#' @return Returns a dataframe of the respective phylogenetic species diversity metric values
+#' @return Returns a dataframe of the respective phylogenetic species diversity metric values,
+#'   one row per site, with species richness \code{SR} and, with
+#'   \code{compute.var = TRUE}, the expected variance \code{vars} of PSV (for
+#'   \code{psv}) or PSR (for \code{psr}); \code{psd} gives both, as \code{vars}
+#'   (PSV) and \code{PSR_vars} (PSR). \code{psv.spp} returns a named vector.
 #' @note These metrics are bounded either between zero and one (PSV, PSE, PSC)
 #'   or zero and species richness (PSR); but the metrics asymptotically approach
 #'   zero as relatedness increases. Zero can be assigned to communities with less
@@ -146,7 +150,7 @@ psd <- function(comm, tree, compute.var = TRUE, scale.vcv = TRUE, prune.tree = F
                    compute.var = compute.var, cpp = cpp)
   if (compute.var) {
     cols <- list(PSVs = x$PSVs, vars = x$vars, PSCs = x$PSCs, PSR = x$PSVs * x$SR,
-                 vars = x$vars * x$SR^2, PSEs = x$PSEs, SR = x$SR)
+                 PSR_vars = x$vars * x$SR^2, PSEs = x$PSEs, SR = x$SR)
   } else {
     cols <- list(PSVs = x$PSVs, PSCs = x$PSCs, PSR = x$PSVs * x$SR, PSEs = x$PSEs, SR = x$SR)
   }

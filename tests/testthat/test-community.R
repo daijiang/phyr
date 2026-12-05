@@ -634,3 +634,50 @@ test_that("vcv2() gives the same results as ape::vcv()", {
   expect_equal(ape::vcv(phy, corr = FALSE), vcv2(phy, corr = FALSE))
   expect_equal(ape::vcv(phy, corr = TRUE), vcv2(phy, corr = TRUE))
 })
+
+test_that("pcd() gives the same values with a phylogeny and its var-cov matrix", {
+  set.seed(3)
+  tr <- ape::rcoal(40)
+  # communities of the species of one clade: the phylogeny has other tips
+  sp <- tr$tip.label[1:20]
+  cm <- matrix(rbinom(8 * 20, 1, 0.5), 8, 20, dimnames = list(paste0("s", 1:8), sp))
+  cm[1, ] <- 0
+  cm[1, 1:2] <- 1
+  ex_t <- quiet_c(pcd_pred(cm, tree = tr, reps = 30))
+  set.seed(3)
+  ex_v <- quiet_c(pcd_pred(cm, tree = ape::vcv(tr), reps = 30))
+  expect_equal(ex_t$psv_pool, ex_v$psv_pool)
+  expect_equal(quiet_c(pcd(cm, tr, expectation = ex_t)), quiet_c(pcd(cm, ape::vcv(tr), expectation = ex_t)))
+  # the pool: all columns of comm, also species absent from all sites
+  cm0 <- cbind(cm, matrix(0, 8, 5, dimnames = list(NULL, tr$tip.label[21:25])))
+  expect_equal(quiet_c(pcd_pred(cm0, tree = tr, reps = 5))$nsp_pool, 25)
+  # two sites with one species each: NA (0 / 0), not NaN
+  cm2 <- matrix(0, 3, 20, dimnames = list(paste0("s", 1:3), sp))
+  cm2[1, 1] <- cm2[2, 5] <- 1
+  cm2[3, 1:6] <- 1
+  ex2 <- quiet_c(pcd_pred(cm2, tree = tr, reps = 20))
+  for (cpp in c(TRUE, FALSE)) {
+    x <- as.matrix(quiet_c(pcd(cm2, tr, expectation = ex2, cpp = cpp))$PCD)
+    expect_true(is.na(x[1, 2]) && !is.nan(x[1, 2]))
+    expect_true(all(is.finite(x[3, 1:2])))
+  }
+})
+
+test_that("diversity functions check tip labels and accept distance objects", {
+  tr <- ape::rcoal(10)
+  cm <- matrix(rbinom(30, 1, 0.6), 3, 10, dimnames = list(paste0("s", 1:3), tr$tip.label))
+  tr2 <- tr
+  tr2$tip.label[2] <- tr2$tip.label[1]
+  expect_error(psv(cm, tr2), "duplicated tip labels")
+  expect_error(mpd(cm, tr2), "duplicated tip labels")
+  V <- ape::vcv(tr)
+  colnames(V)[2] <- rownames(V)[2] <- colnames(V)[1]
+  expect_error(psv(cm[, -2], V), "duplicated species names")
+  expect_equal(mpd(cm, as.dist(ape::cophenetic.phylo(tr))), mpd(cm, tr))
+  expect_true(is.matrix(match_comm_tree(cm[1, , drop = FALSE], tr)$comm))
+  # unrooted phylogenies: a warning for the measures from the root
+  ut <- ape::unroot(tr)
+  expect_warning(pd(cm, ut), "unrooted")
+  expect_no_warning(pd(cm, ut, include.root = FALSE))
+  expect_warning(phylo_beta(cm, ut), "unrooted")
+})

@@ -61,7 +61,7 @@
 #' @examples
 #' pd(comm_a, phylotree)
 pd <- function(comm, tree, include.root = TRUE, standardize = TRUE) {
-  dat <- pd_prep(comm, tree)
+  dat <- pd_prep(comm, tree, rooted = include.root)
   site_df(pd_cols(dat, include.root, standardize), dat$comm)
 }
 
@@ -98,9 +98,18 @@ pd_cols <- function(dat, include.root, standardize) {
 # Check the community data and the phylogeny of pd() and phylo_beta(), and
 # match them: the tree in postorder with branch lengths, the presence/absence
 # matrix, and for each tip its column in it (-1 if none)
-pd_prep <- function(comm, tree) {
+pd_prep <- function(comm, tree, rooted = TRUE) {
   if (!inherits(tree, "phylo")) {
     stop("`tree` must be a phylogeny (class \"phylo\").", call. = FALSE)
+  }
+  # measures from the root (rooted PD, PhyloSor, UniFrac, PE) use the first
+  # node of an unrooted phylogeny as its root (unrooted phylogenies have a
+  # basal trichotomy; other basal polytomies, e.g. star trees, are taken as
+  # rooted)
+  if (rooted && !ape::is.rooted(tree) && sum(tree$edge[, 1] == ape::Ntip(tree) + 1L) == 3) {
+    warning("The phylogeny is unrooted: its basal node is used as the root. Root it ",
+            "(e.g. with ape::root()) for measures that include the branches to the root.",
+            call. = FALSE)
   }
   comm <- comm_matrix(comm)
   sp <- colnames(comm)

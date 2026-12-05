@@ -111,10 +111,10 @@ match_comm_tree = function(comm, tree, comm_2 = NULL){
   if(!all(comm_taxa %in% tree_tips)){
     message("Dropping species from the community data that are not in the phylogeny")
   }
-  comm = comm[, tree$tip.label] # this will sort the comm data, and remove sp if needed
+  comm = comm[, tree$tip.label, drop = FALSE] # this will sort the comm data, and remove sp if needed
 
   if(!is.null(comm_2)){
-    return(list(comm = comm, tree = tree, comm_2 = comm_2[, tree$tip.label]))
+    return(list(comm = comm, tree = tree, comm_2 = comm_2[, tree$tip.label, drop = FALSE]))
   } else {
     return(list(comm = comm, tree = tree))
   }
@@ -173,6 +173,9 @@ align_comm_V = function(comm, tree, prune.tree = FALSE, scale.vcv = TRUE){
     stop("Species names in the community data are not unique: ",
          name_list(unique(comm_sp[duplicated(comm_sp)])), call. = FALSE)
   if (inherits(tree, "phylo")) {
+    if (anyDuplicated(tree$tip.label))
+      stop("The phylogeny has duplicated tip labels: ",
+           name_list(unique(tree$tip.label[duplicated(tree$tip.label)])), call. = FALSE)
     if (is.null(tree$edge.length)) tree = ape::compute.brlen(tree, 1) # If phylo has no given branch lengths
     sp = tree$tip.label[tree$tip.label %in% comm_sp] # in the order of the tips
     check_species_overlap(comm_sp, sp, "phylogeny")
@@ -217,6 +220,7 @@ vcv_tips = function(tree, tips) {
 
 # A covariance matrix given as `tree`: square, symmetric, named, no NA.
 check_cov_matrix = function(V) {
+  if (inherits(V, "dist")) V = as.matrix(V) # a distance matrix (e.g. for mpd())
   if (inherits(V, "Matrix")) V = as.matrix(V)
   if (is.data.frame(V)) V = as.matrix(V)
   if (!is.matrix(V) || !is.numeric(V) || nrow(V) != ncol(V)) {
@@ -231,6 +235,9 @@ check_cov_matrix = function(V) {
   if (!identical(rownames(V), colnames(V)))
     stop("The row names and column names of the phylogenetic var-covar matrix differ.",
          call. = FALSE)
+  if (anyDuplicated(colnames(V)))
+    stop("The phylogenetic var-covar matrix has duplicated species names: ",
+         name_list(unique(colnames(V)[duplicated(colnames(V))])), call. = FALSE)
   if (anyNA(V))
     stop("The phylogenetic var-covar matrix has missing values (NA).", call. = FALSE)
   if (!is_symmetric_cpp(V, 1e-8))

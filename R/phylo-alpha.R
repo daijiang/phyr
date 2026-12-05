@@ -196,7 +196,8 @@ phylo_alpha <- function(comm, tree,
   z <- list()     # and their null mean, sd and ses
   pdat <- dat <- NULL
   if (any(index %in% tree_idx)) {
-    pdat <- pd_prep(comm, tree)
+    # (PE is rooted; PD with include.root = TRUE)
+    pdat <- pd_prep(comm, tree, rooted = "pe" %in% index || ("pd" %in% index && include.root))
     if ("pd" %in% index) {
       x <- pd_cols(pdat, include.root, standardize)
       vals$PD <- x$PD
