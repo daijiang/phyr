@@ -1,5 +1,14 @@
 # pglmm(bayes = TRUE, sparse = TRUE): sparse precision and phylogenetic flow
 
+# The fits of this file use the default priors of INLA, with which several
+# variances of the small simulated data sets are set by the prior: pglmm()
+# without that warning (it is tested at the end of the file, with phyr::pglmm())
+pglmm <- function(...) {
+  withCallingHandlers(phyr::pglmm(...), warning = function(w) {
+    if (grepl("is about its prior", conditionMessage(w))) invokeRestart("muffleWarning")
+  })
+}
+
 sim_bayes_sparse_data <- function(nsp = 25, nsite = 6) {
   set.seed(7)
   phy <- ape::rcoal(nsp)
@@ -332,7 +341,7 @@ test_that("the bayesian variances summarise the posteriors of 1 / precision", {
   # the default prior of INLA: the variances it sets are named
   sb <- s
   sb$d$yb <- rbinom(nrow(sb$d), 1, 0.5)
-  expect_warning(pglmm(yb ~ x + (1 | sp) + (1 | site), sb$d, family = "binomial", bayes = TRUE,
+  expect_warning(phyr::pglmm(yb ~ x + (1 | sp) + (1 | site), sb$d, family = "binomial", bayes = TRUE,
                        add.obs.re = FALSE),
                  "The posterior of the variance of .*1\\|sp.* is about its prior")
 })
