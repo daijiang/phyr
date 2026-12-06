@@ -519,8 +519,12 @@ static double pql_ll_and_grad(unsigned n_par, const double* x, double* grad,
     } else {
         arma::vec pq = 1.0 / W;
         arma::sp_mat A_sp = arma::sp_mat(arma::diagmat(pq));
-        for (int j = 0; j < q_Nested; ++j)
-            A_sp = A_sp + sn_vec[j]*sn_vec[j] * arma::sp_mat(nested[j]);
+        for (int j = 0; j < q_Nested; ++j) {
+            // copy-initialized: constructing sp_mat directly from the list element is
+            // ambiguous for older compilers (g++ in C++14 mode on R 4.1)
+            arma::sp_mat njsp = nested[j];
+            A_sp = A_sp + sn_vec[j]*sn_vec[j] * njsp;
+        }
         arma::mat A1(A_sp);
 
         arma::mat chol_A;
