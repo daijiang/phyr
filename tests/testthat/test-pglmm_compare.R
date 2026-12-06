@@ -82,7 +82,7 @@ test_that("pglmm_compare with bayes = TRUE gives the same estimates as before", 
   z <- qfit(yg ~ x, data = cmp$d, phy = cmp$phy, bayes = TRUE)
   expect_equal(as.vector(z$B), c(2.445322988, 0.3942937328), tolerance = 1e-3)
   # the posterior means of the variances (1 / the posterior means of the
-  # precisions before phyr 2.0.0: 0.1444006164 and 0.2753523645)
+  # precisions before phyr 1.9.6: 0.1444006164 and 0.2753523645)
   expect_equal(unname(z$s2n), 0.1714701586, tolerance = 1e-3)
   expect_equal(unname(z$s2resid), 0.3031554685, tolerance = 1e-3)
   expect_s3_class(z, "communityPGLMM")

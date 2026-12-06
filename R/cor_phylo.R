@@ -794,7 +794,7 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'     overall likelihood (\code{REML = FALSE}).}
 #'   \item{`BIC`}{BIC for either the restricted likelihood (\code{REML = TRUE}) or the
 #'     overall likelihood (\code{REML = FALSE}), with a penalty of \eqn{\log(n)}{log(n)}
-#'     per parameter (\eqn{\log(n/\pi)}{log(n / pi)} before phyr 2.0.0, as in
+#'     per parameter (\eqn{\log(n/\pi)}{log(n / pi)} before phyr 1.9.6, as in
 #'     `ape::corphylo()`).}
 #'   \item{`niter`}{Number of iterations the optimizer used (in all runs, with
 #'     `restart = TRUE`).}

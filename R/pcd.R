@@ -124,7 +124,7 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
   V = dat$Cmatrix
   comm = rm_site_noobs(dat$comm, warn = TRUE)
   # the species of the communities must be in the pool of the expectation
-  # (sp_pool; not in the results of pcd_pred() of phyr before 2.0.0)
+  # (sp_pool; not in the results of pcd_pred() of phyr before 1.9.6)
   if (!is.null(expectation$sp_pool)) {
     out.pool = setdiff(colnames(comm)[colSums(comm) > 0], expectation$sp_pool)
     if (length(out.pool)) {

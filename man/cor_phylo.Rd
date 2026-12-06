@@ -197,7 +197,7 @@ the log-likelihood of models of the unstandardized data.}
 overall likelihood (\code{REML = FALSE}).}
 \item{\code{BIC}}{BIC for either the restricted likelihood (\code{REML = TRUE}) or the
 overall likelihood (\code{REML = FALSE}), with a penalty of \eqn{\log(n)}{log(n)}
-per parameter (\eqn{\log(n/\pi)}{log(n / pi)} before phyr 2.0.0, as in
+per parameter (\eqn{\log(n/\pi)}{log(n / pi)} before phyr 1.9.6, as in
 \code{ape::corphylo()}).}
 \item{\code{niter}}{Number of iterations the optimizer used (in all runs, with
 \code{restart = TRUE}).}
