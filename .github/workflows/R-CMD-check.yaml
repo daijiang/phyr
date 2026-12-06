@@ -59,6 +59,9 @@ jobs:
           dependencies: ${{ matrix.config.deps || '"all"' }}
           extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown${{ matrix.config.extra }}
           needs: check
+          # a cache of their own: the default one would restore the library of
+          # the full job on the same OS and R version, suggested packages included
+          cache-version: ${{ matrix.config.deps && 'hard-1' || '1' }}
 
       # retry once: repository metadata downloads fail intermittently
       - uses: r-lib/actions/setup-r-dependencies@v2
@@ -67,6 +70,9 @@ jobs:
           dependencies: ${{ matrix.config.deps || '"all"' }}
           extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown${{ matrix.config.extra }}
           needs: check
+          # a cache of their own: the default one would restore the library of
+          # the full job on the same OS and R version, suggested packages included
+          cache-version: ${{ matrix.config.deps && 'hard-1' || '1' }}
 
       - uses: r-lib/actions/check-r-package@v2
         with:
