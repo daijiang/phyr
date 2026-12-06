@@ -23,8 +23,10 @@ jobs:
           - {os: ubuntu-latest,  r: 'release'}
           - {os: ubuntu-latest,  r: 'devel', http-user-agent: 'release'}
           - {os: ubuntu-latest,  r: 'oldrel-1'}
-          # the oldest R version of Depends, with the hard dependencies only
-          - {os: ubuntu-latest,  r: '4.1', deps: '"hard"', label: ', hard dependencies'}
+          # the oldest R version of Depends, with the hard dependencies only;
+          # Matrix >= 1.7-0 needs R >= 4.4, so its last 1.6 release comes from
+          # the CRAN archive
+          - {os: ubuntu-latest,  r: '4.1', deps: '"hard"', label: ', hard dependencies', extra: ', Matrix@1.6-5'}
           # as CRAN's noSuggests check: the suggested packages are not installed
           - {os: ubuntu-latest,  r: 'release', deps: '"hard"', label: ', hard dependencies'}
 
@@ -55,7 +57,7 @@ jobs:
         continue-on-error: true
         with:
           dependencies: ${{ matrix.config.deps || '"all"' }}
-          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown
+          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown${{ matrix.config.extra }}
           needs: check
 
       # retry once: repository metadata downloads fail intermittently
@@ -63,7 +65,7 @@ jobs:
         if: steps.deps.outcome == 'failure'
         with:
           dependencies: ${{ matrix.config.deps || '"all"' }}
-          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown
+          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown${{ matrix.config.extra }}
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2
