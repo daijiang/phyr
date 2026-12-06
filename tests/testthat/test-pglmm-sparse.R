@@ -383,10 +383,14 @@ test_that("the default optimizer of sparse = TRUE avoids a known poor optimum", 
   d <- d[sort(sample(nrow(d), round(0.7 * nrow(d)))), ]
   f <- y ~ x + (1 | sp__) + (1 | site__) + (1 | sp__@site__) + (1 | sp@site__)
   cr <- list(sp = phy, site = phs)
-  m1 <- pglmm(f, d, sparse = FALSE, cov_ranef = cr, standardize_cov = FALSE, optimizer = "subplex", reltol = 1e-10,
-              maxit = 5000)
+  # the reference is the best of two careful dense fits: one optimizer alone
+  # can stop at the poor optimum with some BLAS (subplex did on macOS CI)
+  ref <- max(vapply(c("subplex", "bobyqa"), function(o) {
+    pglmm(f, d, sparse = FALSE, cov_ranef = cr, standardize_cov = FALSE, optimizer = o, reltol = 1e-10,
+          maxit = 5000)$logLik
+  }, numeric(1)))
   m2 <- pglmm(f, d, cov_ranef = cr, standardize_cov = FALSE, sparse = TRUE)
-  expect_equal(m2$logLik, m1$logLik, tolerance = 1e-5)
+  expect_gte(m2$logLik, ref - 1e-4)
   # the other optimizers can be chosen
   for (o in c("nelder-mead-nlopt", "bobyqa")) {
     expect_true(is.finite(pglmm(f, d, cov_ranef = cr, sparse = TRUE, optimizer = o)$logLik))
