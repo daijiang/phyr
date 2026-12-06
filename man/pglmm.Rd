@@ -1062,10 +1062,13 @@ d$Y <- Y.sp + Y.site + Y.sp.attract + Y.site.attract + Y.sp.site.attract + Y.e
 # Plot random effects covariance matrices and then add phylogenies
 # Note that, if show.image and show.sim are not specified, pglmm_plot_ranef() shows
 # the covariance matrices if nspp * nsite < 200 and shows simulations
-# if nspp * nsite > 100
-re <- pglmm_plot_ranef(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) +
-                    (1|sp@site__) + (1|sp__@site__),
-                    data=d, cov_ranef = list(sp = phy.sp, site = phy.site))
+# if nspp * nsite > 100. The images need the packages gridExtra and latticeExtra.
+if (requireNamespace("gridExtra", quietly = TRUE) &&
+    requireNamespace("latticeExtra", quietly = TRUE)) {
+  re <- pglmm_plot_ranef(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) +
+                      (1|sp@site__) + (1|sp__@site__),
+                      data=d, cov_ranef = list(sp = phy.sp, site = phy.site))
+}
 
 # This flips the phylogeny to match to covariance matrices
 rot.phy.site <- phy.site
