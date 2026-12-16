@@ -571,7 +571,15 @@ of the joint posterior (which needs \code{posterior.sample = TRUE}). \code{repul
 and \code{simulate()} of \code{"flow"} models are not available yet. With \code{"flow"},
 the rates are linked to the observations by the matrix
 \code{A} of \code{control.predictor} of INLA (as in fibre), so \code{inla.model} has more
-fitted values than observations (the first ones are those of the observations).}
+fitted values than observations (the first ones are those of the observations).
+\code{"flow"} is slower: the matrix factorized by INLA links each branch to all
+the branches above and below it (instead of each node to its parent only with
+\code{"precision"}), so its size grows with the number of branches from the root to
+the tips. In our tests, the two took about the same time up to 1000 species, and
+\code{"flow"} was about 1.5 to 3.5 times slower for 5000 to 20000 species or for
+community models (species by sites), and 60 times slower for a very unbalanced
+(ladder-like) phylogeny of 1000 species. Use it when the posterior of the rates is of
+interest.}
 
 \item{weights}{Optional prior weights, as in \code{\link[=lm]{lm()}} and \code{\link[=glm]{glm()}}: a column of \code{data}
 (e.g. \code{weights = w}, or \code{"w"}) or a vector with one positive value per row of \code{data}.

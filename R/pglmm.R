@@ -548,6 +548,14 @@
 #'   the rates are linked to the observations by the matrix
 #'   \code{A} of \code{control.predictor} of INLA (as in fibre), so \code{inla.model} has more
 #'   fitted values than observations (the first ones are those of the observations).
+#'   \code{"flow"} is slower: the matrix factorized by INLA links each branch to all
+#'   the branches above and below it (instead of each node to its parent only with
+#'   \code{"precision"}), so its size grows with the number of branches from the root to
+#'   the tips. In our tests, the two took about the same time up to 1000 species, and
+#'   \code{"flow"} was about 1.5 to 3.5 times slower for 5000 to 20000 species or for
+#'   community models (species by sites), and 60 times slower for a very unbalanced
+#'   (ladder-like) phylogeny of 1000 species. Use it when the posterior of the rates is of
+#'   interest.
 #' @param standardize_cov How the covariance matrices of \code{cov_ranef} (and those of
 #'   phylogenies, \code{ape::vcv(tree)}) are standardized before fitting (see
 #'   "Standardization of the covariance matrices" in the Details of \code{\link{pglmm}()}):
