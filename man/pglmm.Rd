@@ -179,11 +179,10 @@ group variables that are used as random terms with specified covariance matrices
 (without the two underscores, e.g. \code{list(sp = tree1, site = tree2)}). The actual object
 can be either a phylogeny with class "phylo" or a prepared covariance matrix. If it is a phylogeny,
 \code{pglmm} will prune it and then convert it to a covariance matrix assuming Brownian motion evolution.
-\code{pglmm} will also standardize all covariance matrices to have determinant of one (unless
-\code{standardize_cov = FALSE}), so the
-estimated variances of these terms are on the scale of the standardized matrices; use
-\code{scale_factors} of the fitted model to rescale them (see "Extracting the variances of random
-terms" in Details). Group variables
+\code{pglmm} then standardizes all covariance matrices as set by \code{standardize_cov} (by default,
+to a mean diagonal of one), and the estimated variances of these terms are on the scale of
+the standardized matrices (see "Standardization of the covariance matrices" in the
+Details of \code{\link[=pglmm]{pglmm()}}). Group variables
 will be converted to factors and all covariance matrices will be rearranged so that rows and
 columns are in the same order as the levels of their corresponding group variables.}
 
@@ -449,7 +448,7 @@ or \code{geiger::rescale(tree, "OU", alpha = a)}), Pagel's \eqn{\lambda}, \eqn{\
 \eqn{\delta}, or early burst. As with \code{sparse = FALSE}, the parameters of these models
 (e.g. \eqn{\alpha}) are not estimated by \code{pglmm()}; they can be chosen by fitting the
 model over a grid of values and comparing the log-likelihoods, which is fast with
-\code{sparse = TRUE}. With \code{standardize_cov = TRUE}, the overall scale of the
+\code{sparse = TRUE}. With \code{standardize_cov = "diag"} or \code{"det"}, the overall scale of the
 transformed tree (e.g. \eqn{\sigma^2} of the OU model) has no effect. The OU transformation
 is exact for ultrametric trees; for non-ultrametric trees, check that it matches the
 assumption about the root. Covariance matrices that cannot be written as a tree with
@@ -457,18 +456,20 @@ non-negative branch lengths (e.g. an arbitrary similarity matrix) are used throu
 (dense) inverse; give the transformed phylogeny itself, not its covariance matrix, if it
 has been rounded.}
 
-\item{standardize_cov}{Logical (default \code{TRUE}). Whether to standardize the covariance
-matrices of \code{cov_ranef} to have a determinant of one (a phylogeny is first converted to
-its covariance matrix, which is divided by its largest element). If \code{FALSE}, the matrices
-are used as given: a covariance matrix is used as it is, and a phylogeny gives
-\code{ape::vcv(tree)}, on the scale of its branch lengths. The variances of the random terms
-(\code{s2r}, \code{s2n}) are then on the scale of these matrices, so that, e.g., the
-variance of \code{1|sp__} with a phylogenetic correlation matrix
-(\code{ape::vcv(tree, corr = TRUE)}) or an ultrametric tree with a height of one is directly
-comparable with the variance of \code{1|sp} and with software that does not standardize the
-matrices. The likelihood, the fixed effects and the predictions do not depend on this
-choice; only the scale of the variances (and of \code{s2.init}) does. Not used when
-\code{random.effects} is given.}
+\item{standardize_cov}{How the covariance matrices of \code{cov_ranef} (and those of
+phylogenies, \code{ape::vcv(tree)}) are standardized before fitting (see
+"Standardization of the covariance matrices" in the Details of \code{\link{pglmm}()}):
+\code{"diag"} (the default) to a mean diagonal of one (for an ultrametric tree, its
+correlation matrix), so that the variances of the random terms are the variances of an
+average level, on the same scale as those of terms without covariance matrix (such as
+\code{1|sp}) and as those of other software; \code{"det"}, divided by the largest
+element and then to a determinant of one (the default before phyr 1.9.6, which reproduces
+earlier results, Ives and Helmus 2011 and \code{pez}); \code{"none"}, as given (a phylogeny on the scale of its branch lengths).
+\code{TRUE} and \code{FALSE}, the values of earlier versions, are \code{"det"} and
+\code{"none"}. The likelihood, the fixed effects, the random effects of \code{ranef()} and
+the predictions do not depend on this choice; only the scale of the variances of the terms
+with covariance matrices (and of their \code{s2.init} with \code{sparse = FALSE}) does.
+Not used when \code{random.effects} is given.}
 
 \item{method}{For binomial and poisson models with \code{bayes = FALSE}, the
 approximation of the likelihood (negative binomial and Gamma models, \code{family =
@@ -635,30 +636,31 @@ terms themselves (\code{ss^2} equals \code{s2r} and \code{s2n}); for gaussian mo
 }
 In all cases, the covariance contribution of the \emph{i}th term is
 \eqn{\sigma_i^2 V_{i,\rm std}}{sigma_i^2 * V_i_std}, where \eqn{V_{i,\rm std}}{V_i_std} is
-the det=1 standardized covariance matrix (see Details), so these are \emph{not} standard
-deviations on the original covariance scale. For variance inference use \code{s2r},
+the standardized covariance matrix (see \code{standardize_cov} and Details), not the
+matrix given in \code{cov_ranef}. For variance inference use \code{s2r},
 \code{s2n}, or \code{s2resid} (or \code{VarCorr()}); do \emph{not} use \code{ss^2} as a
 variance estimate for gaussian models.}
 \item{s2r}{variance parameters \eqn{\sigma_i^2}{sigma_i^2} for non-nested random effects,
-relative to the det=1 standardized covariance matrices (see Details). These are the
-recommended output for variance inference. To obtain the effective per-observation variance
-on a scale comparable across all random effects (including non-phylogenetic terms), multiply
-by \code{scale_factors}: \code{s2r * scale_factors[names(s2r)]}.}
-\item{s2n}{variance parameters for nested random effects; same scale as \code{s2r}.
-Use \code{s2n * scale_factors[names(s2n)]} for the comparable per-observation variance.}
+relative to the standardized covariance matrices (see \code{standardize_cov} and Details).
+These are the recommended output for variance inference. With the default
+\code{standardize_cov = "diag"}, they are the variances of an average level, comparable
+across terms; otherwise, multiply them by \code{scale_factors} for that:
+\code{s2r * scale_factors[names(s2r)]}.}
+\item{s2n}{variance parameters for nested random effects; same scale as \code{s2r}
+(\code{s2n * scale_factors[names(s2n)]} for the variance of an average observation).}
 \item{s2resid}{for linear mixed models, the residual variance. The residual always uses an
 identity covariance matrix (\code{scale_factor = 1}), so \code{s2resid} is directly
 interpretable without any rescaling.}
-\item{scale_factors}{named numeric vector with one entry per random effect term. Each value is
-\code{mean(diag(V_std))}, the mean diagonal of the det=1 standardized covariance matrix for
-that term (averaged over its levels, not over observations); with
-\code{standardize_cov = FALSE}, the mean diagonal of the matrix as given. For identity-based
-(non-phylogenetic) terms this equals 1, meaning \code{s2r} is already on an interpretable
-scale. For a phylogenetic term from an ultrametric tree or a correlation matrix, this equals
-\eqn{1 / \det(V_{\rm orig})^{1/n}}{1/det(V_orig)^(1/n)} and is typically much larger than 1.
-Multiplying \code{s2r[i] * scale_factors[i]} gives the variance of the \emph{i}th random
-effect for an average level, comparable across all terms in the model and with software that
-does not standardize the covariance matrices (see Details).}
+\item{scale_factors}{named numeric vector with one entry per random effect term: the mean
+diagonal of the standardized covariance matrix of the term (over its levels; over the
+observations for nested terms), 1 for terms without a covariance matrix.
+\code{s2r[i] * scale_factors[i]} is the variance of the \emph{i}th random effect for an
+average level, comparable across all terms in the model and with other software (see
+Details). With the default \code{standardize_cov = "diag"}, they are 1 (for nested terms
+with phylogenies that are not ultrametric, or with repulsion, they can differ slightly from
+1 when the levels have different numbers of observations). With \code{"det"}, they are
+larger than 1 for phylogenies, and grow with the number of species; with \code{"none"},
+they are the mean diagonal of the matrices as given.}
 \item{s2r.ci}{Bayesian credible interval for random effects variances for non-nested random effects.
 This is set to NULL if \code{bayes = FALSE}}
 \item{s2n.ci}{Bayesian credible interval for random effects variances for nested random effects.
@@ -681,7 +683,9 @@ of the likelihood, \code{"PQL"} or \code{"Laplace"} (see the argument \code{meth
 \item{DIC}{for Bayesian PGLMM, this is the Deviance Information Criterion metric of model fit. This is set to NULL if \code{bayes = FALSE}.}
 \item{REML}{whether or not REML is used (\code{TRUE} or \code{FALSE}).}
 \item{bayes}{whether or not a Bayesian model was fit.}
-\item{standardize_cov}{the value of the argument \code{standardize_cov}.}
+\item{standardize_cov}{the standardization of the covariance matrices: \code{"diag"},
+\code{"det"} or \code{"none"} (\code{TRUE} and \code{FALSE} given as \code{"det"} and
+\code{"none"}).}
 \item{marginal.summ}{The specified summary statistic used to summarize the Bayesian marginal distributions.
 Only present if \code{bayes = TRUE}}
 \item{s2.init}{the user-provided initial estimates of \code{s2}}
@@ -747,12 +751,29 @@ Or you can prepare the random terms manually (not recommended for simple models 
 
 \code{z <- pglmm(Y ~ X, data = data, family = "gaussian", random.effects = list(re.1, re.2))}
 
-By default (\code{standardize_cov = TRUE}), the covariance matrix \eqn{V}{V} is standardized
-to have determinant equal to 1 before fitting.
-Specifically, for an \eqn{n \times n}{n x n} covariance matrix \eqn{V}{V}, \code{pglmm} uses
-\eqn{V_{\rm std} = V / \det(V)^{1/n}}{V_std = V / det(V)^(1/n)}, which has \eqn{\det(V_{\rm std}) = 1}{det(V_std) = 1}.
-This ensures that the variance parameter \eqn{\sigma^2}{sigma^2} has a consistent scale regardless
-of the absolute magnitude of \eqn{V}{V}.
+\strong{Standardization of the covariance matrices.} The covariance matrix \eqn{V}{V} of each
+term with a phylogeny or a covariance matrix in \code{cov_ranef} (\eqn{n \times n}{n x n}, for
+its \eqn{n}{n} levels) is standardized before fitting, as set by \code{standardize_cov}:
+\describe{
+\item{\code{"diag"} (the default)}{\eqn{V_{\rm std} = V / \overline{\rm diag}(V)}{V_std = V /
+  mean(diag(V))}, so that the variance of an average level is one. For an ultrametric
+phylogeny, \eqn{V_{\rm std}}{V_std} is its correlation matrix,
+\code{ape::vcv(tree, corr = TRUE)}, the matrix usually given to \code{glmmTMB},
+\code{brms} or \code{MCMCglmm}.}
+\item{\code{"det"}}{\eqn{V}{V} is divided by its largest element, then by
+\eqn{\det(V)^{1/n}}{det(V)^(1/n)}, so that \eqn{\det(V_{\rm std}) = 1}{det(V_std) = 1}
+(Ives and Helmus 2011, and the \code{pez} package; the default of phyr before 1.9.6,
+\code{standardize_cov = TRUE}). The first step removes the scale of the branch lengths;
+the second makes the scale depend on the number of levels: the mean diagonal of
+\eqn{V_{\rm std}}{V_std} grows roughly in proportion to it (for random trees, about 4
+with 20 species and in the hundreds with a few thousand species).}
+\item{\code{"none"}}{\eqn{V}{V} as given (a phylogeny gives \code{ape::vcv(tree)}, on the
+scale of its branch lengths).}
+}
+With \code{repulsion = TRUE}, the covariance matrix of a phylogenetic variable of a nested
+term is the inverse of \eqn{V_{\rm std}}{V_std}; with \code{"diag"}, this inverse is
+standardized again to a mean diagonal of one (with \code{"det"}, it already has a determinant
+of one).
 
 \strong{Extracting the variances of random terms.} Two things are easy to get wrong when the
 estimated variances are reported, or compared with those of other software (e.g.
@@ -765,24 +786,17 @@ of the random terms \emph{relative to the residual standard deviation}
 of \code{1 / s2resid} (see \code{ss} in Value).
 \item \strong{The variance of a term with a covariance matrix is on the scale of the
 standardized matrix.} The model is fitted as \eqn{\sigma^2 V_{\rm std}}{sigma^2 * V_std}, so
-\code{s2r} and \code{s2n} are relative to \eqn{V_{\rm std}}{V_std}, not to the matrix (or
-phylogeny) given in \code{cov_ranef}. Standardizing a phylogenetic correlation matrix
-(diagonal of 1) to a determinant of one inflates its diagonal (often several-fold, more with
-more species), whereas the identity matrix of a non-phylogenetic term such as \code{1|sp} is
-unchanged. As a result, the \code{s2r} of \code{1|sp} and \code{1|sp__} are \emph{not} on
-the same scale, and the \code{s2r} of \code{1|sp__} is much smaller than the phylogenetic
-variance on the scale of the correlation matrix. To put a term on the scale of an
-average level (for a correlation matrix or an ultrametric tree, the scale of the original
-matrix), multiply it by the mean diagonal of the standardized matrix:
-\deqn{\sigma^2_{\rm obs} = \sigma^2_{\rm std} \times \overline{\rm diag}(V_{\rm std})}{sigma2_obs = s2r * mean(diag(V_std))}
-The fitted model returns these factors as \code{scale_factors} (1 for terms without a
-covariance matrix and for the residual):
+\code{s2r} and \code{s2n} are relative to \eqn{V_{\rm std}}{V_std}. With the default
+\code{standardize_cov = "diag"}, this is the variance of an average level: the variances
+of \code{1|sp__} and \code{1|sp} are on the same scale, and comparable with those of
+software given a phylogenetic correlation matrix. With \code{"det"} or \code{"none"}, they
+are not: multiply the variance of each term by the mean diagonal of its standardized
+matrix, which the fitted model returns as \code{scale_factors} (1 for terms without a
+covariance matrix and for the residual, and for terms with one under \code{"diag"}):
 \code{fit$s2r * fit$scale_factors[names(fit$s2r)]} and
-\code{fit$s2n * fit$scale_factors[names(fit$s2n)]}. Do this before comparing the variances of
-different terms (e.g. to calculate the proportion of the variance among species that is
-phylogenetic) or comparing them with other software. Alternatively, fit the model with
-\code{standardize_cov = FALSE}, so that the variances are on the scale of the matrices as
-given (with a phylogeny, on the scale of its branch lengths).
+\code{fit$s2n * fit$scale_factors[names(fit$s2n)]}. Do this before comparing the variances
+of different terms (e.g. to calculate the proportion of the variance among species that is
+phylogenetic) or comparing them with other software.
 }
 The estimates of fixed effects, the likelihood, and the group-level estimates of
 \code{\link{ranef}()} do not depend on the standardization.
@@ -858,9 +872,10 @@ phylogenetic term alone (as with a single \code{propto()} term in glmmTMB)
 assumes that all the differences among species follow the phylogeny: the
 species-specific variation is then forced into the phylogenetic variance (or
 the residuals), which can distort it and the standard errors of the fixed
-effects. The ratio of the phylogenetic variance (multiplied by its
-\code{scale_factors}) to the sum of the two is a measure of phylogenetic signal,
-as Pagel's lambda (see the examples of \code{\link[=VarCorr]{VarCorr()}}).
+effects. The ratio of the phylogenetic variance to the sum of the two (with
+\code{standardize_cov = "det"} or \code{"none"}, both multiplied by their
+\code{scale_factors}) is a measure of phylogenetic signal, as Pagel's lambda (see
+the examples of \code{\link[=VarCorr]{VarCorr()}}).
 
 The two terms are nearly confounded, and with few species or few rows per
 species, the data may not separate them well, even when their sum is well

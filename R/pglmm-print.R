@@ -4,9 +4,10 @@
 #'
 #' The variances of random terms that are printed are those of [VarCorr()]. For
 #' a term with a covariance matrix (e.g. `1|sp__`) they are on the scale of the
-#' matrix standardized to have a determinant of one, so they are not directly
-#' comparable with the variances of other terms; multiply them by
-#' `scale_factors` of the fitted model first (see the Details of [pglmm()]).
+#' standardized matrix: with the default `standardize_cov = "diag"` of
+#' [pglmm()], the variance of an average level, comparable with the variances
+#' of other terms; with `"det"` or `"none"`, multiply them by `scale_factors` of
+#' the fitted model first (see the Details of [pglmm()]).
 #'
 #' @method summary communityPGLMM
 #' @param object A fitted model with class communityPGLMM.

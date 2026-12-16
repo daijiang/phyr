@@ -234,18 +234,20 @@ phylogeny, which is much faster for large phylogenies (see Details and
 unless \code{ML.init = TRUE}; \code{FALSE} before phyr 1.5.0); use \code{sparse = FALSE} for the dense
 covariance matrix (then also returned in \code{vcv.phy}).}
 
-\item{standardize_cov}{Logical (default \code{TRUE}). Whether to standardize the covariance
-matrices of \code{cov_ranef} to have a determinant of one (a phylogeny is first converted to
-its covariance matrix, which is divided by its largest element). If \code{FALSE}, the matrices
-are used as given: a covariance matrix is used as it is, and a phylogeny gives
-\code{ape::vcv(tree)}, on the scale of its branch lengths. The variances of the random terms
-(\code{s2r}, \code{s2n}) are then on the scale of these matrices, so that, e.g., the
-variance of \code{1|sp__} with a phylogenetic correlation matrix
-(\code{ape::vcv(tree, corr = TRUE)}) or an ultrametric tree with a height of one is directly
-comparable with the variance of \code{1|sp} and with software that does not standardize the
-matrices. The likelihood, the fixed effects and the predictions do not depend on this
-choice; only the scale of the variances (and of \code{s2.init}) does. Not used when
-\code{random.effects} is given.}
+\item{standardize_cov}{How the covariance matrices of \code{cov_ranef} (and those of
+phylogenies, \code{ape::vcv(tree)}) are standardized before fitting (see
+"Standardization of the covariance matrices" in the Details of \code{\link{pglmm}()}):
+\code{"diag"} (the default) to a mean diagonal of one (for an ultrametric tree, its
+correlation matrix), so that the variances of the random terms are the variances of an
+average level, on the same scale as those of terms without covariance matrix (such as
+\code{1|sp}) and as those of other software; \code{"det"}, divided by the largest
+element and then to a determinant of one (the default before phyr 1.9.6, which reproduces
+earlier results, Ives and Helmus 2011 and \code{pez}); \code{"none"}, as given (a phylogeny on the scale of its branch lengths).
+\code{TRUE} and \code{FALSE}, the values of earlier versions, are \code{"det"} and
+\code{"none"}. The likelihood, the fixed effects, the random effects of \code{ranef()} and
+the predictions do not depend on this choice; only the scale of the variances of the terms
+with covariance matrices (and of their \code{s2.init} with \code{sparse = FALSE}) does.
+Not used when \code{random.effects} is given.}
 
 \item{method}{For binomial and poisson data, \code{"Laplace"} (default since
 phyr 1.5.0) or \code{"PQL"} (the default of earlier versions): see Details and
@@ -336,9 +338,11 @@ model. This is especially true for binary data, because in regression for
 binary dependent variables, only the off-diagonal elements (i.e., covariances)
 of matrix \eqn{V} are biologically meaningful (see Ives & Garland 2014).
 The function converts a phylo tree object into a covariance matrix,
-and further standardizes this matrix to have determinant = 1 (unless
-\code{standardize_cov = FALSE}). This in effect
-standardizes the interpretation of the scalar \code{s2}. Although mathematically
+and standardizes it as set by \code{standardize_cov} (see \code{\link[=pglmm]{pglmm()}}): by default
+(\code{"diag"}), to a mean diagonal of one (for an ultrametric tree, its
+correlation matrix), so that \code{s2} is the phylogenetic variance of an average
+species, on the same scale as \code{s2resid}; \code{"det"} (the default before phyr
+1.9.6) gives a determinant of one, as in \code{ape::binaryPGLMM()}. Although mathematically
 not required, it is a very good idea to standardize the predictor
 (independent) variables to have mean 0 and variance 1. This will make the
 function more robust and improve the interpretation of the regression
@@ -446,7 +450,8 @@ fit_laplace <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.
                              method = "Laplace", REML = FALSE)
 fit_laplace
 
-# Compare with `binaryPGLMM`
+# Compare with `binaryPGLMM`, whose s2 is on the scale of a covariance matrix
+# with a determinant of one (standardize_cov = "det")
 ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 
 # Compare with `phyloglm`

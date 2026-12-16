@@ -61,8 +61,8 @@ For Bayesian models (\code{bayes = TRUE}), the estimates are summaries of the
 posterior marginal distributions of the latent random effects.
 
 All estimates are on the scale of the linear predictor. They do not depend on
-the standardization of the covariance matrices (e.g. to have determinant of
-one), because the estimated variance of the random term absorbs it.
+the standardization of the covariance matrices (\code{standardize_cov} of
+\code{\link[=pglmm]{pglmm()}}), because the estimated variance of the random term absorbs it.
 
 A phylogenetic term such as \code{(1 | sp__)} is fitted as two random terms (see
 \code{\link[=pglmm]{pglmm()}}): a non-phylogenetic one (\code{1|sp}) and a phylogenetic one (\code{1|sp__}).

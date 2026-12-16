@@ -207,8 +207,8 @@ pglmm_refit <- function(object, ...) {
 #' estimate, standard error, z statistic and p-value, and one row per random
 #' term (`effect = "ran_pars"`, `group` the name of the term as in
 #' [VarCorr()], `term = "var"`), with its variance (on the scale of the
-#' standardized covariance matrices for phylogenetic terms; see
-#' `scale_factors`). With `conf.int = TRUE`, the confidence intervals of
+#' standardized covariance matrices for phylogenetic terms, see
+#' `standardize_cov` of [pglmm()]). With `conf.int = TRUE`, the confidence intervals of
 #' [confint.communityPGLMM()] (profile likelihood intervals for the variances,
 #' which need several fits of the model).
 #'

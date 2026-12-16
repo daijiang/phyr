@@ -24,8 +24,9 @@
 #' has no likelihood to profile, and models fitted with `sparse = FALSE` keep
 #' no sparse factorization; their variances get `NA`. The variances of terms
 #' with a covariance matrix (e.g. a phylogeny) are on the scale of the
-#' standardized matrix, as `s2r` and `s2n` of the fitted model: multiply them
-#' by `scale_factors` to compare them with other terms (see [VarCorr()]).
+#' standardized matrix, as `s2r` and `s2n` of the fitted model (with
+#' `standardize_cov = "det"` or `"none"`, multiply them by `scale_factors` to
+#' compare them with other terms; see [VarCorr()]).
 #'
 #' For models fitted with `bayes = TRUE`, the intervals are the 95% credible
 #' intervals reported by INLA (`B.ci`, `s2r.ci`, `s2n.ci` and `s2resid.ci`).

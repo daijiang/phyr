@@ -247,11 +247,10 @@ group variables that are used as random terms with specified covariance matrices
 (without the two underscores, e.g. \code{list(sp = tree1, site = tree2)}). The actual object
 can be either a phylogeny with class "phylo" or a prepared covariance matrix. If it is a phylogeny,
 \code{pglmm} will prune it and then convert it to a covariance matrix assuming Brownian motion evolution.
-\code{pglmm} will also standardize all covariance matrices to have determinant of one (unless
-\code{standardize_cov = FALSE}), so the
-estimated variances of these terms are on the scale of the standardized matrices; use
-\code{scale_factors} of the fitted model to rescale them (see "Extracting the variances of random
-terms" in Details). Group variables
+\code{pglmm} then standardizes all covariance matrices as set by \code{standardize_cov} (by default,
+to a mean diagonal of one), and the estimated variances of these terms are on the scale of
+the standardized matrices (see "Standardization of the covariance matrices" in the
+Details of \code{\link[=pglmm]{pglmm()}}). Group variables
 will be converted to factors and all covariance matrices will be rearranged so that rows and
 columns are in the same order as the levels of their corresponding group variables.}
 

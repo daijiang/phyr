@@ -49,8 +49,9 @@ binomial and poisson models). Penalized quasi-likelihood (\code{method = "PQL"})
 has no likelihood to profile, and models fitted with \code{sparse = FALSE} keep
 no sparse factorization; their variances get \code{NA}. The variances of terms
 with a covariance matrix (e.g. a phylogeny) are on the scale of the
-standardized matrix, as \code{s2r} and \code{s2n} of the fitted model: multiply them
-by \code{scale_factors} to compare them with other terms (see \code{\link[=VarCorr]{VarCorr()}}).
+standardized matrix, as \code{s2r} and \code{s2n} of the fitted model (with
+\code{standardize_cov = "det"} or \code{"none"}, multiply them by \code{scale_factors} to
+compare them with other terms; see \code{\link[=VarCorr]{VarCorr()}}).
 
 For models fitted with \code{bayes = TRUE}, the intervals are the 95\% credible
 intervals reported by INLA (\code{B.ci}, \code{s2r.ci}, \code{s2n.ci} and \code{s2resid.ci}).

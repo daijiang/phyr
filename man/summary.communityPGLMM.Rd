@@ -27,7 +27,8 @@ terms (\code{varcor}, as \code{\link[=VarCorr]{VarCorr()}}) and \code{digits}.
 \description{
 The variances of random terms that are printed are those of \code{\link[=VarCorr]{VarCorr()}}. For
 a term with a covariance matrix (e.g. \code{1|sp__}) they are on the scale of the
-matrix standardized to have a determinant of one, so they are not directly
-comparable with the variances of other terms; multiply them by
-\code{scale_factors} of the fitted model first (see the Details of \code{\link[=pglmm]{pglmm()}}).
+standardized matrix: with the default \code{standardize_cov = "diag"} of
+\code{\link[=pglmm]{pglmm()}}, the variance of an average level, comparable with the variances
+of other terms; with \code{"det"} or \code{"none"}, multiply them by \code{scale_factors} of
+the fitted model first (see the Details of \code{\link[=pglmm]{pglmm()}}).
 }

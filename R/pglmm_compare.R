@@ -28,9 +28,11 @@
 #' binary dependent variables, only the off-diagonal elements (i.e., covariances)
 #' of matrix \eqn{V} are biologically meaningful (see Ives & Garland 2014).
 #' The function converts a phylo tree object into a covariance matrix,
-#' and further standardizes this matrix to have determinant = 1 (unless
-#' `standardize_cov = FALSE`). This in effect
-#' standardizes the interpretation of the scalar `s2`. Although mathematically
+#' and standardizes it as set by `standardize_cov` (see [pglmm()]): by default
+#' (`"diag"`), to a mean diagonal of one (for an ultrametric tree, its
+#' correlation matrix), so that `s2` is the phylogenetic variance of an average
+#' species, on the same scale as `s2resid`; `"det"` (the default before phyr
+#' 1.9.6) gives a determinant of one, as in `ape::binaryPGLMM()`. Although mathematically
 #' not required, it is a very good idea to standardize the predictor
 #' (independent) variables to have mean 0 and variance 1. This will make the
 #' function more robust and improve the interpretation of the regression
@@ -234,7 +236,8 @@
 #'                              method = "Laplace", REML = FALSE)
 #' fit_laplace
 #'
-#' # Compare with `binaryPGLMM`
+#' # Compare with `binaryPGLMM`, whose s2 is on the scale of a covariance matrix
+#' # with a determinant of one (standardize_cov = "det")
 #' ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #' 
 #' # Compare with `phyloglm`

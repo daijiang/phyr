@@ -73,11 +73,10 @@ group variables that are used as random terms with specified covariance matrices
 (without the two underscores, e.g. \code{list(sp = tree1, site = tree2)}). The actual object
 can be either a phylogeny with class "phylo" or a prepared covariance matrix. If it is a phylogeny,
 \code{pglmm} will prune it and then convert it to a covariance matrix assuming Brownian motion evolution.
-\code{pglmm} will also standardize all covariance matrices to have determinant of one (unless
-\code{standardize_cov = FALSE}), so the
-estimated variances of these terms are on the scale of the standardized matrices; use
-\code{scale_factors} of the fitted model to rescale them (see "Extracting the variances of random
-terms" in Details). Group variables
+\code{pglmm} then standardizes all covariance matrices as set by \code{standardize_cov} (by default,
+to a mean diagonal of one), and the estimated variances of these terms are on the scale of
+the standardized matrices (see "Standardization of the covariance matrices" in the
+Details of \code{\link[=pglmm]{pglmm()}}). Group variables
 will be converted to factors and all covariance matrices will be rearranged so that rows and
 columns are in the same order as the levels of their corresponding group variables.}
 
@@ -197,18 +196,20 @@ that parameter, with a warning.}
 \item{bayes_nested_matrix_as_list}{For \code{bayes = TRUE}, prepare the nested terms as a list of length 4
 as the old way?}
 
-\item{standardize_cov}{Logical (default \code{TRUE}). Whether to standardize the covariance
-matrices of \code{cov_ranef} to have a determinant of one (a phylogeny is first converted to
-its covariance matrix, which is divided by its largest element). If \code{FALSE}, the matrices
-are used as given: a covariance matrix is used as it is, and a phylogeny gives
-\code{ape::vcv(tree)}, on the scale of its branch lengths. The variances of the random terms
-(\code{s2r}, \code{s2n}) are then on the scale of these matrices, so that, e.g., the
-variance of \code{1|sp__} with a phylogenetic correlation matrix
-(\code{ape::vcv(tree, corr = TRUE)}) or an ultrametric tree with a height of one is directly
-comparable with the variance of \code{1|sp} and with software that does not standardize the
-matrices. The likelihood, the fixed effects and the predictions do not depend on this
-choice; only the scale of the variances (and of \code{s2.init}) does. Not used when
-\code{random.effects} is given.}
+\item{standardize_cov}{How the covariance matrices of \code{cov_ranef} (and those of
+phylogenies, \code{ape::vcv(tree)}) are standardized before fitting (see
+"Standardization of the covariance matrices" in the Details of \code{\link{pglmm}()}):
+\code{"diag"} (the default) to a mean diagonal of one (for an ultrametric tree, its
+correlation matrix), so that the variances of the random terms are the variances of an
+average level, on the same scale as those of terms without covariance matrix (such as
+\code{1|sp}) and as those of other software; \code{"det"}, divided by the largest
+element and then to a determinant of one (the default before phyr 1.9.6, which reproduces
+earlier results, Ives and Helmus 2011 and \code{pez}); \code{"none"}, as given (a phylogeny on the scale of its branch lengths).
+\code{TRUE} and \code{FALSE}, the values of earlier versions, are \code{"det"} and
+\code{"none"}. The likelihood, the fixed effects, the random effects of \code{ranef()} and
+the predictions do not depend on this choice; only the scale of the variances of the terms
+with covariance matrices (and of their \code{s2.init} with \code{sparse = FALSE}) does.
+Not used when \code{random.effects} is given.}
 }
 \value{
 A list with updated formula, random.effects, and updated cov_ranef.

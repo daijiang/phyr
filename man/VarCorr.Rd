@@ -32,14 +32,17 @@ Before version 1.5.0, this table was returned by \code{ranef()}.
 
 The variances are the elements \code{s2r}, \code{s2n} and \code{s2resid} of the fitted
 model. The variance of a term with a covariance matrix (e.g. a phylogenetic
-term such as \code{1|sp__}) is on the scale of that matrix after it was
-standardized to have a determinant of one, which is usually much smaller than
-the scale of the phylogenetic correlation matrix, whereas terms without a
-covariance matrix (e.g. \code{1|sp}) and the residual are not affected. The
-variances of different terms are therefore not directly comparable. Multiply
-them by \code{scale_factors} of the fitted model before comparing terms or
-comparing with other software (see "Extracting the variances of random terms"
-in the Details of \code{\link[=pglmm]{pglmm()}}, and the examples below).
+term such as \code{1|sp__}) is on the scale of that matrix after its
+standardization (\code{standardize_cov} of \code{\link[=pglmm]{pglmm()}}). With the default,
+\code{standardize_cov = "diag"}, the matrix has a mean diagonal of one (for an
+ultrametric phylogeny, it is its correlation matrix), so the variance is that
+of an average level: it can be compared directly with the variances of terms
+without a covariance matrix (e.g. \code{1|sp}), with the residual variance, and
+with the variances reported by software given a phylogenetic correlation
+matrix (e.g. glmmTMB, brms, MCMCglmm). With \code{standardize_cov = "det"} (the
+default before phyr 1.9.6) or \code{"none"}, it is not: multiply the variances by
+\code{scale_factors} of the fitted model first (see "Extracting the variances of
+random terms" in the Details of \code{\link[=pglmm]{pglmm()}}).
 }
 \examples{
 # community data: abundance of each species at each site
@@ -54,15 +57,16 @@ fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
 
-VarCorr(fit)
-# variances on a comparable scale: rescale the terms whose covariance
-# matrices were standardized (the phylogenetic term here)
 v <- VarCorr(fit)
-sf <- ifelse(rownames(v) == "residual", 1, fit$scale_factors[rownames(v)])
-setNames(v$Variance * sf, rownames(v))
+v
 # proportion of the variance among species that is phylogenetic
-v_sp <- v[c("1|sp", "1|sp__"), "Variance"] * fit$scale_factors[c("1|sp", "1|sp__")]
+v_sp <- v[c("1|sp", "1|sp__"), "Variance"]
 v_sp[2] / sum(v_sp)
+# with standardize_cov = "det" (the default before phyr 1.9.6), the variance
+# of 1|sp__ is on another scale: multiply it by its scale factor first
+fit_det <- update(fit, standardize_cov = "det")
+fit_det$scale_factors
+VarCorr(fit_det)[c("1|sp", "1|sp__"), "Variance"] * fit_det$scale_factors[c("1|sp", "1|sp__")]
 }
 \seealso{
 \code{\link[=ranef]{ranef()}} for the estimates of each level of the random terms.

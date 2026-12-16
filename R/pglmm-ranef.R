@@ -64,8 +64,8 @@ fixef.communityPGLMM <- function(object, ...) {
 #' posterior marginal distributions of the latent random effects.
 #'
 #' All estimates are on the scale of the linear predictor. They do not depend on
-#' the standardization of the covariance matrices (e.g. to have determinant of
-#' one), because the estimated variance of the random term absorbs it.
+#' the standardization of the covariance matrices (`standardize_cov` of
+#' [pglmm()]), because the estimated variance of the random term absorbs it.
 #'
 #' A phylogenetic term such as `(1 | sp__)` is fitted as two random terms (see
 #' [pglmm()]): a non-phylogenetic one (`1|sp`) and a phylogenetic one (`1|sp__`).
@@ -372,14 +372,17 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
 #'
 #' The variances are the elements `s2r`, `s2n` and `s2resid` of the fitted
 #' model. The variance of a term with a covariance matrix (e.g. a phylogenetic
-#' term such as `1|sp__`) is on the scale of that matrix after it was
-#' standardized to have a determinant of one, which is usually much smaller than
-#' the scale of the phylogenetic correlation matrix, whereas terms without a
-#' covariance matrix (e.g. `1|sp`) and the residual are not affected. The
-#' variances of different terms are therefore not directly comparable. Multiply
-#' them by `scale_factors` of the fitted model before comparing terms or
-#' comparing with other software (see "Extracting the variances of random terms"
-#' in the Details of [pglmm()], and the examples below).
+#' term such as `1|sp__`) is on the scale of that matrix after its
+#' standardization (`standardize_cov` of [pglmm()]). With the default,
+#' `standardize_cov = "diag"`, the matrix has a mean diagonal of one (for an
+#' ultrametric phylogeny, it is its correlation matrix), so the variance is that
+#' of an average level: it can be compared directly with the variances of terms
+#' without a covariance matrix (e.g. `1|sp`), with the residual variance, and
+#' with the variances reported by software given a phylogenetic correlation
+#' matrix (e.g. glmmTMB, brms, MCMCglmm). With `standardize_cov = "det"` (the
+#' default before phyr 1.9.6) or `"none"`, it is not: multiply the variances by
+#' `scale_factors` of the fitted model first (see "Extracting the variances of
+#' random terms" in the Details of [pglmm()]).
 #'
 #' @name VarCorr
 #' @title Extract variances of random terms
@@ -404,15 +407,16 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
 #'   data = dat, cov_ranef = list(sp = phy)
 #' )
 #'
-#' VarCorr(fit)
-#' # variances on a comparable scale: rescale the terms whose covariance
-#' # matrices were standardized (the phylogenetic term here)
 #' v <- VarCorr(fit)
-#' sf <- ifelse(rownames(v) == "residual", 1, fit$scale_factors[rownames(v)])
-#' setNames(v$Variance * sf, rownames(v))
+#' v
 #' # proportion of the variance among species that is phylogenetic
-#' v_sp <- v[c("1|sp", "1|sp__"), "Variance"] * fit$scale_factors[c("1|sp", "1|sp__")]
+#' v_sp <- v[c("1|sp", "1|sp__"), "Variance"]
 #' v_sp[2] / sum(v_sp)
+#' # with standardize_cov = "det" (the default before phyr 1.9.6), the variance
+#' # of 1|sp__ is on another scale: multiply it by its scale factor first
+#' fit_det <- update(fit, standardize_cov = "det")
+#' fit_det$scale_factors
+#' VarCorr(fit_det)[c("1|sp", "1|sp__"), "Variance"] * fit_det$scale_factors[c("1|sp", "1|sp__")]
 #' @importFrom nlme VarCorr
 #' @export VarCorr
 #' @method VarCorr communityPGLMM

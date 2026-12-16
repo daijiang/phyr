@@ -131,13 +131,15 @@ fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = ph
 VarCorr(fit)
 ```
 
-The variances of terms with a covariance matrix are on the scale of the matrix standardized to have a determinant of one: multiply them by `fit$scale_factors` before comparing them with other terms. The proportion of the variance among species that is phylogenetic, a measure of phylogenetic signal, is then:
+The covariance matrix of a phylogeny is standardized to a mean diagonal of one (for an ultrametric tree, its correlation matrix; `standardize_cov = "diag"`, the default since phyr 1.9.6), so the variance of `1|sp__` is that of an average species, on the same scale as the variance of `1|sp` and as the variances reported by glmmTMB, brms or MCMCglmm with the phylogenetic correlation matrix. The proportion of the variance among species that is phylogenetic, a measure of phylogenetic signal, is then:
 
 ```{r signal, eval = TRUE}
 v <- VarCorr(fit)
-v_sp <- v[c("1|sp", "1|sp__"), "Variance"] * fit$scale_factors[c("1|sp", "1|sp__")]
+v_sp <- v[c("1|sp", "1|sp__"), "Variance"]
 v_sp[2] / sum(v_sp)
 ```
+
+With `standardize_cov = "det"` (the default of earlier versions, as in Ives and Helmus 2011), the matrix has a determinant of one instead, and the variances of terms with a covariance matrix must be multiplied by `fit$scale_factors` before they are compared with other terms.
 
 # Confidence intervals
 
@@ -215,7 +217,7 @@ All models fitted with `pglmm()` have class of `communityPGLMM`. Here is a list 
 - `summary()`, `print()`: summary of the fit
 - `fixef()`: estimates of fixed effects, with their standard errors and p-values; `coef()` and `vcov()`: the estimates as a vector and their covariance matrix
 - `ranef()`: estimates of each level of random terms (e.g. one value per species), optionally with their conditional standard deviations (`condVar = TRUE`)
-- `VarCorr()`: variances and standard deviations of random terms
+- `VarCorr()`: variances and standard deviations of random terms (for terms with a covariance matrix, on the scale of the standardized matrix: with the default `standardize_cov = "diag"`, the variance of an average level)
 - `confint()`: confidence intervals of fixed effects and variances
 - `logLik()`, `AIC()`, `BIC()`, `anova()`: log-likelihood and model comparison
 - `pglmm_profile_LRT()`: likelihood ratio test of random terms

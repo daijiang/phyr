@@ -46,8 +46,8 @@ the fits of a model with several candidate phylogenies with Rubin's rules
 estimate, standard error, z statistic and p-value, and one row per random
 term (\code{effect = "ran_pars"}, \code{group} the name of the term as in
 \code{\link[=VarCorr]{VarCorr()}}, \code{term = "var"}), with its variance (on the scale of the
-standardized covariance matrices for phylogenetic terms; see
-\code{scale_factors}). With \code{conf.int = TRUE}, the confidence intervals of
+standardized covariance matrices for phylogenetic terms, see
+\code{standardize_cov} of \code{\link[=pglmm]{pglmm()}}). With \code{conf.int = TRUE}, the confidence intervals of
 \code{\link[=confint.communityPGLMM]{confint.communityPGLMM()}} (profile likelihood intervals for the variances,
 which need several fits of the model).
 
