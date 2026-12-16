@@ -63,6 +63,25 @@ jobs:
           # the full job on the same OS and R version, suggested packages included
           cache-version: ${{ matrix.config.deps && 'hard-1' || '1' }}
 
+      # a failed download can leave a broken PACKAGES file in pak's metadata
+      # cache ('Invalid line 1 in PACKAGES file'), which the retry would reuse:
+      # show the first line of each index file, then delete them all
+      - name: Show and clear pak's repository metadata
+        if: steps.deps.outcome == 'failure'
+        shell: Rscript {0}
+        run: |
+          library(pak, lib.loc = Sys.getenv("R_LIB_FOR_PAK"))
+          s <- pak::meta_summary()
+          for (f in s$raw_files) {
+            con <- if (grepl("[.]gz$", f)) gzfile(f) else file(f)
+            l1 <- tryCatch(readLines(con, n = 1L, warn = FALSE), error = function(e) conditionMessage(e),
+                           finally = close(con))
+            ok <- file.size(f) == 0 || (length(l1) == 1L && grepl(":", l1))
+            cat(if (file.size(f) == 0) "empty" else if (ok) "ok   " else "BAD  ", " ", file.size(f), " ", sub(s$cachepath, "", f, fixed = TRUE),
+                if (!ok) paste0("\n     first line: ", substr(paste(l1, collapse = ""), 1, 200)), "\n", sep = "")
+          }
+          pak::meta_clean(force = TRUE)
+
       # retry once: repository metadata downloads fail intermittently
       - uses: r-lib/actions/setup-r-dependencies@v2
         if: steps.deps.outcome == 'failure'
