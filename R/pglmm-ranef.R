@@ -380,7 +380,7 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
 #' without a covariance matrix (e.g. `1|sp`), with the residual variance, and
 #' with the variances reported by software given a phylogenetic correlation
 #' matrix (e.g. glmmTMB, brms, MCMCglmm). With `standardize_cov = "det"` (the
-#' default before phyr 1.9.6) or `"none"`, it is not: multiply the variances by
+#' default before phyr 1.9.7) or `"none"`, it is not: multiply the variances by
 #' `scale_factors` of the fitted model first (see "Extracting the variances of
 #' random terms" in the Details of [pglmm()]).
 #'
@@ -412,7 +412,7 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
 #' # proportion of the variance among species that is phylogenetic
 #' v_sp <- v[c("1|sp", "1|sp__"), "Variance"]
 #' v_sp[2] / sum(v_sp)
-#' # with standardize_cov = "det" (the default before phyr 1.9.6), the variance
+#' # with standardize_cov = "det" (the default before phyr 1.9.7), the variance
 #' # of 1|sp__ is on another scale: multiply it by its scale factor first
 #' fit_det <- update(fit, standardize_cov = "det")
 #' fit_det$scale_factors

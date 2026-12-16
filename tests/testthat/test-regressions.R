@@ -171,7 +171,7 @@ test_that("standardize_cov: \"diag\", \"det\" and \"none\" give the same fit on 
   expect_equal(unname(b$scale_factors), c(1, 3))
   # the scale factors of "det" grow with the number of species
   expect_gt(t1$scale_factors[["1|sp__"]], 2)
-  # TRUE and FALSE (before phyr 1.9.6) are "det" and "none"
+  # TRUE and FALSE (before phyr 1.9.7) are "det" and "none"
   expect_identical(fit(cov_ranef = list(sp = tree), standardize_cov = TRUE)$standardize_cov, "det")
   expect_identical(fit(cov_ranef = list(sp = tree), standardize_cov = FALSE)$standardize_cov, "none")
   expect_equal(fit(cov_ranef = list(sp = tree), standardize_cov = TRUE)$s2r, t1$s2r)

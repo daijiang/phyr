@@ -32,7 +32,7 @@
 #' (`"diag"`), to a mean diagonal of one (for an ultrametric tree, its
 #' correlation matrix), so that `s2` is the phylogenetic variance of an average
 #' species, on the same scale as `s2resid`; `"det"` (the default before phyr
-#' 1.9.6) gives a determinant of one, as in `ape::binaryPGLMM()`. Although mathematically
+#' 1.9.7) gives a determinant of one, as in `ape::binaryPGLMM()`. Although mathematically
 #' not required, it is a very good idea to standardize the predictor
 #' (independent) variables to have mean 0 and variance 1. This will make the
 #' function more robust and improve the interpretation of the regression

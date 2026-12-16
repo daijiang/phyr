@@ -1,6 +1,6 @@
-# phyr 1.9.6
+# phyr 1.9.7
 
-phyr 1.9.6 is the first release on CRAN since phyr 1.1.3; it includes the changes of phyr 1.5.0 to 1.9.3 below (which were released on GitHub only). This section lists the changes since 1.9.3. Some results change: see "Changes in results" first.
+phyr 1.9.7 is the first release on CRAN since phyr 1.1.3; it includes the changes of phyr 1.5.0 to 1.9.3 below (which were released on GitHub only). This section lists the changes since 1.9.3. Some results change: see "Changes in results" first.
 
 ## Changes in results
 

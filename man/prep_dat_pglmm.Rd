@@ -203,7 +203,7 @@ phylogenies, \code{ape::vcv(tree)}) are standardized before fitting (see
 correlation matrix), so that the variances of the random terms are the variances of an
 average level, on the same scale as those of terms without covariance matrix (such as
 \code{1|sp}) and as those of other software; \code{"det"}, divided by the largest
-element and then to a determinant of one (the default before phyr 1.9.6, which reproduces
+element and then to a determinant of one (the default before phyr 1.9.7, which reproduces
 earlier results, Ives and Helmus 2011 and \code{pez}); \code{"none"}, as given (a phylogeny on the scale of its branch lengths).
 \code{TRUE} and \code{FALSE}, the values of earlier versions, are \code{"det"} and
 \code{"none"}. The likelihood, the fixed effects, the random effects of \code{ranef()} and

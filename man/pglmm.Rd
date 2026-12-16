@@ -463,7 +463,7 @@ phylogenies, \code{ape::vcv(tree)}) are standardized before fitting (see
 correlation matrix), so that the variances of the random terms are the variances of an
 average level, on the same scale as those of terms without covariance matrix (such as
 \code{1|sp}) and as those of other software; \code{"det"}, divided by the largest
-element and then to a determinant of one (the default before phyr 1.9.6, which reproduces
+element and then to a determinant of one (the default before phyr 1.9.7, which reproduces
 earlier results, Ives and Helmus 2011 and \code{pez}); \code{"none"}, as given (a phylogeny on the scale of its branch lengths).
 \code{TRUE} and \code{FALSE}, the values of earlier versions, are \code{"det"} and
 \code{"none"}. The likelihood, the fixed effects, the random effects of \code{ranef()} and
@@ -762,7 +762,7 @@ phylogeny, \eqn{V_{\rm std}}{V_std} is its correlation matrix,
 \code{brms} or \code{MCMCglmm}.}
 \item{\code{"det"}}{\eqn{V}{V} is divided by its largest element, then by
 \eqn{\det(V)^{1/n}}{det(V)^(1/n)}, so that \eqn{\det(V_{\rm std}) = 1}{det(V_std) = 1}
-(Ives and Helmus 2011, and the \code{pez} package; the default of phyr before 1.9.6,
+(Ives and Helmus 2011, and the \code{pez} package; the default of phyr before 1.9.7,
 \code{standardize_cov = TRUE}). The first step removes the scale of the branch lengths;
 the second makes the scale depend on the number of levels: the mean diagonal of
 \eqn{V_{\rm std}}{V_std} grows roughly in proportion to it (for random trees, about 4

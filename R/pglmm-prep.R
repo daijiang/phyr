@@ -95,7 +95,7 @@ pglmm_cov_problem <- function(V, what, tree = FALSE) {
 
 # standardize_cov of pglmm(), pglmm_compare() and prep_dat_pglmm(): "diag"
 # (the default), "det" or "none". TRUE and FALSE, its values before phyr
-# 1.9.6, are "det" (the standardization TRUE meant) and "none".
+# 1.9.7, are "det" (the standardization TRUE meant) and "none".
 pglmm_standardize_arg <- function(x) {
   if (isTRUE(x)) return("det")
   if (isFALSE(x)) return("none")

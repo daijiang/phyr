@@ -561,7 +561,7 @@ pglmm_dense_random_effects <- function(object) {
   if (is.null(rep)) rep <- FALSE
   cr <- object$cov_ranef
   if (!is.list(cr)) cr <- NULL # NA without covariance matrices
-  # (fits of phyr < 1.9.6 have TRUE or FALSE, or nothing: TRUE)
+  # (fits of phyr < 1.9.7 have TRUE or FALSE, or nothing: TRUE)
   std <- if (is.null(object$standardize_cov)) "det" else object$standardize_cov
   suppressMessages(prep_dat_pglmm(
     object$formula_original, object$data, cr, repulsion = rep, family = object$family,

@@ -131,7 +131,7 @@ fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = ph
 VarCorr(fit)
 ```
 
-The covariance matrix of a phylogeny is standardized to a mean diagonal of one (for an ultrametric tree, its correlation matrix; `standardize_cov = "diag"`, the default since phyr 1.9.6), so the variance of `1|sp__` is that of an average species, on the same scale as the variance of `1|sp` and as the variances reported by glmmTMB, brms or MCMCglmm with the phylogenetic correlation matrix. The proportion of the variance among species that is phylogenetic, a measure of phylogenetic signal, is then:
+The covariance matrix of a phylogeny is standardized to a mean diagonal of one (for an ultrametric tree, its correlation matrix; `standardize_cov = "diag"`, the default since phyr 1.9.7), so the variance of `1|sp__` is that of an average species, on the same scale as the variance of `1|sp` and as the variances reported by glmmTMB, brms or MCMCglmm with the phylogenetic correlation matrix. The proportion of the variance among species that is phylogenetic, a measure of phylogenetic signal, is then:
 
 ```{r signal, eval = TRUE}
 v <- VarCorr(fit)

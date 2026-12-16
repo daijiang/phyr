@@ -29,7 +29,7 @@ test_that("pglmm_compare gives the same estimates as the earlier implementation"
   # reference values from pglmm_compare() of phyr before it used the formula
   # interface of pglmm() (it passed the covariance matrix via random.effects);
   # the REML log-likelihood of gaussian models no longer includes log|X'X| / 2
-  # (it was -46.09842325); standardize_cov = "det": the default before phyr 1.9.6
+  # (it was -46.09842325); standardize_cov = "det": the default before phyr 1.9.7
   ref <- list(
     g_reml = list(f = yg ~ x, fam = "gaussian", REML = TRUE,
                   B = c(2.447160104, 0.390783412), se = c(1.104582086, 0.2338868775),
