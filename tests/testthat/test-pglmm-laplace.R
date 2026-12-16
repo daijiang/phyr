@@ -60,7 +60,7 @@ dense_laplace <- function(beta, ss, dm, family, REML = FALSE, phi = NULL) {
 new_laplace <- function(formula, data, family, cov_ranef, beta, ss, REML = FALSE,
                         repulsion = FALSE, phi = NULL) {
   dd <- quiet(phyr:::pglmm_glmm_data(formula, data, family))
-  tm <- quiet(phyr:::pglmm_sparse_terms(formula, dd$data, cov_ranef, TRUE, repulsion))
+  tm <- quiet(phyr:::pglmm_sparse_terms(formula, dd$data, cov_ranef, "diag", repulsion))
   pre <- phyr:::pglmm_sparse_setup(dd$X, NULL, tm$terms, weights = TRUE)
   lp <- phyr:::pglmm_laplace_prep(pre, dd$X, dd$Y, dd$size, family, dd$has.obs)
   st <- new.env()
@@ -305,8 +305,9 @@ test_that("nested phylogenetic terms give the same fits as glmmTMB for all famil
   d$obsf <- factor(seq_len(n)); d$obsid <- factor(seq_len(n)); d$sitef <- factor(d$site)
   cov2 <- list(sp = phy, site = phys)
 
-  fit_both <- function(lab, f, fam, cov, rep = FALSE) {
-    m <- quiet(pglmm(f, d, family = fam, cov_ranef = cov, repulsion = rep, REML = FALSE))
+  fit_both <- function(lab, f, fam, cov, rep = FALSE, std = "diag") {
+    m <- quiet(pglmm(f, d, family = fam, cov_ranef = cov, repulsion = rep, REML = FALSE,
+                     standardize_cov = std))
     # glmmTMB has no nested phylogenetic terms: the same model is given to it
     # with the covariance matrices of phyr's dense design (prep_dat_pglmm()),
     # each nested term as one random effect per observation with the n x n
@@ -314,7 +315,8 @@ test_that("nested phylogenetic terms give the same fits as glmmTMB for all famil
     # sp__@site: the phylogenetic covariance of the two species for two
     # observations at the same site, zero otherwise). N is dense, so this only
     # works for small data; it checks the likelihood of phyr's sparse code.
-    dp <- quiet(prep_dat_pglmm(f, d, cov, rep, TRUE, if (is.character(fam)) fam else fam$family))
+    dp <- quiet(prep_dat_pglmm(f, d, cov, rep, TRUE, if (is.character(fam)) fam else fam$family,
+                               standardize_cov = std))
     re <- dp$random.effects
     env <- globalenv() # where glmmTMB finds the matrices of propto()
     terms <- character()
@@ -383,8 +385,11 @@ test_that("nested phylogenetic terms give the same fits as glmmTMB for all famil
            "poisson", cov2, c(TRUE, TRUE))
   fit_both("nbinomial, sp__@site", nb ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), "nbinomial",
            list(sp = phy))
+  # (with the matrices of standardize_cov = "diag", glmmTMB stops at a worse
+  # point, with a log-likelihood 0.01 lower than phyr's and a Hessian that is
+  # not positive definite; phyr's fit is the same with "det")
   fit_both("Gamma, sp@site__ + sp__@site", ga ~ x + (1 | sp__) + (1 | sp@site__) + (1 | sp__@site),
-           "Gamma", cov2)
+           "Gamma", cov2, std = "det")
   fit_both("binary cloglog, sp__@site", yc ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site),
            binomial(link = "cloglog"), list(sp = phy))
   fit_both("betabinomial, sp__@site", cbind(bs, bf) ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site),

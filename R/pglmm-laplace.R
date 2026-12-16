@@ -504,7 +504,7 @@ pglmm_num_hessian <- function(f, x, h = 1e-4 * pmax(abs(x), 1)) {
 communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_ranef = NULL,
                                         REML = TRUE, s2.init = NULL, B.init = NULL,
                                         reltol = 10^-8, maxit = 500, verbose = FALSE,
-                                        standardize_cov = TRUE, repulsion = FALSE,
+                                        standardize_cov = "diag", repulsion = FALSE,
                                         add.obs.re = TRUE, phylo_only = FALSE, re.terms = NULL,
                                         re.parsed = NULL) {
   dd <- pglmm_glmm_data(formula, data, family, add.obs.re, re.list = !is.null(re.terms),

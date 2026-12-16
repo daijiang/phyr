@@ -6,21 +6,24 @@
 nb_data <- function(seed, nsp = 30, nsite = 8, n = 200) {
   set.seed(seed)
   phy <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
-  # covariance matrix of the tips standardized as by pglmm() (determinant of one)
-  C <- ape::vcv(phy)
-  C <- C / max(diag(C))
-  C <- C * exp(-as.numeric(determinant(C)$modulus) / nsp)
+  # covariance matrix of the tips with a determinant of one, to simulate the
+  # data (Cs), and standardized as by pglmm() (mean diagonal of one; the
+  # correlation matrix of the tree), for glmmTMB (C)
+  Cs <- ape::vcv(phy)
+  Cs <- Cs / max(diag(Cs))
+  Cs <- Cs * exp(-as.numeric(determinant(Cs)$modulus) / nsp)
+  C <- ape::vcv(phy, corr = TRUE)
   d <- expand.grid(sp = phy$tip.label, site = paste0("site", 1:nsite), stringsAsFactors = FALSE)
   d <- d[sample(nrow(d), n), ]
   rownames(d) <- NULL
   d$x <- rnorm(nrow(d))
   i <- match(d$sp, phy$tip.label)
-  eta <- 1 + 0.4 * d$x + 0.5 * as.vector(t(chol(C)) %*% rnorm(nsp))[i] +
+  eta <- 1 + 0.4 * d$x + 0.5 * as.vector(t(chol(Cs)) %*% rnorm(nsp))[i] +
     rnorm(nsp, sd = 0.5)[i] + rnorm(nsite, sd = 0.5)[match(d$site, unique(d$site))]
   d$y <- rnbinom(nrow(d), mu = exp(eta), size = 2)
   d$spf <- factor(d$sp, levels = phy$tip.label)
   d$g <- factor(1)
-  list(d = d, phy = phy, C = C, eta = eta)
+  list(d = d, phy = phy, C = C, Cs = Cs, eta = eta)
 }
 nb <- nb_data(3) # no variance estimate on the boundary
 dn <- nb$d
@@ -75,7 +78,7 @@ test_that("negative binomial pglmm agrees with glmmTMB", {
   set.seed(8)
   phy <- nb$phy
   dc <- data.frame(x = rnorm(length(phy$tip.label)), row.names = phy$tip.label)
-  dc$y <- rnbinom(nrow(dc), mu = exp(1.5 + 0.5 * dc$x + as.vector(t(chol(C)) %*% rnorm(nrow(dc)))),
+  dc$y <- rnbinom(nrow(dc), mu = exp(1.5 + 0.5 * dc$x + as.vector(t(chol(nb$Cs)) %*% rnorm(nrow(dc)))),
                   size = 3)
   dc$spf <- factor(rownames(dc), levels = phy$tip.label)
   dc$g <- factor(1)
@@ -221,7 +224,7 @@ make_gamma_data <- function(seed = 21, nsp = 30, nsite = 8, shape = 3) {
   d$bm.area <- rgamma(nrow(d), shape = shape, rate = shape / (d$area * exp(eta)))
   d$spf <- factor(d$sp, levels = phy$tip.label)
   d$g <- factor(1)
-  C <- C1 * exp(-as.numeric(determinant(C1)$modulus) / nsp) # standardized as by pglmm()
+  C <- C1 / mean(diag(C1)) # standardized as by pglmm()
   list(d = d, phy = phy, C = C)
 }
 gd <- make_gamma_data()
@@ -267,7 +270,7 @@ test_that("pglmm_compare fits Gamma models", {
   y <- rgamma(n, shape = 4, rate = 4 / exp(1 + 0.5 * x + as.vector(t(chol(C1)) %*% rnorm(n))))
   d <- data.frame(x = x, y = y, row.names = phy$tip.label)
   z <- suppressMessages(pglmm_compare(y ~ x, family = "Gamma", data = d, phy = phy))
-  C <- C1 * exp(-as.numeric(determinant(C1)$modulus) / n)
+  C <- C1 / mean(diag(C1))
   d$spf <- factor(rownames(d), levels = phy$tip.label)
   d$g <- factor(1)
   tm <- glmmTMB::glmmTMB(y ~ x + propto(0 + spf | g, C), data = d, family = Gamma(link = "log"),
@@ -355,8 +358,7 @@ test_that("binomial models with the probit and cloglog links", {
   expect_equal(dim(simulate(m, nsim = 2)), c(nrow(d), 2))
   if (requireNamespace("glmmTMB", quietly = TRUE)) {
     C <- ape::vcv(phy)
-    C <- C / max(C)
-    C <- C / exp(determinant(C)$modulus[1] / nsp)
+    C <- C / mean(diag(C)) # standardized as by pglmm()
     d$spf <- factor(d$sp, levels = phy$tip.label)
     d$g <- factor(1)
     for (lk in c("cloglog", "probit")) {
@@ -427,8 +429,7 @@ test_that("beta-binomial models: as glmmTMB(family = betabinomial())", {
                      cov_ranef = list(sp = phy)), "numbers of trials larger than one")
   skip_if_not_installed("glmmTMB")
   C <- ape::vcv(phy)
-  C <- C / max(C)
-  C <- C / exp(determinant(C)$modulus[1] / nsp)
+  C <- C / mean(diag(C)) # standardized as by pglmm()
   d$spf <- factor(d$sp, levels = phy$tip.label)
   d$g <- factor(1)
   g <- glmmTMB::glmmTMB(cbind(succ, fail) ~ x + (1 | spf) + propto(0 + spf | g, C) + (1 | site), data = d,
@@ -485,8 +486,7 @@ test_that("beta models: as glmmTMB(family = beta_family())", {
   expect_error(pglmm(y01 ~ x + (1 | sp__), d, "beta", cov_ranef = list(sp = phy)), "strictly between 0 and 1")
   skip_if_not_installed("glmmTMB")
   C <- ape::vcv(phy)
-  C <- C / max(C)
-  C <- C / exp(determinant(C)$modulus[1] / nsp)
+  C <- C / mean(diag(C)) # standardized as by pglmm()
   d$spf <- factor(d$sp, levels = phy$tip.label)
   d$g <- factor(1)
   g <- glmmTMB::glmmTMB(yb ~ x + (1 | spf) + propto(0 + spf | g, C) + (1 | site), data = d,
@@ -557,8 +557,7 @@ test_that("zero-inflated poisson and negative binomial models with bayes = FALSE
   expect_equal(mk$zi, md$zi, tolerance = 1e-4)
   skip_if_not_installed("glmmTMB")
   C <- ape::vcv(phy)
-  C <- C / max(C)
-  C <- C / exp(determinant(C)$modulus[1] / nsp)
+  C <- C / mean(diag(C)) # standardized as by pglmm()
   d$spf <- factor(d$sp, levels = phy$tip.label)
   d$g <- factor(1)
   for (cnt in c("poisson", "nbinomial")) {

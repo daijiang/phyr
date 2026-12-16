@@ -47,15 +47,22 @@ test_that("precision matrix of a phylogeny is the inverse of the standardized vc
   set.seed(1)
   trees <- list(ape::rtree(30), ape::rcoal(25), ape::di2multi(ape::rtree(40), tol = 0.3))
   for (tr in trees) {
-    pp <- phyr:::phylo_precision(tr)
-    V <- ape::vcv(tr)
-    V <- V / max(V)
-    V <- V / exp(determinant(V)$modulus[1] / ape::Ntip(tr))
-    n <- ape::Ntip(tr)
-    S <- solve(as.matrix(pp$Q))[seq_len(n), seq_len(n)]
-    expect_equal(unname(S), unname(V[tr$tip.label, tr$tip.label]), tolerance = 1e-8)
-    expect_equal(pp$logdetQ, as.numeric(determinant(as.matrix(pp$Q))$modulus), tolerance = 1e-8)
-    expect_equal(pp$mean.diag, mean(diag(V)), tolerance = 1e-8)
+    for (std in c("diag", "det", "none")) {
+      pp <- phyr:::phylo_precision(tr, std)
+      V <- ape::vcv(tr)
+      if (std == "diag") V <- V / mean(diag(V))
+      if (std == "det") {
+        V <- V / max(V)
+        V <- V / exp(determinant(V)$modulus[1] / ape::Ntip(tr))
+      }
+      n <- ape::Ntip(tr)
+      S <- solve(as.matrix(pp$Q))[seq_len(n), seq_len(n)]
+      expect_equal(unname(S), unname(V[tr$tip.label, tr$tip.label]), tolerance = 1e-8)
+      expect_equal(pp$logdetQ, as.numeric(determinant(as.matrix(pp$Q))$modulus), tolerance = 1e-8)
+      expect_equal(pp$mean.diag, mean(diag(V)), tolerance = 1e-8)
+    }
+    # the default is "diag"
+    expect_equal(phyr:::phylo_precision(tr)$Q, phyr:::phylo_precision(tr, "diag")$Q)
   }
 })
 
@@ -316,7 +323,7 @@ test_that("sparse and dense likelihoods are the same for nested terms with repul
     # one value for each phylogenetic variable of the nested terms, in order
     list(y ~ x + (1 | sp__@site) + (1 | sp) + (1 | sp@site__) + (1 | sp__@site__), c(TRUE, FALSE, TRUE, FALSE))
   )
-  for (std in c(TRUE, FALSE)) {
+  for (std in c("diag", "det", "none")) {
     for (cs in cases) {
       pd <- prep_dat_pglmm(cs[[1]], s$d, cr, repulsion = cs[[2]], standardize_cov = std)
       dm <- get_design_matrix(pd$formula, s$d, pd$random.effects)

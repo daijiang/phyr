@@ -15,8 +15,7 @@ re_list_data <- function(seed = 3, nsp = 25, nsite = 6) {
   d$cnt <- rpois(nrow(d), exp(eta))
   # covariance matrix of the species, standardized as pglmm() does
   Vp <- ape::vcv(phy)[levels(d$sp), levels(d$sp)]
-  Vp <- Vp / max(Vp)
-  Vp <- Vp / exp(determinant(Vp)$modulus[1] / nsp)
+  Vp <- Vp / mean(diag(Vp))
   re <- list(
     `1|sp` = list(1, sp = d$sp, covar = diag(nsp)),
     `1|sp__` = list(1, sp = d$sp, covar = Vp),

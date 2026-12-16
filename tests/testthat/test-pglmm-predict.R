@@ -282,8 +282,7 @@ test_that("predict(se.fit = TRUE) gives the prediction errors of the mixed model
   m <- qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy), REML = FALSE)
   # dense mixed model equations with the covariance matrix of the tips
   V <- ape::vcv(phy)
-  V <- V / max(V)
-  V <- V / exp(determinant(V)$modulus[1] / nsp)
+  V <- V / mean(diag(V)) # standardized as by pglmm()
   sts <- sort(unique(d$site))
   zrow <- function(sp, site) {
     Zsp <- outer(sp, phy$tip.label, "==") * 1

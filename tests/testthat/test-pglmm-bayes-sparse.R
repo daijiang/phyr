@@ -30,7 +30,7 @@ test_that("phylogenetic flow with rate variances 1 / branch length gives the sta
   set.seed(1)
   trees <- list(ape::rtree(30), ape::rcoal(25), ape::di2multi(ape::rtree(40), tol = 0.3))
   for (tr in trees) {
-    for (std in c(TRUE, FALSE)) {
+    for (std in c("diag", "det", "none")) {
       pp <- phyr:::phylo_precision(tr, standardize = std)
       Fm <- phyr:::phylo_flow(pp)
       n <- ape::Ntip(tr)
@@ -214,8 +214,7 @@ test_that("bayes = TRUE: covariance matrices, random.effects lists and ML.init w
   same(q(f, d, cov_ranef = list(sp = V), bayes = TRUE, sparse_method = "flow"))
   # random.effects lists
   Vp <- V[levels(d$sp), levels(d$sp)]
-  Vp <- Vp / max(Vp)
-  Vp <- Vp / exp(determinant(Vp)$modulus[1] / nrow(Vp))
+  Vp <- Vp / mean(diag(Vp)) # standardized as pglmm() does
   re <- list(`1|sp` = list(1, sp = d$sp, covar = diag(nlevels(d$sp))),
              `1|sp__` = list(1, sp = d$sp, covar = Vp),
              `1|site` = list(1, site = d$site, covar = diag(nlevels(d$site))))

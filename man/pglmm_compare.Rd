@@ -37,7 +37,7 @@ pglmm_compare(
   posterior.sample = TRUE,
   return.fitted.marginals = TRUE,
   sparse = NULL,
-  standardize_cov = TRUE,
+  standardize_cov = c("diag", "det", "none"),
   method = c("Laplace", "PQL"),
   weights = NULL
 )

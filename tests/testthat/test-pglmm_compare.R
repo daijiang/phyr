@@ -29,7 +29,7 @@ test_that("pglmm_compare gives the same estimates as the earlier implementation"
   # reference values from pglmm_compare() of phyr before it used the formula
   # interface of pglmm() (it passed the covariance matrix via random.effects);
   # the REML log-likelihood of gaussian models no longer includes log|X'X| / 2
-  # (it was -46.09842325)
+  # (it was -46.09842325); standardize_cov = "det": the default before phyr 1.9.6
   ref <- list(
     g_reml = list(f = yg ~ x, fam = "gaussian", REML = TRUE,
                   B = c(2.447160104, 0.390783412), se = c(1.104582086, 0.2338868775),
@@ -58,7 +58,7 @@ test_that("pglmm_compare gives the same estimates as the earlier implementation"
     # reltol = 1e-6: their tolerance (the default is now 1e-10, which moves the PQL
     # estimates by about 1e-3, closer to those of sparse = TRUE)
     z <- qfit(r$f, family = r$fam, data = cmp$d, phy = cmp$phy, REML = r$REML, add.obs.re = FALSE,
-              sparse = FALSE, method = "PQL", reltol = 1e-6)
+              sparse = FALSE, method = "PQL", reltol = 1e-6, standardize_cov = "det")
     expect_equal(as.vector(z$B), r$B, tolerance = 1e-5)
     expect_equal(as.vector(z$B.se), r$se, tolerance = 1e-5)
     expect_equal(unname(z$s2n), r$s2n, tolerance = 1e-5)
@@ -69,7 +69,7 @@ test_that("pglmm_compare gives the same estimates as the earlier implementation"
   # rows not in the order of the tips, and a tip without data
   d2 <- cmp$d[c(5:40, 1:4), ][-3, ]
   expect_warning(expect_warning(
-    z <- pglmm_compare(yg ~ x, data = d2, phy = cmp$phy, sparse = FALSE),
+    z <- pglmm_compare(yg ~ x, data = d2, phy = cmp$phy, sparse = FALSE, standardize_cov = "det"),
     "resorted"), "drop these species")
   expect_equal(as.vector(z$B), c(2.443433677, 0.4058866027), tolerance = 1e-5)
   expect_equal(unname(z$s2n), 0.1910847419, tolerance = 1e-5)
@@ -79,7 +79,7 @@ test_that("pglmm_compare gives the same estimates as the earlier implementation"
 test_that("pglmm_compare with bayes = TRUE gives the same estimates as before", {
   skip_on_cran()
   skip_if_no_inla()
-  z <- qfit(yg ~ x, data = cmp$d, phy = cmp$phy, bayes = TRUE)
+  z <- qfit(yg ~ x, data = cmp$d, phy = cmp$phy, bayes = TRUE, standardize_cov = "det")
   expect_equal(as.vector(z$B), c(2.445322988, 0.3942937328), tolerance = 1e-3)
   # the posterior means of the variances (1 / the posterior means of the
   # precisions before phyr 1.9.6: 0.1444006164 and 0.2753523645)

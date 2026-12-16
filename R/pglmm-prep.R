@@ -93,21 +93,52 @@ pglmm_cov_problem <- function(V, what, tree = FALSE) {
       "levels that are almost identical. To use the matrix, ", fix_diag, ".")
 }
 
+# standardize_cov of pglmm(), pglmm_compare() and prep_dat_pglmm(): "diag"
+# (the default), "det" or "none". TRUE and FALSE, its values before phyr
+# 1.9.6, are "det" (the standardization TRUE meant) and "none".
+pglmm_standardize_arg <- function(x) {
+  if (isTRUE(x)) return("det")
+  if (isFALSE(x)) return("none")
+  if (!is.character(x) || !length(x) || anyNA(x)) {
+    stop('standardize_cov must be "diag", "det" or "none".', call. = FALSE)
+  }
+  match.arg(x, c("diag", "det", "none"))
+}
+
+# A covariance matrix V standardized as standardize_cov (pglmm_standardize_arg()):
+# "diag", to a mean diagonal of one (for the covariance matrix of an
+# ultrametric phylogeny, its correlation matrix, ape::vcv(tree, corr = TRUE));
+# "det", divided by its maximum, then to a determinant of one (on the log
+# scale: det() under- or overflows for large matrices); "none": as given
+pglmm_standardize_matrix <- function(V, standardize) {
+  switch(standardize,
+    diag = V / mean(diag(V)),
+    det = {
+      V <- V / max(V)
+      V / exp(determinant(V)$modulus[1] / nrow(V))
+    },
+    none = V
+  )
+}
+
 #' Process the var-cov matrices of random terms
 #'
 #' @param x A named list of var-cov matrices of random terms. The names should be the
 #' group variables that are used as random terms and must be presented. The actual object
 #' can be a phylogeny with class "phylo" or a prepared var-cov matrix. If it is a phylogeny,
 #' we will prune it and then convert it to a var-cov matrix assuming brownian motion evolution.
-#' We will also standardize all var-cov matrices to have determinant of one
-#' (unless \code{standardize = FALSE}).
+#' The var-cov matrices are then standardized as \code{standardize} says (see
+#' \code{pglmm_standardize_matrix()}).
 #' @param df A data frame that includes the group variables, i.e., names of \code{x}.
-#' @param standardize Whether to standardize the var-cov matrices.
+#' @param standardize How to standardize the var-cov matrices: \code{"diag"},
+#'   \code{"det"} or \code{"none"} (or \code{TRUE} / \code{FALSE}, see
+#'   \code{pglmm_standardize_arg()}).
 #' @return A named list, which includes the processed var-cov matrices of random terms.
 #' @noRd
 
-parse_conv_ranef <- function(x, df, standardize = TRUE) {
+parse_conv_ranef <- function(x, df, standardize = "diag") {
   if (is.null(names(x))) stop("conv_ranef list must have names")
+  standardize <- pglmm_standardize_arg(standardize)
   x2 <- x
   out_list <- lapply(1:length(x), function(i) {
     xx <- x[[i]]
@@ -128,10 +159,7 @@ parse_conv_ranef <- function(x, df, standardize = TRUE) {
         stop(pglmm_cov_problem(Vphy, paste0("the phylogeny of variable ", names(x)[i],
                                             " in cov_ranef"), tree = TRUE), call. = FALSE)
       }
-      if (standardize) {
-        Vphy <- Vphy / max(Vphy)
-        Vphy <- Vphy / exp(determinant(Vphy)$modulus[1] / ape::Ntip(xx))
-      }
+      Vphy <- pglmm_standardize_matrix(Vphy, standardize)
       Vphy <- Vphy[spl, spl] # same order as species levels
     }
 
@@ -155,12 +183,10 @@ parse_conv_ranef <- function(x, df, standardize = TRUE) {
         stop(pglmm_cov_problem(xx, paste0("variable ", names(x)[i], " in cov_ranef")),
              call. = FALSE)
       }
-      # standardized to a determinant of one (standardize_cov = TRUE, as
-      # documented: no warning), on the log scale (det() under- or overflows
-      # for large matrices)
-      if (standardize && abs(determinant(xx)$modulus[1]) > 1e-4) {
-        xx <- xx / max(xx)
-        xx <- xx / exp(determinant(xx)$modulus[1] / nrow(xx))
+      # standardized as documented (no warning); "det": only if its
+      # determinant is not already one
+      if (standardize != "det" || abs(determinant(xx)$modulus[1]) > 1e-4) {
+        xx <- pglmm_standardize_matrix(xx, standardize)
       }
       Vphy <- xx
     }

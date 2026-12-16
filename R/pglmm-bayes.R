@@ -1,10 +1,5 @@
 # bayes = TRUE: models fitted with INLA ----
 
-# Compute scale factor for each random effect: mean diagonal of the standardized
-# covariance matrix. For identity-based terms this equals 1; for phylogenetic
-# terms it is the inflation factor from det=1 standardization. Multiplying s2r[i]
-# by scale_factors[i] gives the average per-observation variance on a scale
-# comparable across all terms (including non-phylogenetic ones).
 # Log determinant of the Cmatrix of a 'generic0' term, which INLA leaves out of
 # the marginal likelihood. With bayes_options$diagonal, the matrix used is
 # Cmatrix + diagonal * I; with replicate, it is used once per replicate.
@@ -835,7 +830,7 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
     cr <- object$cov_ranef
     if (!is.list(cr)) cr <- NULL
     pglmm_sparse_terms(object$formula_original, object$data, cr,
-                       standardize_cov = !isFALSE(object$standardize_cov))
+                       standardize_cov = if (is.null(object$standardize_cov)) "det" else object$standardize_cov)
   }
   if (!is.null(tm$singular)) {
     stop("simulate() with re.form = NA cannot draw the random effects of a term with a singular ",

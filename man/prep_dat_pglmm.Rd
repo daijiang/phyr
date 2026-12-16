@@ -14,7 +14,7 @@ prep_dat_pglmm(
   add.obs.re = TRUE,
   bayes = FALSE,
   bayes_nested_matrix_as_list = FALSE,
-  standardize_cov = TRUE
+  standardize_cov = c("diag", "det", "none")
 )
 }
 \arguments{

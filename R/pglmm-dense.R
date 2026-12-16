@@ -2,6 +2,12 @@
 # as dense matrices of the observations, for gaussian models and binomial and
 # poisson models fitted by PQL; kept as a reference for the sparse code ----
 
+# Scale factor of each random term: the mean diagonal of its covariance matrix
+# (of the observations for nested terms), 1 for terms without covariance
+# matrix. With standardize_cov = "diag", it is also 1 for terms with
+# phylogenies (ultrametric) and with covariance matrices; with "det", it grows
+# with the number of levels. s2r[i] * scale_factors[i] is the variance of an
+# average level, comparable across terms.
 compute_scale_factors <- function(random.effects) {
   vapply(random.effects, function(re_i) {
     len <- length(re_i)
@@ -490,7 +496,8 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
 prep_dat_pglmm <- function(formula, data, cov_ranef = NULL, repulsion = FALSE,
                            prep.re.effects = TRUE, family = "gaussian",
                            add.obs.re = TRUE, bayes = FALSE, bayes_nested_matrix_as_list = FALSE,
-                           standardize_cov = TRUE) {
+                           standardize_cov = c("diag", "det", "none")) {
+  standardize_cov <- pglmm_standardize_arg(standardize_cov)
   data <- as.data.frame(data) # in case of tibbles
   re <- pglmm_parse_re(formula, data)
   formula.nobars <- reformulas::nobars(re$formula) # fixed terms
@@ -524,7 +531,8 @@ prep_dat_pglmm <- function(formula, data, cov_ranef = NULL, repulsion = FALSE,
   terms <- pglmm_re_repulsion(terms, repulsion)
   has.obs <- pglmm_re_obs(terms, data, formula.nobars, family, add.obs.re)
   random.effects <- lapply(terms, pglmm_dense_re_term, data = data, covs = cov_ranef_list,
-                           bayes = bayes, as_list = bayes_nested_matrix_as_list)
+                           bayes = bayes, as_list = bayes_nested_matrix_as_list,
+                           standardize = standardize_cov)
   names(random.effects) <- vapply(terms, `[[`, "", "name")
 
   # observation-level variances for poisson and binomial (size > 1) data
@@ -553,7 +561,8 @@ pglmm_dense_random_effects <- function(object) {
   if (is.null(rep)) rep <- FALSE
   cr <- object$cov_ranef
   if (!is.list(cr)) cr <- NULL # NA without covariance matrices
-  std <- if (is.null(object$standardize_cov)) TRUE else object$standardize_cov
+  # (fits of phyr < 1.9.6 have TRUE or FALSE, or nothing: TRUE)
+  std <- if (is.null(object$standardize_cov)) "det" else object$standardize_cov
   suppressMessages(prep_dat_pglmm(
     object$formula_original, object$data, cr, repulsion = rep, family = object$family,
     add.obs.re = "1|obs" %in% names(object$random.effects), standardize_cov = std
@@ -573,8 +582,13 @@ pglmm_dense_random_effects <- function(object) {
 # - nested slopes (bayes = TRUE only): list(covariate, covariance matrix of
 #   the observations).
 # data has the grouping variables as factors; covs are the covariance matrices
-# of parse_conv_ranef(), with rows in the order of the levels.
-pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE) {
+# of parse_conv_ranef(), with rows in the order of the levels. With repulsion,
+# the inverse of a covariance matrix is standardized again (standardize, as
+# standardize_cov): with "diag", it has a mean diagonal of one, as the
+# matrices used without repulsion; with "det", it already has a determinant of
+# one (as the matrix it is the inverse of).
+pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
+                                standardize = "diag") {
   covariate <- if (t$lhs == "1") 1 else data[, t$lhs]
   g <- t$group
   if (!t$nested) {
@@ -603,7 +617,10 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE) {
       lv <- levels(data[, g[i]])
       return(matrix(diag(length(lv)), length(lv), dimnames = list(lv, lv)))
     }
-    if (t$repulsion[i]) solve(covs[[g[i]]]) else covs[[g[i]]]
+    if (!t$repulsion[i]) return(covs[[g[i]]])
+    S <- solve(covs[[g[i]]])
+    if (standardize == "diag") S <- pglmm_standardize_matrix(S, "diag")
+    S
   }
   m1 <- var_matrix(1)
   m2 <- var_matrix(2)

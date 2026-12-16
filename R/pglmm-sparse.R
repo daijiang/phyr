@@ -43,13 +43,16 @@
 #' The precision matrix of the values of all nodes (tips and internal nodes,
 #' without the root, whose value is fixed) of a phylogeny under Brownian
 #' motion. The covariance matrix of the tips is standardized in the same way
-#' as [pglmm()] does: divided by its maximum, then scaled to have a
+#' as [pglmm()] does (`standardize_cov`): with `"diag"`, to a mean diagonal of
+#' one (all branch lengths divided by the mean root-to-tip distance of the
+#' tips); with `"det"`, divided by its maximum, then scaled to have a
 #' determinant of one. Thus, the block of the tips of the inverse of the
 #' returned matrix is the same as the covariance matrix used by `pglmm()`.
 #'
 #' @param tree A phylogeny with class "phylo", with branch lengths.
-#' @param standardize If `FALSE`, the covariance matrix of the tips is not
-#'   standardized (it is then `ape::vcv(tree)`).
+#' @param standardize `"diag"`, `"det"` or `"none"` (or `TRUE` for `"det"`
+#'   and `FALSE` for `"none"`); with `"none"`, the covariance matrix of the
+#'   tips is not standardized (it is then `ape::vcv(tree)`).
 #' @return A list with `Q` (the sparse precision matrix; the first rows are
 #'   the tips, in the order of `tree$tip.label`), `logdetQ` (its log
 #'   determinant), `tip.label`, `node.label` (labels of all rows of `Q`),
@@ -61,7 +64,8 @@
 #'   `Q` of the parent of each row, 0 for the children of the root), and
 #'   `len.scale` (`edge.len` divided by the branch lengths of `tree`).
 #' @noRd
-phylo_precision <- function(tree, standardize = TRUE) {
+phylo_precision <- function(tree, standardize = "diag") {
+  standardize <- pglmm_standardize_arg(standardize)
   if (is.null(tree$edge.length)) stop("The phylogeny has no branch lengths.", call. = FALSE)
   if (anyNA(tree$edge.length) || any(tree$edge.length < 0)) {
     stop("The phylogeny has negative or missing branch lengths.", call. = FALSE)
@@ -80,9 +84,11 @@ phylo_precision <- function(tree, standardize = TRUE) {
   nn <- ntip + tree$Nnode - 1L # number of nodes without the root
   pa <- tree$edge[, 1]
   ch <- tree$edge[, 2]
-  # same as Vphy / max(Vphy): the maximum is the largest root to tip distance
+  # "det": same as Vphy / max(Vphy), the maximum is the largest root to tip
+  # distance; "diag": Vphy / mean(diag(Vphy)), the mean root to tip distance
   len <- tree$edge.length
-  len.max <- if (standardize) max(ape::node.depth.edgelength(tree)[seq_len(ntip)]) else 1
+  depth <- ape::node.depth.edgelength(tree)[seq_len(ntip)]
+  len.max <- switch(standardize, det = max(depth), diag = mean(depth), none = 1)
   len <- len / len.max
   idx <- function(node) node - (node > root) # index without the root
 
@@ -97,18 +103,17 @@ phylo_precision <- function(tree, standardize = TRUE) {
   }
   Q <- build(len)
   logdetQ <- -sum(log(len))
-  # log|V_tips| = log|Q_internal| - log|Q|
+  # log|V_tips| = log|Q_internal| - log|Q| (only needed for "det")
   logdetQi <- 0
-  if (nn > ntip) {
+  if (standardize == "det" && nn > ntip) {
     Qi <- Matrix::forceSymmetric(Q[(ntip + 1):nn, (ntip + 1):nn, drop = FALSE])
     logdetQi <- 2 * sum(log(Matrix::diag(Matrix::expand1(
       Matrix::Cholesky(Qi, perm = TRUE, LDL = FALSE, super = FALSE), "L"
     ))))
   }
   logdetV <- logdetQi - logdetQ
-  s <- if (standardize) exp(-logdetV / ntip) else 1 # V * s has a determinant of one
-  depth <- ape::node.depth.edgelength(tree)[seq_len(ntip)]
-  tip.var <- if (standardize) depth / max(depth) * s else depth
+  s <- if (standardize == "det") exp(-logdetV / ntip) else 1 # V * s has a determinant of one
+  tip.var <- depth / len.max * s
   node.label <- c(tree$tip.label, if (nn > ntip) {
     if (is.null(tree$node.label)) {
       paste0("Node", 2:tree$Nnode)
@@ -323,9 +328,10 @@ pglmm_matrix_hint <- function(what, tree) {
 # precisions of these rates relative to the variance of the term (the branch
 # lengths), their labels, and `len.scale` to put the rates on the scale of
 # the branch lengths of the phylogenies in cov_ranef.
-pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = TRUE,
+pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag",
                                repulsion = FALSE, phylo_only = FALSE, flow = FALSE,
                                re.parsed = NULL) {
+  standardize_cov <- pglmm_standardize_arg(standardize_cov)
   if (is.null(re.parsed)) re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
   re.terms <- re.parsed$terms
   if (!length(re.terms)) stop("No random terms specified, use lm or glm instead")
@@ -397,7 +403,11 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = TRUE,
   }
   # one variable of a nested term: its precision matrix F = A + U B^-1 U' (U
   # and B only with repulsion), H with H H' = A, the column of each observation,
-  # and the variance of each observation
+  # and the variance of each observation. With repulsion, the covariance
+  # matrix V^-1 is standardized again with standardize_cov = "diag", to a mean
+  # diagonal of one (as the dense code does): the covariance matrix is
+  # V^-1 / m and the precision matrix m V, with m the mean diagonal of V^-1
+  # (with "det", V^-1 already has a determinant of one)
   nested_var <- function(g, phy, repul) {
     f <- as_group(g)
     if (!phy) {
@@ -408,16 +418,20 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = TRUE,
     i <- match(as.character(f), tp$tip.label)
     if (repul && isTRUE(tp$is.matrix)) {
       # the covariance matrix of the term is V^-1: its precision matrix is V
-      A <- Matrix::forceSymmetric(Matrix::Matrix(tp$V, sparse = TRUE))
-      return(list(A = A, H = function() chol_H(A), logdetF = -tp$logdetQ, col = i,
-                  var = Matrix::diag(tp$Q)[i]))
+      dS <- Matrix::diag(tp$Q)
+      m <- if (standardize_cov == "diag") mean(dS) else 1
+      A <- Matrix::forceSymmetric(Matrix::Matrix(m * tp$V, sparse = TRUE))
+      return(list(A = A, H = function() chol_H(A), logdetF = -tp$logdetQ + length(dS) * log(m),
+                  col = i, var = dS[i] / m))
     }
     if (repul) {
       if (is.null(tp$repul)) trees[[g]]$repul <<- tp$repul <- phylo_repulsion(tp)
       r <- tp$repul
-      return(list(A = Matrix::Diagonal(x = r$lam), H = Matrix::Diagonal(x = sqrt(r$lam)),
-                  U = if (ncol(r$P)) r$P, B = r$R, logdetB = r$logdetR, logdetF = r$logdetV,
-                  col = i, var = r$tip.var[i]))
+      # m V = m Lambda + P (R / m)^-1 P'
+      m <- if (standardize_cov == "diag") mean(r$tip.var) else 1
+      return(list(A = Matrix::Diagonal(x = m * r$lam), H = Matrix::Diagonal(x = sqrt(m * r$lam)),
+                  U = if (ncol(r$P)) r$P, B = r$R / m, logdetB = r$logdetR - nrow(r$R) * log(m),
+                  logdetF = r$logdetV + length(r$lam) * log(m), col = i, var = r$tip.var[i] / m))
     }
     # H from the Cholesky factor of Q (a tree: no fill), only needed with
     # repulsion on the other variable
@@ -1279,7 +1293,7 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
                                        REML = TRUE, s2.init = NULL, B.init = NULL,
                                        reltol = 10^-10, maxit = 500, tol.pql = 10^-6,
                                        maxit.pql = 200, verbose = FALSE, optimizer = "nlminb",
-                                       standardize_cov = TRUE, repulsion = FALSE,
+                                       standardize_cov = "diag", repulsion = FALSE,
                                        add.obs.re = TRUE, phylo_only = FALSE, re.terms = NULL,
                                        re.parsed = NULL) {
   dd <- pglmm_glmm_data(formula, data, family, add.obs.re, re.list = !is.null(re.terms),
@@ -1563,7 +1577,7 @@ pglmm_sparse_random_effects <- function(terms, data) {
 communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML = TRUE,
                                            s2.init = NULL, reltol = 10^-8, maxit = 500,
                                            verbose = FALSE, optimizer = "nlminb",
-                                           standardize_cov = TRUE, repulsion = FALSE,
+                                           standardize_cov = "diag", repulsion = FALSE,
                                            phylo_only = FALSE, re.terms = NULL,
                                            re.parsed = NULL) {
   formula.nobars <- reformulas::nobars(formula)

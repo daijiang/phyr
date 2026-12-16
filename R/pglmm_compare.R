@@ -266,7 +266,7 @@ pglmm_compare <- function(formula, family = "gaussian",
                           prior_alpha = 0.1, prior_mu = 1, ML.init = FALSE, s2.init = 1, B.init = NULL,
                           calc.WAIC = TRUE, bayes_options = NULL, posterior.sample = TRUE,
                           return.fitted.marginals = TRUE,
-                          sparse = NULL, standardize_cov = TRUE,
+                          sparse = NULL, standardize_cov = c("diag", "det", "none"),
                           method = c("Laplace", "PQL"), weights = NULL) {
   # method is matched by pglmm_fit() (the default is "Laplace" for nbinomial and Gamma)
   if (!inherits(phy, "phylo")) stop("phy must be a phylogeny with class 'phylo'.", call. = FALSE)

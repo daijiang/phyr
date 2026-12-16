@@ -1053,7 +1053,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                   bayes_nested_matrix_as_list = FALSE,
                   posterior.sample = TRUE,
                   return.fitted.marginals = TRUE,
-                  sparse = NULL, standardize_cov = TRUE, method = c("Laplace", "PQL"),
+                  sparse = NULL, standardize_cov = c("diag", "det", "none"), method = c("Laplace", "PQL"),
                   sparse_method = c("precision", "flow"), weights = NULL) {
   pglmm_defunct_tree(tree, tree_site)
   wexpr <- substitute(weights)
@@ -1114,9 +1114,11 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                       bayes_nested_matrix_as_list = FALSE,
                       posterior.sample = TRUE,
                       return.fitted.marginals = TRUE,
-                      sparse = NULL, standardize_cov = TRUE, phylo_only = FALSE,
+                      sparse = NULL, standardize_cov = c("diag", "det", "none"), phylo_only = FALSE,
                       method = c("Laplace", "PQL"), reltol.given = !missing(reltol),
                       sparse_method = c("precision", "flow")) {
+  # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
+  standardize_cov <- pglmm_standardize_arg(standardize_cov)
   family <- pglmm_family_name(family) # "gamma" for "Gamma"; links of family objects
   if (!is.null(attr(family, "link"))) {
     if (bayes) {

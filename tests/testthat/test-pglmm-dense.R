@@ -109,10 +109,15 @@ test_that("random.effects given as lists give the same fit as the formula, with 
   tree_site <- ape::rtree(n = 8, tip.label = sort(unique(d$site)))
   d$sp <- factor(d$sp)
   d$site <- factor(d$site)
+  # standardized as pglmm() does (mean diagonal of one), also after the
+  # inversion of repulsion
   std <- function(V, lev) {
-    V <- V / max(V)
-    V <- V / exp(determinant(V)$modulus[1] / nrow(V))
+    V <- V / mean(diag(V))
     V[lev, lev]
+  }
+  inv <- function(V) {
+    S <- solve(V)
+    S / mean(diag(S))
   }
   Vsp <- std(ape::vcv(ape::keep.tip(phylotree, levels(d$sp))), levels(d$sp))
   Vsite <- std(ape::vcv(tree_site), levels(d$site))
@@ -120,8 +125,8 @@ test_that("random.effects given as lists give the same fit as the formula, with 
     re.sp = list(1, sp = d$sp, covar = diag(5)), re.sp.phy = list(1, sp = d$sp, covar = Vsp),
     re.site = list(1, site = d$site, covar = diag(8)), re.site.phy = list(1, site = d$site, covar = Vsite),
     re.sp__.site = list(kronecker(diag(8), Vsp)), # repulsion FALSE
-    re.sp.site__ = list(kronecker(solve(Vsite), diag(5))), # repulsion TRUE
-    re.sp__.site__ = list(kronecker(solve(Vsite), Vsp)) # repulsion FALSE, TRUE
+    re.sp.site__ = list(kronecker(inv(Vsite), diag(5))), # repulsion TRUE
+    re.sp__.site__ = list(kronecker(inv(Vsite), Vsp)) # repulsion FALSE, TRUE
   )
   m1 <- pglmm_dense(freq ~ 1 + shade, data = d, random.effects = re)
   m2 <- pglmm_dense(freq ~ 1 + shade + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) +
