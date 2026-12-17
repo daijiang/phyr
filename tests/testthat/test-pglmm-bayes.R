@@ -512,8 +512,12 @@ test_that("ML.init and weights for the families other than gaussian, binomial an
     expect_equal(exp(-b1$s2.init), unname(pmax(ml$s2r, 1e-4)), tolerance = 1e-6)
     expect_equal(b1$B, b0$B, tolerance = 1e-2)
   }
-  expect_warning(fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "zeroinflated.binomial",
-                           ML.init = TRUE), "no maximum likelihood fit")
+  # (zero-inflated binomial models also have a maximum likelihood fit)
+  zb <- expect_silent(fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "zeroinflated.binomial",
+                                ML.init = TRUE))
+  mlz <- suppressMessages(pglmm(cbind(succ, fail) ~ x + (1 | sp__), data = s$d, cov_ranef = list(sp = s$phy),
+                                family = "zeroinflated.binomial"))
+  expect_equal(exp(-zb$s2.init), unname(pmax(mlz$s2r, 1e-4)), tolerance = 1e-6)
   # weights of zero-inflated models (they were an error): as with bayes = FALSE
   ml <- suppressMessages(pglmm(zi ~ x + (1 | sp__), data = s$d, cov_ranef = list(sp = s$phy),
                                family = "zeroinflated.poisson", REML = FALSE, weights = w))

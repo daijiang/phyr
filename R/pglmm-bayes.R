@@ -743,7 +743,7 @@ pglmm_inla_vb_limit <- function(bayes_options) {
 pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects, REML,
                                 add.obs.re, maxit, standardize_cov, phylo_only, terms,
                                 repulsion = FALSE) {
-  # (the families of bayes = FALSE: all but zeroinflated.binomial)
+  # (the families of bayes = FALSE)
   if (family %nin% c("gaussian", pglmm_laplace_families)) {
     warning("ML.init is not available for family = \"", family, "\" (it has no maximum likelihood ",
             "fit); give initial values with s2.init if the default ones are problematic.",

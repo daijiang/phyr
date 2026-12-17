@@ -58,7 +58,6 @@ pglmm_family_spec <- function(family) {
     beta = pglmm_family_beta(),
     zeroinflated.poisson = pglmm_family_zi("poisson"),
     zeroinflated.nbinomial = pglmm_family_zi("nbinomial"),
-    # (bayes = TRUE only)
     zeroinflated.binomial = pglmm_family_zib(),
     poisson = pglmm_family_poisson(),
     nbinomial = pglmm_family_nbinomial(),
@@ -75,9 +74,9 @@ pglmm_family_spec <- function(family) {
 
 # families fitted with method = "Laplace", and those fitted only with it
 pglmm_laplace_families <- c("binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta",
-                            "zeroinflated.poisson", "zeroinflated.nbinomial")
+                            "zeroinflated.poisson", "zeroinflated.nbinomial", "zeroinflated.binomial")
 pglmm_laplace_only_families <- c("nbinomial", "Gamma", "betabinomial", "beta", "zeroinflated.poisson",
-                                 "zeroinflated.nbinomial")
+                                 "zeroinflated.nbinomial", "zeroinflated.binomial")
 
 # families whose data are numbers of successes out of trials (cbind(), or
 # proportions with the numbers of trials as weights)
@@ -606,10 +605,12 @@ pglmm_beta_family <- function(phi = NULL) {
 # dzi/dz = (1 - zi)^2 for z); in 1 / theta, dl0, da1 = mu^2 / d^2 and
 # da2 = 2 mu^2 / d^3 give dr = r (1 - r) dl0. Prior weights multiply the log
 # density.
-pglmm_family_zi <- function(count = c("poisson", "nbinomial")) {
+pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
   count <- match.arg(count)
-  cs <- if (count == "poisson") pglmm_family_poisson() else pglmm_family_nbinomial()
+  cs <- switch(count, poisson = pglmm_family_poisson(), nbinomial = pglmm_family_nbinomial(),
+               binomial = pglmm_family_binomial("logit"))
   nb <- count == "nbinomial"
+  bin <- count == "binomial"
   zi.label <- "Zero-inflation probability (zi)"
   lk <- stats::make.link("log")
   zi_of <- function(phi) {
@@ -634,10 +635,20 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial")) {
       cl <- cs$laplace(Y, size, wt)
       w0 <- if (is.null(wt)) rep(1, length(Y)) else wt
       i0 <- which(Y == 0)
+      n0 <- if (bin) rep_len(size, length(Y))[i0]
       ipos <- which(Y > 0)
       wpos <- sum(w0[ipos])
       # l0, a1, a2, a3 (and their derivatives in 1 / theta) of the zeros
       zero <- function(eta, q) {
+        if (bin) {
+          # binomial (logit link): p0 = (1 - p)^n, l0 = -n log(1 + exp(eta)),
+          # a1 = -n p, a2 = -n p (1 - p), a3 = -n p (1 - p) (1 - 2 p)
+          e0 <- eta[i0]
+          pr <- stats::plogis(e0)
+          v <- pr * stats::plogis(-e0)
+          return(list(m = pr, l0 = -n0 * (pmax(e0, 0) + log1p(exp(-abs(e0)))), a1 = -n0 * pr,
+                      a2 = -n0 * v, a3 = -n0 * v * (1 - 2 * pr)))
+        }
         m <- exp(eta[i0])
         if (!nb || q == 0) {
           out <- list(m = m, l0 = -m, a1 = -m, a2 = -m, a3 = -m)
@@ -685,7 +696,7 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial")) {
                              r * zr$a3)
           # the count log density of the zeros is l0: replaced by L0
           logp <- f$logp - sum(wz * zr$l0) + sum(wz * mx$L0) + wpos * mx$l1zi
-          list(m = (1 - z / (1 + z)) * exp(eta), g = g, w = w, dw = dw, logp = logp)
+          list(m = (1 - z / (1 + z)) * (if (bin) f$m else exp(eta)), g = g, w = w, dw = dw, logp = logp)
         },
         const = cl$const,
         dphi = function(eta, phi) {
@@ -752,19 +763,24 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial")) {
   )
 }
 
-# Zero-inflated binomial (bayes = TRUE only, as zeroinflatedbinomial1 of
-# INLA: P(y = 0) = zi + (1 - zi) (1 - p)^size): the elements of a family spec
-# used by the methods of fitted models (fitted(), residuals(), simulate(),
-# family()), not by the Laplace code. The response mean is (1 - zi) p (a
-# proportion of the trials).
+# Zero-inflated binomial (logit link), as zeroinflatedbinomial1 of INLA
+# (bayes = TRUE) and glmmTMB(family = binomial, ziformula = ~1):
+# P(y = 0) = zi + (1 - zi) (1 - p)^size; the Laplace approximation of
+# pglmm_family_zi("binomial"). The response mean is (1 - zi) p (a proportion
+# of the trials).
 pglmm_family_zib <- function() {
   lk <- stats::make.link("logit")
+  zl <- pglmm_family_zi("binomial")
   list(
     family = "zeroinflated.binomial", link = "logit", label = "zero-inflated binomial",
     linkfun = lk$linkfun, linkinv = lk$linkinv,
     disp = list(name = "zi", label = "Zero-inflation probability (zi)",
                 value = function(phi) phi / (1 + phi), phi = function(v) v / (1 - v), lower = 0),
     response = function(mu, value) (1 - value[length(value)]) * mu,
+    laplace = zl$laplace,
+    # starting values of the binomial model (with the zeros), and a
+    # probability of zero inflation of 0.1
+    start = zl$start,
     # (the response of binomial models)
     check = function(Y, size) pglmm_family_binomial("logit")$check(Y, size),
     glm.family = function(value = NULL) {

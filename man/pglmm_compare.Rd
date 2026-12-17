@@ -208,8 +208,7 @@ the Bayesian model fit? Sometimes this can be helpful, but it may not help (INLA
 then find another mode of the posterior); thus, we set the default to \code{FALSE}. The
 estimates are those of the fit with \code{bayes = FALSE} and the sparse code (with the
 Laplace approximation for the families other than gaussian; PQL for binomial and poisson
-models with \code{sparse = FALSE}). For all families but "zeroinflated.binomial" (which has
-no maximum likelihood fit).}
+models with \code{sparse = FALSE}). For all families.}
 
 \item{s2.init}{Initial estimate of s2 (default 1; \code{NULL} uses the
 defaults of \code{\link[=pglmm]{pglmm()}}).}

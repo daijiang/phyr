@@ -46,7 +46,7 @@ The families of `pglmm()` (and `pglmm_compare()`), with what each supports. With
 | `"beta"` | proportions strictly between 0 and 1 (e.g. cover) | logit | `phi` (precision) | Laplace | yes | `glmmTMB(family = beta_family())` |
 | `"zeroinflated.poisson"` | counts with excess zeros | log | `zi` (probability of zero inflation, the same for all observations) | Laplace | yes | `glmmTMB(family = poisson, ziformula = ~1)` |
 | `"zeroinflated.nbinomial"` | overdispersed counts with excess zeros | log | `theta`, `zi` | Laplace | yes | `glmmTMB(family = nbinom2, ziformula = ~1)` |
-| `"zeroinflated.binomial"` | successes and failures with excess zeros | logit | `zi` | no | yes | |
+| `"zeroinflated.binomial"` | successes out of trials (or 0/1) with excess zeros | logit | `zi` | Laplace | yes | `glmmTMB(family = binomial, ziformula = ~1)` |
 
 Notes:
 

@@ -303,8 +303,9 @@ test_that("clear errors: non-integer successes, zero-inflated binomial, level of
   d$y <- d$x + rnorm(60)
   expect_no_warning(expect_error(pglmm(p ~ x + (1 | sp), d, family = "binomial", weights = rep(3, 60)),
                                  "should be integers"))
-  expect_error(pglmm(p ~ x + (1 | sp), d, family = "zeroinflated.binomial"),
-               "only available with bayes = TRUE")
+  # (zero-inflated binomial models are also fitted with bayes = FALSE: the check
+  # of binomial responses)
+  expect_error(pglmm(p ~ x + (1 | sp), d, family = "zeroinflated.binomial"), "should be integers")
   m <- suppressMessages(pglmm(y ~ x + (1 | sp), d))
   expect_error(predict(m, interval = "confidence", level = 2), "between 0 and 1")
   # a covariance matrix that is standardized silently

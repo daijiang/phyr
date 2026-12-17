@@ -514,9 +514,6 @@ pglmm_check_family <- function(family, bayes) {
   if (bayes) fams <- c("gaussian", "binomial", "poisson", "nbinomial", "Gamma", "beta", "betabinomial",
                        "zeroinflated.binomial", "zeroinflated.poisson", "zeroinflated.nbinomial")
   if (is.character(family) && length(family) == 1 && family %in% fams) return(invisible(NULL))
-  if (!bayes && identical(family, "zeroinflated.binomial")) {
-    stop('family = "zeroinflated.binomial" is only available with bayes = TRUE.', call. = FALSE)
-  }
   near <- if (is.character(family) && length(family) == 1) {
     fams[utils::adist(tolower(family), tolower(fams)) <= 2]
   }

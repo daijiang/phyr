@@ -595,3 +595,43 @@ test_that("Gamma and beta models with a variance at zero give no warnings", {
                                                   cov_ranef = list(sp = phy), REML = r)))
   }
 })
+
+test_that("zero-inflated binomial models give the estimates of glmmTMB(family = binomial, ziformula = ~1)", {
+  set.seed(8)
+  nsp <- 30
+  phy <- ape::rcoal(nsp)
+  phy$tip.label <- paste0("sp", seq_len(nsp))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:6), stringsAsFactors = FALSE)
+  V <- ape::vcv(phy)
+  V <- V / mean(diag(V))
+  i <- match(d$sp, phy$tip.label)
+  d$x <- rnorm(nrow(d))
+  p <- plogis(-0.3 + 0.6 * d$x + as.vector(t(chol(V)) %*% rnorm(nsp, 0, 0.7))[i])
+  d$n <- sample(3:12, nrow(d), replace = TRUE)
+  d$s <- rbinom(nrow(d), d$n, p) * (runif(nrow(d)) >= 0.25)
+  d$f <- d$n - d$s
+  d$p <- d$s / d$n
+  m <- qpglmm(cbind(s, f) ~ x + (1 | sp__), d, "zeroinflated.binomial", cov_ranef = list(sp = phy),
+              REML = FALSE)
+  # (it was only available with bayes = TRUE)
+  expect_equal(m$family, "zeroinflated.binomial")
+  expect_gt(m$zi, 0.1)
+  # proportions with the numbers of trials as weights: the same model
+  mw <- qpglmm(p ~ x + (1 | sp__), d, "zeroinflated.binomial", cov_ranef = list(sp = phy),
+               REML = FALSE, weights = n)
+  expect_equal(mw$logLik, m$logLik, tolerance = 1e-8)
+  expect_equal(mw$zi, m$zi, tolerance = 1e-6)
+  # methods: the mean proportion is (1 - zi) p
+  expect_equal(as.vector(fitted(m)), (1 - m$zi) * as.vector(m$mu), tolerance = 1e-8)
+  expect_equal(dim(simulate(m, nsim = 2)), c(nrow(d), 2L))
+  expect_equal(df.residual(m), nrow(d) - 2 - 2 - 1)
+  expect_output(print(m), "Zero-inflation probability")
+  skip_if_not_installed("glmmTMB")
+  d$spf <- factor(d$sp, levels = phy$tip.label)
+  d$g <- factor(1)
+  g <- glmmTMB::glmmTMB(cbind(s, f) ~ x + (1 | spf) + propto(0 + spf | g, V), data = d, ziformula = ~1,
+                        family = binomial)
+  expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
+  expect_equal(unname(m$B[, 1]), unname(glmmTMB::fixef(g)$cond), tolerance = 1e-4)
+  expect_equal(m$zi, plogis(glmmTMB::fixef(g)$zi[[1]]), tolerance = 1e-4)
+})

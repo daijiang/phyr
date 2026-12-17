@@ -96,7 +96,8 @@ effects are dropped, together with their values in \code{random.effects}.}
 
 \item{family}{Either "gaussian" for a Linear Mixed Model, or
 "binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta",
-"zeroinflated.poisson" or "zeroinflated.nbinomial" for Generalized Linear Mixed Models.
+"zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
+Linear Mixed Models.
 "family" should be specified as a character string (i.e., quoted), or as a family
 object (e.g. \code{binomial(link = "cloglog")}). For binomial and
 Poisson data, we use the canonical logit and log link functions, respectively, by
@@ -172,13 +173,16 @@ binomial), with the Laplace approximation; \code{fitted()} and \code{predict(typ
   "response")} give the mean of \eqn{y}{y}, \eqn{(1 - zi) \mu}{(1 - zi) mu}. No
 observation-level random term is added.
 
-If \code{bayes = TRUE} there are
-three additional families available: "zeroinflated.binomial", "zeroinflated.poisson" and
-"zeroinflated.nbinomial",
-which add a zero inflation parameter; this parameter gives the probability that the response is
-a zero. The rest of the parameters of the model then reflect the "non-zero" part part
-of the model. Note that "zeroinflated.binomial" only makes sense for success/failure
-response data.}
+"zeroinflated.binomial" is the binomial distribution (logit link) with zero inflation:
+\eqn{y = 0}{y = 0} with the probability \code{zi}, and from the binomial distribution with
+the probability \eqn{p}{p} otherwise, so that \eqn{P(y = 0) = zi + (1 - zi) (1 - p)^n}{P(y
+  = 0) = zi + (1 - zi) (1 - p)^n} for \eqn{n}{n} trials and the mean proportion of successes
+is \eqn{(1 - zi) p}{(1 - zi) p} (as \code{glmmTMB(family = binomial, ziformula = ~1)}). The
+response is given as for binomial models; with 0/1 data, the zero inflation is hardly
+distinguishable from a lower \eqn{p}{p}. No observation-level random term is added.
+
+With \code{bayes = TRUE}, the zero-inflated families are the "zeroinflated...1" likelihoods
+of INLA, with the same parameters.}
 
 \item{cov_ranef}{A named list of covariance matrices of random terms. The names should be the
 group variables that are used as random terms with specified covariance matrices
@@ -387,8 +391,7 @@ the Bayesian model fit? Sometimes this can be helpful, but it may not help (INLA
 then find another mode of the posterior); thus, we set the default to \code{FALSE}. The
 estimates are those of the fit with \code{bayes = FALSE} and the sparse code (with the
 Laplace approximation for the families other than gaussian; PQL for binomial and poisson
-models with \code{sparse = FALSE}). For all families but "zeroinflated.binomial" (which has
-no maximum likelihood fit).}
+models with \code{sparse = FALSE}). For all families.}
 
 \item{tree, tree_site}{Defunct (removed in phyr 1.9.0): give the phylogenies in
 \code{cov_ranef}, e.g. \code{cov_ranef = list(sp = tree, site = tree_site)}.}
