@@ -217,3 +217,20 @@ test_that("simulate() works for unnamed random.effects, fits without marginals a
     }
   }
 })
+
+test_that("the samples of the joint posterior follow the seed of R", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  m <- fit_bayes(count ~ x + (1 | sp__), s, family = "poisson", sparse_method = "flow")
+  for (rf in list(NULL, NA)) {
+    y1 <- simulate(m, nsim = 3, full = TRUE, re.form = rf, seed = 11)
+    y2 <- simulate(m, nsim = 3, full = TRUE, re.form = rf, seed = 11)
+    expect_equal(y1, y2)
+  }
+  # ranef() of flow terms: their summaries other than the means come from samples
+  set.seed(12)
+  r1 <- ranef(m)
+  set.seed(12)
+  r2 <- ranef(m)
+  expect_equal(r1, r2)
+})

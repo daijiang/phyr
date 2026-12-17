@@ -584,6 +584,11 @@ pglmm_bayes_fixed_prec <- function(X, Y, family) {
   stats::setNames(ifelse(sx > 0, (sx / (100 * s))^2, 0), colnames(X))
 }
 
+# A seed for INLA::inla.posterior.sample(), drawn from the random number
+# generator of R, so that set.seed() (and simulate(seed = )) makes its samples
+# reproducible: with its default seed (0), they differ at each call
+pglmm_inla_seed <- function() sample.int(.Machine$integer.max, 1L)
+
 # x, checked to be one of choices (exactly); name: the name of the argument
 pglmm_check_choice <- function(x, choices, name) {
   if (!is.character(x) || length(x) != 1 || is.na(x) || !x %in% choices) {
@@ -780,7 +785,7 @@ pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000) {
       }
       sel <- stats::setNames(list(0), names(sr)[i])
       draws <- INLA::inla.posterior.sample(nsamp, object$inla.model, selection = sel,
-                                       num.threads = "1:1")
+                                       num.threads = "1:1", seed = pglmm_inla_seed())
       R <- vapply(draws, function(x) as.numeric(x$latent), numeric(nrow(sr[[i]])))
       U <- as.matrix(r$Dlev %*% R)
       d$estimate <- if (ms == "mean") as.vector(r$Dlev %*% sr[[i]][["mean"]]) else apply(U, 1, stats::median)
@@ -910,7 +915,7 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
     if (cond) {
       if (full) {
         sel <- if (flow) list(APredictor = 0) else list(Predictor = 0)
-        s <- INLA::inla.posterior.sample(k, fit, selection = sel, num.threads = "1:1")
+        s <- INLA::inla.posterior.sample(k, fit, selection = sel, num.threads = "1:1", seed = pglmm_inla_seed())
         linkinv(do.call(cbind, lapply(s, function(x) x$latent[seq_len(n)])))
       } else if (!is.null(fit$marginals.linear.predictor)) {
         # draws of the linear predictor (those of the interpolated marginals of
@@ -924,7 +929,7 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
       beta <- if (full) {
         nms <- if (flow) paste0("inla_X", seq_len(ncol(object$X))) else rownames(fit$summary.fixed)
         s <- INLA::inla.posterior.sample(k, fit, selection = stats::setNames(as.list(rep(0, length(nms))), nms),
-                                         num.threads = "1:1")
+                                         num.threads = "1:1", seed = pglmm_inla_seed())
         do.call(cbind, lapply(s, function(x) as.numeric(x$latent)))
       } else {
         do.call(rbind, lapply(fit$marginals.fixed, INLA::inla.rmarginal, n = k))
