@@ -83,27 +83,37 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
 
   if (family == "gaussian") q <- q + 1
 
-  # Compute initial estimates assuming no phylogeny if not provided
+  # Compute initial estimates assuming no phylogeny if not provided, with the
+  # prior weights (the column .pglmm_weights of data, as lm() and glm() look
+  # for weights in data): the numbers of trials of proportions, which would
+  # otherwise be fitted as unweighted proportions
+  init_fit <- function(fun, ...) {
+    if (is.null(prior.weights)) {
+      fun(formula = formula, data = data, na.action = na.omit, ...)
+    } else {
+      suppressWarnings(fun(formula = formula, data = data, na.action = na.omit,
+                           weights = .pglmm_weights, ...))
+    }
+  }
   if (family == "gaussian") {
     if (!is.null(B.init) & length(B.init) != p) {
       warning("B.init not correct length, so computed B.init using glm()")
     }
     if ((is.null(B.init) | (!is.null(B.init) & length(B.init) != p)) & !is.null(s2.init)) {
-      B.init <- lm(formula = formula, data = data)$coefficients
+      B.init <- init_fit(lm)$coefficients
     }
     if (!is.null(B.init) & is.null(s2.init)) {
-      s2.init <- rep(var(lm(formula = formula, data = data)$residuals) / q, q)
+      s2.init <- rep(var(init_fit(lm)$residuals) / q, q)
     }
     if ((is.null(B.init) | (!is.null(B.init) & length(B.init) != p)) & is.null(s2.init)) {
-      B.init <- lm(formula = formula, data = data)$coefficients
-      s2.init <- rep(var(lm(formula = formula, data = data)$residuals) / q, q)
+      B.init <- init_fit(lm)$coefficients
+      s2.init <- rep(var(init_fit(lm)$residuals) / q, q)
     }
   } else {
     if (!is.null(B.init) & length(B.init) != p) {
       warning("B.init not correct length, so computed B.init using glm()")
     }
-    glm_bayes <- glm(formula = formula, data = data, na.action = na.omit,
-                     family = if (base_family == "nbinomial") "poisson" else base_family)
+    glm_bayes <- init_fit(glm, family = if (base_family == "nbinomial") "poisson" else base_family)
     if ((is.null(B.init) | (!is.null(B.init) & length(B.init) != p))) {
       B.init <- t(matrix(glm_bayes$coefficients, ncol = p))
     } else {
