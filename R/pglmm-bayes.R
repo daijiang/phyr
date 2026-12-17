@@ -488,7 +488,8 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
 # models): the fit by (restricted) maximum likelihood with the sparse code.
 # NULL, with a warning, if this fit fails.
 pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects, REML,
-                                add.obs.re, maxit, standardize_cov, phylo_only, terms) {
+                                add.obs.re, maxit, standardize_cov, phylo_only, terms,
+                                repulsion = FALSE) {
   if (family %nin% c("gaussian", "binomial", "poisson")) {
     warning("ML.init option is only available for binomial, poisson and gaussian families. You will ",
             "have to specify initial values manually if you think the default are problematic.",
@@ -499,7 +500,7 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
     formula = formula, data = data, family = family, cov_ranef = cov_ranef,
     random.effects = random.effects, REML = REML, add.obs.re = add.obs.re, maxit = maxit,
     bayes = FALSE, sparse = TRUE, method = "Laplace", standardize_cov = standardize_cov,
-    phylo_only = phylo_only
+    phylo_only = phylo_only, repulsion = repulsion
   )), silent = TRUE)
   if (inherits(ml, "try-error")) {
     warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
@@ -539,6 +540,11 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
 #   model, but often failed to find the mode for more than a few hundred
 #   species.)
 #
+# Nested terms with repulsion (covariance matrix V^-1 for a phylogeny) are
+# 'generic0' models with both methods, with the precision matrix of
+# phylo_repulsion_kirchhoff() (a field over the branches; V^-1 has no sparse
+# flow representation).
+#
 # INLA leaves out the log determinant of Cmatrix from the marginal likelihood
 # of 'generic0' models, so it is added back (logdetC).
 
@@ -563,6 +569,10 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
     out
   }
   generic0 <- function(z) {
+    # (repulsion: terms of pglmm_sparse_terms(kirchhoff = TRUE), whose
+    # precision matrix Q is complete; the auxiliary variables of the code with
+    # bayes = FALSE cannot be given to INLA)
+    if (length(z$aux)) stop("Internal error: a random term with auxiliary variables cannot be given to INLA.", call. = FALSE)
     Zt <- as(z$Z, "TsparseMatrix")
     if (anyDuplicated(Zt@i)) stop("Each observation must have one level in each random term.", call. = FALSE)
     idx <- rep(1L, n)
@@ -829,8 +839,14 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
   } else {
     cr <- object$cov_ranef
     if (!is.list(cr)) cr <- NULL
+    # the repulsion of the fit (one value for each phylogenetic variable of
+    # nested terms, see pglmm_re_repulsion()), with the positive definite
+    # precision matrices of phylo_repulsion_kirchhoff()
+    rt <- Filter(function(t) isTRUE(t$nested), object$re_terms)
+    repul <- unlist(lapply(rt, function(t) t$repulsion[t$phy]))
     pglmm_sparse_terms(object$formula_original, object$data, cr,
-                       standardize_cov = if (is.null(object$standardize_cov)) "det" else object$standardize_cov)
+                       standardize_cov = if (is.null(object$standardize_cov)) "det" else object$standardize_cov,
+                       repulsion = if (length(repul)) repul else FALSE, kirchhoff = TRUE)
   }
   if (!is.null(tm$singular)) {
     stop("simulate() with re.form = NA cannot draw the random effects of a term with a singular ",

@@ -388,9 +388,8 @@ not work on the fitted model.}
 \item{sparse}{Whether to fit the model with the sparse precision matrix of the phylogeny
 (\code{TRUE}) or with the dense covariance matrices (\code{FALSE}). The default,
 \code{NULL}, is \code{TRUE} for all models with random terms (in the formula or in
-\code{random.effects}), except with \code{bayes = TRUE} and \code{repulsion = TRUE}, and
-when a covariance matrix of the observations in \code{random.effects} is singular
-(see \code{random.effects}); \code{sparse = FALSE} is kept as a reference (it was the
+\code{random.effects}), except when a covariance matrix of the observations in
+\code{random.effects} is singular (see \code{random.effects}); \code{sparse = FALSE} is kept as a reference (it was the
 default before phyr 1.5.0, and the default for covariance matrices, \code{random.effects}
 and \code{ML.init} before phyr 1.9.0). Both give the same model; the estimates can differ
 slightly, as the optimizers differ (for binomial and poisson models fitted by PQL, the
@@ -406,8 +405,16 @@ time grows about linearly with the number of species and somewhat faster than li
 with the number of sites. With \code{repulsion = TRUE}, the precision matrix of the
 phylogeny becomes its (dense) covariance matrix, which is written with the internal nodes as
 auxiliary variables, and a sparse \eqn{LDL'} decomposition of a larger (indefinite) matrix
-is used instead. Binomial and poisson models are fitted with the same penalized
-quasi-likelihood (PQL) iterations as with \code{sparse = FALSE} (same updates and
+is used instead. INLA (\code{bayes = TRUE}) needs a positive definite precision matrix:
+there, the phylogeny is a field over its branches, with a precision proportional to the
+length of each branch, and a stiff penalty at each internal node that makes the value of
+its branch the sum of those of its children (as currents in an electrical network, the
+values of the tips being the sources). The precision matrix of the tips is then the
+covariance matrix of the phylogeny (to about \eqn{10^{-4}}, and their covariance matrix
+to about \eqn{10^{-6}}), and the matrix is sparse (with \code{repulsion = TRUE}, the
+default code with \code{bayes = TRUE} uses the dense inverse of the covariance matrix of
+all observations, whose time grows with their cube). Binomial and poisson models are
+fitted with the same penalized quasi-likelihood (PQL) iterations as with \code{sparse = FALSE} (same updates and
 convergence rules, \code{tol.pql} and \code{maxit.pql}); at each iteration, the working
 weights change only the values of the sparse matrix, and the observation-level term
 \code{1|obs} is folded into the weights. A covariance matrix in \code{cov_ranef} (or in
@@ -567,8 +574,11 @@ matrices with both methods. \code{ranef()} gives the posterior summaries of the 
 in the data (for phylogenies, the tips; the internal nodes are in
 \code{bayes_sparse$latent}); with \code{"flow"}, the value of a level is a sum of
 rates, whose posterior mean is exact and whose other summaries come from 1000 samples
-of the joint posterior (which needs \code{posterior.sample = TRUE}). \code{repulsion}
-and \code{simulate()} of \code{"flow"} models are not available yet. With \code{"flow"},
+of the joint posterior (which needs \code{posterior.sample = TRUE}). With
+\code{repulsion = TRUE}, the terms with repulsion are given to INLA with their (sparse)
+precision matrix with both methods (see \code{sparse}): their covariance matrix, the
+inverse of that of the phylogeny, has no sparse flow representation. \code{simulate()} of
+\code{"flow"} models is not available yet. With \code{"flow"},
 the rates are linked to the observations by the matrix
 \code{A} of \code{control.predictor} of INLA (as in fibre), so \code{inla.model} has more
 fitted values than observations (the first ones are those of the observations).

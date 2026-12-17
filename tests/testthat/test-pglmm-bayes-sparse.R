@@ -54,19 +54,52 @@ test_that("row_kronecker() gives the rows of kronecker(F2, F1)", {
   }
 })
 
-test_that("sparse_method = \"flow\" and repulsion are checked", {
+test_that("sparse_method = \"flow\" is checked", {
   s <- sim_bayes_sparse_data(10, 3)
   expect_error(
     pglmm(y ~ x + (1 | sp__), s$d, cov_ranef = list(sp = s$phy), sparse = TRUE, sparse_method = "flow"),
     "only available with bayes = TRUE"
   )
-  testthat::skip_if_not_installed("INLA")
-  testthat::skip_if_not_installed("sn")
-  expect_error(
-    pglmm(y ~ x + (1 | sp__) + (1 | sp__@site), s$d, cov_ranef = list(sp = s$phy), bayes = TRUE,
-          sparse = TRUE, repulsion = TRUE),
-    "repulsion = TRUE is not available yet"
-  )
+})
+
+test_that("the precision matrices of repulsion for INLA give the covariance matrices of the dense code", {
+  set.seed(4)
+  tr <- ape::rtree(15)
+  tr$tip.label <- paste0("sp", 1:15)
+  ts <- ape::di2multi(ape::rcoal(6), tol = 0.2) # with a polytomy
+  ts$tip.label <- paste0("s", 1:6)
+  d <- expand.grid(sp = tr$tip.label, site = ts$tip.label, stringsAsFactors = FALSE)
+  d$y <- rnorm(nrow(d))
+  for (std in c("diag", "det")) {
+    vt <- function(t) {
+      pp <- phyr:::phylo_precision(t, standardize = std)
+      n <- ape::Ntip(t)
+      solve(as.matrix(pp$Q))[1:n, 1:n]
+    }
+    Vsp <- vt(tr)
+    Vs <- vt(ts)
+    # covariance matrix with repulsion: the inverse, standardized again with "diag"
+    rc <- function(V) {
+      Vi <- solve(V)
+      if (std == "diag") Vi / mean(diag(Vi)) else Vi
+    }
+    cases <- list(
+      list(f = y ~ (1 | sp__@site), r = TRUE, C = kronecker(diag(6), rc(Vsp))),
+      list(f = y ~ (1 | sp__@site__), r = c(TRUE, FALSE), C = kronecker(Vs, rc(Vsp))),
+      list(f = y ~ (1 | sp__@site__), r = c(FALSE, TRUE), C = kronecker(rc(Vs), Vsp)),
+      list(f = y ~ (1 | sp__@site__), r = c(TRUE, TRUE), C = kronecker(rc(Vs), rc(Vsp)))
+    )
+    for (cs in cases) {
+      tm <- phyr:::pglmm_sparse_terms(cs$f, d, list(sp = tr, site = ts), standardize_cov = std,
+                                      repulsion = cs$r, kirchhoff = TRUE)
+      z <- tm$terms[[1]]
+      expect_length(z$aux, 0)
+      col <- as.vector(z$Z %*% seq_len(ncol(z$Z)))
+      Qd <- as.matrix(z$Q)
+      expect_equal(solve(Qd)[col, col], cs$C, tolerance = 1e-5, ignore_attr = TRUE)
+      expect_equal(z$logdetQ, as.numeric(determinant(Qd)$modulus), tolerance = 1e-8)
+    }
+  }
 })
 
 test_that("dense, sparse precision and flow bayesian fits agree", {
@@ -223,14 +256,71 @@ test_that("bayes = TRUE: covariance matrices, random.effects lists and ML.init w
   expect_identical(mr$random.effects, re)
   # ML.init: initial values from the fit by maximum likelihood
   same(q(f, d, cov_ranef = list(sp = s$phy), bayes = TRUE, ML.init = TRUE))
-  # repulsion: the dense code
-  expect_false(phyr:::pglmm_sparse_default(y ~ x + (1 | sp__@site), NULL, NULL, bayes = TRUE,
-                                           repulsion = TRUE))
-  expect_error(
-    q(y ~ x + (1 | sp__@site), d, cov_ranef = list(sp = s$phy), bayes = TRUE, sparse = TRUE,
-      repulsion = TRUE),
-    "repulsion = TRUE is not available yet"
-  )
+  # repulsion: also the sparse code
+  expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp__@site), NULL, NULL, bayes = TRUE,
+                                          repulsion = TRUE))
+})
+
+test_that("bayesian sparse fits with repulsion agree with the dense INLA model", {
+  testthat::skip_on_cran()
+  skip_if_no_inla()
+  testthat::skip_if_not_installed("sn")
+  # data with repulsion: the effects of the species in each site have the covariance
+  # matrix V^-1 (standardized); one thread, as INLA is then deterministic
+  set.seed(2)
+  nsp <- 30
+  nsite <- 10
+  tr <- ape::rcoal(nsp)
+  tr$tip.label <- paste0("sp", seq_len(nsp))
+  ts <- ape::rcoal(nsite)
+  ts$tip.label <- paste0("s", seq_len(nsite))
+  d <- expand.grid(sp = tr$tip.label, site = ts$tip.label, stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  V <- ape::vcv(tr)
+  V <- V / mean(diag(V))
+  Rv <- chol(V)
+  Vi <- chol2inv(Rv)
+  i.sp <- match(d$sp, tr$tip.label)
+  i.site <- match(d$site, ts$tip.label)
+  w <- crossprod(chol(Vi / mean(diag(Vi))), matrix(rnorm(nsp * nsite), nsp))
+  eta <- 0.3 * d$x + as.vector(crossprod(Rv, rnorm(nsp)))[i.sp] + rnorm(nsite)[i.site] +
+    0.8 * w[cbind(i.sp, i.site)]
+  d$y <- eta + rnorm(nrow(d))
+  bo <- list(num.threads = "1:1")
+  fit <- function(...) {
+    pglmm(..., data = d, cov_ranef = list(sp = tr, site = ts), bayes = TRUE, bayes_options = bo)
+  }
+  # (with "flow", the marginal log-likelihood of INLA with the matrix A can
+  # differ by about one unit, see sparse_method in ?pglmm)
+  agree <- function(a, b, tol = 0.02, ll.tol = 0.2) {
+    expect_false(is.null(a$bayes_sparse))
+    expect_null(b$bayes_sparse)
+    expect_equal(a$B, b$B, tolerance = 0.01)
+    expect_equal(c(a$s2r, a$s2n, a$s2resid), c(b$s2r, b$s2n, b$s2resid), tolerance = tol)
+    expect_equal(a$logLik, b$logLik, tolerance = ll.tol / abs(b$logLik))
+  }
+  f <- y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)
+  m <- fit(f, repulsion = TRUE) # sparse = NULL: the sparse code
+  agree(m, fit(f, repulsion = TRUE, sparse = FALSE))
+  # flow: the term with repulsion is given with its precision matrix
+  mf <- fit(f, repulsion = TRUE, sparse_method = "flow")
+  agree(mf, fit(f, repulsion = TRUE, sparse = FALSE), tol = 0.05, ll.tol = 2)
+  expect_equal(mf$bayes_sparse$method, "flow")
+  # ML.init: the maximum likelihood fit with repulsion
+  agree(fit(f, repulsion = TRUE, ML.init = TRUE), fit(f, repulsion = TRUE, sparse = FALSE))
+  # site phylogeny, repulsion for species and sites
+  f2 <- y ~ x + (1 | sp__) + (1 | sp__@site__)
+  agree(fit(f2, repulsion = c(TRUE, TRUE)), fit(f2, repulsion = c(TRUE, TRUE), sparse = FALSE))
+  # ranef() and simulate(), also with new random effects (re.form = NA)
+  r <- ranef(m)
+  expect_equal(nrow(r[["1|sp__@site"]]), nrow(d))
+  expect_equal(dim(simulate(m, nsim = 2, seed = 1)), c(nrow(d), 2L))
+  # new random effects drawn with repulsion, as from the covariance matrices of the dense fit
+  vsim <- function(object) {
+    sim <- simulate(object, nsim = 1000, seed = 1, re.form = NA)
+    c(mean(apply(sim, 2, var)), mean(apply(sim, 2, function(y) cor(y[-1], y[-length(y)]))))
+  }
+  expect_equal(vsim(m), vsim(fit(f, repulsion = TRUE, sparse = FALSE)), tolerance = 0.05)
 })
 
 test_that("bayesian sparse fits agree for site phylogenies and poisson models", {

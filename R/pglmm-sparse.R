@@ -36,7 +36,9 @@
 # C B^-1 C' parts, written with auxiliary variables (the internal nodes) in
 # K = [M0, C; C', -B], a symmetric quasi-definite matrix whose Schur
 # complement M0 + C B^-1 C' is M, factorized by a sparse LDL' decomposition
-# (see pglmm_sparse_setup()).
+# (see pglmm_sparse_setup()). INLA (bayes = TRUE) needs a positive definite
+# precision matrix instead: there, the phylogeny of a term with repulsion is a
+# field over the branches with a stiff penalty (phylo_repulsion_kirchhoff()).
 
 #' Sparse precision matrix of a phylogeny under Brownian motion
 #'
@@ -223,6 +225,83 @@ phylo_repulsion <- function(pp) {
        logdetR = logdet(R), logdetV = logdetV, tip.var = dS)
 }
 
+# Relative stiffness of the penalty of phylo_repulsion_kirchhoff() (relative to
+# the largest precision of the flows, see pglmm_kirchhoff_precision()): the
+# precision matrix of the tips is then m V to about 1e-4 (relative), and the
+# variances of the tips (the covariance matrix V^-1 / m) to about 1e-6 in our
+# checks (coalescent, random, ladder-like trees and trees with branch lengths
+# from 1e-4 to 10). Much larger values make the matrix too ill-conditioned
+# for INLA (with 1e8, its marginal likelihood was off by about 5 units).
+pglmm_kirchhoff_kappa <- 1e6
+
+# Sparse precision matrix with repulsion for INLA (bayes = TRUE): a precision
+# matrix whose block of the tips, after integrating out the other rows, is
+# m V (V the covariance matrix of the tips under Brownian motion, i.e. the
+# covariance matrix of the term is V^-1 / m). V is dense, and auxiliary
+# Gaussian variables can only subtract from the precision matrix of the tips,
+# so it is written as a field over the branches (the rows of
+# phylo_precision(), each row the branch leading to that node): flows s with
+# precision m * edge.len (independent), and at each internal node v (except
+# the root) a stiff penalty kappa (s_v - sum of s_c over the children c of
+# v)^2. When the penalty holds exactly (kappa -> Inf), the flow of each branch
+# is the sum of the values of the tips below it (Kirchhoff's law, with the
+# values of the tips as sources), s = A' u with A the tips x branches matrix
+# of the paths from the root, so that the density of the tips (u = the flows
+# of their branches) is proportional to
+# exp(-m/2 sum(edge.len * (A'u)^2)) = exp(-m/2 u' A diag(edge.len) A' u),
+# with A diag(edge.len) A' = V. The tips are in the first rows, as in
+# phylo_precision(). Returns the precisions of the flows (base) and the
+# matrix D of the penalty (one row per internal node, NULL without internal
+# nodes); pglmm_kirchhoff_precision() assembles the precision matrix of a
+# nested term. The matrix is sparse: each internal node links its branch and
+# the branches of its children (no fill in its Cholesky factor).
+phylo_repulsion_kirchhoff <- function(pp, m = 1) {
+  nt <- length(pp$tip.label)
+  nn <- length(pp$parent)
+  D <- NULL
+  if (nn > nt) {
+    inner <- seq.int(nt + 1L, nn)
+    ch <- which(pp$parent > 0)
+    D <- Matrix::sparseMatrix(i = c(inner - nt, pp$parent[ch] - nt), j = c(inner, ch),
+                              x = c(rep(1, length(inner)), rep(-1, length(ch))),
+                              dims = c(length(inner), nn))
+  }
+  list(base = m * pp$edge.len, D = D)
+}
+
+# Precision matrix of a nested term for INLA when one or both of its variables
+# have repulsion (phylo_repulsion_kirchhoff()):
+#   Q0 + k1 kronecker(A2, D1'D1) + k2 kronecker(D2'D2, A1),
+# with Q0 = kronecker(A2, A1) (A: the diagonal matrix of the precisions of the
+# flows for a variable with repulsion, the precision matrix of the variable
+# otherwise), the penalties D of the variables with repulsion (NULL otherwise),
+# and k = kappa times the largest diagonal value of the A of that variable.
+# With one variable with repulsion, this is kronecker(A2, A1 + k1 D1'D1): the
+# penalty has the same stiffness, relative to the precisions of the flows, for
+# each level (or node) of the other variable. With two, there is no kappa^2
+# term (the Kronecker product of the two matrices of
+# phylo_repulsion_kirchhoff() would have one, and a condition number that INLA
+# cannot handle). As A2 and A1 are positive definite, the penalties are zero
+# only when the penalties of each variable hold for each level of the other,
+# so that, when they hold exactly, the flows are s = kronecker(F2, F1)' u for
+# the pairs of tips u (F = A' for a variable with repulsion, I otherwise), and
+# the precision matrix of u is kronecker(F2, F1) Q0 kronecker(F2, F1)', the
+# Kronecker product of the precision matrices of the two variables. Returns Q
+# and its log determinant (needed for the marginal likelihood of INLA, as the
+# rows of the internal branches are part of the latent field).
+pglmm_kirchhoff_precision <- function(A1, A2, D1 = NULL, D2 = NULL, kappa = pglmm_kirchhoff_kappa) {
+  Q <- Matrix::kronecker(A2, A1)
+  if (!is.null(D1)) {
+    Q <- Q + kappa * max(Matrix::diag(A1)) * Matrix::kronecker(A2, Matrix::crossprod(D1))
+  }
+  if (!is.null(D2)) {
+    Q <- Q + kappa * max(Matrix::diag(A2)) * Matrix::kronecker(Matrix::crossprod(D2), A1)
+  }
+  Q <- Matrix::forceSymmetric(as(Q, "CsparseMatrix"))
+  L <- Matrix::Cholesky(Q, perm = TRUE, LDL = FALSE, super = FALSE)
+  list(Q = Q, logdetQ = 2 * sum(log(Matrix::diag(Matrix::expand1(L, "L")))))
+}
+
 # H with H H' = A, from the Cholesky factor of A (for a tree: no fill)
 chol_H <- function(A) {
   L <- Matrix::Cholesky(A, perm = TRUE, LDL = FALSE, super = FALSE)
@@ -327,10 +406,15 @@ pglmm_matrix_hint <- function(what, tree) {
 # product of the flow matrices, see phylo_flow()), the vector C of the
 # precisions of these rates relative to the variance of the term (the branch
 # lengths), their labels, and `len.scale` to put the rates on the scale of
-# the branch lengths of the phylogenies in cov_ranef.
+# the branch lengths of the phylogenies in cov_ranef. Terms with repulsion have
+# no `flow` (INLA gets them with their precision matrix, as covariance
+# matrices). With kirchhoff = TRUE (bayes = TRUE), the phylogenies with
+# repulsion use the precision matrix of phylo_repulsion_kirchhoff() (positive
+# definite, no auxiliary variables) instead of the auxiliary variables of the
+# code with bayes = FALSE.
 pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag",
                                repulsion = FALSE, phylo_only = FALSE, flow = FALSE,
-                               re.parsed = NULL) {
+                               re.parsed = NULL, kirchhoff = FALSE) {
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   if (is.null(re.parsed)) re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
   re.terms <- re.parsed$terms
@@ -427,8 +511,16 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
     if (repul) {
       if (is.null(tp$repul)) trees[[g]]$repul <<- tp$repul <- phylo_repulsion(tp)
       r <- tp$repul
-      # m V = m Lambda + P (R / m)^-1 P'
       m <- if (standardize_cov == "diag") mean(r$tip.var) else 1
+      if (kirchhoff) {
+        # (INLA) m V from the flows of the branches and the penalty D of
+        # phylo_repulsion_kirchhoff(), without auxiliary variables (the
+        # precision matrix of the term: pglmm_kirchhoff_precision()); the
+        # rows of the tips come first, as in tp$Q
+        k <- phylo_repulsion_kirchhoff(tp, m)
+        return(list(A = Matrix::Diagonal(x = k$base), D = k$D, col = i, var = r$tip.var[i] / m))
+      }
+      # m V = m Lambda + P (R / m)^-1 P'
       return(list(A = Matrix::Diagonal(x = m * r$lam), H = Matrix::Diagonal(x = sqrt(m * r$lam)),
                   U = if (ncol(r$P)) r$P, B = r$R / m, logdetB = r$logdetR - nrow(r$R) * log(m),
                   logdetF = r$logdetV + length(r$lam) * log(m), col = i, var = r$tip.var[i] / m))
@@ -463,8 +555,14 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
         # each written as C B^-1 C' with auxiliary variables (see
         # pglmm_sparse_setup()), e.g. kronecker(A2, U1 B1^-1 U1') =
         # kronecker(H2, U1) kronecker(I, B1)^-1 kronecker(H2, U1)'
-        Q <- Matrix::forceSymmetric(as(Matrix::kronecker(v2$A, v1$A), "CsparseMatrix"))
-        logdetQ <- n1 * v2$logdetF + n2 * v1$logdetF
+        if (kirchhoff && (any(repul & phy))) {
+          kq <- pglmm_kirchhoff_precision(v1$A, v2$A, v1$D, v2$D)
+          Q <- kq$Q
+          logdetQ <- kq$logdetQ
+        } else {
+          Q <- Matrix::forceSymmetric(as(Matrix::kronecker(v2$A, v1$A), "CsparseMatrix"))
+          logdetQ <- n1 * v2$logdetF + n2 * v1$logdetF
+        }
         if (!is.null(v1$U)) {
           H2 <- get_H(v2)
           aux[[length(aux) + 1]] <- list(
@@ -502,10 +600,9 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
         # the estimates are reported for the combinations in the data
         labels = labels, pick = col[first], mean.diag = mean(v1$var * v2$var)
       )
-      if (flow && any(phy)) {
-        if (any(repul)) {
-          stop("repulsion = TRUE is not available yet with sparse_method = \"flow\".", call. = FALSE)
-        }
+      # with repulsion: no flow (the covariance matrix V^-1 has no sparse flow
+      # representation), INLA gets the precision matrix (kirchhoff = TRUE)
+      if (flow && any(phy) && !any(repul)) {
         f1 <- flow_var(g[1], phy[1])
         f2 <- flow_var(g[2], phy[2])
         # pairs of branches (or of a branch and a level), as in kronecker(F2, F1)
@@ -1792,14 +1889,12 @@ pglmm_sparse_gaussian_optim <- function(pre, sf, pairs, REML, s2.init = NULL, re
 # The value of sparse = NULL (the default of pglmm()): TRUE when the sparse
 # code supports the model, i.e. with random terms in the formula or
 # random.effects (pglmm_fit() uses the dense code if a covariance matrix of the
-# observations in random.effects is singular), except with bayes = TRUE and
-# repulsion = TRUE; FALSE otherwise
+# observations in random.effects is singular), also with bayes = TRUE and
+# repulsion = TRUE (see phylo_repulsion_kirchhoff()); FALSE otherwise
 pglmm_sparse_default <- function(formula, cov_ranef, random.effects, bayes,
                                  ML.init = FALSE, repulsion = FALSE) {
   if (!is.null(random.effects)) return(TRUE)
-  if (!length(reformulas::findbars(formula))) return(FALSE)
-  # repulsion is not available yet with bayes = TRUE and sparse = TRUE
-  !(bayes && any(as.logical(repulsion)))
+  length(reformulas::findbars(formula)) > 0
 }
 
 # Stop for the methods that are not available yet for the sparse path

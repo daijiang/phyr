@@ -164,8 +164,8 @@ test_that("sparse = NULL (the default) uses the sparse code whenever it supports
   expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp), NULL, NULL, bayes = TRUE))
   expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp), NULL, NULL, bayes = TRUE,
                                           ML.init = TRUE))
-  expect_false(phyr:::pglmm_sparse_default(y ~ x + (1 | sp), NULL, NULL, bayes = TRUE,
-                                           repulsion = TRUE))
+  expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp), NULL, NULL, bayes = TRUE,
+                                          repulsion = TRUE))
   expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp), NULL, NULL, bayes = FALSE))
 })
 
