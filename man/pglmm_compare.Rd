@@ -236,8 +236,9 @@ Set to \code{FALSE} to skip this storage and speed up fitting when posterior sim
 
 \item{return.fitted.marginals}{Logical (default \code{TRUE}). Only used when \code{bayes = TRUE}. When
 \code{TRUE}, INLA computes and returns the marginal posterior distributions of all fitted values
-(\code{control.compute = list(return.marginals.predictor = TRUE)}), which is required for
-\code{\link{simulate}} with \code{full = FALSE}. Set to \code{FALSE} to skip this computation and speed
+(\code{control.compute = list(return.marginals.predictor = TRUE)}), which
+\code{\link{simulate}} with \code{full = FALSE} draws from (without them, it draws from the joint
+posterior, as with \code{full = TRUE}). Set to \code{FALSE} to skip this computation and speed
 up fitting when simulation is not needed. If both \code{posterior.sample} and
 \code{return.fitted.marginals} are \code{FALSE}, INLA runs at maximum speed but \code{simulate()} will
 not work on the fitted model.}

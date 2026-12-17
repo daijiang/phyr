@@ -870,16 +870,31 @@ pglmm_ranef_bayes <- function(object) {
 # responses drawn from the family with these means (gaussian: plus the
 # residual errors). full = TRUE draws from the joint posterior
 # (inla.posterior.sample()), full = FALSE from the marginal posteriors of each
-# fitted value or fixed effect. Columns with missing values (e.g. from the
-# tails of the marginals) are drawn again, up to ntry times.
+# fitted value or fixed effect (fits without the marginals of the linear
+# predictor, return.fitted.marginals = FALSE: from the joint posterior). Columns
+# with missing values (e.g. from the tails of the marginals) are drawn again,
+# up to ntry times. With sparse_method = "flow", the linear predictor of the
+# observations is APredictor, and the fixed effects are inla_X1, inla_X2, ...
 bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) {
-  if (identical(object$bayes_sparse$method, "flow")) {
-    stop("simulate() is not available yet for models fitted with sparse_method = \"flow\".", call. = FALSE)
-  }
   cond <- is.null(re.form)
   if (!cond && !(identical(re.form, NA) ||
                  (inherits(re.form, "formula") && identical(deparse(re.form), "~0")))) {
     stop("For models fitted with bayes = TRUE, re.form must be NULL or NA.", call. = FALSE)
+  }
+  fit <- object$inla.model
+  flow <- identical(object$bayes_sparse$method, "flow")
+  has.configs <- !is.null(fit$misc$configs)
+  if (cond && !full && is.null(fit$marginals.linear.predictor) && is.null(fit$marginals.fitted.values)) {
+    if (!has.configs) {
+      stop("simulate() needs the marginals of the fitted values (return.fitted.marginals = TRUE) ",
+           "or the posterior samples (posterior.sample = TRUE); refit the model with one of them.",
+           call. = FALSE)
+    }
+    full <- TRUE
+  }
+  if (full && !has.configs) {
+    stop("simulate(full = TRUE) needs the posterior samples: refit the model with ",
+         "posterior.sample = TRUE.", call. = FALSE)
   }
   n <- nrow(object$X)
   spec <- pglmm_family_spec(object$family) # NULL for gaussian
@@ -888,14 +903,14 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
   size <- if (trials) rep_len(pglmm_binomial_size(object), n) else 1
   value <- if (!is.null(spec)) pglmm_disp_value(object, spec)
   pw <- if (is.null(object$prior.weights)) 1 else object$prior.weights
-  fit <- object$inla.model
 
   # k draws of the mean (of the count distribution, for zero-inflated
   # families), as an n x k matrix
   draw_mu <- function(k) {
     if (cond) {
       if (full) {
-        s <- INLA::inla.posterior.sample(k, fit, selection = list(Predictor = 0), num.threads = "1:1")
+        sel <- if (flow) list(APredictor = 0) else list(Predictor = 0)
+        s <- INLA::inla.posterior.sample(k, fit, selection = sel, num.threads = "1:1")
         linkinv(do.call(cbind, lapply(s, function(x) x$latent[seq_len(n)])))
       } else if (!is.null(fit$marginals.linear.predictor)) {
         # draws of the linear predictor (those of the interpolated marginals of
@@ -907,7 +922,7 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
       }
     } else {
       beta <- if (full) {
-        nms <- rownames(fit$summary.fixed)
+        nms <- if (flow) paste0("inla_X", seq_len(ncol(object$X))) else rownames(fit$summary.fixed)
         s <- INLA::inla.posterior.sample(k, fit, selection = stats::setNames(as.list(rep(0, length(nms))), nms),
                                          num.threads = "1:1")
         do.call(cbind, lapply(s, function(x) as.numeric(x$latent)))
@@ -973,6 +988,13 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
   }
   terms <- tm$terms
   ss <- object$ss[names(object$ss) != "residual"]
+  if (is.null(names(ss)) || any(names(ss) == "")) {
+    # random.effects without names: the terms are named by their position, as
+    # by re_term_names() (ss: the terms with one value per level first)
+    ss <- object$ss[seq_len(length(object$s2r) + length(object$s2n))]
+    lab <- function(k, prefix) if (k) paste(prefix, seq_len(k)) else character(0)
+    names(ss) <- c(lab(length(object$s2r), "non-nested"), lab(length(object$s2n), "nested"))
+  }
   out <- matrix(0, n, nsim)
   for (nm in names(ss)) {
     if (nm == "1|obs" && !nm %in% names(terms)) {

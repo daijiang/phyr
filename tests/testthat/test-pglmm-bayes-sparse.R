@@ -155,7 +155,7 @@ test_that("flow rates give the phylogenetic effects of the tips", {
   u <- as.vector(phyr:::phylo_flow(pp) %*% (r$mean / pp$len.scale))
   nodes <- m1$bayes_sparse$latent[["1|sp__"]]
   expect_equal(u, nodes$mean[match(pp$tip.label, nodes$node)], tolerance = 0.02)
-  expect_error(simulate(m), "not available yet")
+  expect_equal(dim(simulate(m, nsim = 2)), c(nrow(s$d), 2L))
 })
 
 test_that("branch lengths and parents of phylo_precision() match the tree", {

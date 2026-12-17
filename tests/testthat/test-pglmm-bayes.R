@@ -174,3 +174,46 @@ test_that("prior, marginal.summ and s2.init are checked before INLA runs", {
   m <- fit_bayes(y ~ x + (1 | sp__), s, marginal.summ = "median")
   expect_equal(m$marginal.summ, "0.5quant")
 })
+
+test_that("simulate() works for unnamed random.effects, fits without marginals and flow fits", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  n <- nrow(s$d)
+  # random.effects without names, dense code
+  V <- ape::vcv(s$phy)
+  V <- V / mean(diag(V))
+  sp <- factor(s$d$sp, levels = rownames(V))
+  re <- list(list(1, sp, diag(nlevels(sp))), list(1, sp, V))
+  m <- pglmm(y ~ x, data = s$d, random.effects = re, bayes = TRUE, sparse = FALSE,
+             bayes_options = list(num.threads = "1:1"))
+  set.seed(1)
+  y <- simulate(m, nsim = 2000, re.form = NA)
+  expect_equal(dim(y), c(n, 2000))
+  # the variance of the simulations: the variances of the terms, the residual
+  # one and that of the fixed effects
+  vt <- sum(m$s2r) + m$s2resid + mean(rowSums((m$X %*% m$B.cov) * m$X))
+  expect_equal(mean(apply(y, 1, var)), unname(vt), tolerance = 0.1)
+
+  # without the marginals of the fitted values: from the joint posterior
+  m <- fit_bayes(count ~ x + (1 | sp__), s, family = "poisson", return.fitted.marginals = FALSE)
+  set.seed(2)
+  expect_equal(dim(simulate(m, nsim = 3)), c(n, 3))
+  m <- fit_bayes(count ~ x + (1 | sp__), s, family = "poisson", return.fitted.marginals = FALSE,
+                 posterior.sample = FALSE)
+  expect_error(simulate(m, nsim = 3), "needs the marginals of the fitted values")
+  expect_error(simulate(m, nsim = 3, re.form = NA, full = TRUE), "needs the posterior samples")
+
+  # flow: the same simulations as with the precision matrices
+  mp <- fit_bayes(count ~ x + (1 | sp__), s, family = "poisson")
+  mf <- fit_bayes(count ~ x + (1 | sp__), s, family = "poisson", sparse_method = "flow")
+  for (full in c(FALSE, TRUE)) {
+    for (rf in list(NULL, NA)) {
+      set.seed(3)
+      yp <- simulate(mp, nsim = 500, re.form = rf, full = full)
+      set.seed(3)
+      yf <- simulate(mf, nsim = 500, re.form = rf, full = full)
+      expect_equal(dim(yf), c(n, 500))
+      expect_equal(rowMeans(yf), rowMeans(yp), tolerance = 0.15)
+    }
+  }
+})

@@ -443,8 +443,9 @@
 #'   Set to \code{FALSE} to skip this storage and speed up fitting when posterior simulation is not needed.
 #' @param return.fitted.marginals Logical (default \code{TRUE}). Only used when \code{bayes = TRUE}. When
 #'   \code{TRUE}, INLA computes and returns the marginal posterior distributions of all fitted values
-#'   (\code{control.compute = list(return.marginals.predictor = TRUE)}), which is required for
-#'   \code{\link{simulate}} with \code{full = FALSE}. Set to \code{FALSE} to skip this computation and speed
+#'   (\code{control.compute = list(return.marginals.predictor = TRUE)}), which
+#'   \code{\link{simulate}} with \code{full = FALSE} draws from (without them, it draws from the joint
+#'   posterior, as with \code{full = TRUE}). Set to \code{FALSE} to skip this computation and speed
 #'   up fitting when simulation is not needed. If both \code{posterior.sample} and
 #'   \code{return.fitted.marginals} are \code{FALSE}, INLA runs at maximum speed but \code{simulate()} will
 #'   not work on the fitted model.
@@ -570,8 +571,7 @@
 #'   of the joint posterior (which needs \code{posterior.sample = TRUE}). With
 #'   \code{repulsion = TRUE}, the terms with repulsion are given to INLA with their (sparse)
 #'   precision matrix with both methods (see \code{sparse}): their covariance matrix, the
-#'   inverse of that of the phylogeny, has no sparse flow representation. \code{simulate()} of
-#'   \code{"flow"} models is not available yet. With \code{"flow"},
+#'   inverse of that of the phylogeny, has no sparse flow representation. With \code{"flow"},
 #'   the rates are linked to the observations by the matrix
 #'   \code{A} of \code{control.predictor} of INLA (as in fibre), so \code{inla.model} has more
 #'   fitted values than observations (the first ones are those of the observations).
