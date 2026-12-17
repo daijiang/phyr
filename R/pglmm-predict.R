@@ -737,7 +737,12 @@ pglmm_predict_X <- function(object, newdata) {
 # random effects of the levels in newdata, over all random terms.
 pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_ranef = NULL,
                                 terms = NULL) {
-  r <- ranef(object)
+  # (for sparse_method = "flow", the estimates without samples of the posterior)
+  r <- if (identical(object$bayes_sparse$method, "flow") && !is.null(object$bayes_sparse$report)) {
+    pglmm_ranef_bayes_sparse(object, estimates.only = TRUE)
+  } else {
+    ranef(object)
+  }
   re <- object$random.effects
   n <- nrow(newdata)
   out <- rep(0, n)

@@ -760,8 +760,11 @@ pglmm_bayes_sparse_latent <- function(out, sparse_terms, n) {
 # combinations in the data). With sparse_method = "flow", the latent field is
 # the rates of the branches, and the value of a level is a sum of rates
 # (Dlev r): its posterior mean is Dlev times the posterior means of the rates,
-# and its other summaries come from nsamp samples of the joint posterior.
-pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000) {
+# and its other summaries come from nsamp samples of the joint posterior (of
+# all flow terms at once). estimates.only = TRUE (predictions): only the
+# estimates, without samples when they are posterior means (sd, lower and
+# upper are then NA).
+pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000, estimates.only = FALSE) {
   rep <- object$bayes_sparse$report
   sr <- object$inla.model$summary.random
   ms <- object$marginal.summ
@@ -769,6 +772,18 @@ pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000) {
   if (ms == "median") ms <- "0.5quant"
   obs <- rownames(object$X)
   if (is.null(obs)) obs <- seq_len(nrow(object$X))
+  flow <- which(vapply(rep, function(r) !is.null(r$Dlev), TRUE))
+  sample.flow <- length(flow) && !(estimates.only && ms == "mean")
+  if (sample.flow) {
+    if (is.null(object$inla.model$misc$configs)) {
+      stop("ranef() of terms fitted with sparse_method = \"flow\" needs posterior samples: ",
+           "refit the model with posterior.sample = TRUE.", call. = FALSE)
+    }
+    sel <- stats::setNames(as.list(rep(0, length(flow))), names(sr)[flow])
+    draws <- INLA::inla.posterior.sample(nsamp, object$inla.model, selection = sel,
+                                         num.threads = "1:1", seed = pglmm_inla_seed())
+    latent <- do.call(cbind, lapply(draws, function(x) x$latent))
+  }
   out <- lapply(seq_along(rep), function(i) {
     r <- rep[[i]]
     d <- if (is.null(r$labels)) data.frame(obs = obs, stringsAsFactors = FALSE) else r$labels
@@ -778,15 +793,12 @@ pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000) {
       d$sd <- s[["sd"]]
       d$lower <- s[["0.025quant"]]
       d$upper <- s[["0.975quant"]]
+    } else if (!sample.flow) {
+      d$estimate <- as.vector(r$Dlev %*% sr[[i]][["mean"]])
+      d$sd <- d$lower <- d$upper <- NA_real_
     } else {
-      if (is.null(object$inla.model$misc$configs)) {
-        stop("ranef() of terms fitted with sparse_method = \"flow\" needs posterior samples: ",
-             "refit the model with posterior.sample = TRUE.", call. = FALSE)
-      }
-      sel <- stats::setNames(list(0), names(sr)[i])
-      draws <- INLA::inla.posterior.sample(nsamp, object$inla.model, selection = sel,
-                                       num.threads = "1:1", seed = pglmm_inla_seed())
-      R <- vapply(draws, function(x) as.numeric(x$latent), numeric(nrow(sr[[i]])))
+      # the rows of the term in the samples (named "<term>:<index>")
+      R <- latent[startsWith(rownames(latent), paste0(names(sr)[i], ":")), , drop = FALSE]
       U <- as.matrix(r$Dlev %*% R)
       d$estimate <- if (ms == "mean") as.vector(r$Dlev %*% sr[[i]][["mean"]]) else apply(U, 1, stats::median)
       d$sd <- apply(U, 1, stats::sd)

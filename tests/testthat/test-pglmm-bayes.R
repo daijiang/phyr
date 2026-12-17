@@ -234,3 +234,20 @@ test_that("the samples of the joint posterior follow the seed of R", {
   r2 <- ranef(m)
   expect_equal(r1, r2)
 })
+
+test_that("predict(newdata) of flow fits uses the posterior means, without samples", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  f <- y ~ x + (1 | sp__) + (1 | sp__@site)
+  mf <- fit_bayes(f, s, sparse_method = "flow")
+  mp <- fit_bayes(f, s)
+  nd <- s$d[1:10, ]
+  expect_equal(predict(mf, newdata = nd), predict(mp, newdata = nd), tolerance = 1e-2)
+  re <- phyr:::pglmm_ranef_bayes_sparse(mf, estimates.only = TRUE)
+  r <- ranef(mf)
+  for (k in names(r)) {
+    expect_equal(re[[k]]$estimate, r[[k]]$estimate)
+  }
+  expect_true(all(is.na(re[["1|sp__"]]$sd)))
+  expect_false(anyNA(r[["1|sp__"]]$sd))
+})
