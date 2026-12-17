@@ -10,7 +10,9 @@
 #' @param show.sp.names Whether to print species names as y-axis labels.
 #' @param show.site.names Whether to print site names as x-axis labels.
 #' @param digits Not used.
-#' @param predicted Whether to plot predicted values side by side with observed ones.
+#' @param predicted Whether to plot predicted values side by side with observed ones
+#'   (the values of [pglmm_predicted_values()], on the scale of the linear predictor
+#'   for the families other than gaussian).
 #' @param ... Additional arguments for [`graphics::image`].
 #' @note The underlying plot grid object is returned but invisible. It can be saved for later uses.
 #' @export
@@ -64,8 +66,13 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
 
 #' Plot Bayesian communityPGLMM model results
 #' 
-#' Plots a representation of the marginal posterior distribution of model parameters. Note this
-#' function requires the packages \code{ggplot2} and \code{ggridges} to be installed.
+#' Plots a representation of the marginal posterior distribution of model parameters: the
+#' fixed effects, and the standard deviations of the random terms (and the residual standard
+#' deviation of gaussian models), drawn from the posterior marginals of their log precisions.
+#' The dispersion parameters of the other families (e.g. \code{theta} of negative binomial
+#' models, \code{zi} of zero-inflated ones) are not shown. Note this
+#' function requires the packages \code{ggplot2}, \code{ggridges}, \code{dplyr} and
+#' \code{tidyr} to be installed.
 #' 
 #' @param x A communityPGLMM object fit with \code{bayes = TRUE}.
 #' @param n_samp Number of sample from the marginal posterior to take in order to estimate the posterior density.

@@ -5,7 +5,7 @@
 \alias{phylotree}
 \title{Example phylogeny}
 \format{
-Newick format.
+A phylogeny of class "phylo".
 }
 \usage{
 phylotree

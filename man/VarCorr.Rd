@@ -17,7 +17,11 @@
 }
 \value{
 A data frame with one row for each random term (and the residual
-for gaussian models), with columns \code{Variance} and \code{Std.Dev}.
+for gaussian models), with columns \code{Variance} and \code{Std.Dev}, and for
+\code{bayes = TRUE}, \code{lower.CI} and \code{upper.CI} (95\% credible interval of the
+variance). The dispersion parameters of the other families are not
+included (see \code{theta}, \code{shape}, \code{phi} and \code{zi} of the fitted model, and
+\code{\link[=sigma.communityPGLMM]{sigma.communityPGLMM()}}).
 }
 \description{
 Extract the variances of random terms

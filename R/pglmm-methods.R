@@ -225,6 +225,14 @@ pglmm_refit <- function(object, ...) {
 #' `"sd__Observation"` for the residual standard deviation; their confidence
 #' intervals are the square roots of those of the variances.
 #'
+#' For models fitted with `bayes = TRUE`, `tidy()` gives the posterior means
+#' (or other summaries, see `marginal.summ` of [pglmm()]) with the posterior
+#' standard deviations of the fixed effects as `std.error`, no statistic and
+#' p-value, and the credible intervals with `conf.int = TRUE`. `glance()`
+#' gives `logLik`, `AIC` and `BIC` for `bayes = FALSE` (see
+#' [logLik.communityPGLMM()]), and for `bayes = TRUE` the marginal
+#' log-likelihood of INLA as `logLik`, with `DIC` and `WAIC`.
+#'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param effects The rows to return: `"fixed"`, `"ran_pars"` or both.
 #' @param labels The labels of the random terms: `"phyr"` (variances, labeled by the
@@ -368,8 +376,9 @@ family.communityPGLMM <- function(object, ...) {
 #' (`1 / shape`, as `sigma()` of [lme4::glmer()] and `glmmTMB`). As `sigma()` of
 #' `glmmTMB`, it is the dispersion parameter `theta` of negative binomial models
 #' (also zero-inflated ones) and the precision parameter `phi` of beta and
-#' beta-binomial models; 1 for binomial and (zero-inflated) poisson models (no
-#' dispersion parameter).
+#' beta-binomial models; 1 for binomial and poisson models and their
+#' zero-inflated versions (no dispersion parameter).
+#' The probability of zero inflation `zi` is not part of `sigma()`.
 #'
 #' `deviance()` gives minus twice the log-likelihood (the restricted
 #' log-likelihood for `REML = TRUE`) of models fitted with `bayes = FALSE`, as
@@ -433,15 +442,19 @@ nobs.communityPGLMM <- function(object, use.fallback = FALSE, ...) {
 #'
 #' The log-likelihood of a model fitted with `bayes = FALSE` (the restricted
 #' log-likelihood if `REML = TRUE`), with the number of parameters as attribute
-#' `df`, so that [stats::AIC()] gives `x$AIC`. For binomial and poisson models,
-#' it is the approximate log-likelihood calculated by [pglmm()]: with
-#' `method = "Laplace"`, the Laplace approximation of the marginal
+#' `df`, so that [stats::AIC()] gives `x$AIC`. For the families other than
+#' gaussian, it is the approximate log-likelihood calculated by [pglmm()]: with
+#' `method = "Laplace"` (the default), the Laplace approximation of the marginal
 #' log-likelihood (the same as `lme4::glmer()` and `glmmTMB()` with
-#' `REML = FALSE`), and `df` is the number of fixed effects and variances; with
-#' `method = "PQL"`, the log-likelihood of the gaussian model of the working
+#' `REML = FALSE`), and `df` is the number of fixed effects, variances and
+#' dispersion parameters (`theta`, `shape`, `phi`, `zi`); with
+#' `method = "PQL"` (binomial and poisson models), the log-likelihood of the gaussian model of the working
 #' response, which is not comparable with that of other software nor between
 #' models (a warning is given; [anova()] refuses PQL fits). The number of
 #' observations is attribute `nobs`, so that [stats::BIC()] gives `x$BIC`.
+#' For models fitted with `bayes = TRUE` it is an error: the marginal
+#' log-likelihood of INLA is `x$logLik`, and the DIC and WAIC are `x$DIC` and
+#' `x$WAIC`.
 #'
 #' @param object A fitted model with class communityPGLMM.
 #' @param ... Additional arguments, currently ignored.

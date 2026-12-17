@@ -13,7 +13,11 @@
 #' @docType methods
 #' @param object A fitted model with class communityPGLMM.
 #' @param ... Ignored.
-#' @return A dataframe of fixed-effects estimates.
+#' @return A data frame with one row per fixed effect. For `bayes = FALSE`,
+#'   the columns `Value` (estimate), `Std.Error`, `Zscore` and `Pvalue` (Wald
+#'   test); for `bayes = TRUE`, `Value` (posterior summary, see `marginal.summ`
+#'   of [pglmm()]), `Std.Error` (posterior standard deviation), and `lower.CI`
+#'   and `upper.CI` (95% credible interval).
 #' @importFrom nlme fixef
 #' @export fixef
 #' @method fixef communityPGLMM
@@ -387,7 +391,11 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
 #' @param sigma Ignored.
 #' @param ... Ignored.
 #' @return A data frame with one row for each random term (and the residual
-#'   for gaussian models), with columns `Variance` and `Std.Dev`.
+#'   for gaussian models), with columns `Variance` and `Std.Dev`, and for
+#'   `bayes = TRUE`, `lower.CI` and `upper.CI` (95% credible interval of the
+#'   variance). The dispersion parameters of the other families are not
+#'   included (see `theta`, `shape`, `phi` and `zi` of the fitted model, and
+#'   [sigma.communityPGLMM()]).
 #' @seealso [ranef()] for the estimates of each level of the random terms.
 #' @examples
 #' # community data: abundance of each species at each site

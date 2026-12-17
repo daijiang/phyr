@@ -94,12 +94,17 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
 #'   Species with identical rows in the var-cov matrix (e.g. tips joined by branches
 #'   of length zero) are allowed with \code{cpp = TRUE}: they count as one species
 #'   in the conditional covariances.
-#' @param expectation nsp_pool, psv_bar, psv_pool, and nsr calculated from \code{pcd_pred()}.
-#'   The species of \code{comm} must be in its pool (an error otherwise).
+#' @param expectation The result of \code{pcd_pred()} (\code{nsp_pool}, \code{psv_bar},
+#'   \code{psv_pool}, \code{nsr} and \code{sp_pool}). If \code{NULL} (default), it is computed
+#'   from \code{comm} with \code{pcd_pred()}. The species of \code{comm} must be in its pool
+#'   (an error otherwise).
 #' @param cpp Whether to use loops written with c++, default is TRUE.
 #' @param verbose Whether to print the progress (the index of each site).
-#' @param ... Other arguments.
-#' @return A list of a variety of pairwise dissimilarities.
+#' @param ... Arguments passed to \code{pcd_pred()} when \code{expectation} is \code{NULL}
+#'   (e.g. \code{reps}).
+#' @return A list of \code{dist} objects: \code{PCD}, its compositional (\code{PCDc}) and
+#'   phylogenetic (\code{PCDp}) components (\code{PCD = PCDc * PCDp}), and the unstandardized
+#'   \code{D_pairwise} and the Sorensen dissimilarity \code{dsor_pairwise}.
 #' @references Ives, A. R., & Helmus, M. R. 2010. Phylogenetic metrics of community similarity. 
 #'   The American Naturalist, 176(5), E128-E142.
 #' @seealso \code{\link{phylo_beta}}, which also gives PCD, with PhyloSor and UniFrac
@@ -124,7 +129,7 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
   V = dat$Cmatrix
   comm = rm_site_noobs(dat$comm, warn = TRUE)
   # the species of the communities must be in the pool of the expectation
-  # (sp_pool; not in the results of pcd_pred() of phyr before 1.9.6)
+  # (sp_pool; not in the results of pcd_pred() of phyr before 1.9.7)
   if (!is.null(expectation$sp_pool)) {
     out.pool = setdiff(colnames(comm)[colSums(comm) > 0], expectation$sp_pool)
     if (length(out.pool)) {

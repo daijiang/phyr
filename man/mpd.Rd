@@ -7,11 +7,10 @@
 mpd(comm, tree, standardize = TRUE, prune.tree = FALSE, cpp = TRUE)
 }
 \arguments{
-\item{comm}{Community data matrix, site as rows and species as columns, site names as row names.
-Abundances or presence/absence (0/1); a vector of one site, named by species, also works.
-PSV, PSR and PSC use presence/absence (any value above zero is a presence),
-PSE uses abundances. Missing values (NA) and negative values are not allowed.
-Species not in \code{tree} are dropped with a message.}
+\item{comm}{Community data matrix, site as rows and species as columns, site
+names as row names; any value above zero is a presence (for MPD weighted by
+abundances, see \code{phylo_alpha(abundance = TRUE)}). A vector of one site,
+named by species, also works. Species not in \code{tree} are dropped with a message.}
 
 \item{tree}{A phylogeny (class "phylo"), a phylogenetic var-cov matrix, or a
 phylogenetic distance matrix (with zeros on its diagonal, e.g. from

@@ -13,7 +13,10 @@
 gaussian models fitted with \code{bayes = FALSE} (e.g. \code{gaussian.pred}).}
 }
 \value{
-Fitted values. For binomial and poisson PGLMMs, this is equal to mu.
+Fitted values: the means of the response, i.e. mu, the inverse link of
+the linear predictor (for binomial models, the probabilities of success), and
+for the zero-inflated families \eqn{(1 - zi) \mu}{(1 - zi) mu}, the mean of the
+zero-inflated distribution.
 }
 \description{
 Fitted values on the scale of the response, conditional on the estimated

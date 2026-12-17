@@ -15,7 +15,8 @@ of the random terms, in the order of the fit). Can be a vector with length >1.}
 \item{cpp}{Whether to use C++ function for optim. Default is TRUE. Only used by the dense
 code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
 not support, see \code{sparse}); ignored if \code{bayes = TRUE}, \code{sparse = TRUE} or
-\code{method = "Laplace"} (and thus for \code{family = "nbinomial"} and \code{"Gamma"}):
+\code{method = "Laplace"} (and thus for the families other than gaussian, binomial and
+poisson):
 these models are fitted with R code, with the sparse Cholesky factorizations of the Matrix
 package (CHOLMOD).}
 }
@@ -25,8 +26,9 @@ log-likelihoods), its degrees of freedom \code{df}, the p-value \code{Pr}, and \
 \code{"profile"} (the other parameters estimated again) or \code{"conditional"}.
 }
 \description{
-\code{pglmm_profile_LRT} tests statistical significance of the
-phylogenetic random effect using profile likelihoods when bayes = FALSE.
+\code{pglmm_profile_LRT} tests statistical significance of one or more
+random terms (e.g. the phylogenetic term) of a model fitted with
+\code{bayes = FALSE}, with a likelihood ratio test of their variances.
 }
 \details{
 For models fitted with \code{sparse = TRUE} (gaussian) or
@@ -44,7 +46,8 @@ of its range, the p-value is that of a mixture of chi-square distributions with 
 p-value of the chi-square test with one degree of freedom); a statistic of 0 gives a
 p-value of 1.
 
-For binomial and poisson models fitted with \code{method = "Laplace"}, the
+For the families other than gaussian, fitted with \code{method = "Laplace"} (the
+default), the
 log-likelihoods are the Laplace approximations of the (restricted) marginal
 log-likelihood (for \code{REML = FALSE}, with the fixed effects at their
 estimates; for \code{REML = TRUE}, integrated out).

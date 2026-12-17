@@ -675,8 +675,9 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'   representing species, or a vector directly specifying the species.
 #'   If a formula, it must be of the form `~ spp` for the `spp` object containing
 #'   the species information inside `data`.
-#'   If a vector, it must be the same length as that of the tip labels in `phy`,
-#'   and it will be coerced to a character vector like `phy`'s tip labels.
+#'   If a vector, it gives the species of each row of the variates, and it will be
+#'   coerced to a character vector like `phy`'s tip labels. All species must be in
+#'   `phy`; tips of `phy` without data are dropped with a message.
 #' @param phy Either a phylogeny of class `phylo` or a prepared variance-covariance
 #'   matrix.
 #'   If it is a phylogeny, we will coerce tip labels to a character vector, and
@@ -794,7 +795,7 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'     overall likelihood (\code{REML = FALSE}).}
 #'   \item{`BIC`}{BIC for either the restricted likelihood (\code{REML = TRUE}) or the
 #'     overall likelihood (\code{REML = FALSE}), with a penalty of \eqn{\log(n)}{log(n)}
-#'     per parameter (\eqn{\log(n/\pi)}{log(n / pi)} before phyr 1.9.6, as in
+#'     per parameter (\eqn{\log(n/\pi)}{log(n / pi)} before phyr 1.9.7, as in
 #'     `ape::corphylo()`).}
 #'   \item{`niter`}{Number of iterations the optimizer used (in all runs, with
 #'     `restart = TRUE`).}

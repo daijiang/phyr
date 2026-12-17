@@ -57,23 +57,21 @@ pglmm_compare(
 fixed-effects of the model; for example, Y ~ X. Binomial data can be either
 presence/absence, or a two-column array of 'successes' and 'failures'.
 The phylogenetic random term is added automatically; the formula must not
-have random terms. Offsets (e.g. \code{+ offset(log(area))}) are supported with
-\code{method = "Laplace"} and \code{bayes = TRUE}.}
+have random terms. Offsets (e.g. \code{+ offset(log(area))}) are supported for
+gaussian models, with \code{method = "Laplace"} and with \code{bayes = TRUE} (not with
+\code{method = "PQL"}).}
 
-\item{family}{Either "gaussian" for a Linear Mixed Model, or
-"binomial", "poisson", "nbinomial" (negative binomial) or "Gamma" for Generalized Linear
-Mixed Models.
-\code{family} should be specified as a character string (i.e., quoted). For binomial and
-Poisson data, we use the canonical logit and log link functions, respectively; negative
-binomial and Gamma data use the log link (see \code{\link[=pglmm]{pglmm()}}).
-Binomial data can be either presence/absence, or a two-column array of 'successes' and 'failures'.
-If \code{bayes = TRUE} there are
-three additional families available: "zeroinflated.binomial", "zeroinflated.poisson" and
-"zeroinflated.nbinomial",
-which add a zero inflation parameter; this parameter gives the probability that the response is
-a zero. The rest of the parameters of the model then reflect the "non-zero" part
-of the model. Note that "zeroinflated.binomial" only makes sense for success/failure
-response data.}
+\item{family}{Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
+"nbinomial" (negative binomial), "Gamma", "beta", "betabinomial", "zeroinflated.poisson",
+"zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized Linear Mixed Models,
+as a character string or a family object (e.g. \code{binomial(link = "probit")}); all are
+available with \code{bayes = FALSE} and \code{bayes = TRUE}. See the argument \code{family}
+of \code{\link[=pglmm]{pglmm()}} for the links and the parameters of each family.
+Binomial data can be either presence/absence, a two-column array of 'successes' and
+'failures', or proportions with the numbers of trials as \code{weights}.
+The zero-inflated families add a zero inflation parameter, the probability that the
+response is an extra zero; the rest of the parameters of the model then reflect the
+"non-zero" part of the model.}
 
 \item{data}{A data frame containing the variables named in formula. It must has
 the tip labels of the phylogeny as row names; if they are not in the same order,
@@ -86,8 +84,8 @@ dropped, with their species from the phylogeny, and with a message.}
 \item{phy}{A phylogenetic tree as an object of class "phylo".}
 
 \item{REML}{Whether REML or ML is used for model fitting the random effects. Ignored if
-\code{bayes = TRUE}. For binomial and poisson models with \code{method = "Laplace"},
-\code{REML = TRUE} integrates the fixed effects out of the likelihood with the Laplace
+\code{bayes = TRUE}. For the families other than gaussian, with \code{method = "Laplace"}
+(the default), \code{REML = TRUE} integrates the fixed effects out of the likelihood with the Laplace
 approximation too (as \code{glmmTMB(REML = TRUE)}); use \code{REML = FALSE} for maximum
 likelihood estimates, comparable with \code{lme4::glmer()} and \code{glmmTMB()}.}
 
@@ -119,19 +117,20 @@ during optimization.}
 \item{cpp}{Whether to use C++ function for optim. Default is TRUE. Only used by the dense
 code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
 not support, see \code{sparse}); ignored if \code{bayes = TRUE}, \code{sparse = TRUE} or
-\code{method = "Laplace"} (and thus for \code{family = "nbinomial"} and \code{"Gamma"}):
+\code{method = "Laplace"} (and thus for the families other than gaussian, binomial and
+poisson):
 these models are fitted with R code, with the sparse Cholesky factorizations of the Matrix
 package (CHOLMOD).}
 
-\item{bayes}{Whether to fit a Bayesian version of the PGLMM using \code{r-inla}. We recommend
-against Bayesian fitting for non-Gaussian data unless sample sizes are large (>1000), because
-the phylogenetic variance tends to get trapped near zero.}
+\item{bayes}{Whether to fit a Bayesian version of the PGLMM using \code{r-inla} (see the
+argument \code{bayes} of \code{\link[=pglmm]{pglmm()}} for when to use it).}
 
 \item{reltol}{A control parameter dictating the relative tolerance
 for convergence in the optimization; see \code{\link{optim}}. By default \code{1e-10}
-(\code{1e-8} with the derivative-free optimizers of \code{sparse = TRUE}), for each run
-of the optimizer, including each PQL iteration of binomial and poisson models; with
-\code{bayes = TRUE}, \code{1e-6} for the maximum likelihood fit of \code{ML.init}. With \code{method = "Laplace"}, the relative tolerance
+(\code{1e-8} with the derivative-free optimizers of \code{sparse = TRUE}; \code{1e-6},
+the value in the usage, with \code{sparse = FALSE}), for each run of the optimizer,
+including each PQL iteration of binomial and poisson models; with \code{bayes = TRUE}, the
+maximum likelihood fit of \code{ML.init} uses the default of \code{bayes = FALSE}. With \code{method = "Laplace"}, the relative tolerance
 of \code{nlminb()} (default \code{1e-10}); \code{maxit} is then its maximum number of
 iterations and evaluations.}
 
@@ -145,7 +144,8 @@ GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
 
 \item{maxit.pql}{A control parameter dictating the maximum number
 of iterations in the PQL estimates of the mean components of the
-GLMM. Ignored if \code{family = "gaussian"} or \code{bayes = TRUE}.}
+GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
+\code{method = "Laplace"}.}
 
 \item{marginal.summ}{Summary statistic to use for the estimate of coefficients when
 doing a Bayesian PGLMM (when \code{bayes = TRUE}). Options are: "mean",
@@ -207,8 +207,10 @@ likelihood estimates be calculated and used as initial values for
 the Bayesian model fit? Sometimes this can be helpful, but it may not help (INLA can
 then find another mode of the posterior); thus, we set the default to \code{FALSE}. The
 estimates are those of the fit with \code{bayes = FALSE} and the sparse code (with the
-Laplace approximation for the families other than gaussian; PQL for binomial and poisson
-models with \code{sparse = FALSE}). For all families. Zero-inflated models with
+Laplace approximation for the families other than gaussian), for all families; with
+\code{sparse = FALSE}, of the dense code for gaussian models, of PQL for binomial and
+poisson models, and of the sparse code for the other families (only with random terms in
+the formula). Zero-inflated models with
 \code{repulsion} use it unless \code{ML.init} is given, and INLA then uses a negative
 Hessian of the likelihood of at least zero (\code{control.inla = list(cmin = 0)}, unless
 given in \code{bayes_options}): from the default starting values, INLA could take minutes
@@ -248,11 +250,15 @@ the model matrix with a standard deviation of \eqn{100 s / sd(x_j)}, with \eqn{s
 square of the response for gaussian models and 1 (the scale of the link function) for the other
 families; this is flat compared with any plausible effect, whatever the units of the covariates,
 but proper, so that marginal likelihoods of models with different fixed effects can be compared.
-\code{control.fixed = list(prec = , prec.intercept = )} sets other precisions.}
+\code{control.fixed = list(prec = , prec.intercept = )} sets other precisions. For
+zero-inflated models with \code{repulsion}, \code{control.inla = list(cmin = 0)} is set
+unless \code{control.inla$cmin} is given (see \code{ML.init}).}
 
 \item{posterior.sample}{Logical (default \code{TRUE}). Only used when \code{bayes = TRUE}. When
 \code{TRUE}, INLA stores the full joint posterior configuration
-(\code{control.compute = list(config = TRUE)}), which is required for \code{\link{simulate}} to work.
+(\code{control.compute = list(config = TRUE)}), which \code{\link{simulate}} needs with
+\code{full = TRUE} (or without \code{return.fitted.marginals}), and \code{ranef()} with
+\code{sparse_method = "flow"} for the summaries other than the posterior mean.
 Set to \code{FALSE} to skip this storage and speed up fitting when posterior simulation is not needed.}
 
 \item{return.fitted.marginals}{Logical (default \code{TRUE}). Only used when \code{bayes = TRUE}. When
@@ -266,9 +272,10 @@ not work on the fitted model.}
 
 \item{sparse}{Whether to fit the model with the sparse precision matrix of the
 phylogeny, which is much faster for large phylogenies (see Details and
-\code{\link[=pglmm]{pglmm()}}). The default, \code{NULL}, is \code{TRUE} (with \code{bayes = TRUE},
-unless \code{ML.init = TRUE}; \code{FALSE} before phyr 1.5.0); use \code{sparse = FALSE} for the dense
-covariance matrix (then also returned in \code{vcv.phy}).}
+\code{\link[=pglmm]{pglmm()}}). The default, \code{NULL}, is \code{TRUE} (it was \code{FALSE} before phyr
+1.5.0); \code{sparse = FALSE} uses the dense covariance matrix, returned in
+\code{vcv.phy}, for gaussian models, \code{method = "PQL"} and \code{bayes = TRUE}
+(\code{method = "Laplace"} always uses the sparse precision matrix).}
 
 \item{standardize_cov}{How the covariance matrices of \code{cov_ranef} (and those of
 phylogenies, \code{ape::vcv(tree)}) are standardized before fitting (see
@@ -287,8 +294,8 @@ Not used when \code{random.effects} is given.}
 
 \item{method}{For binomial and poisson data, \code{"Laplace"} (default since
 phyr 1.5.0) or \code{"PQL"} (the default of earlier versions): see Details and
-\code{\link[=pglmm]{pglmm()}}. Negative binomial and Gamma data are always fitted with
-\code{"Laplace"}.}
+\code{\link[=pglmm]{pglmm()}}. The other families (negative binomial, Gamma, beta, beta-binomial and the
+zero-inflated ones) are always fitted with \code{"Laplace"}.}
 
 \item{weights}{Optional prior weights, as in \code{\link[=lm]{lm()}} and \code{\link[=glm]{glm()}}: a column of \code{data}
 (e.g. \code{weights = w}, or \code{"w"}) or a vector with one positive value per row of \code{data}.
@@ -346,9 +353,10 @@ response and design matrix, as in \code{\link[=pglmm]{pglmm()}}}
 \item{inla.model}{the model fitted by \code{inla}, if \code{bayes = TRUE}}
 }
 \description{
-\code{pglmm_compare} performs linear regression for Gaussian, binomial and Poisson
-phylogenetic data, estimating regression coefficients with approximate standard
-errors. It simultaneously estimates the strength of phylogenetic signal in the
+\code{pglmm_compare} fits regressions of phylogenetic comparative data (one observation
+per species) for all the families of \code{\link[=pglmm]{pglmm()}} (gaussian, binomial, poisson, negative
+binomial, Gamma, beta, beta-binomial and zero-inflated), estimating regression
+coefficients with approximate standard errors. It simultaneously estimates the strength of phylogenetic signal in the
 residuals and gives an approximate likelihood ratio test for the
 hypothesis that there is no signal (returned as \code{LRT}, see Details). Therefore, when
 applied without predictor (independent) variables, it gives a test for phylogenetic signal.
@@ -416,14 +424,15 @@ the row names of \code{newdata}), \code{\link[=simulate]{simulate()}}, \code{\li
 the element \code{LRT} is \code{pglmm_profile_LRT(fit, re.number = 1)}: a likelihood
 ratio test of the hypothesis that the phylogenetic variance \code{s2} is zero. \code{LR} is
 twice the difference between the log-likelihood of the fit and that of the model
-with \code{s2 = 0}. With \code{sparse = TRUE} (gaussian models) and \code{method = "Laplace"}, the other
-parameters are estimated again with \code{s2 = 0} (\code{method = "profile"}); otherwise the test is
-conditional on their estimates (\code{method = "conditional"}; the residual variance of gaussian
-models is estimated again). As \code{s2 = 0} is on the boundary of the parameter space, the
+with \code{s2 = 0}. For gaussian models fitted with \code{sparse = TRUE} and the other families
+fitted with \code{method = "Laplace"} (the defaults), the other parameters are estimated again
+with \code{s2 = 0} (\code{method = "profile"}); for gaussian models with \code{sparse = FALSE} and PQL
+fits, the test is conditional on their estimates (\code{method = "conditional"}; the residual
+variance of gaussian models is estimated again). As \code{s2 = 0} is on the boundary of the parameter space, the
 p-value \code{Pr} is half of the p-value of a chi-square distribution with one
-degree of freedom. For binomial and poisson data, the log-likelihood is
+degree of freedom. For the families other than gaussian, the log-likelihood is
 the Laplace approximation of the log-likelihood (with \code{method = "Laplace"},
-the default) or the approximate log-likelihood of the penalized
+the default, and the only method for the families other than binomial and poisson) or the approximate log-likelihood of the penalized
 quasi-likelihood fit (with \code{method = "PQL"}). It is printed by \code{\link[=summary]{summary()}}.
 
 \strong{Binary and count data.} With \code{method = "Laplace"} (the default), binomial and
@@ -475,17 +484,16 @@ VarCorr(fit)
 head(ranef(fit, condVar = TRUE)[["1|sp__"]])
 predict(fit, newdata = sim.dat[1:3, ], type = "response")
 
-# the same model fitted with the sparse precision matrix of the phylogeny,
-# much faster for large phylogenies
-fit_sparse <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
-                            sparse = TRUE)
-cbind(dense = fit$B[, 1], sparse = fit_sparse$B[, 1])
+# the same model fitted by PQL with the dense covariance matrix (the defaults
+# before phyr 1.5.0; PQL underestimates the phylogenetic variance of binary data)
+fit_pql <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
+                         method = "PQL", sparse = FALSE)
+cbind(Laplace = fit$B[, 1], PQL = fit_pql$B[, 1])
 
-# the Laplace approximation of the likelihood (less biased than PQL for
-# binary data), with maximum likelihood estimates
-fit_laplace <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
-                             method = "Laplace", REML = FALSE)
-fit_laplace
+# maximum likelihood estimates (REML = FALSE), as glmmTMB()
+fit_ml <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
+                        REML = FALSE)
+fit_ml
 
 # Compare with `binaryPGLMM`, whose s2 is on the scale of a covariance matrix
 # with a determinant of one (standardize_cov = "det")

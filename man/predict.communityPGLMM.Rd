@@ -33,7 +33,9 @@ these terms only (not the observation-level term \code{1|obs}; without \code{se.
 \code{interval}).}
 
 \item{type}{Whether the predicted values are on the scale of the linear
-predictor (\code{"link"}, default) or of the response (\code{"response"}).}
+predictor (\code{"link"}, default) or of the response (\code{"response"}: the mean
+of the response, the inverse link of the linear predictor, times
+\eqn{1 - zi}{1 - zi} for the zero-inflated families).}
 
 \item{allow.new.levels}{Whether to allow levels of grouping variables in
 \code{newdata} that were not in the data used to fit the model. If \code{TRUE},

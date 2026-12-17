@@ -19,14 +19,16 @@
 #' the model with the variance fixed, so for large models, use `parm` to choose
 #' the variances of interest. They are available for models fitted with
 #' `bayes = FALSE` and either `sparse = TRUE` (gaussian models; the default
-#' when the model has phylogenies) or `method = "Laplace"` (the default for
-#' binomial and poisson models). Penalized quasi-likelihood (`method = "PQL"`)
+#' when the model has phylogenies) or `method = "Laplace"` (the default for the
+#' other families). Penalized quasi-likelihood (`method = "PQL"`)
 #' has no likelihood to profile, and models fitted with `sparse = FALSE` keep
 #' no sparse factorization; their variances get `NA`. The variances of terms
 #' with a covariance matrix (e.g. a phylogeny) are on the scale of the
 #' standardized matrix, as `s2r` and `s2n` of the fitted model (with
 #' `standardize_cov = "det"` or `"none"`, multiply them by `scale_factors` to
-#' compare them with other terms; see [VarCorr()]).
+#' compare them with other terms; see [VarCorr()]). The dispersion parameters
+#' of the families (`theta`, `shape`, `phi` and `zi` of the fitted model) are
+#' estimated again at each point of the profiles, but get no intervals here.
 #'
 #' For models fitted with `bayes = TRUE`, the intervals are equal-tailed
 #' credible intervals: for `level = 0.95`, those reported by INLA (`B.ci`,

@@ -52,14 +52,13 @@
 #'   (PSV) and \code{PSR_vars} (PSR). \code{psv.spp} returns a named vector.
 #' @note These metrics are bounded either between zero and one (PSV, PSE, PSC)
 #'   or zero and species richness (PSR); but the metrics asymptotically approach
-#'   zero as relatedness increases. Zero can be assigned to communities with less
-#'   than two species, but conclusions drawn from assigning communities zero values
-#'   need be carefully explored for any data set. The data sets need not be
+#'   zero as relatedness increases. Communities with fewer than two species get NA.
+#'   The data sets need not be
 #'   species-community data sets but may be any community data set with an associated phylogeny.
 #' @section Names of arguments and columns:
 #'   \code{psv()}, \code{psr()}, \code{pse()}, \code{psc()} and \code{psd()}
-#'   keep the names of \pkg{picante}: the columns \code{PSVs}, \code{PSRs},
-#'   \code{PSEs}, \code{PSCs} and \code{vars}, and the argument
+#'   keep the names of \pkg{picante}: the columns \code{PSVs}, \code{PSR},
+#'   \code{PSEs}, \code{PSCs} and \code{vars} (and \code{PSR_vars} of \code{psd()}), and the argument
 #'   \code{compute.var}, which gives the expected variances under the null
 #'   model (not standardized effect sizes). \code{\link{pd}()} and
 #'   \code{\link{mpd}()} use instead \code{standardize = TRUE} (the default)
@@ -204,6 +203,10 @@ psd <- function(comm, tree, compute.var = TRUE, scale.vcv = TRUE, prune.tree = F
 #' small numbers of species, so \code{MPD_ses} is not normally distributed there.
 #'
 #' @inheritParams psv
+#' @param comm Community data matrix, site as rows and species as columns, site
+#'   names as row names; any value above zero is a presence (for MPD weighted by
+#'   abundances, see \code{phylo_alpha(abundance = TRUE)}). A vector of one site,
+#'   named by species, also works. Species not in \code{tree} are dropped with a message.
 #' @param tree A phylogeny (class "phylo"), a phylogenetic var-cov matrix, or a
 #'   phylogenetic distance matrix (with zeros on its diagonal, e.g. from
 #'   \code{ape::cophenetic.phylo()}); matrices need species names as column names.

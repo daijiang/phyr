@@ -29,7 +29,9 @@
 If \code{NULL}, include all random effects and the conditional modes of those random effects will be included in the deterministic part of the simulation (i.e Xb + Zu);
 if \code{NA} or \code{~0}, condition on none of the random effects: new values of the random effects are drawn for each group with the estimated variances of random terms;
 a formula with random terms (as for \code{\link[=predict.communityPGLMM]{predict.communityPGLMM()}}; \code{bayes = FALSE}) conditions on these terms and
-draws new values of the others (with the observation-level term \code{1|obs} drawn for each observation).}
+draws new values of the others (with the observation-level term \code{1|obs} drawn for each observation).
+With \code{re.form = NA}, simulations are not available yet for models with repulsion fitted with
+\code{sparse = TRUE} or \code{method = "Laplace"}.}
 
 \item{ntry}{Number of times to retry simulation in the case of \code{NA} values. Only applies
 to models fit with \code{bayes = TRUE}. If there are still \code{NA}s after \code{ntry} times, the
@@ -65,7 +67,11 @@ the fit or in \code{cov_ranef}.}
 A matrix of simulated responses, one row per observation (in the
 order of the data used in the fit, or of \code{newdata}) and one column per simulation.
 Binomial responses given as proportions with the numbers of trials as \code{weights} are
-simulated as proportions.
+simulated as proportions. Prior weights are used for gaussian models (the residual
+variance of an observation is \code{s2resid / w}) and as the numbers of trials of the binomial
+families; the prior weights that multiply the log-likelihood of the other families
+(poisson, negative binomial, Gamma, beta, zero-inflated poisson and negative binomial)
+are ignored, with a warning.
 }
 \description{
 Simulate from a communityPGLMM object

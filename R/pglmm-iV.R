@@ -164,11 +164,11 @@ pglmm_iV_diag <- function(object) {
 #' @param x A fitted model with class communityPGLMM (with `bayes = FALSE`).
 #' @return A matrix with as many rows and columns as the number of
 #'   observations used to fit the model. For gaussian models, it includes the
-#'   residual variance. For binomial and poisson models, it is the inverse of
-#'   the covariance matrix of the working response of the penalized
-#'   quasi-likelihood fit; for models fitted with `method = "Laplace"`, the same
-#'   with the weights at the mode of the random effects (the observed
-#'   information). For models fitted with `sparse = TRUE` or
+#'   residual variance. For the other families, it is the inverse of the
+#'   covariance matrix of the working response: with `method = "Laplace"` (the
+#'   default), with the weights at the mode of the random effects (the observed
+#'   information); with `method = "PQL"` (binomial and poisson models), of the
+#'   penalized quasi-likelihood fit. For models fitted with `sparse = TRUE` or
 #'   `method = "Laplace"`, it is calculated from the sparse factorization of the
 #'   fit (with the Woodbury identity).
 #' @export

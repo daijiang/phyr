@@ -41,9 +41,10 @@
 #' \eqn{\lambda} are estimated by maximum likelihood with the mean profiled out
 #' by GLS; \eqn{\lambda} is searched on \[0, maximum lambda\], first on a
 #' grid and then refined, so results do not depend on random starting values.
-#' For an ultrametric tree, the maximum keeps the covariance valid (1 for a
-#' tree with no polytomy at the root, often slightly above 1); for a tree that
-#' is not ultrametric, it is 1 (as in \code{phytools::phylosig()}).
+#' For an ultrametric tree, the maximum is the largest value that keeps the
+#' covariance valid: the height of the tree divided by the depth of its deepest
+#' internal node (slightly above 1 for most trees, 1 for a star phylogeny); for a
+#' tree that is not ultrametric, it is 1 (as in \code{phytools::phylosig()}).
 #'
 #' For K, \eqn{\sigma^2} of \eqn{V = \sigma^2 C + diag(se^2)} is estimated by
 #' maximum likelihood, multiplied by \eqn{n/(n-1)}, and K is computed from
@@ -54,7 +55,7 @@
 #'   \code{lambda}, \code{sig2}, \code{logL}, and with \code{test = TRUE}
 #'   \code{logL0} (lambda = 0), \code{LR} and \code{P}; for K, \code{K},
 #'   \code{sig2}, \code{logL} (at the maximum-likelihood \eqn{\sigma^2}, before
-#'   the \eqn{n/(n-1)} correction; \code{NA} without \code{se}), and with
+#'   the \eqn{n/(n-1)} correction; both \code{NA} without \code{se}), and with
 #'   \code{test = TRUE} \code{P} and \code{sim_K}. Also \code{method} and
 #'   \code{n}.
 #' @references

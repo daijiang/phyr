@@ -107,16 +107,15 @@ than calling \code{psv}, \code{psc}, \code{psr} and \code{pse} one by one.
 \note{
 These metrics are bounded either between zero and one (PSV, PSE, PSC)
 or zero and species richness (PSR); but the metrics asymptotically approach
-zero as relatedness increases. Zero can be assigned to communities with less
-than two species, but conclusions drawn from assigning communities zero values
-need be carefully explored for any data set. The data sets need not be
+zero as relatedness increases. Communities with fewer than two species get NA.
+The data sets need not be
 species-community data sets but may be any community data set with an associated phylogeny.
 }
 \section{Names of arguments and columns}{
 
 \code{psv()}, \code{psr()}, \code{pse()}, \code{psc()} and \code{psd()}
-keep the names of \pkg{picante}: the columns \code{PSVs}, \code{PSRs},
-\code{PSEs}, \code{PSCs} and \code{vars}, and the argument
+keep the names of \pkg{picante}: the columns \code{PSVs}, \code{PSR},
+\code{PSEs}, \code{PSCs} and \code{vars} (and \code{PSR_vars} of \code{psd()}), and the argument
 \code{compute.var}, which gives the expected variances under the null
 model (not standardized effect sizes). \code{\link{pd}()} and
 \code{\link{mpd}()} use instead \code{standardize = TRUE} (the default)

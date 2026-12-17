@@ -198,7 +198,7 @@ mod1sim = pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__
                         show.sim.image = TRUE)
 ```
 
-For the `1|sp__` panel, we can see that closely related species have similar value across all sites. While the ``|sp__@site` panel shows that closely related species within each site have similar values.
+For the `1|sp__` panel, we can see that closely related species have similar value across all sites. While the `1|sp__@site` panel shows that closely related species within each site have similar values.
 
 By default, we added a phylogeny for species at the top of each panel when we show the simulated site by species matrices. This can be suppressed with `add.tree.sp = FALSE`.
 

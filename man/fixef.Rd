@@ -15,7 +15,11 @@
 \item{...}{Ignored.}
 }
 \value{
-A dataframe of fixed-effects estimates.
+A data frame with one row per fixed effect. For \code{bayes = FALSE},
+the columns \code{Value} (estimate), \code{Std.Error}, \code{Zscore} and \code{Pvalue} (Wald
+test); for \code{bayes = TRUE}, \code{Value} (posterior summary, see \code{marginal.summ}
+of \code{\link[=pglmm]{pglmm()}}), \code{Std.Error} (posterior standard deviation), and \code{lower.CI}
+and \code{upper.CI} (95\% credible interval).
 }
 \description{
 Extract the fixed-effects estimates

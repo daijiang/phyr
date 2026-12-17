@@ -109,8 +109,11 @@ with \code{offset(log(area))} in the formula, the probability of presence is
 \eqn{1 - \exp(-\lambda \, area)}{1 - exp(-lambda area)}, as for a poisson number of
 individuals with the rate \eqn{\lambda}{lambda} per unit of area.
 Binomial data can be either presence/absence, or a two-column array of 'successes' and 'failures'.
-For both binomial  and Poisson data, we add an observation-level
-random term by default via \code{add.obs.re = TRUE}.
+For poisson data, and binomial data with more than one trial (\code{cbind(successes,
+  failures)}, or proportions with the numbers of trials as \code{weights}), we add an
+observation-level random term \code{1|obs} by default via \code{add.obs.re = TRUE} (not
+for binary data, where it cannot be estimated, nor for the other families, whose
+dispersion parameter accounts for overdispersion).
 
 "nbinomial" is the negative binomial distribution for overdispersed counts, with the log
 link and the variance \eqn{\mu + \mu^2 / \theta}{mu + mu^2 / theta} given the random
@@ -120,7 +123,9 @@ other parameters (element \code{theta} of the fitted model); \eqn{\theta = \inft
 is the poisson distribution. As \eqn{\theta}{theta} accounts for overdispersion, no
 observation-level random term is added. With \code{bayes = FALSE}, negative binomial models
 are always fitted with \code{method = "Laplace"}, with starting values from
-\code{MASS::glm.nb()}.
+\code{MASS::glm.nb()}; with \code{bayes = TRUE}, with the nbinomial likelihood of INLA,
+whose size parameter is \eqn{\theta}{theta} (with INLA's prior, a penalized complexity
+prior, \code{pc.mgamma(7)}, that shrinks towards the poisson model).
 
 "Gamma" (or "gamma") is the Gamma distribution for positive continuous responses (e.g.
 biomass, body size, durations), with the log link and the variance
@@ -179,10 +184,15 @@ the probability \eqn{p}{p} otherwise, so that \eqn{P(y = 0) = zi + (1 - zi) (1 -
   = 0) = zi + (1 - zi) (1 - p)^n} for \eqn{n}{n} trials and the mean proportion of successes
 is \eqn{(1 - zi) p}{(1 - zi) p} (as \code{glmmTMB(family = binomial, ziformula = ~1)}). The
 response is given as for binomial models; with 0/1 data, the zero inflation is hardly
-distinguishable from a lower \eqn{p}{p}. No observation-level random term is added.
+distinguishable from a lower \eqn{p}{p}. As for the other zero-inflated families, with
+\code{bayes = FALSE}, \code{zi} is estimated with the other parameters with the Laplace
+approximation (element \code{zi} of the fitted model). No observation-level random term is
+added.
 
 With \code{bayes = TRUE}, the zero-inflated families are the "zeroinflated...1" likelihoods
-of INLA, with the same parameters.}
+of INLA, with the same parameters (with INLA's prior on \code{zi}, normal with mean -1 and
+standard deviation 2.2 on its logit). With \code{repulsion = TRUE}, these fits are slow (see
+\code{ML.init}).}
 
 \item{cov_ranef}{A named list of covariance matrices of random terms. The names should be the
 group variables that are used as random terms with specified covariance matrices
@@ -219,8 +229,8 @@ with the Laplace approximation by default (PQL before phyr 1.9.0); no
 observation-level term is added, as \code{random.effects} gives all the random terms.}
 
 \item{REML}{Whether REML or ML is used for model fitting the random effects. Ignored if
-\code{bayes = TRUE}. For binomial and poisson models with \code{method = "Laplace"},
-\code{REML = TRUE} integrates the fixed effects out of the likelihood with the Laplace
+\code{bayes = TRUE}. For the families other than gaussian, with \code{method = "Laplace"}
+(the default), \code{REML = TRUE} integrates the fixed effects out of the likelihood with the Laplace
 approximation too (as \code{glmmTMB(REML = TRUE)}); use \code{REML = FALSE} for maximum
 likelihood estimates, comparable with \code{lme4::glmer()} and \code{glmmTMB()}.}
 
@@ -253,9 +263,11 @@ elements (repulsion for sp and repulsion for site). Therefore, if your nested te
 \code{(1|sp__@site) + (1|sp@site__) + (1|sp__@site__)}, then you should set the
 repulsion to be something like \code{c(TRUE, FALSE, TRUE, TRUE)} (length of 4).}
 
-\item{add.obs.re}{Whether to add an observation-level random term for binomial or Poisson
-distributions. Normally it would be a good idea to add this to account for overdispersion,
-so \code{add.obs.re = TRUE} by default. It is not added when a nested term without
+\item{add.obs.re}{Whether to add an observation-level random term \code{1|obs} for poisson
+models and binomial models with more than one trial (not for binary data, nor for the
+other families, whose dispersion parameter accounts for overdispersion). Normally it would
+be a good idea to add this to account for overdispersion, so \code{add.obs.re = TRUE} by
+default. It is not added when a nested term without
 phylogeny already has one level per observation, e.g. \code{(1 | sp@site)} with one
 observation for each species and site (it is then the observation-level term); a nested
 term with a phylogeny, e.g. \code{(1 | sp__@site)}, does not add \code{(1 | sp@site)}, so
@@ -272,19 +284,24 @@ during optimization.}
 \item{cpp}{Whether to use C++ function for optim. Default is TRUE. Only used by the dense
 code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
 not support, see \code{sparse}); ignored if \code{bayes = TRUE}, \code{sparse = TRUE} or
-\code{method = "Laplace"} (and thus for \code{family = "nbinomial"} and \code{"Gamma"}):
+\code{method = "Laplace"} (and thus for the families other than gaussian, binomial and
+poisson):
 these models are fitted with R code, with the sparse Cholesky factorizations of the Matrix
 package (CHOLMOD).}
 
 \item{bayes}{Whether to fit a Bayesian version of the PGLMM using \code{r-inla}.}
 
 \item{s2.init}{An array of initial estimates of s2 for each random
-effect that scales the variance. If s2.init is not provided for
-\code{family="gaussian"}, these are estimated using \code{\link{lm}} assuming
-no phylogenetic signal. A better approach might be to run \code{link[lme4:lmer]{lmer}}
-and use the output random effects for \code{s2.init}. If \code{s2.init} is not
-provided for \code{family = "binomial"}, these are set to 0.25 (with
-\code{method = "Laplace"}, 0.25 for the variances multiplied by \code{scale_factors}).
+effect that scales the variance. If \code{s2.init} is not provided, with
+\code{bayes = FALSE}, the variances multiplied by their \code{scale_factors} start at 0.25
+(\code{method = "Laplace"} and PQL with the sparse code) and, for gaussian models with the
+sparse code, the ratios of the variances (multiplied by their \code{scale_factors}) to the
+residual variance at 1 (with
+\code{sparse = FALSE}, at \code{1 / q} for \code{q} random terms); with \code{bayes = TRUE},
+they are the variance of the residuals of \code{\link{lm}} (gaussian) or \code{\link{glm}}
+(the other families) without random terms, divided by the number of random terms (see
+also \code{ML.init}). A better approach might be to run \code{\link[lme4:lmer]{lmer}}
+and use the output random effects for \code{s2.init}.
 For \code{family = "gaussian"} and \code{bayes = FALSE}, the model is parameterized with the
 variances of random terms relative to the residual variance (see \code{ss} in the Value
 section), and \code{s2.init} gives the starting values of these ratios. The values must be
@@ -309,9 +326,10 @@ give the initial values of the variances).}
 
 \item{reltol}{A control parameter dictating the relative tolerance
 for convergence in the optimization; see \code{\link{optim}}. By default \code{1e-10}
-(\code{1e-8} with the derivative-free optimizers of \code{sparse = TRUE}), for each run
-of the optimizer, including each PQL iteration of binomial and poisson models; with
-\code{bayes = TRUE}, \code{1e-6} for the maximum likelihood fit of \code{ML.init}. With \code{method = "Laplace"}, the relative tolerance
+(\code{1e-8} with the derivative-free optimizers of \code{sparse = TRUE}; \code{1e-6},
+the value in the usage, with \code{sparse = FALSE}), for each run of the optimizer,
+including each PQL iteration of binomial and poisson models; with \code{bayes = TRUE}, the
+maximum likelihood fit of \code{ML.init} uses the default of \code{bayes = FALSE}. With \code{method = "Laplace"}, the relative tolerance
 of \code{nlminb()} (default \code{1e-10}); \code{maxit} is then its maximum number of
 iterations and evaluations.}
 
@@ -325,7 +343,8 @@ GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
 
 \item{maxit.pql}{A control parameter dictating the maximum number
 of iterations in the PQL estimates of the mean components of the
-GLMM. Ignored if \code{family = "gaussian"} or \code{bayes = TRUE}.}
+GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
+\code{method = "Laplace"}.}
 
 \item{marginal.summ}{Summary statistic to use for the estimate of coefficients when
 doing a Bayesian PGLMM (when \code{bayes = TRUE}). Options are: "mean",
@@ -390,8 +409,10 @@ likelihood estimates be calculated and used as initial values for
 the Bayesian model fit? Sometimes this can be helpful, but it may not help (INLA can
 then find another mode of the posterior); thus, we set the default to \code{FALSE}. The
 estimates are those of the fit with \code{bayes = FALSE} and the sparse code (with the
-Laplace approximation for the families other than gaussian; PQL for binomial and poisson
-models with \code{sparse = FALSE}). For all families. Zero-inflated models with
+Laplace approximation for the families other than gaussian), for all families; with
+\code{sparse = FALSE}, of the dense code for gaussian models, of PQL for binomial and
+poisson models, and of the sparse code for the other families (only with random terms in
+the formula). Zero-inflated models with
 \code{repulsion} use it unless \code{ML.init} is given, and INLA then uses a negative
 Hessian of the likelihood of at least zero (\code{control.inla = list(cmin = 0)}, unless
 given in \code{bayes_options}): from the default starting values, INLA could take minutes
@@ -415,7 +436,9 @@ the model matrix with a standard deviation of \eqn{100 s / sd(x_j)}, with \eqn{s
 square of the response for gaussian models and 1 (the scale of the link function) for the other
 families; this is flat compared with any plausible effect, whatever the units of the covariates,
 but proper, so that marginal likelihoods of models with different fixed effects can be compared.
-\code{control.fixed = list(prec = , prec.intercept = )} sets other precisions.}
+\code{control.fixed = list(prec = , prec.intercept = )} sets other precisions. For
+zero-inflated models with \code{repulsion}, \code{control.inla = list(cmin = 0)} is set
+unless \code{control.inla$cmin} is given (see \code{ML.init}).}
 
 \item{bayes_nested_matrix_as_list}{For \code{bayes = TRUE} and \code{sparse = FALSE}, prepare the
 nested terms as a list of length 4 as the old way? Ignored with the sparse code (the default);
@@ -423,7 +446,9 @@ only used to reproduce results of the earlier dense code.}
 
 \item{posterior.sample}{Logical (default \code{TRUE}). Only used when \code{bayes = TRUE}. When
 \code{TRUE}, INLA stores the full joint posterior configuration
-(\code{control.compute = list(config = TRUE)}), which is required for \code{\link{simulate}} to work.
+(\code{control.compute = list(config = TRUE)}), which \code{\link{simulate}} needs with
+\code{full = TRUE} (or without \code{return.fitted.marginals}), and \code{ranef()} with
+\code{sparse_method = "flow"} for the summaries other than the posterior mean.
 Set to \code{FALSE} to skip this storage and speed up fitting when posterior simulation is not needed.}
 
 \item{return.fitted.marginals}{Logical (default \code{TRUE}). Only used when \code{bayes = TRUE}. When
@@ -461,10 +486,10 @@ length of each branch, and a stiff penalty at each internal node that makes the 
 its branch the sum of those of its children (as currents in an electrical network, the
 values of the tips being the sources). The precision matrix of the tips is then the
 covariance matrix of the phylogeny (to about \eqn{10^{-4}}, and their covariance matrix
-to about \eqn{10^{-6}}), and the matrix is sparse (with \code{repulsion = TRUE}, the
-default code with \code{bayes = TRUE} uses the dense inverse of the covariance matrix of
-all observations, whose time grows with their cube). Binomial and poisson models are
-fitted with the same penalized quasi-likelihood (PQL) iterations as with \code{sparse = FALSE} (same updates and
+to about \eqn{10^{-6}}), and the matrix is sparse (the dense code, \code{sparse = FALSE},
+uses the dense inverse of the covariance matrix of all observations, whose time grows with
+their cube). Binomial and poisson models fitted with \code{method = "PQL"} use the same
+penalized quasi-likelihood (PQL) iterations as with \code{sparse = FALSE} (same updates and
 convergence rules, \code{tol.pql} and \code{maxit.pql}); at each iteration, the working
 weights change only the values of the sparse matrix, and the observation-level term
 \code{1|obs} is folded into the weights. A covariance matrix in \code{cov_ranef} (or in
@@ -478,7 +503,7 @@ with one of the sparse representations of \code{sparse_method}; use \code{sparse
 for the dense INLA model of earlier versions (see \code{sparse_method}).
 
 With \code{bayes = FALSE}, the variances (for gaussian models, relative to the residual variance; for binomial and
-poisson models, at each PQL iteration) are estimated with \code{nlminb()} and the analytic
+poisson models fitted with \code{method = "PQL"}, at each PQL iteration) are estimated with \code{nlminb()} and the analytic
 gradient of the likelihood, with a relative tolerance \code{reltol = 1e-10} by default.
 The gradient needs the entries of the inverse of the sparse matrix on its pattern (its
 selected inverse, from the Cholesky factor, in C++), which cost about as much as a
@@ -528,9 +553,9 @@ the predictions do not depend on this choice; only the scale of the variances of
 with covariance matrices (and of their \code{s2.init} with \code{sparse = FALSE}) does.
 Not used when \code{random.effects} is given.}
 
-\item{method}{For binomial and poisson models with \code{bayes = FALSE}, the
-approximation of the likelihood (negative binomial and Gamma models, \code{family =
-  "nbinomial"} and \code{"Gamma"}, are always fitted with \code{"Laplace"}):
+\item{method}{For binomial (logit link) and poisson models with \code{bayes = FALSE}, the
+approximation of the likelihood (the other families, and binomial models with the probit
+or cloglog link, are always fitted with \code{"Laplace"}):
 \code{"Laplace"} (default since phyr 1.5.0) for the Laplace approximation of the
 marginal likelihood, as in \code{lme4::glmer()} (with \code{nAGQ = 1}) and
 \code{glmmTMB}, or \code{"PQL"} for penalized quasi-likelihood (the default of earlier
@@ -560,8 +585,11 @@ the (numerical) Hessian of the log-likelihood over the fixed effects and the sta
 deviations of the random terms, as in these packages. The optimizer is
 \code{nlminb()}, on the scale of the variances multiplied by their \code{scale_factors}
 (the variances of an average level, with a lower bound of zero; the default starting
-values are 0.25 on this scale), and of the dispersion of negative binomial and Gamma
-models (\eqn{1/\theta}{1/theta}, 1/shape), with analytic gradients, restarted from the
+values are 0.25 on this scale), and of the dispersion parameter of the families that have
+one, on a scale where zero is the simpler model when there is one (\eqn{1/\theta}{1/theta}
+of negative binomial models, 1/shape of Gamma models, \eqn{1/\phi}{1/phi} of beta and
+beta-binomial models, and the odds \eqn{zi / (1 - zi)}{zi / (1 - zi)} of zero inflation),
+with analytic gradients, restarted from the
 corners of the
 variances of phylogenetic terms and their partners (see \code{sparse});
 \code{optimizer}, \code{tol.pql} and
@@ -574,8 +602,9 @@ the mode.
 Choosing between them:
 \itemize{
 \item \code{"PQL"} (the default of earlier versions): often faster (about 1--3 times
-with \code{sparse = TRUE}), supports every model of \code{pglmm()} (including
-singular matrices in \code{random.effects}, with \code{sparse = FALSE}), and gives the
+with \code{sparse = TRUE}), supports every model of binomial (logit link) and poisson
+data (including singular matrices in \code{random.effects}, with \code{sparse = FALSE}),
+but no other family, and gives the
 same estimates as earlier versions of phyr. But its
 estimates are biased for binary data: compared with \code{"Laplace"} (and
 \code{glmer()}/\code{glmmTMB}), the fixed effects were about 5--10\% closer to zero
@@ -667,8 +696,11 @@ whether each has a phylogeny or covariance matrix (\code{phy}), and whether the 
 nested (\code{nested}) and, for nested terms, whether each covariance matrix is inverted
 (\code{repulsion}); \code{NULL} with \code{random.effects}}
 \item{data}{the dataset}
-\item{family}{\code{gaussian}, \code{binomial}, \code{poisson}, \code{nbinomial} or
-\code{Gamma} depending on the model fit}
+\item{family}{the family, as a character string: \code{"gaussian"}, \code{"binomial"},
+\code{"poisson"}, \code{"nbinomial"}, \code{"Gamma"}, \code{"beta"}, \code{"betabinomial"},
+\code{"zeroinflated.poisson"}, \code{"zeroinflated.nbinomial"} or
+\code{"zeroinflated.binomial"}; for binomial models with the probit or cloglog link, with the
+link as its attribute \code{"link"}}
 \item{theta}{for negative binomial models, the estimate of the dispersion parameter
 \eqn{\theta}{theta} (\code{Inf} if the data are not overdispersed: the poisson model); for
 \code{bayes = TRUE}, its posterior summary, with the credible interval in \code{theta.ci}.
@@ -676,7 +708,14 @@ It is \code{sigma()} of \code{glmmTMB(family = nbinom2)} models and
 \code{getME(, "glmer.nb.theta")} of \code{lme4::glmer.nb()} models.}
 \item{shape}{for Gamma models, the estimate of the shape parameter \eqn{\nu}{shape} (the
 variance is \eqn{\mu^2 / \nu}{mu^2 / shape}); \code{1 / sigma()^2} of \code{glmmTMB()} models
-with \code{family = Gamma(link = "log")}.}
+with \code{family = Gamma(link = "log")}. For \code{bayes = TRUE}, its posterior summary,
+with the credible interval in \code{shape.ci}.}
+\item{phi}{for beta and beta-binomial models, the estimate of the precision parameter
+\eqn{\phi}{phi}; \code{sigma()} of \code{glmmTMB()} models. For \code{bayes = TRUE}, its
+posterior summary, with the credible interval in \code{phi.ci}.}
+\item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation.
+For \code{bayes = TRUE}, its posterior summary, with the credible interval in
+\code{zi.ci}.}
 \item{random.effects}{the list of random effects}
 \item{B}{estimates of the regression coefficients}
 \item{B.se}{approximate standard errors of the fixed effects regression coefficients;
@@ -698,7 +737,7 @@ itself is listed last. The residual variance is profiled out of the likelihood, 
 these ratios are optimized (this is the same parameterization as \code{theta} of
 \code{lme4} for a term such as \code{(1 | g)}). The variances are
 \code{s2r = s2resid * ss^2} and \code{s2n = s2resid * ss^2} for the corresponding elements.
-\item For binomial and poisson models with \code{bayes = FALSE}, and for all models with
+\item For the other families with \code{bayes = FALSE}, and for all models with
 \code{bayes = TRUE}, they are the standard deviations \eqn{\sigma_i}{sigma_i} of the random
 terms themselves (\code{ss^2} equals \code{s2r} and \code{s2n}); for gaussian models with
 \code{bayes = TRUE} the residual standard deviation is listed last.
@@ -717,7 +756,8 @@ across terms; otherwise, multiply them by \code{scale_factors} for that:
 \code{s2r * scale_factors[names(s2r)]}.}
 \item{s2n}{variance parameters for nested random effects; same scale as \code{s2r}
 (\code{s2n * scale_factors[names(s2n)]} for the variance of an average observation).}
-\item{s2resid}{for linear mixed models, the residual variance. The residual always uses an
+\item{s2resid}{for linear mixed models, the residual variance (\code{NULL} for the other
+families). The residual always uses an
 identity covariance matrix (\code{scale_factor = 1}), so \code{s2resid} is directly
 interpretable without any rescaling.}
 \item{scale_factors}{named numeric vector with one entry per random effect term: the mean
@@ -747,56 +787,79 @@ Laplace approximation of the (restricted) marginal log-likelihood, the same as t
 log-likelihood of INLA}
 \item{AIC}{the AIC calculated with \code{logLik} (\code{bayes = FALSE})}
 \item{BIC}{the BIC calculated with \code{logLik} (\code{bayes = FALSE})}
-\item{method}{for binomial and poisson models with \code{bayes = FALSE}, the approximation
-of the likelihood, \code{"PQL"} or \code{"Laplace"} (see the argument \code{method})}
+\item{df}{the number of parameters (fixed effects, variances and dispersion parameters) for
+\code{AIC} and \code{BIC} (\code{bayes = FALSE}, with the sparse code or
+\code{method = "Laplace"})}
+\item{method}{for the families other than gaussian with \code{bayes = FALSE}, the
+approximation of the likelihood, \code{"PQL"} or \code{"Laplace"} (see the argument
+\code{method})}
 \item{DIC}{for Bayesian PGLMM, this is the Deviance Information Criterion metric of model fit. This is set to NULL if \code{bayes = FALSE}.}
-\item{REML}{whether or not REML is used (\code{TRUE} or \code{FALSE}).}
+\item{WAIC}{for Bayesian PGLMM, the Watanabe-Akaike information criterion (with
+\code{calc.WAIC = TRUE}). This is set to NULL if \code{bayes = FALSE}.}
+\item{REML}{whether or not REML is used (\code{TRUE} or \code{FALSE}; \code{NULL} if
+\code{bayes = TRUE}).}
 \item{bayes}{whether or not a Bayesian model was fit.}
 \item{standardize_cov}{the standardization of the covariance matrices: \code{"diag"},
 \code{"det"} or \code{"none"} (\code{TRUE} and \code{FALSE} given as \code{"det"} and
 \code{"none"}).}
 \item{marginal.summ}{The specified summary statistic used to summarize the Bayesian marginal distributions.
 Only present if \code{bayes = TRUE}}
-\item{s2.init}{the user-provided initial estimates of \code{s2}}
-\item{B.init}{the user-provided initial estimates of \code{B}}
+\item{s2.init}{the initial values of the variances that were used (given by \code{s2.init},
+or the defaults; with \code{bayes = TRUE}, those of INLA, e.g. from \code{ML.init})}
+\item{B.init}{the initial values of the fixed effects that were used}
 \item{Y}{the response (dependent) variable returned in matrix form}
-\item{size}{the number of trials of each observation for binomial models (it is one for binary data,
-and for poisson models). This is \code{NULL} for gaussian models, and for models with
-\code{bayes = TRUE} unless the response is specified with the numbers of successes and failures.}
+\item{size}{the number of trials of each observation for the binomial families (binomial,
+beta-binomial and zero-inflated binomial; it is one for binary data). This is \code{NULL} or one
+for the other families, and for models with \code{bayes = TRUE} unless the numbers of trials
+are given (\code{cbind(successes, failures)} or \code{weights}).}
+\item{prior.weights}{the prior weights (\code{weights}), or \code{NULL}}
+\item{offset}{the offset of the linear predictor (from \code{offset()} terms of the formula),
+or \code{NULL}}
 \item{X}{the predictor (independent) variables returned in matrix form (including 1s in the first column)}
 \item{H}{the residuals. For linear mixed models, this does not account for random terms,
 i.e. it is similar to \code{Y - predict(merMod, re.form = NA)} for models fitted with lme4.
 To get residuals after accounting for both fixed and random terms, use \code{residuals()}.
-For the generalized linear mixed model, these are the predicted residuals in the
-logit -1 space. With \code{bayes = TRUE}, the response minus the fitted values (their
+For the generalized linear mixed model, these are the same on the scale of the linear
+predictor (e.g. logit for binomial models): the working response at the estimates of the
+random effects minus the fixed part of the linear predictor. With \code{bayes = TRUE}, the response minus the fitted values (their
 posterior summaries, with the random effects), as proportions for binomial data.}
 \item{mu}{predicted mean values for the generalized linear mixed model (i.e., similar to \code{fitted(merMod)}).
 Set to NULL for linear mixed models, for which we can use \code{\link[=fitted]{fitted()}}.}
-\item{nested}{matrices used to construct the nested design matrix. This is set to NULL if \code{bayes = TRUE}}
-\item{Zt}{the design matrix for random effects. This is set to NULL if \code{bayes = TRUE}}
-\item{St}{diagonal matrix that maps the random effects variances onto the design matrix}
-\item{convcode}{the convergence code provided by \code{\link{optim}}. This is set to NULL if \code{bayes = TRUE}}
-\item{niter}{number of iterations performed by \code{\link{optim}}. This is set to NULL if \code{bayes = TRUE}}
+\item{nested, Zt, St}{for the dense code (\code{sparse = FALSE}, \code{bayes = FALSE}), the
+matrices of the nested terms, the design matrix of the random effects, and the diagonal
+matrix that maps the variances of the random effects onto it; empty or \code{NULL} with
+the sparse code and \code{method = "Laplace"}, and with \code{bayes = TRUE} (\code{nested}
+then says which random terms are nested)}
+\item{convcode}{the convergence code of the optimizer (\code{\link{optim}}, \code{nlminb()}
+or \code{nloptr}; 0 for success). This is set to NULL if \code{bayes = TRUE}}
+\item{niter}{the number of iterations or evaluations of the likelihood of the optimizer. This is set to NULL if \code{bayes = TRUE}}
+\item{sparse}{for the sparse code and \code{method = "Laplace"}, what the methods (e.g.
+\code{ranef()}, \code{confint()}, \code{predict()}) need of the fit: the factorization, the
+estimates of the random effects, and the terms}
+\item{bayes_sparse}{for \code{bayes = TRUE} with the sparse code, the method of
+\code{sparse_method} and the posterior summaries of the latent field (\code{latent}: the
+internal nodes of the phylogenies, or the rates of the branches with \code{"flow"})}
 \item{inla.model}{Model object fit by underlying \code{inla} function. Only returned
 if \code{bayes = TRUE}}
 }
 \description{
-This function performs Generalized Linear Mixed Models for binary, count,
-and continuous data, estimating regression coefficients with
+This function fits (phylogenetic) generalized linear mixed models for binary, count,
+proportion and continuous data, estimating regression coefficients with
 approximate standard errors. It is specifically designed for community data
 in which species occur within multiple sites (locations).
-A Bayesian version of PGLMM uses the package \code{INLA},
-which is not available on CRAN yet. If you wish to use this option,
-you must first install \code{INLA} from \url{https://www.r-inla.org/} by running
-\code{install.packages('INLA', repos='https://www.math.ntnu.no/inla/R/stable')} in R.
+A Bayesian version of PGLMM (\code{bayes = TRUE}) uses the package \code{INLA},
+which is not on CRAN. If you wish to use this option,
+you must first install \code{INLA} (see \url{https://www.r-inla.org/}) by running
+\code{install.packages("INLA", repos = c(getOption("repos"), INLA = "https://inla.r-inla-download.org/R/stable"), dep = TRUE)}
+in R.
 }
 \details{
 For Gaussian data, \code{pglmm} analyzes the phylogenetic linear mixed model
 
-\deqn{Y = \beta_0 + \beta_1x + b_0 + b_1x}{Y = beta_0 + beta_1x + b_0 + b_1x}
+\deqn{Y = \beta_0 + \beta_1x + b_0 + b_1x + \epsilon}{Y = beta_0 + beta_1x + b_0 + b_1x + e}
 \deqn{b_0 ~ Gaussian(0, \sigma_0^2I_{sp})}{b_0 ~ Gaussian(0, sigma_0^2I_(sp))}
-\deqn{b_1 ~ Gaussian(0, \sigma_0^2V_{sp})}{b_0 ~ Gaussian(0, sigma_0^2V_(sp))}
-\deqn{\eta ~ Gaussian(0,\sigma^2)}{e ~ Gaussian(0,sigma^2)}
+\deqn{b_1 ~ Gaussian(0, \sigma_1^2V_{sp})}{b_1 ~ Gaussian(0, sigma_1^2V_(sp))}
+\deqn{\epsilon ~ Gaussian(0,\sigma^2)}{e ~ Gaussian(0,sigma^2)}
 
 where \eqn{\beta_0}{beta_0} and \eqn{\beta_1}{beta_1} are fixed
 effects, and \eqn{V_{sp}}{V_(sp)} is a variance-covariance matrix
@@ -805,15 +868,19 @@ Brownian motion evolution). Here, the variation in the mean
 (intercept) for each species is given by the random effect
 \eqn{b_0}{b_0} that is assumed to be independent among
 species. Variation in species' responses to predictor variable
-\eqn{x}{x} is given by a random effect \eqn{b_0}{b_0} that is
+\eqn{x}{x} is given by a random effect \eqn{b_1}{b_1} that is
 assumed to depend on the phylogenetic relatedness among species
 given by \eqn{V_{sp}}{V_(sp)}; if species are closely related,
-their specific responses to \eqn{x}{x} will be similar. This
-particular model would be specified as
+their specific responses to \eqn{x}{x} will be similar. In the formula, a
+phylogenetic term such as \code{(X|sp__)} adds both the phylogenetic term and its
+non-phylogenetic partner (here, a slope independent among species, \code{(X|sp)}),
+so this model, with that extra term, would be specified as
 
-\code{z <- pglmm(Y ~ X + (1|sp__), data = data, family = "gaussian", cov_ranef = list(sp = phy))}
+\code{z <- pglmm(Y ~ X + (1|sp) + (X|sp__), data = data, family = "gaussian", cov_ranef = list(sp = phy))}
 
-Or you can prepare the random terms manually (not recommended for simple models but may be necessary for complex models):
+(the more usual model of community data has a phylogenetic intercept too,
+\code{Y ~ X + (1|sp__) + (X|sp__)}). The model above, exactly, can be given with
+\code{random.effects}:
 
 \code{re.1 <- list(1, sp = dat$sp, covar = diag(nspp))}
 
@@ -871,33 +938,30 @@ phylogenetic) or comparing them with other software.
 The estimates of fixed effects, the likelihood, and the group-level estimates of
 \code{\link{ranef}()} do not depend on the standardization.
 
-Although mathematically this is not required, it is a very good idea to standardize the predictor
-(independent) variables to have mean 0 and variance 1. This will
-make the function more robust and improve the interpretation of the
-regression coefficients. For categorical (factor) predictor
-variables, you will need to construct 0-1 dummy variables, and
-these should not be standardized (for obvious reasons).
+The fixed part of the formula is that of \code{\link[=lm]{lm()}} (factors, interactions and functions
+of the predictors, coded by \code{\link[=model.matrix]{model.matrix()}}). Although mathematically this is not
+required, centering and scaling continuous predictors (e.g. to mean 0 and variance 1)
+often makes the fit more robust and the coefficients easier to interpret, and
+covariates of random slopes should be centered (see \code{formula}).
 
 For binary generalized linear mixed models (\code{family =
 'binomial'}), the function estimates parameters for the model of
 the form, for example,
 
 \deqn{y = \beta_0 + \beta_1x + b_0 + b_1x}{y = beta_0 + beta_1x + b_0 + b_1x}
-\deqn{Y = logit^{-1}(y)}{Y = logit^(-1)(y)}
+\deqn{Y ~ Bernoulli(logit^{-1}(y))}{Y ~ Bernoulli(logit^(-1)(y))}
 \deqn{b_0 ~ Gaussian(0, \sigma_0^2I_{sp})}{b_0 ~ Gaussian(0, sigma_0^2I_(sp))}
-\deqn{b_1 ~ Gaussian(0, \sigma_0^2V_{sp})}{b_0 ~ Gaussian(0, sigma_0^2V_(sp))}
+\deqn{b_1 ~ Gaussian(0, \sigma_1^2V_{sp})}{b_1 ~ Gaussian(0, sigma_1^2V_(sp))}
 
 where \eqn{\beta_0}{beta_0} and \eqn{\beta_1}{beta_1} are fixed
 effects, and \eqn{V_{sp}}{V_(sp)} is a variance-covariance matrix
 derived from a phylogeny (typically under the assumption of
 Brownian motion evolution).
 
-\code{z <- pglmm(Y ~ X + (1|sp__), data = data, family = "binomial", cov_ranef = list(sp = phy))}
+\code{z <- pglmm(Y ~ X + (1|sp) + (X|sp__), data = data, family = "binomial", cov_ranef = list(sp = phy))}
 
-As with the linear mixed model, it is a very good idea to
-standardize the predictor (independent) variables to have mean 0
-and variance 1. This will make the function more robust and improve
-the interpretation of the regression coefficients.
+The other families (argument \code{family}) have the same linear predictor, with
+their own link function and distribution of the response.
 }
 \section{Speed}{
 
@@ -949,7 +1013,7 @@ the examples of \code{\link[=VarCorr]{VarCorr()}}).
 
 The two terms are nearly confounded, and with few species or few rows per
 species, the data may not separate them well, even when their sum is well
-estimated. \code{\link[=confint]{confint()}} gives profile likelihood intervals of the two
+estimated. \link[=confint.communityPGLMM]{confint()} gives profile likelihood intervals of the two
 variances, which are then both wide, and \code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}} tests whether
 a term is needed (its p-value is halved, as a variance of zero is at the
 boundary of its range). The likelihood can also have a local

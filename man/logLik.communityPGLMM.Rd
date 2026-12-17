@@ -17,13 +17,17 @@ An object of class \code{logLik}.
 \description{
 The log-likelihood of a model fitted with \code{bayes = FALSE} (the restricted
 log-likelihood if \code{REML = TRUE}), with the number of parameters as attribute
-\code{df}, so that \code{\link[stats:AIC]{stats::AIC()}} gives \code{x$AIC}. For binomial and poisson models,
-it is the approximate log-likelihood calculated by \code{\link[=pglmm]{pglmm()}}: with
-\code{method = "Laplace"}, the Laplace approximation of the marginal
+\code{df}, so that \code{\link[stats:AIC]{stats::AIC()}} gives \code{x$AIC}. For the families other than
+gaussian, it is the approximate log-likelihood calculated by \code{\link[=pglmm]{pglmm()}}: with
+\code{method = "Laplace"} (the default), the Laplace approximation of the marginal
 log-likelihood (the same as \code{lme4::glmer()} and \code{glmmTMB()} with
-\code{REML = FALSE}), and \code{df} is the number of fixed effects and variances; with
-\code{method = "PQL"}, the log-likelihood of the gaussian model of the working
+\code{REML = FALSE}), and \code{df} is the number of fixed effects, variances and
+dispersion parameters (\code{theta}, \code{shape}, \code{phi}, \code{zi}); with
+\code{method = "PQL"} (binomial and poisson models), the log-likelihood of the gaussian model of the working
 response, which is not comparable with that of other software nor between
 models (a warning is given; \code{\link[=anova]{anova()}} refuses PQL fits). The number of
 observations is attribute \code{nobs}, so that \code{\link[stats:BIC]{stats::BIC()}} gives \code{x$BIC}.
+For models fitted with \code{bayes = TRUE} it is an error: the marginal
+log-likelihood of INLA is \code{x$logLik}, and the DIC and WAIC are \code{x$DIC} and
+\code{x$WAIC}.
 }

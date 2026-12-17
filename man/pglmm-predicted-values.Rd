@@ -28,7 +28,9 @@ If \code{NULL}, include all random effects (i.e Xb + Zu);
 if \code{NA} or \code{~0}, include no random effects (i.e. Xb).}
 
 \item{type}{Whether the predicted values are on the scale of the linear
-predictor (\code{"link"}, default) or of the response (\code{"response"}).}
+predictor (\code{"link"}, default) or of the response (\code{"response"}: the mean
+of the response, the inverse link of the linear predictor, times
+\eqn{1 - zi}{1 - zi} for the zero-inflated families).}
 
 \item{...}{Not used (nor is the argument \code{cpp} of older versions of phyr).}
 }
@@ -39,8 +41,8 @@ both fixed and random terms, unless \code{re.form} is \code{NA} or \code{~0}).
 \description{
 \code{pglmm_predicted_values} calculates the predicted values of Y. By
 default, they are on the scale of the linear predictor (i.e. in the
-transformed space for the generalized linear mixed models with
-family \%in\% c("binomial","poisson")).
+transformed space of the link function, e.g. logit for binomial and log for
+poisson models, for the families other than gaussian).
 }
 \examples{
 # community data: abundance of each species at each site

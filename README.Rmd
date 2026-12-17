@@ -24,6 +24,20 @@ knitr::opts_chunk$set(
 [![R-universe version](https://daijiang.r-universe.dev/phyr/badges/version)](https://daijiang.r-universe.dev/phyr)
 <!-- badges: end -->
 
+# What's new in the development version
+
+* **All families with `bayes = TRUE`**: Gamma, beta and beta-binomial models, and the probit and complementary log-log links of binomial models, with prior `weights` and `ML.init = TRUE` for all families; models with repulsion use the sparse code.
+* **`family = "zeroinflated.binomial"` with `bayes = FALSE`** (Laplace approximation), with the estimates of `glmmTMB(family = binomial, ziformula = ~1)`.
+* **A weakly informative default prior** for the variances with `bayes = TRUE` (`prior = "pc.prior.auto"`); `prior = "inla.default"` gives the earlier results. See the [NEWS](https://daijiang.github.io/phyr/news/index.html).
+
+# What's new in phyr 1.9.7
+
+phyr 1.9.7 is the first release on CRAN since phyr 1.1.3, and includes the changes of phyr 1.5.0 to 1.9.3 below.
+
+* **Variances on the scale of an average species.** Covariance matrices are standardized to a mean diagonal of one (`standardize_cov = "diag"`, the new default), so that the variance of `1|sp__` is comparable with that of `1|sp`, and with glmmTMB, brms and MCMCglmm. `standardize_cov = "det"` gives the earlier results.
+* **Predictions for new species** from the phylogeny (`predict(newdata = , cov_ranef = )`), `re.form` formulas with some of the random terms, and `simulate(newdata = )`.
+* Offsets in gaussian models, `sigma()` and `deviance()` methods, and `tidy(labels = "broom.mixed")`.
+
 # What's new in phyr 1.9.3
 
 * **Phylogenetic diversity in one call.** `phylo_alpha()` gives PD, phylogenetic endemism, MPD, MNTD, VPD, PSV, PSR, PSE and PSC of each site, with standardized effect sizes that are exact for PD, MPD, PSV and PSR (no randomizations) and from randomizations for the others. `phylo_beta()` gives PhyloSor, UniFrac (unweighted or weighted) and PCD, with their turnover and nestedness parts, between pairs of sites or among all sites. Both are much faster than picante and betapart (e.g. thousands of times for standardized PD and for PhyloSor); see the article *Phylogenetic diversity: alpha and beta*.
@@ -52,12 +66,12 @@ Some names were removed or deprecated (e.g. the arguments `tree` and `tree_site`
 
 phyr 1.5.0 is a major update of `pglmm()`, and adds `phylo_signal()`:
 
-* **Large phylogenies.** Models are fitted with the sparse precision matrix of the phylogeny (`sparse = TRUE`, the default when possible), so time and memory grow about linearly with the number of species. A binomial model with 5000 species at 20 sites (80,000 observations) is fitted in about 5 seconds, versus about 11 minutes for `glmmTMB()`, with the same estimates ([benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html)).
+* **Large phylogenies.** Models are fitted with the sparse precision matrix of the phylogeny (`sparse = TRUE`, the default when possible), so time and memory grow about linearly with the number of species. A binomial model with 5000 species at 20 sites (80,000 observations) is fitted in about 6 seconds, versus about 11 minutes for `glmmTMB()`, with the same estimates ([benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html)).
 * **Laplace approximation by default.** Binomial and poisson models are fitted with the Laplace approximation instead of PQL, with the same estimates and log-likelihood as `lme4::glmer()` and `glmmTMB()`.
 * **More families.** Negative binomial (`"nbinomial"`) for overdispersed counts and `"Gamma"` for positive continuous responses, and `offset()` terms in the formula.
 * **Inference.** Profile likelihood confidence intervals of the variances (`confint()`), likelihood ratio tests of nested models (`anova()`), and a full profile likelihood ratio test of each random term (`pglmm_profile_LRT()`).
 * **Standard model methods.** `VarCorr()`, `ranef()` (one estimate per level, as lme4), `fixef()`, `coef()`, `vcov()`, `logLik()`/`AIC()`/`BIC()`, `predict()` with `newdata`, `simulate()` (residual diagnostics with DHARMa), `update()`, and `tidy()`/`glance()` for broom.mixed and `mice::pool()`, e.g. to combine fits with several candidate phylogenies.
-* **Bayesian models with large phylogenies.** `bayes = TRUE` also uses the sparse precision matrix, either as a latent field over all nodes of the phylogeny (giving the posterior of ancestral states) or as a phylogenetic flow (giving the posterior of the rate of each branch).
+* **Sparse Bayesian models.** `bayes = TRUE` also uses the sparse precision matrix, either as a latent field over all nodes of the phylogeny (giving the posterior of ancestral states) or as a phylogenetic flow (giving the posterior of the rate of each branch).
 * **Phylogenetic signal.** `phylo_signal()` estimates Pagel's lambda and Blomberg's K, optionally with known standard errors of the species means, in time linear in the number of species: with 1000 species and measurement error, lambda takes 0.03 seconds instead of about 2 minutes with `phytools::phylosig()`, and it reaches the maximum likelihood where other packages can stop short ([benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html)). The trait can be a column of a data frame.
 
 Some defaults and outputs changed (e.g. `ranef()` now returns per-level estimates; the variances are in `VarCorr()`). See the [NEWS](https://daijiang.github.io/phyr/news/index.html) for the breaking changes, and the vignette ["Usage of pglmm()"](https://daijiang.github.io/phyr/articles/pglmm.html) for examples.
@@ -82,6 +96,13 @@ install.packages('phyr')
 remotes::install_github("daijiang/phyr")
 ```
 
+Bayesian models (`pglmm(bayes = TRUE)`) need the INLA package, which is not on CRAN:
+
+```{r eval = FALSE}
+install.packages("INLA", repos = c(getOption("repos"),
+  INLA = "https://inla.r-inla-download.org/R/stable"), dep = TRUE)
+```
+
 # Main functions
 
 The phyr package has four groups of functions:
@@ -89,8 +110,8 @@ The phyr package has four groups of functions:
 1. community phylogenetic diversity metrics: `phylo_alpha()` (PD, phylogenetic endemism, MPD, MNTD, VPD, PSV, PSR, PSE, PSC, with exact or randomized standardized effect sizes) and `phylo_beta()` (PhyloSor, UniFrac, weighted UniFrac and PCD, with their turnover and nestedness parts), and functions for single indices (`pd`, `mpd`, `psv`, `psr`, `pse`, `psc`, `pcd`, etc.), in C++. See the article *Phylogenetic diversity: alpha and beta*.
 2. models to estimate correlation between functional traits while accounting for phylogenetic relationships (`cor_phylo`), which was included in the `ape` package originally. It has new syntax, much improved performance (C++), and bootstrapping option.
 3. phylogenetic generalized linear mixed models (`pglmm`), which was originally included in the `pez` package. It has a model formula syntax similar to that of `lme4`, maximum likelihood fits with sparse matrices that scale to tens of thousands of species, and a Bayesian model fitting framework based on INLA.
-    + Gaussian, binomial, poisson, negative binomial (`"nbinomial"`) and Gamma families; binomial and poisson models are fitted with the Laplace approximation by default, with the same estimates as `lme4::glmer()` and `glmmTMB()`.
-    + Confidence intervals (`confint()`), model comparison (`anova()`, `pglmm_profile_LRT()`), predictions (`predict()`, also for new data), simulations (`simulate()`, e.g. for residual diagnostics with DHARMa), and the methods of the broom packages (`tidy()`, `glance()`).
+    + Gaussian, binomial (logit, probit and cloglog links), poisson, negative binomial (`"nbinomial"`), Gamma, beta, beta-binomial, and zero-inflated poisson, negative binomial and binomial families, with maximum likelihood (the Laplace approximation for the non-gaussian families) or with INLA (`bayes = TRUE`); the maximum likelihood estimates are those of `lme4::glmer()` and `glmmTMB()` (see the table of families in the vignette ["Usage of pglmm()"](https://daijiang.github.io/phyr/articles/pglmm.html)).
+    + Confidence intervals (`confint()`), model comparison (`anova()`, `pglmm_profile_LRT()`, and the parametric bootstrap `pglmm_boot_LRT()`), predictions (`predict()`, also for new data), simulations (`simulate()`, e.g. for residual diagnostics with DHARMa), and the methods of the broom packages (`tidy()`, `glance()`).
     + PGLMM for comparative data (`pglmm_compare()`), which was originally from `ape::binaryPGLMM()` but has more features.
     + We hope the model formula proposed here can be used to standardize PGLMMs set up across different tools (e.g. `brms` for Stan).
 4. phylogenetic signal of a trait (`phylo_signal`): Pagel's lambda and Blomberg's K, optionally with known standard errors of the species means (as `phytools::phylosig()`), computed in time linear in the number of species.

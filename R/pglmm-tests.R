@@ -5,8 +5,9 @@
 
 #' Testing statistical significance of random effect
 #'
-#' \code{pglmm_profile_LRT} tests statistical significance of the
-#' phylogenetic random effect using profile likelihoods when bayes = FALSE.
+#' \code{pglmm_profile_LRT} tests statistical significance of one or more
+#' random terms (e.g. the phylogenetic term) of a model fitted with
+#' \code{bayes = FALSE}, with a likelihood ratio test of their variances.
 #'
 #' For models fitted with \code{sparse = TRUE} (gaussian) or
 #' \code{method = "Laplace"}, it is a likelihood ratio test: the variances of
@@ -23,7 +24,8 @@
 #' p-value of the chi-square test with one degree of freedom); a statistic of 0 gives a
 #' p-value of 1.
 #'
-#' For binomial and poisson models fitted with `method = "Laplace"`, the
+#' For the families other than gaussian, fitted with `method = "Laplace"` (the
+#' default), the
 #' log-likelihoods are the Laplace approximations of the (restricted) marginal
 #' log-likelihood (for `REML = FALSE`, with the fixed effects at their
 #' estimates; for `REML = TRUE`, integrated out).
@@ -202,11 +204,16 @@ pglmm_lrt_result <- function(lldiff, df, method) {
 #'
 #' As with [anova()], models fitted with `REML = TRUE` that differ in their
 #' fixed effects are refitted by maximum likelihood first. The models must
-#' have been fitted with `bayes = FALSE` (and binomial and poisson models with
-#' `method = "Laplace"`) to the same data, and from a call that can be
-#' evaluated again (their data in the environment of their formula, as for
-#' [update()]). Simulations ignore the prior weights of poisson, negative
-#' binomial and Gamma models (as [simulate.communityPGLMM()]).
+#' have been fitted with `bayes = FALSE` (and the families other than gaussian
+#' with `method = "Laplace"`, the default) to the same data, and from a call
+#' that can be evaluated again (their data in the environment of their
+#' formula, as for [update()]). Simulations ignore the prior weights that
+#' multiply the log-likelihood (of the poisson, negative binomial, Gamma, beta
+#' and zero-inflated poisson and negative binomial families; the weights of the
+#' binomial families are numbers of trials, which are kept), as
+#' [simulate.communityPGLMM()]. The test is not available yet for models with
+#' repulsion fitted with `sparse = TRUE` or `method = "Laplace"`, whose random
+#' effects cannot be simulated anew.
 #'
 #' @param full,reduced Two nested models (in either order), fitted by [pglmm()]
 #'   or [pglmm_compare()] to the same data.

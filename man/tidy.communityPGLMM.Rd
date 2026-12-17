@@ -57,6 +57,14 @@ term (e.g. \code{"sp__"} for \code{(1 | sp__)}, \code{"sp__@site"} for \code{(1 
 \code{"Residual"}), and \code{term} \code{"sd__(Intercept)"}, \code{"sd__x"} for a slope of \code{x}, or
 \code{"sd__Observation"} for the residual standard deviation; their confidence
 intervals are the square roots of those of the variances.
+
+For models fitted with \code{bayes = TRUE}, \code{tidy()} gives the posterior means
+(or other summaries, see \code{marginal.summ} of \code{\link[=pglmm]{pglmm()}}) with the posterior
+standard deviations of the fixed effects as \code{std.error}, no statistic and
+p-value, and the credible intervals with \code{conf.int = TRUE}. \code{glance()}
+gives \code{logLik}, \code{AIC} and \code{BIC} for \code{bayes = FALSE} (see
+\code{\link[=logLik.communityPGLMM]{logLik.communityPGLMM()}}), and for \code{bayes = TRUE} the marginal
+log-likelihood of INLA as \code{logLik}, with \code{DIC} and \code{WAIC}.
 }
 \examples{
 dat <- data.frame(

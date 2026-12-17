@@ -1,8 +1,9 @@
 #' Phylogenetic Generalized Linear Mixed Model for Comparative Data
 #' 
-#' `pglmm_compare` performs linear regression for Gaussian, binomial and Poisson
-#' phylogenetic data, estimating regression coefficients with approximate standard 
-#' errors. It simultaneously estimates the strength of phylogenetic signal in the
+#' `pglmm_compare` fits regressions of phylogenetic comparative data (one observation
+#' per species) for all the families of [pglmm()] (gaussian, binomial, poisson, negative
+#' binomial, Gamma, beta, beta-binomial and zero-inflated), estimating regression
+#' coefficients with approximate standard errors. It simultaneously estimates the strength of phylogenetic signal in the
 #' residuals and gives an approximate likelihood ratio test for the
 #' hypothesis that there is no signal (returned as `LRT`, see Details). Therefore, when
 #' applied without predictor (independent) variables, it gives a test for phylogenetic signal. 
@@ -70,14 +71,15 @@
 #' the element `LRT` is `pglmm_profile_LRT(fit, re.number = 1)`: a likelihood
 #' ratio test of the hypothesis that the phylogenetic variance `s2` is zero. `LR` is
 #' twice the difference between the log-likelihood of the fit and that of the model
-#' with `s2 = 0`. With `sparse = TRUE` (gaussian models) and `method = "Laplace"`, the other
-#' parameters are estimated again with `s2 = 0` (`method = "profile"`); otherwise the test is
-#' conditional on their estimates (`method = "conditional"`; the residual variance of gaussian
-#' models is estimated again). As `s2 = 0` is on the boundary of the parameter space, the
+#' with `s2 = 0`. For gaussian models fitted with `sparse = TRUE` and the other families
+#' fitted with `method = "Laplace"` (the defaults), the other parameters are estimated again
+#' with `s2 = 0` (`method = "profile"`); for gaussian models with `sparse = FALSE` and PQL
+#' fits, the test is conditional on their estimates (`method = "conditional"`; the residual
+#' variance of gaussian models is estimated again). As `s2 = 0` is on the boundary of the parameter space, the
 #' p-value `Pr` is half of the p-value of a chi-square distribution with one
-#' degree of freedom. For binomial and poisson data, the log-likelihood is
+#' degree of freedom. For the families other than gaussian, the log-likelihood is
 #' the Laplace approximation of the log-likelihood (with `method = "Laplace"`,
-#' the default) or the approximate log-likelihood of the penalized
+#' the default, and the only method for the families other than binomial and poisson) or the approximate log-likelihood of the penalized
 #' quasi-likelihood fit (with `method = "PQL"`). It is printed by [summary()].
 #'
 #' **Binary and count data.** With `method = "Laplace"` (the default), binomial and
@@ -100,8 +102,9 @@
 #'   fixed-effects of the model; for example, Y ~ X. Binomial data can be either 
 #'   presence/absence, or a two-column array of 'successes' and 'failures'. 
 #'   The phylogenetic random term is added automatically; the formula must not
-#'   have random terms. Offsets (e.g. \code{+ offset(log(area))}) are supported with
-#'   \code{method = "Laplace"} and \code{bayes = TRUE}.
+#'   have random terms. Offsets (e.g. \code{+ offset(log(area))}) are supported for
+#'   gaussian models, with \code{method = "Laplace"} and with \code{bayes = TRUE} (not with
+#'   \code{method = "PQL"}).
 #' @param data A data frame containing the variables named in formula. It must has
 #' the tip labels of the phylogeny as row names; if they are not in the same order,
 #' the model is fitted with the rows in the order of the tip labels (the element `data` of
@@ -109,20 +112,17 @@
 #' [model.frame()] give their values in the order of the rows of `data`, named by species.
 #' Rows with missing values in the response, the predictors or the weights are
 #' dropped, with their species from the phylogeny, and with a message.
-#' @param family Either "gaussian" for a Linear Mixed Model, or
-#'   "binomial", "poisson", "nbinomial" (negative binomial) or "Gamma" for Generalized Linear
-#'   Mixed Models.
-#'   \code{family} should be specified as a character string (i.e., quoted). For binomial and
-#'   Poisson data, we use the canonical logit and log link functions, respectively; negative
-#'   binomial and Gamma data use the log link (see [pglmm()]).
-#'   Binomial data can be either presence/absence, or a two-column array of 'successes' and 'failures'.
-#'   If \code{bayes = TRUE} there are
-#'   three additional families available: "zeroinflated.binomial", "zeroinflated.poisson" and
-#'   "zeroinflated.nbinomial",
-#'   which add a zero inflation parameter; this parameter gives the probability that the response is
-#'   a zero. The rest of the parameters of the model then reflect the "non-zero" part 
-#'   of the model. Note that "zeroinflated.binomial" only makes sense for success/failure
-#'   response data.
+#' @param family Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
+#'   "nbinomial" (negative binomial), "Gamma", "beta", "betabinomial", "zeroinflated.poisson",
+#'   "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized Linear Mixed Models,
+#'   as a character string or a family object (e.g. \code{binomial(link = "probit")}); all are
+#'   available with \code{bayes = FALSE} and \code{bayes = TRUE}. See the argument \code{family}
+#'   of [pglmm()] for the links and the parameters of each family.
+#'   Binomial data can be either presence/absence, a two-column array of 'successes' and
+#'   'failures', or proportions with the numbers of trials as \code{weights}.
+#'   The zero-inflated families add a zero inflation parameter, the probability that the
+#'   response is an extra zero; the rest of the parameters of the model then reflect the
+#'   "non-zero" part of the model.
 #' @param phy A phylogenetic tree as an object of class "phylo".
 #' @param add.obs.re Whether to add an observation-level random term `1|obs`
 #'   for Poisson data and binomial data with more than one trial (a
@@ -132,20 +132,20 @@
 #'   test. It is not used for gaussian data (the residual variance plays this
 #'   role) or binary data. Earlier versions ignored this argument, so set
 #'   \code{add.obs.re = FALSE} to get their estimates.
-#' @param bayes Whether to fit a Bayesian version of the PGLMM using \code{r-inla}. We recommend 
-#' against Bayesian fitting for non-Gaussian data unless sample sizes are large (>1000), because
-#' the phylogenetic variance tends to get trapped near zero.
+#' @param bayes Whether to fit a Bayesian version of the PGLMM using \code{r-inla} (see the
+#'   argument \code{bayes} of [pglmm()] for when to use it).
 #' @param s2.init Initial estimate of s2 (default 1; \code{NULL} uses the
 #'   defaults of [pglmm()]).
 #' @param sparse Whether to fit the model with the sparse precision matrix of the
 #'   phylogeny, which is much faster for large phylogenies (see Details and
-#'   [pglmm()]). The default, \code{NULL}, is \code{TRUE} (with \code{bayes = TRUE},
-#'   unless \code{ML.init = TRUE}; \code{FALSE} before phyr 1.5.0); use \code{sparse = FALSE} for the dense
-#'   covariance matrix (then also returned in \code{vcv.phy}).
+#'   [pglmm()]). The default, \code{NULL}, is \code{TRUE} (it was \code{FALSE} before phyr
+#'   1.5.0); \code{sparse = FALSE} uses the dense covariance matrix, returned in
+#'   \code{vcv.phy}, for gaussian models, \code{method = "PQL"} and \code{bayes = TRUE}
+#'   (\code{method = "Laplace"} always uses the sparse precision matrix).
 #' @param method For binomial and poisson data, \code{"Laplace"} (default since
 #'   phyr 1.5.0) or \code{"PQL"} (the default of earlier versions): see Details and
-#'   [pglmm()]. Negative binomial and Gamma data are always fitted with
-#'   \code{"Laplace"}.
+#'   [pglmm()]. The other families (negative binomial, Gamma, beta, beta-binomial and the
+#'   zero-inflated ones) are always fitted with \code{"Laplace"}.
 #' @inheritParams pglmm
 #' @return An object of class \code{c("pglmm_compare", "communityPGLMM")}: all
 #'   the elements returned by [pglmm()] (see its Value section), and:
@@ -225,17 +225,16 @@
 #' head(ranef(fit, condVar = TRUE)[["1|sp__"]])
 #' predict(fit, newdata = sim.dat[1:3, ], type = "response")
 #'
-#' # the same model fitted with the sparse precision matrix of the phylogeny,
-#' # much faster for large phylogenies
-#' fit_sparse <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
-#'                             sparse = TRUE)
-#' cbind(dense = fit$B[, 1], sparse = fit_sparse$B[, 1])
+#' # the same model fitted by PQL with the dense covariance matrix (the defaults
+#' # before phyr 1.5.0; PQL underestimates the phylogenetic variance of binary data)
+#' fit_pql <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
+#'                          method = "PQL", sparse = FALSE)
+#' cbind(Laplace = fit$B[, 1], PQL = fit_pql$B[, 1])
 #'
-#' # the Laplace approximation of the likelihood (less biased than PQL for
-#' # binary data), with maximum likelihood estimates
-#' fit_laplace <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
-#'                              method = "Laplace", REML = FALSE)
-#' fit_laplace
+#' # maximum likelihood estimates (REML = FALSE), as glmmTMB()
+#' fit_ml <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
+#'                         REML = FALSE)
+#' fit_ml
 #'
 #' # Compare with `binaryPGLMM`, whose s2 is on the scale of a covariance matrix
 #' # with a determinant of one (standardize_cov = "det")
@@ -272,7 +271,7 @@ pglmm_compare <- function(formula, family = "gaussian",
                           return.fitted.marginals = TRUE,
                           sparse = NULL, standardize_cov = c("diag", "det", "none"),
                           method = c("Laplace", "PQL"), weights = NULL) {
-  # method is matched by pglmm_fit() (the default is "Laplace" for nbinomial and Gamma)
+  # method is matched by pglmm_fit() ("Laplace" for the families without PQL)
   if (!inherits(phy, "phylo")) stop("phy must be a phylogeny with class 'phylo'.", call. = FALSE)
   if (!is.null(reformulas::findbars(formula))) {
     stop("The formula of pglmm_compare() has fixed effects only: the phylogenetic random term ",

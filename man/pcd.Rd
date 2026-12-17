@@ -15,17 +15,22 @@ Species with identical rows in the var-cov matrix (e.g. tips joined by branches
 of length zero) are allowed with \code{cpp = TRUE}: they count as one species
 in the conditional covariances.}
 
-\item{expectation}{nsp_pool, psv_bar, psv_pool, and nsr calculated from \code{pcd_pred()}.
-The species of \code{comm} must be in its pool (an error otherwise).}
+\item{expectation}{The result of \code{pcd_pred()} (\code{nsp_pool}, \code{psv_bar},
+\code{psv_pool}, \code{nsr} and \code{sp_pool}). If \code{NULL} (default), it is computed
+from \code{comm} with \code{pcd_pred()}. The species of \code{comm} must be in its pool
+(an error otherwise).}
 
 \item{cpp}{Whether to use loops written with c++, default is TRUE.}
 
 \item{verbose}{Whether to print the progress (the index of each site).}
 
-\item{...}{Other arguments.}
+\item{...}{Arguments passed to \code{pcd_pred()} when \code{expectation} is \code{NULL}
+(e.g. \code{reps}).}
 }
 \value{
-A list of a variety of pairwise dissimilarities.
+A list of \code{dist} objects: \code{PCD}, its compositional (\code{PCDc}) and
+phylogenetic (\code{PCDp}) components (\code{PCD = PCDc * PCDp}), and the unstandardized
+\code{D_pairwise} and the Sorensen dissimilarity \code{dsor_pairwise}.
 }
 \description{
 Calculate pairwise site PCD, users can specify expected values from \code{pcd_pred()}.

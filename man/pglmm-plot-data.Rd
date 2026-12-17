@@ -31,7 +31,9 @@ plot_data(
 
 \item{digits}{Not used.}
 
-\item{predicted}{Whether to plot predicted values side by side with observed ones.}
+\item{predicted}{Whether to plot predicted values side by side with observed ones
+(the values of \code{\link[=pglmm_predicted_values]{pglmm_predicted_values()}}, on the scale of the linear predictor
+for the families other than gaussian).}
 
 \item{...}{Further arguments to pass to or from other methods.}
 
@@ -43,8 +45,13 @@ plot_data(
 A ggplot object
 }
 \description{
-Plots a representation of the marginal posterior distribution of model parameters. Note this
-function requires the packages \code{ggplot2} and \code{ggridges} to be installed.
+Plots a representation of the marginal posterior distribution of model parameters: the
+fixed effects, and the standard deviations of the random terms (and the residual standard
+deviation of gaussian models), drawn from the posterior marginals of their log precisions.
+The dispersion parameters of the other families (e.g. \code{theta} of negative binomial
+models, \code{zi} of zero-inflated ones) are not shown. Note this
+function requires the packages \code{ggplot2}, \code{ggridges}, \code{dplyr} and
+\code{tidyr} to be installed.
 }
 \note{
 The underlying plot grid object is returned but invisible. It can be saved for later uses.

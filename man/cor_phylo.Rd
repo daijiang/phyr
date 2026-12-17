@@ -41,8 +41,9 @@ if the matrix columns aren't named, \code{cor_phylo} will name them \verb{par_1 
 representing species, or a vector directly specifying the species.
 If a formula, it must be of the form \code{~ spp} for the \code{spp} object containing
 the species information inside \code{data}.
-If a vector, it must be the same length as that of the tip labels in \code{phy},
-and it will be coerced to a character vector like \code{phy}'s tip labels.}
+If a vector, it gives the species of each row of the variates, and it will be
+coerced to a character vector like \code{phy}'s tip labels. All species must be in
+\code{phy}; tips of \code{phy} without data are dropped with a message.}
 
 \item{phy}{Either a phylogeny of class \code{phylo} or a prepared variance-covariance
 matrix.
@@ -197,7 +198,7 @@ the log-likelihood of models of the unstandardized data.}
 overall likelihood (\code{REML = FALSE}).}
 \item{\code{BIC}}{BIC for either the restricted likelihood (\code{REML = TRUE}) or the
 overall likelihood (\code{REML = FALSE}), with a penalty of \eqn{\log(n)}{log(n)}
-per parameter (\eqn{\log(n/\pi)}{log(n / pi)} before phyr 1.9.6, as in
+per parameter (\eqn{\log(n/\pi)}{log(n / pi)} before phyr 1.9.7, as in
 \code{ape::corphylo()}).}
 \item{\code{niter}}{Number of iterations the optimizer used (in all runs, with
 \code{restart = TRUE}).}

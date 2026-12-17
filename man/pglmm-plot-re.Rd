@@ -115,8 +115,11 @@ with \code{offset(log(area))} in the formula, the probability of presence is
 \eqn{1 - \exp(-\lambda \, area)}{1 - exp(-lambda area)}, as for a poisson number of
 individuals with the rate \eqn{\lambda}{lambda} per unit of area.
 Binomial data can be either presence/absence, or a two-column array of 'successes' and 'failures'.
-For both binomial  and Poisson data, we add an observation-level
-random term by default via \code{add.obs.re = TRUE}.
+For poisson data, and binomial data with more than one trial (\code{cbind(successes,
+  failures)}, or proportions with the numbers of trials as \code{weights}), we add an
+observation-level random term \code{1|obs} by default via \code{add.obs.re = TRUE} (not
+for binary data, where it cannot be estimated, nor for the other families, whose
+dispersion parameter accounts for overdispersion).
 
 "nbinomial" is the negative binomial distribution for overdispersed counts, with the log
 link and the variance \eqn{\mu + \mu^2 / \theta}{mu + mu^2 / theta} given the random
@@ -126,7 +129,9 @@ other parameters (element \code{theta} of the fitted model); \eqn{\theta = \inft
 is the poisson distribution. As \eqn{\theta}{theta} accounts for overdispersion, no
 observation-level random term is added. With \code{bayes = FALSE}, negative binomial models
 are always fitted with \code{method = "Laplace"}, with starting values from
-\code{MASS::glm.nb()}.
+\code{MASS::glm.nb()}; with \code{bayes = TRUE}, with the nbinomial likelihood of INLA,
+whose size parameter is \eqn{\theta}{theta} (with INLA's prior, a penalized complexity
+prior, \code{pc.mgamma(7)}, that shrinks towards the poisson model).
 
 "Gamma" (or "gamma") is the Gamma distribution for positive continuous responses (e.g.
 biomass, body size, durations), with the log link and the variance
@@ -185,10 +190,15 @@ the probability \eqn{p}{p} otherwise, so that \eqn{P(y = 0) = zi + (1 - zi) (1 -
   = 0) = zi + (1 - zi) (1 - p)^n} for \eqn{n}{n} trials and the mean proportion of successes
 is \eqn{(1 - zi) p}{(1 - zi) p} (as \code{glmmTMB(family = binomial, ziformula = ~1)}). The
 response is given as for binomial models; with 0/1 data, the zero inflation is hardly
-distinguishable from a lower \eqn{p}{p}. No observation-level random term is added.
+distinguishable from a lower \eqn{p}{p}. As for the other zero-inflated families, with
+\code{bayes = FALSE}, \code{zi} is estimated with the other parameters with the Laplace
+approximation (element \code{zi} of the fitted model). No observation-level random term is
+added.
 
 With \code{bayes = TRUE}, the zero-inflated families are the "zeroinflated...1" likelihoods
-of INLA, with the same parameters.}
+of INLA, with the same parameters (with INLA's prior on \code{zi}, normal with mean -1 and
+standard deviation 2.2 on its logit). With \code{repulsion = TRUE}, these fits are slow (see
+\code{ML.init}).}
 
 \item{sp.var}{The variable name of "species"; y-axis of the image.}
 

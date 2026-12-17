@@ -4,8 +4,8 @@
 #'
 #' \code{pglmm_predicted_values} calculates the predicted values of Y. By
 #' default, they are on the scale of the linear predictor (i.e. in the
-#' transformed space for the generalized linear mixed models with
-#' family %in% c("binomial","poisson")).
+#' transformed space of the link function, e.g. logit for binomial and log for
+#' poisson models, for the families other than gaussian).
 #'
 #' @rdname pglmm-predicted-values
 #' @param x A fitted model with class communityPGLMM.
@@ -20,7 +20,9 @@
 #' If `NULL`, include all random effects (i.e Xb + Zu);
 #' if `NA` or `~0`, include no random effects (i.e. Xb).
 #' @param type Whether the predicted values are on the scale of the linear
-#'   predictor (`"link"`, default) or of the response (`"response"`).
+#'   predictor (`"link"`, default) or of the response (`"response"`: the mean
+#'   of the response, the inverse link of the linear predictor, times
+#'   \eqn{1 - zi}{1 - zi} for the zero-inflated families).
 #' @param ... Not used (nor is the argument `cpp` of older versions of phyr).
 #' @export
 #' @return A data frame with column Y_hat (predicted values accounting for
@@ -307,7 +309,10 @@ residuals.communityPGLMM <- function(
 #' @param object A fitted model with class communityPGLMM.
 #' @param \dots Additional arguments passed to [pglmm_predicted_values()] for
 #'   gaussian models fitted with `bayes = FALSE` (e.g. `gaussian.pred`).
-#' @return Fitted values. For binomial and poisson PGLMMs, this is equal to mu.
+#' @return Fitted values: the means of the response, i.e. mu, the inverse link of
+#'   the linear predictor (for binomial models, the probabilities of success), and
+#'   for the zero-inflated families \eqn{(1 - zi) \mu}{(1 - zi) mu}, the mean of the
+#'   zero-inflated distribution.
 #' @examples
 #' # community data: presence or absence of each species at each site
 #' dat <- data.frame(
@@ -403,7 +408,9 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   these terms only (not the observation-level term `1|obs`; without `se.fit` and
 #'   `interval`).
 #' @param type Whether the predicted values are on the scale of the linear
-#'   predictor (`"link"`, default) or of the response (`"response"`).
+#'   predictor (`"link"`, default) or of the response (`"response"`: the mean
+#'   of the response, the inverse link of the linear predictor, times
+#'   \eqn{1 - zi}{1 - zi} for the zero-inflated families).
 #' @param cov_ranef A named list as `cov_ranef` of [pglmm()], with phylogenies (or
 #'   covariance matrices) that include species of `newdata` that are not in the data
 #'   used to fit the model, to predict their random effects from the phylogeny (see
@@ -830,6 +837,8 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
 #' if `NA` or `~0`, condition on none of the random effects: new values of the random effects are drawn for each group with the estimated variances of random terms;
 #' a formula with random terms (as for [predict.communityPGLMM()]; `bayes = FALSE`) conditions on these terms and
 #' draws new values of the others (with the observation-level term `1|obs` drawn for each observation).
+#' With `re.form = NA`, simulations are not available yet for models with repulsion fitted with
+#' `sparse = TRUE` or `method = "Laplace"`.
 #' @param object A fitted model object with class 'communityPGLMM'.
 #' @param ntry Number of times to retry simulation in the case of `NA` values. Only applies
 #' to models fit with `bayes = TRUE`. If there are still `NA`s after `ntry` times, the
@@ -857,7 +866,11 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
 #' @return A matrix of simulated responses, one row per observation (in the
 #'   order of the data used in the fit, or of `newdata`) and one column per simulation.
 #'   Binomial responses given as proportions with the numbers of trials as `weights` are
-#'   simulated as proportions.
+#'   simulated as proportions. Prior weights are used for gaussian models (the residual
+#'   variance of an observation is `s2resid / w`) and as the numbers of trials of the binomial
+#'   families; the prior weights that multiply the log-likelihood of the other families
+#'   (poisson, negative binomial, Gamma, beta, zero-inflated poisson and negative binomial)
+#'   are ignored, with a warning.
 #'
 #' @section Residual diagnostics with DHARMa:
 #' The DHARMa package calculates scaled (quantile) residuals from simulations

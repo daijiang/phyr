@@ -16,6 +16,36 @@ status](https://www.r-pkg.org/badges/version/phyr)](https://CRAN.R-project.org/p
 version](https://daijiang.r-universe.dev/phyr/badges/version)](https://daijiang.r-universe.dev/phyr)
 <!-- badges: end -->
 
+# What’s new in the development version
+
+- **All families with `bayes = TRUE`**: Gamma, beta and beta-binomial
+  models, and the probit and complementary log-log links of binomial
+  models, with prior `weights` and `ML.init = TRUE` for all families;
+  models with repulsion use the sparse code.
+- **`family = "zeroinflated.binomial"` with `bayes = FALSE`** (Laplace
+  approximation), with the estimates of
+  `glmmTMB(family = binomial, ziformula = ~1)`.
+- **A weakly informative default prior** for the variances with
+  `bayes = TRUE` (`prior = "pc.prior.auto"`); `prior = "inla.default"`
+  gives the earlier results. See the
+  [NEWS](https://daijiang.github.io/phyr/news/index.html).
+
+# What’s new in phyr 1.9.7
+
+phyr 1.9.7 is the first release on CRAN since phyr 1.1.3, and includes
+the changes of phyr 1.5.0 to 1.9.3 below.
+
+- **Variances on the scale of an average species.** Covariance matrices
+  are standardized to a mean diagonal of one
+  (`standardize_cov = "diag"`, the new default), so that the variance of
+  `1|sp__` is comparable with that of `1|sp`, and with glmmTMB, brms and
+  MCMCglmm. `standardize_cov = "det"` gives the earlier results.
+- **Predictions for new species** from the phylogeny
+  (`predict(newdata = , cov_ranef = )`), `re.form` formulas with some of
+  the random terms, and `simulate(newdata = )`.
+- Offsets in gaussian models, `sigma()` and `deviance()` methods, and
+  `tidy(labels = "broom.mixed")`.
+
 # What’s new in phyr 1.9.3
 
 - **Phylogenetic diversity in one call.** `phylo_alpha()` gives PD,
@@ -88,7 +118,7 @@ phyr 1.5.0 is a major update of `pglmm()`, and adds `phylo_signal()`:
   matrix of the phylogeny (`sparse = TRUE`, the default when possible),
   so time and memory grow about linearly with the number of species. A
   binomial model with 5000 species at 20 sites (80,000 observations) is
-  fitted in about 5 seconds, versus about 11 minutes for `glmmTMB()`,
+  fitted in about 6 seconds, versus about 11 minutes for `glmmTMB()`,
   with the same estimates
   ([benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html)).
 - **Laplace approximation by default.** Binomial and poisson models are
@@ -107,9 +137,9 @@ phyr 1.5.0 is a major update of `pglmm()`, and adds `phylo_signal()`:
   (residual diagnostics with DHARMa), `update()`, and
   `tidy()`/`glance()` for broom.mixed and `mice::pool()`, e.g. to
   combine fits with several candidate phylogenies.
-- **Bayesian models with large phylogenies.** `bayes = TRUE` also uses
-  the sparse precision matrix, either as a latent field over all nodes
-  of the phylogeny (giving the posterior of ancestral states) or as a
+- **Sparse Bayesian models.** `bayes = TRUE` also uses the sparse
+  precision matrix, either as a latent field over all nodes of the
+  phylogeny (giving the posterior of ancestral states) or as a
   phylogenetic flow (giving the posterior of the rate of each branch).
 - **Phylogenetic signal.** `phylo_signal()` estimates Pagel’s lambda and
   Blomberg’s K, optionally with known standard errors of the species
@@ -147,6 +177,14 @@ install.packages('phyr')
 remotes::install_github("daijiang/phyr")
 ```
 
+Bayesian models (`pglmm(bayes = TRUE)`) need the INLA package, which is
+not on CRAN:
+
+``` r
+install.packages("INLA", repos = c(getOption("repos"),
+  INLA = "https://inla.r-inla-download.org/R/stable"), dep = TRUE)
+```
+
 # Main functions
 
 The phyr package has four groups of functions:
@@ -167,14 +205,19 @@ The phyr package has four groups of functions:
     syntax similar to that of `lme4`, maximum likelihood fits with
     sparse matrices that scale to tens of thousands of species, and a
     Bayesian model fitting framework based on INLA.
-    - Gaussian, binomial, poisson, negative binomial (`"nbinomial"`) and
-      Gamma families; binomial and poisson models are fitted with the
-      Laplace approximation by default, with the same estimates as
-      `lme4::glmer()` and `glmmTMB()`.
+    - Gaussian, binomial (logit, probit and cloglog links), poisson,
+      negative binomial (`"nbinomial"`), Gamma, beta, beta-binomial, and
+      zero-inflated poisson, negative binomial and binomial families,
+      with maximum likelihood (the Laplace approximation for the
+      non-gaussian families) or with INLA (`bayes = TRUE`); the maximum
+      likelihood estimates are those of `lme4::glmer()` and `glmmTMB()`
+      (see the table of families in the vignette [“Usage of
+      pglmm()”](https://daijiang.github.io/phyr/articles/pglmm.html)).
     - Confidence intervals (`confint()`), model comparison (`anova()`,
-      `pglmm_profile_LRT()`), predictions (`predict()`, also for new
-      data), simulations (`simulate()`, e.g. for residual diagnostics
-      with DHARMa), and the methods of the broom packages (`tidy()`,
+      `pglmm_profile_LRT()`, and the parametric bootstrap
+      `pglmm_boot_LRT()`), predictions (`predict()`, also for new data),
+      simulations (`simulate()`, e.g. for residual diagnostics with
+      DHARMa), and the methods of the broom packages (`tidy()`,
       `glance()`).
     - PGLMM for comparative data (`pglmm_compare()`), which was
       originally from `ape::binaryPGLMM()` but has more features.
@@ -249,6 +292,8 @@ test1
 ## 1|sp__@site   0.0000  0.0000
 ## residual      3.2601  1.8056
 ## 
+## Number of observations: 225; groups: sp, 15; site, 15
+## 
 ## Fixed effects:
 ##                  Value  Std.Error  Zscore    Pvalue    
 ## (Intercept) -0.1910424  0.3923414 -0.4869 0.6263086    
@@ -261,9 +306,9 @@ confint(test1)
 ## (Intercept) -0.960017447 0.57793260
 ## shade        0.009510629 0.03587298
 ## 1|sp         0.000000000 1.93744853
-## 1|sp__       0.000000000 1.79350790
+## 1|sp__       0.000000000 2.71511479
 ## 1|site       0.000000000 0.20698144
-## 1|sp__@site  0.000000000 0.47365994
+## 1|sp__@site  0.000000000 0.71705350
 ## residual     2.542157590 3.97221767
 # phy-GLMM (Laplace approximation)
 test2 <- pglmm(pa ~ 1 + shade + (1|sp__) + (1|site) + (1|sp__@site),
@@ -281,14 +326,16 @@ test2
 ## Random effects:
 ##             Variance Std.Dev
 ## 1|sp          0.0000  0.0000
-## 1|sp__        0.5094  0.7137
+## 1|sp__        0.7711  0.8781
 ## 1|site        0.0000  0.0000
 ## 1|sp__@site   0.0000  0.0000
+## 
+## Number of observations: 225; groups: sp, 15; site, 15
 ## 
 ## Fixed effects:
 ##                  Value  Std.Error  Zscore    Pvalue    
 ## (Intercept) -2.2018863  0.6138136 -3.5872 0.0003342 ***
-## shade        0.0173478  0.0089481  1.9387 0.0525361 .  
+## shade        0.0173478  0.0089481  1.9387 0.0525362 .  
 ## ---
 ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 # is the phylogenetic nested term needed? likelihood ratio test
@@ -321,14 +368,16 @@ z_bipartite
 ## 
 ## Random effects:
 ##               Variance Std.Dev
-## 1|sp            0.0000  0.0000
-## 1|sp__          0.7748  0.8802
-## 1|site          0.0000  0.0000
-## 1|site__        0.0000  0.0000
-## 1|sp__@site     0.0000  0.0000
-## 1|sp@site__     0.0000  0.0000
-## 1|sp__@site__   0.0000  0.0000
-## residual        3.2656  1.8071
+## 1|sp             0.000   0.000
+## 1|sp__           1.173   1.083
+## 1|site           0.000   0.000
+## 1|site__         0.000   0.000
+## 1|sp__@site      0.000   0.000
+## 1|sp@site__      0.000   0.000
+## 1|sp__@site__    0.000   0.000
+## residual         3.266   1.807
+## 
+## Number of observations: 225; groups: sp, 15; site, 15
 ## 
 ## Fixed effects:
 ##                  Value  Std.Error  Zscore    Pvalue    
