@@ -139,7 +139,7 @@ pglmm_laplace_mode <- function(beta, ss, lp, st, fit.beta = FALSE, maxit = 50, t
     e <- (res + w * cur$o) / den
     gv <- thc * pglmm_sptmv(Z, e) - cur$Qv
     M@x <- pglmm_sparse_mvals(pre, th, pglmm_spmv(pre$wmap, wt))
-    L <- pglmm_sparse_factor(pre, M)
+    L <- pglmm_laplace_factor(pre, M)
     if (fit.beta) {
       ip <- seq_len(p)
       WX <- wt * X
@@ -194,6 +194,62 @@ pglmm_laplace_mode <- function(beta, ss, lp, st, fit.beta = FALSE, maxit = 50, t
   list(ll = ll, cur = cur, L = L, G = G, conv = conv, iterations = it)
 }
 
+# The factorization of M in pglmm_laplace_mode(): an error when M is not
+# positive definite, which CHOLMOD only warns about (the factor is then
+# unusable). M = Q / s2 + Z' W Z is positive definite for w > 0: it is not
+# when eta and the weights overflow at a bad start (e.g. exp(-eta) of Gamma
+# models), and the mode is then sought again from zero random effects
+# (pglmm_laplace_mode_retry()).
+pglmm_laplace_factor <- function(pre, M) {
+  # (the warning is muffled and the error given after the factorization has
+  # returned: an error from the handler would leave CHOLMOD in the middle of
+  # its computation, which then hung the next factorizations)
+  bad <- FALSE
+  L <- withCallingHandlers(pglmm_sparse_factor(pre, M), warning = function(w) {
+    if (grepl("not positive definite", conditionMessage(w), fixed = TRUE)) {
+      bad <<- TRUE
+      invokeRestart("muffleWarning")
+    }
+  })
+  if (bad) stop("The matrix of the mode is not positive definite.", call. = FALSE)
+  L
+}
+
+# pglmm_laplace_mode(), and again from zero random effects (and the starting
+# fixed effects) when it fails: after a large change of the parameters (e.g.
+# from variances near zero, where the values v of the mode can be large), the
+# previous mode can be a bad start (eta and the weights overflow). The
+# penalized log density is concave (w > 0), so the mode does not depend on the
+# start. NULL if both fail.
+pglmm_laplace_mode_retry <- function(beta, ss, lp, st, fit.beta = FALSE, phi = 0) {
+  md <- tryCatch(pglmm_laplace_mode(beta, ss, lp, st, fit.beta, phi = phi),
+                 error = function(e) NULL)
+  if (is.null(md) || !is.finite(md$ll)) {
+    st$v <- rep(0, length(st$v))
+    st$o <- rep(0, length(st$o))
+    st$beta <- st$beta0
+    md <- tryCatch(pglmm_laplace_mode(beta, ss, lp, st, fit.beta, phi = phi),
+                   error = function(e) NULL)
+  }
+  md
+}
+
+# pglmm_laplace_mode() at the estimates (after the optimization), again from
+# zero random effects only when its matrix is not positive definite (a bad
+# start): other errors are those of the model (e.g. a singular matrix of the
+# fixed effects with complete separation), and are passed on
+pglmm_laplace_mode_final <- function(beta, ss, lp, st, fit.beta = FALSE, phi = 0) {
+  md <- tryCatch(pglmm_laplace_mode(beta, ss, lp, st, fit.beta, phi = phi), error = function(e) e)
+  if (inherits(md, "error")) {
+    if (!grepl("not positive definite", conditionMessage(md), fixed = TRUE)) stop(md)
+    st$v <- rep(0, length(st$v))
+    st$o <- rep(0, length(st$o))
+    st$beta <- st$beta0
+    md <- pglmm_laplace_mode(beta, ss, lp, st, fit.beta, phi = phi)
+  }
+  md
+}
+
 # Laplace approximation of the log-likelihood (ML: par = c(beta, ss); REML or
 # fit.beta = TRUE: par = ss, with b in the mode; for families with a dispersion
 # parameter, e.g. negative binomial and Gamma, the dispersion phi is the last
@@ -215,20 +271,7 @@ pglmm_laplace_ll <- function(par, lp, st, REML = FALSE, fit.beta = REML, keep = 
     ss <- par[-seq_len(lp$p)]
   }
   if (!is.null(keep)) keep$md <- NULL # (frees the previous factorization before the next one)
-  md <- tryCatch(pglmm_laplace_mode(beta, ss, lp, st, fit.beta, phi = phi),
-                 error = function(e) NULL)
-  if (is.null(md) || !is.finite(md$ll)) {
-    # again from zero random effects (and the starting fixed effects): after a
-    # large change of the parameters (e.g. from variances near zero, where the
-    # values v of the mode can be large), the previous mode can be a bad start
-    # (eta and the weights overflow). The penalized log density is concave
-    # (w > 0), so the mode does not depend on the start.
-    st$v <- rep(0, length(st$v))
-    st$o <- rep(0, length(st$o))
-    st$beta <- st$beta0
-    md <- tryCatch(pglmm_laplace_mode(beta, ss, lp, st, fit.beta, phi = phi),
-                   error = function(e) NULL)
-  }
+  md <- pglmm_laplace_mode_retry(beta, ss, lp, st, fit.beta, phi = phi)
   if (!is.null(keep)) {
     keep$md <- if (!is.null(md) && is.finite(md$ll)) md
     keep$ss <- ss
@@ -740,12 +783,12 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
   if (REML) {
     ss <- sqrt(pglmm_var_snap(o1$par[iq]) / sf)
     phi <- if (has.disp) unname(pmax(o1$par[q + id], lp$disp.lower)) else 0
-    md <- pglmm_laplace_mode(NULL, ss, lp, st, fit.beta = TRUE, phi = phi)
+    md <- pglmm_laplace_mode_final(NULL, ss, lp, st, fit.beta = TRUE, phi = phi)
     B <- md$cur$beta
     B.cov <- solve(md$G)
     LL <- pglmm_laplace_ll(c(ss, if (has.disp) phi), lp, st, REML = TRUE)
   } else {
-    md1 <- pglmm_laplace_mode(NULL, sqrt(o1$par[iq] / sf), lp, st, fit.beta = TRUE,
+    md1 <- pglmm_laplace_mode_final(NULL, sqrt(o1$par[iq] / sf), lp, st, fit.beta = TRUE,
                               phi = if (has.disp) unname(pmax(o1$par[q + id], lp$disp.lower)) else 0) # b at the mode
     # b is optimized divided by its standard errors at the variances of o1
     # (sqrt(diag(G^-1))), i.e. with curvatures of about one: on badly scaled
@@ -799,7 +842,7 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
       if (is.null(B.cov)) B.cov <- pglmm_laplace_bcov(pglmm_num_hessian(f, o2$par[keep]), ip)
       if (is.null(B.cov)) B.cov <- matrix(NA_real_, p, p)
     }
-    md <- pglmm_laplace_mode(B, ss, lp, st, phi = phi)
+    md <- pglmm_laplace_mode_final(B, ss, lp, st, phi = phi)
     LL <- md$ll
   }
   # back to the coefficients of X; the REML log-likelihood has

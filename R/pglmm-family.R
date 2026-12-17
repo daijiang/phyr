@@ -514,11 +514,17 @@ pglmm_family_beta <- function() {
       parts <- function(eta, phi) {
         P <- 1 / phi
         mu <- stats::plogis(eta)
-        f <- mu * (1 - mu)
+        # (1 - mu as plogis(-eta): 1 - plogis(eta) is 0 for eta > 37, and
+        # digamma(0) is NaN)
+        mu1 <- stats::plogis(-eta)
+        f <- mu * mu1
         a <- mu * P
-        b <- (1 - mu) * P
+        b <- mu1 * P
+        # (at trial points where eta overflows, e.g. in the line search of the
+        # mode, a or b is 0: NaN, which rejects the point, without a warning)
         list(P = P, mu = mu, f = f, f1 = f * (1 - 2 * mu), f2 = f * ((1 - 2 * mu)^2 - 2 * f), a = a, b = b,
-             T1 = ly - l1y - digamma(a) + digamma(b), U2 = trigamma(a) + trigamma(b))
+             T1 = suppressWarnings(ly - l1y - digamma(a) + digamma(b)),
+             U2 = suppressWarnings(trigamma(a) + trigamma(b)))
       }
       list(
         fam = function(eta, phi) {

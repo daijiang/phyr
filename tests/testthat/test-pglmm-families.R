@@ -575,3 +575,23 @@ test_that("zero-inflated poisson and negative binomial models with bayes = FALSE
     if (cnt == "nbinomial") expect_equal(m$theta, sigma(g), tolerance = 1e-3)
   }
 })
+
+test_that("Gamma and beta models with a variance at zero give no warnings", {
+  # (the factorization of a matrix that is not positive definite, at a bad
+  # start of the mode, and digamma(0) in the line search, gave warnings)
+  set.seed(2)
+  nsp <- 30
+  phy <- ape::rcoal(nsp)
+  phy$tip.label <- paste0("sp", seq_len(nsp))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:6), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  # no species effects: the variances are estimated at (or near) zero
+  d$yg <- rgamma(nrow(d), 3, 3 / exp(0.3 + 0.5 * d$x))
+  d$yb <- rbeta(nrow(d), 4 * plogis(d$x), 4 * (1 - plogis(d$x)))
+  for (r in c(TRUE, FALSE)) {
+    g <- expect_no_warning(suppressMessages(pglmm(yg ~ x + (1 | sp__), data = d, family = "Gamma",
+                                                  cov_ranef = list(sp = phy), REML = r)))
+    b <- expect_no_warning(suppressMessages(pglmm(yb ~ x + (1 | sp__), data = d, family = "beta",
+                                                  cov_ranef = list(sp = phy), REML = r)))
+  }
+})
