@@ -343,7 +343,10 @@
 #'   variances of random terms relative to the residual variance (see \code{ss} in the Value
 #'   section), and \code{s2.init} gives the starting values of these ratios. The values must be
 #'   finite and non-negative; values below \code{1e-4} (e.g. 0) are raised to \code{1e-4}, since
-#'   the optimizers cannot move a variance away from 0.
+#'   the optimizers cannot move a variance away from 0. With \code{bayes = TRUE}, \code{s2.init}
+#'   has one value (used for all terms) or one per random term, in the order of the formula
+#'   (including \code{1|obs} when it is added), and for gaussian models a last one for the
+#'   residual variance.
 #' @param B.init Initial estimates of \eqn{B}{B}, a matrix containing
 #'   regression coefficients in the model for the fixed effects. This
 #'   matrix must have \code{dim(B.init) = c(p + 1, 1)}, where \code{p} is the
@@ -1247,6 +1250,11 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   }
 
   pglmm_check_family(family, bayes)
+  if (bayes) {
+    # (before the fits, which can be long)
+    prior <- pglmm_check_choice(prior, c("pc.prior.auto", "pc.prior", "uninformative", "inla.default"), "prior")
+    marginal.summ <- pglmm_check_choice(marginal.summ, c("mean", "median", "mode"), "marginal.summ")
+  }
 
   if (bayes && family == "Gamma") {
     stop('family = "Gamma" is only available with bayes = FALSE.', call. = FALSE)

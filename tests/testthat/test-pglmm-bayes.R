@@ -155,3 +155,22 @@ test_that("B.se and B.cov are the posterior standard deviations and covariance m
     expect_equal(tidy(m)$std.error[1:2], unname(m$B.se))
   }
 })
+
+test_that("prior, marginal.summ and s2.init are checked before INLA runs", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  # (errors before the fit: INLA is not called)
+  expect_error(fit_bayes(y ~ x + (1 | sp__), s, prior = "pc.prior.aut"), "prior should be one of")
+  expect_error(fit_bayes(y ~ x + (1 | sp__), s, marginal.summ = "medain"), "marginal.summ should be one of")
+  for (sparse in c(TRUE, FALSE)) {
+    # 1|sp, 1|sp__ and the residual
+    expect_error(fit_bayes(y ~ x + (1 | sp__), s, s2.init = c(1, 1), sparse = sparse),
+                 "one per random term \\(3: 1\\|sp, 1\\|sp__, residual\\); it has 2")
+    m1 <- fit_bayes(y ~ x + (1 | sp__), s, s2.init = 0.5, sparse = sparse)
+    m3 <- fit_bayes(y ~ x + (1 | sp__), s, s2.init = c(0.5, 0.5, 0.5), sparse = sparse)
+    expect_equal(m1$s2.init, m3$s2.init)
+    expect_equal(m1$s2r, m3$s2r, tolerance = 1e-2)
+  }
+  m <- fit_bayes(y ~ x + (1 | sp__), s, marginal.summ = "median")
+  expect_equal(m$marginal.summ, "0.5quant")
+})

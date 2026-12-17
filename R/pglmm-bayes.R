@@ -87,6 +87,17 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   }
 
   if (family == "gaussian") q <- q + 1
+  # s2.init: one value, or one per random term (and the residual variance)
+  if (!is.null(s2.init)) {
+    if (length(s2.init) == 1) {
+      s2.init <- rep(s2.init, q)
+    } else if (length(s2.init) != q) {
+      tn <- if (sparse) names(sparse_terms) else re_term_names(list(random.effects = random.effects))
+      if (family == "gaussian") tn <- c(tn, "residual")
+      stop("s2.init should have one value, or one per random term (", q, ": ",
+           paste(tn, collapse = ", "), "); it has ", length(s2.init), ".", call. = FALSE)
+    }
+  }
 
   # Compute initial estimates assuming no phylogeny if not provided, with the
   # prior weights (the column .pglmm_weights of data, as lm() and glm() look
@@ -571,6 +582,14 @@ pglmm_bayes_fixed_prec <- function(X, Y, family) {
   if (!is.finite(s) || s <= 0) s <- 1
   sx <- apply(X, 2, stats::sd, na.rm = TRUE)
   stats::setNames(ifelse(sx > 0, (sx / (100 * s))^2, 0), colnames(X))
+}
+
+# x, checked to be one of choices (exactly); name: the name of the argument
+pglmm_check_choice <- function(x, choices, name) {
+  if (!is.character(x) || length(x) != 1 || is.na(x) || !x %in% choices) {
+    stop(name, " should be one of ", paste0("\"", choices, "\"", collapse = ", "), ".", call. = FALSE)
+  }
+  x
 }
 
 # The largest number of values of the f() terms whose means INLA corrects by
