@@ -379,10 +379,8 @@
 #'   \item \code{bayes = TRUE} gives posterior distributions: credible intervals of all the
 #'     parameters, including the variances and dispersion parameters, with priors (see
 #'     \code{prior}) that keep the uncertainty of variances that the data hardly identify
-#'     (where maximum likelihood can give a point estimate of zero), the posteriors of
-#'     ancestral states (\code{sparse_method = "precision"}) or of the rates of evolution of
-#'     the branches (\code{"flow"}), the marginal likelihood, DIC and WAIC, and posterior
-#'     simulations. Use it when you want these.
+#'     (where maximum likelihood can give a point estimate of zero), the marginal likelihood,
+#'     DIC and WAIC, and posterior simulations. Use it when you want these.
 #'   }
 #'   Large data sets are not a reason to use \code{bayes = TRUE}: since the sparse code
 #'   (phyr 1.5.0) and the Laplace approximation for all the families, the time of
