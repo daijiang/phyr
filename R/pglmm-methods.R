@@ -11,7 +11,9 @@ pglmm_coef_names <- function(object) {
 #' Covariance matrix of the fixed effects
 #'
 #' The covariance matrix of the estimates of the fixed effects (`B.cov` of the
-#' fitted model), for models fitted with `bayes = FALSE`.
+#' fitted model). For models fitted with `bayes = TRUE`, it is their posterior
+#' covariance matrix: the posterior correlations of INLA (of its Gaussian
+#' approximation), with the posterior standard deviations (`B.se`).
 #'
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param ... Ignored.
@@ -19,9 +21,10 @@ pglmm_coef_names <- function(object) {
 #' @method vcov communityPGLMM
 #' @export
 vcov.communityPGLMM <- function(object, ...) {
-  if (isTRUE(object$bayes)) {
-    stop("vcov() is not available for models fitted with bayes = TRUE; ",
-         "the credible intervals of the fixed effects are in $B.ci.", call. = FALSE)
+  if (isTRUE(object$bayes) && (is.null(object$B.cov) || is.null(object$B.se))) {
+    stop("vcov() needs the posterior covariance matrix of the fixed effects, which this fit ",
+         "does not have (fitted by phyr 1.9.7 or earlier, or with control.fixed = list(",
+         "correlation.matrix = FALSE) in bayes_options); refit the model.", call. = FALSE)
   }
   V <- as.matrix(object$B.cov)
   nm <- pglmm_coef_names(object)

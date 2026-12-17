@@ -137,3 +137,21 @@ test_that("the variational Bayes correction of INLA is the same for the dense an
   }
   expect_equal(phyr:::pglmm_inla_vb_limit(list(control.inla = list(control.vb = list(f.enable.limit = c(5, 1, 2, 3))))), 5)
 })
+
+test_that("B.se and B.cov are the posterior standard deviations and covariance matrix", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  for (meth in c("precision", "flow")) {
+    m <- fit_bayes(y ~ x + (1 | sp__), s, sparse_method = meth)
+    nm <- c("(Intercept)", "x")
+    expect_equal(names(m$B.se), nm)
+    expect_equal(unname(m$B.se), m$inla.model$summary.fixed$sd)
+    V <- vcov(m)
+    expect_equal(dimnames(V), list(nm, nm))
+    expect_equal(sqrt(diag(V)), m$B.se)
+    # the correlations of INLA
+    expect_equal(unname(cov2cor(V)), unname(m$inla.model$misc$lincomb.derived.correlation.matrix),
+                 tolerance = 1e-8)
+    expect_equal(tidy(m)$std.error[1:2], unname(m$B.se))
+  }
+})

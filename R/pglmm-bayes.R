@@ -496,6 +496,16 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   if (marginal.summ == "median") marginal.summ <- "0.5quant"
 
   B <- out$summary.fixed[, marginal.summ]
+  # the posterior standard deviations of the fixed effects, and their
+  # covariance matrix (the posterior correlations of INLA's Gaussian
+  # approximation, scaled by these standard deviations), by name
+  B.se <- stats::setNames(out$summary.fixed[, "sd"], colnames(X))
+  B.cor <- out$misc$lincomb.derived.correlation.matrix
+  B.cov <- if (!is.null(B.cor) && all(dim(B.cor) == p)) {
+    V <- as.matrix(B.cor) * outer(B.se, B.se)
+    dimnames(V) <- list(colnames(X), colnames(X))
+    V
+  }
   # with the matrix A (sparse_method = "flow"), the first n fitted values are
   # those of the observations
   H <- Y - out$summary.fitted.values[seq_len(n), marginal.summ, drop = TRUE]
@@ -518,9 +528,9 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
 
   results <- list(
     formula = formula, data = data, family = family, random.effects = random.effects,
-    B = B, B.se = NULL,
+    B = B, B.se = B.se,
     B.ci = out$summary.fixed[, c("0.025quant", "0.975quant")],
-    B.cov = out$misc$lincomb.derived.correlation.matrix, B.zscore = NULL,
+    B.cov = B.cov, B.zscore = NULL,
     B.pvalue = NULL, ss = ss, s2n = variances[nested], s2r = variances[!nested],
     s2resid = resid_var, scale_factors = scale_factors,
     zi = zeroinlated_param, s2n.ci = variances.ci[nested, ],

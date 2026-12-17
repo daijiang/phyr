@@ -16,5 +16,7 @@ A matrix, with the names of the fixed effects.
 }
 \description{
 The covariance matrix of the estimates of the fixed effects (\code{B.cov} of the
-fitted model), for models fitted with \code{bayes = FALSE}.
+fitted model). For models fitted with \code{bayes = TRUE}, it is their posterior
+covariance matrix: the posterior correlations of INLA (of its Gaussian
+approximation), with the posterior standard deviations (\code{B.se}).
 }

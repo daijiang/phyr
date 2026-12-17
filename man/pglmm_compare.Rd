@@ -308,7 +308,8 @@ likelihood ratio statistic \code{LR} (twice the difference of the log-likelihood
 The elements most often used are:
 \item{B, B.se, B.cov, B.zscore, B.pvalue}{estimates of the regression
 coefficients, their approximate standard errors, covariance matrix, Z scores and p-values
-(\code{B.se}, \code{B.zscore} and \code{B.pvalue} are \code{NULL} if \code{bayes = TRUE})}
+(if \code{bayes = TRUE}, \code{B.se} and \code{B.cov} are the posterior standard deviations
+and covariance matrix, and \code{B.zscore} and \code{B.pvalue} are \code{NULL})}
 \item{B.ci}{credible intervals of the regression coefficients if \code{bayes = TRUE}}
 \item{s2n}{the phylogenetic variance \code{s2} (and the variance of \code{1|obs} if
 \code{add.obs.re = TRUE})}

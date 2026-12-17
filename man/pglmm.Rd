@@ -644,11 +644,13 @@ variance is \eqn{\mu^2 / \nu}{mu^2 / shape}); \code{1 / sigma()^2} of \code{glmm
 with \code{family = Gamma(link = "log")}.}
 \item{random.effects}{the list of random effects}
 \item{B}{estimates of the regression coefficients}
-\item{B.se}{approximate standard errors of the fixed effects regression coefficients.
-This is set to NULL if \code{bayes = TRUE}.}
+\item{B.se}{approximate standard errors of the fixed effects regression coefficients;
+with \code{bayes = TRUE}, their posterior standard deviations.}
 \item{B.ci}{approximate Bayesian credible interval of the fixed effects regression coefficients.
 This is set to NULL if \code{bayes = FALSE}}
-\item{B.cov}{approximate covariance matrix for the fixed effects regression coefficients}
+\item{B.cov}{approximate covariance matrix for the fixed effects regression coefficients;
+with \code{bayes = TRUE}, their posterior covariance matrix (the posterior correlations
+of INLA, with the posterior standard deviations \code{B.se}).}
 \item{B.zscore}{approximate Z scores for the fixed effects regression coefficients. This is set to NULL if \code{bayes = TRUE}}
 \item{B.pvalue}{approximate tests for the fixed effects regression coefficients being different from zero. This is set to NULL if \code{bayes = TRUE}}
 \item{ss}{the parameters that are optimized when fitting the model, one for each random term
