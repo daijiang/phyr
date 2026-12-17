@@ -268,3 +268,20 @@ test_that("the credible intervals of the variances are labelled, and the summary
   expect_equal(dimnames(m$s2resid.ci), list("residual", c("0.025quant", "0.975quant")))
   expect_true(m$s2resid.ci[1, 1] < m$s2resid.ci[1, 2])
 })
+
+test_that("confint() of bayesian fits: credible intervals at any level", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  for (fam in c("gaussian", "poisson")) {
+    f <- if (fam == "gaussian") y ~ x + (1 | sp__) else count ~ x + (1 | sp__)
+    m <- fit_bayes(f, s, family = fam)
+    ci95 <- confint(m)
+    # the same intervals from the marginals
+    q95 <- phyr:::pglmm_bayes_ci(m, rownames(ci95)[1:2], rownames(ci95)[-(1:2)], 0.025)
+    expect_equal(unname(q95), unname(ci95), tolerance = 1e-2)
+    ci50 <- confint(m, level = 0.5)
+    expect_equal(colnames(ci50), c("25 %", "75 %"))
+    expect_true(all(ci50[, 1] > ci95[, 1] & ci50[, 2] < ci95[, 2]))
+    expect_equal(rownames(ci50), rownames(ci95))
+  }
+})

@@ -53,8 +53,10 @@ standardized matrix, as \code{s2r} and \code{s2n} of the fitted model (with
 \code{standardize_cov = "det"} or \code{"none"}, multiply them by \code{scale_factors} to
 compare them with other terms; see \code{\link[=VarCorr]{VarCorr()}}).
 
-For models fitted with \code{bayes = TRUE}, the intervals are the 95\% credible
-intervals reported by INLA (\code{B.ci}, \code{s2r.ci}, \code{s2n.ci} and \code{s2resid.ci}).
+For models fitted with \code{bayes = TRUE}, the intervals are equal-tailed
+credible intervals: for \code{level = 0.95}, those reported by INLA (\code{B.ci},
+\code{s2r.ci}, \code{s2n.ci} and \code{s2resid.ci}); for other levels, the quantiles of
+the posterior marginals of the fixed effects and of the precisions of INLA.
 }
 \examples{
 # community data: abundance of each species at each site

@@ -28,8 +28,10 @@
 #' `standardize_cov = "det"` or `"none"`, multiply them by `scale_factors` to
 #' compare them with other terms; see [VarCorr()]).
 #'
-#' For models fitted with `bayes = TRUE`, the intervals are the 95% credible
-#' intervals reported by INLA (`B.ci`, `s2r.ci`, `s2n.ci` and `s2resid.ci`).
+#' For models fitted with `bayes = TRUE`, the intervals are equal-tailed
+#' credible intervals: for `level = 0.95`, those reported by INLA (`B.ci`,
+#' `s2r.ci`, `s2n.ci` and `s2resid.ci`); for other levels, the quantiles of
+#' the posterior marginals of the fixed effects and of the precisions of INLA.
 #'
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param parm The parameters: names (the names of the fixed effects, and of
@@ -88,10 +90,11 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
   out <- matrix(NA_real_, length(parm), 2, dimnames = list(parm, pct))
 
   if (isTRUE(object$bayes)) {
-    if (abs(level - 0.95) > 1e-8) {
-      stop("Models fitted with bayes = TRUE have 95% credible intervals only.", call. = FALSE)
+    ci <- if (abs(level - 0.95) > 1e-8) {
+      pglmm_bayes_ci(object, names(B), vnames, a)
+    } else {
+      rbind(as.matrix(object$B.ci), as.matrix(vc[, c("lower.CI", "upper.CI")]))
     }
-    ci <- rbind(as.matrix(object$B.ci), as.matrix(vc[, c("lower.CI", "upper.CI")]))
     rownames(ci) <- all
     out[] <- ci[parm, , drop = FALSE]
     return(out)
@@ -320,4 +323,27 @@ pglmm_profile_ci <- function(prof, k, cut) {
   }
   lo <- if (s.hat > 0) limit(-1) else 0
   c(lo, limit(1))^2
+}
+
+# Equal-tailed credible intervals (probability a in each tail) of the fixed
+# effects (bnames) and the variances (vnames, as in VarCorr()) of a model
+# fitted with bayes = TRUE, from the posterior marginals of the fixed effects
+# and of the log precisions, INLA's internal scale (the quantiles of a
+# variance are exp(-those of its log precision); the marginals of the
+# precisions are inaccurate in their tails near zero)
+pglmm_bayes_ci <- function(object, bnames, vnames, a) {
+  fit <- object$inla.model
+  mh <- fit$internal.marginals.hyperpar
+  if (is.null(object$hyper.terms) || is.null(mh) ||
+      length(fit$marginals.fixed) != length(bnames)) {
+    stop("This fit has 95% credible intervals only (fitted by phyr 1.9.7 or earlier); refit the ",
+         "model for other levels.", call. = FALSE)
+  }
+  fx <- t(vapply(fit$marginals.fixed, function(mg) INLA::inla.qmarginal(c(a, 1 - a), mg), c(0, 0)))
+  vr <- t(vapply(vnames, function(v) {
+    k <- match(v, object$hyper.terms)
+    if (is.na(k)) return(c(NA_real_, NA_real_))
+    exp(-INLA::inla.qmarginal(c(1 - a, a), mh[[k]]))
+  }, c(0, 0)))
+  rbind(fx, vr)
 }

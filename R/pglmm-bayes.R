@@ -505,6 +505,12 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     zeroinflated_param.ci <- NULL
   }
 
+  # the name of each hyperparameter of INLA, in their order (for confint())
+  hyper.terms <- c(if (family == "gaussian") "residual", if (base_family == "nbinomial") "theta",
+                   if (grepl("zeroinflated", family)) "zi",
+                   re_term_names(list(random.effects = random.effects)))
+  if (length(hyper.terms) != nrow(out$summary.hyperpar)) hyper.terms <- NULL
+
   # the variances and their credible intervals, named by term
   if (!is.null(names(random.effects))) names(variances) <- names(random.effects)
   if (nrow(variances.ci) == length(random.effects)) {
@@ -557,6 +563,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     zi = zeroinlated_param, s2n.ci = variances.ci[nested, ],
     s2r.ci = variances.ci[!nested, ], s2resid.ci = resid_var.ci,
     zi.ci = zeroinflated_param.ci, theta = nb_theta, theta.ci = nb_theta.ci,
+    hyper.terms = hyper.terms,
     logLik = logLik, AIC = NULL, BIC = NULL, DIC = DIC, WAIC = WAIC,
     REML = NULL, bayes = TRUE, marginal.summ = marginal.summ,
     s2.init = s2.init, B.init = B.init, Y = Y, size = Ntrials, X = X, H = H,
