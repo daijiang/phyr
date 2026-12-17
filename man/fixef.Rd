@@ -21,7 +21,8 @@ A dataframe of fixed-effects estimates.
 Extract the fixed-effects estimates
 }
 \details{
-Extract the estimates of the fixed-effects parameters from a fitted model.
-For bayesian models, the p-values are simply to indicate whether the
-credible intervals include 0 (p = 0.04) or not (p = 0.6).
+Extract the estimates of the fixed-effects parameters from a fitted model:
+with their standard errors, Z scores and p-values (\code{bayes = FALSE}), or
+with their posterior standard deviations and 95\% credible intervals
+(\code{bayes = TRUE}).
 }

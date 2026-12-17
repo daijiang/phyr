@@ -461,7 +461,12 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   # quantiles are those of the precisions inverted, but not their means and
   # modes (1 / E[precision] is not E[1 / precision])
   variances <- pglmm_bayes_inv_summary(out, marginal.summ)
-  variances.ci <- 1 / out$summary.hyperpar[, c("0.975quant", "0.025quant")]
+  # (columns: the 2.5% and 97.5% quantiles of the variances, i.e. 1 / the
+  # 97.5% and 2.5% quantiles of the precisions; hp: the hyperparameters, whose
+  # rows are dropped with those of variances.ci, for theta and zi)
+  hp <- out$summary.hyperpar[, c("0.025quant", "0.975quant")]
+  variances.ci <- data.frame(1 / hp[, 2], 1 / hp[, 1], row.names = rownames(hp))
+  names(variances.ci) <- c("0.025quant", "0.975quant")
   if (prior == "inla.default") pglmm_bayes_prior_check(out, variances, family, base_family, random.effects)
 
   if (family == "gaussian") {
@@ -469,7 +474,9 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     names(resid_var) <- "residual"
     variances <- variances[-1]
     resid_var.ci <- variances.ci[1, ]
+    rownames(resid_var.ci) <- "residual"
     variances.ci <- variances.ci[-1, ]
+    hp <- hp[-1, ]
   } else {
     resid_var <- NULL
     resid_var.ci <- NULL
@@ -478,9 +485,10 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   # negative binomial: the first hyperparameter is the size theta (not a precision)
   if (base_family == "nbinomial") {
     nb_theta <- unname(out$summary.hyperpar[1, marginal.summ])
-    nb_theta.ci <- rev(1 / variances.ci[1, ])
+    nb_theta.ci <- hp[1, ]
     variances <- variances[-1]
     variances.ci <- variances.ci[-1, ]
+    hp <- hp[-1, ]
   } else {
     nb_theta <- NULL
     nb_theta.ci <- NULL
@@ -489,16 +497,18 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   if (grepl("zeroinflated", family)) {
     zeroinlated_param <- out$summary.hyperpar[if (base_family == "nbinomial") 2 else 1, marginal.summ]
     variances <- variances[-1]
-    zeroinflated_param.ci <- rev(1 / variances.ci[1, ])
+    zeroinflated_param.ci <- hp[1, ]
     variances.ci <- variances.ci[-1, ]
+    hp <- hp[-1, ]
   } else {
     zeroinlated_param <- NULL
     zeroinflated_param.ci <- NULL
   }
 
-  if (!is.null(names(random.effects))) {
-    names(variances) <- names(random.effects)
-    row.names(variances.ci) <- paste("Precision for", names(random.effects))
+  # the variances and their credible intervals, named by term
+  if (!is.null(names(random.effects))) names(variances) <- names(random.effects)
+  if (nrow(variances.ci) == length(random.effects)) {
+    row.names(variances.ci) <- re_term_names(list(random.effects = random.effects))
   }
 
   std.vars <- variances^0.5

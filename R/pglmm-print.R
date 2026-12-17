@@ -69,13 +69,7 @@ pglmm_print_summary <- function(x, digits) {
     print(c(logLik, AIC, BIC), digits = digits)
   }
 
-  if (isTRUE(x$bayes) && grepl("zeroinflated", x$family)) {
-    cat("\nZero Inflation Parameter:\n")
-    print(data.frame(
-      Estimate = x$zi, lower.CI = x$zi.ci[1, 1],
-      upper.CI = x$zi.ci[1, 2]
-    ), digits = digits)
-  }
+  # (dispersion and zero inflation, with their credible intervals)
   pglmm_print_disp(x, digits)
 
   cat("\nRandom effects:\n")
@@ -114,7 +108,7 @@ pglmm_print_summary <- function(x, digits) {
   cat("\nFixed effects:\n")
   coef <- fixef.communityPGLMM(x)
   if (isTRUE(x$bayes)) {
-    printCoefmat(coef, P.values = FALSE, has.Pvalue = TRUE)
+    printCoefmat(coef, digits = digits, cs.ind = 1:4, tst.ind = integer(0), P.values = FALSE, has.Pvalue = FALSE)
   } else {
     printCoefmat(coef, P.values = TRUE, has.Pvalue = TRUE)
   }

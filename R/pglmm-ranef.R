@@ -2,9 +2,10 @@
 
 #' Extract the fixed-effects estimates
 #'
-#' Extract the estimates of the fixed-effects parameters from a fitted model.
-#' For bayesian models, the p-values are simply to indicate whether the
-#' credible intervals include 0 (p = 0.04) or not (p = 0.6).
+#' Extract the estimates of the fixed-effects parameters from a fitted model:
+#' with their standard errors, Z scores and p-values (`bayes = FALSE`), or
+#' with their posterior standard deviations and 95% credible intervals
+#' (`bayes = TRUE`).
 #'
 #' @name fixef
 #' @title Extract fixed-effects estimates
@@ -19,18 +20,12 @@
 #' @export
 fixef.communityPGLMM <- function(object, ...) {
   if (isTRUE(object$bayes)) {
-    in_interval <- function(x, y1, y2) {
-      y1 <= x & x <= y2
-    }
-
+    # (B.se: the posterior standard deviations, NULL for fits of phyr 1.9.7
+    # or earlier)
+    se <- if (is.null(object$B.se)) NA_real_ else as.vector(object$B.se)
     coef <- data.frame(
-      Value = object$B, lower.CI = object$B.ci[, 1],
-      upper.CI = object$B.ci[, 2],
-      Pvalue = ifelse(apply(object$B.ci, 1, function(y) {
-        in_interval(0, y[1], y[2])
-      }) == FALSE,
-      0.04, 0.6
-      )
+      Value = as.vector(object$B), Std.Error = se, lower.CI = object$B.ci[, 1],
+      upper.CI = object$B.ci[, 2], row.names = pglmm_coef_names(object)
     )
   } else {
     coef <- data.frame(
