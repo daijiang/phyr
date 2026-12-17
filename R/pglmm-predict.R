@@ -838,7 +838,10 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
 #' @param full If `TRUE`, and the model was fit using `bayes = TRUE`, then the simulation will be done
 #' with an approximation of the full joint posterior (rather than the marginal posterior,
 #' which is the default). This method is much slower but is often more stable, and is
-#' technically more accurate.
+#' technically more accurate. With the default (`full = FALSE`) and `re.form = NULL`, the mean
+#' of each observation is drawn from its own posterior marginal, so that the posterior
+#' correlations between observations (e.g. of a species) are not kept; with `re.form = NA`,
+#' the fixed effects are drawn from their marginals with their posterior correlations.
 #' @param newdata An optional data frame (models fitted with `bayes = FALSE`): responses are
 #'   simulated for its rows, as new observations, from the predictions of [predict()] with
 #'   `newdata` (with `re.form = NULL`, conditional on the estimates of the random effects;

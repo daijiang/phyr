@@ -638,6 +638,26 @@ pglmm_rms <- function(w) {
   if (is.finite(r) && r > 0) r else 1
 }
 
+# k draws of the fixed effects of a model fitted with bayes = TRUE (a p x k
+# matrix), from their posterior marginals, with their posterior correlations
+# (B.cov) through a Gaussian copula: z ~ N(0, R), beta_j = the quantile
+# pnorm(z_j) of the marginal of beta_j. Drawn independently, the variance of
+# X beta was wrong when the fixed effects are correlated (e.g. twice too large
+# for an uncentred covariate); without B.cov (fits of phyr 1.9.7 or earlier),
+# independently.
+pglmm_bayes_draw_fixed <- function(object, k) {
+  marg <- object$inla.model$marginals.fixed
+  p <- length(marg)
+  if (is.null(object$B.cov) || p < 2) {
+    return(do.call(rbind, lapply(marg, INLA::inla.rmarginal, n = k)))
+  }
+  R <- stats::cov2cor(as.matrix(object$B.cov))
+  z <- MASS::mvrnorm(k, rep(0, p), R)
+  if (k == 1) z <- matrix(z, 1)
+  u <- stats::pnorm(z)
+  do.call(rbind, lapply(seq_len(p), function(j) INLA::inla.qmarginal(u[, j], marg[[j]])))
+}
+
 # A seed for INLA::inla.posterior.sample(), drawn from the random number
 # generator of R, so that set.seed() (and simulate(seed = )) makes its samples
 # reproducible: with its default seed (0), they differ at each call
@@ -1005,7 +1025,7 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
                                          num.threads = "1:1", seed = pglmm_inla_seed())
         do.call(cbind, lapply(s, function(x) as.numeric(x$latent)))
       } else {
-        do.call(rbind, lapply(fit$marginals.fixed, INLA::inla.rmarginal, n = k))
+        pglmm_bayes_draw_fixed(object, k)
       }
       linkinv(as.matrix(object$X %*% beta) + pglmm_offset(object) + pglmm_sim_ranef_bayes(object, k))
     }

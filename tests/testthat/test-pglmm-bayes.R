@@ -332,3 +332,20 @@ test_that("H of zero-inflated models is the response minus the fitted values", {
   m <- fit_bayes(zi ~ x + (1 | sp__), s, family = "zeroinflated.poisson")
   expect_equal(as.vector(m$H), s$d$zi - as.vector(fitted(m)))
 })
+
+test_that("simulate(re.form = NA) draws the fixed effects with their posterior correlations", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  s$d$x10 <- s$d$x + 10 # (an uncentred covariate: correlation of -0.85 with the intercept)
+  m <- fit_bayes(y ~ x10 + (1 | sp__), s)
+  set.seed(2)
+  B <- pglmm_bayes_draw_fixed(m, 20000)
+  expect_equal(cov(t(B)), unname(m$B.cov), tolerance = 0.05)
+  expect_equal(rowMeans(B), unname(m$B), tolerance = 0.01)
+  # the variances of the simulated responses are those of the draws of the
+  # joint posterior (they were twice as large)
+  set.seed(1)
+  a <- simulate(m, 2000, re.form = NA)
+  b <- simulate(m, 2000, re.form = NA, full = TRUE)
+  expect_equal(mean(apply(a, 1, var)), mean(apply(b, 1, var)), tolerance = 0.1)
+})
