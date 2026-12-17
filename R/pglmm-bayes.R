@@ -300,16 +300,19 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     ),
     bayes_options
   )
-  if (is.null(argus$control.fixed)) {
-    argus$control.fixed <- list(prec.intercept = 0.0001, correlation.matrix = TRUE)
-  } else {
-    if (is.null(argus$control.fixed$prec.intercept)) {
-      argus$control.fixed$prec.intercept <- 0.0001
-    }
-    if (is.null(argus$control.fixed$correlation.matrix)) {
-      argus$control.fixed$correlation.matrix <- TRUE
-    }
-  }
+  # priors of the fixed effects (unless given in bayes_options$control.fixed):
+  # see pglmm_bayes_fixed_prec(); by name, as the intercept of
+  # sparse_method = "flow" is a column of the model (inla_X1)
+  flow.A <- sparse && any(vapply(sparse_terms, function(z) z$type == "flow", TRUE))
+  fixed.prec <- pglmm_bayes_fixed_prec(X, Y, base_family)
+  if (flow.A) names(fixed.prec) <- paste0("inla_X", seq_len(p))
+  # (exact names: $prec would match prec.intercept)
+  cf <- argus$control.fixed
+  if (is.null(cf)) cf <- list()
+  if (is.null(cf[["prec.intercept", exact = TRUE]])) cf$prec.intercept <- 0
+  if (is.null(cf[["prec", exact = TRUE]])) cf[["prec"]] <- as.list(fixed.prec)
+  if (is.null(cf[["correlation.matrix", exact = TRUE]])) cf$correlation.matrix <- TRUE
+  argus$control.fixed <- cf
 
   if (is.null(argus$control.compute$dic)) {
     argus$control.compute$dic <- calc.DIC
@@ -495,6 +498,23 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   results
 }
 
+
+# The precisions of the normal priors of the fixed effects given to INLA (a
+# named vector, by column of X): 0 (a flat prior, as INLA's default for the
+# intercept) for the constant columns (the intercept), and for the others
+# 1 / sd_j^2, with sd_j = 100 s / sd(X_j), s the root mean square of the
+# response of gaussian models and 1 for the other families (the scale of the
+# link function): flat compared with any plausible effect, whatever the units
+# of the covariates (INLA's default precision of 0.001, a sd of 31.6, shrank
+# the effects of covariates with small units, e.g. 500000 to 0.4), but
+# proper, so that the marginal likelihoods of models with different fixed
+# effects can be compared
+pglmm_bayes_fixed_prec <- function(X, Y, family) {
+  s <- if (family == "gaussian") sqrt(mean(as.numeric(Y)^2, na.rm = TRUE)) else 1
+  if (!is.finite(s) || s <= 0) s <- 1
+  sx <- apply(X, 2, stats::sd, na.rm = TRUE)
+  stats::setNames(ifelse(sx > 0, (sx / (100 * s))^2, 0), colnames(X))
+}
 
 # Initial values of the variances of the random terms (named terms, in this
 # order; and the residual variance of gaussian models) and of the fixed

@@ -221,7 +221,13 @@ precision matrix, which can help with numerical stability when the model is ill-
 \code{list(diagonal = 1e-4)} if you see many warnings). To use multiple CPU cores, pass
 \code{list(num.threads = 4)} (or however many cores are available); this is often the single most
 effective way to speed up INLA. Any \code{control.compute} entries supplied here override the defaults
-set by \code{posterior.sample} and \code{return.fitted.marginals}.}
+set by \code{posterior.sample} and \code{return.fitted.marginals}. The priors of the fixed effects
+(\code{control.fixed}) are normal: flat for the intercept, and for each other column \eqn{x_j} of
+the model matrix with a standard deviation of \eqn{100 s / sd(x_j)}, with \eqn{s} the root mean
+square of the response for gaussian models and 1 (the scale of the link function) for the other
+families; this is flat compared with any plausible effect, whatever the units of the covariates,
+but proper, so that marginal likelihoods of models with different fixed effects can be compared.
+\code{control.fixed = list(prec = , prec.intercept = )} sets other precisions.}
 
 \item{posterior.sample}{Logical (default \code{TRUE}). Only used when \code{bayes = TRUE}. When
 \code{TRUE}, INLA stores the full joint posterior configuration

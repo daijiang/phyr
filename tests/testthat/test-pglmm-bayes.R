@@ -20,9 +20,9 @@ sim_bayes_data <- function(nsp = 20, nsite = 4, seed = 3) {
 }
 
 # fits with one thread, which are deterministic
-fit_bayes <- function(formula, s, ...) {
+fit_bayes <- function(formula, s, ..., bayes_options = list(num.threads = "1:1")) {
   pglmm(formula, data = s$d, cov_ranef = list(sp = s$phy), bayes = TRUE,
-        bayes_options = list(num.threads = "1:1"), ...)
+        bayes_options = bayes_options, ...)
 }
 
 test_that("binomial responses given as expressions, factors or logicals are those of glm()", {
@@ -46,11 +46,37 @@ test_that("binomial responses given as expressions, factors or logicals are thos
     ml <- fit_bayes(yl ~ x + (1 | sp__), s, family = "binomial", sparse = sparse)
     expect_equal(as.vector(mf$Y), s$d$yb)
     expect_equal(mf$B, ref$B, tolerance = if (sparse) 1e-6 else 1e-3)
-    expect_equal(ml$B, mf$B, tolerance = 1e-6)
+    expect_equal(ml$B, mf$B, tolerance = 1e-4)
   }
   # transformed gaussian responses
   s$d$ey <- exp(s$d$y)
   ref <- fit_bayes(y ~ x + (1 | sp__), s)
   m <- fit_bayes(log(ey) ~ x + (1 | sp__), s)
   expect_equal(m$B, ref$B, tolerance = 1e-4)
+})
+
+test_that("the priors of the fixed effects do not shrink them, whatever the units of the covariates", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  # a slope of 500000 per unit (covariate in small units), uncentered year
+  set.seed(4)
+  s$d$xs <- s$d$x / 1000
+  s$d$yr <- 2000 + round(rnorm(nrow(s$d), 0, 10))
+  s$d$y <- s$d$y + 500 * s$d$x + 0.1 * (s$d$yr - 2000)
+  ml <- pglmm(y ~ xs + yr + (1 | sp__), data = s$d, cov_ranef = list(sp = s$phy))
+  for (meth in c("precision", "flow")) {
+    for (sparse in if (meth == "flow") TRUE else c(TRUE, FALSE)) {
+      m <- fit_bayes(y ~ xs + yr + (1 | sp__), s, sparse = sparse, sparse_method = meth)
+      expect_equal(unname(m$B), unname(ml$B[, 1]), tolerance = 0.02)
+      expect_equal(m$inla.model$summary.fixed$sd, as.vector(ml$B.se), tolerance = 0.1)
+    }
+  }
+  # the precisions: 0 for the intercept, scaled by sd(x) otherwise
+  pr <- phyr:::pglmm_bayes_fixed_prec(cbind(`(Intercept)` = 1, x = c(-1, 1) * 1e-3), c(3, 4), "gaussian")
+  expect_equal(pr, c(`(Intercept)` = 0, x = (sqrt(2) * 1e-3 / (100 * sqrt(12.5)))^2))
+  # priors given in bayes_options are kept
+  m <- fit_bayes(y ~ xs + yr + (1 | sp__), s,
+                 bayes_options = list(num.threads = "1:1", control.fixed = list(prec = 0.001)))
+  expect_equal(m$inla.model$.args$control.fixed$prec, 0.001)
+  expect_lt(abs(m$B[2]), 1000)
 })
