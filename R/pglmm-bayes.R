@@ -14,7 +14,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
                                  s2.init = NULL, B.init = NULL,
                                  verbose = FALSE,
                                  marginal.summ = "mean", calc.DIC = FALSE, calc.WAIC = FALSE,
-                                 prior = "inla.default",
+                                 prior = "pc.prior.auto",
                                  prior_alpha = 0.1, prior_mu = 1, bayes_options = NULL,
                                  posterior.sample = TRUE,
                                  return.fitted.marginals = TRUE,
@@ -137,12 +137,8 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
       sdres <- sd(residuals(lmod))
       pcprior <- list(prec = list(prior = "pc.prec", param = c(3 * sdres, 0.01)))
     } else {
-      if (family == "binomial") {
-        pcprior <- list(prec = list(prior = "pc.prec", param = c(1, 0.1)))
-      } else {
-        warning("pc.prior.auto not yet implemented for this family. switching to default INLA prior...")
-        prior <- "inla.default"
-      }
+      # other families: P(sd > 1) = 0.1 on the scale of the link function
+      pcprior <- list(prec = list(prior = "pc.prec", param = c(1, 0.1)))
     }
   }
 

@@ -125,7 +125,7 @@ mod_bayes <- phyr::pglmm(pres ~ disturbance + (1 | sp__) + (1 | site) +
 summary(mod_bayes)
 ```
 
-"pc.prior.auto" is a good choice to generate priors for binomial models. If you are interested in the details of this kind of prior (known as a penalizing complexity prior), check out this paper: <https://arxiv.org/abs/1403.4630>.
+"pc.prior.auto" (the default prior of `pglmm()` since the version after phyr 1.9.7) is a good choice to generate priors for binomial models. If you are interested in the details of this kind of prior (known as a penalizing complexity prior), check out this paper: <https://arxiv.org/abs/1403.4630>.
 
 The results of this model are consistent with the ML model, which is good to see. Now we also have lower and upper credible intervals. We can look at the full approximate marginal posterior distributions of the random effects and fixed effects with the `plot_bayes` function.
 

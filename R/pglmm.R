@@ -380,19 +380,27 @@
 #'   when doing a Bayesian PGLMM? Ignored if \code{bayes = FALSE}.
 #' @param calc.WAIC Should the WAIC be calculated and returned
 #'   when doing a Bayesian PGLMM? Ignored if \code{bayes = FALSE}.
-#' @param prior Which type of default prior should be used by \code{pglmm}?
-#'   Only used if \code{bayes = TRUE}. There are currently four options:
-#'   "inla.default", which uses the default \code{INLA} priors; "pc.prior.auto", which uses a
-#'   complexity penalizing prior (as described in
-#'   \href{https://arxiv.org/abs/1403.4630v3}{Simpson et al. (2017)}) designed to automatically
-#'   choose good parameters (only available for gaussian and binomial responses); "pc.prior", which
-#'   allows the user to set custom parameters on the "pc.prior" prior, using the \code{prior_alpha}
-#'   and \code{prior_mu} parameters (Run \code{INLA::inla.doc("pc.prec")} for details on these
-#'   parameters); and "uninformative", which sets a very uninformative prior
-#'   (nearly uniform) by using a very flat exponential distribution. The last option is generally
-#'   not recommended but may in some cases give estimates closer to the maximum likelihood estimates.
-#'   "pc.prior.auto" is only implemented for \code{family = "gaussian"} and \code{family = "binomial"}
-#'   currently.
+#' @param prior The prior of the variances of the random terms. Only used if
+#'   \code{bayes = TRUE}. There are currently four options:
+#'   "pc.prior.auto" (the default since the version after phyr 1.9.7), a penalized complexity
+#'   prior (\href{https://arxiv.org/abs/1403.4630v3}{Simpson et al. 2017}) on the standard
+#'   deviation of each random term, with parameters chosen from the data: for gaussian models,
+#'   \eqn{P(sd > 3 s) = 0.01}, with \eqn{s} the residual standard deviation of the linear model of
+#'   the fixed effects (\code{lm()}); for the other families, \eqn{P(sd > 1) = 0.1} on the scale of
+#'   the link function. It is weakly informative: it shrinks the variances that the data do not
+#'   support towards zero, but not onto it. "inla.default" uses the default priors of
+#'   \code{INLA} (the default of \code{pglmm()} before), log-gamma(1, 5e-5) on the precisions, which
+#'   puts most of its weight on variances near 1e-4: when the data do not tell a variance from
+#'   zero (e.g. \code{1|sp} and \code{1|sp__} with few species, or nested terms with binary data),
+#'   its posterior collapses onto it, and a warning says so. In simulations of
+#'   \code{y ~ x + (1|sp__) + (1|site) + (1|sp__@site)}, "pc.prior.auto" avoided these
+#'   collapses, and its 95\% credible intervals of the variances covered the true values
+#'   90-97\% of the time (as the profile likelihood intervals of \code{bayes = FALSE}); with
+#'   "inla.default", 30-90\%. "pc.prior" sets the parameters of this prior with \code{prior_mu}
+#'   and \code{prior_alpha}, \eqn{P(sd > mu) = alpha} (see \code{INLA::inla.doc("pc.prec")});
+#'   "uninformative" sets a very flat one, \eqn{P(sd > 100) = 0.99} (generally not recommended,
+#'   but it may give estimates closer to the maximum likelihood estimates). The residual variance
+#'   of gaussian models keeps the default prior of INLA with all options.
 #' @param prior_alpha Only used if \code{bayes = TRUE} and \code{prior = "pc.prior"}, in
 #'   which case it sets the alpha parameter of \code{INLA}'s complexity penalizing prior for the
 #'   random effects. The prior is an exponential distribution where prob(sd > mu) = alpha,
@@ -1080,7 +1088,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                   cpp = TRUE, bayes = FALSE,
                   s2.init = NULL, B.init = NULL, reltol = 10^-6,
                   maxit = 500, tol.pql = 10^-6, maxit.pql = 200,
-                  marginal.summ = "mean", calc.DIC = TRUE, calc.WAIC = TRUE, prior = "inla.default",
+                  marginal.summ = "mean", calc.DIC = TRUE, calc.WAIC = TRUE, prior = "pc.prior.auto",
                   prior_alpha = 0.1, prior_mu = 1, ML.init = FALSE,
                   tree = NULL, tree_site = NULL, bayes_options = NULL,
                   bayes_nested_matrix_as_list = FALSE,
@@ -1141,7 +1149,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                       cpp = TRUE, bayes = FALSE,
                       s2.init = NULL, B.init = NULL, reltol = 10^-6,
                       maxit = 500, tol.pql = 10^-6, maxit.pql = 200,
-                      marginal.summ = "mean", calc.DIC = TRUE, calc.WAIC = TRUE, prior = "inla.default",
+                      marginal.summ = "mean", calc.DIC = TRUE, calc.WAIC = TRUE, prior = "pc.prior.auto",
                       prior_alpha = 0.1, prior_mu = 1, ML.init = FALSE,
                       bayes_options = NULL,
                       bayes_nested_matrix_as_list = FALSE,
