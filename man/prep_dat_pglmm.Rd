@@ -193,8 +193,9 @@ that parameter, with a warning.}
 
 \item{bayes}{Whether to fit a Bayesian version of the PGLMM using \code{r-inla}.}
 
-\item{bayes_nested_matrix_as_list}{For \code{bayes = TRUE}, prepare the nested terms as a list of length 4
-as the old way?}
+\item{bayes_nested_matrix_as_list}{For \code{bayes = TRUE} and \code{sparse = FALSE}, prepare the
+nested terms as a list of length 4 as the old way? Ignored with the sparse code (the default);
+only used to reproduce results of the earlier dense code.}
 
 \item{standardize_cov}{How the covariance matrices of \code{cov_ranef} (and those of
 phylogenies, \code{ape::vcv(tree)}) are standardized before fitting (see

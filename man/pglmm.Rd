@@ -293,9 +293,9 @@ correspond in order to the predictor (independent) variables in the
 formula. If \code{B.init} is not provided, these are estimated
 using \code{\link{lm}} or \code{\link{glm}} assuming no phylogenetic signal.
 A better approach might be to run \code{\link[lme4:lmer]{lmer}} and use the
-output fixed effects for \code{B.init}. When \code{bayes = TRUE} and \code{ML.init = TRUE},
-initial values are estimated using the maximum likelihood fit; otherwise, the default
-\code{INLA} initial values are used.}
+output fixed effects for \code{B.init}. It is not used with \code{bayes = TRUE}: INLA
+starts the fixed effects from its own initial values (\code{s2.init} and \code{ML.init}
+give the initial values of the variances).}
 
 \item{reltol}{A control parameter dictating the relative tolerance
 for convergence in the optimization; see \code{\link{optim}}. By default \code{1e-10}
@@ -335,8 +335,12 @@ prior (\href{https://arxiv.org/abs/1403.4630v3}{Simpson et al. 2017}) on the sta
 deviation of each random term, with parameters chosen from the data: for gaussian models,
 \eqn{P(sd > 3 s) = 0.01}, with \eqn{s} the residual standard deviation of the linear model of
 the fixed effects (\code{lm()}); for the other families, \eqn{P(sd > 1) = 0.1} on the scale of
-the link function. It is weakly informative: it shrinks the variances that the data do not
-support towards zero, but not onto it. "inla.default" uses the default priors of
+the link function. The standard deviation is the square root of the variance of the term
+(\code{s2r} or \code{s2n}): with \code{standardize_cov = "diag"} (the default), that of a level
+of a term with a covariance matrix (whose mean diagonal is one); with \code{"det"} or
+\code{"none"}, that of a level is \code{sqrt(scale_factors)} times larger. It is weakly
+informative: it shrinks the variances that the data do not support towards zero, but not onto
+it. "inla.default" uses the default priors of
 \code{INLA} (the default of \code{pglmm()} before), log-gamma(1, 5e-5) on the precisions, which
 puts most of its weight on variances near 1e-4: when the data do not tell a variance from
 zero (e.g. \code{1|sp} and \code{1|sp__} with few species, or nested terms with binary data),
@@ -386,8 +390,9 @@ families; this is flat compared with any plausible effect, whatever the units of
 but proper, so that marginal likelihoods of models with different fixed effects can be compared.
 \code{control.fixed = list(prec = , prec.intercept = )} sets other precisions.}
 
-\item{bayes_nested_matrix_as_list}{For \code{bayes = TRUE}, prepare the nested terms as a list of length 4
-as the old way?}
+\item{bayes_nested_matrix_as_list}{For \code{bayes = TRUE} and \code{sparse = FALSE}, prepare the
+nested terms as a list of length 4 as the old way? Ignored with the sparse code (the default);
+only used to reproduce results of the earlier dense code.}
 
 \item{posterior.sample}{Logical (default \code{TRUE}). Only used when \code{bayes = TRUE}. When
 \code{TRUE}, INLA stores the full joint posterior configuration
