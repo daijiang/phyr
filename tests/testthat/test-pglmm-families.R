@@ -319,8 +319,10 @@ test_that("Gamma models give errors when not supported", {
   d$bm[1] <- 0
   expect_error(qpglmm(bm ~ x + (1 | sp__), data = d, family = "Gamma", cov_ranef = list(sp = gd$phy)),
                "larger than zero")
-  expect_error(qpglmm(bm ~ x + (1 | sp__), data = gd$d, family = "Gamma", cov_ranef = list(sp = gd$phy),
-                      bayes = TRUE), "bayes = FALSE")
+  # (Gamma models are also fitted with bayes = TRUE: the same check of the response)
+  skip_if_no_inla()
+  expect_error(qpglmm(bm ~ x + (1 | sp__), data = d, family = "Gamma", cov_ranef = list(sp = gd$phy),
+                      bayes = TRUE), "larger than zero")
 })
 
 test_that("binomial models with the probit and cloglog links", {

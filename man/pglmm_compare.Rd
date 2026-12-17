@@ -295,9 +295,9 @@ each observation (as \code{\link[=glm]{glm()}} and \code{glmmTMB()}). Available 
 for the other families with \code{method = "Laplace"} (the default), and with
 \code{bayes = TRUE} (except for the zero-inflated families), where INLA scales the
 precision of gaussian observations by the weights (its \code{scale}), uses them as the
-numbers of trials of binomial observations (\code{Ntrials}), and multiplies the
-log-likelihood of poisson and negative binomial observations by them (its
-\code{weights}, which INLA describes as experimental).}
+numbers of trials of binomial and beta-binomial observations (\code{Ntrials}), and
+multiplies the log-likelihood of poisson, negative binomial, Gamma and beta
+observations by them (its \code{weights}, which INLA describes as experimental).}
 
 \item{object}{A fitted model with class pglmm_compare.}
 

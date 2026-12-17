@@ -35,9 +35,9 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   # response of the formula, evaluated): for binomial data given as
   # cbind(successes, failures), the numbers of successes (also when they are
   # expressions, e.g. cbind(n - failures, failures)), with the numbers of
-  # trials in Ntrials; a factor response of binomial models is 0 for its
-  # first level and 1 for the others, and a logical one 1 for TRUE (as glm()
-  # and bayes = FALSE)
+  # trials in Ntrials (also for beta-binomial models); a factor response of
+  # binomial models is 0 for its first level and 1 for the others, and a
+  # logical one 1 for TRUE (as glm() and bayes = FALSE)
   if (base_family == "binomial" && is.factor(Y)) Y <- as.numeric(Y != levels(Y)[1])
   if (is.logical(Y)) Y <- as.numeric(Y)
   if (is.matrix(Y) && ncol(Y) == 2) { # successes, failures
@@ -53,15 +53,16 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   # prior weights (weights of pglmm()), as with bayes = FALSE: for gaussian
   # models, the precision of each observation multiplied by its weight (scale
   # of INLA); for binomial models, the numbers of trials of a proportion as
-  # response (Ntrials, with the numbers of successes as response); for poisson
-  # and negative binomial models, the weights multiply the log-likelihood of
-  # each observation (weights of INLA)
+  # response (Ntrials, with the numbers of successes as response), also for
+  # beta-binomial models; for poisson, negative binomial, Gamma and beta
+  # models, the weights multiply the log-likelihood of each observation
+  # (weights of INLA)
   prior.weights <- pglmm_prior_weights(data)
   if (!is.null(prior.weights)) {
     if (family != base_family) {
       stop("weights are not available with the zero-inflated families.", call. = FALSE)
     }
-    if (family == "binomial") {
+    if (family %in% c("binomial", "betabinomial")) {
       if (!is.null(Ntrials)) {
         stop("give binomial data either as cbind(successes, failures) or as proportions with ",
              "weights (the numbers of trials), not both.", call. = FALSE)
@@ -88,6 +89,10 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   if (family == "zeroinflated.nbinomial") {
     family <- "zeroinflatednbinomial1"
   }
+  # (Gamma: the log link, whose precision parameter is the shape; beta: the
+  # precision phi; beta-binomial: the overdispersion rho = 1 / (1 + phi), with
+  # the parameters of bayes = FALSE)
+  if (family == "Gamma") family <- "gamma"
 
   if (family == "gaussian") q <- q + 1
   # s2.init: one value, or one per random term (and the residual variance)
@@ -132,7 +137,15 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     if (!is.null(B.init) & length(B.init) != p) {
       warning("B.init not correct length, so computed B.init using glm()")
     }
-    glm_bayes <- init_fit(glm, family = if (base_family == "nbinomial") "poisson" else base_family)
+    # (the families of glm() closest to those of the model)
+    glm_family <- switch(base_family,
+      nbinomial = stats::poisson(),
+      Gamma = stats::Gamma(link = "log"),
+      beta = stats::quasibinomial(),
+      betabinomial = stats::binomial(),
+      base_family
+    )
+    glm_bayes <- init_fit(glm, family = glm_family)
     if ((is.null(B.init) | (!is.null(B.init) & length(B.init) != p))) {
       B.init <- t(matrix(glm_bayes$coefficients, ncol = p))
     } else {
@@ -452,7 +465,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   }
   if (!is.null(prior.weights)) {
     if (family == "gaussian") argus$scale <- prior.weights
-    if (family %in% c("poisson", "nbinomial")) argus$weights <- prior.weights
+    if (family %in% c("poisson", "nbinomial", "gamma", "beta")) argus$weights <- prior.weights
   }
 
   out <- do.call(INLA::inla, argus)
@@ -507,16 +520,28 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     resid_var.ci <- NULL
   }
 
-  # negative binomial: the first hyperparameter is the size theta (not a precision)
-  if (base_family == "nbinomial") {
-    nb_theta <- unname(out$summary.hyperpar[1, marginal.summ])
-    nb_theta.ci <- hp[1, ]
+  # the dispersion parameter, the first hyperparameter (not a precision of a
+  # random term), with the name used with bayes = FALSE: theta, the size of
+  # negative binomial models; shape of Gamma models and phi of beta models,
+  # the precision parameters of INLA; phi of beta-binomial models, from the
+  # overdispersion rho of INLA, phi = (1 - rho) / rho
+  disp.name <- switch(base_family, nbinomial = "theta", Gamma = "shape", beta = "phi",
+                      betabinomial = "phi", NULL)
+  disp <- disp.ci <- NULL
+  if (!is.null(disp.name)) {
+    if (base_family == "betabinomial") {
+      to.phi <- function(r) (1 - r) / r
+      disp <- pglmm_bayes_hyper_summary(out, 1, to.phi, marginal.summ)
+      disp.ci <- data.frame(to.phi(hp[1, 2]), to.phi(hp[1, 1]), row.names = disp.name)
+      names(disp.ci) <- names(hp)
+    } else {
+      disp <- unname(out$summary.hyperpar[1, marginal.summ])
+      disp.ci <- hp[1, ]
+      rownames(disp.ci) <- disp.name
+    }
     variances <- variances[-1]
     variances.ci <- variances.ci[-1, ]
     hp <- hp[-1, ]
-  } else {
-    nb_theta <- NULL
-    nb_theta.ci <- NULL
   }
 
   if (grepl("zeroinflated", family)) {
@@ -531,7 +556,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   }
 
   # the name of each hyperparameter of INLA, in their order (for confint())
-  hyper.terms <- c(if (family == "gaussian") "residual", if (base_family == "nbinomial") "theta",
+  hyper.terms <- c(if (family == "gaussian") "residual", disp.name,
                    if (grepl("zeroinflated", family)) "zi",
                    re_term_names(list(random.effects = random.effects)))
   if (length(hyper.terms) != nrow(out$summary.hyperpar)) hyper.terms <- NULL
@@ -568,8 +593,9 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   # count or binomial part, and the mean of the response is (1 - zi) times
   # them, as fitted())
   mu <- out$summary.fitted.values[seq_len(n), marginal.summ, drop = FALSE]
-  mean.y <- pglmm_response_mean(list(family = family, zi = zeroinlated_param, theta = nb_theta),
-                                mu[, 1])
+  fit.disp <- list(family = family.given, zi = zeroinlated_param)
+  if (!is.null(disp.name)) fit.disp[[disp.name]] <- disp
+  mean.y <- pglmm_response_mean(fit.disp, mu[, 1])
   H <- (if (!is.null(Ntrials)) Y / Ntrials else Y) - mean.y
 
   if (sparse) {
@@ -596,7 +622,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     s2resid = resid_var, scale_factors = scale_factors,
     zi = zeroinlated_param, s2n.ci = variances.ci[nested, ],
     s2r.ci = variances.ci[!nested, ], s2resid.ci = resid_var.ci,
-    zi.ci = zeroinflated_param.ci, theta = nb_theta, theta.ci = nb_theta.ci,
+    zi.ci = zeroinflated_param.ci,
     hyper.terms = hyper.terms,
     logLik = logLik, AIC = NULL, BIC = NULL, DIC = DIC, WAIC = WAIC,
     REML = NULL, bayes = TRUE, marginal.summ = marginal.summ,
@@ -605,6 +631,10 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     mu = mu, nested = nested, Zt = NULL, St = NULL,
     convcode = NULL, niter = NULL, inla.model = out
   )
+  if (!is.null(disp.name)) {
+    results[[disp.name]] <- disp
+    results[[paste0(disp.name, ".ci")]] <- disp.ci
+  }
   if (sparse) {
     results$bayes_sparse <- list(
       method = if (any(vapply(sparse_terms, function(z) z$type == "flow", TRUE))) "flow" else "precision",
@@ -1137,6 +1167,22 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
 # The summaries (marginal.summ: "mean", "0.5quant" or "mode") of the
 # posteriors of 1 / hyperparameter, from their marginals (1 / the summaries of
 # the hyperparameters when the marginals are not available)
+# The summary (marginal.summ) of a monotone function fun of the hyperparameter
+# i of INLA: its mean, median or mode
+pglmm_bayes_hyper_summary <- function(out, i, fun, marginal.summ) {
+  mg <- out$marginals.hyperpar[[i]]
+  med <- fun(out$summary.hyperpar[i, "0.5quant"])
+  if (marginal.summ == "0.5quant" || is.null(mg)) return(med)
+  v <- tryCatch({
+    if (marginal.summ == "mean") {
+      INLA::inla.emarginal(fun, mg)
+    } else {
+      INLA::inla.mmarginal(INLA::inla.tmarginal(fun, mg))
+    }
+  }, error = function(e) NA_real_)
+  if (is.finite(v)) v else med
+}
+
 pglmm_bayes_inv_summary <- function(out, marginal.summ) {
   hp <- out$summary.hyperpar[, marginal.summ]
   mg <- out$marginals.hyperpar
@@ -1160,7 +1206,8 @@ pglmm_bayes_inv_summary <- function(out, marginal.summ) {
 # decides the estimate: warned, with the terms
 pglmm_bayes_prior_check <- function(out, variances, family, base_family, random.effects) {
   shp <- out$summary.hyperpar
-  prec <- grepl("^Precision", rownames(shp))
+  # (not the precision parameters of Gamma and beta models)
+  prec <- grepl("^Precision for ", rownames(shp))
   med <- shp[, "0.5quant"]
   hit <- prec & med > 0.5 * log(2) / 5e-5
   if (!any(hit)) return(invisible(NULL))

@@ -201,9 +201,11 @@
 #'   \code{lme4::glmer()} and \code{glmmTMB()} with \code{family = Gamma(link = "log")}). Its shape
 #'   parameter \eqn{\nu}{shape} is estimated with the other parameters (element \code{shape} of the
 #'   fitted model; \code{sigma()} of \code{glmmTMB} is \eqn{1/\sqrt{\nu}}{1 / sqrt(shape)}, the
-#'   coefficient of variation). No observation-level random term is added. Gamma models are only
-#'   available with \code{bayes = FALSE}, and are always fitted with \code{method = "Laplace"},
-#'   with starting values from \code{glm()} and \code{MASS::gamma.shape()}.
+#'   coefficient of variation). No observation-level random term is added. With
+#'   \code{bayes = FALSE}, Gamma models are always fitted with \code{method = "Laplace"}, with
+#'   starting values from \code{glm()} and \code{MASS::gamma.shape()}; with \code{bayes = TRUE},
+#'   with the gamma likelihood of INLA, whose precision parameter is the shape (with INLA's prior,
+#'   log-gamma(1, 0.01) on it).
 #'
 #'   "betabinomial" is the beta-binomial distribution for overdispersed binomial data
 #'   (successes out of trials, given as \code{cbind(successes, failures)} or as proportions with
@@ -216,8 +218,10 @@
 #'   model); \eqn{\phi = \infty}{phi = Inf} is the binomial distribution. As \eqn{\phi}{phi}
 #'   accounts for overdispersion, no observation-level random term is added; it is an alternative
 #'   to the binomial distribution with \code{1|obs}. Its overdispersion cannot be estimated with
-#'   0/1 data (one trial per observation). Only with \code{bayes = FALSE} and \code{method =
-#'   "Laplace"}.
+#'   0/1 data (one trial per observation). With \code{bayes = FALSE}, only with \code{method =
+#'   "Laplace"}; with \code{bayes = TRUE}, with the betabinomial likelihood of INLA, whose
+#'   overdispersion is \eqn{\rho = 1 / (1 + \phi)}{rho = 1 / (1 + phi)} (with INLA's prior, normal
+#'   with mean 0 and standard deviation 1.6 on the logit of \eqn{\rho}{rho}).
 #'
 #'   "beta" is the beta distribution for proportions strictly between 0 and 1 (e.g. percent
 #'   cover, relative abundance), with the logit link, mean \eqn{\mu}{mu} and precision
@@ -227,8 +231,10 @@
 #'   \eqn{\phi}{phi} is estimated with the other parameters (element \code{phi} of the fitted
 #'   model). Responses of exactly 0 or 1 are not allowed: transform them (e.g.
 #'   \eqn{(y (n - 1) + 0.5) / n}{(y (n - 1) + 0.5) / n}, Smithson and Verkuilen 2006), or
-#'   use "betabinomial" for counts. Prior weights multiply the log density. Only with
-#'   \code{bayes = FALSE} and \code{method = "Laplace"}.
+#'   use "betabinomial" for counts. Prior weights multiply the log density. With
+#'   \code{bayes = FALSE}, only with \code{method = "Laplace"}; with \code{bayes = TRUE}, with the
+#'   beta likelihood of INLA, whose precision parameter is \eqn{\phi}{phi} (with INLA's prior,
+#'   log-gamma(1, 0.1) on it).
 #'
 #'   "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and negative binomial
 #'   distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from
@@ -553,9 +559,9 @@
 #'   for the other families with `method = "Laplace"` (the default), and with
 #'   `bayes = TRUE` (except for the zero-inflated families), where INLA scales the
 #'   precision of gaussian observations by the weights (its `scale`), uses them as the
-#'   numbers of trials of binomial observations (`Ntrials`), and multiplies the
-#'   log-likelihood of poisson and negative binomial observations by them (its
-#'   `weights`, which INLA describes as experimental).
+#'   numbers of trials of binomial and beta-binomial observations (`Ntrials`), and
+#'   multiplies the log-likelihood of poisson, negative binomial, Gamma and beta
+#'   observations by them (its `weights`, which INLA describes as experimental).
 #' @param sparse_method With \code{sparse = TRUE} and \code{bayes = TRUE}, how the
 #'   phylogenetic terms are given to INLA. \code{"precision"} (default): as a latent field
 #'   over all nodes of the phylogeny (tips and internal nodes, without the root), with the
@@ -1273,19 +1279,15 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     marginal.summ <- pglmm_check_choice(marginal.summ, c("mean", "median", "mode"), "marginal.summ")
   }
 
-  if (bayes && family == "Gamma") {
-    stop('family = "Gamma" is only available with bayes = FALSE.', call. = FALSE)
-  }
   if (bayes) {
     if (!requireNamespace("INLA", quietly = TRUE)) {
       stop("To run pglmm with bayes = TRUE, you need to install the packages 'INLA'. \
            Please run in your R terminal:\
            install.packages('INLA', repos='https://inla.r-inla-download.org/R/stable')")
     }
-    if ((family %nin% c("gaussian", "binomial", "poisson", "nbinomial", "zeroinflated.binomial",
-                        "zeroinflated.poisson", "zeroinflated.nbinomial"))) {
-      stop("\nSorry, but only binomial (binary or success/failure), poisson and nbinomial (count),
-           and gaussian options are available for Bayesian pglmm at this time")
+    if ((family %nin% c("gaussian", "binomial", "poisson", "nbinomial", "Gamma", "beta", "betabinomial",
+                        "zeroinflated.binomial", "zeroinflated.poisson", "zeroinflated.nbinomial"))) {
+      stop("This family is not available with bayes = TRUE.", call. = FALSE)
     }
   }
 

@@ -422,3 +422,54 @@ test_that("zero-inflated fits store the family given, and unnamed random.effects
   expect_setequal(unique(plot_bayes(m, n_samp = 100)$data$var),
                   c("non-nested 1", "non-nested 2", "residual", "(Intercept)", "x"))
 })
+
+test_that("Gamma, beta and beta-binomial models give the estimates of bayes = FALSE", {
+  skip_if_no_inla()
+  set.seed(5)
+  nsp <- 30
+  phy <- ape::rcoal(nsp)
+  phy$tip.label <- paste0("sp", seq_len(nsp))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:6), stringsAsFactors = FALSE)
+  V <- ape::vcv(phy)
+  V <- V / max(V)
+  i <- match(d$sp, phy$tip.label)
+  d$x <- rnorm(nrow(d))
+  eta <- 0.2 + 0.5 * d$x + as.vector(t(chol(V)) %*% rnorm(nsp, 0, 0.7))[i]
+  d$yg <- rgamma(nrow(d), shape = 3, rate = 3 / exp(eta))
+  mu <- plogis(eta)
+  d$yb <- rbeta(nrow(d), mu * 8, (1 - mu) * 8)
+  d$n <- sample(5:15, nrow(d), replace = TRUE)
+  d$s <- rbinom(nrow(d), d$n, rbeta(nrow(d), mu * 4, (1 - mu) * 4))
+  d$f <- d$n - d$s
+  d$w <- runif(nrow(d), 0.5, 2)
+  fm <- list(Gamma = yg ~ x + (1 | sp__), beta = yb ~ x + (1 | sp__),
+             betabinomial = cbind(s, f) ~ x + (1 | sp__))
+  for (fam in names(fm)) {
+    ml <- suppressMessages(pglmm(fm[[fam]], data = d, cov_ranef = list(sp = phy), family = fam, REML = FALSE))
+    b <- fit_bayes(fm[[fam]], list(d = d, phy = phy), family = fam)
+    dn <- pglmm_family_spec(fam)$disp$name
+    expect_identical(b$family, fam)
+    expect_equal(unname(b$B), unname(ml$B[, 1]), tolerance = 0.05)
+    expect_equal(b[[dn]], ml[[dn]], tolerance = 0.05)
+    ci <- b[[paste0(dn, ".ci")]]
+    expect_true(ci[1, 1] < b[[dn]] && b[[dn]] < ci[1, 2])
+    expect_equal(df.residual(b), df.residual(ml))
+    expect_equal(dim(simulate(b, nsim = 2)), c(nrow(d), 2L))
+    expect_output(print(b), pglmm_family_spec(fam)$disp$label, fixed = TRUE)
+    # weights: as with bayes = FALSE (numbers of trials of the proportions of
+    # beta-binomial models, weights of the log-likelihood of the others)
+    if (fam == "betabinomial") {
+      d$p <- d$s / d$n
+      bw <- fit_bayes(p ~ x + (1 | sp__), list(d = d, phy = phy), family = fam, weights = d$n)
+      expect_equal(bw$B, b$B, tolerance = 1e-3)
+      expect_equal(bw$phi, b$phi, tolerance = 1e-2)
+    } else {
+      mlw <- suppressMessages(pglmm(fm[[fam]], data = d, cov_ranef = list(sp = phy), family = fam,
+                                    REML = FALSE, weights = w))
+      bw <- fit_bayes(fm[[fam]], list(d = d, phy = phy), family = fam, weights = d$w)
+      expect_equal(unname(bw$B), unname(mlw$B[, 1]), tolerance = 0.05)
+      expect_equal(bw[[dn]], mlw[[dn]], tolerance = 0.05)
+      expect_false(isTRUE(all.equal(bw$B, b$B, tolerance = 1e-3)))
+    }
+  }
+})

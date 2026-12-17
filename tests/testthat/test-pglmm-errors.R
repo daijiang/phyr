@@ -69,8 +69,8 @@ test_that("grouping factors with one level, missing variables and misspelled fam
   expect_equal(qpglmm(y ~ xenv + (1 | sp__), d, cov_ranef = cr)$logLik,
                qpglmm(y ~ x + (1 | sp__), d, cov_ranef = cr)$logLik)
   expect_error(pglmm(y ~ x + (1 | sp__), d, "binomal", cov_ranef = cr), "Did you mean \"binomial\"")
-  expect_error(pglmm(y ~ x + (1 | sp__), d, "Gamma", cov_ranef = cr, bayes = TRUE),
-               "only available with bayes = FALSE")
+  expect_error(pglmm(y ~ x + (1 | sp__), d, "gama", cov_ranef = cr, bayes = TRUE),
+               "not available with bayes = TRUE.*Did you mean \"Gamma\"")
 })
 
 test_that("observation-level nested terms: 1|obs not added twice, warnings when they cannot be estimated", {

@@ -511,12 +511,9 @@ pglmm_stop_no_cov <- function(g, cov_ranef) {
 # misspelled one
 pglmm_check_family <- function(family, bayes) {
   fams <- c("gaussian", pglmm_laplace_families)
-  if (bayes) fams <- c("gaussian", "binomial", "poisson", "nbinomial", "zeroinflated.binomial",
-                       "zeroinflated.poisson", "zeroinflated.nbinomial")
+  if (bayes) fams <- c("gaussian", "binomial", "poisson", "nbinomial", "Gamma", "beta", "betabinomial",
+                       "zeroinflated.binomial", "zeroinflated.poisson", "zeroinflated.nbinomial")
   if (is.character(family) && length(family) == 1 && family %in% fams) return(invisible(NULL))
-  if (bayes && identical(family, "Gamma")) {
-    stop('family = "Gamma" is only available with bayes = FALSE.', call. = FALSE)
-  }
   if (!bayes && identical(family, "zeroinflated.binomial")) {
     stop('family = "zeroinflated.binomial" is only available with bayes = TRUE.', call. = FALSE)
   }
