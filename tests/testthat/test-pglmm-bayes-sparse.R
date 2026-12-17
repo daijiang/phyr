@@ -323,6 +323,54 @@ test_that("bayesian sparse fits with repulsion agree with the dense INLA model",
   expect_equal(vsim(m), vsim(fit(f, repulsion = TRUE, sparse = FALSE)), tolerance = 0.05)
 })
 
+test_that("zero-inflated models with repulsion start from the ML fit, with cmin = 0", {
+  testthat::skip_on_cran()
+  skip_if_no_inla()
+  set.seed(31)
+  nsp <- 30
+  nsite <- 8
+  tr <- ape::rcoal(nsp, tip.label = paste0("sp", seq_len(nsp)))
+  d <- expand.grid(sp = tr$tip.label, site = paste0("s", seq_len(nsite)), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  V <- ape::vcv(tr)
+  V <- V / mean(diag(V))
+  Vi <- chol2inv(chol(V))
+  i.sp <- match(d$sp, tr$tip.label)
+  # (d has the species within each site)
+  w <- as.vector(crossprod(chol(Vi / mean(diag(Vi))), matrix(rnorm(nsp * nsite, 0, 0.5), nsp)))
+  eta <- 0.8 + 0.5 * d$x + as.vector(crossprod(chol(V), rnorm(nsp, 0, 0.7)))[i.sp] +
+    rnorm(nsite, 0, 0.4)[match(d$site, unique(d$site))] + w
+  d$y <- rpois(nrow(d), exp(eta)) * (runif(nrow(d)) > 0.3)
+  f <- y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)
+  bo <- list(num.threads = "1:1")
+  fit <- function(...) {
+    suppressMessages(pglmm(f, data = d, family = "zeroinflated.poisson", cov_ranef = list(sp = tr),
+                           repulsion = TRUE, ...))
+  }
+  ml <- fit()
+  m <- fit(bayes = TRUE, bayes_options = bo)
+  # ML.init = TRUE: INLA starts from the variances of the ML fit (s2.init: log precisions)
+  v <- VarCorr(ml)
+  expect_equal(unname(exp(-m$s2.init)), unname(pmax(v[c("1|sp", "1|sp__", "1|site", "1|sp__@site"), "Variance"], 1e-4)),
+               tolerance = 1e-6)
+  expect_identical(m$inla.model$.args$control.inla$cmin, 0)
+  # close to the fit by maximum likelihood
+  expect_equal(as.vector(m$B), as.vector(ml$B), tolerance = 0.1)
+  expect_equal(m$zi, ml$zi, tolerance = 0.15)
+  # values given are kept
+  m0 <- fit(bayes = TRUE, ML.init = FALSE,
+            bayes_options = c(bo, list(control.inla = list(cmin = -Inf))))
+  expect_false(isTRUE(all.equal(m0$s2.init, m$s2.init)))
+  expect_identical(m0$inla.model$.args$control.inla$cmin, -Inf)
+  # not without repulsion, nor for the other families (INLA's default: -Inf)
+  mr <- suppressMessages(pglmm(f, data = d, family = "zeroinflated.poisson", cov_ranef = list(sp = tr),
+                               bayes = TRUE, bayes_options = bo))
+  expect_identical(mr$inla.model$.args$control.inla$cmin, -Inf)
+  mp <- suppressMessages(pglmm(f, data = d, family = "poisson", cov_ranef = list(sp = tr),
+                               repulsion = TRUE, bayes = TRUE, bayes_options = bo))
+  expect_identical(mp$inla.model$.args$control.inla$cmin, -Inf)
+})
+
 test_that("bayesian sparse fits agree for site phylogenies and poisson models", {
   testthat::skip_on_cran()
   skip_if_no_inla()

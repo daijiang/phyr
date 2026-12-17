@@ -391,7 +391,13 @@ the Bayesian model fit? Sometimes this can be helpful, but it may not help (INLA
 then find another mode of the posterior); thus, we set the default to \code{FALSE}. The
 estimates are those of the fit with \code{bayes = FALSE} and the sparse code (with the
 Laplace approximation for the families other than gaussian; PQL for binomial and poisson
-models with \code{sparse = FALSE}). For all families.}
+models with \code{sparse = FALSE}). For all families. Zero-inflated models with
+\code{repulsion} use it unless \code{ML.init} is given, and INLA then uses a negative
+Hessian of the likelihood of at least zero (\code{control.inla = list(cmin = 0)}, unless
+given in \code{bayes_options}): from the default starting values, INLA could take minutes
+and end in a mode far from that of the posterior (e.g. a nested variance of 20 instead of
+0.2), and its posterior means varied, because the log density of a zero of these families
+is not concave and the contrasts of sister species have large variances under repulsion.}
 
 \item{tree, tree_site}{Defunct (removed in phyr 1.9.0): give the phylogenies in
 \code{cov_ranef}, e.g. \code{cov_ranef = list(sp = tree, site = tree_site)}.}

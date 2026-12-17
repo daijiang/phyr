@@ -443,7 +443,13 @@
 #'   then find another mode of the posterior); thus, we set the default to \code{FALSE}. The
 #'   estimates are those of the fit with \code{bayes = FALSE} and the sparse code (with the
 #'   Laplace approximation for the families other than gaussian; PQL for binomial and poisson
-#'   models with \code{sparse = FALSE}). For all families.
+#'   models with \code{sparse = FALSE}). For all families. Zero-inflated models with
+#'   \code{repulsion} use it unless \code{ML.init} is given, and INLA then uses a negative
+#'   Hessian of the likelihood of at least zero (\code{control.inla = list(cmin = 0)}, unless
+#'   given in \code{bayes_options}): from the default starting values, INLA could take minutes
+#'   and end in a mode far from that of the posterior (e.g. a nested variance of 20 instead of
+#'   0.2), and its posterior means varied, because the log density of a zero of these families
+#'   is not concave and the contrasts of sister species have large variances under repulsion.
 #' @param tree,tree_site Defunct (removed in phyr 1.9.0): give the phylogenies in
 #'   \code{cov_ranef}, e.g. \code{cov_ranef = list(sp = tree, site = tree_site)}.
 #' @param bayes_options Additional options to pass to INLA when \code{bayes = TRUE}. A named list where the
@@ -1151,7 +1157,8 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
     posterior.sample = posterior.sample,
     return.fitted.marginals = return.fitted.marginals,
     sparse = sparse, standardize_cov = standardize_cov, method = method,
-    reltol.given = !missing(reltol), sparse_method = sparse_method
+    reltol.given = !missing(reltol), sparse_method = sparse_method,
+    ML.init.given = !missing(ML.init)
   )
   z$call <- pglmm_store_call(match.call(), environment(), list(weights = wexpr))
   pglmm_boundary_message(z)
@@ -1195,7 +1202,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                       return.fitted.marginals = TRUE,
                       sparse = NULL, standardize_cov = c("diag", "det", "none"), phylo_only = FALSE,
                       method = c("Laplace", "PQL"), reltol.given = !missing(reltol),
-                      sparse_method = c("precision", "flow")) {
+                      sparse_method = c("precision", "flow"), ML.init.given = !missing(ML.init)) {
   # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   family <- pglmm_family_name(family) # "gamma" for "Gamma"; links of family objects
@@ -1331,6 +1338,23 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   re.store <- if (prep_re) {
     stats::setNames(pglmm_re_repulsion(re.parsed$terms, repulsion),
                     vapply(re.parsed$terms, `[[`, "", "name"))
+  }
+  # Zero-inflated models with repulsion (bayes = TRUE): from the default
+  # starting values, INLA can end, after minutes, in a mode of the
+  # hyperparameters far below the posterior mode (e.g. a nested variance of 20
+  # instead of 0.2). For a zero, the log density of these families is not
+  # concave in the linear predictor, and with the large variances of the
+  # contrasts of sister species under repulsion (covariance V^-1), the Hessian
+  # of INLA's latent field is then not positive definite: the numbers of
+  # points of the integration over the hyperparameters, and the posterior
+  # means, vary. Unless given, these models start from the fit by maximum
+  # likelihood (ML.init = TRUE), and INLA uses a negative Hessian of the
+  # likelihood of at least zero (control.inla(cmin = 0)), which gives stable
+  # fits close to those of bayes = FALSE.
+  if (bayes && prep_re && startsWith(family, "zeroinflated") &&
+      any(unlist(lapply(re.store, function(t) t$repulsion)))) {
+    if (!ML.init.given) ML.init <- TRUE
+    if (is.null(bayes_options$control.inla$cmin)) bayes_options$control.inla$cmin <- 0
   }
   fm_original <- formula
   # the parsed random terms, given to the fitting code so that it does not
