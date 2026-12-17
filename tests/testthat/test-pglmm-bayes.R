@@ -323,3 +323,12 @@ test_that("the default prior of random slopes does not depend on the units of th
     expect_equal(unname(m2$B[2]) / 1000, unname(m1$B[2]), tolerance = 1e-3)
   }
 })
+
+test_that("H of zero-inflated models is the response minus the fitted values", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  set.seed(1)
+  s$d$zi <- ifelse(runif(nrow(s$d)) < 0.4, 0, s$d$count)
+  m <- fit_bayes(zi ~ x + (1 | sp__), s, family = "zeroinflated.poisson")
+  expect_equal(as.vector(m$H), s$d$zi - as.vector(fitted(m)))
+})

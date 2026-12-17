@@ -558,8 +558,13 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   # with the matrix A (sparse_method = "flow"), the first n fitted values are
   # those of the observations
   # (binomial data with numbers of trials: as proportions, as the fitted values)
-  H <- (if (!is.null(Ntrials)) Y / Ntrials else Y) - out$summary.fitted.values[seq_len(n), marginal.summ, drop = TRUE]
+  # (zero-inflated families: the fitted values of INLA are the means of the
+  # count or binomial part, and the mean of the response is (1 - zi) times
+  # them, as fitted())
   mu <- out$summary.fitted.values[seq_len(n), marginal.summ, drop = FALSE]
+  mean.y <- pglmm_response_mean(list(family = family, zi = zeroinlated_param, theta = nb_theta),
+                                mu[, 1])
+  H <- (if (!is.null(Ntrials)) Y / Ntrials else Y) - mean.y
 
   if (sparse) {
     scale_factors <- vapply(sparse_terms, function(z) z$mean.diag, 1)

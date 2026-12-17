@@ -27,6 +27,7 @@
 * `fixef()` of models fitted with `bayes = TRUE` gives the posterior standard deviations of the fixed effects (`Std.Error`) with their credible intervals; its `Pvalue` column, 0.04 when the 95% credible interval excluded zero and 0.6 otherwise, was not a p-value and is gone.
 * `bayes = TRUE`: the default prior of gaussian models with `weights` (`prior = "pc.prior.auto"`) uses the residual standard deviation of the weighted linear model (it used the unweighted one); `H` of binomial models with more than one trial is the proportions minus the fitted probabilities (it was the numbers of successes minus the probabilities); `simulate()` of poisson and negative binomial models with `weights` warns that it ignores them, as with `bayes = FALSE`.
 * `bayes = TRUE`: `prior` and `marginal.summ` are checked before the model is fitted (a misspelled value gave an error from INLA after the fit, or a cryptic one); `s2.init` should have one value or one per random term (and the residual variance of gaussian models): other lengths were used silently, with the values of some terms given to others, and one value gave missing initial values to all terms but the first.
+* `bayes = TRUE`: `H` of zero-inflated models is the response minus the fitted values, `(1 - zi)` times the means of the count (or binomial) part, as `fitted()` (it was the response minus the means of the count part, whose mean was below zero).
 
 # phyr 1.9.7
 
