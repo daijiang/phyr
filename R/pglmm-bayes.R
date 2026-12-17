@@ -201,8 +201,24 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
       paste0("f(inla_effects[['", names(sparse_terms)[i], "']]",
              if (!is.null(sparse_terms[[i]]$w)) paste0(", phyr_inla$weights[[", i, "]]"),
              ", model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i,
-             "]], values = phyr_inla$values[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
+             "]], values = phyr_inla$values[[", i, "]], initial = phyr_inla$s2[", i,
+             "], vb.correct = phyr_inla$vb[[", i, "]], diagonal = phyr_inla$diagonal)")
     }, "")
+    # the variational Bayes correction of the means of INLA (control.vb), of
+    # the same random variables as with the dense model: INLA corrects the f()
+    # terms with at most f.enable.limit[1] (30) values, i.e. the terms with at
+    # most 30 levels in the dense model, but the sparse terms have more values
+    # (the internal nodes of the phylogenies), so that the means and the
+    # fitted values of non-gaussian models differed (by up to 7% of a
+    # posterior sd): the levels in the data of the terms with at most that
+    # many, and no other values. The levels of the flow are sums of the rates
+    # of the branches, which cannot be corrected as such: all the branches of
+    # these terms are corrected (which gave random effects and fitted values
+    # closer to those of the dense model than correcting none).
+    vb.limit <- pglmm_inla_vb_limit(bayes_options)
+    inla_vb <- lapply(sparse_terms, function(z) {
+      if (length(z$report$rows) > vb.limit) FALSE else if (z$type == "flow") seq_len(nrow(z$C)) else z$report$rows
+    })
   } else {
     inla_effects <- vector("list", length = length(random.effects))
     if (is.null(names(random.effects))) {
@@ -265,6 +281,20 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }
   }
 
+  if (!sparse) {
+    # the variational Bayes correction of the means (see above) of the terms
+    # with at most f.enable.limit[1] values, and not of the others (which INLA
+    # partly corrects by default)
+    vb.limit <- pglmm_inla_vb_limit(bayes_options)
+    inla_vb <- lapply(seq_along(inla_Cmat), function(i) {
+      n.rep <- if (is.null(inla_reps[[i]])) 1 else length(unique(inla_reps[[i]]))
+      nrow(inla_Cmat[[i]]) * n.rep <= vb.limit
+    })
+    f_form <- vapply(seq_along(f_form), function(i) {
+      sub("[)]$", paste0(", vb.correct = phyr_inla$vb[[", i, "]])"), f_form[i])
+    }, "")
+  }
+
   if (prior != "inla.default") {
     f_form <- unname(sapply(f_form, function(x) {
       gsub(pattern = "[)]$", replacement = ", hyper = phyr_inla$hyper)", x)
@@ -296,6 +326,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   # name without a leading dot, which INLA drops with sparse_method = "flow")
   phyr_inla <- list(weights = inla_weights, Cmat = inla_Cmat,
                     values = if (sparse) inla_values, reps = if (!sparse) inla_reps,
+                    vb = inla_vb,
                     s2 = s2.init, diagonal = diagonal,
                     hyper = if (prior != "inla.default") pcprior)
   reserved <- c("inla_effects", "phyr_inla", ".pglmm_response")
@@ -530,6 +561,15 @@ pglmm_bayes_fixed_prec <- function(X, Y, family) {
   if (!is.finite(s) || s <= 0) s <- 1
   sx <- apply(X, 2, stats::sd, na.rm = TRUE)
   stats::setNames(ifelse(sx > 0, (sx / (100 * s))^2, 0), colnames(X))
+}
+
+# The largest number of values of the f() terms whose means INLA corrects by
+# variational Bayes (control.vb(f.enable.limit)[1]: 30), as given in
+# bayes_options or INLA's default
+pglmm_inla_vb_limit <- function(bayes_options) {
+  lim <- bayes_options$control.inla$control.vb$f.enable.limit
+  if (is.null(lim)) lim <- tryCatch(INLA::control.vb()$f.enable.limit, error = function(e) 30)
+  lim[1]
 }
 
 # Initial values of the variances of the random terms (named terms, in this

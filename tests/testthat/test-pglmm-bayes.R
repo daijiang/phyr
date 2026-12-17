@@ -116,3 +116,24 @@ test_that("ML.init with sparse = FALSE gives the ML variances to their terms", {
   # (s2.init: the log precisions given to INLA, without the residual)
   expect_equal(unname(exp(-m$s2.init)), unname(pmax(ml.s2, 1e-4)), tolerance = 1e-6)
 })
+
+test_that("the variational Bayes correction of INLA is the same for the dense and sparse terms", {
+  skip_if_no_inla()
+  # 20 species (terms with at most 30 levels, whose means INLA corrects) and
+  # 40 (not corrected), binary data
+  for (nsp in c(20, 40)) {
+    s <- sim_bayes_data(nsp = nsp, nsite = 5, seed = 8)
+    f <- yb ~ x + (1 | sp__) + (1 | site)
+    d <- fit_bayes(f, s, family = "binomial", sparse = FALSE)
+    m <- fit_bayes(f, s, family = "binomial")
+    expect_equal(m$B, d$B, tolerance = 1e-3)
+    expect_equal(m$mu, d$mu, tolerance = 1e-3)
+    rd <- ranef(d)
+    rm <- ranef(m)
+    for (nm in names(rd)) {
+      expect_equal(rm[[nm]]$estimate, rd[[nm]]$estimate, tolerance = 1e-3)
+    }
+    expect_true(any(grepl("vb.correct = phyr_inla$vb", deparse(m$inla.model$.args$formula), fixed = TRUE)))
+  }
+  expect_equal(phyr:::pglmm_inla_vb_limit(list(control.inla = list(control.vb = list(f.enable.limit = c(5, 1, 2, 3))))), 5)
+})
