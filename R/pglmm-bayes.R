@@ -308,10 +308,30 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }, "")
   }
 
+  # the prior of each term: with "pc.prior.auto", the sd of a random slope is
+  # that of the slope per unit of its covariate, so that its parameter U
+  # (P(sd > U) = alpha) is divided by the root mean square of the covariate:
+  # the prior of the sd of the term on the scale of the response (or of the
+  # link function) is then that of the intercepts, whatever the units of the
+  # covariate (with a covariate in units 1000 times smaller, the variance of
+  # the slope collapsed onto zero)
+  hyper <- NULL
   if (prior != "inla.default") {
-    f_form <- unname(sapply(f_form, function(x) {
-      gsub(pattern = "[)]$", replacement = ", hyper = phyr_inla$hyper)", x)
-    }))
+    term.rms <- if (sparse) {
+      vapply(sparse_terms, function(z) if (is.null(z$cov.rms)) 1 else z$cov.rms, 1)
+    } else {
+      vapply(seq_along(f_form), function(i) {
+        if (grepl("phyr_inla$weights", f_form[i], fixed = TRUE)) pglmm_rms(inla_weights[[i]]) else 1
+      }, 1)
+    }
+    hyper <- lapply(term.rms, function(r) {
+      h <- pcprior
+      if (prior == "pc.prior.auto") h$prec$param[1] <- h$prec$param[1] / r
+      h
+    })
+    f_form <- vapply(seq_along(f_form), function(i) {
+      sub("[)]$", paste0(", hyper = phyr_inla$hyper[[", i, "]])"), f_form[i])
+    }, "")
   }
 
   f_form <- paste(f_form, collapse = " + ")
@@ -341,7 +361,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
                     values = if (sparse) inla_values, reps = if (!sparse) inla_reps,
                     vb = inla_vb,
                     s2 = s2.init, diagonal = diagonal,
-                    hyper = if (prior != "inla.default") pcprior)
+                    hyper = hyper)
   reserved <- c("inla_effects", "phyr_inla", ".pglmm_response")
   bad <- intersect(all.vars(formula_bayes[[3]]), reserved)
   if (length(bad)) {
@@ -604,6 +624,15 @@ pglmm_bayes_fixed_prec <- function(X, Y, family) {
   stats::setNames(ifelse(sx > 0, (sx / (100 * s))^2, 0), colnames(X))
 }
 
+# The root mean square of the covariate of a random term (its weights, or the
+# value of each row of its design matrix Z): 1 for intercepts, and if it is
+# not positive
+pglmm_rms <- function(w) {
+  if (inherits(w, "Matrix") || is.matrix(w)) w <- Matrix::rowSums(w)
+  r <- if (length(w)) sqrt(mean(as.numeric(w)^2, na.rm = TRUE)) else 1
+  if (is.finite(r) && r > 0) r else 1
+}
+
 # A seed for INLA::inla.posterior.sample(), drawn from the random number
 # generator of R, so that set.seed() (and simulate(seed = )) makes its samples
 # reproducible: with its default seed (0), they differ at each call
@@ -725,7 +754,9 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
     w[Zt@i + 1L] <- Zt@x
     list(name = z$name, nested = z$nested, type = "generic0", idx = idx,
          w = if (all(w == 1)) NULL else w, C = z$Q, values = seq_len(nrow(z$Q)),
-         logdetC = z$logdetQ, phy = any(z$phy), labels = z$labels, mean.diag = z$mean.diag)
+         logdetC = z$logdetQ, phy = any(z$phy), labels = z$labels, mean.diag = z$mean.diag,
+         # (the root mean square of the covariate of slopes, for the prior)
+         cov.rms = pglmm_rms(z$Z))
   }
   out <- lapply(tm$terms[tm$formula.order], function(z) {
     if (sparse_method == "flow" && !is.null(z$flow)) {
@@ -734,7 +765,7 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
            D = as(z$flow$D, "CsparseMatrix"), C = Matrix::Diagonal(x = z$flow$C),
            values = seq_len(m), logdetC = sum(log(z$flow$C)), phy = TRUE,
            labels = z$flow$labels, len.scale = z$flow$len.scale, mean.diag = z$mean.diag,
-           report = report(z, TRUE))
+           cov.rms = pglmm_rms(z$Z), report = report(z, TRUE))
     } else {
       c(generic0(z), list(report = report(z, FALSE)))
     }

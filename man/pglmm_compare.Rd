@@ -165,7 +165,10 @@ the fixed effects (\code{lm()}); for the other families, \eqn{P(sd > 1) = 0.1} o
 the link function. The standard deviation is the square root of the variance of the term
 (\code{s2r} or \code{s2n}): with \code{standardize_cov = "diag"} (the default), that of a level
 of a term with a covariance matrix (whose mean diagonal is one); with \code{"det"} or
-\code{"none"}, that of a level is \code{sqrt(scale_factors)} times larger. It is weakly
+\code{"none"}, that of a level is \code{sqrt(scale_factors)} times larger. For random slopes
+(e.g. \code{x|sp__}), whose standard deviation is per unit of the covariate, the bound
+(\eqn{3 s} or 1) is divided by the root mean square of the covariate, so that the prior does
+not depend on its units (as for intercepts, on the scale of the response). It is weakly
 informative: it shrinks the variances that the data do not support towards zero, but not onto
 it. "inla.default" uses the default priors of
 \code{INLA} (the default of \code{pglmm()} before), log-gamma(1, 5e-5) on the precisions, which
@@ -176,7 +179,8 @@ its posterior collapses onto it, and a warning says so. In simulations of
 collapses, and its 95\\% credible intervals of the variances covered the true values
 90-97\\% of the time (as the profile likelihood intervals of \code{bayes = FALSE}); with
 "inla.default", 30-90\\%. "pc.prior" sets the parameters of this prior with \code{prior_mu}
-and \code{prior_alpha}, \eqn{P(sd > mu) = alpha} (see \code{INLA::inla.doc("pc.prec")});
+and \code{prior_alpha}, \eqn{P(sd > mu) = alpha} (see \code{INLA::inla.doc("pc.prec")}), the
+same for all terms (for random slopes, the sd per unit of the covariate);
 "uninformative" sets a very flat one, \eqn{P(sd > 100) = 0.99} (generally not recommended,
 but it may give estimates closer to the maximum likelihood estimates). The residual variance
 of gaussian models keeps the default prior of INLA with all options.}

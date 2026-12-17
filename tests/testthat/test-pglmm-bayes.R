@@ -302,3 +302,24 @@ test_that("H, the prior of weighted gaussian models, and simulate() with weights
   m <- fit_bayes(count ~ x + (1 | sp__), s, family = "poisson", weights = s$d$w)
   expect_warning(simulate(m, nsim = 2), "ignoring prior weights")
 })
+
+test_that("the default prior of random slopes does not depend on the units of the covariate", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  s$d$xs <- s$d$x / 1000
+  for (sp in list(NULL, FALSE)) {
+    m1 <- fit_bayes(y ~ x + (1 | sp) + (x | sp__), s, sparse = sp)
+    m2 <- fit_bayes(y ~ xs + (1 | sp) + (xs | sp__), s, sparse = sp)
+    # the bound of the prior of the slope is divided by the root mean square of x
+    p1 <- vapply(m1$inla.model$all.hyper$random, function(z) z$hyper$theta$param[1], 1)
+    p2 <- vapply(m2$inla.model$all.hyper$random, function(z) z$hyper$theta$param[1], 1)
+    # (terms 1|sp, x|sp, x|sp__)
+    expect_equal(p1[1], p2[1])
+    expect_equal(p2[2:3], p1[2:3] * sqrt(mean(s$d$x^2)) / sqrt(mean(s$d$xs^2)))
+    # the same fit: the variances of the slopes of xs are 1e6 times larger (with
+    # the same prior as intercepts, they were shrunk onto zero)
+    expect_equal(unname(m2$s2r[2:3]) / 1e6, unname(m1$s2r[2:3]), tolerance = 2e-2)
+    expect_equal(unname(m2$s2r[1]), unname(m1$s2r[1]), tolerance = 1e-2)
+    expect_equal(unname(m2$B[2]) / 1000, unname(m1$B[2]), tolerance = 1e-3)
+  }
+})
