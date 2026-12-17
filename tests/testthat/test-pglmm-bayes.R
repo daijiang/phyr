@@ -388,3 +388,37 @@ test_that("df.residual() counts the dispersion of negative binomial and zero-inf
     expect_equal(df.residual(b), nrow(s$d) - 2 - 2 - (f[2] == "zeroinflated.nbinomial") - 1)
   }
 })
+
+test_that("zero-inflated fits store the family given, and unnamed random.effects lists are labelled", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  set.seed(1)
+  s$d$zi <- ifelse(runif(nrow(s$d)) < 0.4, 0, s$d$count)
+  # the name of the family, as with bayes = FALSE (it was INLA's, zeroinflatedpoisson1)
+  m <- fit_bayes(zi ~ x + (1 | sp__), s, family = "zeroinflated.poisson")
+  expect_identical(m$family, "zeroinflated.poisson")
+  expect_identical(family(m)$family, "zeroinflated.poisson")
+  # (the title said "zero-inflated poisson data with zero inflation")
+  expect_identical(pglmm_bayes_title(m),
+                   "Generalized linear mixed model for zero-inflated poisson data fit by Bayesian INLA")
+  m <- fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "zeroinflated.binomial")
+  expect_identical(m$family, "zeroinflated.binomial")
+  expect_equal(as.vector(m$H), s$d$succ / s$d$n - as.vector(fitted(m)))
+  expect_equal(dim(simulate(m, nsim = 2)), c(nrow(s$d), 2L))
+  # unnamed random.effects lists: the terms are named as by VarCorr() (they
+  # had no names, and plot_bayes() labelled them 1, 2)
+  V <- ape::vcv(s$phy)
+  V <- V / max(V)
+  sp <- factor(s$d$sp, levels = s$phy$tip.label)
+  re <- list(list(1, sp = sp, covar = V), list(1, sp = sp, covar = diag(20)))
+  m <- pglmm(y ~ x, data = s$d, random.effects = re, bayes = TRUE, sparse = FALSE,
+             bayes_options = list(num.threads = "1:1"))
+  expect_identical(names(m$ss), c("non-nested 1", "non-nested 2", "residual"))
+  expect_identical(names(m$ss), rownames(VarCorr(m)))
+  skip_if_not_installed("ggplot2")
+  skip_if_not_installed("ggridges")
+  skip_if_not_installed("dplyr")
+  skip_if_not_installed("tidyr")
+  expect_setequal(unique(plot_bayes(m, n_samp = 100)$data$var),
+                  c("non-nested 1", "non-nested 2", "residual", "(Intercept)", "x"))
+})

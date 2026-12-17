@@ -184,7 +184,7 @@ test_that("negative binomial models with bayes = TRUE", {
   expect_lt(bz$zi, 0.1) # no zero inflation in the data
   expect_lt(abs(log(bz$theta / m$theta)), 0.2)
   expect_named(bz$s2r, c("1|sp", "1|sp__", "1|site"))
-  expect_output(print(bz), "negative binomial data with zero inflation")
+  expect_output(print(bz), "for zero-inflated negative binomial data fit by Bayesian INLA")
 
   # methods of zero-inflated models fitted with bayes = TRUE: the mean of y is
   # (1 - zi) times the fitted values of INLA

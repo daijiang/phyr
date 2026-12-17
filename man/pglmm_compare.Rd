@@ -150,7 +150,14 @@ GLMM. Ignored if \code{family = "gaussian"} or \code{bayes = TRUE}.}
 \item{marginal.summ}{Summary statistic to use for the estimate of coefficients when
 doing a Bayesian PGLMM (when \code{bayes = TRUE}). Options are: "mean",
 "median", or "mode", referring to different characterizations of the central
-tendency of the Bayesian posterior marginal distributions. Ignored if \code{bayes = FALSE}.}
+tendency of the Bayesian posterior marginal distributions. Ignored if \code{bayes = FALSE}.
+With "median" or "mode", \code{predict()} of the data used for the fit (the summary of the
+linear predictor of each observation) differs from \code{predict(newdata = )} of the same
+data (the sum of the summaries of its parts: fixed and random effects), as the median and
+mode of a sum are not the sums of the medians and modes. With \code{sparse_method = "flow"},
+the medians and modes of the random effects (\code{ranef()}, and \code{predict()} with
+\code{newdata}) are those of samples of the posterior: use \code{set.seed()} to reproduce
+them.}
 
 \item{calc.DIC}{Should the Deviance Information Criterion be calculated and returned
 when doing a Bayesian PGLMM? Ignored if \code{bayes = FALSE}.}

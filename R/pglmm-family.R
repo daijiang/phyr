@@ -58,11 +58,14 @@ pglmm_family_spec <- function(family) {
     beta = pglmm_family_beta(),
     zeroinflated.poisson = pglmm_family_zi("poisson"),
     zeroinflated.nbinomial = pglmm_family_zi("nbinomial"),
+    # (bayes = TRUE only)
+    zeroinflated.binomial = pglmm_family_zib(),
     poisson = pglmm_family_poisson(),
     nbinomial = pglmm_family_nbinomial(),
     Gamma = pglmm_family_gamma(),
     # names of the zero-inflated families of INLA (bayes = TRUE): for the
-    # methods of fitted models only
+    # methods of models fitted before the version after phyr 1.9.7, which
+    # stored them
     zeroinflatedpoisson1 = pglmm_family_zi("poisson"),
     zeroinflatednbinomial1 = pglmm_family_zi("nbinomial"),
     zeroinflatedbinomial1 = pglmm_family_zib(),
@@ -79,7 +82,7 @@ pglmm_laplace_only_families <- c("nbinomial", "Gamma", "betabinomial", "beta", "
 # families whose data are numbers of successes out of trials (cbind(), or
 # proportions with the numbers of trials as weights)
 pglmm_trials_family <- function(family) {
-  isTRUE(family %in% c("binomial", "betabinomial", "zeroinflatedbinomial1"))
+  isTRUE(family %in% c("binomial", "betabinomial", "zeroinflated.binomial", "zeroinflatedbinomial1"))
 }
 
 # the name of a family given to pglmm(): "gamma" for "Gamma"; a family object
@@ -756,6 +759,8 @@ pglmm_family_zib <- function() {
     disp = list(name = "zi", label = "Zero-inflation probability (zi)",
                 value = function(phi) phi / (1 + phi), phi = function(v) v / (1 - v), lower = 0),
     response = function(mu, value) (1 - value[length(value)]) * mu,
+    # (the response of binomial models)
+    check = function(Y, size) pglmm_family_binomial("logit")$check(Y, size),
     glm.family = function(value = NULL) {
       fam <- stats::binomial()
       fam$family <- "zeroinflated.binomial"

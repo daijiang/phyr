@@ -76,6 +76,9 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }
   }
 
+  # (the fit stores the name of the family given, e.g. zeroinflated.poisson,
+  # as with bayes = FALSE; INLA gets its own, e.g. zeroinflatedpoisson1)
+  family.given <- family
   if (family == "zeroinflated.binomial") {
     family <- "zeroinflatedbinomial1"
   }
@@ -534,7 +537,10 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   if (length(hyper.terms) != nrow(out$summary.hyperpar)) hyper.terms <- NULL
 
   # the variances and their credible intervals, named by term
-  if (!is.null(names(random.effects))) names(variances) <- names(random.effects)
+  # (unnamed random.effects lists: "non-nested 1", "nested 1", ..., as VarCorr())
+  if (length(variances) == length(random.effects)) {
+    names(variances) <- re_term_names(list(random.effects = random.effects))
+  }
   if (nrow(variances.ci) == length(random.effects)) {
     row.names(variances.ci) <- re_term_names(list(random.effects = random.effects))
   }
@@ -582,7 +588,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   }
 
   results <- list(
-    formula = formula, data = data, family = family, random.effects = random.effects,
+    formula = formula, data = data, family = family.given, random.effects = random.effects,
     B = B, B.se = B.se,
     B.ci = out$summary.fixed[, c("0.025quant", "0.975quant")],
     B.cov = B.cov, B.zscore = NULL,
@@ -656,6 +662,13 @@ pglmm_bayes_draw_fixed <- function(object, k) {
   if (k == 1) z <- matrix(z, 1)
   u <- stats::pnorm(z)
   do.call(rbind, lapply(seq_len(p), function(j) INLA::inla.qmarginal(u[, j], marg[[j]])))
+}
+
+# The mode of samples (the maximum of their kernel density estimate), as the
+# mode of a posterior marginal
+pglmm_sample_mode <- function(x) {
+  d <- stats::density(x)
+  d$x[which.max(d$y)]
 }
 
 # A seed for INLA::inla.posterior.sample(), drawn from the random number
@@ -876,7 +889,11 @@ pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000, estimates.only = FALS
       # the rows of the term in the samples (named "<term>:<index>")
       R <- latent[startsWith(rownames(latent), paste0(names(sr)[i], ":")), , drop = FALSE]
       U <- as.matrix(r$Dlev %*% R)
-      d$estimate <- if (ms == "mean") as.vector(r$Dlev %*% sr[[i]][["mean"]]) else apply(U, 1, stats::median)
+      d$estimate <- switch(ms,
+        mean = as.vector(r$Dlev %*% sr[[i]][["mean"]]),
+        "0.5quant" = apply(U, 1, stats::median),
+        mode = apply(U, 1, pglmm_sample_mode)
+      )
       d$sd <- apply(U, 1, stats::sd)
       d$lower <- apply(U, 1, stats::quantile, 0.025)
       d$upper <- apply(U, 1, stats::quantile, 0.975)
@@ -1016,7 +1033,9 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
         linkinv(do.call(rbind, lapply(fit$marginals.linear.predictor[seq_len(n)],
                                       INLA::inla.rmarginal, n = k)))
       } else {
-        pmax(do.call(rbind, lapply(fit$marginals.fitted.values[seq_len(n)], INLA::inla.rmarginal, n = k)), 0)
+        mu <- do.call(rbind, lapply(fit$marginals.fitted.values[seq_len(n)], INLA::inla.rmarginal, n = k))
+        # (means of the other families are positive; those of gaussian models are not)
+        if (is.null(spec)) mu else pmax(mu, 0)
       }
     } else {
       beta <- if (full) {
@@ -1147,7 +1166,7 @@ pglmm_bayes_prior_check <- function(out, variances, family, base_family, random.
   if (!any(hit)) return(invisible(NULL))
   # the names of the terms, in the order of the hyperparameters
   lab <- rownames(shp)
-  re.names <- names(random.effects)
+  re.names <- re_term_names(list(random.effects = random.effects))
   ire <- which(prec & !grepl("observations", rownames(shp)))
   if (!is.null(re.names) && length(ire) == length(re.names)) lab[ire] <- re.names
   lab[grepl("observations", rownames(shp)) & prec] <- "residual"

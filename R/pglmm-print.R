@@ -145,8 +145,9 @@ pglmm_family_label <- function(family) {
 # title of the summary of a model fitted with bayes = TRUE
 pglmm_bayes_title <- function(x) {
   if (x$family == "gaussian") return("Linear mixed model fit by Bayesian INLA")
+  # (the labels of zero-inflated families say so)
   paste0("Generalized linear mixed model for ", pglmm_family_label(x$family), " data",
-         if (grepl("zeroinflated", x$family)) " with zero inflation", " fit by Bayesian INLA")
+         " fit by Bayesian INLA")
 }
 
 # the dispersion parameter of the family (if any; e.g. theta of negative

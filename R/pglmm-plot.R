@@ -100,6 +100,9 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
   re.names[grepl("Gaussian observations", re.names)] <- "residual"
   inside <- grepl('inla_effects\\[\\["', re.names)
   re.names[inside] <- sub('^.*inla_effects\\[\\["(.*)"\\]\\].*$', "\\1", re.names[inside])
+  # the names of the terms of the fit, in the order of the hyperparameters
+  # (e.g. "non-nested 1" for unnamed random.effects lists, as VarCorr())
+  if (length(x$hyper.terms) == length(hyp)) re.names <- x$hyper.terms[is.prec]
   # standard deviations sampled from the marginals of the log precisions: the
   # marginals of the precisions can have long right tails, which
   # inla.tmarginal() interpolates to negative precisions (NaN standard deviations)
