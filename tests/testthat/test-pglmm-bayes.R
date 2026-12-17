@@ -102,3 +102,17 @@ test_that("columns of the data named as objects of the INLA model do not change 
   # a covariate with a reserved name is an error
   expect_error(fit_bayes(y ~ inla_effects + (1 | sp__), s2), "used by pglmm\\(bayes = TRUE\\)")
 })
+
+test_that("ML.init with sparse = FALSE gives the ML variances to their terms", {
+  skip_if_no_inla()
+  s <- sim_bayes_data(nsite = 6)
+  set.seed(6)
+  s$d$y <- s$d$y + rnorm(6, 0, 2)[as.integer(factor(s$d$site))]
+  f <- y ~ x + (1 | sp__) + (1 | sp__@site) + (1 | site)
+  ml <- pglmm(f, data = s$d, cov_ranef = list(sp = s$phy), sparse = FALSE, reltol = 1e-6)
+  m <- fit_bayes(f, s, sparse = FALSE, ML.init = TRUE)
+  ml.s2 <- c(ml$s2r, ml$s2n)[names(m$random.effects)]
+  expect_false(anyNA(ml.s2))
+  # (s2.init: the log precisions given to INLA, without the residual)
+  expect_equal(unname(exp(-m$s2.init)), unname(pmax(ml.s2, 1e-4)), tolerance = 1e-6)
+})

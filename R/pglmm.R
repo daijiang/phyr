@@ -1429,7 +1429,18 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     cov_ranef_updated <- NULL
   }
 
-  # initial values for bayesian analysis: binomial and gaussian
+  # initial values for bayesian analysis: binomial and gaussian. INLA takes
+  # the variances in the order of random.effects; the fit gives those of the
+  # terms with one value per level (s2r) and of the nested terms (s2n); NULL
+  # (the default initial values) if they do not match the terms
+  ml_init_s2 <- function(z) {
+    nested <- vapply(random.effects, length, 1L) %in% c(1, 2, 4)
+    if (length(z$s2r) != sum(!nested) || length(z$s2n) != sum(nested)) return(NULL)
+    s2 <- numeric(length(random.effects))
+    s2[!nested] <- z$s2r
+    s2[nested] <- z$s2n
+    s2
+  }
   if (bayes & ML.init & (family %in% c("binomial", "gaussian", "poisson"))) {
     if (family == "gaussian") {
       ML.init.z <- try(communityPGLMM.gaussian(
@@ -1440,7 +1451,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
         verbose = verbose, cpp = cpp, optimizer = optimizer
       ))
       if (!inherits(ML.init.z, "try-error")) {
-        s2.init <- c(ML.init.z$s2r, ML.init.z$s2n, ML.init.z$s2resid)
+        s2 <- ml_init_s2(ML.init.z)
+        s2.init <- if (!is.null(s2)) c(s2, ML.init.z$s2resid)
         B.init <- ML.init.z$B[, 1, drop = TRUE]
       } else {
         warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE)
@@ -1459,7 +1471,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
         verbose = verbose, cpp = cpp, optimizer = optimizer
       ))
       if (!inherits(ML.init.z, "try-error")) {
-        s2.init <- c(ML.init.z$s2r, ML.init.z$s2n)
+        s2.init <- ml_init_s2(ML.init.z)
         B.init <- ML.init.z$B[, 1, drop = TRUE]
       } else {
         warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE)
