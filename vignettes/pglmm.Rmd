@@ -50,7 +50,7 @@ The families of `pglmm()` (and `pglmm_compare()`), with what each supports. With
 
 Notes:
 
-- Prior `weights` divide the residual variance of gaussian models (as `lmer()`), are the numbers of trials of binomial and beta-binomial models (with proportions as response), and multiply the log-likelihood of each observation for the other families (as `glm()` and `glmmTMB()`); with `bayes = TRUE`, they are available for all families but the zero-inflated ones.
+- Prior `weights` divide the residual variance of gaussian models (as `lmer()`), are the numbers of trials of binomial and beta-binomial models (with proportions as response), and multiply the log-likelihood of each observation for the other families (as `glm()` and `glmmTMB()`); with `bayes = TRUE`, they are available for all families (the numbers of trials of zero-inflated binomial proportions).
 - An observation-level random term `1|obs` is added to poisson models and binomial models with trials (`add.obs.re = TRUE`) to account for overdispersion; the families with a dispersion parameter do not need it. A nested term without phylogeny with one observation per combination of its grouping variables (e.g. `(1 | sp@site)`) is such a term: it replaces `1|obs`, and is dropped (with a warning) when it cannot be estimated (gaussian and binary data).
 - For the zero-inflated families, `fitted()` and `predict(type = "response")` give the mean of the response, `(1 - zi) * mu`; the random terms act on the count part.
 - All families take random slopes, nested terms (with `repulsion`), covariance matrices in `cov_ranef`, `random.effects` lists and `offset()` terms, and work with the methods listed at the end of this vignette.

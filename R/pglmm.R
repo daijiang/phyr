@@ -438,8 +438,9 @@
 #'   the Bayesian model fit? Sometimes this can be helpful, but it may not help (INLA can
 #'   then find another mode of the posterior); thus, we set the default to \code{FALSE}. The
 #'   estimates are those of the fit with \code{bayes = FALSE} and the sparse code (with the
-#'   Laplace approximation for binomial and poisson models; PQL with \code{sparse = FALSE}).
-#'   Only for gaussian, binomial and poisson models.
+#'   Laplace approximation for the families other than gaussian; PQL for binomial and poisson
+#'   models with \code{sparse = FALSE}). For all families but "zeroinflated.binomial" (which has
+#'   no maximum likelihood fit).
 #' @param tree,tree_site Defunct (removed in phyr 1.9.0): give the phylogenies in
 #'   \code{cov_ranef}, e.g. \code{cov_ranef = list(sp = tree, site = tree_site)}.
 #' @param bayes_options Additional options to pass to INLA when \code{bayes = TRUE}. A named list where the
@@ -557,11 +558,11 @@
 #'   each observation (as [glm()] and `glmmTMB()`). Available with
 #'   `bayes = FALSE`, for gaussian models fitted with the sparse code (the default) and
 #'   for the other families with `method = "Laplace"` (the default), and with
-#'   `bayes = TRUE` (except for the zero-inflated families), where INLA scales the
+#'   `bayes = TRUE`, where INLA scales the
 #'   precision of gaussian observations by the weights (its `scale`), uses them as the
-#'   numbers of trials of binomial and beta-binomial observations (`Ntrials`), and
-#'   multiplies the log-likelihood of poisson, negative binomial, Gamma and beta
-#'   observations by them (its `weights`, which INLA describes as experimental).
+#'   numbers of trials of binomial, beta-binomial and zero-inflated binomial observations
+#'   (`Ntrials`), and multiplies the log-likelihood of the observations of the other
+#'   families by them (its `weights`, which INLA describes as experimental).
 #' @param sparse_method With \code{sparse = TRUE} and \code{bayes = TRUE}, how the
 #'   phylogenetic terms are given to INLA. \code{"precision"} (default): as a latent field
 #'   over all nodes of the phylogeny (tips and internal nodes, without the root), with the
@@ -1507,8 +1508,23 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   }
 
   if (bayes & ML.init & (family %nin% c("binomial", "gaussian", "poisson"))) {
-    warning("ML.init option is only available for binomial, poisson and gaussian families. You will have to
-            specify initial values manually if you think the default are problematic.")
+    # the other families: the fit by maximum likelihood with the sparse code
+    # (Laplace), whose terms have the names of random.effects
+    if (prep_re) {
+      init <- pglmm_bayes_ml_init(
+        formula = fm_original, data = data, family = family, cov_ranef = cov_ranef,
+        random.effects = NULL, REML = REML, add.obs.re = add.obs.re, maxit = maxit,
+        standardize_cov = standardize_cov, phylo_only = phylo_only, terms = names(random.effects),
+        repulsion = repulsion
+      )
+      if (!is.null(init)) {
+        s2.init <- init$s2
+        B.init <- init$B
+      }
+    } else {
+      warning("ML.init is only available with random terms in the formula for family = \"", family,
+              "\" and sparse = FALSE.", call. = FALSE)
+    }
   }
 
   if (bayes) {

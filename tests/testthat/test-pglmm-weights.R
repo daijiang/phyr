@@ -170,6 +170,8 @@ test_that("weights with bayes = TRUE: as cbind() (binomial), duplicated rows (po
   # the dense INLA model takes them too
   gd <- qpglmm(update(f, y ~ .), d, cov_ranef = cr, bayes = TRUE, weights = w, sparse = FALSE)
   expect_equal(B(gd), B(gw), tolerance = 0.01)
-  expect_error(qpglmm(update(f, count ~ .), d, "zeroinflated.poisson", cov_ranef = cr, bayes = TRUE,
-                      weights = k), "zero-inflated")
+  # zero-inflated families (they were an error): the weights of the log-likelihood
+  zw <- qpglmm(update(f, count ~ .), d, "zeroinflated.poisson", cov_ranef = cr, bayes = TRUE,
+               weights = k)
+  expect_equal(zw$prior.weights, as.numeric(d$k))
 })

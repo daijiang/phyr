@@ -54,15 +54,15 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   # models, the precision of each observation multiplied by its weight (scale
   # of INLA); for binomial models, the numbers of trials of a proportion as
   # response (Ntrials, with the numbers of successes as response), also for
-  # beta-binomial models; for poisson, negative binomial, Gamma and beta
-  # models, the weights multiply the log-likelihood of each observation
-  # (weights of INLA)
+  # beta-binomial and zero-inflated binomial models; for poisson, negative
+  # binomial, Gamma and beta models (and their zero-inflated forms), the
+  # weights multiply the log-likelihood of each observation (weights of INLA)
   prior.weights <- pglmm_prior_weights(data)
   if (!is.null(prior.weights)) {
-    if (family != base_family) {
-      stop("weights are not available with the zero-inflated families.", call. = FALSE)
-    }
-    if (family %in% c("binomial", "betabinomial")) {
+    # (also for the zero-inflated families: the numbers of trials of
+    # zero-inflated binomial proportions, and the weights of the log-likelihood
+    # of the zero-inflated poisson and negative binomial observations)
+    if (family %in% c("binomial", "betabinomial", "zeroinflated.binomial")) {
       if (!is.null(Ntrials)) {
         stop("give binomial data either as cbind(successes, failures) or as proportions with ",
              "weights (the numbers of trials), not both.", call. = FALSE)
@@ -474,7 +474,10 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   }
   if (!is.null(prior.weights)) {
     if (family == "gaussian") argus$scale <- prior.weights
-    if (family %in% c("poisson", "nbinomial", "gamma", "beta")) argus$weights <- prior.weights
+    if (family %in% c("poisson", "nbinomial", "gamma", "beta", "zeroinflatedpoisson1",
+                      "zeroinflatednbinomial1")) {
+      argus$weights <- prior.weights
+    }
   }
 
   out <- do.call(INLA::inla, argus)
@@ -734,24 +737,27 @@ pglmm_inla_vb_limit <- function(bayes_options) {
 
 # Initial values of the variances of the random terms (named terms, in this
 # order; and the residual variance of gaussian models) and of the fixed
-# effects for bayes = TRUE with ML.init = TRUE (gaussian, binomial and poisson
-# models): the fit by (restricted) maximum likelihood with the sparse code.
+# effects for bayes = TRUE with ML.init = TRUE (the families of bayes = FALSE):
+# the fit by (restricted) maximum likelihood with the sparse code.
 # NULL, with a warning, if this fit fails.
 pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects, REML,
                                 add.obs.re, maxit, standardize_cov, phylo_only, terms,
                                 repulsion = FALSE) {
-  if (family %nin% c("gaussian", "binomial", "poisson")) {
-    warning("ML.init option is only available for binomial, poisson and gaussian families. You will ",
-            "have to specify initial values manually if you think the default are problematic.",
+  # (the families of bayes = FALSE: all but zeroinflated.binomial)
+  if (family %nin% c("gaussian", pglmm_laplace_families)) {
+    warning("ML.init is not available for family = \"", family, "\" (it has no maximum likelihood ",
+            "fit); give initial values with s2.init if the default ones are problematic.",
             call. = FALSE)
     return(NULL)
   }
-  ml <- try(suppressMessages(pglmm_fit(
+  # (the warnings of this fit, e.g. at a variance of zero, are not those of
+  # the model fitted: it only gives starting values)
+  ml <- try(suppressWarnings(suppressMessages(pglmm_fit(
     formula = formula, data = data, family = family, cov_ranef = cov_ranef,
     random.effects = random.effects, REML = REML, add.obs.re = add.obs.re, maxit = maxit,
     bayes = FALSE, sparse = TRUE, method = "Laplace", standardize_cov = standardize_cov,
     phylo_only = phylo_only, repulsion = repulsion
-  )), silent = TRUE)
+  ))), silent = TRUE)
   if (inherits(ml, "try-error")) {
     warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
             call. = FALSE)

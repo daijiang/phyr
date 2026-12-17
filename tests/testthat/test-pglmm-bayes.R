@@ -494,3 +494,35 @@ test_that("binomial models with the probit and cloglog links", {
     expect_equal(dim(simulate(b, nsim = 2)), c(nrow(s$d), 2L))
   }
 })
+
+test_that("ML.init and weights for the families other than gaussian, binomial and poisson", {
+  skip_if_no_inla()
+  s <- sim_bayes_data(nsp = 30, nsite = 6)
+  set.seed(2)
+  s$d$zi <- ifelse(runif(nrow(s$d)) < 0.3, 0, s$d$count)
+  s$d$w <- runif(nrow(s$d), 0.5, 2)
+  for (sp in list(NULL, FALSE)) {
+    b0 <- fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "betabinomial", sparse = sp)
+    # (it was not available: a warning, and the default initial values)
+    b1 <- expect_silent(fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "betabinomial",
+                                  sparse = sp, ML.init = TRUE))
+    ml <- suppressMessages(pglmm(cbind(succ, fail) ~ x + (1 | sp__), data = s$d, family = "betabinomial",
+                                 cov_ranef = list(sp = s$phy)))
+    # the initial values are the variances of the maximum likelihood fit
+    expect_equal(exp(-b1$s2.init), unname(pmax(ml$s2r, 1e-4)), tolerance = 1e-6)
+    expect_equal(b1$B, b0$B, tolerance = 1e-2)
+  }
+  expect_warning(fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "zeroinflated.binomial",
+                           ML.init = TRUE), "no maximum likelihood fit")
+  # weights of zero-inflated models (they were an error): as with bayes = FALSE
+  ml <- suppressMessages(pglmm(zi ~ x + (1 | sp__), data = s$d, cov_ranef = list(sp = s$phy),
+                               family = "zeroinflated.poisson", REML = FALSE, weights = w))
+  bw <- fit_bayes(zi ~ x + (1 | sp__), s, family = "zeroinflated.poisson", weights = s$d$w)
+  expect_equal(unname(bw$B), unname(ml$B[, 1]), tolerance = 0.15)
+  expect_equal(bw$zi, ml$zi, tolerance = 0.1)
+  s$d$p <- s$d$succ / s$d$n
+  z1 <- fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "zeroinflated.binomial")
+  z2 <- fit_bayes(p ~ x + (1 | sp__), s, family = "zeroinflated.binomial", weights = s$d$n)
+  expect_equal(z2$B, z1$B, tolerance = 1e-3)
+  expect_equal(z2$zi, z1$zi, tolerance = 1e-2)
+})

@@ -207,8 +207,9 @@ likelihood estimates be calculated and used as initial values for
 the Bayesian model fit? Sometimes this can be helpful, but it may not help (INLA can
 then find another mode of the posterior); thus, we set the default to \code{FALSE}. The
 estimates are those of the fit with \code{bayes = FALSE} and the sparse code (with the
-Laplace approximation for binomial and poisson models; PQL with \code{sparse = FALSE}).
-Only for gaussian, binomial and poisson models.}
+Laplace approximation for the families other than gaussian; PQL for binomial and poisson
+models with \code{sparse = FALSE}). For all families but "zeroinflated.binomial" (which has
+no maximum likelihood fit).}
 
 \item{s2.init}{Initial estimate of s2 (default 1; \code{NULL} uses the
 defaults of \code{\link[=pglmm]{pglmm()}}).}
@@ -293,11 +294,11 @@ response is a proportion and the weights are the numbers of trials (as
 each observation (as \code{\link[=glm]{glm()}} and \code{glmmTMB()}). Available with
 \code{bayes = FALSE}, for gaussian models fitted with the sparse code (the default) and
 for the other families with \code{method = "Laplace"} (the default), and with
-\code{bayes = TRUE} (except for the zero-inflated families), where INLA scales the
+\code{bayes = TRUE}, where INLA scales the
 precision of gaussian observations by the weights (its \code{scale}), uses them as the
-numbers of trials of binomial and beta-binomial observations (\code{Ntrials}), and
-multiplies the log-likelihood of poisson, negative binomial, Gamma and beta
-observations by them (its \code{weights}, which INLA describes as experimental).}
+numbers of trials of binomial, beta-binomial and zero-inflated binomial observations
+(\code{Ntrials}), and multiplies the log-likelihood of the observations of the other
+families by them (its \code{weights}, which INLA describes as experimental).}
 
 \item{object}{A fitted model with class pglmm_compare.}
 
