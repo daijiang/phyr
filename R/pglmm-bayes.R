@@ -29,19 +29,26 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   sparse <- !is.null(sparse_terms)
   q <- if (sparse) length(sparse_terms) else length(random.effects)
 
-  if (is.matrix(Y) && ncol(Y) == 2) { # success, fails for binomial data
+  base_family <- gsub("zeroinflated.", "", family, fixed = TRUE)
+
+  # the response given to INLA is the column .pglmm_response of its data (the
+  # response of the formula, evaluated): for binomial data given as
+  # cbind(successes, failures), the numbers of successes (also when they are
+  # expressions, e.g. cbind(n - failures, failures)), with the numbers of
+  # trials in Ntrials; a factor response of binomial models is 0 for its
+  # first level and 1 for the others, and a logical one 1 for TRUE (as glm()
+  # and bayes = FALSE)
+  if (base_family == "binomial" && is.factor(Y)) Y <- as.numeric(Y != levels(Y)[1])
+  if (is.logical(Y)) Y <- as.numeric(Y)
+  if (is.matrix(Y) && ncol(Y) == 2) { # successes, failures
     Ntrials <- rowSums(Y) # total trials
-    Y <- Y[, 1] # success
-    # update formula
-    left_side <- all.vars(update(formula, . ~ 0))[1]
-    formula_bayes <- formula
-    formula_bayes[[2]] <- as.name(left_side)
+    Y <- Y[, 1] # successes
   } else {
-    formula_bayes <- formula
     Ntrials <- NULL
   }
-
-  base_family <- gsub("zeroinflated.", "", family, fixed = TRUE)
+  Y <- as.vector(Y)
+  formula_bayes <- formula
+  formula_bayes[[2]] <- as.name(".pglmm_response")
 
   # prior weights (weights of pglmm()), as with bayes = FALSE: for gaussian
   # models, the precision of each observation multiplied by its weight (scale
@@ -65,8 +72,6 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
       }
       Y <- as.numeric(Y) * prior.weights
       if (any(abs(Y - round(Y)) > 1e-7)) warning("non-integer #successes in a binomial pglmm!", call. = FALSE)
-      data$.pglmm_successes <- Y
-      formula_bayes[[2]] <- as.name(".pglmm_successes")
       Ntrials <- prior.weights
     }
   }
@@ -283,10 +288,13 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }
   }
 
+  # (data are kept as given for the fitted model)
+  data.inla <- data
+  data.inla$.pglmm_response <- Y
   argus <- c(
     list(
       formula = as.formula(inla_formula),
-      data = data,
+      data = data.inla,
       verbose = verbose,
       family = family
     ),
@@ -338,7 +346,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     # response stays of length n
     X.names <- paste0("inla_X", seq_len(p))
     data_A <- stats::setNames(lapply(seq_len(p), function(j) c(X[, j], rep(0, ncol(inla_A) - n))), X.names)
-    for (v in all.vars(formula_bayes[[2]])) data_A[[v]] <- data[[v]]
+    data_A$.pglmm_response <- Y
     argus$formula <- as.formula(paste(deparse(formula_bayes[[2]]), "~ -1 +", paste(X.names, collapse = " + "),
                                       "+", f_form))
     argus$data <- data_A
