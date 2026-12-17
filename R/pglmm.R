@@ -776,7 +776,8 @@
 #'   i.e. it is similar to \code{Y - predict(merMod, re.form = NA)} for models fitted with lme4.
 #'   To get residuals after accounting for both fixed and random terms, use \code{residuals()}.
 #'   For the generalized linear mixed model, these are the predicted residuals in the
-#'   logit -1 space.}
+#'   logit -1 space. With \code{bayes = TRUE}, the response minus the fitted values (their
+#'   posterior summaries, with the random effects), as proportions for binomial data.}
 #' \item{mu}{predicted mean values for the generalized linear mixed model (i.e., similar to \code{fitted(merMod)}).
 #'   Set to NULL for linear mixed models, for which we can use [fitted()].}
 #' \item{nested}{matrices used to construct the nested design matrix. This is set to NULL if \code{bayes = TRUE}}

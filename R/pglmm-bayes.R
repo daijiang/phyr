@@ -149,8 +149,10 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
 
   if (prior == "pc.prior.auto") {
     if (family == "gaussian") {
-      lmod <- lm(formula, data)
-      sdres <- sd(residuals(lmod))
+      # (with prior weights, the residual standard deviation of an
+      # observation of weight 1)
+      lmod <- init_fit(lm)
+      sdres <- if (is.null(prior.weights)) sd(residuals(lmod)) else stats::sigma(lmod)
       pcprior <- list(prec = list(prior = "pc.prec", param = c(3 * sdres, 0.01)))
     } else {
       # other families: P(sd > 1) = 0.1 on the scale of the link function
@@ -535,7 +537,8 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   }
   # with the matrix A (sparse_method = "flow"), the first n fitted values are
   # those of the observations
-  H <- Y - out$summary.fitted.values[seq_len(n), marginal.summ, drop = TRUE]
+  # (binomial data with numbers of trials: as proportions, as the fitted values)
+  H <- (if (!is.null(Ntrials)) Y / Ntrials else Y) - out$summary.fitted.values[seq_len(n), marginal.summ, drop = TRUE]
   mu <- out$summary.fitted.values[seq_len(n), marginal.summ, drop = FALSE]
 
   if (sparse) {
@@ -937,6 +940,11 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
   size <- if (trials) rep_len(pglmm_binomial_size(object), n) else 1
   value <- if (!is.null(spec)) pglmm_disp_value(object, spec)
   pw <- if (is.null(object$prior.weights)) 1 else object$prior.weights
+  if (!is.null(object$prior.weights) && !is.null(spec) && !trials) {
+    # (weights of the log-likelihood of poisson and negative binomial models,
+    # as with bayes = FALSE)
+    warning("ignoring prior weights", call. = FALSE)
+  }
 
   # k draws of the mean (of the count distribution, for zero-inflated
   # families), as an n x k matrix

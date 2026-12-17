@@ -285,3 +285,20 @@ test_that("confint() of bayesian fits: credible intervals at any level", {
     expect_equal(rownames(ci50), rownames(ci95))
   }
 })
+
+test_that("H, the prior of weighted gaussian models, and simulate() with weights", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  # H: the response minus the fitted values, as proportions for binomial data
+  m <- fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "binomial")
+  expect_equal(as.vector(m$H), s$d$succ / s$d$n - as.vector(m$mu[, 1]))
+  # pc.prior.auto of weighted gaussian models: from the weighted linear model
+  set.seed(9)
+  s$d$w <- runif(nrow(s$d), 0.5, 2)
+  m <- fit_bayes(y ~ x + (1 | sp__), s, weights = s$d$w)
+  param <- m$inla.model$all.hyper$random[[1]]$hyper$theta$param
+  expect_equal(as.vector(param[1]), 3 * stats::sigma(lm(y ~ x, data = s$d, weights = w)))
+  # weights of poisson models: not used by simulate(), as with bayes = FALSE
+  m <- fit_bayes(count ~ x + (1 | sp__), s, family = "poisson", weights = s$d$w)
+  expect_warning(simulate(m, nsim = 2), "ignoring prior weights")
+})
