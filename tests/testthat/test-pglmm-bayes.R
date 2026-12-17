@@ -373,3 +373,18 @@ test_that("plot_bayes() works when a random term has the name of a fixed effect"
     expect_setequal(labs[[2]], c("(Intercept)", "x"))
   }
 })
+
+test_that("df.residual() counts the dispersion of negative binomial and zero-inflated models", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  set.seed(1)
+  s$d$zi <- ifelse(runif(nrow(s$d)) < 0.4, 0, s$d$count)
+  for (f in list(c("count", "nbinomial"), c("zi", "zeroinflated.nbinomial"))) {
+    fm <- as.formula(paste(f[1], "~ x + (1 | sp__)"))
+    b <- fit_bayes(fm, s, family = f[2])
+    ml <- suppressWarnings(pglmm(fm, data = s$d, cov_ranef = list(sp = s$phy), family = f[2]))
+    # (as with bayes = FALSE: they were left out)
+    expect_equal(df.residual(b), df.residual(ml))
+    expect_equal(df.residual(b), nrow(s$d) - 2 - 2 - (f[2] == "zeroinflated.nbinomial") - 1)
+  }
+})

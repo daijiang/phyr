@@ -59,7 +59,9 @@ df.residual.communityPGLMM <- function(object, ...) {
   npar <- if (!isTRUE(object$bayes) && !is.null(object$AIC)) {
     attr(pglmm_logLik(object), "df")
   } else {
-    ncol(object$X) + nrow(VarCorr(object))
+    # (with the dispersion of the families that have one: theta of negative
+    # binomial models, zi of zero-inflated models)
+    ncol(object$X) + nrow(VarCorr(object)) + length(pglmm_disp_value(object))
   }
   n - npar
 }

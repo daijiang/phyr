@@ -30,6 +30,7 @@
 * `bayes = TRUE`: `H` of zero-inflated models is the response minus the fitted values, `(1 - zi)` times the means of the count (or binomial) part, as `fitted()` (it was the response minus the means of the count part, whose mean was below zero).
 * `simulate(re.form = NA)` of models fitted with `bayes = TRUE` (with the default `full = FALSE`) draws the fixed effects with their posterior correlations (`B.cov`, through a Gaussian copula on their posterior marginals); they were drawn independently, so that the variance of the simulated responses was wrong when the fixed effects are correlated (twice too large with an uncentred covariate). The documentation of `full` says that with `re.form = NULL`, the means of the observations are drawn from their own marginals.
 * `plot_bayes()`: works when a random term has the name of a fixed effect (e.g. a random slope `x` of a `random.effects` list); it failed with `sort = TRUE` ("factor level is duplicated"), and plotted twice the samples of both with `sort = FALSE`.
+* `df.residual()` of models fitted with `bayes = TRUE` counts the dispersion parameters (`theta` of negative binomial models, `zi` of zero-inflated models), as documented and as with `bayes = FALSE`.
 
 # phyr 1.9.7
 
