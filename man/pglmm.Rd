@@ -102,7 +102,7 @@ object (e.g. \code{binomial(link = "cloglog")}). For binomial and
 Poisson data, we use the canonical logit and log link functions, respectively, by
 default; binomial models can also have the probit or the complementary log-log link,
 with \code{family = binomial(link = "probit")} or \code{binomial(link = "cloglog")}
-(with \code{bayes = FALSE} and \code{method = "Laplace"}). The cloglog link is the
+(with \code{bayes = FALSE} and \code{method = "Laplace"}, or with \code{bayes = TRUE}). The cloglog link is the
 usual one for presence/absence data from plots of different sizes or sampling efforts:
 with \code{offset(log(area))} in the formula, the probability of presence is
 \eqn{1 - \exp(-\lambda \, area)}{1 - exp(-lambda area)}, as for a poisson number of

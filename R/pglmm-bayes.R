@@ -80,6 +80,10 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   # (the fit stores the name of the family given, e.g. zeroinflated.poisson,
   # as with bayes = FALSE; INLA gets its own, e.g. zeroinflatedpoisson1)
   family.given <- family
+  # the link of binomial models (probit or cloglog; NULL: the default, logit),
+  # given to INLA in control.family
+  link <- attr(family, "link")
+  family <- as.vector(family)
   if (family == "zeroinflated.binomial") {
     family <- "zeroinflatedbinomial1"
   }
@@ -143,6 +147,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
       Gamma = stats::Gamma(link = "log"),
       beta = stats::quasibinomial(),
       betabinomial = stats::binomial(),
+      binomial = stats::binomial(link = if (is.null(link)) "logit" else link),
       base_family
     )
     glm_bayes <- init_fit(glm, family = glm_family)
@@ -462,6 +467,10 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }
   } else {
     argus$Ntrials <- Ntrials
+  }
+  if (!is.null(link)) {
+    if (is.null(argus$control.family)) argus$control.family <- list()
+    if (is.null(argus$control.family$control.link)) argus$control.family$control.link <- list(model = link)
   }
   if (!is.null(prior.weights)) {
     if (family == "gaussian") argus$scale <- prior.weights

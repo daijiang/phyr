@@ -176,7 +176,7 @@
 #'   Poisson data, we use the canonical logit and log link functions, respectively, by
 #'   default; binomial models can also have the probit or the complementary log-log link,
 #'   with \code{family = binomial(link = "probit")} or \code{binomial(link = "cloglog")}
-#'   (with \code{bayes = FALSE} and \code{method = "Laplace"}). The cloglog link is the
+#'   (with \code{bayes = FALSE} and \code{method = "Laplace"}, or with \code{bayes = TRUE}). The cloglog link is the
 #'   usual one for presence/absence data from plots of different sizes or sampling efforts:
 #'   with \code{offset(log(area))} in the formula, the probability of presence is
 #'   \eqn{1 - \exp(-\lambda \, area)}{1 - exp(-lambda area)}, as for a poisson number of
@@ -1196,10 +1196,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   family <- pglmm_family_name(family) # "gamma" for "Gamma"; links of family objects
   if (!is.null(attr(family, "link"))) {
-    if (bayes) {
-      stop("Links other than the default one are not available with bayes = TRUE yet.", call. = FALSE)
-    }
-    if (length(method) == 1 && identical(method, "PQL")) {
+    # (with bayes = TRUE, the link of the binomial likelihood of INLA)
+    if (!bayes && length(method) == 1 && identical(method, "PQL")) {
       stop("The ", attr(family, "link"), " link is only available with method = \"Laplace\".",
            call. = FALSE)
     }

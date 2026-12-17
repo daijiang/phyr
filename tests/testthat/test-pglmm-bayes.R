@@ -473,3 +473,24 @@ test_that("Gamma, beta and beta-binomial models give the estimates of bayes = FA
     }
   }
 })
+
+test_that("binomial models with the probit and cloglog links", {
+  skip_if_no_inla()
+  s <- sim_bayes_data(nsp = 30, nsite = 6)
+  for (lk in c("probit", "cloglog")) {
+    b <- fit_bayes(yb ~ x + (1 | sp__), s, family = binomial(link = lk))
+    ml <- suppressMessages(pglmm(yb ~ x + (1 | sp__), data = s$d, cov_ranef = list(sp = s$phy),
+                                 family = binomial(link = lk), REML = FALSE))
+    # (they were an error)
+    expect_identical(attr(b$family, "link"), lk)
+    expect_identical(family(b)$link, lk)
+    # INLA fitted the model with the link: the medians of its fitted values are
+    # the inverse link of those of its linear predictor
+    lp <- b$inla.model$summary.linear.predictor[["0.5quant"]][seq_len(nrow(s$d))]
+    expect_equal(b$inla.model$summary.fitted.values[["0.5quant"]][seq_len(nrow(s$d))],
+                 binomial(link = lk)$linkinv(lp), tolerance = 1e-3)
+    expect_equal(unname(b$B), unname(ml$B[, 1]), tolerance = 0.15)
+    expect_output(print(b), paste0("binomial (", lk, " link) data"), fixed = TRUE)
+    expect_equal(dim(simulate(b, nsim = 2)), c(nrow(s$d), 2L))
+  }
+})
