@@ -349,3 +349,27 @@ test_that("simulate(re.form = NA) draws the fixed effects with their posterior c
   b <- simulate(m, 2000, re.form = NA, full = TRUE)
   expect_equal(mean(apply(a, 1, var)), mean(apply(b, 1, var)), tolerance = 0.1)
 })
+
+test_that("plot_bayes() works when a random term has the name of a fixed effect", {
+  skip_if_no_inla()
+  skip_if_not_installed("ggplot2")
+  skip_if_not_installed("ggridges")
+  skip_if_not_installed("dplyr")
+  skip_if_not_installed("tidyr")
+  s <- sim_bayes_data()
+  V <- ape::vcv(s$phy)
+  V <- V / max(V)
+  sp <- factor(s$d$sp, levels = s$phy$tip.label)
+  re <- list(sp = list(1, sp = sp, covar = V), x = list(s$d$x, sp = sp, covar = diag(20)))
+  m <- pglmm(y ~ x, data = s$d, random.effects = re, bayes = TRUE,
+             bayes_options = list(num.threads = "1:1"))
+  for (so in c(TRUE, FALSE)) {
+    # (it failed with sort = TRUE, and gave twice the samples of x with sort = FALSE)
+    p <- expect_silent(plot_bayes(m, sort = so, n_samp = 500))
+    expect_true(all(table(p$data$key) == 500))
+    b <- ggplot2::ggplot_build(p)
+    labs <- lapply(b$layout$panel_params, function(pp) as.vector(pp$y$get_labels()))
+    expect_setequal(labs[[1]], c("sp", "x", "residual"))
+    expect_setequal(labs[[2]], c("(Intercept)", "x"))
+  }
+})

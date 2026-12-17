@@ -118,20 +118,25 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
                         values_to = "val") |>
     dplyr::mutate(effect_type = "Fixed Effects")
   
+  # (key: the type of effect and the name, as a random term can have the name
+  # of a fixed effect, e.g. a random slope x of a random.effects list; the
+  # axis shows the name)
+  sep <- "\u001f"
   samps <- dplyr::bind_rows(random_samps, fixed_samps) |>
-    dplyr::mutate(effect_type = factor(effect_type, 
+    dplyr::mutate(key = paste0(effect_type, sep, var),
+                  effect_type = factor(effect_type, 
                                    levels = c("Random Effects", "Fixed Effects")))
   
   ci <- samps |>
-    dplyr::group_by(var, effect_type) |>
+    dplyr::group_by(key, var, effect_type) |>
     dplyr::summarise(lower = quantile(val, 0.025),
               upper = quantile(val, 0.975),
               mean = mean(val),
-              .groups = "drop_last")
+              .groups = "drop")
   
   if(sort){
     ci <- dplyr::arrange(ci, mean) |> dplyr::ungroup() |> 
-      dplyr::mutate(var = factor(as.character(var), levels = as.character(var)))
+      dplyr::mutate(key = factor(key, levels = key))
   }
   
   sig_vars <- ci |>
@@ -140,29 +145,30 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
                                ifelse(sign(lower) == sign(upper),
                                       "CI no overlap with zero",
                                       "CI overlaps zero"))) |>
-    dplyr::select(var, sig)
+    dplyr::select(key, sig)
   
   if(sort){
-    samps <- dplyr::mutate(samps, var = factor(var, levels = levels(sig_vars$var)))
+    samps <- dplyr::mutate(samps, key = factor(key, levels = levels(sig_vars$key)))
   }
   
   samps <- samps |>
-    dplyr::left_join(sig_vars, by = "var") |>
-    dplyr::group_by(var) |>
+    dplyr::left_join(sig_vars, by = "key") |>
+    dplyr::group_by(key) |>
     dplyr::filter(abs(val - mean(val)) < (10 * sd(val))) |> 
     dplyr::ungroup()
   
   pal <- c("#fc8d62", "#8da0cb")
-  p <- ggplot2::ggplot(samps, ggplot2::aes(val, var, height = ggplot2::after_stat(density))) +
+  p <- ggplot2::ggplot(samps, ggplot2::aes(val, key, height = ggplot2::after_stat(density))) +
     ggridges::geom_density_ridges(ggplot2::aes(alpha = sig, fill = sig), 
                                   stat = "density", adjust = 2, color = "gray70") +
-    ggplot2::geom_point(ggplot2::aes(x = mean, y = var), data = ci, inherit.aes = FALSE) +
-    ggplot2::geom_errorbar(ggplot2::aes(xmin = lower, xmax = upper, y = var), data = ci,
+    ggplot2::geom_point(ggplot2::aes(x = mean, y = key), data = ci, inherit.aes = FALSE) +
+    ggplot2::geom_errorbar(ggplot2::aes(xmin = lower, xmax = upper, y = key), data = ci,
                            inherit.aes = FALSE, width = 0.1, orientation = "y") +
     ggplot2::geom_vline(xintercept = 0, linetype = 2, colour = "grey40") +
     ggplot2::scale_alpha_manual(values = c(0.8, 0.2)) +
     ggplot2::scale_fill_manual(values = rev(pal)) +
     ggplot2::facet_wrap(~ effect_type, nrow = 2, scales = "free") +
+    ggplot2::scale_y_discrete(labels = function(k) sub(paste0("^[^", sep, "]*", sep), "", k)) +
     ggplot2::ylab("") +
     ggplot2::xlab("Estimate") +
     ggplot2::theme_minimal() +
