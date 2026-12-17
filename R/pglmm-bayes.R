@@ -199,9 +199,9 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
       # all levels of the term (for phylogenies: all nodes but the root, or all
       # branches for the flow)
       paste0("f(inla_effects[['", names(sparse_terms)[i], "']]",
-             if (!is.null(sparse_terms[[i]]$w)) paste0(", inla_weights[[", i, "]]"),
-             ", model = 'generic0', constr = FALSE, Cmatrix = inla_Cmat[[", i,
-             "]], values = inla_values[[", i, "]], initial = s2.init[", i, "], diagonal = diagonal)")
+             if (!is.null(sparse_terms[[i]]$w)) paste0(", phyr_inla$weights[[", i, "]]"),
+             ", model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i,
+             "]], values = phyr_inla$values[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
     }, "")
   } else {
     inla_effects <- vector("list", length = length(random.effects))
@@ -239,25 +239,25 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     for (i in seq_along(random.effects)) {
       if (length(random.effects[[i]]) == 3) { # non-nested term
         if (length(random.effects[[i]][[1]]) == 1) { # 1 | sp, 1 | sp__, 1 | site, 1 | site__
-          f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = inla_Cmat[[", i, "]], initial = s2.init[", i, "], diagonal = diagonal)")
+          f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
         } else { # x | sp, x | sp__, x | site, x | site__
-          f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], inla_weights[[", i, "]], model = 'generic0', constr = FALSE, Cmatrix = inla_Cmat[[", i, "]], initial = s2.init[", i, "], diagonal = diagonal)")
+          f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], phyr_inla$weights[[", i, "]], model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
         }
       } else { # nested term 1 | sp__@site, etc.
         if (length(random.effects[[i]]) == 4) {
           if (length(random.effects[[i]][[1]]) == 1) {
-            f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = inla_Cmat[[", i, "]], replicate = inla_reps[[", i, "]], initial = s2.init[", i, "], diagonal = diagonal)")
+            f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i, "]], replicate = phyr_inla$reps[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
           } else {
-            f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = inla_Cmat[[", i, "]], replicate = inla_reps[[", i, "]], initial = s2.init[", i, "], diagonal = diagonal)")
+            f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i, "]], replicate = phyr_inla$reps[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
           }
         } else { # length of 1 or 2: specified as a matrix (1|sp__@site) or list of 2 (x|sp__@site)
           if (length(random.effects[[i]]) == 1) { # (1|sp__@site) etc.
-            f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = inla_Cmat[[", i, "]], initial = s2.init[", i, "], diagonal = diagonal)")
+            f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
           } else {
             if (length(random.effects[[i]]) == 2) { # (x|sp__@site) etc.
-              f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], inla_weights[[", i, "]], model = 'generic0', constr = FALSE, Cmatrix = inla_Cmat[[", i, "]], initial = s2.init[", i, "], diagonal = diagonal)")
+              f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], phyr_inla$weights[[", i, "]], model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
             } else { # other lengths? just in case ...
-              f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = inla_Cmat[[", i, "]], initial = s2.init[", i, "], diagonal = diagonal)")
+              f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
             }
           }
         }
@@ -267,7 +267,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
 
   if (prior != "inla.default") {
     f_form <- unname(sapply(f_form, function(x) {
-      gsub(pattern = "[)]$", replacement = ", hyper = pcprior)", x)
+      gsub(pattern = "[)]$", replacement = ", hyper = phyr_inla$hyper)", x)
     }))
   }
 
@@ -288,8 +288,24 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }
   }
 
+  # the objects of the f() terms, in one object with a reserved name: INLA
+  # evaluates the arguments of f() in its data first, so that columns of the
+  # data with the names of these objects (e.g. diagonal) replaced them; the
+  # columns that would hide phyr_inla or inla_effects (the levels of the
+  # terms, whose name labels the terms of the fit) are not given to INLA (a
+  # name without a leading dot, which INLA drops with sparse_method = "flow")
+  phyr_inla <- list(weights = inla_weights, Cmat = inla_Cmat,
+                    values = if (sparse) inla_values, reps = if (!sparse) inla_reps,
+                    s2 = s2.init, diagonal = diagonal,
+                    hyper = if (prior != "inla.default") pcprior)
+  reserved <- c("inla_effects", "phyr_inla", ".pglmm_response")
+  bad <- intersect(all.vars(formula_bayes[[3]]), reserved)
+  if (length(bad)) {
+    stop("The names ", paste(bad, collapse = ", "), " are used by pglmm(bayes = TRUE); rename ",
+         if (length(bad) > 1) "these variables." else "this variable.", call. = FALSE)
+  }
   # (data are kept as given for the fitted model)
-  data.inla <- data
+  data.inla <- data[setdiff(names(data), reserved)]
   data.inla$.pglmm_response <- Y
   argus <- c(
     list(

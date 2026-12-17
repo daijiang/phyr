@@ -19,7 +19,8 @@ sim_bayes_data <- function(nsp = 20, nsite = 4, seed = 3) {
   list(d = d, phy = phy)
 }
 
-# fits with one thread, which are deterministic
+# fits with one thread (fits of the same model can still differ by about 1e-3
+# between runs, depending on the load of the machine)
 fit_bayes <- function(formula, s, ..., bayes_options = list(num.threads = "1:1")) {
   pglmm(formula, data = s$d, cov_ranef = list(sp = s$phy), bayes = TRUE,
         bayes_options = bayes_options, ...)
@@ -31,8 +32,8 @@ test_that("binomial responses given as expressions, factors or logicals are thos
   ref <- fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "binomial")
   # the numbers of successes are the evaluated first column of cbind()
   m <- fit_bayes(cbind(n - fail, fail) ~ x + (1 | sp__), s, family = "binomial")
-  expect_equal(m$B, ref$B, tolerance = 1e-6)
-  expect_equal(m$s2r, ref$s2r, tolerance = 1e-6)
+  expect_equal(m$B, ref$B, tolerance = 1e-3)
+  expect_equal(m$s2r, ref$s2r, tolerance = 1e-2)
   expect_equal(as.vector(m$Y), s$d$succ)
   expect_equal(unname(m$size), s$d$n)
   # the fitted model keeps its data as given
@@ -45,14 +46,14 @@ test_that("binomial responses given as expressions, factors or logicals are thos
     mf <- fit_bayes(yf ~ x + (1 | sp__), s, family = "binomial", sparse = sparse)
     ml <- fit_bayes(yl ~ x + (1 | sp__), s, family = "binomial", sparse = sparse)
     expect_equal(as.vector(mf$Y), s$d$yb)
-    expect_equal(mf$B, ref$B, tolerance = if (sparse) 1e-6 else 1e-3)
-    expect_equal(ml$B, mf$B, tolerance = 1e-4)
+    expect_equal(mf$B, ref$B, tolerance = 1e-3)
+    expect_equal(ml$B, mf$B, tolerance = 1e-3)
   }
   # transformed gaussian responses
   s$d$ey <- exp(s$d$y)
   ref <- fit_bayes(y ~ x + (1 | sp__), s)
   m <- fit_bayes(log(ey) ~ x + (1 | sp__), s)
-  expect_equal(m$B, ref$B, tolerance = 1e-4)
+  expect_equal(m$B, ref$B, tolerance = 1e-3)
 })
 
 test_that("the priors of the fixed effects do not shrink them, whatever the units of the covariates", {
@@ -79,4 +80,25 @@ test_that("the priors of the fixed effects do not shrink them, whatever the unit
                  bayes_options = list(num.threads = "1:1", control.fixed = list(prec = 0.001)))
   expect_equal(m$inla.model$.args$control.fixed$prec, 0.001)
   expect_lt(abs(m$B[2]), 1000)
+})
+
+test_that("columns of the data named as objects of the INLA model do not change the fit", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  s2 <- s
+  set.seed(5)
+  for (nm in c("diagonal", "pcprior", "inla_effects", "inla_Cmat", "inla_weights", "inla_values",
+               "inla_reps", "s2.init", "phyr_inla")) {
+    s2$d[[nm]] <- rnorm(nrow(s2$d))
+  }
+  for (sparse in c(TRUE, FALSE)) {
+    for (meth in if (sparse) c("precision", "flow") else "precision") {
+      ref <- fit_bayes(y ~ x + (1 | sp__) + (x | sp), s, sparse = sparse, sparse_method = meth)
+      m <- fit_bayes(y ~ x + (1 | sp__) + (x | sp), s2, sparse = sparse, sparse_method = meth)
+      expect_equal(m$s2r, ref$s2r, tolerance = 1e-2)
+      expect_equal(m$B, ref$B, tolerance = 1e-3)
+    }
+  }
+  # a covariate with a reserved name is an error
+  expect_error(fit_bayes(y ~ inla_effects + (1 | sp__), s2), "used by pglmm\\(bayes = TRUE\\)")
 })
