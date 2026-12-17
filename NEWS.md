@@ -41,6 +41,7 @@
 
 ## Documentation
 
+* `?pglmm` (argument `bayes`), the vignette "Usage of pglmm()" and the README say when to use `bayes = TRUE`: both fits give similar estimates for all the families, and `bayes = FALSE` was faster at all the sizes we tried (2 to 5 times for most families, with 5000 to 100,000 observations; the vignette "Performance benchmark" has the times), so the size of the data is not a reason to use INLA; use it for posterior distributions (credible intervals of all the parameters, ancestral states or branch rates, DIC and WAIC).
 * The help pages and vignettes were brought up to date with the families and methods added since phyr 1.9.0: e.g. `?pglmm` lists all the families in its Value and the elements `phi`, `zi`, `WAIC`, `df`, `prior.weights` and `offset`, corrects the equations of its Details, says that `1|obs` is not added for binary data and which arguments are only used by PQL, and no longer says that `bayes = TRUE` with `repulsion` uses dense matrices; `?pglmm_compare`, `confint()`, `pglmm_profile_LRT()`, `pglmm_boot_LRT()`, `logLik()`, `sigma()`, `tidy()`, `fixef()`, `VarCorr()`, `fitted()`, `predict()` and `simulate()` describe all the families (e.g. the means `(1 - zi) * mu` of the zero-inflated families, the prior weights that `simulate()` ignores) and the results with `bayes = TRUE`; the data sets `phylotree` and `oldfield` are described as they are.
 
 # phyr 1.9.7

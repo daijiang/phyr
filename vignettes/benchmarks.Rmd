@@ -257,6 +257,34 @@ The same full model, fitted with the sparse code (the default), with the dense c
 
 Time (seconds; phyr 1.1.3 was stopped after 900 seconds). The dense code needed 3.3 GB of memory with 400 species and 9.3 GB with 1000 species, the sparse code 0.4 to 0.5 and 0.5 to 0.6 GB. With up to 400 species, the estimates of phyr 1.1.3 and 1.4.0, and of the dense and sparse code, are the same within the tolerances of the optimizers (variances within 0.006, slopes within 2e-4). With 1000 species, the optimizer of the dense code (L-BFGS) failed after one iteration, with a warning, and the dense fit is 668 units of log-likelihood below the sparse one: use the sparse code (the default) for large models.
 
+## Maximum likelihood and Bayesian fits
+
+The model `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)`, fitted by REML (`bayes = FALSE`, the default) and with INLA (`bayes = TRUE`, with its defaults: `prior = "pc.prior.auto"`, `posterior.sample = TRUE` and `return.fitted.marginals = TRUE`), for each family, with all the combinations of species and sites observed. These were run on the same computer with the development version after phyr 1.9.7, R 4.6.0, Matrix 1.7.6 and INLA 25.10.19 (with its default of 10 threads); the data were simulated with phylogenetic (variance 0.5), species (0.25), site (0.16) and nested phylogenetic (0.3) effects, a slope of 0.5, and the dispersion parameters `theta = 2`, `shape = 3`, `phi = 8` (beta) and 4 (beta-binomial), and `zi = 0.3`:
+
+```{r}
+fit_reml <- pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d,
+                  family = "nbinomial", cov_ranef = list(sp = phy))
+fit_bayes <- pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d,
+                   family = "nbinomial", cov_ranef = list(sp = phy), bayes = TRUE)
+```
+
+| Family | 200 × 25 | 500 × 30 | 1000 × 40 | 2000 × 50 |
+|---|---:|---:|---:|---:|
+| gaussian | 0.4 / 3.3 | 1.1 / 6.8 | 2.9 / 14 | 7.8 / 35 |
+| binomial | 1.3 / 3.7 | 3.3 / 8.3 | 8.8 / 20 | 29 / 64 |
+| poisson | 1.5 / 5.1 | 5.4 / 15 | 11 / 30 | 34 / 90 |
+| nbinomial | 1.3 / 3.7 | 5.1 / 12 | 11 / 31 | 42 / 80 |
+| Gamma | 1.8 / 5.2 | 6.6 / 14 | 20 / 31 |  |
+| beta | 2.2 / 4.4 | 13 / 11 | 22 / 23 |  |
+| betabinomial | 1.5 / 4.6 | 5.9 / 12 | 20 / 30 |  |
+| zeroinflated.poisson | 1.5 / 5.3 | 4.9 / 16 | 15 / 38 | 45 / 136 |
+| zeroinflated.nbinomial | 1.8 / 7.4 | 5.6 / 21 | 17 / 80 |  |
+| zeroinflated.binomial | 1.8 / 6.3 | 6.1 / 15 | 14 / 34 |  |
+
+Time (seconds, REML / `bayes = TRUE`) for species × sites (5000 to 100,000 observations). `bayes = TRUE` took 2 to 5 times as long for most families, and the ratio did not decrease with the size of the data; beta models, the slowest to fit by REML, took about the same time with both. The estimates were similar: the slopes agreed within 0.02, the nested variances and the dispersion parameters within a few percent, and the posterior means of the phylogenetic and site variances were up to about 15% larger than the REML estimates (their posteriors are skewed to the right; with 50 sites, the site variance of the gaussian model was 0.18 instead of 0.12).
+
+With `repulsion = TRUE`, the ratios were similar for most families, but zero-inflated models were much slower with INLA (1 to 4 minutes instead of 5 to 8 seconds by REML with 500 species at 30 sites), even when starting from the maximum likelihood fit (`ML.init = TRUE`, their default).
+
 # Benchmark for `phylo_signal()`
 
 `phylo_signal()` estimates Pagel's lambda or Blomberg's K of a trait, optionally with known standard errors of the species means. It is compared here with `phytools::phylosig()`, `geiger::fitContinuous()`, `phylosignal::phyloSignal()`, `picante::phylosignal()`, `phylolm::phylolm()`, `caper::pgls()` and `nlme::gls()` with `ape::corPagel()`. Only phytools and geiger also fit lambda with known standard errors (`phylolm(..., measurement_error = TRUE)` estimates an unknown error variance instead, a different model), and only phytools fits K with them.

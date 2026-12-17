@@ -28,6 +28,7 @@ knitr::opts_chunk$set(
 
 * **All families with `bayes = TRUE`**: Gamma, beta and beta-binomial models, and the probit and complementary log-log links of binomial models, with prior `weights` and `ML.init = TRUE` for all families; models with repulsion use the sparse code.
 * **`family = "zeroinflated.binomial"` with `bayes = FALSE`** (Laplace approximation), with the estimates of `glmmTMB(family = binomial, ziformula = ~1)`.
+* **When to use `bayes = TRUE`**: both fits give similar estimates, and maximum likelihood (`bayes = FALSE`) is faster at all sizes (2 to 5 times for most families); use INLA for posterior distributions, not for large data (see `?pglmm` and the vignette ["Usage of pglmm()"](https://daijiang.github.io/phyr/articles/pglmm.html)).
 * **A weakly informative default prior** for the variances with `bayes = TRUE` (`prior = "pc.prior.auto"`); `prior = "inla.default"` gives the earlier results. See the [NEWS](https://daijiang.github.io/phyr/news/index.html).
 
 # What's new in phyr 1.9.7

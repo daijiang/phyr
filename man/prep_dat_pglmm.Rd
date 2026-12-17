@@ -213,7 +213,39 @@ gaussian data (it is confounded with the residual variance) and binary data: wit
 families with a dispersion parameter (e.g. negative binomial, Gamma, beta), it overlaps
 that parameter, with a warning.}
 
-\item{bayes}{Whether to fit a Bayesian version of the PGLMM using \code{r-inla}.}
+\item{bayes}{Whether to fit a Bayesian version of the PGLMM with the package \code{INLA}
+(\code{TRUE}), or to estimate the parameters by (restricted) maximum likelihood
+(\code{FALSE}, the default). Both fit the same models, for all the families, and give
+similar estimates: in simulations of \code{y ~ x + (1|sp__) + (1|site) + (1|sp__@site)}
+(200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects
+agreed to about 0.02, the nested and dispersion parameters to a few percent, and the
+posterior means of the phylogenetic and site variances were up to about 15\\% larger
+(their posteriors are skewed to the right; with few sites, the site variance more). Choose
+by what you need from the fit, not by the size of the data:
+\itemize{
+\item \code{bayes = FALSE} is faster at all the sizes we tried: \code{bayes = TRUE} took
+2 to 5 times as long for most families (INLA also has a fixed cost of 1 to 2 seconds per
+fit), e.g. 8 to 45 s versus 35 to 136 s for 100,000 observations (2000 species, 50
+sites; see the vignette "Performance benchmark"), and the ratio did not decrease with the
+size of the data (beta models were the exception, at about the same time). Its estimates
+and log-likelihood are those of \code{lme4} and \code{glmmTMB}, and it gives REML
+estimates, likelihood ratio tests (\code{anova()}, \code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}},
+\code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}}), profile likelihood intervals of the variances (\code{confint()}),
+AIC and BIC, standard errors of predictions, and simulations for new data and for
+residual diagnostics (DHARMa).
+\item \code{bayes = TRUE} gives posterior distributions: credible intervals of all the
+parameters, including the variances and dispersion parameters, with priors (see
+\code{prior}) that keep the uncertainty of variances that the data hardly identify
+(where maximum likelihood can give a point estimate of zero), the posteriors of
+ancestral states (\code{sparse_method = "precision"}) or of the rates of evolution of
+the branches (\code{"flow"}), the marginal likelihood, DIC and WAIC, and posterior
+simulations. Use it when you want these.
+}
+Large data sets are not a reason to use \code{bayes = TRUE}: since the sparse code
+(phyr 1.5.0) and the Laplace approximation for all the families, the time of
+\code{bayes = FALSE} also grows about linearly with the number of species. Zero-inflated
+models with \code{repulsion = TRUE} are much slower with \code{bayes = TRUE} (e.g. 1 to 4
+minutes instead of a few seconds for 500 species at 30 sites; see \code{ML.init}).}
 
 \item{bayes_nested_matrix_as_list}{For \code{bayes = TRUE} and \code{sparse = FALSE}, prepare the
 nested terms as a list of length 4 as the old way? Ignored with the sparse code (the default);

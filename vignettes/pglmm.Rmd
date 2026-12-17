@@ -63,6 +63,17 @@ Binomial and poisson models can still be fitted by penalized quasi-likelihood wi
 
 When the model has phylogenies (`cov_ranef = list(sp = phy)`), `pglmm()` uses the sparse precision matrix of the phylogeny (including its internal nodes) instead of the dense covariance matrix of the species (`sparse = NULL`, the default, which is `sparse = TRUE` whenever possible). Both give the same model, but time and memory then grow about linearly with the number of species.
 
+# Maximum likelihood or Bayesian fit (`bayes`)
+
+`bayes = FALSE` (the default) estimates the parameters by (restricted) maximum likelihood; `bayes = TRUE` fits the same model with INLA. Both are available for all the families, random slopes, nested terms (with `repulsion`), covariance matrices in `cov_ranef`, `random.effects` lists, offsets and prior weights, and give similar estimates. In simulations of `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)` (200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects agreed to about 0.02, the nested variance and the dispersion parameters to a few percent, and the posterior means of the phylogenetic and site variances were up to about 15% larger than the REML estimates (their posteriors are skewed to the right).
+
+Choose by what you need from the fit, not by the size of the data:
+
+- `bayes = FALSE` is faster at all the sizes we tried, and the gap does not close for large data: `bayes = TRUE` took 2 to 5 times as long for most families (beta models were the exception, at about the same time), e.g. 8 to 45 seconds versus 35 to 136 seconds with 2000 species at 50 sites (100,000 observations; see the vignette "Performance benchmark"). Its estimates and log-likelihoods are those of `lme4` and `glmmTMB`, and it gives REML, likelihood ratio tests (`anova()`, `pglmm_profile_LRT()`, `pglmm_boot_LRT()`), profile likelihood intervals (`confint()`), AIC and BIC, standard errors of predictions, simulations for new data, and residual diagnostics with DHARMa.
+- `bayes = TRUE` gives posterior distributions: credible intervals of all the parameters (including variances and dispersion parameters), with weakly informative priors (`prior = "pc.prior.auto"`) that keep the uncertainty of variances that the data hardly identify, where maximum likelihood may give an estimate of zero; the posteriors of ancestral states (`sparse_method = "precision"`) or of the rates of evolution of each branch (`sparse_method = "flow"`); the marginal likelihood, DIC and WAIC; and posterior simulations. Use it when you want these.
+
+Zero-inflated models with `repulsion = TRUE` are fragile with INLA: they start from the maximum likelihood fit (`ML.init = TRUE`, the default for them) and still take minutes for a few hundred species and tens of sites (1 to 4 minutes with 500 species at 30 sites, instead of a few seconds with `bayes = FALSE`).
+
 # Large phylogenies
 
 As an example, with 5000 species at 20 sites (80,000 observations), the binomial and poisson models `y ~ x + (1 | sp__) + (1 | site)` were fitted by maximum likelihood in about 6 seconds each, with less than 1 GB of memory, while `glmmTMB()` with the same model (a `propto()` term with the phylogenetic correlation matrix) needed about 11 to 12 minutes and 12 to 13 GB, with the same estimates (see the vignette "Performance benchmark"). Nothing special is needed for such models:

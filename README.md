@@ -25,6 +25,11 @@ version](https://daijiang.r-universe.dev/phyr/badges/version)](https://daijiang.
 - **`family = "zeroinflated.binomial"` with `bayes = FALSE`** (Laplace
   approximation), with the estimates of
   `glmmTMB(family = binomial, ziformula = ~1)`.
+- **When to use `bayes = TRUE`**: both fits give similar estimates, and
+  maximum likelihood (`bayes = FALSE`) is faster at all sizes (2 to 5
+  times for most families); use INLA for posterior distributions, not
+  for large data (see `?pglmm` and the vignette [“Usage of
+  pglmm()”](https://daijiang.github.io/phyr/articles/pglmm.html)).
 - **A weakly informative default prior** for the variances with
   `bayes = TRUE` (`prior = "pc.prior.auto"`); `prior = "inla.default"`
   gives the earlier results. See the
