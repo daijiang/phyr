@@ -235,9 +235,17 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
   specs <- vector("list", length(bars))
   for (k in seq_along(bars)) {
     x2 <- as.character(bars[[k]])
-    lhs <- gsub("^0 ?[+] ?", "", x2[2])
+    # slopes without an intercept as in lme4 (0 + x, x + 0, -1 + x, x - 1)
+    # are x, as the slopes of pglmm() have no intercept
+    lhs <- gsub("^(0 ?[+]|-1 ?[+]) ?| ?([+] ?0|- ?1)$", "", x2[2])
     grp <- x2[3]
     term <- paste0("(", x2[2], " | ", grp, ")")
+    bad <- grep("`", c(lhs, strsplit(grp, " ?[@:] ?")[[1]]), value = TRUE, fixed = TRUE)
+    if (length(bad)) {
+      stop("The grouping variables and covariates of random terms need syntactic names (letters, ",
+           "digits, dots and underscores), unlike ", bad[1], " in ", term, ": rename the column ",
+           "(e.g. names(data) <- make.names(names(data))).", call. = FALSE)
+    }
     if (grepl("+", lhs, fixed = TRUE)) {
       stop("Random terms with several covariates, such as ", term, ", are not allowed yet. ",
            "Split them into terms with one covariate each (e.g. (1 | sp) + (x | sp), or ",

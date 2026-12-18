@@ -168,13 +168,23 @@ test_that("a nested term is an observation-level term when each combination appe
 
 test_that("slopes written as (0 + x | sp) or (x || sp) are named x|sp by all code paths", {
   s <- formula_data()
-  for (fm in list(y ~ x + (1 | sp) + (0 + x | sp), y ~ x + (x || sp))) {
+  # (-1 + x | sp), (x - 1 | sp) and (x + 0 | sp) as in lme4: "several covariates" or
+  # "The covariate x - 1 ... must be a column of data"
+  fms <- list(y ~ x + (1 | sp) + (0 + x | sp), y ~ x + (x || sp), y ~ x + (1 | sp) + (-1 + x | sp),
+              y ~ x + (1 | sp) + (x - 1 | sp), y ~ x + (1 | sp) + (x + 0 | sp))
+  for (fm in fms) {
     for (sp in c(TRUE, FALSE)) {
       a <- qpglmm(fm, s$d, cov_ranef = list(sp = s$phy), sparse = sp)
       expect_named(a$s2r, c("1|sp", "x|sp"))
       expect_equal(nrow(predict(a, newdata = s$d[1:5, ])), 5)
     }
   }
+  # non-syntactic names ("The grouping variable `my sp` ... is not in the data")
+  s$d$`my sp` <- s$d$sp
+  s$d$`my x` <- s$d$x
+  expect_error(qpglmm(y ~ x + (1 | `my sp`), s$d), "need syntactic names.*`my sp`")
+  expect_error(qpglmm(y ~ x + (1 | sp) + (`my x` | sp), s$d), "need syntactic names.*`my x`")
+  expect_error(qpglmm(y ~ x + (1 | sp@`my sp`), s$d), "need syntactic names.*`my sp`")
 })
 
 test_that("grouping variables can have __ inside their names", {
