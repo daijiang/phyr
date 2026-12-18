@@ -1430,7 +1430,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   # the terms of the model, stored in the fitted model (named by term), so
   # that methods (ranef(), predict()) do not need to parse the term names
   data <- pglmm_drop_unused_levels(formula, data)
-  xcols <- pglmm_check_rank(formula, data)
+  xcols <- pglmm_check_rank(formula, data, family)
   s2.init <- pglmm_check_init(s2.init, B.init, xcols)
   if (!bayes) pglmm_check_extreme_levels(formula, data, family)
   # (with the repulsion of nested terms)

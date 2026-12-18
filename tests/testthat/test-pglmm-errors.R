@@ -65,6 +65,15 @@ test_that("responses that cannot be fitted by the family", {
   m <- qpglmm(pa ~ x + (1 | sp__), d, "binomial", cov_ranef = cr)
   expect_equal(qpglmm(f ~ x + (1 | sp__), d, "binomial", cov_ranef = cr)$logLik, m$logLik)
   expect_equal(qpglmm(l ~ x + (1 | sp__), d, "binomial", cov_ranef = cr)$logLik, m$logLik)
+  # also with the dense PQL code ("Estimation of B failed.")
+  mp <- qpglmm(pa ~ x + (1 | sp__), d, "binomial", cov_ranef = cr, method = "PQL", sparse = FALSE)
+  expect_equal(qpglmm(f ~ x + (1 | sp__), d, "binomial", cov_ranef = cr, method = "PQL", sparse = FALSE)$B,
+               mp$B)
+  expect_equal(qpglmm(l ~ x + (1 | sp__), d, "binomial", cov_ranef = cr, method = "PQL", sparse = FALSE)$B,
+               mp$B)
+  # and an error for the other families
+  expect_error(pglmm(f ~ x + (1 | sp__), d, cov_ranef = cr), "The response is a factor")
+  expect_error(pglmm(l ~ x + (1 | sp__), d, "poisson", cov_ranef = cr), "The response is a logical")
 })
 
 test_that("grouping factors with one level, missing variables and misspelled families", {

@@ -700,13 +700,19 @@ pglmm_drop_unused_levels <- function(formula, data) {
 # values) does not have full column rank, naming the columns that are linear
 # combinations of the others (the fitting code otherwise fails with errors
 # such as "exactly singular" or "NA/NaN gradient evaluation")
-pglmm_check_rank <- function(formula, data) {
+pglmm_check_rank <- function(formula, data, family = NULL) {
   fm <- reformulas::nobars(formula)
   mf <- tryCatch(model.frame(fm, data = data, na.action = stats::na.omit), error = function(e) NULL)
   if (is.null(mf) || !nrow(mf)) return(invisible(NULL))
   # infinite values (e.g. log(0)) are kept by na.omit() and complete.cases():
   # the sparse code returned a fit of NaN without an error
   y <- model.response(mf)
+  # (factor and logical responses are those of binomial models, as glm())
+  if ((is.factor(y) || is.logical(y)) && !is.null(family) &&
+      !family %in% c("binomial", "betabinomial", "zeroinflated.binomial")) {
+    stop("The response is a ", if (is.factor(y)) "factor" else "logical", "; family = \"", family,
+         "\" needs numbers (factor and logical responses are for binomial models).", call. = FALSE)
+  }
   if (is.numeric(y) && any(!is.finite(y))) {
     nb <- sum(!is.finite(as.matrix(y)))
     stop("The response has ", nb, " infinite value", if (nb > 1) "s", " (e.g. log(0)); drop ",
