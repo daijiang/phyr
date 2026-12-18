@@ -27,11 +27,13 @@ pglmm_na_action_arg <- function(na.action) {
 # The rows of data (the data given, after subset and weights) that are not
 # used by the fit z, whose data are the rows used (with their row names), as
 # na.action of lm(): their indices, named by their row names, with class
-# "omit" or "exclude"; NULL if all the rows are used (or for na.action =
-# "fail"). `rows`: the names of the rows of the data given (default: those
+# "omit" or "exclude" ("omit" for na.action = "fail", when rows with weights
+# of 0 are not used); NULL if all the rows are used. `rows`: the names of the rows of the data given (default: those
 # of data), `used`: those of the rows used.
 pglmm_na_store <- function(na.action, data, used, rows = rownames(data)) {
-  if (identical(na.action, "fail") || is.null(rows) || is.null(used)) return(NULL)
+  # (with na.fail, only rows with weights of 0 can be left out)
+  if (identical(na.action, "fail")) na.action <- "omit"
+  if (is.null(rows) || is.null(used)) return(NULL)
   omit <- which(!rows %in% used)
   if (!length(omit)) return(NULL)
   structure(omit, names = rows[omit], class = na.action)

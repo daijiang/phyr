@@ -43,6 +43,7 @@
 * `update()` method (`update.communityPGLMM()`), as that of `lme4`: the call is evaluated in the environment of the formula, then in the global environment, then where `update()` is called, so that models fitted inside functions can be updated (`update.default()` gave an error, or silently used another data set of the same name where `update()` was called).
 * Zero-inflated models (`bayes = FALSE`), as `glmmTMB`: `predict(type = "zprob")` (the probability of zero inflation), `"zlink"` (its logit) and `"conditional"` (the mean of the count distribution, without zero inflation), with `se.fit` and `interval`; `confint()` (Wald intervals, rows `"zi~(Intercept)"`, ..., `parm = "zi"`) and `tidy()` (rows of the component `"zi"`, with a column `component`) give the coefficients of zero inflation, also the intercept `logit(zi)` of a constant zi.
 * `ziformula` can have an offset (e.g. `~ x + offset(o)` or `~ 1 + offset(o)`), as in `glmmTMB`.
+* `weights` of `pglmm()` and `pglmm_compare()` can be 0 (it was an error): the rows with weights of 0 are not used in the fit, with a message, as rows with missing values (`na.action`; not an error with `na.fail`). The log-likelihoods are those of the data without these rows, and those of `glmmTMB()` with the weights of 0.
 
 ## Bug fixes
 

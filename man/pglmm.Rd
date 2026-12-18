@@ -722,8 +722,10 @@ community models (species by sites), and 60 times slower for a very unbalanced
 interest.}
 
 \item{weights}{Optional prior weights, as in \code{\link[=lm]{lm()}} and \code{\link[=glm]{glm()}}: a column of \code{data}
-(e.g. \code{weights = w}, or \code{"w"}) or a vector with one positive value per row of \code{data}.
-For gaussian models, the residual variance of an observation is the residual
+(e.g. \code{weights = w}, or \code{"w"}) or a vector with one value per row of \code{data}, zero or
+positive. The rows with weights of 0 are not used in the fit (as \code{\link[=glm]{glm()}}; they are
+left out as rows with missing values, see \code{na.action}, but are not an error with
+\code{na.fail}). For gaussian models, the residual variance of an observation is the residual
 variance divided by its weight (as \code{\link[lme4:lmer]{lme4::lmer()}}); for binomial models, the
 response is a proportion and the weights are the numbers of trials (as
 \code{\link[=glm]{glm()}}); for the other families, the weights multiply the log-likelihood of

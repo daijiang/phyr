@@ -633,8 +633,10 @@
 #'   (dense) inverse; give the transformed phylogeny itself, not its covariance matrix, if it
 #'   has been rounded.
 #' @param weights Optional prior weights, as in [lm()] and [glm()]: a column of `data`
-#'   (e.g. `weights = w`, or `"w"`) or a vector with one positive value per row of `data`.
-#'   For gaussian models, the residual variance of an observation is the residual
+#'   (e.g. `weights = w`, or `"w"`) or a vector with one value per row of `data`, zero or
+#'   positive. The rows with weights of 0 are not used in the fit (as [glm()]; they are
+#'   left out as rows with missing values, see `na.action`, but are not an error with
+#'   `na.fail`). For gaussian models, the residual variance of an observation is the residual
 #'   variance divided by its weight (as [lme4::lmer()]); for binomial models, the
 #'   response is a proportion and the weights are the numbers of trials (as
 #'   [glm()]); for the other families, the weights multiply the log-likelihood of

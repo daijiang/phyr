@@ -143,7 +143,7 @@ test_that("poisson, nbinomial and Gamma weights multiply the log-likelihood", {
 test_that("weights that are not available give errors", {
   b <- weights_data()
   d <- b$d
-  expect_error(pglmm(y ~ x + (1 | sp), data = d, weights = -w), "positive")
+  expect_error(pglmm(y ~ x + (1 | sp), data = d, weights = -w), "zero or positive")
   expect_error(pglmm(y ~ x + (1 | sp), data = d, weights = w[1:3]), "one value per row")
   expect_error(pglmm(y ~ x + (1 | sp), data = d, weights = "ww"), "not found")
   expect_error(pglmm(y ~ x + (1 | sp), data = d, weights = w, sparse = FALSE), "sparse code")
@@ -204,4 +204,32 @@ test_that("weights with bayes = TRUE: as cbind() (binomial), duplicated rows (po
   zw <- qpglmm(update(f, count ~ .), d, "zeroinflated.poisson", cov_ranef = cr, bayes = TRUE,
                weights = k)
   expect_equal(zw$prior.weights, as.numeric(d$k))
+})
+
+test_that("rows with weights of 0 are not used, as in lm(), lme4 and glmmTMB", {
+  set.seed(3)
+  d <- data.frame(g = factor(rep(1:10, each = 8)), x = rnorm(80))
+  d$y <- d$x + rnorm(10)[d$g] + rnorm(80)
+  d$n <- rpois(80, 3)
+  d$w <- runif(80, 0.5, 2)
+  d$w[c(3, 17, 40)] <- 0
+  # (an error before)
+  expect_message(m <- pglmm(y ~ x + (1 | g), d, weights = w, REML = FALSE),
+                 "3 rows of the data with weights of 0 were not used")
+  m0 <- suppressMessages(pglmm(y ~ x + (1 | g), d[d$w > 0, ], weights = w, REML = FALSE))
+  expect_equal(m$logLik, m0$logLik)
+  expect_equal(m$B, m0$B)
+  expect_equal(unclass(m$na.action), c(`3` = 3L, `17` = 17L, `40` = 40L))
+  me <- suppressMessages(pglmm(y ~ x + (1 | g), d, weights = w, REML = FALSE, na.action = na.exclude))
+  expect_length(fitted(me), 80)
+  expect_true(all(is.na(fitted(me)[c(3, 17, 40)])))
+  # (not an error with na.fail: no missing values)
+  mf <- suppressMessages(pglmm(y ~ x + (1 | g), d, weights = w, REML = FALSE, na.action = na.fail))
+  expect_equal(mf$logLik, m$logLik)
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("glmmTMB")
+  mp <- suppressMessages(pglmm(n ~ x + (1 | g), d, weights = w, family = "poisson", REML = FALSE,
+                               add.obs.re = FALSE))
+  gp <- glmmTMB::glmmTMB(n ~ x + (1 | g), d, weights = w, family = poisson)
+  expect_equal(mp$logLik, as.numeric(logLik(gp)), tolerance = 1e-6)
 })

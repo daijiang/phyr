@@ -334,14 +334,22 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
 
 # Rows of data without missing values in the response, the fixed effects
 # (offsets included), the variables of the random terms (vars) and the prior
-# weights (if any)
+# weights (if any), and with prior weights other than 0 (rows with weights of
+# 0 are not used, as lm() and glm() fit them, and as lme4 and glmmTMB, whose
+# fits do not depend on them; see pglmm_zero_weight_rows())
 pglmm_complete_rows <- function(formula, data, vars) {
   vars <- c(vars, intersect(c(".pglmm_weights", ".pglmm_samp_var"), names(data)))
   mf <- tryCatch(model.frame(reformulas::nobars(formula), data, na.action = NULL),
                  error = function(e) NULL)
   ok <- stats::complete.cases(data[, intersect(vars, names(data)), drop = FALSE])
   if (!is.null(mf)) ok <- ok & stats::complete.cases(mf)
-  ok
+  ok & !pglmm_zero_weight_rows(data)
+}
+
+# The rows of data with prior weights of 0
+pglmm_zero_weight_rows <- function(data) {
+  if (is.null(data) || ".pglmm_weights" %nin% names(data)) return(rep(FALSE, NROW(data)))
+  data$.pglmm_weights %in% 0
 }
 
 # A message for the rows of data that are not used (ok = FALSE: missing
@@ -350,20 +358,29 @@ pglmm_complete_rows <- function(formula, data, vars) {
 # an error.
 pglmm_na_message <- function(ok, formula, data, vars = character(0), extra = NULL, na.action = "omit") {
   if (all(ok)) return(invisible(NULL))
-  n <- sum(!ok)
+  # (rows with weights of 0: a message of their own, and not an error with
+  # na.fail)
+  zw <- !ok & pglmm_zero_weight_rows(data)
+  if (any(zw) && any(ok)) {
+    message(sum(zw), " row", if (sum(zw) > 1) "s", " of the data with weights of 0 ",
+            if (sum(zw) > 1) "were" else "was", " not used", extra, ".")
+  }
   # (no complete row: an error here, rather than that of a later check, e.g.
   # of a grouping variable with a single level)
   none <- !any(ok)
+  ok <- ok | zw
+  if (all(ok) && !none) return(invisible(NULL))
+  n <- if (none) length(ok) else sum(!ok)
   v <- intersect(unique(c(all.vars(reformulas::nobars(formula)), vars, ".pglmm_weights",
                           ".pglmm_samp_var")),
                  names(data))
-  v <- v[vapply(v, function(z) anyNA(data[[z]][!ok]), TRUE)]
+  v <- v[vapply(v, function(z) anyNA(data[[z]][!ok | none]), TRUE)]
   v[v == ".pglmm_weights"] <- "weights"
   v[v == ".pglmm_samp_var"] <- "samp_var"
   if (none) {
     stop("None of the ", n, " rows of the data has values of all the variables of the model",
-         if (length(v)) paste0(" (missing values in ", paste(v, collapse = ", "), ")"), ".",
-         call. = FALSE)
+         if (length(v)) paste0(" (missing values in ", paste(v, collapse = ", "), ")"),
+         if (any(zw)) " and a weight other than 0", ".", call. = FALSE)
   }
   if (identical(na.action, "fail")) {
     stop("na.action = na.fail: ", n, " row", if (n > 1) "s", " of the data ha", if (n > 1) "ve" else "s",
@@ -521,8 +538,10 @@ pglmm_add_weights <- function(data, wexpr, env, value) {
   if (!is.numeric(w) || length(w) != nrow(data)) {
     stop("weights should be numeric, with one value per row of data.", call. = FALSE)
   }
-  if (any(!is.na(w) & (!is.finite(w) | w <= 0))) {
-    stop("weights should be positive (drop the observations with weight zero).", call. = FALSE)
+  # (rows with weights of 0 are not used in the fit, as rows with missing
+  # values: see pglmm_complete_rows())
+  if (any(!is.na(w) & (!is.finite(w) | w < 0))) {
+    stop("weights should be zero or positive.", call. = FALSE)
   }
   data$.pglmm_weights <- as.numeric(w)
   data
