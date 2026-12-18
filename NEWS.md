@@ -54,6 +54,7 @@
 * `simulate(re.form = <formula>)` (some of the random terms) of the data of the fit uses the prior weights and the numbers of trials of the fit, as with `re.form = NULL` or `NA`: the residual variance of weighted gaussian models was that of a weight of 1, binomial proportions with the numbers of trials as weights were an error ("simulate() with newdata needs the numbers of trials"), and the other prior weights were ignored without the warning.
 * `pglmm_predicted_values(re.form = <formula>)` gives the predictions with these random terms, as `predict()`; it took any `re.form` other than `NULL` as `NA` (no random terms).
 * `simulate()` of `pglmm_compare()` fits with `newdata` takes the species from the row names of `newdata`, as `predict()` (it failed with "newdata does not have the variables of the random term"), and names the rows of the simulations as those of `newdata`.
+* Loading phyr no longer attaches INLA (it put the package, with its 397 functions, at the second position of the search path, which packages must not change): phyr calls the functions of INLA with `INLA::`. Code that used functions of INLA after loading only phyr needs `library(INLA)`.
 
 ## Documentation
 

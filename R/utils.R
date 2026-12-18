@@ -301,11 +301,8 @@ name_list = function(x, max = 5) {
 }
 
 .onLoad <- function(libname, pkgname){
-  if (isTRUE(requireNamespace("INLA", quietly = TRUE))) {
-    if (!is.element("INLA", (.packages()))) {
-      suppressPackageStartupMessages(attachNamespace("INLA"))
-    }
-  }
+  # (INLA is not attached: phyr calls its functions as INLA::, and loading
+  # phyr put INLA on the search path, which packages must not change)
   # Below prevents `function 'nlopt_create' not provided by package 'nloptr'`
   # error in `cor_phylo` when using bobyqa optimizer
   z <- nloptr::bobyqa(0, function(.x) .x^2, 
