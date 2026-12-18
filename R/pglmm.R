@@ -1203,28 +1203,40 @@
 #' plot(phy.sp, main = "Species", direction = "upward")
 #' plot(rot.phy.site, main = "Site")
 #'
-#' # Analyze the simulated data and compute a P-value for the (1|sp__@site__)
-#' # random effect using a LRT. It is often better to fit the reduced model before
-#' # the full model, because it s numerically easier to fit the reduced model,
-#' # and then the parameter estimates from the reduced model can be given to the
-#' # full model. In this case, I have used the estimates of the random effects
-#' # from the reduced model, mod.r$ss, as the initial estimates for the same
-#' # parameters in the full model, with 0.01 for the last random effect in the
-#' # full model, (1|sp__@site__). For gaussian models, the elements of mod.r$ss
-#' # are the standard deviations of the random terms relative to the residual
-#' # standard deviation (the last one is that of the residual), and the
-#' # starting values are variances relative to the residual variance: those of
-#' # the random terms are squared.
+#' # Analyze the simulated data, and test the term (1|sp__@site__), the
+#' # phylogenetic attraction between species and sites (related species are
+#' # more abundant at related sites), with a likelihood ratio test: fit the
+#' # model without the term (mod.r) and with it (mod.f), from the default
+#' # starting values.
 #'
 #' mod.r <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__),
-#'                         data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
+#'                data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
 #' mod.f <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
-#'                (1|sp__@site__), data = d,
-#'                cov_ranef = list(sp = phy.sp, site = phy.site),
-#'                s2.init = c(mod.r$ss[names(mod.r$ss) != "residual"]^2, 0.01))
+#'                (1|sp__@site__),
+#'                data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
 #' mod.f
-#' pvalue <- pchisq(2*(mod.f$logLik - mod.r$logLik), df = 1, lower.tail = FALSE)
-#' pvalue
+#'
+#' # anova() compares the two fits (REML fits with the same fixed effects). Its
+#' # chi-square p-value with 1 df is conservative, since the variance tested is
+#' # 0 under the null hypothesis, at the boundary of its range.
+#' anova(mod.r, mod.f)
+#'
+#' # pglmm_profile_LRT() tests the term in the full model: it fits the model
+#' # with the variance of the term at 0, starting from the other estimates of
+#' # mod.f, and halves the p-value for the boundary. pglmm_boot_LRT(mod.f, mod.r)
+#' # gives a parametric bootstrap p-value instead.
+#' pglmm_profile_LRT(mod.f, re.number = which(names(mod.f$ss) == "1|sp__@site__"))
+#'
+#' # s2.init gives starting values of the variances, e.g. the estimates of a
+#' # related fit. For gaussian models, they are the variances of the random
+#' # terms relative to the residual variance, i.e. mod.f$ss^2 (its last element,
+#' # the residual variance, is not used). Here, the fit by maximum likelihood
+#' # starts from the estimates by REML.
+#' mod.f.ml <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
+#'                   (1|sp__@site__),
+#'                   data = d, cov_ranef = list(sp = phy.sp, site = phy.site),
+#'                   REML = FALSE, s2.init = mod.f$ss^2)
+#' mod.f.ml$logLik
 #' }
 
 pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
