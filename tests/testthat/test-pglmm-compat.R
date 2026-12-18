@@ -332,3 +332,19 @@ test_that("emmeans component = \"zi\" and ggeffects zero-inflated predictions of
                re.form = NA, type = "response", interval = "confidence")
   expect_equal(a$conf.low, unname(r[, "lower"]), tolerance = 1e-6)
 })
+
+test_that("insight::get_data() gives the variables of the model, as for glmmTMB models", {
+  skip_if_not_installed("insight")
+  b <- compat_data()
+  d <- b$d
+  d$o <- runif(nrow(d), 1, 3)
+  d$cnt <- rpois(nrow(d), 2 * d$o)
+  d$x[3] <- NA
+  m <- suppressMessages(qpglmm(cnt ~ log(x + 5) + offset(log(o)) + (1 | sp__) + (1 | site), data = d,
+                               family = "poisson", cov_ranef = list(sp = b$phy)))
+  g <- insight::get_data(m)
+  # (the raw columns, not those of the model frame such as log(x + 5); the rows used)
+  expect_named(g, c("cnt", "x", "o", "sp", "site"), ignore.order = TRUE)
+  expect_equal(nrow(g), nrow(d) - 1)
+  expect_equal(g$x, d$x[-3])
+})

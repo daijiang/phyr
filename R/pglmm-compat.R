@@ -273,17 +273,21 @@ find_formula.communityPGLMM <- function(x, verbose = TRUE, ...) {
   out
 }
 
-# The data of the fit (the rows used): the variables of the fixed effects
-# (model frame), and those of the ziformula and the grouping variables of the
-# random terms
+# The data of the fit (the rows used), as insight::get_data() gives it for
+# lm(), lme4 and glmmTMB models: the variables (raw columns of data, e.g. x and
+# o for log(x + 5) + offset(log(o))) of the fixed effects and the response, of
+# the ziformula, of the weights and the grouping variables of the random terms
 #' @exportS3Method insight::get_data
 get_data.communityPGLMM <- function(x, source = "environment", verbose = TRUE, ...) {
-  mf <- stats::model.frame(formula(x, fixed.only = TRUE), data = x$data, na.action = stats::na.pass)
-  zv <- if (!is.null(x$ziformula)) all.vars(x$ziformula)
-  for (v in setdiff(c(zv, pglmm_insight_groups(x)), names(mf))) {
-    if (v %in% names(x$data)) mf[[v]] <- x$data[[v]]
+  d <- as.data.frame(x$data)
+  arg <- function(nm) {
+    e <- x$call[[nm]]
+    if (is.name(e)) as.character(e) else if (is.character(e) && length(e) == 1) e
   }
-  mf
+  v <- unique(c(all.vars(formula(x, fixed.only = TRUE)),
+                if (!is.null(x$ziformula)) all.vars(x$ziformula),
+                pglmm_insight_groups(x), arg("weights"), arg("offset")))
+  d[intersect(v, names(d))]
 }
 
 # insight's information on the model, with zero inflation (insight does not
