@@ -584,3 +584,13 @@ test_that("bayes = TRUE: likelihood hyperparameters fixed in bayes_options, non-
   m <- fit_bayes(y ~ x + (1 | sp__), s)
   expect_named(m$B, c("(Intercept)", "x"))
 })
+
+test_that("bayes = TRUE: nested terms of slopes use the dense code by default", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  # ("Nested random term for slope is not allowed yet" from the sparse code)
+  m <- fit_bayes(y ~ x + (1 | sp__) + (x | sp__@site), s)
+  expect_null(m$bayes_sparse)
+  m0 <- fit_bayes(y ~ x + (1 | sp__) + (x | sp__@site), s, sparse = FALSE)
+  expect_equal(m$B, m0$B, tolerance = 1e-3)
+})

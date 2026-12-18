@@ -161,12 +161,14 @@ test_that("sparse = NULL (the default) uses the sparse code whenever it supports
   expect_false(is.null(q(y ~ x + (1 | sp__), s$d, cov_ranef = list(sp = s$phy), sparse = TRUE)$sparse))
   expect_error(q(y ~ x + (1 | sp__), s$d, cov_ranef = list(sp = s$phy), sparse = NA), "TRUE, FALSE or NULL")
   expect_error(q(y ~ x + (1 | sp__), s$d, cov_ranef = list(sp = s$phy), sparse = "yes"), "TRUE, FALSE or NULL")
-  expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp), NULL, NULL, bayes = TRUE))
-  expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp), NULL, NULL, bayes = TRUE,
-                                          ML.init = TRUE))
-  expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp), NULL, NULL, bayes = TRUE,
-                                          repulsion = TRUE))
-  expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp), NULL, NULL, bayes = FALSE))
+  expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp), NULL, bayes = TRUE))
+  expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp), NULL, bayes = FALSE))
+  # nested terms of slopes with bayes = TRUE: the dense code (the sparse code
+  # stopped with "Nested random term for slope is not allowed yet")
+  expect_false(phyr:::pglmm_sparse_default(y ~ x + (1 | sp__) + (x | sp__@site), NULL, bayes = TRUE))
+  expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp__) + (1 | sp__@site), NULL, bayes = TRUE))
+  expect_error(pglmm(y ~ x + (1 | sp__) + (x | sp__@site), s$d, cov_ranef = list(sp = s$phy)),
+               "only available with bayes = TRUE")
 })
 
 test_that("sparse = TRUE stops for what it does not support", {

@@ -540,7 +540,10 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
     g <- rt$group
     phy <- rt$phy
     if (rt$nested) { # nested term, e.g. 1|sp__@site
-      if (lhs != "1") stop("Nested random term for slope is not allowed yet")
+      if (lhs != "1") {
+        stop("Nested random terms of slopes (e.g. x|sp__@site) are only available with bayes = TRUE ",
+             "(and sparse = FALSE, the default for these terms).", call. = FALSE)
+      }
       repul <- rt$repulsion
       v1 <- nested_var(g[1], phy[1], repul[1])
       v2 <- nested_var(g[2], phy[2], repul[2])
@@ -1898,11 +1901,18 @@ pglmm_sparse_gaussian_optim <- function(pre, sf, pairs, REML, s2.init = NULL, re
 # code supports the model, i.e. with random terms in the formula or
 # random.effects (pglmm_fit() uses the dense code if a covariance matrix of the
 # observations in random.effects is singular), also with bayes = TRUE and
-# repulsion = TRUE (see phylo_repulsion_kirchhoff()); FALSE otherwise
-pglmm_sparse_default <- function(formula, cov_ranef, random.effects, bayes,
-                                 ML.init = FALSE, repulsion = FALSE) {
+# repulsion = TRUE (see phylo_repulsion_kirchhoff()); FALSE otherwise, and for
+# nested terms of slopes (x|sp__@site) with bayes = TRUE, which only the dense
+# code fits
+pglmm_sparse_default <- function(formula, random.effects, bayes = FALSE) {
   if (!is.null(random.effects)) return(TRUE)
-  length(reformulas::findbars(formula)) > 0
+  bars <- reformulas::findbars(formula)
+  # nested terms of slopes (x|sp__@site) need the dense code
+  nested.slope <- vapply(bars, function(b) {
+    lhs <- gsub(" ", "", deparse1(b[[2]]))
+    grepl("@", deparse1(b[[3]]), fixed = TRUE) && !lhs %in% c("1", "0+1", "1+0")
+  }, TRUE)
+  length(bars) > 0 && !(bayes && any(nested.slope))
 }
 
 # Stop for the methods that are not available yet for the sparse path

@@ -1340,8 +1340,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   }
   sparse.given <- !is.null(sparse)
   if (is.null(sparse)) {
-    sparse <- pglmm_sparse_default(formula, cov_ranef, random.effects, bayes,
-                                   ML.init = ML.init, repulsion = repulsion)
+    sparse <- pglmm_sparse_default(formula, random.effects, bayes)
   }
   data <- as.data.frame(data) # in case of tibbles
   data <- pglmm_add_env_vars(formula, data)

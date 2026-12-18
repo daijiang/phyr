@@ -608,7 +608,10 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
     }
     return(out)
   }
-  if (t$lhs != "1" && !bayes) stop("Nested random term for slope is not allowed yet")
+  if (t$lhs != "1" && !bayes) {
+    stop("Nested random terms of slopes (e.g. x|sp__@site) are only available with bayes = TRUE ",
+         "(and sparse = FALSE, the default for these terms).", call. = FALSE)
+  }
   phy <- t$phy
   if (any(g[phy] %nin% names(covs))) pglmm_stop_no_cov(g[phy][g[phy] %nin% names(covs)][1], covs)
   if (!any(phy) && t$lhs != "1") {

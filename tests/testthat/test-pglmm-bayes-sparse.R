@@ -257,8 +257,7 @@ test_that("bayes = TRUE: covariance matrices, random.effects lists and ML.init w
   # ML.init: initial values from the fit by maximum likelihood
   same(q(f, d, cov_ranef = list(sp = s$phy), bayes = TRUE, ML.init = TRUE))
   # repulsion: also the sparse code
-  expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp__@site), NULL, NULL, bayes = TRUE,
-                                          repulsion = TRUE))
+  expect_true(phyr:::pglmm_sparse_default(y ~ x + (1 | sp__@site), NULL, bayes = TRUE))
 })
 
 test_that("bayesian sparse fits with repulsion agree with the dense INLA model", {
