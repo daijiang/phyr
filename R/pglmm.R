@@ -1336,6 +1336,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                                    ML.init = ML.init, repulsion = repulsion)
   }
   data <- as.data.frame(data) # in case of tibbles
+  data <- pglmm_add_env_vars(formula, data)
   # random.effects given as lists: the rows used, and their random terms for
   # the sparse code (see R/pglmm-re-list.R); a covariance matrix of the
   # observations that is not positive definite (after merging its identical

@@ -588,6 +588,25 @@ pglmm_check_family <- function(family, bayes) {
        ".", if (length(near)) paste0(" Did you mean \"", near[1], "\"?"), call. = FALSE)
 }
 
+# data with the variables of the fixed effects that are not in data but in
+# the environment of the formula, with one value per row of data (as
+# model.frame() finds them), as columns: the rows with missing values are then
+# dropped from them too (they gave "variable lengths differ" when rows were
+# dropped)
+pglmm_add_env_vars <- function(formula, data) {
+  if (!inherits(formula, "formula") || is.null(data)) return(data)
+  env <- environment(formula)
+  if (is.null(env)) return(data)
+  for (v in setdiff(all.vars(reformulas::nobars(formula)), names(data))) {
+    if (!exists(v, envir = env)) next
+    x <- get(v, envir = env)
+    if ((is.atomic(x) || is.factor(x)) && is.null(dim(x)) && length(x) == nrow(data) && nrow(data) > 1) {
+      data[[v]] <- x
+    }
+  }
+  data
+}
+
 # The variables of the fixed effects that are neither in data nor in the
 # environment of the formula
 pglmm_check_vars <- function(formula, data) {

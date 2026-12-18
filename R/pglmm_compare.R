@@ -282,6 +282,10 @@ pglmm_compare <- function(formula, family = "gaussian",
   wexpr <- substitute(weights)
   data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),
                             function() weights)
+  # covariates of the environment of the formula, as columns of data before
+  # its rows are resorted (they were used in their own order, that of the rows
+  # of data as given, when the rows were resorted to match the phylogeny)
+  data <- pglmm_add_env_vars(formula, data)
   sp <- rownames(data)
   # the order of the rows of the data: residuals(), fitted(), predict() and
   # simulate() give their values in this order (the fit uses that of the tips)

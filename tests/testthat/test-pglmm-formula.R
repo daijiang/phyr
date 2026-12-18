@@ -275,3 +275,30 @@ test_that("contrasts set on factors are used by all code paths and predict()", {
   expect_warning(m2 <- pglmm(y ~ x + f + (1 | sp__), d2, cov_ranef = cr, REML = FALSE), "contrasts set on it")
   expect_equal(m2$logLik, m0$logLik, tolerance = 1e-8)
 })
+
+test_that("covariates of the environment of the formula follow the rows of data", {
+  s <- formula_data()
+  d <- s$d
+  cr <- list(sp = s$phy)
+  zz <- rnorm(nrow(d))
+  d$x[c(5, 17)] <- NA
+  # rows dropped for missing values ("variable lengths differ (found for 'zz')")
+  for (sparse in c(TRUE, FALSE)) {
+    m <- suppressMessages(pglmm(y ~ x + zz + (1 | sp__), d, cov_ranef = cr, sparse = sparse))
+    d2 <- d
+    d2$zz <- zz
+    m2 <- suppressMessages(pglmm(y ~ x + zz + (1 | sp__), d2, cov_ranef = cr, sparse = sparse))
+    expect_equal(m$B, m2$B)
+  }
+  # pglmm_compare() resorts the rows to the order of the tips: such a
+  # covariate was used in its own order (slope -0.35 instead of 0.91)
+  set.seed(1)
+  phy <- ape::rcoal(30)
+  dc <- data.frame(x = rnorm(30), row.names = phy$tip.label)
+  dc$y <- dc$x + rnorm(30)
+  dc <- dc[sample(30), ]
+  zc <- dc$x
+  a <- suppressWarnings(pglmm_compare(y ~ x, data = dc, phy = phy))
+  b <- suppressWarnings(pglmm_compare(y ~ zc, data = dc, phy = phy))
+  expect_equal(unname(b$B[2]), unname(a$B[2]))
+})
