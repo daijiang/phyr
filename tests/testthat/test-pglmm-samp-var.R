@@ -157,3 +157,67 @@ test_that("samp_var without residual (add.obs.re = FALSE): no residual variance 
   expect_equal(pglmm_profile_fun(p)$ll0, p$logLik, tolerance = 1e-8)
   expect_equal(pglmm_refitter(p)(b$d$yi), p$logLik, tolerance = 1e-8)
 })
+
+test_that("pglmm_heterogeneity(): I2, typical sampling variance and QE as metafor", {
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("metafor")
+  b <- samp_var_data(seed = 3, multi = TRUE)
+  r <- metafor::rma.mv(yi, vi, mods = ~x, random = list(~ 1 | sp, ~ 1 | sp2, ~ 1 | obs),
+                       R = list(sp = b$C), data = b$d, control = list(REMLf = FALSE))
+  p <- qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), samp_var = vi)
+  h <- pglmm_heterogeneity(p)
+  expect_s3_class(h, "pglmm_heterogeneity")
+  expect_equal(rownames(h$table), c("1|sp", "1|sp__", "residual", "total"))
+  # the formula of the metafor FAQ for rma.mv()
+  W <- diag(1 / r$vi)
+  X <- model.matrix(r)
+  P <- W - W %*% X %*% solve(t(X) %*% W %*% X) %*% t(X) %*% W
+  vt <- (r$k - r$p) / sum(diag(P))
+  expect_equal(h$typical.samp_var, vt, tolerance = 1e-10)
+  expect_equal(h$QE, r$QE, tolerance = 1e-8)
+  expect_equal(h$QE.df, r$k - r$p)
+  expect_equal(h$QE.pvalue, r$QEp, tolerance = 1e-6)
+  # (rma.mv: sp is the phylogenetic term, sp2 the other one)
+  i2 <- r$sigma2[c(2, 1, 3)] / (sum(r$sigma2) + vt)
+  expect_equal(unname(h$table$I2), c(i2, sum(i2)), tolerance = 1e-4)
+  expect_equal(sum(h$table$share[1:3]), 1)
+  expect_equal(h$table$share[2], h$table$Variance[2] / h$table$Variance[4])
+  # with an intercept only: the typical sampling variance of Higgins and Thompson
+  p0 <- qpglmm(yi ~ 1 + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), samp_var = vi)
+  w <- 1 / b$d$vi
+  expect_equal(pglmm_heterogeneity(p0)$typical.samp_var,
+               (length(w) - 1) * sum(w) / (sum(w)^2 - sum(w^2)), tolerance = 1e-10)
+  # summary() has them and prints them
+  s <- summary(p)
+  expect_equal(s$heterogeneity, h)
+  out <- capture.output(print(s))
+  expect_true(any(grepl("^Heterogeneity", out)))
+  expect_true(any(grepl("QE\\(df = ", out)))
+  # models without sampling variances: none
+  q <- qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy))
+  expect_null(summary(q)$heterogeneity)
+  expect_false(any(grepl("^Heterogeneity", capture.output(summary(q)))))
+  expect_error(pglmm_heterogeneity(q), "samp_var")
+})
+
+test_that("pglmm_heterogeneity(): terms with covariance matrices not standardized, slopes, no residual", {
+  b <- samp_var_data(seed = 4, multi = TRUE)
+  b$d$x2 <- 2 * b$d$x
+  # standardize_cov = "none": the variance of a term times the mean diagonal of its matrix
+  phy <- b$phy
+  phy$edge.length <- 3 * phy$edge.length
+  p <- qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = phy), samp_var = vi,
+              standardize_cov = "none")
+  h <- pglmm_heterogeneity(p)
+  sf <- p$scale_factors
+  expect_equal(unname(h$table[c("1|sp", "1|sp__"), "Variance"]),
+               unname(c(p$s2r["1|sp"] * sf["1|sp"], p$s2r["1|sp__"] * sf["1|sp__"])))
+  # slopes: the variance times the mean square of the covariate
+  p2 <- qpglmm(yi ~ x + (1 | sp) + (x2 | sp), data = b$d, samp_var = vi)
+  h2 <- pglmm_heterogeneity(p2)
+  expect_equal(h2$table["x2|sp", "Variance"], unname(p2$s2r["x2|sp"]) * mean(b$d$x2^2))
+  # no residual (add.obs.re = FALSE): only the terms
+  p3 <- qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), samp_var = vi,
+               add.obs.re = FALSE)
+  expect_equal(rownames(pglmm_heterogeneity(p3)$table), c("1|sp", "1|sp__", "total"))
+})

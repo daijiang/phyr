@@ -16,11 +16,18 @@
 #' @return An object of class `summary.communityPGLMM`, printed by its
 #'   `print()` method: a list with the fitted model (`fit`), the table of the
 #'   fixed effects (`coefficients`, as [fixef()]), the variances of the random
-#'   terms (`varcor`, as [VarCorr()]) and `digits`.
+#'   terms (`varcor`, as [VarCorr()]), for models with known sampling variances
+#'   (`samp_var`) the heterogeneity statistics of [pglmm_heterogeneity()]
+#'   (`heterogeneity`: the I2 of each term and the test of residual
+#'   heterogeneity, also printed), and `digits`.
 #' @export
 summary.communityPGLMM <- function(object, digits = max(3, getOption("digits") - 3), ...) {
   structure(list(fit = object, coefficients = fixef.communityPGLMM(object),
-                 varcor = tryCatch(VarCorr(object), error = function(e) NULL), digits = digits),
+                 varcor = tryCatch(VarCorr(object), error = function(e) NULL),
+                 heterogeneity = if (!is.null(object$samp_var)) {
+                   tryCatch(pglmm_heterogeneity(object), error = function(e) NULL)
+                 },
+                 digits = digits),
             class = "summary.communityPGLMM")
 }
 
@@ -107,6 +114,11 @@ pglmm_print_summary <- function(x, digits) {
   }
 
   print(w, digits = digits)
+  # (I2 of the terms and test of residual heterogeneity, with known sampling variances)
+  if (!is.null(x$samp_var)) {
+    h <- tryCatch(pglmm_heterogeneity(x), error = function(e) NULL)
+    if (!is.null(h)) pglmm_print_heterogeneity(h, digits)
+  }
   pglmm_print_nobs(x)
 
   cat("\nFixed effects:\n")

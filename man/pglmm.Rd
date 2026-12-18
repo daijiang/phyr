@@ -793,7 +793,10 @@ With \code{add.obs.re = FALSE}, the model has no residual variance, as \code{rma
 as the residual). The variances of the random terms are then absolute ones (and
 \code{s2.init} gives the starting values of the variances of the terms, then of the
 residual). Available for gaussian models fitted with the sparse code and
-\code{bayes = FALSE}, not with \code{weights}.}
+\code{bayes = FALSE}, not with \code{weights}. For standard errors (e.g. of species
+means), give their squares (\code{samp_var = se^2}). \code{summary()} then shows the
+heterogeneity statistics of \code{\link[=pglmm_heterogeneity]{pglmm_heterogeneity()}} (I2 of each term and the
+test of residual heterogeneity).}
 }
 \value{
 An object (list) of class \code{communityPGLMM} with the following elements:

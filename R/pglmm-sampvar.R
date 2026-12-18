@@ -273,3 +273,113 @@ pglmm_gaussian_obs_var <- function(object) {
   pw <- if (is.null(object$prior.weights)) 1 else object$prior.weights
   rep_len(as.numeric(object$s2resid) / pw, nrow(object$X))
 }
+
+#' Heterogeneity of models with known sampling variances
+#'
+#' Summaries of the heterogeneity of a gaussian model fitted by [pglmm()] or
+#' [pglmm_compare()] with known sampling variances (`samp_var`), as in a
+#' (phylogenetic) meta-analysis: how much of the variation of the effect sizes
+#' beyond their sampling variances each random term (and the residual) explains,
+#' and the test of residual heterogeneity. `summary()` shows them.
+#'
+#' With the sampling variances \eqn{v_i}, \eqn{W = diag(1 / v_i)} and the
+#' model matrix \eqn{X} of the fixed effects (\eqn{n} rows, \eqn{p} columns),
+#' \eqn{P = W - W X (X' W X)^{-1} X' W}:
+#' * the typical sampling variance is \eqn{\tilde v = (n - p) / tr(P)} (Higgins and
+#'   Thompson 2002, with the moderators of Nakagawa and Santos 2012; with an
+#'   intercept only, \eqn{(n - 1) \sum w_i / ((\sum w_i)^2 - \sum w_i^2)});
+#' * the variance of each term is that of an average observation: its variance
+#'   times the mean diagonal of its covariance matrix (one with
+#'   `standardize_cov = "diag"`, the default) and, for slopes (`x | sp`), the mean
+#'   of the squares of the covariate;
+#' * `I2` of a term is its variance over the total variance
+#'   \eqn{\sum_k \sigma^2_k + \tilde v}, so that the `I2` of the terms add up to the total
+#'   \eqn{I^2 = \sum_k \sigma^2_k / (\sum_k \sigma^2_k + \tilde v)}, the proportion of the
+#'   variance of the effect sizes that is not sampling variance (Nakagawa and Santos 2012;
+#'   the formula of the metafor FAQ for `rma.mv()`);
+#' * `share` is the variance of the term over the variance of all the terms (without the
+#'   sampling variances): for the phylogenetic term, the phylogenetic heritability
+#'   \eqn{H^2} of Nakagawa and Santos (2012);
+#' * `QE` is the test of residual heterogeneity, \eqn{Q_E = y' P y} (the response minus
+#'   its offset), with \eqn{n - p} degrees of freedom under the null hypothesis that the
+#'   effect sizes differ only by their sampling variances (as `metafor::rma.mv()`).
+#'
+#' @param x A gaussian model fitted by [pglmm()] or [pglmm_compare()] with `samp_var`.
+#' @return A list of class `"pglmm_heterogeneity"`: `table`, a data frame with one row
+#'   per random term, then the residual (unless `add.obs.re = FALSE`) and `"total"`, and
+#'   the columns `Variance`, `I2` and `share` (proportions); `typical.samp_var`, `QE`,
+#'   `QE.df` and `QE.pvalue`.
+#' @references
+#' Higgins JPT, Thompson SG (2002) Quantifying heterogeneity in a meta-analysis.
+#' Statistics in Medicine 21: 1539-1558.
+#'
+#' Nakagawa S, Santos ESA (2012) Methodological issues and advances in biological
+#' meta-analysis. Evolutionary Ecology 26: 1253-1274.
+#' @export
+#' @examples
+#' set.seed(1)
+#' phy <- ape::rcoal(40, tip.label = paste0("sp", 1:40))
+#' d <- data.frame(sp = rep(phy$tip.label, each = 2))
+#' d$vi <- runif(nrow(d), 0.05, 0.3) # known sampling variances of the effect sizes
+#' u <- t(chol(ape::vcv(phy, corr = TRUE))) %*% rnorm(40)
+#' d$yi <- 0.2 + 0.5 * u[match(d$sp, phy$tip.label)] + rnorm(nrow(d), 0, sqrt(0.05 + d$vi))
+#' m <- pglmm(yi ~ 1 + (1 | sp__), data = d, cov_ranef = list(sp = phy), samp_var = vi)
+#' pglmm_heterogeneity(m)
+pglmm_heterogeneity <- function(x) {
+  if (!inherits(x, "communityPGLMM") || is.null(x$samp_var)) {
+    stop("pglmm_heterogeneity() needs a model fitted with known sampling variances (samp_var).",
+         call. = FALSE)
+  }
+  v <- x$samp_var
+  X <- x$X
+  n <- nrow(X)
+  p <- ncol(X)
+  y <- x$Y - (if (is.null(x$offset)) 0 else x$offset)
+  w <- 1 / v
+  # P = W - W X (X' W X)^-1 X' W
+  WX <- w * X
+  R <- if (p) chol(crossprod(X, WX)) else NULL
+  A <- if (p) backsolve(R, t(WX), transpose = TRUE) else matrix(0, 0, n) # R^-T X' W
+  trP <- sum(w) - sum(A^2)
+  Py <- w * y - (if (p) as.vector(WX %*% backsolve(R, A %*% y)) else 0)
+  QE <- sum(y * Py)
+  vt <- (n - p) / trP
+  # variance of each term for an average observation: its variance, times the
+  # mean diagonal of its covariance matrix and the mean square of the
+  # covariate of slopes
+  sp <- x$sparse
+  nt <- length(sp$theta)
+  zz <- Matrix::colSums(sp$pre$Z^2)
+  mx2 <- vapply(seq_len(nt), function(k) sum(zz[sp$pre$term.of.col == k]) / n, 1)
+  s2 <- sp$theta^2 * sp$sf[seq_len(nt)] * mx2
+  s2 <- s2[sp$formula.order]
+  names(s2) <- names(sp$theta)[sp$formula.order]
+  if (isTRUE(x$samp_var.resid)) s2 <- c(s2, residual = as.numeric(x$s2resid))
+  tot <- sum(s2)
+  tab <- data.frame(Variance = c(s2, total = tot), I2 = c(s2, tot) / (tot + vt),
+                    share = if (tot > 0) c(s2, tot) / tot else NA_real_)
+  structure(list(table = tab, typical.samp_var = vt, QE = QE, QE.df = n - p,
+                 QE.pvalue = stats::pchisq(QE, n - p, lower.tail = FALSE)),
+            class = "pglmm_heterogeneity")
+}
+
+#' @rdname pglmm_heterogeneity
+#' @param digits Minimal number of significant digits for printing.
+#' @param ... Not used.
+#' @export
+print.pglmm_heterogeneity <- function(x, digits = max(3, getOption("digits") - 3), ...) {
+  pglmm_print_heterogeneity(x, digits)
+  invisible(x)
+}
+
+# the heterogeneity block of summary() of models with sampling variances
+pglmm_print_heterogeneity <- function(h, digits) {
+  cat("\nHeterogeneity (known sampling variances; typical sampling variance ",
+      format(h$typical.samp_var, digits = digits), "):\n", sep = "")
+  tab <- h$table
+  tab$I2 <- paste0(formatC(100 * tab$I2, format = "f", digits = 1), "%")
+  tab$share <- if (all(is.na(h$table$share))) NA else paste0(formatC(100 * h$table$share, format = "f", digits = 1), "%")
+  print(tab, digits = digits)
+  cat("Test of residual heterogeneity: QE(df = ", h$QE.df, ") = ", format(h$QE, digits = digits),
+      ", p-value ", format.pval(h$QE.pvalue, digits = digits), "\n", sep = "")
+}

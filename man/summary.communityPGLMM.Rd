@@ -22,7 +22,10 @@
 An object of class \code{summary.communityPGLMM}, printed by its
 \code{print()} method: a list with the fitted model (\code{fit}), the table of the
 fixed effects (\code{coefficients}, as \code{\link[=fixef]{fixef()}}), the variances of the random
-terms (\code{varcor}, as \code{\link[=VarCorr]{VarCorr()}}) and \code{digits}.
+terms (\code{varcor}, as \code{\link[=VarCorr]{VarCorr()}}), for models with known sampling variances
+(\code{samp_var}) the heterogeneity statistics of \code{\link[=pglmm_heterogeneity]{pglmm_heterogeneity()}}
+(\code{heterogeneity}: the I2 of each term and the test of residual
+heterogeneity, also printed), and \code{digits}.
 }
 \description{
 The variances of random terms that are printed are those of \code{\link[=VarCorr]{VarCorr()}}. For
