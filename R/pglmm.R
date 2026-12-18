@@ -679,6 +679,14 @@
 #'   so that the fit is that of `data[subset, ]`: the levels of the grouping variables and
 #'   the covariance matrices are those of the rows used. With [pglmm_compare()], the species
 #'   left out are dropped from the phylogeny.
+#' @param contrasts An optional named list of the contrasts of the factors of the fixed
+#'   effects, as in [lm()] and `lme4` (`contrasts.arg` of [model.matrix()]): for each
+#'   factor, a contrast function (e.g. `contr.sum`), its name (`"contr.sum"`) or a matrix,
+#'   e.g. `contrasts = list(f = "contr.sum")`. They are set on the factors of the data used
+#'   for the fit (character and logical variables are made factors; after the unused levels
+#'   are dropped), as with `contrasts(f) <- contr.sum(3)`, so that `predict(newdata = )`,
+#'   `model.matrix()`, emmeans and the other methods use them too. Without them, the
+#'   contrasts set on the factors, or else those of `options("contrasts")`, are used.
 #' @param sparse_method With \code{sparse = TRUE} and \code{bayes = TRUE}, how the
 #'   phylogenetic terms are given to INLA. \code{"precision"} (default): as a latent field
 #'   over all nodes of the phylogeny (tips and internal nodes, without the root), with the
@@ -1300,7 +1308,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                   return.fitted.marginals = TRUE,
                   sparse = NULL, standardize_cov = c("diag", "det", "none"), method = c("Laplace", "PQL"),
                   sparse_method = c("precision", "flow"), weights = NULL, ziformula = NULL,
-                  na.action = NULL, subset = NULL) {
+                  na.action = NULL, subset = NULL, contrasts = NULL) {
   pglmm_defunct_tree(tree, tree_site)
   na.action <- pglmm_na_action_arg(na.action)
   # a formula given as a string (as lme4), in the environment of the call
@@ -1326,7 +1334,8 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
     return.fitted.marginals = return.fitted.marginals,
     sparse = sparse, standardize_cov = standardize_cov, method = method,
     reltol.given = !missing(reltol), sparse_method = sparse_method,
-    ML.init.given = !missing(ML.init), ziformula = ziformula, na.action = na.action
+    ML.init.given = !missing(ML.init), ziformula = ziformula, na.action = na.action,
+    contrasts = contrasts
   )
   # (the rows of data not used, with na.action = na.omit or na.exclude)
   z$na.action <- pglmm_na_store(na.action, as.data.frame(data), rownames(z$data))
@@ -1358,6 +1367,7 @@ pglmm_store_call <- function(cl, env, exprs = list()) {
 # `reltol.given`: whether reltol was given by the user (with sparse = TRUE, the
 # default is then 1e-8 instead of 1e-6). `na.action`: "omit", "exclude" or
 # "fail" (pglmm_na_action_arg()): "fail" stops if rows have missing values.
+# `contrasts`: those of the factors of the fixed effects (pglmm_set_contrasts()).
 pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                       random.effects = NULL, REML = TRUE,
                       optimizer = NULL,
@@ -1374,7 +1384,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                       sparse = NULL, standardize_cov = c("diag", "det", "none"), phylo_only = FALSE,
                       method = c("Laplace", "PQL"), reltol.given = !missing(reltol),
                       sparse_method = c("precision", "flow"), ML.init.given = !missing(ML.init),
-                      ziformula = NULL, na.action = "omit") {
+                      ziformula = NULL, na.action = "omit", contrasts = NULL) {
   # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   cov_ranef <- pglmm_check_cov_ranef(cov_ranef)
@@ -1532,6 +1542,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   # the terms of the model, stored in the fitted model (named by term), so
   # that methods (ranef(), predict()) do not need to parse the term names
   data <- pglmm_drop_unused_levels(formula, data)
+  data <- pglmm_set_contrasts(data, contrasts, formula)
   xcols <- pglmm_check_rank(formula, data, family)
   s2.init <- pglmm_check_init(s2.init, B.init, xcols)
   if (!bayes) pglmm_check_extreme_levels(formula, data, family)

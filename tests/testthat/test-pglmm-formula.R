@@ -286,6 +286,92 @@ test_that("contrasts set on factors are used by all code paths and predict()", {
   expect_equal(m2$logLik, m0$logLik, tolerance = 1e-8)
 })
 
+test_that("the contrasts argument gives the fit of lmer(contrasts = ) with all code paths", {
+  s <- formula_data()
+  d <- s$d
+  cr <- list(sp = s$phy)
+  nm <- c("(Intercept)", "x", "f1", "f2")
+  ctr <- list(f = "contr.sum")
+  m <- pglmm(y ~ x + f + (1 | sp), d, contrasts = ctr)
+  expect_equal(rownames(m$B), nm)
+  expect_equal(colnames(model.matrix(m)), nm)
+  skip_if_not_installed("lme4")
+  l <- lme4::lmer(y ~ x + f + (1 | sp), d, contrasts = ctr)
+  expect_equal(unname(m$B[, 1]), unname(lme4::fixef(l)), tolerance = 1e-5)
+  expect_equal(unname(m$B.se[, 1]), unname(sqrt(diag(as.matrix(vcov(l))))), tolerance = 1e-4)
+  expect_equal(m$logLik, as.numeric(logLik(l)), tolerance = 1e-6)
+  # a function, a matrix, and a character variable: the same fit
+  expect_equal(pglmm(y ~ x + f + (1 | sp), d, contrasts = list(f = contr.sum))$B, m$B)
+  expect_equal(pglmm(y ~ x + f + (1 | sp), d, contrasts = list(f = contr.sum(3)))$B, m$B, ignore_attr = TRUE)
+  d$fc <- as.character(d$f)
+  mc <- pglmm(y ~ x + fc + (1 | sp), d, contrasts = list(fc = "contr.sum"))
+  expect_equal(unname(mc$B), unname(m$B))
+  # all the code paths
+  fits <- list(
+    list(y ~ x + f + (1 | sp__) + (1 | site)),
+    list(y ~ x + f + (1 | sp__) + (1 | site), sparse = FALSE),
+    list(cbind(succ, fail) ~ x + f + (1 | sp__) + (1 | site), family = "binomial"),
+    list(cbind(succ, fail) ~ x + f + (1 | sp__) + (1 | site), family = "binomial", method = "PQL"),
+    list(cbind(succ, fail) ~ x + f + (1 | sp__) + (1 | site), family = "binomial", method = "PQL",
+         sparse = FALSE)
+  )
+  d2 <- d
+  contrasts(d2$f) <- contr.sum(3)
+  for (a in fits) {
+    m1 <- do.call(qpglmm, c(a, list(data = d, cov_ranef = cr, contrasts = ctr)))
+    expect_equal(rownames(m1$B), nm)
+    # (the same as contrasts set on the factor)
+    expect_equal(m1$B, do.call(qpglmm, c(a, list(data = d2, cov_ranef = cr)))$B)
+    # predictions of newdata with the contrasts of the fit
+    expect_no_warning(p <- predict(m1, newdata = d[1:5, ], type = "response"))
+    expect_equal(unname(p[, 1]), unname(fitted(m1)[1:5]), tolerance = 1e-6)
+  }
+  # emmeans: the marginal means do not depend on the contrasts (ML fits)
+  skip_if_not_installed("emmeans")
+  ms <- pglmm(y ~ x + f + (1 | sp), d, contrasts = ctr, REML = FALSE)
+  mt <- pglmm(y ~ x + f + (1 | sp), d, REML = FALSE)
+  es <- as.data.frame(emmeans::emmeans(ms, ~ f))
+  et <- as.data.frame(emmeans::emmeans(mt, ~ f))
+  expect_equal(es$emmean, et$emmean, tolerance = 1e-5)
+  expect_equal(es$SE, et$SE, tolerance = 1e-4)
+  # update() keeps the contrasts
+  expect_equal(rownames(quiet(update(ms, . ~ . + (1 | site)))$B), nm)
+})
+
+test_that("the contrasts argument: pglmm_compare(), bayes = TRUE and errors", {
+  s <- formula_data()
+  d <- s$d
+  expect_error(pglmm(y ~ x + f + (1 | sp), d, contrasts = list("contr.sum")), "named list")
+  expect_error(pglmm(y ~ x + f + (1 | sp), d, contrasts = list(x = "contr.sum")), "x is not a factor")
+  expect_error(pglmm(y ~ x + f + (1 | sp), d, contrasts = list(f = "contr.nope")), "contrast function")
+  expect_error(pglmm(y ~ x + f + (1 | sp), d, contrasts = list(f = contr.sum(4))), "3 levels")
+  expect_warning(m <- pglmm(y ~ x + f + (1 | sp), d, contrasts = list(f = "contr.sum", g = "contr.sum")),
+                 "g of contrasts is not a variable of the fixed effects")
+  expect_equal(rownames(m$B), c("(Intercept)", "x", "f1", "f2"))
+  # unused levels (e.g. of rows dropped by subset) are dropped before the
+  # contrasts are set, without a warning
+  expect_no_warning(m2 <- qpglmm(y ~ x + f + (1 | sp), d, subset = f != "c", contrasts = list(f = "contr.sum")))
+  expect_equal(rownames(m2$B), c("(Intercept)", "x", "f1"))
+  # pglmm_compare()
+  set.seed(1)
+  phy <- ape::rcoal(30)
+  dc <- data.frame(x = rnorm(30), f = factor(sample(letters[1:3], 30, TRUE)), row.names = phy$tip.label)
+  dc$y <- dc$x + as.numeric(dc$f) + rnorm(30)
+  z <- pglmm_compare(y ~ x + f, data = dc, phy = phy, contrasts = list(f = "contr.sum"))
+  dc2 <- dc
+  contrasts(dc2$f) <- contr.sum(3)
+  expect_equal(z$B, pglmm_compare(y ~ x + f, data = dc2, phy = phy)$B)
+  expect_equal(rownames(z$B), c("(Intercept)", "x", "f1", "f2"))
+  skip_on_cran()
+  skip_if_no_inla()
+  b <- qpglmm(y ~ x + f + (1 | sp__), d, cov_ranef = list(sp = s$phy), bayes = TRUE,
+              contrasts = list(f = "contr.sum"))
+  expect_equal(names(coef(b)), c("(Intercept)", "x", "f1", "f2"))
+  bt <- qpglmm(y ~ x + f + (1 | sp__), d, cov_ranef = list(sp = s$phy), bayes = TRUE)
+  # (the same model: the mean of the level "a" is the same)
+  expect_equal(unname(coef(b)[1] + coef(b)[3]), unname(coef(bt)[1]), tolerance = 0.02)
+})
+
 test_that("covariates of the environment of the formula follow the rows of data", {
   s <- formula_data()
   d <- s$d

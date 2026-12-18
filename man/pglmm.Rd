@@ -43,7 +43,8 @@ pglmm(
   weights = NULL,
   ziformula = NULL,
   na.action = NULL,
-  subset = NULL
+  subset = NULL,
+  contrasts = NULL
 )
 }
 \arguments{
@@ -768,6 +769,15 @@ It is applied before everything else (after \code{weights} are evaluated for all
 so that the fit is that of \code{data[subset, ]}: the levels of the grouping variables and
 the covariance matrices are those of the rows used. With \code{\link[=pglmm_compare]{pglmm_compare()}}, the species
 left out are dropped from the phylogeny.}
+
+\item{contrasts}{An optional named list of the contrasts of the factors of the fixed
+effects, as in \code{\link[=lm]{lm()}} and \code{lme4} (\code{contrasts.arg} of \code{\link[=model.matrix]{model.matrix()}}): for each
+factor, a contrast function (e.g. \code{contr.sum}), its name (\code{"contr.sum"}) or a matrix,
+e.g. \code{contrasts = list(f = "contr.sum")}. They are set on the factors of the data used
+for the fit (character and logical variables are made factors; after the unused levels
+are dropped), as with \code{contrasts(f) <- contr.sum(3)}, so that \code{predict(newdata = )},
+\code{model.matrix()}, emmeans and the other methods use them too. Without them, the
+contrasts set on the factors, or else those of \code{options("contrasts")}, are used.}
 }
 \value{
 An object (list) of class \code{communityPGLMM} with the following elements:

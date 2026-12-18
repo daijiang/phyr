@@ -272,7 +272,7 @@ pglmm_compare <- function(formula, family = "gaussian",
                           return.fitted.marginals = TRUE,
                           sparse = NULL, standardize_cov = c("diag", "det", "none"),
                           method = c("Laplace", "PQL"), weights = NULL, na.action = NULL,
-                          subset = NULL) {
+                          subset = NULL, contrasts = NULL) {
   # method is matched by pglmm_fit() ("Laplace" for the families without PQL)
   if (!inherits(phy, "phylo")) stop("phy must be a phylogeny with class 'phylo'.", call. = FALSE)
   if (!is.null(reformulas::findbars(formula))) {
@@ -347,7 +347,7 @@ pglmm_compare <- function(formula, family = "gaussian",
                  bayes_options = bayes_options, posterior.sample = posterior.sample,
                  return.fitted.marginals = return.fitted.marginals,
                  sparse = sparse, standardize_cov = standardize_cov, phylo_only = TRUE,
-                 method = method, reltol.given = !missing(reltol))
+                 method = method, reltol.given = !missing(reltol), contrasts = contrasts)
 
   # fields of earlier versions
   z$formula <- formula

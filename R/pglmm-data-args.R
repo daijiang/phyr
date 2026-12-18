@@ -126,3 +126,46 @@ pglmm_subset <- function(data, sexpr, env, value, formula) {
   if (!nrow(data)) stop("subset leaves no rows of the data.", call. = FALSE)
   data
 }
+
+# contrasts ----
+
+# data with the contrasts of the factors of the fixed effects given by
+# contrasts of pglmm() and pglmm_compare() (a named list, as contrasts.arg of
+# model.matrix() and contrasts of lm(): for each factor, a contrast function,
+# its name, or a matrix), set on the factors (character and logical
+# variables are made factors, as model.matrix() does), as contrasts(f) <-:
+# all the code paths, predict(newdata = ), emmeans and the other methods use
+# the contrasts of the factors of the data of the fit (pglmm_predict_X()).
+# Called after the unused levels are dropped (pglmm_drop_unused_levels()).
+pglmm_set_contrasts <- function(data, contrasts, formula) {
+  if (is.null(contrasts)) return(data)
+  if (!is.list(contrasts) || is.null(names(contrasts)) || any(names(contrasts) == "")) {
+    stop("contrasts should be a named list, e.g. contrasts = list(f = \"contr.sum\"), as for lm().",
+         call. = FALSE)
+  }
+  fixed <- all.vars(reformulas::nobars(formula)[[3]])
+  for (v in names(contrasts)) {
+    if (v %nin% fixed || v %nin% names(data)) {
+      warning("The variable ", v, " of contrasts is not a variable of the fixed effects: its ",
+              "contrasts are not used.", call. = FALSE)
+      next
+    }
+    x <- data[[v]]
+    if (is.character(x) || is.logical(x)) x <- factor(x)
+    if (!is.factor(x)) {
+      stop("contrasts are for factors: ", v, " is not a factor (nor a character or logical ",
+           "variable).", call. = FALSE)
+    }
+    cv <- contrasts[[v]]
+    if (is.character(cv) && (length(cv) != 1 || !is.function(get0(cv, mode = "function")))) {
+      stop("contrasts$", v, " should be a contrast function (e.g. contr.sum), its name, or a ",
+           "matrix.", call. = FALSE)
+    }
+    tryCatch(contrasts(x) <- cv, error = function(e) {
+      stop("contrasts$", v, ": ", conditionMessage(e), " (", v, " has ", nlevels(x),
+           " levels in the data used).", call. = FALSE)
+    })
+    data[[v]] <- x
+  }
+  data
+}

@@ -31,6 +31,8 @@
 
 * `subset` argument of `pglmm()` and `pglmm_compare()`, as in `lm()` and `lme4`: an expression evaluated in `data` (e.g. `subset = site != "s1"`), a logical vector, or the indices or row names of the rows to use. It is applied before everything else (after the `weights` are evaluated for all the rows), so that the fit is that of the rows given (the same estimates as with `data[subset, ]`), and is kept in the call for `update()`, `anova()` and the bootstrap tests.
 
+* `contrasts` argument of `pglmm()` and `pglmm_compare()`, as in `lm()` and `lme4`: a named list of the contrasts of the factors of the fixed effects (a function, its name or a matrix, e.g. `contrasts = list(f = "contr.sum")`), set on the factors of the data of the fit after their unused levels are dropped (character and logical variables are made factors), so that all the code paths (`bayes = FALSE` and `TRUE`), `predict(newdata = )`, `model.matrix()` and emmeans use them. The fixed effects, their standard errors and the log-likelihood are those of `lme4::lmer(contrasts = )`.
+
 ## Bug fixes
 
 * `bayes = TRUE`: binomial responses given as `cbind()` of expressions (e.g. `cbind(n - failures, failures)`) fitted the first variable of the expression (`n`) as the numbers of successes, without an error; INLA now gets the evaluated response, as `glm()` and `bayes = FALSE`. Factor and logical responses of binomial models (the first level or `FALSE` a failure) failed, and transformed responses such as `log(y)` are also evaluated before they are given to INLA.
