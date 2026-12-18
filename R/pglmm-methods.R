@@ -192,19 +192,89 @@ pglmm_ml_models <- function(mods, refit = TRUE) {
   mods
 }
 
-# The model refitted with changed arguments (e.g. REML = FALSE), from its
-# call, in the environment of its formula (as lme4)
-pglmm_refit <- function(object, ...) {
+# The model refitted with changed arguments (e.g. REML = FALSE): from its
+# call, with the data of the fit (object$data: the rows used, after subset and
+# missing values, with the variables of the formula found outside the data,
+# and the weights and sampling variances in their columns), as refitML() of
+# lme4 refits with the model frame, so that anova() and pglmm_boot_LRT() do
+# not refit with data changed since the fit. data: other data with the rows
+# of the fit (and their variables), e.g. with a simulated response. Fits with
+# random.effects lists (vectors for all the rows of the data given) are
+# refitted from the data of the call, which must give the same response.
+pglmm_refit <- function(object, ..., data = NULL) {
   cl <- object$call
   if (is.null(cl)) {
     stop("The model has no call (fitted with an earlier version of phyr): refit it.",
          call. = FALSE)
   }
-  args <- list(...)
-  for (a in names(args)) cl[[a]] <- args[[a]]
   env <- environment(formula(object))
   if (is.null(env)) env <- parent.frame(2)
-  suppressMessages(eval(cl, env))
+  args <- list(...)
+  if ("formula" %nin% names(args)) cl$formula <- formula(object)
+  stored <- pglmm_refit_stored(object)
+  if (stored) {
+    if (is.null(data)) data <- object$data
+    cl$subset <- NULL
+    if (".pglmm_weights" %in% names(data)) cl$weights <- quote(.pglmm_weights)
+    if (".pglmm_samp_var" %in% names(data)) cl$samp_var <- quote(.pglmm_samp_var)
+    env <- new.env(parent = env)
+    env$.pglmm_refit_data <- data
+    cl$data <- quote(.pglmm_refit_data)
+  } else if (!is.null(data)) {
+    args$data <- data
+  }
+  for (a in names(args)) cl[[a]] <- args[[a]]
+  r <- suppressMessages(eval(cl, env))
+  if (!stored && is.null(data) && !isTRUE(all.equal(as.vector(r$Y), as.vector(object$Y)))) {
+    stop("The data of the model have changed since it was fitted (its refit, from the data of its ",
+         "call, has another response): fit it again.", call. = FALSE)
+  }
+  r
+}
+
+# Whether pglmm_refit() refits the model with the data of the fit (not with
+# random.effects lists)
+pglmm_refit_stored <- function(object) is.null(object$call$random.effects)
+
+#' Update and refit a pglmm model
+#'
+#' Refits a model fitted by [pglmm()] or [pglmm_compare()] with changed
+#' arguments, e.g. another formula (`. ~ . + z`), `REML = FALSE`, other data or
+#' another `ziformula`, as [stats::update()]. The call of the model is
+#' evaluated, as `update()` of `lme4`, in the environment of its formula (so
+#' that models fitted inside functions can be updated), then in the global
+#' environment, then where `update()` is called.
+#'
+#' @param object A model fitted by [pglmm()] or [pglmm_compare()].
+#' @param formula. Changes to the formula (see [stats::update.formula()]).
+#' @param ... Other arguments of [pglmm()] to change.
+#' @param evaluate If `FALSE`, the updated call is returned instead.
+#' @return The refitted model (or its call).
+#' @method update communityPGLMM
+#' @export
+update.communityPGLMM <- function(object, formula., ..., evaluate = TRUE) {
+  cl <- object$call
+  if (is.null(cl)) {
+    stop("The model has no call (fitted with an earlier version of phyr): refit it.",
+         call. = FALSE)
+  }
+  extras <- match.call(expand.dots = FALSE)$...
+  # (the formula of the model, not its expression in the call, which may be a
+  # variable of a function that is gone)
+  cl$formula <- if (!missing(formula.)) {
+    stats::update.formula(formula(object), formula.)
+  } else {
+    formula(object)
+  }
+  for (a in names(extras)) cl[[a]] <- extras[[a]]
+  if (!evaluate) return(cl)
+  ff <- environment(formula(object))
+  pf <- parent.frame()
+  sf <- sys.frames()[[1]]
+  if (is.null(ff)) ff <- pf
+  tryCatch(eval(cl, ff), error = function(e) {
+    tryCatch(eval(cl, sf), error = function(e2) eval(cl, pf))
+  })
 }
 
 #' Tidy and glance methods for pglmm fits

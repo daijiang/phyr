@@ -262,13 +262,24 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   big <- mods[[which.max(npar)]]
   stat <- max(tab$Chisq[2], 0)
 
-  # data of the call (all rows, also those dropped for missing values), and the
-  # rows used for the fit, which receive the simulated responses
+  # the data of the refits, and the rows used for the fit, which receive the
+  # simulated responses: the data of the fits (their rows, with the variables
+  # of both models; see pglmm_refit()), or with random.effects lists, the
+  # data of the call (all rows, also those dropped for missing values)
   cl <- small$call
   if (is.null(cl)) stop("The models have no call (fitted with an earlier version of phyr): refit them.", call. = FALSE)
-  env <- environment(formula(small))
-  if (is.null(env)) env <- parent.frame()
-  d0 <- as.data.frame(eval(cl$data, env))
+  if (pglmm_refit_stored(small) && pglmm_refit_stored(big)) {
+    d0 <- big$data
+    i <- match(rownames(d0), rownames(small$data))
+    if (anyNA(i) || nrow(small$data) != nrow(d0)) {
+      stop("The rows used to fit the models cannot be found in their data.", call. = FALSE)
+    }
+    for (v in setdiff(names(small$data), names(d0))) d0[[v]] <- small$data[[v]][i]
+  } else {
+    env <- environment(formula(small))
+    if (is.null(env)) env <- parent.frame()
+    d0 <- as.data.frame(eval(cl$data, env))
+  }
   rows <- match(rownames(small$data), rownames(d0))
   if (anyNA(rows) || nrow(small$X) != length(rows)) {
     stop("The rows used to fit the models cannot be found in their data.", call. = FALSE)

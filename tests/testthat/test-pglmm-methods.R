@@ -56,6 +56,63 @@ test_that("update() refits from the call, with the random terms", {
   dc <- data.frame(y = rnorm(30), x = rnorm(30), row.names = phy$tip.label)
   pc <- quiet(pglmm_compare(y ~ x, data = dc, phy = phy))
   expect_equal(formula(quiet(update(pc, . ~ 1))), y ~ 1, ignore_attr = TRUE)
+  expect_true(is.call(update(m, REML = FALSE, evaluate = FALSE)))
+})
+
+test_that("update() of models fitted inside functions uses their data, as lme4", {
+  dd <- methods_data()
+  fit <- function(dat) pglmm(y ~ x + (1 | sp) + (1 | site), data = dat)
+  m <- quiet(fit(dd$d[dd$d$site != "s1", ]))
+  # (update.default() evaluated the call where update() was called: an error,
+  # or with a variable of that name there, another data set)
+  expect_equal(nobs(quiet(update(m, REML = FALSE))), nobs(m))
+  dat <- dd$d
+  m1 <- quiet(update(m, REML = FALSE))
+  expect_equal(nobs(m1), nobs(m))
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("lme4")
+  l <- lme4::lmer(y ~ x + (1 | sp) + (1 | site), dd$d[dd$d$site != "s1", ], REML = FALSE)
+  expect_equal(m1$logLik, as.numeric(logLik(l)), tolerance = 1e-6)
+})
+
+test_that("anova() and pglmm_boot_LRT() refit with the data of the fits, not with data changed since", {
+  dd <- methods_data()
+  d <- dd$d
+  phy <- dd$phy
+  d$w <- runif(nrow(d), 0.5, 2)
+  d$x[3] <- NA
+  ext <- rnorm(nrow(d)) # a variable of the formula outside the data
+  m1 <- qpglmm(y ~ x + ext + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy), weights = w,
+               subset = site != "s1", na.action = na.exclude)
+  m0 <- qpglmm(y ~ ext + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy), weights = w,
+               subset = site != "s1" & !is.na(x))
+  a <- suppressMessages(anova(m1, m0))
+  ml <- qpglmm(y ~ x + ext + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy), weights = w,
+               subset = site != "s1", REML = FALSE)
+  expect_equal(a$logLik[2], ml$logLik, tolerance = 1e-6)
+  d$y <- d$y * 10 + 3
+  d <- d[1:100, ]
+  ext <- ext * 5
+  expect_equal(suppressMessages(anova(m1, m0)), a)
+  # the refits of the bootstrap from the calls: as those that reuse the setup
+  old <- options(phyr.fast_refit = FALSE)
+  on.exit(options(old))
+  b1 <- pglmm_boot_LRT(m1, m0, nsim = 3, seed = 1)
+  options(phyr.fast_refit = TRUE)
+  b2 <- pglmm_boot_LRT(m1, m0, nsim = 3, seed = 1)
+  expect_equal(b1$stat.sim, b2$stat.sim, tolerance = 1e-5)
+  # random.effects lists are refitted from the data of the call: an error if
+  # it has changed
+  d <- dd$d
+  re <- list(sp = list(1, sp = factor(d$sp), covar = diag(30)),
+             site = list(1, site = factor(d$site), covar = diag(10)))
+  # (pglmm() called directly: qpglmm() passes the data through ..., and its
+  # call keeps their values)
+  r1 <- quiet(pglmm(y ~ x, d, random.effects = re))
+  r0 <- quiet(pglmm(y ~ 1, d, random.effects = re))
+  expect_true(is.finite(suppressMessages(anova(r1, r0))$Chisq[2]))
+  d$y <- d$y + 1
+  expect_error(suppressMessages(anova(r1, r0)), "changed since it was fitted")
 })
 
 test_that("anova() gives likelihood ratio tests, refitting REML fits when needed", {
