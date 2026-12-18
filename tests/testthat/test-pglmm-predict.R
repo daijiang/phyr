@@ -269,6 +269,117 @@ test_that("predict() with newdata works with bayesian models", {
 })
 
 
+test_that("predict(se.fit, interval) of bayesian models: posterior standard deviations and credible intervals", {
+  skip_on_cran()
+  skip_if_no_inla()
+  # (empirical Bayes: one configuration of the hyperparameters, so that the
+  # samples of the joint posterior are fast)
+  bo <- list(num.threads = "1:1", control.inla = list(int.strategy = "eb"))
+  nd <- data.frame(sp = c("s1", "s2", "s3"), site = c("site1", "site2", "new"), x = c(0.5, -1, 2))
+  Xn <- cbind(1, nd$x)
+  bg <- quiet(pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy), bayes = TRUE,
+                    bayes_options = bo))
+  # without random effects: the standard deviations of X beta with the
+  # posterior covariance matrix of the fixed effects
+  set.seed(1)
+  p0 <- predict(bg, newdata = nd, re.form = NA, se.fit = TRUE, interval = "credible", nsamp = 5000)
+  expect_equal(colnames(p0$fit), c("Y_hat", "lower", "upper"))
+  expect_equal(p0$fit[, "Y_hat"], predict(bg, newdata = nd, re.form = NA)[, 1])
+  expect_equal(unname(p0$se.fit), sqrt(rowSums((Xn %*% vcov(bg)) * Xn)), tolerance = 0.05)
+  expect_true(all(p0$fit[, "lower"] < p0$fit[, "Y_hat"] & p0$fit[, "Y_hat"] < p0$fit[, "upper"]))
+  # "credible" is "confidence"; a smaller level gives narrower intervals
+  set.seed(1)
+  expect_equal(predict(bg, newdata = nd, re.form = NA, interval = "confidence", nsamp = 5000), p0$fit)
+  p50 <- predict(bg, newdata = nd, re.form = NA, interval = "credible", level = 0.5)
+  expect_true(all(p50[, "upper"] - p50[, "lower"] < p0$fit[, "upper"] - p0$fit[, "lower"]))
+  # as the confidence intervals of bayes = FALSE (within 0.15 standard
+  # errors), for a model whose variances are well estimated (the variance of
+  # 1|sp__ is 0 with bayes = FALSE)
+  bi <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), data = d, bayes = TRUE, bayes_options = bo))
+  mi <- pglmm(y ~ x + (1 | sp) + (1 | site), data = d)
+  set.seed(1)
+  b0 <- predict(bi, newdata = nd, re.form = NA, se.fit = TRUE, interval = "credible", nsamp = 5000)
+  a0 <- predict(mi, newdata = nd, re.form = NA, se.fit = TRUE, interval = "confidence")
+  expect_lt(max(abs(b0$fit - a0$fit) / a0$se.fit), 0.15)
+  # with the random effects: the samples of the linear predictor of the fit
+  # have the posterior standard deviations of INLA
+  set.seed(2)
+  p1 <- predict(bg, se.fit = TRUE, interval = "confidence")
+  expect_equal(p1$fit[, "Y_hat"], predict(bg)[, 1], ignore_attr = TRUE)
+  sdl <- bg$inla.model$summary.linear.predictor$sd[seq_len(nrow(d))]
+  expect_equal(mean(p1$se.fit / sdl), 1, tolerance = 0.05)
+  # and so do the samples of the fixed and random effects for newdata (the
+  # data of the fit), with the dense code and sparse_method = "flow" too
+  for (args in list(list(), list(sparse = FALSE), list(sparse_method = "flow"))) {
+    b <- if (length(args)) quiet(do.call(pglmm, c(list(y ~ x + (1 | sp__) + (1 | site), data = d,
+                                                      cov_ranef = list(sp = phy), bayes = TRUE,
+                                                      bayes_options = bo), args))) else bg
+    pn <- predict(b, newdata = d, se.fit = TRUE)
+    sdl <- b$inla.model$summary.linear.predictor$sd[seq_len(nrow(d))]
+    expect_equal(mean(pn$se.fit / sdl), 1, tolerance = 0.05)
+  }
+  # a new site: drawn with the variance of the term (as bayes = FALSE, which
+  # is conditional on the estimated variances)
+  set.seed(3)
+  pn <- predict(bi, newdata = nd, se.fit = TRUE, interval = "credible", allow.new.levels = TRUE)
+  an <- predict(mi, newdata = nd, se.fit = TRUE, interval = "confidence", allow.new.levels = TRUE)
+  expect_equal(unname(pn$se.fit), unname(an$se.fit), tolerance = 0.2)
+  expect_lt(max(abs(pn$fit - an$fit) / an$se.fit), 0.3)
+  expect_gt(pn$se.fit[[3]], max(pn$se.fit[1:2]))
+  # a new species of the phylogenetic term without cov_ranef: NA (as bayes = FALSE)
+  nd2 <- data.frame(sp = c("s1", "zz"), site = "site1", x = 0)
+  expect_equal(is.na(predict(bg, newdata = nd2, se.fit = TRUE, allow.new.levels = TRUE)$se.fit),
+               c(`1` = FALSE, `2` = TRUE))
+  expect_error(predict(bg, re.form = ~ (1 | site), se.fit = TRUE), "re.form = NULL")
+  expect_error(predict(mi, interval = "credible"), "bayes = TRUE")
+
+  # binomial models: intervals on the scale of the response are those of the
+  # transformed samples
+  bb <- quiet(pglmm(cbind(succ, fail) ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
+                    cov_ranef = list(sp = phy), bayes = TRUE, bayes_options = bo))
+  for (rf in list(NA, NULL)) {
+    set.seed(4)
+    pl <- predict(bb, newdata = nd[1:2, ], re.form = rf, interval = "credible")
+    set.seed(4)
+    pr <- predict(bb, newdata = nd[1:2, ], re.form = rf, interval = "credible", type = "response")
+    expect_equal(pr, plogis(pl), tolerance = 1e-3)
+  }
+  set.seed(5)
+  pr <- predict(bb, type = "response", interval = "credible")
+  expect_equal(pr[, "Y_hat"], fitted(bb), ignore_attr = TRUE)
+  expect_true(mean(pr[, "lower"] < fitted(bb) & fitted(bb) < pr[, "upper"]) > 0.95)
+
+  # without the posterior samples: only without random effects
+  bn <- quiet(pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy), bayes = TRUE,
+                    bayes_options = bo, posterior.sample = FALSE))
+  set.seed(6)
+  expect_equal(unname(predict(bn, newdata = nd, re.form = NA, se.fit = TRUE, nsamp = 5000)$se.fit),
+               sqrt(rowSums((Xn %*% vcov(bn)) * Xn)), tolerance = 0.05)
+  expect_error(predict(bn, se.fit = TRUE), "posterior.sample = TRUE")
+})
+
+test_that("predict(type = \"response\", interval) of zero-inflated bayesian models uses zi of each sample", {
+  skip_on_cran()
+  skip_if_no_inla()
+  bo <- list(num.threads = "1:1", control.inla = list(int.strategy = "eb"))
+  set.seed(7)
+  d$zc <- ifelse(runif(nrow(d)) < 0.3, 0, d$cnt)
+  bz <- quiet(pglmm(zc ~ x + (1 | sp__), data = d, cov_ranef = list(sp = phy), bayes = TRUE,
+                    family = "zeroinflated.poisson", bayes_options = bo))
+  nd <- data.frame(sp = c("s1", "s2"), x = c(0, 1))
+  set.seed(8)
+  pr <- predict(bz, newdata = nd, re.form = NA, type = "response", se.fit = TRUE, interval = "credible")
+  expect_equal(pr$fit[, "Y_hat"], predict(bz, newdata = nd, re.form = NA, type = "response")[, 1])
+  expect_true(all(pr$fit[, "lower"] < pr$fit[, "Y_hat"] & pr$fit[, "Y_hat"] < pr$fit[, "upper"]))
+  # the mean (1 - zi) mu: below the interval of mu
+  pm <- predict(bz, newdata = nd, re.form = NA, interval = "credible")
+  expect_true(all(pr$fit[, "upper"] < exp(pm[, "upper"])))
+  set.seed(9)
+  pi <- predict(bz, type = "response", interval = "credible")
+  expect_equal(pi[, "Y_hat"], fitted(bz), ignore_attr = TRUE)
+  expect_true(all(pi[, "lower"] < fitted(bz) & fitted(bz) < pi[, "upper"]))
+})
+
 test_that("predict(se.fit = TRUE) gives the prediction errors of the mixed model equations", {
   set.seed(4)
   nsp <- 15

@@ -956,7 +956,9 @@ pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000, estimates.only = FALS
 }
 
 # Posterior summaries of the latent random effects of a model fitted by INLA.
-pglmm_ranef_bayes <- function(object) {
+# rows = TRUE (models fitted with sparse = FALSE): for each term, the rows of
+# its latent field (summary.random) that are the rows of ranef()
+pglmm_ranef_bayes <- function(object, rows = FALSE) {
   if (!is.null(object$bayes_sparse)) {
     if (is.null(object$bayes_sparse$report)) {
       stop("ranef() needs models fitted with bayes = TRUE and sparse = TRUE by phyr 1.9.0 or ",
@@ -1011,6 +1013,10 @@ pglmm_ranef_bayes <- function(object) {
       if (is.null(obs) || length(obs) != n.i) obs <- seq_len(n.i)
       d <- pglmm_obs_labels(object, term.names[i], rownames(mat), obs)
     }
+    if (rows) {
+      out[[i]] <- which(observed)
+      next
+    }
     d$estimate <- s[[ms]]
     d$sd <- s[["sd"]]
     d$lower <- s[["0.025quant"]]
@@ -1020,6 +1026,82 @@ pglmm_ranef_bayes <- function(object) {
     out[[i]] <- d
   }
 
+  out
+}
+
+# Posterior draws for predict(se.fit, interval) of models fitted with bayes =
+# TRUE (k samples): with the random effects, from the joint posterior
+# (inla.posterior.sample(), which needs posterior.sample = TRUE), of the
+# linear predictor of the observations (predictor = TRUE: Predictor, or
+# APredictor for sparse_method = "flow", with the offset), or of the fixed
+# effects (beta, a p x k matrix, in the order of the columns of X) and the
+# random effects of the levels reported by ranef() (ranef = TRUE: u, one
+# matrix per term, its rows those of ranef() for the term), with the
+# variances of the terms (s2, 1 / their precisions, one row per term) and the
+# zero-inflation probability zi (NULL for the other families) of each sample.
+# Without the random effects, the fixed effects are drawn from their posterior
+# marginals with their posterior correlations (see pglmm_bayes_draw_fixed():
+# the posterior standard deviations of X beta are those of B.cov, while those
+# of inla.posterior.sample() differ by a few percent, and need a call of the
+# inla binary for each configuration of the hyperparameters), and zi from its
+# marginal; zi.joint = TRUE (the mean of zero-inflated models): from the joint
+# posterior, with the correlation of zi and the fixed effects, if the fit has
+# the posterior samples.
+pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALSE, zi.joint = FALSE) {
+  fit <- object$inla.model
+  nms <- if (!is.null(fit$names.fixed)) fit$names.fixed else rownames(fit$summary.fixed)
+  zi.row <- function(nm) grep("zero-probability", nm, fixed = TRUE)[1]
+  configs <- !is.null(fit$misc$configs)
+  if ((predictor || ranef) && !configs) {
+    stop("se.fit and interval with the random effects (re.form = NULL) of models fitted with ",
+         "bayes = TRUE need the posterior samples: refit the model with posterior.sample = ",
+         "TRUE, or use re.form = NA.", call. = FALSE)
+  }
+  if (!predictor && !ranef && !(zi.joint && configs)) {
+    zi <- NULL
+    i <- zi.row(rownames(fit$summary.hyperpar))
+    if (!is.na(i) && !is.null(fit$marginals.hyperpar)) {
+      zi <- INLA::inla.rmarginal(k, fit$marginals.hyperpar[[i]])
+    }
+    return(list(beta = pglmm_bayes_draw_fixed(object, k), zi = zi))
+  }
+  sr.names <- names(fit$summary.random)
+  sel <- if (predictor) {
+    if (identical(object$bayes_sparse$method, "flow")) "APredictor" else "Predictor"
+  } else {
+    c(nms, if (ranef) sr.names)
+  }
+  s <- INLA::inla.posterior.sample(k, fit, selection = stats::setNames(as.list(rep(0, length(sel))), sel),
+                                   num.threads = "1:1", seed = pglmm_inla_seed())
+  latent <- do.call(cbind, lapply(s, function(x) x$latent[, 1]))
+  if (k == 1) latent <- matrix(latent, ncol = 1, dimnames = list(rownames(s[[1]]$latent), NULL))
+  hyper <- do.call(cbind, lapply(s, function(x) x$hyperpar))
+  if (k == 1) hyper <- matrix(hyper, ncol = 1, dimnames = list(names(s[[1]]$hyperpar), NULL))
+  i <- zi.row(rownames(hyper))
+  out <- list(zi = if (!is.na(i)) hyper[i, ])
+  if (predictor) {
+    out$eta <- latent[seq_len(nrow(object$X)), , drop = FALSE]
+    return(out)
+  }
+  out$beta <- latent[match(paste0(nms, ":1"), rownames(latent)), , drop = FALSE]
+  if (ranef) {
+    rows <- if (is.null(object$bayes_sparse)) pglmm_ranef_bayes(object, rows = TRUE)
+    rep <- object$bayes_sparse$report
+    if (!is.null(object$bayes_sparse) && is.null(rep)) pglmm_ranef_bayes(object) # (its error)
+    out$u <- lapply(seq_along(sr.names), function(i) {
+      # the rows of the term in the samples (named "<term>:<index>")
+      R <- latent[startsWith(rownames(latent), paste0(sr.names[i], ":")), , drop = FALSE]
+      if (is.null(rep)) {
+        R[rows[[i]], , drop = FALSE]
+      } else if (!is.null(rep[[i]]$Dlev)) {
+        as.matrix(rep[[i]]$Dlev %*% R)
+      } else {
+        R[rep[[i]]$rows, , drop = FALSE]
+      }
+    })
+    prec <- hyper[match(paste0("Precision for ", sr.names), rownames(hyper)), , drop = FALSE]
+    out$s2 <- 1 / prec
+  }
   out
 }
 

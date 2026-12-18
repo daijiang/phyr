@@ -11,9 +11,10 @@
   type = c("link", "response"),
   allow.new.levels = FALSE,
   se.fit = FALSE,
-  interval = c("none", "confidence"),
+  interval = c("none", "confidence", "credible"),
   level = 0.95,
   cov_ranef = NULL,
+  nsamp = 1000,
   ...
 )
 }
@@ -43,8 +44,9 @@ their random effects are set to zero; if \code{FALSE} (default), they give an
 error. Only used with \code{newdata}.}
 
 \item{se.fit}{Whether to return the standard errors of the predictions
-(models fitted with \code{bayes = FALSE}). Without random effects
-(\code{re.form = NA}), they come from the covariance matrix of the fixed effects
+(for models fitted with \code{bayes = TRUE}, the posterior standard
+deviations, see Details). For models fitted with \code{bayes = FALSE}: without
+random effects (\code{re.form = NA}), they come from the covariance matrix of the fixed effects
 (\link[=vcov.communityPGLMM]{vcov()}). With the random effects (\code{re.form = NULL}, models fitted with the sparse code or \code{method = "Laplace"}), they are
 the standard errors of prediction of the fixed and random effects together
 (from the mixed model equations, conditional on the estimated variances,
@@ -58,14 +60,19 @@ estimates of the observation-level term \code{1|obs} of binomial and poisson mod
 and the standard errors leave out the uncertainty of the estimates of \code{1|obs}.}
 
 \item{interval}{\code{"confidence"} for confidence intervals of the predictions
-(on the scale of the linear predictor, transformed with \code{type = "response"}), from the standard errors of \code{se.fit}.}
+(on the scale of the linear predictor, transformed with \code{type = "response"}), from the standard errors of \code{se.fit}. For models fitted
+with \code{bayes = TRUE}, credible intervals from samples of the posterior
+(see Details), also given by \code{"credible"} (only for these models).}
 
-\item{level}{Confidence level of the intervals.}
+\item{level}{Confidence (or credible) level of the intervals.}
 
 \item{cov_ranef}{A named list as \code{cov_ranef} of \code{\link[=pglmm]{pglmm()}}, with phylogenies (or
 covariance matrices) that include species of \code{newdata} that are not in the data
 used to fit the model, to predict their random effects from the phylogeny (see
 Details).}
+
+\item{nsamp}{Number of samples of the posterior used for \code{se.fit} and
+\code{interval} of models fitted with \code{bayes = TRUE}.}
 
 \item{...}{Additional arguments passed to \code{\link[=pglmm_predicted_values]{pglmm_predicted_values()}} when
 \code{newdata} is \code{NULL}, e.g. \code{gaussian.pred}.}
@@ -73,7 +80,7 @@ Details).}
 \value{
 A matrix with one column (\code{Y_hat}) and one row for each row of the
 data (or of \code{newdata}), with the columns \code{lower} and \code{upper} with
-\code{interval = "confidence"}. With \code{se.fit = TRUE}, a list with this matrix
+\code{interval = "confidence"} (or \code{"credible"}). With \code{se.fit = TRUE}, a list with this matrix
 (\code{fit}) and the standard errors (\code{se.fit}). Rows of \code{newdata} with missing
 values in the variables needed have \code{NA}.
 }
@@ -117,13 +124,49 @@ to fit the model are different from those without \code{newdata}.
 
 For models fitted with \code{bayes = TRUE}, predictions with \code{newdata} are
 calculated in the same way, with the posterior summaries (see
-\code{marginal.summ} of \code{\link[=pglmm]{pglmm()}}) of fixed and random effects. They have no
-credible intervals. On the scale of the response (\code{type = "response"}),
-they are the inverse link of the posterior mean of the linear predictor,
-while the fitted values (and the predictions without \code{newdata}) are the
-posterior means of the inverse link: for the families other than gaussian,
-the predictions of \code{newdata} with the data of the fit differ from them
-(e.g. by a few percent for Gamma and zero-inflated poisson models).
+\code{marginal.summ} of \code{\link[=pglmm]{pglmm()}}) of fixed and random effects. On the scale of
+the response (\code{type = "response"}), they are the inverse link of the
+posterior mean of the linear predictor, while the fitted values (and the
+predictions without \code{newdata}) are the posterior means of the inverse link:
+for the families other than gaussian, the predictions of \code{newdata} with the
+data of the fit differ from them (e.g. by a few percent for Gamma and
+zero-inflated poisson models).
+
+For models fitted with \code{bayes = TRUE}, \code{se.fit} gives the posterior
+standard deviations of the predictions, and \code{interval = "confidence"} (or
+its synonym \code{"credible"}) equal-tailed credible intervals, the quantiles
+\eqn{(1 - level) / 2}{(1 - level) / 2} and \eqn{(1 + level) / 2}{(1 +
+level) / 2}, both from \code{nsamp} samples of the posterior:
+\itemize{
+\item With the random effects (\code{re.form = NULL}), samples of the joint
+posterior distribution of the fixed and random effects
+(\code{INLA::inla.posterior.sample()}, which needs a model fitted with
+\code{posterior.sample = TRUE}, the default), or with \code{newdata = NULL}, of the
+linear predictor of the observations (with the observation-level term
+\code{1|obs}). As with \code{bayes = FALSE}, levels of random terms without
+phylogeny that are not in the data (\code{allow.new.levels = TRUE}) are drawn
+with the variance of the term (of each sample), new species predicted
+from the phylogeny (\code{cov_ranef}) include their variance given the species
+of the data, and other new levels of phylogenetic terms give \code{NA}.
+\item Without random effects (\code{re.form = NA}), samples of the fixed effects
+from their posterior marginals with their posterior correlations (as
+\code{\link[=simulate]{simulate()}} with \code{re.form = NA}), so that the standard deviations are
+those of the posterior covariance matrix of the fixed effects
+(\link[=vcov.communityPGLMM]{vcov()}); for the mean of the response of
+zero-inflated models (\code{type = "response"}), samples of the joint posterior
+of the fixed effects and zi (when the model has them), as zi and the
+intercept are often correlated.
+}
+
+With \code{type = "response"}, the standard deviations and intervals are those
+of the samples transformed to the scale of the response (for the
+zero-inflated families, times \eqn{1 - zi}{1 - zi} with the value of zi of
+each sample), not transformed standard errors. The predictions themselves
+are those without \code{se.fit} and \code{interval} (posterior summaries, not
+summaries of the samples). The samples are drawn with seeds from the
+random number generator of R: use \code{\link[=set.seed]{set.seed()}} for reproducible intervals.
+Samples of the joint posterior take a few seconds or more (one call of the
+inla program for each configuration of the hyperparameters).
 
 Predictions with \code{newdata} and random effects are only available for
 models with random terms specified in the formula (i.e. not via the

@@ -401,13 +401,47 @@ fitted.communityPGLMM <- function(object, ...) {
 #'
 #' For models fitted with `bayes = TRUE`, predictions with `newdata` are
 #' calculated in the same way, with the posterior summaries (see
-#' `marginal.summ` of [pglmm()]) of fixed and random effects. They have no
-#' credible intervals. On the scale of the response (`type = "response"`),
-#' they are the inverse link of the posterior mean of the linear predictor,
-#' while the fitted values (and the predictions without `newdata`) are the
-#' posterior means of the inverse link: for the families other than gaussian,
-#' the predictions of `newdata` with the data of the fit differ from them
-#' (e.g. by a few percent for Gamma and zero-inflated poisson models).
+#' `marginal.summ` of [pglmm()]) of fixed and random effects. On the scale of
+#' the response (`type = "response"`), they are the inverse link of the
+#' posterior mean of the linear predictor, while the fitted values (and the
+#' predictions without `newdata`) are the posterior means of the inverse link:
+#' for the families other than gaussian, the predictions of `newdata` with the
+#' data of the fit differ from them (e.g. by a few percent for Gamma and
+#' zero-inflated poisson models).
+#'
+#' For models fitted with `bayes = TRUE`, `se.fit` gives the posterior
+#' standard deviations of the predictions, and `interval = "confidence"` (or
+#' its synonym `"credible"`) equal-tailed credible intervals, the quantiles
+#' \eqn{(1 - level) / 2}{(1 - level) / 2} and \eqn{(1 + level) / 2}{(1 +
+#' level) / 2}, both from `nsamp` samples of the posterior:
+#' * With the random effects (`re.form = NULL`), samples of the joint
+#'   posterior distribution of the fixed and random effects
+#'   (`INLA::inla.posterior.sample()`, which needs a model fitted with
+#'   `posterior.sample = TRUE`, the default), or with `newdata = NULL`, of the
+#'   linear predictor of the observations (with the observation-level term
+#'   `1|obs`). As with `bayes = FALSE`, levels of random terms without
+#'   phylogeny that are not in the data (`allow.new.levels = TRUE`) are drawn
+#'   with the variance of the term (of each sample), new species predicted
+#'   from the phylogeny (`cov_ranef`) include their variance given the species
+#'   of the data, and other new levels of phylogenetic terms give `NA`.
+#' * Without random effects (`re.form = NA`), samples of the fixed effects
+#'   from their posterior marginals with their posterior correlations (as
+#'   [simulate()] with `re.form = NA`), so that the standard deviations are
+#'   those of the posterior covariance matrix of the fixed effects
+#'   ([vcov()][vcov.communityPGLMM()]); for the mean of the response of
+#'   zero-inflated models (`type = "response"`), samples of the joint posterior
+#'   of the fixed effects and zi (when the model has them), as zi and the
+#'   intercept are often correlated.
+#'
+#' With `type = "response"`, the standard deviations and intervals are those
+#' of the samples transformed to the scale of the response (for the
+#' zero-inflated families, times \eqn{1 - zi}{1 - zi} with the value of zi of
+#' each sample), not transformed standard errors. The predictions themselves
+#' are those without `se.fit` and `interval` (posterior summaries, not
+#' summaries of the samples). The samples are drawn with seeds from the
+#' random number generator of R: use [set.seed()] for reproducible intervals.
+#' Samples of the joint posterior take a few seconds or more (one call of the
+#' inla program for each configuration of the hyperparameters).
 #'
 #' Predictions with `newdata` and random effects are only available for
 #' models with random terms specified in the formula (i.e. not via the
@@ -437,8 +471,9 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   their random effects are set to zero; if `FALSE` (default), they give an
 #'   error. Only used with `newdata`.
 #' @param se.fit Whether to return the standard errors of the predictions
-#'   (models fitted with `bayes = FALSE`). Without random effects
-#'   (`re.form = NA`), they come from the covariance matrix of the fixed effects
+#'   (for models fitted with `bayes = TRUE`, the posterior standard
+#'   deviations, see Details). For models fitted with `bayes = FALSE`: without
+#'   random effects (`re.form = NA`), they come from the covariance matrix of the fixed effects
 #'   ([vcov()][vcov.communityPGLMM()]). With the random effects (`re.form =
 #'   NULL`, models fitted with the sparse code or `method = "Laplace"`), they are
 #'   the standard errors of prediction of the fixed and random effects together
@@ -453,13 +488,17 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   and the standard errors leave out the uncertainty of the estimates of `1|obs`.
 #' @param interval `"confidence"` for confidence intervals of the predictions
 #'   (on the scale of the linear predictor, transformed with `type =
-#'   "response"`), from the standard errors of `se.fit`.
-#' @param level Confidence level of the intervals.
+#'   "response"`), from the standard errors of `se.fit`. For models fitted
+#'   with `bayes = TRUE`, credible intervals from samples of the posterior
+#'   (see Details), also given by `"credible"` (only for these models).
+#' @param level Confidence (or credible) level of the intervals.
+#' @param nsamp Number of samples of the posterior used for `se.fit` and
+#'   `interval` of models fitted with `bayes = TRUE`.
 #' @param ... Additional arguments passed to [pglmm_predicted_values()] when
 #'   `newdata` is `NULL`, e.g. `gaussian.pred`.
 #' @return A matrix with one column (`Y_hat`) and one row for each row of the
 #'   data (or of `newdata`), with the columns `lower` and `upper` with
-#'   `interval = "confidence"`. With `se.fit = TRUE`, a list with this matrix
+#'   `interval = "confidence"` (or `"credible"`). With `se.fit = TRUE`, a list with this matrix
 #'   (`fit`) and the standard errors (`se.fit`). Rows of `newdata` with missing
 #'   values in the variables needed have `NA`.
 #' @examples
@@ -508,14 +547,21 @@ fitted.communityPGLMM <- function(object, ...) {
 predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
                                    type = c("link", "response"),
                                    allow.new.levels = FALSE, se.fit = FALSE,
-                                   interval = c("none", "confidence"), level = 0.95,
-                                   cov_ranef = NULL, ...) {
+                                   interval = c("none", "confidence", "credible"), level = 0.95,
+                                   cov_ranef = NULL, nsamp = 1000, ...) {
   type <- match.arg(type)
   interval <- match.arg(interval)
+  if (interval == "credible") {
+    if (!isTRUE(object$bayes)) {
+      stop("interval = \"credible\" is for models fitted with bayes = TRUE; use interval = ",
+           "\"confidence\".", call. = FALSE)
+    }
+    interval <- "confidence"
+  }
   if (is.null(newdata) && pglmm_na_pad(object)) {
     return(pglmm_napad(object, predict.communityPGLMM(
       pglmm_na_strip(object), re.form = re.form, type = type, allow.new.levels = allow.new.levels,
-      se.fit = se.fit, interval = interval, level = level, cov_ranef = cov_ranef, ...
+      se.fit = se.fit, interval = interval, level = level, cov_ranef = cov_ranef, nsamp = nsamp, ...
     )))
   }
   if (interval == "confidence" && (!is.numeric(level) || length(level) != 1 || !is.finite(level) ||
@@ -531,10 +577,6 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   }
   if (is.null(newdata) && !want.se && (is.null(re.terms) || no.re)) {
     return(as.matrix(pglmm_predicted_values(object, re.form = if (no.re) NA, type = type, ...)))
-  }
-  if (want.se && isTRUE(object$bayes)) {
-    stop("se.fit and interval are available for models fitted with bayes = FALSE; with ",
-         "bayes = TRUE, use the posterior distribution (e.g. simulate()).", call. = FALSE)
   }
   in.sample <- is.null(newdata)
   if (in.sample) {
@@ -561,6 +603,10 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
                                        cov_ranef = cov_ranef, terms = re.terms)
     }
   }
+  if (want.se && isTRUE(object$bayes)) {
+    return(pglmm_predict_bayes(object, newdata, fx, eta, in.sample, no.re, type, se.fit, interval,
+                               level, allow.new.levels, cov_ranef, nsamp, ...))
+  }
   se <- NULL
   if (want.se) {
     se <- if (no.re) {
@@ -582,6 +628,69 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   }
   if (!isTRUE(se.fit)) return(fit)
   if (type == "response") se <- se * abs(pglmm_mu_eta(object, eta, newdata))
+  list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
+}
+
+# predict(se.fit, interval) of models fitted with bayes = TRUE: the predictions
+# (fit) as without them (in.sample and re.form = NULL: the posterior summaries
+# of the fitted values; otherwise from the posterior summaries of the fixed
+# and random effects, eta), with the posterior standard deviations and the
+# equal-tailed credible intervals of nsamp samples of the joint posterior of
+# the linear predictor (see pglmm_bayes_predict_draws()), on the scale of
+# type: with type = "response", of the transformed samples (times 1 - zi of
+# each sample for the zero-inflated families)
+pglmm_predict_bayes <- function(object, newdata, fx, eta, in.sample, no.re, type, se.fit, interval,
+                                level, allow.new.levels, cov_ranef, nsamp, ...) {
+  if (!is.numeric(nsamp) || length(nsamp) != 1 || !is.finite(nsamp) || nsamp < 2) {
+    stop("nsamp should be a number of posterior samples (2 or more, e.g. 1000).", call. = FALSE)
+  }
+  nsamp <- as.integer(nsamp)
+  n <- nrow(newdata)
+  pred.in <- in.sample && !no.re
+  d <- pglmm_bayes_predict_draws(object, nsamp, predictor = pred.in, ranef = !in.sample && !no.re,
+                                 zi.joint = type == "response" && startsWith(object$family, "zeroinflated"))
+  if (pred.in) {
+    smp <- d$eta
+  } else {
+    off <- if (in.sample) pglmm_offset(object) else if (!is.null(fx$offset)) fx$offset else 0
+    smp <- as.matrix(fx$X %*% d$beta) + off
+    if (!no.re) {
+      smp <- smp + pglmm_predict_ranef(object, newdata, allow.new.levels = allow.new.levels,
+                                       cov_ranef = cov_ranef, draws = d)
+    }
+  }
+  if (type == "response") {
+    spec <- pglmm_family_spec(object$family)
+    if (!is.null(spec)) {
+      smp <- spec$linkinv(smp)
+      if (!is.null(spec$response)) {
+        # the mean of the response, with zi of each sample
+        v <- pglmm_disp_value(object, spec)
+        zi <- if (is.null(d$zi)) rep(v[length(v)], nsamp) else d$zi
+        for (j in seq_len(nsamp)) smp[, j] <- spec$response(smp[, j], replace(v, length(v), zi[j]))
+      }
+    }
+    fit <- if (pred.in) {
+      pglmm_predicted_values(object, type = "response", ...)$Y_hat
+    } else {
+      pglmm_linkinv(object$family, object)(eta)
+    }
+  } else {
+    fit <- eta
+  }
+  fit <- matrix(fit, ncol = 1, dimnames = list(rownames(newdata), "Y_hat"))
+  ok <- rowSums(!is.finite(smp)) == 0
+  if (interval == "confidence") {
+    lu <- matrix(NA_real_, n, 2, dimnames = list(rownames(newdata), c("lower", "upper")))
+    if (any(ok)) {
+      lu[ok, ] <- t(apply(smp[ok, , drop = FALSE], 1, stats::quantile,
+                          probs = c((1 - level) / 2, (1 + level) / 2), names = FALSE))
+    }
+    fit <- cbind(fit, lu)
+  }
+  if (!isTRUE(se.fit)) return(fit)
+  se <- rep(NA_real_, n)
+  se[ok] <- apply(smp[ok, , drop = FALSE], 1, stats::sd)
   list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
 }
 
@@ -773,8 +882,16 @@ pglmm_predict_X <- function(object, newdata) {
 
 # Random part (Zu) of the predictions for new data: sum of the estimates of the
 # random effects of the levels in newdata, over all random terms.
+# With draws (models fitted with bayes = TRUE, see
+# pglmm_bayes_predict_draws()): the same sums for each of k posterior samples
+# of the random effects (draws$u, one matrix per term, with the rows of
+# ranef()), an n x k matrix; new levels of terms without phylogeny
+# (allow.new.levels = TRUE) are drawn with the variance of the term of each
+# sample (draws$s2), and new species predicted from the phylogeny (cov_ranef)
+# get their conditional variance (as the standard errors of bayes = FALSE);
+# other new levels (of phylogenetic terms) are NA.
 pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_ranef = NULL,
-                                terms = NULL) {
+                                terms = NULL, draws = NULL) {
   # (for sparse_method = "flow", the estimates without samples of the posterior)
   r <- if (identical(object$bayes_sparse$method, "flow") && !is.null(object$bayes_sparse$report)) {
     pglmm_ranef_bayes_sparse(object, estimates.only = TRUE)
@@ -783,7 +900,8 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
   }
   re <- object$random.effects
   n <- nrow(newdata)
-  out <- rep(0, n)
+  k <- if (is.null(draws)) 1L else ncol(draws$u[[1]])
+  out <- if (is.null(draws)) rep(0, n) else matrix(0, n, k)
   # observation-level random term added by pglmm(): rows of newdata are new observations
   # (with length 1; bayesian fits with sparse = TRUE keep length-0 placeholders)
   use <- !(names(r) == "1|obs" & vapply(re, length, 1L) <= 1)
@@ -821,9 +939,12 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
 
     key.est <- do.call(paste, c(lapply(gv, function(g) as.character(e[[g]])), sep = "\r"))
     key.new <- do.call(paste, c(lapply(gv, function(g) as.character(newdata[[g]])), sep = "\r"))
-    est <- e$estimate[match(key.new, key.est)]
+    idx <- match(key.new, key.est)
+    U <- if (!is.null(draws)) draws$u[[i]]
+    s2 <- if (!is.null(draws)) draws$s2[i, ]
+    est <- if (is.null(draws)) e$estimate[idx] else U[idx, , drop = FALSE]
     na.group <- !complete.cases(newdata[gv])
-    new.level <- is.na(est) & !na.group
+    new.level <- (if (is.null(draws)) is.na(est) else is.na(idx)) & !na.group
     # new species of phylogenetic terms whose covariances with the species of
     # the data are given in cov_ranef: their best linear unbiased predictions
     ph <- pglmm_term_info(object, term)$phy
@@ -831,12 +952,24 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
       C <- pglmm_predict_cov(cov_ranef, gv[ph])
       if (!is.null(C)) {
         bl <- pglmm_blup_new(e[gv], gv, ph, newdata[new.level, gv, drop = FALSE], C)
+        if (!is.null(draws)) {
+          # (C scaled as the covariance matrix of the fit, as in pglmm_predict_se_re())
+          sp.lev <- as.character(e[[gv[ph]]])
+          in.C <- sp.lev %in% rownames(C)
+          sfk <- object$scale_factors[term]
+          cs <- if (is.null(sfk) || is.na(sfk) || !any(in.C)) 1 else sfk / mean(diag(C)[sp.lev[in.C]])
+        }
         rr <- which(new.level)
         for (j in seq_along(rr)) {
-          if (!is.null(bl[[j]])) {
-            est[rr[j]] <- sum(bl[[j]]$w * e$estimate[bl[[j]]$idx])
-            new.level[rr[j]] <- FALSE
+          b <- bl[[j]]
+          if (is.null(b)) next
+          if (is.null(draws)) {
+            est[rr[j]] <- sum(b$w * e$estimate[b$idx])
+          } else {
+            est[rr[j], ] <- colSums(b$w * U[b$idx, , drop = FALSE]) +
+              sqrt(s2 * cs * b$condvar) * stats::rnorm(k)
           }
+          new.level[rr[j]] <- FALSE
         }
       }
     }
@@ -851,9 +984,16 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
           call. = FALSE
         )
       }
-      est[new.level] <- 0
+      if (is.null(draws)) {
+        est[new.level] <- 0
+      } else if (!any(ph)) {
+        # (drawn with the variance of the term in each sample)
+        est[new.level, ] <- matrix(stats::rnorm(sum(new.level) * k), ncol = k) * rep(sqrt(s2), each = sum(new.level))
+      } else {
+        est[new.level, ] <- NA
+      }
     }
-    est[na.group] <- NA
+    if (is.null(draws)) est[na.group] <- NA else est[na.group, ] <- NA
     if (!is.null(lhs)) est <- est * as.numeric(newdata[[lhs]])
     out <- out + est
   }
