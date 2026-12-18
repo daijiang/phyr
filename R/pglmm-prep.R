@@ -981,14 +981,14 @@ pglmm_drop_unused_levels <- function(formula, data) {
 # values) does not have full column rank, naming the columns that are linear
 # combinations of the others (the fitting code otherwise fails with errors
 # such as "exactly singular" or "NA/NaN gradient evaluation")
-pglmm_check_rank <- function(formula, data, family = NULL) {
+pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
   fm <- reformulas::nobars(formula)
   mf <- tryCatch(model.frame(fm, data = data, na.action = stats::na.omit), error = function(e) NULL)
   if (is.null(mf) || !nrow(mf)) return(invisible(NULL))
   # infinite values (e.g. log(0)) are kept by na.omit() and complete.cases():
   # the sparse code returned a fit of NaN without an error
   y <- model.response(mf)
-  pglmm_check_response(y, family, data)
+  pglmm_check_response(y, family, data, bayes)
   # (factor and logical responses are those of binomial models, as glm())
   if ((is.factor(y) || is.logical(y)) && !is.null(family) &&
       !family %in% c("binomial", "betabinomial", "zeroinflated.binomial")) {
@@ -1033,7 +1033,7 @@ pglmm_check_rank <- function(formula, data, family = NULL) {
 # failures) of binomial models (gaussian models failed with "non-conformable
 # arguments"), and constant gaussian responses (the fit had standard errors of
 # 0, without a message); a warning for non-integer poisson responses
-pglmm_check_response <- function(y, family = NULL, data = NULL) {
+pglmm_check_response <- function(y, family = NULL, data = NULL, bayes = FALSE) {
   if (is.character(y)) {
     stop("The response is a character vector: give numbers",
          if (is.null(family) || family %in% c("binomial", "zeroinflated.binomial", "betabinomial"))
@@ -1051,8 +1051,11 @@ pglmm_check_response <- function(y, family = NULL, data = NULL) {
     stop("The response is ", format(y[1]), " for all observations, so the model cannot be fitted.",
          call. = FALSE)
   }
-  # (one warning, instead of one of dpois() for each observation)
-  if (identical(family, "poisson") && is.numeric(y) && any(abs(y - round(y)) > 1e-7, na.rm = TRUE)) {
+  # (one warning, instead of one of dpois() for each observation; not when the
+  # fit stops on the response anyway: negative or infinite values, or bayes =
+  # TRUE, which needs counts)
+  if (identical(family, "poisson") && !bayes && is.numeric(y) && all(is.finite(y)) && all(y >= 0) &&
+      any(abs(y - round(y)) > 1e-7)) {
     warning('The response of family = "poisson" has non-integer values: the log-likelihood ',
             "(and AIC) is not that of counts.", call. = FALSE)
   }

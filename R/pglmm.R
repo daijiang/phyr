@@ -1657,7 +1657,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   # (and of the factors of the ziformula, whose contrasts are also set)
   if (!is.null(ziformula)) data <- pglmm_drop_unused_levels(ziformula, data)
   data <- pglmm_set_contrasts(data, contrasts, formula, ziformula)
-  xcols <- pglmm_check_rank(formula, data, family)
+  xcols <- pglmm_check_rank(formula, data, family, bayes)
   s2.init <- pglmm_check_init(s2.init, B.init, xcols)
   if (!bayes) pglmm_check_extreme_levels(formula, data, family)
   # (with the repulsion of nested terms)
