@@ -419,7 +419,10 @@ fitted.communityPGLMM <- function(object, ...) {
 #' predictions without `newdata`) are the posterior means of the inverse link:
 #' for the families other than gaussian, the predictions of `newdata` with the
 #' data of the fit differ from them (e.g. by a few percent for Gamma and
-#' zero-inflated poisson models).
+#' zero-inflated poisson models). With `marginal.summ = "median"` or `"mode"`,
+#' they also differ on the scale of the link (by up to a fifth of a posterior
+#' standard deviation), as the median or mode of a sum (the linear predictor
+#' of an observation) is not the sum of the medians or modes of its parts.
 #'
 #' For models fitted with `bayes = TRUE`, `se.fit` gives the posterior
 #' standard deviations of the predictions, and `interval = "confidence"` (or

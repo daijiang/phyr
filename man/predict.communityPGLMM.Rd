@@ -144,7 +144,10 @@ posterior mean of the linear predictor, while the fitted values (and the
 predictions without \code{newdata}) are the posterior means of the inverse link:
 for the families other than gaussian, the predictions of \code{newdata} with the
 data of the fit differ from them (e.g. by a few percent for Gamma and
-zero-inflated poisson models).
+zero-inflated poisson models). With \code{marginal.summ = "median"} or \code{"mode"},
+they also differ on the scale of the link (by up to a fifth of a posterior
+standard deviation), as the median or mode of a sum (the linear predictor
+of an observation) is not the sum of the medians or modes of its parts.
 
 For models fitted with \code{bayes = TRUE}, \code{se.fit} gives the posterior
 standard deviations of the predictions, and \code{interval = "confidence"} (or
