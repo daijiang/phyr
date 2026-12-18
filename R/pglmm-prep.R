@@ -197,6 +197,97 @@ parse_conv_ranef <- function(x, df, standardize = "diag") {
 
 # ---- Random terms of the formula ----
 #
+# Random terms with more than two grouping variables, as lme4 allows them: e.g.
+# (1 | a/b/c), which is (1 | a) + (1 | b:a) + (1 | c:b:a), or (1 | sp__:b:a).
+# Nested terms have two grouping variables (sp@site), so the grouping
+# variables without a phylogeny of these terms are combined into one, the
+# column of their interaction, named as them with dots (c.b.a for c:b:a, as
+# lme4 names the term c:b:a), whose levels are those of the combinations
+# ("1:2:1"): the term is that of lme4 (one level per combination,
+# independent), and pglmm_parse_re() writes it with this column (1 | c.b.a).
+# Returns list(data, cols): data with the new columns, and cols, the grouping
+# variables of each new column (stored in the fit, to make them for newdata;
+# see pglmm_add_group_cols_newdata()).
+pglmm_add_group_cols <- function(formula, data) {
+  out <- list(data = data, cols = NULL)
+  if (is.null(data) || !inherits(formula, "formula")) return(out)
+  bars <- reformulas::findbars(formula)
+  parts <- lapply(bars, function(b) strsplit(gsub(" ", "", deparse1(b[[3]])), "[:@]")[[1]])
+  big <- which(lengths(parts) > 2)
+  if (!length(big)) return(out)
+  cols <- list()
+  for (k in big) {
+    gp <- parts[[k]]
+    phy <- grepl("__$", gp)
+    if (sum(phy) > 1) {
+      stop("Random terms with a phylogeny (or covariance matrix) for two grouping variables have ",
+           "no other grouping variables: ", deparse1(bars[[k]]), ".", call. = FALSE)
+    }
+    np <- gp[!phy]
+    miss <- setdiff(np, names(data))
+    if (length(miss)) {
+      stop("The grouping variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = " and "),
+           " of the random term (", deparse1(bars[[k]]), ")", if (length(miss) > 1) " are" else " is",
+           " not in the data.", call. = FALSE)
+    }
+    nm <- paste(np, collapse = ".")
+    v <- pglmm_group_interaction(data, np)
+    if (nm %in% names(data) && !identical(as.character(data[[nm]]), v)) {
+      stop("The data have a column ", nm, ", the name of the interaction of the grouping variables ",
+           paste(np, collapse = ", "), " of (", deparse1(bars[[k]]), "): rename it.", call. = FALSE)
+    }
+    data[[nm]] <- v
+    cols[[nm]] <- np
+  }
+  list(data = data, cols = cols)
+}
+
+# The formula f of a fit (in the standard form of pglmm_parse_re()) with the
+# columns of interactions of grouping variables (cols, of
+# pglmm_add_group_cols()) written as these interactions, e.g. (1 | c:b:a) for
+# (1 | c.b.a), as lme4 names the term: the formula of formula(), which update()
+# and refits fit to data without these columns
+pglmm_group_cols_formula <- function(f, cols) {
+  if (!length(cols)) return(f)
+  fix <- function(e) {
+    if (!is.call(e)) return(e)
+    if (identical(e[[1]], as.name("|"))) {
+      gp <- strsplit(gsub(" ", "", deparse1(e[[3]])), "@", fixed = TRUE)[[1]]
+      if (any(gp %in% names(cols))) {
+        gp <- unlist(lapply(gp, function(g) if (g %in% names(cols)) cols[[g]] else g))
+        e[[3]] <- str2lang(paste(gp, collapse = ":"))
+      }
+      return(e)
+    }
+    for (i in seq_along(e)[-1]) e[[i]] <- fix(e[[i]])
+    e
+  }
+  fe <- environment(f)
+  f[[length(f)]] <- fix(f[[length(f)]])
+  environment(f) <- fe
+  f
+}
+
+# The interaction of the grouping variables vars of data, as a character
+# vector ("1:2:1"; NA if one of them is NA)
+pglmm_group_interaction <- function(data, vars) {
+  v <- do.call(paste, c(lapply(vars, function(z) as.character(data[[z]])), sep = ":"))
+  v[Reduce(`|`, lapply(vars, function(z) is.na(data[[z]])))] <- NA
+  v
+}
+
+# The columns of the interactions of grouping variables of the fit object
+# (pglmm_add_group_cols()) for newdata, when it has these variables
+pglmm_add_group_cols_newdata <- function(object, newdata) {
+  for (nm in names(object$group.cols)) {
+    vars <- object$group.cols[[nm]]
+    if (nm %nin% names(newdata) && all(vars %in% names(newdata))) {
+      newdata[[nm]] <- pglmm_group_interaction(newdata, vars)
+    }
+  }
+  newdata
+}
+
 # pglmm_parse_re() is the only function that reads the random terms of the
 # formula: pglmm(), pglmm_compare(), prep_dat_pglmm(), the sparse and Laplace
 # code (pglmm_sparse_terms(), pglmm_glmm_data()) and the Bayesian code all use
@@ -217,7 +308,9 @@ parse_conv_ranef <- function(x, df, standardize = "diag") {
 # Changes to the formula:
 # - (0 + x | sp) is written (x | sp) (a slope without intercept in phyr);
 # - interactions of grouping factors (lme4), e.g. 1|sp:site (also from
-#   1|site/sp), are written as nested terms, 1|sp@site;
+#   1|site/sp), are written as nested terms, 1|sp@site; those of more than two
+#   (1|c:b:a, from 1|a/b/c) with the column of the interaction of the factors
+#   without a phylogeny (1|c.b.a), when data has it (pglmm_add_group_cols());
 # - a term that a phylogenetic term already includes as its non-phylogenetic
 #   partner (1|sp with 1|sp__) is dropped, with a message (fitting it twice
 #   gives two variances that cannot be told apart), and so is the same term
@@ -264,6 +357,16 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
       rewritten <- TRUE
     }
     gp <- strsplit(grp, "@", fixed = TRUE)[[1]]
+    # (more than two grouping variables, e.g. from 1|a/b/c: those without a
+    # phylogeny are their interaction, the column of pglmm_add_group_cols())
+    np <- gp[!grepl("__$", gp)]
+    if (length(gp) > 2 && sum(!grepl("__$", gp)) < length(gp) - 1) np <- character(0)
+    if (length(gp) > 2 && length(np) > 1 && paste(np, collapse = ".") %in% names(data)) {
+      gp <- c(gp[grepl("__$", gp)], paste(np, collapse = "."))
+      grp <- paste(gp, collapse = "@")
+      bars[[k]][[3]] <- str2lang(grp)
+      rewritten <- TRUE
+    }
     if (length(gp) > 2) {
       stop("Nested terms have two grouping variables (e.g. 1 | sp@site), not ", length(gp),
            " as in ", term, ".", call. = FALSE)

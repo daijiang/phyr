@@ -38,7 +38,12 @@ numeric columns of \code{data}.
 
 Grouping factors are columns of \code{data}. Their interactions as in \code{lme4},
 e.g. \code{(1|sp:site)}, are fitted as the nested terms \code{(1|sp@site)}, and
-\code{(1|site/sp)} as \code{(1|site) + (1|sp@site)}.
+\code{(1|site/sp)} as \code{(1|site) + (1|sp@site)}. With more than two grouping
+factors, e.g. \code{(1|a/b/c)} (\code{(1|a) + (1|b:a) + (1|c:b:a)}), the factors without
+a phylogeny of a term are combined into their interaction, a column of the data of the
+fit named as them with dots (\code{(1|c.b.a)}, whose levels are the combinations, e.g.
+\code{"1:2:1"}), as \code{lme4} fits these terms; \code{(1|sp__:b:a)} is the nested term
+\code{(1|sp__@b.a)}.
 
 The formula can have offsets, e.g. \code{+ offset(log(effort))} for counts with
 different sampling efforts or areas: terms of the linear predictor with a known

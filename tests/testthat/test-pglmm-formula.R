@@ -69,7 +69,6 @@ test_that("interactions of grouping factors (lme4) are nested terms", {
     a <- qpglmm(y ~ x + (1 | site/sp), s$d, sparse = sp)
     b <- qpglmm(y ~ x + (1 | site) + (1 | sp@site), s$d, sparse = sp)
     expect_same_fit(a, b)
-    expect_error(pglmm(y ~ x + (1 | sp:site:x), s$d, sparse = sp), "two grouping variables")
   }
   # Laplace
   a <- qpglmm(cnt ~ x + (1 | sp__) + (1 | site:sp), s$d, family = "poisson", cov_ranef = list(sp = s$phy))
@@ -523,4 +522,35 @@ test_that("variables of the ziformula outside the data are subset with it", {
   e2 <- quiet(pglmm(yp ~ x + (1 | sp) + (1 | site), data = d[d$site != "s1", ], family = "poisson",
                     ziformula = ~zz))
   expect_equal(e1$logLik, e2$logLik, tolerance = 1e-10)
+})
+
+test_that("random terms with more than two grouping variables, (1 | a/b/c) and (1 | a:b:c), as lme4", {
+  set.seed(5)
+  d <- expand.grid(c = 1:4, b = 1:3, a = 1:5, rep = 1:2)
+  d[c("a", "b", "c")] <- lapply(d[c("a", "b", "c")], factor)
+  d$x <- rnorm(nrow(d))
+  d$y <- rnorm(5)[d$a] + rnorm(15)[as.integer(interaction(d$a, d$b))] +
+    rnorm(60, sd = 0.5)[as.integer(interaction(d$a, d$b, d$c))] + rnorm(nrow(d), sd = 0.5)
+  # (an error before: nested terms have two grouping variables)
+  m <- pglmm(y ~ x + (1 | a/b/c), d, REML = FALSE)
+  m2 <- pglmm(y ~ x + (1 | a) + (1 | a:b) + (1 | a:b:c), d, REML = FALSE)
+  expect_equal(m2$logLik, m$logLik)
+  expect_setequal(names(m$ss), c("1|a", "1|b@a", "1|c.b.a", "residual"))
+  expect_equal(formula(m), y ~ x + (1 | c:b:a) + (1 | b@a) + (1 | a), ignore_attr = TRUE)
+  expect_false("c.b.a" %in% names(d))
+  # refits from the data of the call, and predictions of newdata
+  expect_equal(update(m, . ~ . - x)$logLik, pglmm(y ~ (1 | a/b/c), d, REML = FALSE)$logLik)
+  nd <- d[c(1, 5, 9), ]
+  expect_equal(predict(m, newdata = nd)[, 1], predict(m)[c(1, 5, 9), 1], ignore_attr = TRUE)
+  expect_equal(dim(simulate(m, newdata = nd, nsim = 2, seed = 1)), c(3, 2))
+  d2 <- d
+  d2$c.b.a <- 1
+  expect_error(pglmm(y ~ x + (1 | a/b/c), d2), "have a column c.b.a")
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("lme4")
+  l <- lme4::lmer(y ~ x + (1 | a/b/c), d, REML = FALSE)
+  expect_equal(m$logLik, as.numeric(logLik(l)), tolerance = 1e-6)
+  expect_equal(unname(predict(m, newdata = nd)[, 1]), unname(predict(l, newdata = nd)), tolerance = 1e-4)
+  lr <- lme4::lmer(y ~ x + (1 | a/b/c), d)
+  expect_equal(update(m, REML = TRUE)$logLik, as.numeric(logLik(lr)), tolerance = 1e-6)
 })

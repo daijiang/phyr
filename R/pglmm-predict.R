@@ -632,7 +632,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     newdata <- if (is.null(keep)) object$data else object$data[keep, , drop = FALSE]
   }
 
-  newdata <- as.data.frame(newdata) # in case of tibbles
+  newdata <- pglmm_add_group_cols_newdata(object, as.data.frame(newdata)) # (and tibbles)
   fx <- pglmm_predict_X(object, newdata)
   if (in.sample && is.null(re.terms) || in.sample && no.re) {
     # the predictions of the fit (as without se.fit), with the modes of the
@@ -1539,7 +1539,7 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
   if (isTRUE(object$bayes)) {
     stop("simulate() with newdata is available for models fitted with bayes = FALSE.", call. = FALSE)
   }
-  newdata <- as.data.frame(newdata)
+  newdata <- pglmm_add_group_cols_newdata(object, as.data.frame(newdata))
   n <- nrow(newdata)
   re.terms <- pglmm_re_form_terms(object, re.form)
   all.terms <- names(object$ss)[names(object$ss) != "residual"]
