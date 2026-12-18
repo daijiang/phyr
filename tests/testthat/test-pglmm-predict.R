@@ -532,3 +532,27 @@ test_that("simulate(newdata): conditional, or with new values of the random effe
   expect_equal(mean(apply(s, 1, var)), unname(v), tolerance = 0.03)
   expect_error(simulate(m, re.form = ~ (1 | site), full = TRUE), "re.form = NULL or NA")
 })
+
+test_that("simulate(re.form = <formula>) of the data of the fit uses the prior weights and trials", {
+  dw <- d
+  dw$w <- rep(c(0.2, 5), length.out = nrow(dw))
+  m <- pglmm(y ~ x + (1 | sp) + (1 | site), data = dw, weights = w)
+  set.seed(1)
+  s <- simulate(m, 4000, re.form = ~ (1 | site))
+  # the variance of the simulations given the site effects: that of 1|sp plus
+  # s2resid / w (the weights were ignored: the same for both)
+  v <- apply(s, 1, var)
+  v.exp <- m$s2r[["1|sp"]] + as.numeric(m$s2resid) / dw$w
+  expect_lt(max(abs(v / v.exp - 1)), 0.15)
+  # binomial proportions with the numbers of trials as weights (an error
+  # asking for the numbers of trials in newdata)
+  dw$prop <- dw$succ / dw$size
+  mb <- suppressMessages(pglmm(prop ~ x + (1 | sp) + (1 | site), data = dw, family = "binomial",
+                               weights = size))
+  sb <- simulate(mb, 3, re.form = ~ (1 | site))
+  expect_true(all(sb >= 0 & sb <= 1))
+  expect_true(all(abs(sb * dw$size - round(sb * dw$size)) < 1e-8))
+  # other prior weights: ignored, with a warning (as with re.form = NULL or NA)
+  mp <- suppressMessages(pglmm(cnt ~ x + (1 | sp) + (1 | site), data = dw, family = "poisson", weights = w))
+  expect_warning(simulate(mp, 2, re.form = ~ (1 | site)), "ignoring prior weights")
+})

@@ -952,8 +952,11 @@ simulate.communityPGLMM <- function(object, nsim = 1, seed = NULL,
     } else {
       # some of the random terms: condition on them, and draw the others anew
       if (full) stop("full = TRUE is available with re.form = NULL or NA.", call. = FALSE)
-      return(pglmm_simulate_newdata(object, object$data, nsim, re.form,
-                                    allow.new.levels = FALSE, cov_ranef = NULL))
+      # (the rows of the fit, with their prior weights and numbers of trials)
+      keep <- pglmm_kept_rows(object)
+      return(pglmm_simulate_newdata(object, if (is.null(keep)) object$data else object$data[keep, , drop = FALSE],
+                                    nsim, re.form, allow.new.levels = FALSE, cov_ranef = NULL,
+                                    in.sample = TRUE))
     }
     if (object$family == "gaussian") {
       # with prior weights w, the residual variance is s2resid / w
@@ -1136,7 +1139,13 @@ pglmm_re_form_terms <- function(object, re.form) {
 # (conditional on the random terms of re.form), new values of the other random
 # terms for the levels of newdata, of 1|obs for each row, and responses from
 # the family
-pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.levels, cov_ranef) {
+# With in.sample = TRUE (simulate(re.form = <formula>) of the data of the
+# fit), the prior weights and the numbers of trials are those of the fit, as
+# with re.form = NULL or NA (the residual variance of gaussian models is
+# s2resid / w; binomial proportions with weights are simulated as proportions;
+# other weights are ignored with a warning).
+pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.levels, cov_ranef,
+                                   in.sample = FALSE) {
   if (isTRUE(object$bayes)) {
     stop("simulate() with newdata is available for models fitted with bayes = FALSE.", call. = FALSE)
   }
@@ -1155,14 +1164,25 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
   if ("1|obs" %in% all.terms && object$family != "gaussian") {
     sim <- sim + matrix(rnorm(n * nsim, 0, sqrt(as.numeric(s2[["1|obs"]]))), n)
   }
+  pw <- if (in.sample && !is.null(object$prior.weights)) object$prior.weights else 1
   if (object$family == "gaussian") {
-    return(sim + matrix(rnorm(n * nsim, 0, sqrt(as.numeric(object$s2resid))), n))
+    return(sim + matrix(rnorm(n * nsim, 0, 1), n) * sqrt(as.numeric(object$s2resid) / pw))
   }
   spec <- pglmm_family_spec(object$family)
   if (is.null(spec)) stop("simulate() with newdata is not available for family ", object$family, ".",
                           call. = FALSE)
+  trials <- pglmm_trials_family(object$family)
   size <- 1
-  if (pglmm_trials_family(object$family) && any(pglmm_binomial_size(object) != 1)) {
+  if (in.sample) {
+    if (!trials && !is.null(pglmm_laplace_wt(object))) warning("ignoring prior weights", call. = FALSE)
+    if (trials) {
+      size <- pglmm_binomial_size(object)
+      mu <- spec$linkinv(sim)
+      out <- matrix(apply(mu, 2, function(m) spec$simulate(m, pglmm_disp_value(object, spec), size)), nrow = n)
+      # (proportions with the numbers of trials as weights: proportions)
+      return(if (!is.null(object$prior.weights)) out / size else out)
+    }
+  } else if (trials && any(pglmm_binomial_size(object) != 1)) {
     mf <- tryCatch(model.frame(object$formula, data = newdata, na.action = NULL),
                    error = function(e) NULL)
     y <- if (!is.null(mf)) model.response(mf)

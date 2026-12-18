@@ -51,6 +51,7 @@
 * Factor and logical responses of binomial models are accepted by the dense PQL code (`method = "PQL", sparse = FALSE`), as by the other code paths (the first level, or `FALSE`, a failure; it failed with "Estimation of B failed."); with the other families, they are an error.
 * The check of complete separation (a level of a factor whose responses are all 0, or all successes) looks only at the factors with a main effect: a factor only in an interaction (e.g. `x + f:x`, slopes by level) stopped the fit, whose estimates are finite.
 * Covariates that are not in `data` but in the environment of the formula (e.g. a vector `z` in `y ~ x + z`) are added to the data before its rows are dropped or reordered: `pglmm()` failed with "variable lengths differ" when rows with missing values were dropped, and `pglmm_compare()` used them in the order of the rows as given, not in that of the data resorted to match the phylogeny, so that their estimates were wrong (e.g. a slope of -0.35 instead of 0.91) when the rows of `data` were not in the order of the tips.
+* `simulate(re.form = <formula>)` (some of the random terms) of the data of the fit uses the prior weights and the numbers of trials of the fit, as with `re.form = NULL` or `NA`: the residual variance of weighted gaussian models was that of a weight of 1, binomial proportions with the numbers of trials as weights were an error ("simulate() with newdata needs the numbers of trials"), and the other prior weights were ignored without the warning.
 
 ## Documentation
 
