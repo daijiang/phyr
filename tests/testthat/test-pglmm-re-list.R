@@ -172,3 +172,15 @@ test_that("random.effects: covariance matrices of phylogenies use their sparse p
   expect_identical(r[["1|sp__"]]$sp, levels(s$d$sp))
   expect_equal(r[["1|sp__"]]$estimate, ranef(mx)[["1|sp__"]]$estimate, tolerance = 1e-3)
 })
+
+test_that("random terms in the formula with random.effects are an error, cov_ranef a warning", {
+  set.seed(2)
+  phy <- ape::rcoal(15, tip.label = paste0("sp", 1:15))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:5), stringsAsFactors = FALSE)
+  d$y <- rnorm(nrow(d))
+  re <- list(sp = list(1, sp = factor(d$sp), covar = diag(15)))
+  # (1 | site) was silently not fitted
+  expect_error(pglmm(y ~ 1 + (1 | site), d, random.effects = re), "the formula has \\(1 \\| site\\)")
+  expect_error(pglmm(y ~ 1 + (1 | site), d, random.effects = re, sparse = FALSE), "would not be fitted")
+  expect_warning(pglmm(y ~ 1, d, random.effects = re, cov_ranef = list(sp = phy)), "cov_ranef is not used")
+})

@@ -41,6 +41,7 @@
 * Deviance residuals (the default of `residuals()`) of beta and beta-binomial models were 0 for many observations (e.g. 89 of 300): the log density of the saturated model was taken at a mean equal to the response, where it is not at its maximum for these distributions (with their precision `phi`), and can be below that at the fitted mean; it is now the maximum over the mean.
 * Infinite values in the response or the covariates (e.g. `log(y)` with zeros) are an error naming them; the sparse code (the default for gaussian models) returned a fit of `NaN` with `convcode` 0, and the others errors such as "NA/NaN/Inf in foreign function call". Negative binomial models of a response that is 0 for all observations are an error, as poisson models (they gave an intercept of -52 and a positive log-likelihood, without a warning).
 * Contrasts set on a factor of the fixed effects (e.g. `contrasts(f) <- contr.sum(3)`) are used, as by `lm()` and `lme4`; they were dropped with the unused levels of the factors, so that the fixed effects were those of treatment contrasts. When the factor has unused levels, these are dropped with its contrasts, with a warning. `predict(newdata = )` no longer warns "contrasts dropped from factor".
+* With `random.effects`, random terms in the formula are an error: they were silently not fitted (e.g. `y ~ x + (1 | site)` with the terms of species in `random.effects` fitted only the latter). `cov_ranef`, which is not used with `random.effects`, gives a warning.
 
 ## Documentation
 

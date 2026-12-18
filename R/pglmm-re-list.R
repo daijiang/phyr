@@ -23,6 +23,15 @@ pglmm_re_list_prepare <- function(formula, data, random.effects) {
     stop("random.effects should be a list of lists, e.g. ",
          "list(re1 = list(1, sp = sp, covar = Vsp)).", call. = FALSE)
   }
+  # (the random terms are those of the list: terms of the formula were
+  # silently ignored)
+  bars <- reformulas::findbars(formula)
+  if (length(bars)) {
+    stop("With random.effects, give all the random terms in random.effects: the formula has ",
+         paste0("(", vapply(bars, deparse1, ""), ")", collapse = ", "), ", which would not be ",
+         "fitted. Use either random terms in the formula (with cov_ranef) or random.effects.",
+         call. = FALSE)
+  }
   N <- nrow(data)
   ok <- pglmm_complete_rows(formula, data, character(0))
   pglmm_na_message(ok, formula, data)

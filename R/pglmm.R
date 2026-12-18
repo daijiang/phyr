@@ -1341,6 +1341,10 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   # rows) needs the dense code
   re.terms <- NULL
   if (!is.null(random.effects)) {
+    if (length(cov_ranef)) {
+      warning("cov_ranef is not used with random.effects (which give the covariance matrices of ",
+              "their terms).", call. = FALSE)
+    }
     rp <- pglmm_re_list_prepare(formula, data, random.effects)
     data <- rp$data
     random.effects <- rp$random.effects
