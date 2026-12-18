@@ -89,13 +89,14 @@ fixef.communityPGLMM <- function(object, ...) {
 #'   needs more computation than the estimates themselves for large data sets.
 #'   Default is `FALSE`.
 #' @param ... Ignored.
-#' @return A named list with one data frame for each random term, in the same
-#'   order as the random terms of the model. Each data frame has one row per
+#' @return A named list (of class `ranef.pglmm`) with one data frame for each
+#'   random term, in the same order as the random terms of the model. Each data frame has one row per
 #'   level, with one or two columns to identify the level (named after the
 #'   grouping variables), and a column `estimate`. For `bayes = FALSE` and
 #'   `condVar = TRUE`, there is also a column `se`. For `bayes = TRUE`, there
 #'   are also columns `sd`, `lower` and `upper` (posterior standard deviation
-#'   and 95% credible interval).
+#'   and 95% credible interval). `as.data.frame()` gives them in one data frame
+#'   (see Details).
 #' @seealso [VarCorr()] for the variances of random terms.
 #' @examples
 #' # community data: abundance of each species at each site
@@ -154,6 +155,65 @@ print.ranef.pglmm <- function(x, n = 10L, ...) {
     cat("\n")
   }
   invisible(x)
+}
+
+#' @rdname ranef
+#' @param row.names,optional Ignored (for compatibility with the generic).
+#' @details `as.data.frame()` of the output of `ranef()` gives one long data
+#'   frame for all the random terms, as `as.data.frame()` of `lme4::ranef()`,
+#'   with the columns `component` (the name of the random term, as in
+#'   `names(ranef(fit))`, e.g. `"1|sp__"`), `grpvar` (its grouping variables,
+#'   e.g. `"sp__"`, `"sp"` or `"sp__@site"`, so that the phylogenetic and
+#'   non-phylogenetic terms of a species can be told apart), `term` (the
+#'   covariate of the term: `"(Intercept)"`, or e.g. `"x"` for `(x | sp)`;
+#'   `NA` for `random.effects` lists), `grp` (the level, with the levels of
+#'   the two grouping variables of nested terms joined by `":"`, e.g.
+#'   `"t1:s1"`, as in `lme4`), `condval` (the estimate) and, when available,
+#'   `condsd` (the conditional standard deviation of `condVar = TRUE`, or the
+#'   posterior standard deviation of `bayes = TRUE`); for `bayes = TRUE`, also
+#'   `lower` and `upper` (95% credible interval).
+#' @examples
+#'
+#' # all the random terms in one data frame, as lme4
+#' head(as.data.frame(ranef(fit, condVar = TRUE)))
+#' @method as.data.frame ranef.pglmm
+#' @export
+as.data.frame.ranef.pglmm <- function(x, row.names = NULL, optional = FALSE, ...) {
+  out <- lapply(seq_along(x), function(i) {
+    d <- x[[i]]
+    nm <- names(x)[i]
+    n.lab <- match("estimate", names(d)) - 1L
+    if (is.na(n.lab)) stop("ranef() output without estimates.", call. = FALSE)
+    lab <- d[, seq_len(n.lab), drop = FALSE]
+    grp <- if (n.lab == 1) as.character(lab[[1]]) else do.call(paste, c(lapply(lab, as.character), sep = ":"))
+    # (the names of the terms of the formula are "lhs|group"; those of
+    # random.effects lists have no covariate)
+    bar <- grepl("|", nm, fixed = TRUE)
+    grpvar <- if (bar) trimws(sub("^[^|]*[|]", "", nm)) else nm
+    lhs <- if (bar) trimws(sub("[|].*$", "", nm)) else NA_character_
+    term <- if (identical(lhs, "1")) "(Intercept)" else lhs
+    res <- data.frame(component = rep(nm, nrow(d)), grpvar = rep(grpvar, nrow(d)),
+                      term = rep(term, nrow(d)), grp = grp, condval = d$estimate,
+                      stringsAsFactors = FALSE)
+    sdcol <- intersect(c("se", "sd"), names(d))
+    if (length(sdcol)) res$condsd <- d[[sdcol[1]]]
+    if (all(c("lower", "upper") %in% names(d))) {
+      res$lower <- d$lower
+      res$upper <- d$upper
+    }
+    res
+  })
+  # (condsd of some terms only: NA for the others)
+  cols <- unique(unlist(lapply(out, names)))
+  out <- lapply(out, function(d) {
+    for (v in setdiff(cols, names(d))) d[[v]] <- NA_real_
+    d[cols]
+  })
+  out <- if (length(out)) do.call(rbind, out) else
+    data.frame(component = character(0), grpvar = character(0), term = character(0),
+               grp = character(0), condval = numeric(0), stringsAsFactors = FALSE)
+  rownames(out) <- NULL
+  out
 }
 
 # names of the random terms of a fitted model, by position in random.effects

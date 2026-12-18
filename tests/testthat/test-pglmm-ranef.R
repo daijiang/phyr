@@ -68,6 +68,41 @@ test_that("ranef() of gaussian models agrees with lme4", {
   expect_output(print(r, n = 3), "more rows")
 })
 
+test_that("as.data.frame() of ranef() gives the long data frame of lme4", {
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("lme4")
+  m <- pglmm(y ~ x + (1 | sp) + (x | site), data = d, REML = TRUE)
+  l <- lme4::lmer(y ~ x + (1 | sp) + (0 + x | site), data = d, REML = TRUE)
+  r <- ranef(m, condVar = TRUE)
+  a <- as.data.frame(r)
+  expect_named(a, c("component", "grpvar", "term", "grp", "condval", "condsd"))
+  expect_identical(nrow(a), as.integer(sum(sapply(r, nrow))))
+  expect_identical(unique(a$component), names(r))
+  expect_identical(unique(a$grpvar), c("sp", "site"))
+  expect_identical(unique(a$term), c("(Intercept)", "x"))
+  expect_identical(a$grp[a$grpvar == "sp"], r[["1|sp"]]$sp)
+  expect_identical(a$condval[a$component == "x|site"], r[["x|site"]]$estimate)
+  al <- as.data.frame(lme4::ranef(l, condVar = TRUE))
+  key <- paste(a$grpvar, a$term, a$grp)
+  kl <- paste(al$grpvar, al$term, al$grp)
+  expect_setequal(key, kl)
+  i <- match(key, kl)
+  expect_lt(max(abs(a$condval - al$condval[i])), 1e-3)
+  expect_lt(max(abs(a$condsd - al$condsd[i])), 1e-3)
+  # without condVar: no condsd
+  expect_named(as.data.frame(ranef(m)), c("component", "grpvar", "term", "grp", "condval"))
+
+  # phylogenetic and nested terms: the grouping variables keep their "__", and
+  # the levels of the nested terms are joined by ":"
+  mp <- pglmm(y ~ x + (1 | sp__) + (1 | sp__@site), data = d, cov_ranef = list(sp = phy))
+  rp <- ranef(mp)
+  ap <- as.data.frame(rp)
+  expect_identical(unique(ap$grpvar), c("sp", "sp__", "sp__@site"))
+  expect_identical(ap$grp[ap$component == "1|sp__@site"],
+                   paste(rp[["1|sp__@site"]]$sp, rp[["1|sp__@site"]]$site, sep = ":"))
+  expect_identical(ap$condval, unlist(lapply(rp, `[[`, "estimate"), use.names = FALSE))
+})
+
 test_that("ranef() of random slopes agrees with lme4", {
   skip_on_cran() # (compares with another package)
   skip_if_not_installed("lme4")
@@ -333,6 +368,11 @@ test_that("ranef() works with random.effects specified as lists", {
     expect_identical(unname(r[[i]][label_cols(r[[i]])]), unname(r.ref[[i]][label_cols(r.ref[[i]])]))
     expect_lt(max(abs(r[[i]]$estimate - r.ref[[i]]$estimate)), 1e-3)
   }
+  # the terms of lists have no covariate
+  a <- as.data.frame(r)
+  expect_identical(unique(a$component), names(r))
+  expect_true(all(is.na(a$term)))
+  expect_identical(a$grp[a$component == names(r)[3]], paste(r[[3]]$sp, r[[3]]$site, sep = ":"))
 })
 
 test_that("VarCorr() returns the variances of random terms", {
@@ -376,6 +416,10 @@ test_that("ranef() works with bayesian models", {
   expect_gt(cor(r1[["1|sp"]]$estimate, ml[["1|sp"]]$estimate), 0.99)
   expect_gt(cor(r1[["1|site"]]$estimate, ml[["1|site"]]$estimate), 0.99)
   expect_named(VarCorr(b1), c("Variance", "Std.Dev", "lower.CI", "upper.CI"))
+  a1 <- as.data.frame(r1)
+  expect_named(a1, c("component", "grpvar", "term", "grp", "condval", "condsd", "lower", "upper"))
+  expect_identical(a1$condsd[a1$grpvar == "sp"], r1[["1|sp"]]$sd)
+  expect_identical(a1$upper[a1$grpvar == "site"], r1[["1|site"]]$upper)
 
   # phylogenetic, slope and nested terms
   b2 <- fit(y ~ x + (1 | sp__) + (x | sp) + (1 | site) + (1 | sp__@site), data = d)

@@ -6,11 +6,14 @@
 \alias{ranef.communityPGLMM}
 \alias{random.effects}
 \alias{print.ranef.pglmm}
+\alias{as.data.frame.ranef.pglmm}
 \title{Extract group-level estimates of random effects}
 \usage{
 \method{ranef}{communityPGLMM}(object, condVar = FALSE, ...)
 
 \method{print}{ranef.pglmm}(x, n = 10L, ...)
+
+\method{as.data.frame}{ranef.pglmm}(x, row.names = NULL, optional = FALSE, ...)
 }
 \arguments{
 \item{object}{A fitted model with class communityPGLMM.}
@@ -28,15 +31,18 @@ Default is \code{FALSE}.}
 \item{x}{Output of \code{ranef()}.}
 
 \item{n}{Number of rows to print for each random term.}
+
+\item{row.names, optional}{Ignored (for compatibility with the generic).}
 }
 \value{
-A named list with one data frame for each random term, in the same
-order as the random terms of the model. Each data frame has one row per
+A named list (of class \code{ranef.pglmm}) with one data frame for each
+random term, in the same order as the random terms of the model. Each data frame has one row per
 level, with one or two columns to identify the level (named after the
 grouping variables), and a column \code{estimate}. For \code{bayes = FALSE} and
 \code{condVar = TRUE}, there is also a column \code{se}. For \code{bayes = TRUE}, there
 are also columns \code{sd}, \code{lower} and \code{upper} (posterior standard deviation
-and 95\% credible interval).
+and 95\% credible interval). \code{as.data.frame()} gives them in one data frame
+(see Details).
 }
 \description{
 Extract group-level estimates of random effects
@@ -73,6 +79,20 @@ of the two grouping variables that was observed in the data. Only the levels
 that appear in the data have an estimate (e.g. not the species that are in
 the phylogeny but not in the data). Note that the levels are in the order of
 their first appearance in the data, not sorted alphabetically as in \code{lme4}.
+
+\code{as.data.frame()} of the output of \code{ranef()} gives one long data
+frame for all the random terms, as \code{as.data.frame()} of \code{lme4::ranef()},
+with the columns \code{component} (the name of the random term, as in
+\code{names(ranef(fit))}, e.g. \code{"1|sp__"}), \code{grpvar} (its grouping variables,
+e.g. \code{"sp__"}, \code{"sp"} or \code{"sp__@site"}, so that the phylogenetic and
+non-phylogenetic terms of a species can be told apart), \code{term} (the
+covariate of the term: \code{"(Intercept)"}, or e.g. \code{"x"} for \code{(x | sp)};
+\code{NA} for \code{random.effects} lists), \code{grp} (the level, with the levels of
+the two grouping variables of nested terms joined by \code{":"}, e.g.
+\code{"t1:s1"}, as in \code{lme4}), \code{condval} (the estimate) and, when available,
+\code{condsd} (the conditional standard deviation of \code{condVar = TRUE}, or the
+posterior standard deviation of \code{bayes = TRUE}); for \code{bayes = TRUE}, also
+\code{lower} and \code{upper} (95\% credible interval).
 }
 \examples{
 # community data: abundance of each species at each site
@@ -104,6 +124,9 @@ head(ranef(fit, condVar = TRUE)[["1|sp__"]])
 
 # variances of the random terms
 VarCorr(fit)
+
+# all the random terms in one data frame, as lme4
+head(as.data.frame(ranef(fit, condVar = TRUE)))
 }
 \seealso{
 \code{\link[=VarCorr]{VarCorr()}} for the variances of random terms.

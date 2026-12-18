@@ -3,6 +3,7 @@
 S3method(MuMIn::makeArgs,communityPGLMM)
 S3method(VarCorr,communityPGLMM)
 S3method(anova,communityPGLMM)
+S3method(as.data.frame,ranef.pglmm)
 S3method(boot_ci,cor_phylo)
 S3method(coef,communityPGLMM)
 S3method(confint,communityPGLMM)
