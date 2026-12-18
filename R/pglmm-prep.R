@@ -409,7 +409,11 @@ pglmm_re_repulsion <- function(terms, repulsion) {
 # Whether binomial data have numbers of trials larger than one:
 # cbind(successes, failures), or proportions with prior weights (the numbers
 # of trials, see pglmm_glmm_data()); not when all are 1 (binary data given as
-# cbind(y, 1 - y) or with weights of 1), which get no 1|obs
+# cbind(y, 1 - y) or with weights of 1), which get no 1|obs. Nor do binary
+# responses (0/1, logical or factor) with prior weights: the weights are then
+# case weights (as in glm() and lme4), not numbers of trials, and the
+# variance of 1|obs cannot be estimated with all-or-nothing outcomes (the fit
+# gave absurd variances).
 pglmm_has_trials <- function(resp, data) {
   w <- pglmm_prior_weights(data)
   # (a response of two columns, cbind(successes, failures); a vector can be
@@ -418,7 +422,13 @@ pglmm_has_trials <- function(resp, data) {
     n <- rowSums(resp)
     return(any(!is.na(n) & n != 1))
   }
-  !is.null(w) && any(!is.na(w) & w != 1)
+  if (is.null(w) || !any(!is.na(w) & w != 1)) return(FALSE)
+  if (is.logical(resp) || is.factor(resp)) return(FALSE)
+  if (is.numeric(resp)) {
+    y <- as.vector(resp)
+    return(any(!is.na(y) & y > 0 & y < 1))
+  }
+  TRUE
 }
 
 # Whether a term has one level per observation, i.e. each combination of its

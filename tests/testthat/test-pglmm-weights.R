@@ -89,6 +89,36 @@ test_that("binomial weights are numbers of trials, as glm() and glmer()", {
   expect_equal(unname(p$B[, 1]), unname(lme4::fixef(g)), tolerance = 1e-3)
 })
 
+test_that("binary (0/1) responses with weights (case weights) get no 1|obs", {
+  # (any weight other than 1 was taken as numbers of trials, and 1|obs, whose
+  # variance cannot be estimated with all-or-nothing outcomes, was added: the
+  # variances were absurd)
+  b <- weights_data()
+  d <- b$d
+  d$y01 <- as.numeric(d$succ > 0)
+  m <- suppressMessages(pglmm(y01 ~ x + (1 | sp) + (1 | site), data = d, family = "binomial",
+                              weights = k))
+  expect_equal(names(m$ss), c("1|sp", "1|site"))
+  expect_silent(m2 <- pglmm(d$y01 > 0 ~ x + (1 | sp) + (1 | site), data = d, family = "binomial",
+                            weights = k))
+  expect_equal(m2$logLik, m$logLik, tolerance = 1e-8)
+  # (the message of an observation-level term is not shown for them)
+  expect_message(pglmm(y01 ~ x + (1 | sp) + (1 | site), data = d, family = "binomial", weights = k,
+                       add.obs.re = FALSE), NA)
+  # proportions with weights are numbers of trials: they get 1|obs
+  expect_message(mp <- pglmm(prop ~ x + (1 | sp) + (1 | site), data = d, family = "binomial",
+                             weights = n), "1\\|obs")
+  expect_true("1|obs" %in% names(mp$ss))
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("lme4")
+  p <- suppressMessages(pglmm(y01 ~ x + (1 | sp) + (1 | site), data = d, family = "binomial",
+                              weights = k, REML = FALSE))
+  g <- suppressWarnings(lme4::glmer(y01 ~ x + (1 | sp) + (1 | site), data = d, family = binomial,
+                                    weights = k))
+  expect_equal(p$logLik, as.numeric(logLik(g)), tolerance = 1e-5)
+  expect_equal(unname(p$B[, 1]), unname(lme4::fixef(g)), tolerance = 1e-3)
+})
+
 test_that("poisson, nbinomial and Gamma weights multiply the log-likelihood", {
   skip_on_cran() # (compares with another package)
   d <- weights_data()$d
