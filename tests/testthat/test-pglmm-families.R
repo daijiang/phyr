@@ -856,3 +856,65 @@ test_that("ziformula: ~1, ~0, the methods and the errors", {
   expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ z, bayes = TRUE),
                "only available with bayes = FALSE")
 })
+
+test_that("families of glmmTMB and MASS: the same models as the names of pglmm()", {
+  skip_if_not_installed("glmmTMB")
+  # the names of the families, from their objects (glmmTMB is not needed: they
+  # are matched by their $family and $link)
+  expect_identical(pglmm_family_name(glmmTMB::nbinom2()), "nbinomial")
+  expect_identical(pglmm_family_name(glmmTMB::nbinom2), "nbinomial")
+  expect_identical(pglmm_family_name("nbinom2"), "nbinomial")
+  expect_identical(pglmm_family_name(glmmTMB::beta_family()), "beta")
+  expect_identical(pglmm_family_name("beta_family"), "beta")
+  expect_identical(pglmm_family_name(glmmTMB::betabinomial()), "betabinomial")
+  expect_identical(pglmm_family_name(Gamma(link = "log")), "Gamma")
+  expect_identical(pglmm_family_name(structure(list(family = "nbinom2", link = "log"), class = "family")),
+                   "nbinomial")
+  # other links, and families of other variances, are errors
+  expect_error(pglmm_family_name(Gamma()), "link \"inverse\" is not available for family = \"Gamma\"")
+  expect_error(pglmm_family_name(glmmTMB::nbinom2(link = "sqrt")),
+               "link \"sqrt\" is not available for family = \"nbinomial\"")
+  expect_error(pglmm_family_name(glmmTMB::beta_family(link = "probit")),
+               "link \"probit\" is not available for family = \"beta\"")
+  expect_error(pglmm_family_name(glmmTMB::nbinom1()), "nbinom1.*family = \"nbinomial\"")
+  expect_error(pglmm_family_name(MASS::negative.binomial(2)), "theta fixed \\(2\\).*\"nbinomial\"")
+  expect_error(qpglmm(y ~ x + (1 | site), data = dn, family = glmmTMB::tweedie()),
+               "family = \"tweedie\" is not available")
+
+  m <- qpglmm(y ~ x + (1 | sp__) + (1 | site), data = dn, family = "nbinomial",
+              cov_ranef = list(sp = nb$phy))
+  for (f in list(glmmTMB::nbinom2(), glmmTMB::nbinom2, "nbinom2")) {
+    m2 <- qpglmm(y ~ x + (1 | sp__) + (1 | site), data = dn, family = f, cov_ranef = list(sp = nb$phy))
+    expect_identical(m2$family, "nbinomial")
+    expect_equal(m2$logLik, m$logLik)
+    expect_equal(m2$B, m$B)
+  }
+  mg <- qpglmm(bm ~ x + (1 | sp__), data = gd$d, family = "Gamma", cov_ranef = list(sp = gd$phy))
+  mg2 <- qpglmm(bm ~ x + (1 | sp__), data = gd$d, family = Gamma(link = "log"), cov_ranef = list(sp = gd$phy))
+  expect_equal(mg2$logLik, mg$logLik)
+  # beta and beta-binomial
+  set.seed(4)
+  db <- data.frame(x = rnorm(60), g = rep(letters[1:6], 10))
+  db$p <- plogis(0.3 * db$x + rnorm(6, sd = 0.5)[match(db$g, letters)] + rnorm(60, sd = 0.3))
+  db$n <- 10
+  db$s <- rbinom(60, db$n, db$p)
+  mb <- qpglmm(p ~ x + (1 | g), data = db, family = "beta")
+  mb2 <- qpglmm(p ~ x + (1 | g), data = db, family = glmmTMB::beta_family())
+  expect_identical(mb2$family, "beta")
+  expect_equal(mb2$logLik, mb$logLik)
+  mbb <- qpglmm(cbind(s, n - s) ~ x + (1 | g), data = db, family = "betabinomial")
+  mbb2 <- qpglmm(cbind(s, n - s) ~ x + (1 | g), data = db, family = glmmTMB::betabinomial())
+  expect_equal(mbb2$logLik, mbb$logLik)
+  # pglmm_compare()
+  dc <- data.frame(x = rnorm(30), row.names = nb$phy$tip.label)
+  dc$y <- rnbinom(30, mu = exp(1 + 0.5 * dc$x), size = 3)
+  z <- quiet(pglmm_compare(y ~ x, family = glmmTMB::nbinom2(), data = dc, phy = nb$phy))
+  expect_identical(z$family, "nbinomial")
+  expect_equal(z$logLik, quiet(pglmm_compare(y ~ x, family = "nbinomial", data = dc, phy = nb$phy))$logLik)
+  # bayes = TRUE (the names are normalized before the code paths)
+  skip_on_cran()
+  skip_if_no_inla()
+  zb <- qpglmm(y ~ x + (1 | site), data = dn, family = glmmTMB::nbinom2(), bayes = TRUE)
+  expect_identical(zb$family, "nbinomial")
+  expect_true(is.finite(zb$theta))
+})

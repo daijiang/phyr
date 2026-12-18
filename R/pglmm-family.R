@@ -96,8 +96,9 @@ pglmm_family_name <- function(family) {
   if (is.function(family)) family <- family()
   if (inherits(family, "family")) {
     links <- list(binomial = c("logit", "probit", "cloglog"), poisson = "log",
-                  gaussian = "identity", Gamma = "log")
-    nm <- family$family
+                  gaussian = "identity", Gamma = "log", nbinomial = "log", beta = "logit",
+                  betabinomial = "logit")
+    nm <- pglmm_family_alias(family$family)
     if (nm %in% names(links) && !family$link %in% links[[nm]]) {
       stop("The link \"", family$link, "\" is not available for family = \"", nm, "\"; the links are ",
            paste0("\"", links[[nm]], "\"", collapse = ", "), ".", call. = FALSE)
@@ -115,7 +116,33 @@ pglmm_family_name <- function(family) {
            "Was the data frame given as the second argument? Give it as data = d."
          }, call. = FALSE)
   }
-  if (identical(family, "gamma")) "Gamma" else family
+  if (identical(family, "gamma")) "Gamma" else pglmm_family_alias(family)
+}
+
+# The names of the families of other packages (glmmTMB, MASS) that are
+# families of pglmm(): the negative binomial of glmmTMB (nbinom2(), "nbinom2")
+# and its beta family (beta_family(), whose $family is "beta"; "beta_family");
+# betabinomial() of glmmTMB has the name of pglmm(). The other negative
+# binomials of glmmTMB (nbinom1, nbinom12) are an error, and the
+# negative binomial of MASS (negative.binomial(theta), with theta fixed, which
+# pglmm() estimates) too. (The other families, e.g. "tweedie", are an error
+# of pglmm_check_family().)
+pglmm_family_alias <- function(nm) {
+  if (!is.character(nm) || length(nm) != 1) return(nm)
+  alias <- c(nbinom2 = "nbinomial", beta_family = "beta")
+  if (nm %in% names(alias)) return(unname(alias[nm]))
+  if (grepl("^Negative Binomial\\(", nm)) {
+    stop("The family MASS::negative.binomial() has its dispersion parameter theta fixed (",
+         sub("^Negative Binomial\\((.*)\\)$", "\\1", nm), "); pglmm() estimates it: use ",
+         "family = \"nbinomial\" (the same distribution, as glmmTMB::nbinom2() and MASS::glm.nb()).",
+         call. = FALSE)
+  }
+  if (nm %in% c("nbinom1", "nbinom12")) {
+    stop("family = \"", nm, "\" (a negative binomial whose variance is not mu + mu^2 / theta) is not ",
+         "available; the negative binomial of pglmm() is family = \"nbinomial\", that of ",
+         "glmmTMB::nbinom2().", call. = FALSE)
+  }
+  nm
 }
 
 # the link of a family name of pglmm_family_name() (default: the default link)
