@@ -36,7 +36,6 @@ jobs:
       # no dependency comes from Bioconductor; skipping its indexes avoids
       # intermittent 'Invalid line 1 in PACKAGES file' failures in pak
       PKG_USE_BIOCONDUCTOR: false
-      _R_CHECK_FORCE_SUGGESTS_: ${{ matrix.config.deps == '"hard"' && 'false' || 'true' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -48,16 +47,18 @@ jobs:
           r-version: ${{ matrix.config.r }}
           http-user-agent: ${{ matrix.config.http-user-agent }}
           use-public-rspm: true
-          extra-repositories: "https://inla.r-inla-download.org/R/stable"
 
       # the hard dependencies jobs also need the packages to run the tests and
-      # build the vignettes
+      # build the vignettes; INLA is installed in a step of its own (below), so
+      # pak does not read the index of its repository, which some runners get
+      # as an HTML page ('Updating metadata database ... failed', after which
+      # pak could not install any dependency)
       - uses: r-lib/actions/setup-r-dependencies@v2
         id: deps
         continue-on-error: true
         with:
           dependencies: ${{ matrix.config.deps || '"all"' }}
-          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown${{ matrix.config.extra }}
+          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown, INLA=?ignore${{ matrix.config.extra }}
           needs: check
           # a cache of their own: the default one would restore the library of
           # the full job on the same OS and R version, suggested packages included
@@ -73,8 +74,6 @@ jobs:
         shell: Rscript {0}
         run: |
           repos <- getOption("repos")
-          extra <- read.dcf("DESCRIPTION", fields = "Additional_repositories")[1, 1]
-          if (!is.na(extra)) repos <- c(repos, trimws(strsplit(extra, ",")[[1]]))
           types <- c("source", if (.Platform$OS.type == "windows") "win.binary")
           for (u in unique(unlist(lapply(types, function(t) contrib.url(repos, t))))) {
             for (f in c("PACKAGES.gz", "PACKAGES")) {
@@ -100,12 +99,25 @@ jobs:
         if: steps.deps.outcome == 'failure'
         with:
           dependencies: ${{ matrix.config.deps || '"all"' }}
-          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown${{ matrix.config.extra }}
+          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown, INLA=?ignore${{ matrix.config.extra }}
           needs: check
           # a cache of their own: the default one would restore the library of
           # the full job on the same OS and R version, suggested packages included
           cache-version: ${{ matrix.config.deps && 'hard-1' || '1' }}
 
+      # INLA (suggested) from its own repository, with retries a minute apart;
+      # if it cannot be installed, the check goes on without it (the tests of
+      # bayes = TRUE are skipped) with a warning in the summary of the run.
+      # Not in the hard dependencies jobs.
+      - name: Install INLA
+        id: inla
+        if: ${{ !matrix.config.deps }}
+        shell: Rscript {0}
+        run: |
+          source(".github/install-inla.R")
+
       - uses: r-lib/actions/check-r-package@v2
+        env:
+          _R_CHECK_FORCE_SUGGESTS_: ${{ (matrix.config.deps || steps.inla.outputs.installed != 'true') && 'false' || 'true' }}
         with:
           upload-snapshots: true

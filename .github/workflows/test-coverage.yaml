@@ -24,14 +24,15 @@ jobs:
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
-          extra-repositories: "https://inla.r-inla-download.org/R/stable"
 
+      # INLA is installed in a step of its own (below), so pak does not read the
+      # index of its repository, which some runners get as an HTML page
       - uses: r-lib/actions/setup-r-dependencies@v2
         id: deps
         continue-on-error: true
         with:
           dependencies: '"all"'
-          extra-packages: covr
+          extra-packages: covr, INLA=?ignore
 
       # pak keeps nothing of a failed metadata update ('Invalid line 1 in
       # PACKAGES file'), so download the index of each repository again and
@@ -43,8 +44,6 @@ jobs:
         shell: Rscript {0}
         run: |
           repos <- getOption("repos")
-          extra <- read.dcf("DESCRIPTION", fields = "Additional_repositories")[1, 1]
-          if (!is.na(extra)) repos <- c(repos, trimws(strsplit(extra, ",")[[1]]))
           types <- c("source", if (.Platform$OS.type == "windows") "win.binary")
           for (u in unique(unlist(lapply(types, function(t) contrib.url(repos, t))))) {
             for (f in c("PACKAGES.gz", "PACKAGES")) {
@@ -70,7 +69,14 @@ jobs:
         if: steps.deps.outcome == 'failure'
         with:
           dependencies: '"all"'
-          extra-packages: covr
+          extra-packages: covr, INLA=?ignore
+
+      # INLA (suggested) from its own repository, with retries; without it the
+      # tests of bayes = TRUE are skipped
+      - name: Install INLA
+        shell: Rscript {0}
+        run: |
+          source(".github/install-inla.R")
 
       - name: Test coverage
         run: covr::lcov(covr::package_coverage())
