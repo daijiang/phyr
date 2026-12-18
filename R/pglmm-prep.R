@@ -346,14 +346,20 @@ pglmm_complete_rows <- function(formula, data, vars) {
 
 # A message for the rows of data that are not used (ok = FALSE: missing
 # values), with the variables of the model that have missing values in these
-# rows; `extra` is added to the message
-pglmm_na_message <- function(ok, formula, data, vars = character(0), extra = NULL) {
+# rows; `extra` is added to the message. With na.action = "fail" (na.fail),
+# an error.
+pglmm_na_message <- function(ok, formula, data, vars = character(0), extra = NULL, na.action = "omit") {
   if (all(ok)) return(invisible(NULL))
   n <- sum(!ok)
   v <- intersect(unique(c(all.vars(reformulas::nobars(formula)), vars, ".pglmm_weights")),
                  names(data))
   v <- v[vapply(v, function(z) anyNA(data[[z]][!ok]), TRUE)]
   v[v == ".pglmm_weights"] <- "weights"
+  if (identical(na.action, "fail")) {
+    stop("na.action = na.fail: ", n, " row", if (n > 1) "s", " of the data ha", if (n > 1) "ve" else "s",
+         " missing values", if (length(v)) paste0(" (in ", paste(v, collapse = ", "), ")"), ".",
+         call. = FALSE)
+  }
   message(n, " row", if (n > 1) "s", " of the data with missing values",
           if (length(v)) paste0(" (in ", paste(v, collapse = ", "), ")"),
           if (n > 1) " were" else " was", " not used", extra, ".")

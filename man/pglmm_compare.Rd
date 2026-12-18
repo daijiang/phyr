@@ -39,7 +39,8 @@ pglmm_compare(
   sparse = NULL,
   standardize_cov = c("diag", "det", "none"),
   method = c("Laplace", "PQL"),
-  weights = NULL
+  weights = NULL,
+  na.action = NULL
 )
 
 \method{predict}{pglmm_compare}(object, newdata = NULL, ...)
@@ -319,6 +320,18 @@ precision of gaussian observations by the weights (its \code{scale}), uses them 
 numbers of trials of binomial, beta-binomial and zero-inflated binomial observations
 (\code{Ntrials}), and multiplies the log-likelihood of the observations of the other
 families by them (its \code{weights}, which INLA describes as experimental).}
+
+\item{na.action}{What to do with the rows of \code{data} with missing values (in the
+response, the fixed effects, the variables of the random terms or the weights), as in
+\code{\link[=lm]{lm()}} and \code{lme4}: \link{na.omit} (or \code{NULL}, the default, which does not depend on
+\code{options("na.action")}) drops them, with a message giving their number; \link{na.exclude} drops them too, and \code{residuals()}, \code{fitted()}, \code{predict()} and
+\code{simulate()} of the data (without \code{newdata}) give \code{NA} for them, so that their values
+have one row per row of \code{data} (as with \code{\link[=naresid]{naresid()}}); \link{na.fail} gives an error if a
+row has missing values. The function or its name (\code{"na.exclude"}). The rows not used
+are in the element \code{na.action} of the fitted model (their indices in \code{data}, named by
+its row names, with class \code{"omit"} or \code{"exclude"}), as for \code{\link[=lm]{lm()}}. The estimates are
+the same with \code{na.omit} and \code{na.exclude}. For \code{\link[=pglmm_compare]{pglmm_compare()}}, the rows are
+species, in the order of the rows of \code{data}.}
 
 \item{object}{A fitted model with class pglmm_compare.}
 

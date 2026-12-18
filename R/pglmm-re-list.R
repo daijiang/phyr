@@ -18,7 +18,7 @@
 # response and predictors), the data and random.effects for these rows, with
 # the covariance matrices of non-nested terms in the order of the levels of
 # their factors
-pglmm_re_list_prepare <- function(formula, data, random.effects) {
+pglmm_re_list_prepare <- function(formula, data, random.effects, na.action = "omit") {
   if (!is.list(random.effects) || !all(vapply(random.effects, is.list, TRUE))) {
     stop("random.effects should be a list of lists, e.g. ",
          "list(re1 = list(1, sp = sp, covar = Vsp)).", call. = FALSE)
@@ -34,7 +34,7 @@ pglmm_re_list_prepare <- function(formula, data, random.effects) {
   }
   N <- nrow(data)
   ok <- pglmm_complete_rows(formula, data, character(0))
-  pglmm_na_message(ok, formula, data)
+  pglmm_na_message(ok, formula, data, na.action = na.action)
   keep <- which(ok)
   # an element with one value per row of the data (or a single value)
   rows <- function(v, i) {

@@ -247,3 +247,124 @@ test_that("print() and glance() of PQL fits say that the log-likelihood cannot c
   expect_no_warning(glance(lap))
   expect_false(any(grepl("PQL:", capture.output(print(lap)))))
 })
+
+test_that("na.action = na.exclude pads the values of the data with NA, as lm()", {
+  dd <- methods_data(nsp = 12, nsite = 6)
+  d <- dd$d
+  rownames(d) <- paste0("r", seq_len(nrow(d)))
+  d$x[c(3, 17)] <- NA
+  d$y[40] <- NA
+  d$pa[40] <- NA
+  miss <- c(3L, 17L, 40L)
+  cr <- list(sp = dd$phy)
+  # lm(): the reference behaviour
+  l <- lm(y ~ x, d, na.action = na.exclude)
+  expect_identical(unclass(l$na.action), setNames(miss, paste0("r", miss)))
+  fits <- list(
+    list(y ~ x + (1 | sp__) + (1 | site)),
+    list(y ~ x + (1 | sp__) + (1 | site), sparse = FALSE),
+    list(pa ~ x + (1 | sp__) + (1 | site), family = "binomial"),
+    list(pa ~ x + (1 | sp__) + (1 | site), family = "binomial", method = "PQL"),
+    list(pa ~ x + (1 | sp__) + (1 | site), family = "binomial", method = "PQL", sparse = FALSE)
+  )
+  for (a in fits) {
+    m0 <- do.call(qpglmm, c(a, list(data = d, cov_ranef = cr)))
+    m <- do.call(qpglmm, c(a, list(data = d, cov_ranef = cr, na.action = na.exclude)))
+    expect_s3_class(m0$na.action, "omit")
+    expect_identical(unclass(m0$na.action), unclass(l$na.action))
+    expect_s3_class(m$na.action, "exclude")
+    expect_equal(m$B, m0$B)
+    expect_equal(m$logLik, m0$logLik)
+    for (v in list(residuals(m), fitted(m), as.vector(predict(m)), as.vector(predict(m, type = "response")))) {
+      expect_length(v, nrow(d))
+      expect_true(all(is.na(v[miss])))
+      expect_false(anyNA(v[-miss]))
+    }
+    expect_equal(residuals(m)[-miss], residuals(m0))
+    expect_equal(fitted(m)[-miss], fitted(m0))
+    expect_equal(predict(m)[-miss, , drop = FALSE], predict(m0), ignore_attr = TRUE)
+    set.seed(1)
+    s0 <- simulate(m0, nsim = 2)
+    set.seed(1)
+    s <- simulate(m, nsim = 2)
+    expect_equal(nrow(s), nrow(d))
+    expect_true(all(is.na(as.matrix(s)[miss, ])))
+    expect_equal(as.matrix(s)[-miss, ], as.matrix(s0), ignore_attr = TRUE)
+    # (with newdata: the rows of newdata)
+    expect_length(predict(m, newdata = d[1:5, ]), 5)
+  }
+  # with se.fit, the fit and its standard errors
+  p <- predict(m, se.fit = TRUE, re.form = NA)
+  expect_equal(nrow(p$fit), nrow(d))
+  expect_length(p$se.fit, nrow(d))
+  expect_true(all(is.na(p$se.fit[miss])))
+  # the rows of the predictions are named as the rows of data
+  expect_identical(rownames(predict(m, re.form = NA, se.fit = TRUE)$fit), rownames(d))
+
+  # na.fail: an error before the fit; no error without missing values
+  expect_error(pglmm(y ~ x + (1 | sp__), data = d, cov_ranef = cr, na.action = na.fail),
+               "na.action = na.fail: 3 rows of the data have missing values \\(in y, x\\)")
+  expect_error(pglmm(y ~ x + (1 | sp__), data = d, cov_ranef = cr, na.action = "na.fail"), "na.fail")
+  m <- qpglmm(y ~ x + (1 | sp__), data = dd$d, cov_ranef = cr, na.action = na.fail)
+  expect_null(m$na.action)
+  expect_error(pglmm(y ~ x + (1 | sp__), data = d, cov_ranef = cr, na.action = na.pass),
+               "na.action should be na.omit")
+  # the name of the function, and update()
+  m <- qpglmm(y ~ x + (1 | sp__), data = d, cov_ranef = cr, na.action = "na.exclude")
+  expect_s3_class(m$na.action, "exclude")
+  expect_s3_class(quiet(update(m, . ~ . + (1 | site)))$na.action, "exclude")
+  expect_s3_class(quiet(update(m, na.action = na.omit))$na.action, "omit")
+
+  # random.effects lists
+  sp <- factor(d$sp)
+  re <- list(list(1, sp = sp, covar = diag(nlevels(sp))))
+  m <- quiet(pglmm(y ~ x, data = d, random.effects = re, na.action = na.exclude))
+  expect_length(residuals(m), nrow(d))
+  expect_true(all(is.na(residuals(m)[miss])))
+  expect_error(quiet(pglmm(y ~ x, data = d, random.effects = re, na.action = na.fail)), "na.fail")
+
+  # bootstrap test of a model with na.exclude (simulations of the rows of the fit)
+  mb <- qpglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = cr, na.action = na.exclude,
+               REML = FALSE)
+  mr <- qpglmm(y ~ x + (1 | sp__), data = d, cov_ranef = cr, na.action = na.exclude, REML = FALSE)
+  b <- quiet(pglmm_boot_LRT(mb, mr, nsim = 3, seed = 1))
+  expect_identical(b$n.failed, 0L)
+})
+
+test_that("na.action of pglmm_compare(): species in the order of the rows of the data", {
+  set.seed(5)
+  phy <- ape::rcoal(25, tip.label = paste0("t", 1:25))
+  d <- data.frame(x = rnorm(25), row.names = sample(phy$tip.label))
+  d$y <- d$x + rnorm(25)
+  d$x[c(2, 9)] <- NA
+  z0 <- quiet(pglmm_compare(y ~ x, data = d, phy = phy))
+  z <- quiet(pglmm_compare(y ~ x, data = d, phy = phy, na.action = na.exclude))
+  expect_identical(unclass(z0$na.action), setNames(c(2L, 9L), rownames(d)[c(2, 9)]))
+  expect_s3_class(z$na.action, "exclude")
+  r <- residuals(z)
+  expect_identical(names(r), rownames(d))
+  expect_true(all(is.na(r[c(2, 9)])))
+  expect_equal(r[-c(2, 9)], residuals(z0))
+  expect_identical(names(fitted(z)), rownames(d))
+  expect_identical(rownames(predict(z)), rownames(d))
+  expect_equal(nrow(simulate(z, 2)), 25)
+  expect_error(quiet(pglmm_compare(y ~ x, data = d, phy = phy, na.action = na.fail)), "na.fail")
+})
+
+test_that("na.action = na.exclude with bayes = TRUE", {
+  skip_on_cran()
+  skip_if_no_inla()
+  dd <- methods_data(nsp = 10, nsite = 5)
+  d <- dd$d
+  d$y[c(4, 20)] <- NA
+  for (sparse in c(TRUE, FALSE)) {
+    m <- qpglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = dd$phy), bayes = TRUE,
+                sparse = sparse, na.action = na.exclude)
+    expect_identical(unclass(m$na.action), setNames(c(4L, 20L), c("4", "20")))
+    for (v in list(residuals(m), fitted(m), as.vector(predict(m)), simulate(m, 2)[, 1])) {
+      expect_length(v, nrow(d))
+      expect_true(all(is.na(v[c(4, 20)])))
+      expect_false(anyNA(v[-c(4, 20)]))
+    }
+  }
+})

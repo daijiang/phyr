@@ -661,6 +661,17 @@
 #'   observation in `zi`; `predict(newdata, type = "response")`, `simulate(newdata)` and the
 #'   ggeffects methods compute `zi` for the rows of `newdata`. Rows with missing values in
 #'   the variables of `ziformula` are not used.
+#' @param na.action What to do with the rows of `data` with missing values (in the
+#'   response, the fixed effects, the variables of the random terms or the weights), as in
+#'   [lm()] and `lme4`: [na.omit] (or `NULL`, the default, which does not depend on
+#'   `options("na.action")`) drops them, with a message giving their number; [na.exclude] drops them too, and `residuals()`, `fitted()`, `predict()` and
+#'   `simulate()` of the data (without `newdata`) give `NA` for them, so that their values
+#'   have one row per row of `data` (as with [naresid()]); [na.fail] gives an error if a
+#'   row has missing values. The function or its name (`"na.exclude"`). The rows not used
+#'   are in the element `na.action` of the fitted model (their indices in `data`, named by
+#'   its row names, with class `"omit"` or `"exclude"`), as for [lm()]. The estimates are
+#'   the same with `na.omit` and `na.exclude`. For [pglmm_compare()], the rows are
+#'   species, in the order of the rows of `data`.
 #' @param sparse_method With \code{sparse = TRUE} and \code{bayes = TRUE}, how the
 #'   phylogenetic terms are given to INLA. \code{"precision"} (default): as a latent field
 #'   over all nodes of the phylogeny (tips and internal nodes, without the root), with the
@@ -1281,8 +1292,10 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                   posterior.sample = TRUE,
                   return.fitted.marginals = TRUE,
                   sparse = NULL, standardize_cov = c("diag", "det", "none"), method = c("Laplace", "PQL"),
-                  sparse_method = c("precision", "flow"), weights = NULL, ziformula = NULL) {
+                  sparse_method = c("precision", "flow"), weights = NULL, ziformula = NULL,
+                  na.action = NULL) {
   pglmm_defunct_tree(tree, tree_site)
+  na.action <- pglmm_na_action_arg(na.action)
   # a formula given as a string (as lme4), in the environment of the call
   if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
   wexpr <- substitute(weights)
@@ -1302,8 +1315,10 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
     return.fitted.marginals = return.fitted.marginals,
     sparse = sparse, standardize_cov = standardize_cov, method = method,
     reltol.given = !missing(reltol), sparse_method = sparse_method,
-    ML.init.given = !missing(ML.init), ziformula = ziformula
+    ML.init.given = !missing(ML.init), ziformula = ziformula, na.action = na.action
   )
+  # (the rows of data not used, with na.action = na.omit or na.exclude)
+  z$na.action <- pglmm_na_store(na.action, as.data.frame(data), rownames(z$data))
   z$call <- pglmm_store_call(match.call(), environment(), list(weights = wexpr))
   pglmm_boundary_message(z)
   z
@@ -1330,7 +1345,8 @@ pglmm_store_call <- function(cl, env, exprs = list()) {
 # per observation (as a nested term), with the covariance matrix of the species
 # of the observations: variance in s2n, as pglmm_compare() always did.
 # `reltol.given`: whether reltol was given by the user (with sparse = TRUE, the
-# default is then 1e-8 instead of 1e-6).
+# default is then 1e-8 instead of 1e-6). `na.action`: "omit", "exclude" or
+# "fail" (pglmm_na_action_arg()): "fail" stops if rows have missing values.
 pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                       random.effects = NULL, REML = TRUE,
                       optimizer = NULL,
@@ -1347,7 +1363,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                       sparse = NULL, standardize_cov = c("diag", "det", "none"), phylo_only = FALSE,
                       method = c("Laplace", "PQL"), reltol.given = !missing(reltol),
                       sparse_method = c("precision", "flow"), ML.init.given = !missing(ML.init),
-                      ziformula = NULL) {
+                      ziformula = NULL, na.action = "omit") {
   # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   cov_ranef <- pglmm_check_cov_ranef(cov_ranef)
@@ -1406,7 +1422,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       # (random.effects lists: rows with missing values in the ziformula are
       # dropped first)
       ok <- stats::complete.cases(data[intersect(zi.vars, names(data))])
-      pglmm_na_message(ok, ziformula, data)
+      pglmm_na_message(ok, ziformula, data, na.action = na.action)
       data <- data[ok, , drop = FALSE]
     }
   }
@@ -1420,7 +1436,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       warning("cov_ranef is not used with random.effects (which give the covariance matrices of ",
               "their terms).", call. = FALSE)
     }
-    rp <- pglmm_re_list_prepare(formula, data, random.effects)
+    rp <- pglmm_re_list_prepare(formula, data, random.effects, na.action = na.action)
     data <- rp$data
     random.effects <- rp$random.effects
     if (isTRUE(sparse) || laplace) {
@@ -1488,7 +1504,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     # fit(data_with_NAs) == fit(data_NAs_removed), with all code paths.
     pglmm_check_vars(formula, data)
     ok <- pglmm_complete_rows(formula, data, c(re.parsed$vars, zi.vars))
-    pglmm_na_message(ok, formula, data, c(re.parsed$vars, zi.vars))
+    pglmm_na_message(ok, formula, data, c(re.parsed$vars, zi.vars), na.action = na.action)
     data <- data[ok, , drop = FALSE]
     pglmm_check_levels(re.parsed$terms, data)
     drop <- pglmm_check_obs_terms(re.parsed$terms, data, formula, family)

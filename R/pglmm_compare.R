@@ -271,7 +271,7 @@ pglmm_compare <- function(formula, family = "gaussian",
                           calc.WAIC = TRUE, bayes_options = NULL, posterior.sample = TRUE,
                           return.fitted.marginals = TRUE,
                           sparse = NULL, standardize_cov = c("diag", "det", "none"),
-                          method = c("Laplace", "PQL"), weights = NULL) {
+                          method = c("Laplace", "PQL"), weights = NULL, na.action = NULL) {
   # method is matched by pglmm_fit() ("Laplace" for the families without PQL)
   if (!inherits(phy, "phylo")) stop("phy must be a phylogeny with class 'phylo'.", call. = FALSE)
   if (!is.null(reformulas::findbars(formula))) {
@@ -279,6 +279,7 @@ pglmm_compare <- function(formula, family = "gaussian",
          "is added automatically. Use pglmm() for models with other random terms.", call. = FALSE)
   }
   family <- pglmm_family_name(family) # (stops when the data are given as family)
+  na.action <- pglmm_na_action_arg(na.action)
   # a formula given as a string, in the environment of the call
   if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
   data <- as.data.frame(data) # in case of tibbles
@@ -310,7 +311,7 @@ pglmm_compare <- function(formula, family = "gaussian",
   ok <- pglmm_complete_rows(formula, data, character(0))
   pglmm_na_message(ok, formula, data,
                    extra = paste0(" (", if (sum(!ok) > 1) "their species were" else "its species was",
-                                  " dropped from the phylogeny)"))
+                                  " dropped from the phylogeny)"), na.action = na.action)
   if (!all(ok)) {
     data <- data[ok, , drop = FALSE]
     phy <- ape::keep.tip(phy, rownames(data))
@@ -344,6 +345,8 @@ pglmm_compare <- function(formula, family = "gaussian",
   z$phy <- phy
   z$sp_var <- sp_var
   z$sp_order <- sp_order[sp_order %in% rownames(data)]
+  # (the species not used, in the order of the rows of the data given)
+  z$na.action <- pglmm_na_store(na.action, NULL, rownames(data), rows = sp_order)
   # the covariance matrix of the species in the data (not formed with sparse = TRUE)
   re1 <- z$random.effects[[1]]
   z$vcv.phy <- if (length(re1) == 1) list(covar = re1[[1]]) # shares memory, no copy
@@ -386,22 +389,24 @@ predict.pglmm_compare <- function(object, newdata = NULL, ...) {
     return(predict.communityPGLMM(object, newdata = pglmm_compare_newdata(object, newdata), ...))
   }
   p <- predict.communityPGLMM(object, newdata = NULL, ...)
-  if (is.list(p) && !is.data.frame(p)) lapply(p, pglmm_compare_reorder, object = object)
+  p <- if (is.list(p) && !is.data.frame(p)) lapply(p, pglmm_compare_reorder, object = object)
   else pglmm_compare_reorder(object, p)
+  # (NA for the species with missing values, with na.action = na.exclude)
+  pglmm_napad(object, p)
 }
 
 #' @rdname pglmm_compare
 #' @method residuals pglmm_compare
 #' @export
 residuals.pglmm_compare <- function(object, ...) {
-  pglmm_compare_reorder(object, NextMethod())
+  pglmm_napad(object, pglmm_compare_reorder(object, NextMethod()))
 }
 
 #' @rdname pglmm_compare
 #' @method fitted pglmm_compare
 #' @export
 fitted.pglmm_compare <- function(object, ...) {
-  pglmm_compare_reorder(object, NextMethod())
+  pglmm_napad(object, pglmm_compare_reorder(object, NextMethod()))
 }
 
 #' @rdname pglmm_compare
@@ -421,7 +426,7 @@ simulate.pglmm_compare <- function(object, nsim = 1, seed = NULL, ...) {
     return(sim)
   }
   sim <- NextMethod()
-  pglmm_compare_reorder(object, sim)
+  pglmm_napad(object, pglmm_compare_reorder(object, sim))
 }
 
 # newdata of pglmm_compare() fits: the species of the rows (the grouping

@@ -292,7 +292,9 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   f.big <- sim_formula(big)
 
   if (!is.null(seed)) set.seed(seed)
-  Y <- as.matrix(suppressWarnings(simulate.communityPGLMM(small, nsim = nsim, re.form = NA)))
+  # (the rows of the fit, also with na.action = na.exclude)
+  Y <- as.matrix(suppressWarnings(simulate.communityPGLMM(pglmm_na_strip(small), nsim = nsim,
+                                                          re.form = NA)))
   # numbers of successes (simulate() gives proportions for binomial data
   # with weights)
   if (binom && has.w) Y <- round(Y * size)

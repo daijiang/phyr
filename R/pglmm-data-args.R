@@ -1,0 +1,87 @@
+# Arguments of pglmm() and pglmm_compare() on the rows of the data, as in
+# lm() and lme4: na.action ----
+
+# na.action of pglmm() and pglmm_compare(): "omit" (na.omit, or NULL, the
+# default: not options("na.action"), so that the fits do not change with it;
+# MuMIn::dredge() then does not ask for options(na.action = "na.fail"), as
+# before the argument),
+# "exclude" (na.exclude: the rows with missing values are not used, and the
+# residuals, fitted values, predictions and simulations of the data have NA
+# for them) or "fail" (na.fail: an error if a row has missing values), from
+# the function or its name. na.pass, which would keep the missing values in
+# the fit, is an error.
+pglmm_na_action_arg <- function(na.action) {
+  if (is.null(na.action)) return("omit")
+  if (is.function(na.action)) {
+    for (a in c("omit", "exclude", "fail")) {
+      if (identical(na.action, get(paste0("na.", a), envir = asNamespace("stats")))) return(a)
+    }
+  } else if (is.character(na.action) && length(na.action) == 1) {
+    a <- sub("^na[.]", "", na.action)
+    if (a %in% c("omit", "exclude", "fail")) return(a)
+  }
+  stop("na.action should be na.omit (the default), na.exclude or na.fail (or their names): the rows ",
+       "with missing values cannot be used in the fit.", call. = FALSE)
+}
+
+# The rows of data (the data given, after subset and weights) that are not
+# used by the fit z, whose data are the rows used (with their row names), as
+# na.action of lm(): their indices, named by their row names, with class
+# "omit" or "exclude"; NULL if all the rows are used (or for na.action =
+# "fail"). `rows`: the names of the rows of the data given (default: those
+# of data), `used`: those of the rows used.
+pglmm_na_store <- function(na.action, data, used, rows = rownames(data)) {
+  if (identical(na.action, "fail") || is.null(rows) || is.null(used)) return(NULL)
+  omit <- which(!rows %in% used)
+  if (!length(omit)) return(NULL)
+  structure(omit, names = rows[omit], class = na.action)
+}
+
+# Whether the values of the rows of the fit are padded with NA for the rows
+# with missing values (na.action = na.exclude)
+pglmm_na_exclude <- function(object) inherits(object$na.action, "exclude")
+
+# Whether the methods of communityPGLMM pad their values (the methods of
+# pglmm_compare() pad them after putting them in the order of the data)
+pglmm_na_pad <- function(object) pglmm_na_exclude(object) && !inherits(object, "pglmm_compare")
+
+# The model without its na.action (for the methods that pad their values)
+pglmm_na_strip <- function(object) {
+  object$na.action <- NULL
+  object
+}
+
+# Values for the rows of the fit (a vector, or a matrix or data frame with one
+# row per observation) padded with NA for the rows with missing values of
+# na.exclude, as naresid() of lm(): the rows are then those of the data given
+# (also for a list, e.g. list(fit, se.fit) of predict()). The rows (or names)
+# that are added are named as in the data.
+pglmm_napad <- function(object, x) {
+  omit <- object$na.action
+  if (!inherits(omit, "exclude") || is.null(x)) return(x)
+  if (is.list(x) && !is.data.frame(x)) return(lapply(x, pglmm_napad, object = object))
+  n <- if (is.null(dim(x))) length(x) else nrow(x)
+  keep <- rep(NA_integer_, n + length(omit))
+  keep[-omit] <- seq_len(n)
+  if (is.null(dim(x))) {
+    nm <- names(x)
+    x <- x[keep]
+    if (!is.null(nm)) {
+      nm <- nm[keep]
+      nm[omit] <- names(omit)
+      names(x) <- nm
+    }
+  } else {
+    rn <- rownames(x)
+    has.rn <- !is.null(rn) && !(is.data.frame(x) && .row_names_info(x) < 0)
+    x <- x[keep, , drop = FALSE]
+    if (has.rn) {
+      rn <- rn[keep]
+      rn[omit] <- names(omit)
+      rownames(x) <- rn
+    } else if (is.data.frame(x)) {
+      rownames(x) <- NULL
+    }
+  }
+  x
+}

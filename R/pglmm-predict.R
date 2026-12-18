@@ -256,6 +256,10 @@ residuals.communityPGLMM <- function(
   type = if (object$family == "gaussian") "response" else "deviance",
   scaled = FALSE, ...
 ) {
+  if (pglmm_na_pad(object)) {
+    return(pglmm_napad(object, residuals.communityPGLMM(pglmm_na_strip(object), type = type,
+                                                        scaled = scaled, ...)))
+  }
   spec <- pglmm_family_spec(object$family)
   if (object$family != "gaussian" && is.null(spec)) {
     stop("no residual methods for family ", object$family, " yet", call. = FALSE)
@@ -344,6 +348,7 @@ residuals.communityPGLMM <- function(
 #' head(fitted(fit_pa))
 #' @export
 fitted.communityPGLMM <- function(object, ...) {
+  if (pglmm_na_pad(object)) return(pglmm_napad(object, fitted.communityPGLMM(pglmm_na_strip(object), ...)))
   if (isTRUE(object$bayes)) {
     ft <- pglmm_predicted_values(object, type = "response")$Y_hat
   } else {
@@ -507,6 +512,12 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
                                    cov_ranef = NULL, ...) {
   type <- match.arg(type)
   interval <- match.arg(interval)
+  if (is.null(newdata) && pglmm_na_pad(object)) {
+    return(pglmm_napad(object, predict.communityPGLMM(
+      pglmm_na_strip(object), re.form = re.form, type = type, allow.new.levels = allow.new.levels,
+      se.fit = se.fit, interval = interval, level = level, cov_ranef = cov_ranef, ...
+    )))
+  }
   if (interval == "confidence" && (!is.numeric(level) || length(level) != 1 || !is.finite(level) ||
                                    level <= 0 || level >= 1)) {
     stop("level should be a number between 0 and 1 (e.g. 0.95).", call. = FALSE)
@@ -945,6 +956,12 @@ simulate.communityPGLMM <- function(object, nsim = 1, seed = NULL,
   if (!is.null(seed)) set.seed(seed)
   if (!is.null(newdata)) {
     return(pglmm_simulate_newdata(object, newdata, nsim, re.form, allow.new.levels, cov_ranef))
+  }
+  if (pglmm_na_pad(object)) {
+    return(pglmm_napad(object, simulate.communityPGLMM(
+      pglmm_na_strip(object), nsim = nsim, re.form = re.form, ntry = ntry, full = full,
+      allow.new.levels = allow.new.levels, cov_ranef = cov_ranef, ...
+    )))
   }
 
   # sim <- INLA::inla.posterior.sample(nsim, object$inla.model)
