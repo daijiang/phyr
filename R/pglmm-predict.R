@@ -729,7 +729,14 @@ pglmm_predict_X <- function(object, newdata) {
   # the contrasts of the fit (not those of the current options("contrasts"))
   contr <- attr(object$X, "contrasts")
   if (is.null(contr)) contr <- attr(model.matrix(terms(mf0), data = mf0), "contrasts")
-  mf <- model.frame(tt, data = newdata, na.action = na.pass, xlev = .getXlevels(tt, mf0))
+  # (model.frame() drops the contrasts set on the factors of newdata, with a
+  # warning; those of the fit are given to model.matrix())
+  mf <- withCallingHandlers(
+    model.frame(tt, data = newdata, na.action = na.pass, xlev = .getXlevels(tt, mf0)),
+    warning = function(w) {
+      if (grepl("contrasts dropped from factor", conditionMessage(w))) invokeRestart("muffleWarning")
+    }
+  )
   X <- model.matrix(tt, data = mf, contrasts.arg = contr)
   if (ncol(X) != length(object$B) || !identical(colnames(X), colnames(object$X))) {
     stop("The design matrix of newdata does not match the fixed effects of the model.",

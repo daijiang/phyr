@@ -247,3 +247,31 @@ test_that("fitted models keep their random terms, used by ranef() and predict()"
   expect_true(m$re_terms[[1]]$phylo_only)
   expect_equal(ranef(m)[[1]]$sp, rownames(dc))
 })
+
+test_that("contrasts set on factors are used by all code paths and predict()", {
+  s <- formula_data()
+  d <- s$d
+  contrasts(d$f) <- contr.sum(3)
+  cr <- list(sp = s$phy)
+  nm <- c("(Intercept)", "x", "f1", "f2")
+  m <- pglmm(y ~ x + f + (1 | sp__), d, cov_ranef = cr)
+  expect_equal(rownames(m$B), nm)
+  expect_equal(rownames(pglmm(y ~ x + f + (1 | sp__), d, cov_ranef = cr, sparse = FALSE)$B), nm)
+  expect_equal(rownames(suppressMessages(pglmm(cbind(succ, fail) ~ x + f + (1 | sp__), d, "binomial",
+                                               cov_ranef = cr))$B), nm)
+  # the same fit as treatment contrasts (another parameterization; ML, since
+  # the restricted likelihood depends on it)
+  m0 <- pglmm(y ~ x + f + (1 | sp__), s$d, cov_ranef = cr, REML = FALSE)
+  m1 <- pglmm(y ~ x + f + (1 | sp__), d, cov_ranef = cr, REML = FALSE)
+  expect_equal(m1$logLik, m0$logLik, tolerance = 1e-8)
+  expect_equal(unname(m1$B[1, 1] + m1$B[3, 1]), unname(m0$B[1, 1]), tolerance = 1e-5)
+  # predictions of newdata, without warnings
+  expect_no_warning(p <- predict(m, newdata = d[1:5, ]))
+  expect_equal(unname(p[, 1]), unname(fitted(m)[1:5]), tolerance = 1e-8)
+  # unused levels: dropped, with a warning that the contrasts are reset
+  d2 <- d
+  d2$f <- factor(d2$f, levels = c("a", "b", "c", "d"))
+  contrasts(d2$f) <- contr.sum(4)
+  expect_warning(m2 <- pglmm(y ~ x + f + (1 | sp__), d2, cov_ranef = cr, REML = FALSE), "contrasts set on it")
+  expect_equal(m2$logLik, m0$logLik, tolerance = 1e-8)
+})

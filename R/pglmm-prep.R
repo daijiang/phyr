@@ -609,10 +609,23 @@ pglmm_drop_terms <- function(formula, drop) {
 }
 
 # data with the unused levels of the factors of the fixed effects dropped (as
-# lm() and lme4 do), e.g. levels whose rows all have missing values
+# lm() and lme4 do), e.g. levels whose rows all have missing values. Only the
+# factors with unused levels are changed: droplevels() also drops the
+# contrasts set on a factor (contrasts(f) <- contr.sum(3)), which were then
+# replaced by treatment contrasts; when levels are dropped, these contrasts
+# no longer fit, and a warning says so.
 pglmm_drop_unused_levels <- function(formula, data) {
   v <- intersect(all.vars(reformulas::nobars(formula)), names(data))
-  for (z in v) if (is.factor(data[[z]])) data[[z]] <- droplevels(data[[z]])
+  for (z in v) {
+    f <- data[[z]]
+    if (!is.factor(f) || all(levels(f) %in% as.character(f))) next
+    if (!is.null(attr(f, "contrasts"))) {
+      warning("The unused levels of ", z, " are dropped, and with them the contrasts set on it ",
+              "(the default contrasts are used); set them on the factor without these levels.",
+              call. = FALSE)
+    }
+    data[[z]] <- droplevels(f)
+  }
   data
 }
 
