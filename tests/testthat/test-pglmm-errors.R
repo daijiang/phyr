@@ -437,3 +437,28 @@ test_that("formulas given as strings, misspelled families with weights, a phylog
   dc$y <- dc$x + rnorm(10)
   expect_equal(pglmm_compare("y ~ x", data = dc, phy = b$phy)$B, pglmm_compare(y ~ x, data = dc, phy = b$phy)$B)
 })
+
+test_that("repulsion of the wrong length names the terms, and unrooted phylogenies give a warning", {
+  b <- err_data()
+  d <- b$d
+  cr <- list(sp = b$phy)
+  # ("The number of repulsion terms specified is not correct: please double check")
+  expect_error(pglmm(y ~ x + (1 | sp__) + (1 | sp__@site), d, cov_ranef = cr, repulsion = c(TRUE, FALSE)),
+               "one value per phylogenetic variable of the nested terms \\(1: sp__ of 1\\|sp__@site\\); it has 2")
+  # an unrooted phylogeny (not ultrametric, basal trichotomy): its basal node
+  # is the root (no warning before)
+  set.seed(2)
+  tr <- ape::unroot(ape::rtree(length(b$phy$tip.label), tip.label = b$phy$tip.label))
+  expect_false(ape::is.rooted(tr))
+  expect_warning(pglmm(y ~ x + (1 | sp__), d, cov_ranef = list(sp = tr)), "phylogeny of sp is unrooted")
+  expect_warning(pglmm_compare(y ~ x, data = data.frame(x = rnorm(length(tr$tip.label)), y = rnorm(length(tr$tip.label)),
+                                                        row.names = tr$tip.label), phy = tr),
+                 "phylogeny of sp is unrooted")
+  # rooted or ultrametric phylogenies (e.g. with a basal polytomy): no warning
+  expect_no_warning(pglmm(y ~ x + (1 | sp__), d, cov_ranef = list(sp = ape::root(tr, 1, resolve.root = TRUE))))
+  poly <- ape::read.tree(text = paste0("((Genus_sp1:1,Genus_sp2:1):2,(Genus_sp3:1,Genus_sp4:1):2,",
+                                        "(Genus_sp5:2,(Genus_sp6:1,Genus_sp7:1):1):1,",
+                                        "(Genus_sp8:1,(Genus_sp9:0.5,Genus_sp10:0.5):0.5):2);"))
+  expect_false(ape::is.rooted(poly))
+  expect_no_warning(pglmm(y ~ x + (1 | sp__), d, cov_ranef = list(sp = poly)))
+})

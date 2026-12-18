@@ -379,7 +379,13 @@ pglmm_re_repulsion <- function(terms, repulsion) {
     repulsion <- unlist(lapply(terms[nested], function(t) (repulsion & c(TRUE, FALSE))[t$phy]))
   }
   if (length(repulsion) != n.rep) {
-    stop("The number of repulsion terms specified is not correct: please double check")
+    labs <- unlist(lapply(terms[nested], function(t) {
+      lab <- paste0(t$lhs, "|", paste0(t$group, ifelse(t$phy, "__", ""), collapse = "@"))
+      if (sum(t$phy)) paste0(t$group[t$phy], "__ of ", lab)
+    }))
+    stop("repulsion should have one value, or one value per phylogenetic variable of the nested ",
+         "terms (", n.rep, if (n.rep) paste0(": ", paste(labs, collapse = ", ")), "); it has ",
+         length(repulsion), ".", call. = FALSE)
   }
   i <- 0
   for (k in nested) {
@@ -558,6 +564,16 @@ pglmm_check_cov_ranef <- function(cov_ranef) {
   }
   for (g in nm) {
     x <- cov_ranef[[g]]
+    # an unrooted phylogeny (e.g. from maximum likelihood, not ultrametric,
+    # with a basal trichotomy): its basal node is taken as the root, which
+    # sets the shared branch lengths, i.e. the covariances (an ultrametric
+    # phylogeny with a basal polytomy is a rooted one)
+    if (inherits(x, "phylo") && !is.null(x$edge.length) && !ape::is.rooted(x) &&
+        !ape::is.ultrametric(x)) {
+      warning("The phylogeny of ", g, " is unrooted: its basal node is taken as the root, which ",
+              "sets the covariances of the ", g, ". Root it first (e.g. ape::root() with an ",
+              "outgroup, or phytools::midpoint.root()).", call. = FALSE)
+    }
     if (inherits(x, "phylo") || inherits(x, c("matrix", "Matrix"))) next
     if (inherits(x, "multiPhylo")) {
       stop("cov_ranef$", g, " has several phylogenies (multiPhylo): give one; to fit a set of ",

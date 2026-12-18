@@ -175,7 +175,7 @@ test_that("sparse = TRUE stops for what it does not support", {
   expect_error(
     pglmm(y ~ x + (1 | sp__) + (1 | sp__@site), s$d, cov_ranef = list(sp = s$phy), sparse = TRUE,
           repulsion = c(TRUE, FALSE)),
-    "number of repulsion"
+    "repulsion should have one value, or one value per phylogenetic variable"
   )
   expect_error(
     pglmm(y ~ x + (1 | sp__) + (x | sp__@site), s$d, cov_ranef = list(sp = s$phy), sparse = TRUE),
