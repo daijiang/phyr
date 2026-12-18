@@ -1,4 +1,5 @@
-# Methods for other packages: emmeans, marginaleffects and effects (all in
+# Methods for other packages: emmeans, marginaleffects, effects, MuMIn,
+# ggeffects and insight (all in
 # Suggests; their generics are registered when the packages are installed,
 # with @exportS3Method pkg::generic), and the base methods terms() and
 # model.matrix() that they (and other packages) use. All of them work with the
@@ -38,17 +39,34 @@
 #' likelihood ratio tests with `lmtest::lrtest()`; model selection and
 #' averaging with `MuMIn::dredge()` (with `options(na.action = "na.fail")`),
 #' `MuMIn::model.sel()` and `MuMIn::model.avg()`, which keep the random terms
-#' of the global model in all the submodels; and plots of predictions with
-#' ggeffects through emmeans (`ggeffects::predict_response(fit, "x", margin =
-#' "marginalmeans")` or `ggeffects::ggemmeans()`; the default of
-#' `predict_response()` and `ggeffects::ggpredict()` fail, as ggeffects does
-#' not know that these are mixed models).
+#' of the global model in all the submodels.
 #'
-#' The packages insight and performance do not know these models yet:
-#' `performance::r2()` treats them as models without random terms, and gives
-#' wrong values (also negative ones) without an error, and
-#' `performance::icc()` returns `NULL`. For R2 of these models, use
-#' `rr2::R2()`.
+#' Plots and tables of predictions with ggeffects: `ggeffects::ggpredict()`
+#' and `ggeffects::predict_response()` (with its default `margin =
+#' "mean_reference"`) use `predict()` (phyr has a method for the ggeffects
+#' generic `get_predictions()`, and for the insight generics `find_formula()`,
+#' `get_data()` and `model_info()` that ggeffects uses to find the random
+#' terms, as insight and ggeffects have for `glmmTMB()` models). With `type =
+#' "fixed"` (the default), the predictions are those of the fixed effects
+#' (`re.form = NA`), with confidence intervals from their covariance matrix,
+#' on the scale of the response; for zero-inflated models, they are the
+#' conditional mean, and with `type = "zero_inflated"`, the mean times
+#' \eqn{1 - zi}{1 - zi}. ggeffects gives the grouping variables of the random
+#' terms that are not in `terms` a typical level, which it lists under
+#' "Adjusted for" (it sets them to `NA`, the population level, only for the
+#' model classes that it knows): with `type = "fixed"`, these levels are not
+#' used. With `type = "random"` (or `"zero_inflated_random"`), the
+#' predictions are conditional on the random effects of the levels of the
+#' grid: those given in `terms` (e.g. `ggpredict(fit, c("x", "sp [sp1, sp2]"),
+#' type = "random")`), and the typical levels of the other grouping variables.
+#' `interval = "prediction"` adds the residual variance of gaussian models.
+#' Models fitted with `bayes = TRUE` get the predictions without intervals.
+#' `ggeffects::ggemmeans()` (`margin = "marginalmeans"`) works through
+#' emmeans.
+#'
+#' performance does not know these models: `performance::r2()` and
+#' `performance::icc()` do not give the values of mixed models. For R2 of these
+#' models, use `rr2::R2()`.
 #'
 #' @param x,object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param fixed.only Only `TRUE` (the fixed effects) is available.
@@ -158,4 +176,120 @@ makeArgs.communityPGLMM <- function(obj, termNames, opt, ...) {
   ret <- list(formula = f)
   attr(ret, "problems") <- character(0)
   ret
+}
+
+# insight and ggeffects ----
+
+# The grouping variables of the random terms, as insight gives them for lme4
+# and glmmTMB models: sp for 1|sp__, sp:site for 1|sp__@site (pglmm_compare():
+# the implicit term 1|sp__ of the species)
+pglmm_insight_random <- function(x) {
+  if (inherits(x, "pglmm_compare")) return(list(~ 1 | sp))
+  bars <- reformulas::findbars(formula(x))
+  unique(lapply(bars, function(b) {
+    g <- gsub("__", "", deparse1(b[[3]]), fixed = TRUE)
+    g <- gsub("@", ":", g, fixed = TRUE)
+    stats::as.formula(paste0("~", deparse1(b[[2]]), " | ", g), env = globalenv())
+  }))
+}
+
+# The grouping variables (columns of data) of the random terms
+pglmm_insight_groups <- function(x) {
+  unique(unlist(lapply(pglmm_insight_random(x), function(f) all.vars(f[[2]][[3]]))))
+}
+
+# The formula of the fixed effects (conditional) and the random terms (random),
+# as insight::find_formula() gives them for glmmTMB models
+#' @exportS3Method insight::find_formula
+find_formula.communityPGLMM <- function(x, verbose = TRUE, ...) {
+  rnd <- pglmm_insight_random(x)
+  if (length(rnd) == 1) rnd <- rnd[[1]]
+  out <- list(conditional = formula(x, fixed.only = TRUE), random = if (length(rnd)) rnd)
+  out <- out[!vapply(out, is.null, TRUE)]
+  class(out) <- c("insight_formula", "list")
+  out
+}
+
+# The data of the fit (the rows used): the variables of the fixed effects
+# (model frame) and the grouping variables of the random terms
+#' @exportS3Method insight::get_data
+get_data.communityPGLMM <- function(x, source = "environment", verbose = TRUE, ...) {
+  mf <- stats::model.frame(formula(x, fixed.only = TRUE), data = x$data, na.action = stats::na.pass)
+  for (v in setdiff(pglmm_insight_groups(x), names(mf))) {
+    if (v %in% names(x$data)) mf[[v]] <- x$data[[v]]
+  }
+  mf
+}
+
+# insight's information on the model, with zero inflation (insight does not
+# recognize the zero-inflated families of phyr by their names)
+#' @exportS3Method insight::model_info
+model_info.communityPGLMM <- function(x, ...) {
+  out <- NextMethod()
+  if (startsWith(x$family, "zeroinflated")) out$is_zero_inflated <- out$is_zeroinf <- TRUE
+  out
+}
+
+# Predictions of ggeffects::predict_response() and ggeffects::ggpredict()
+# (margin = "mean_reference"), as ggeffects makes them for glmmTMB models:
+# data_grid with the columns predicted, conf.low and conf.high, on the scale
+# of the response (see ?pglmm-terms)
+#' @exportS3Method ggeffects::get_predictions
+get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL, ci_level = 0.95,
+                                           type = NULL, typical = NULL, vcov = NULL, vcov_args = NULL,
+                                           condition = NULL, interval = "confidence",
+                                           bias_correction = FALSE, link_inverse = NULL,
+                                           model_info = NULL, verbose = TRUE, ...) {
+  if (is.null(type)) type <- "fixed"
+  zi <- startsWith(model$family, "zeroinflated")
+  if (!type %in% c("fixed", "random", "zero_inflated", "zero_inflated_random")) {
+    stop("pglmm() models have the prediction types \"fixed\", \"random\" and, for zero-inflated ",
+         "models, \"zero_inflated\" and \"zero_inflated_random\".", call. = FALSE)
+  }
+  if (type %in% c("zero_inflated", "zero_inflated_random") && !zi) {
+    stop("type = \"", type, "\" is for zero-inflated models.", call. = FALSE)
+  }
+  random <- type %in% c("random", "zero_inflated_random")
+  if (random) {
+    if (inherits(model, "pglmm_compare")) {
+      stop("pglmm_compare() models have predictions of the fixed effects only (type = \"fixed\").",
+           call. = FALSE)
+    }
+    g <- pglmm_insight_groups(model)
+    miss <- g[vapply(g, function(v) is.null(data_grid[[v]]) || anyNA(data_grid[[v]]), TRUE)]
+    if (length(miss)) {
+      stop("type = \"random\" gives the predictions for the levels of the random terms given in ",
+           "`terms`, which must include the grouping variables of all of them (missing: ",
+           paste(miss, collapse = ", "), "), e.g. terms = c(\"x\", \"", miss[1], " [a, b]\"). ",
+           "type = \"fixed\" gives the predictions of the fixed effects.", call. = FALSE)
+    }
+  }
+  se <- !is.null(ci_level) && !is.na(ci_level) && !isTRUE(model$bayes)
+  linkinv <- family.communityPGLMM(model)$linkinv
+  # zero-inflated types: the mean times 1 - zi, as predict(type = "response")
+  scale <- if (type %in% c("zero_inflated", "zero_inflated_random")) 1 - model$zi else 1
+  p <- predict(model, newdata = as.data.frame(data_grid), re.form = if (random) NULL else NA,
+               type = "link", se.fit = se, allow.new.levels = TRUE)
+  fit <- as.numeric(if (se) p$fit[, 1] else p[, 1])
+  data_grid$predicted <- scale * linkinv(fit)
+  pred.interval <- FALSE
+  if (se) {
+    s <- as.numeric(p$se.fit)
+    if (identical(interval, "prediction")) {
+      if (model$family == "gaussian") {
+        s <- sqrt(s^2 + stats::sigma(model)^2)
+        pred.interval <- TRUE
+      } else if (verbose) {
+        message("Prediction intervals are available for gaussian models; these are confidence intervals.")
+      }
+    }
+    z <- stats::qnorm((1 + ci_level) / 2)
+    data_grid$conf.low <- scale * linkinv(fit - z * s)
+    data_grid$conf.high <- scale * linkinv(fit + z * s)
+    attr(data_grid, "std.error") <- s
+  } else {
+    data_grid$conf.low <- data_grid$conf.high <- NA_real_
+  }
+  attr(data_grid, "prediction.interval") <- pred.interval
+  data_grid
 }

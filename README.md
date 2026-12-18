@@ -83,9 +83,10 @@ the changes of phyr 1.5.0 to 1.9.3 below.
   (`se.fit = TRUE`) and confidence intervals
   (`interval = "confidence"`).
 - **Other packages.** `car::Anova()`, `multcomp::glht()`,
-  `lmtest::lrtest()`, MuMIn’s `dredge()` and `ggeffects::ggemmeans()`
-  work with `pglmm()` models (`ggeffects::ggpredict()` does not, and
-  `performance::r2()` gives wrong values: see `?"pglmm-terms"`).
+  `lmtest::lrtest()`, MuMIn’s `dredge()`, emmeans, marginaleffects and
+  ggeffects (`ggpredict()`, `predict_response()`, `ggemmeans()`) work
+  with `pglmm()` models (`performance::r2()` does not: use
+  `rr2::R2()`; see `?"pglmm-terms"`).
 - **Faster fits.** Gaussian models are about 1.5 times faster and the
   Laplace approximation 1.2 to 1.4 times, with the same estimates, and
   `pglmm_boot_LRT()` refits the simulated data sets without rebuilding

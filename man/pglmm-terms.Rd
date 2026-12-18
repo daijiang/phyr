@@ -50,14 +50,29 @@ of the terms with \code{car::Anova()} and of linear hypotheses with
 likelihood ratio tests with \code{lmtest::lrtest()}; model selection and
 averaging with \code{MuMIn::dredge()} (with \code{options(na.action = "na.fail")}),
 \code{MuMIn::model.sel()} and \code{MuMIn::model.avg()}, which keep the random terms
-of the global model in all the submodels; and plots of predictions with
-ggeffects through emmeans (\code{ggeffects::predict_response(fit, "x", margin = "marginalmeans")} or \code{ggeffects::ggemmeans()}; the default of
-\code{predict_response()} and \code{ggeffects::ggpredict()} fail, as ggeffects does
-not know that these are mixed models).
+of the global model in all the submodels.
 
-The packages insight and performance do not know these models yet:
-\code{performance::r2()} treats them as models without random terms, and gives
-wrong values (also negative ones) without an error, and
-\code{performance::icc()} returns \code{NULL}. For R2 of these models, use
-\code{rr2::R2()}.
+Plots and tables of predictions with ggeffects: \code{ggeffects::ggpredict()}
+and \code{ggeffects::predict_response()} (with its default \code{margin = "mean_reference"}) use \code{predict()} (phyr has a method for the ggeffects
+generic \code{get_predictions()}, and for the insight generics \code{find_formula()},
+\code{get_data()} and \code{model_info()} that ggeffects uses to find the random
+terms, as insight and ggeffects have for \code{glmmTMB()} models). With \code{type = "fixed"} (the default), the predictions are those of the fixed effects
+(\code{re.form = NA}), with confidence intervals from their covariance matrix,
+on the scale of the response; for zero-inflated models, they are the
+conditional mean, and with \code{type = "zero_inflated"}, the mean times
+\eqn{1 - zi}{1 - zi}. ggeffects gives the grouping variables of the random
+terms that are not in \code{terms} a typical level, which it lists under
+"Adjusted for" (it sets them to \code{NA}, the population level, only for the
+model classes that it knows): with \code{type = "fixed"}, these levels are not
+used. With \code{type = "random"} (or \code{"zero_inflated_random"}), the
+predictions are conditional on the random effects of the levels of the
+grid: those given in \code{terms} (e.g. \code{ggpredict(fit, c("x", "sp [sp1, sp2]"), type = "random")}), and the typical levels of the other grouping variables.
+\code{interval = "prediction"} adds the residual variance of gaussian models.
+Models fitted with \code{bayes = TRUE} get the predictions without intervals.
+\code{ggeffects::ggemmeans()} (\code{margin = "marginalmeans"}) works through
+emmeans.
+
+performance does not know these models: \code{performance::r2()} and
+\code{performance::icc()} do not give the values of mixed models. For R2 of these
+models, use \code{rr2::R2()}.
 }

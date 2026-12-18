@@ -70,7 +70,9 @@ Suggests:
     car,
     multcomp,
     lmtest,
-    broom.mixed
+    broom.mixed,
+    ggeffects,
+    insight
 VignetteBuilder: knitr
 URL: https://daijiang.github.io/phyr/, https://github.com/daijiang/phyr/
 BugReports: https://github.com/daijiang/phyr/issues

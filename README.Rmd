@@ -49,7 +49,7 @@ phyr 1.9.7 is the first release on CRAN since phyr 1.1.3, and includes the chang
 
 * **More families.** `"beta"` for proportions (e.g. percent cover), `"betabinomial"` for overdispersed binomial data, zero-inflated poisson and negative binomial models with `bayes = FALSE`, and the probit and complementary log-log links for binomial models (e.g. presence/absence from plots of different sizes, with `offset(log(area))`). The estimates are those of `glmmTMB()`.
 * **Uncertainty of predictions.** `predict()` gives standard errors (`se.fit = TRUE`) and confidence intervals (`interval = "confidence"`).
-* **Other packages.** `car::Anova()`, `multcomp::glht()`, `lmtest::lrtest()`, MuMIn's `dredge()` and `ggeffects::ggemmeans()` work with `pglmm()` models (`ggeffects::ggpredict()` does not, and `performance::r2()` gives wrong values: see `?"pglmm-terms"`).
+* **Other packages.** `car::Anova()`, `multcomp::glht()`, `lmtest::lrtest()`, MuMIn's `dredge()`, emmeans, marginaleffects and ggeffects (`ggpredict()`, `predict_response()`, `ggemmeans()`) work with `pglmm()` models (`performance::r2()` does not: use `rr2::R2()`; see `?"pglmm-terms"`).
 * **Faster fits.** Gaussian models are about 1.5 times faster and the Laplace approximation 1.2 to 1.4 times, with the same estimates, and `pglmm_boot_LRT()` refits the simulated data sets without rebuilding the model.
 * **Clearer errors** for common mistakes, such as species that are not in the phylogeny.
 

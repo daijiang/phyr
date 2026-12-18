@@ -191,3 +191,84 @@ test_that("car, multcomp, lmtest and MuMIn work with pglmm() models", {
     expect_equal(sort(ms$logLik), sort(c(m$logLik, m0$logLik)), tolerance = 1e-8)
   }
 })
+
+test_that("ggeffects::ggpredict() gives the predictions of lmer(), glmer() and glmmTMB() models", {
+  skip_if_not_installed("ggeffects")
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("glmmTMB")
+  b <- compat_data()
+  d <- b$d
+  q <- function(...) suppressMessages(suppressWarnings(ggeffects::ggpredict(...)))
+  # (it failed with "replacement has 180 rows, data has 3": ggeffects did not
+  # know that these are mixed models, and predict() without re.form = NA
+  # needs the grouping variables)
+  m <- qpglmm(y ~ x + trt + (1 | sp) + (1 | site), data = d)
+  l <- lme4::lmer(y ~ x + trt + (1 | sp) + (1 | site), data = d)
+  g <- glmmTMB::glmmTMB(y ~ x + trt + (1 | sp) + (1 | site), data = d, REML = TRUE)
+  p <- q(m, "x [-1, 0, 1]")
+  expect_equal(p$predicted, q(l, "x [-1, 0, 1]")$predicted, tolerance = 1e-4)
+  expect_equal(q(m, "trt")$predicted, q(l, "trt")$predicted, tolerance = 1e-4)
+  # the intervals of glmmTMB() models (z: lmer() models get t quantiles), by
+  # maximum likelihood (ggeffects warns that those of glmmTMB() with REML
+  # differ from predict())
+  p1 <- q(qpglmm(y ~ x + trt + (1 | sp) + (1 | site), data = d, REML = FALSE), "x [-1, 0, 1]")
+  pg <- q(glmmTMB::glmmTMB(y ~ x + trt + (1 | sp) + (1 | site), data = d), "x [-1, 0, 1]")
+  expect_equal(p1$predicted, pg$predicted, tolerance = 1e-4)
+  expect_equal(p1$conf.low, pg$conf.low, tolerance = 5e-3)
+  expect_equal(p1$conf.high, pg$conf.high, tolerance = 5e-3)
+  # binomial (maximum likelihood): on the scale of the response, the inverse
+  # link of the interval of the linear predictor, as for glmmTMB() models
+  mb <- qpglmm(pa ~ x + (1 | sp) + (1 | site), data = d, family = "binomial", REML = FALSE)
+  lb <- lme4::glmer(pa ~ x + (1 | sp) + (1 | site), data = d, family = binomial)
+  gb <- glmmTMB::glmmTMB(pa ~ x + (1 | sp) + (1 | site), data = d, family = binomial)
+  expect_equal(q(mb, "x [-2, 0, 2]")$predicted, q(lb, "x [-2, 0, 2]")$predicted, tolerance = 1e-3)
+  expect_equal(q(mb, "x [-2, 0, 2]")$conf.low, q(gb, "x [-2, 0, 2]")$conf.low, tolerance = 1e-3)
+  expect_equal(q(mb, "x [-2, 0, 2]")$conf.high, q(gb, "x [-2, 0, 2]")$conf.high, tolerance = 1e-3)
+  # type = "random": conditional on the levels in terms, as glmmTMB()
+  tr <- c("x [-1, 1]", "sp [sp1, sp2]", "site [s1]")
+  pr <- q(m, tr, type = "random")
+  pg <- q(g, tr, type = "random")
+  expect_equal(pr$predicted, pg$predicted, tolerance = 1e-3)
+  expect_equal(pr$conf.low, pg$conf.low, tolerance = 1e-2)
+  # prediction intervals of gaussian models: with the residual variance
+  pp <- q(m, "x [-1, 1]", interval = "prediction")
+  expect_equal(pp$predicted, p$predicted[c(1, 3)])
+  expect_true(all(pp$conf.high - pp$conf.low > p$conf.high[c(1, 3)] - p$conf.low[c(1, 3)] + 2))
+  expect_error(q(m, "x", type = "zero_inflated"), "for zero-inflated models")
+})
+
+test_that("ggeffects::ggpredict() works with phylogenetic, zero-inflated and pglmm_compare() models", {
+  skip_if_not_installed("ggeffects")
+  b <- compat_data()
+  d <- b$d
+  q <- function(...) suppressMessages(suppressWarnings(ggeffects::ggpredict(...)))
+  m <- qpglmm(y ~ x + trt + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = b$phy))
+  expect_equal(insight::find_random(m)$random, c("sp", "site"))
+  expect_true(insight::model_info(m)$is_mixed)
+  p <- q(m, "x [-1, 0, 1]")
+  nd <- data.frame(x = c(-1, 0, 1), trt = factor("a", levels = levels(d$trt)))
+  pr <- predict(m, newdata = nd, re.form = NA, interval = "confidence")
+  expect_equal(p$predicted, unname(pr[, "Y_hat"]))
+  expect_equal(p$conf.low, unname(pr[, "lower"]))
+  # random: the levels given (sp1) and the typical level of site
+  pr <- q(m, c("x [-1, 1]", "sp [sp1]", "site [s2]"), type = "random")
+  nd <- data.frame(x = c(-1, 1), trt = factor("a", levels = levels(d$trt)), sp = "sp1", site = "s2")
+  expect_equal(pr$predicted, unname(predict(m, newdata = nd)[, 1]))
+  # zero-inflated models: the conditional mean, and times 1 - zi
+  set.seed(4)
+  d$cnt <- ifelse(runif(nrow(d)) < 0.3, 0, rpois(nrow(d), exp(0.3 + 0.4 * d$x)))
+  mz <- qpglmm(cnt ~ x + (1 | sp__) + (1 | site), data = d, family = "zeroinflated.poisson",
+               cov_ranef = list(sp = b$phy))
+  expect_true(insight::model_info(mz)$is_zero_inflated)
+  pz <- q(mz, "x [-1, 1]")
+  pz2 <- q(mz, "x [-1, 1]", type = "zero_inflated")
+  expect_equal(pz2$predicted, pz$predicted * (1 - mz$zi))
+  expect_equal(pz2$predicted,
+               unname(predict(mz, newdata = data.frame(x = c(-1, 1)), re.form = NA, type = "response")[, 1]))
+  # pglmm_compare(): the fixed effects
+  dc <- data.frame(x = rnorm(30), row.names = b$phy$tip.label)
+  dc$y <- dc$x + rnorm(30)
+  mc <- suppressWarnings(pglmm_compare(y ~ x, data = dc, phy = b$phy))
+  expect_equal(q(mc, "x [-1, 1]")$predicted, unname(mc$B[1] + c(-1, 1) * mc$B[2]))
+  expect_error(q(mc, "x [-1, 1]", type = "random"), "fixed effects only")
+})
