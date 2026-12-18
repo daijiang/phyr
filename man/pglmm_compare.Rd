@@ -344,7 +344,8 @@ the covariance matrices are those of the rows used. With \code{\link[=pglmm_comp
 left out are dropped from the phylogeny.}
 
 \item{contrasts}{An optional named list of the contrasts of the factors of the fixed
-effects, as in \code{\link[=lm]{lm()}} and \code{lme4} (\code{contrasts.arg} of \code{\link[=model.matrix]{model.matrix()}}): for each
+effects (also those of \code{ziformula}, as in \code{glmmTMB()}), as in \code{\link[=lm]{lm()}} and \code{lme4}
+(\code{contrasts.arg} of \code{\link[=model.matrix]{model.matrix()}}): for each
 factor, a contrast function (e.g. \code{contr.sum}), its name (\code{"contr.sum"}) or a matrix,
 e.g. \code{contrasts = list(f = "contr.sum")}. They are set on the factors of the data used
 for the fit (character and logical variables are made factors; after the unused levels

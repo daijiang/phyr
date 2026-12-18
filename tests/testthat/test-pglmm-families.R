@@ -841,6 +841,12 @@ test_that("ziformula: ~1, ~0, the methods and the errors", {
   expect_true(all(is.finite(residuals(m, type = "pearson"))))
   ci <- confint(m)
   expect_true(all(ci[1:2, 1] < m$B & m$B < ci[1:2, 2]))
+  # contrasts of the factors of the ziformula: the same model
+  mc <- qpglmm(f, d, "poisson", cov_ranef = cr, REML = FALSE, ziformula = ~ z + hab,
+               contrasts = list(hab = "contr.sum"))
+  expect_named(mc$zi.coef, c("(Intercept)", "z", "hab1"))
+  expect_equal(as.numeric(logLik(mc)), as.numeric(logLik(m)), tolerance = 1e-8)
+  expect_equal(unname(mc$zi.coef[["hab1"]]), -unname(m$zi.coef[["habb"]]) / 2, tolerance = 1e-4)
   # rows with missing values in the variables of the ziformula are not used
   d2 <- d
   d2$z[c(2, 5)] <- NA

@@ -680,7 +680,8 @@
 #'   the covariance matrices are those of the rows used. With [pglmm_compare()], the species
 #'   left out are dropped from the phylogeny.
 #' @param contrasts An optional named list of the contrasts of the factors of the fixed
-#'   effects, as in [lm()] and `lme4` (`contrasts.arg` of [model.matrix()]): for each
+#'   effects (also those of `ziformula`, as in `glmmTMB()`), as in [lm()] and `lme4`
+#'   (`contrasts.arg` of [model.matrix()]): for each
 #'   factor, a contrast function (e.g. `contr.sum`), its name (`"contr.sum"`) or a matrix,
 #'   e.g. `contrasts = list(f = "contr.sum")`. They are set on the factors of the data used
 #'   for the fit (character and logical variables are made factors; after the unused levels
@@ -1542,7 +1543,9 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   # the terms of the model, stored in the fitted model (named by term), so
   # that methods (ranef(), predict()) do not need to parse the term names
   data <- pglmm_drop_unused_levels(formula, data)
-  data <- pglmm_set_contrasts(data, contrasts, formula)
+  # (and of the factors of the ziformula, whose contrasts are also set)
+  if (!is.null(ziformula)) data <- pglmm_drop_unused_levels(ziformula, data)
+  data <- pglmm_set_contrasts(data, contrasts, formula, ziformula)
   xcols <- pglmm_check_rank(formula, data, family)
   s2.init <- pglmm_check_init(s2.init, B.init, xcols)
   if (!bayes) pglmm_check_extreme_levels(formula, data, family)

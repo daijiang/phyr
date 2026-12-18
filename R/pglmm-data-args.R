@@ -137,13 +137,14 @@ pglmm_subset <- function(data, sexpr, env, value, formula) {
 # all the code paths, predict(newdata = ), emmeans and the other methods use
 # the contrasts of the factors of the data of the fit (pglmm_predict_X()).
 # Called after the unused levels are dropped (pglmm_drop_unused_levels()).
-pglmm_set_contrasts <- function(data, contrasts, formula) {
+pglmm_set_contrasts <- function(data, contrasts, formula, ziformula = NULL) {
   if (is.null(contrasts)) return(data)
   if (!is.list(contrasts) || is.null(names(contrasts)) || any(names(contrasts) == "")) {
     stop("contrasts should be a named list, e.g. contrasts = list(f = \"contr.sum\"), as for lm().",
          call. = FALSE)
   }
-  fixed <- all.vars(reformulas::nobars(formula)[[3]])
+  # (the fixed effects of the formula and of the ziformula, if any)
+  fixed <- c(all.vars(reformulas::nobars(formula)[[3]]), if (!is.null(ziformula)) all.vars(ziformula))
   for (v in names(contrasts)) {
     if (v %nin% fixed || v %nin% names(data)) {
       warning("The variable ", v, " of contrasts is not a variable of the fixed effects: its ",
