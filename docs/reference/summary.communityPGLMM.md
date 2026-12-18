@@ -3,9 +3,11 @@
 The variances of random terms that are printed are those of
 [`VarCorr()`](https://daijiang.github.io/phyr/reference/VarCorr.md). For
 a term with a covariance matrix (e.g. `1|sp__`) they are on the scale of
-the matrix standardized to have a determinant of one, so they are not
-directly comparable with the variances of other terms; multiply them by
-`scale_factors` of the fitted model first (see the Details of
+the standardized matrix: with the default `standardize_cov = "diag"` of
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md), the
+variance of an average level, comparable with the variances of other
+terms; with `"det"` or `"none"`, multiply them by `scale_factors` of the
+fitted model first (see the Details of
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)).
 
 ## Usage
@@ -44,5 +46,9 @@ An object of class `summary.communityPGLMM`, printed by its
 fitted model (`fit`), the table of the fixed effects (`coefficients`, as
 [`fixef()`](https://daijiang.github.io/phyr/reference/fixef.md)), the
 variances of the random terms (`varcor`, as
-[`VarCorr()`](https://daijiang.github.io/phyr/reference/VarCorr.md)) and
-`digits`.
+[`VarCorr()`](https://daijiang.github.io/phyr/reference/VarCorr.md)),
+for models with known sampling variances (`samp_var`) the heterogeneity
+statistics of
+[`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
+(`heterogeneity`: the I2 of each term and the test of residual
+heterogeneity, also printed), and `digits`.

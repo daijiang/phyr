@@ -11,14 +11,13 @@ phyr; use their replacements:
   (or
   [`pglmm_plot_re()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md))
 
-The functions `communityPGLMM.profile.LRT()`,
-`communityPGLMM.matrix.structure()` and
-`communityPGLMM.predicted.values()`, deprecated since phyr 1.0.3, were
-removed in phyr 1.9.0: use
-[`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md),
-[`pglmm_matrix_structure()`](https://daijiang.github.io/phyr/reference/pglmm-matrix-structure.md)
+The functions
+[`communityPGLMM.profile.LRT()`](https://daijiang.github.io/phyr/reference/phyr-defunct.md),
+[`communityPGLMM.matrix.structure()`](https://daijiang.github.io/phyr/reference/phyr-defunct.md)
 and
-[`pglmm_predicted_values()`](https://daijiang.github.io/phyr/reference/pglmm-predicted-values.md).
+[`communityPGLMM.predicted.values()`](https://daijiang.github.io/phyr/reference/phyr-defunct.md)
+are defunct: see
+[phyr-defunct](https://daijiang.github.io/phyr/reference/phyr-defunct.md).
 
 ## Usage
 

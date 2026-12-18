@@ -26,7 +26,11 @@ VarCorr(x, sigma = 1, ...)
 ## Value
 
 A data frame with one row for each random term (and the residual for
-gaussian models), with columns `Variance` and `Std.Dev`.
+gaussian models), with columns `Variance` and `Std.Dev`, and for
+`bayes = TRUE`, `lower.CI` and `upper.CI` (95% credible interval of the
+variance). The dispersion parameters of the other families are not
+included (see `theta`, `shape`, `phi` and `zi` of the fitted model, and
+[`sigma.communityPGLMM()`](https://daijiang.github.io/phyr/reference/sigma.communityPGLMM.md)).
 
 ## Details
 
@@ -42,15 +46,19 @@ Before version 1.5.0, this table was returned by
 The variances are the elements `s2r`, `s2n` and `s2resid` of the fitted
 model. The variance of a term with a covariance matrix (e.g. a
 phylogenetic term such as `1|sp__`) is on the scale of that matrix after
-it was standardized to have a determinant of one, which is usually much
-smaller than the scale of the phylogenetic correlation matrix, whereas
-terms without a covariance matrix (e.g. `1|sp`) and the residual are not
-affected. The variances of different terms are therefore not directly
-comparable. Multiply them by `scale_factors` of the fitted model before
-comparing terms or comparing with other software (see "Extracting the
-variances of random terms" in the Details of
-[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md), and the
-examples below).
+its standardization (`standardize_cov` of
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)). With
+the default, `standardize_cov = "diag"`, the matrix has a mean diagonal
+of one (for an ultrametric phylogeny, it is its correlation matrix), so
+the variance is that of an average level: it can be compared directly
+with the variances of terms without a covariance matrix (e.g. `1|sp`),
+with the residual variance, and with the variances reported by software
+given a phylogenetic correlation matrix (e.g. glmmTMB, brms, MCMCglmm).
+With `standardize_cov = "det"` (the default before phyr 1.9.7) or
+`"none"`, it is not: multiply the variances by `scale_factors` of the
+fitted model first (see "Extracting the variances of random terms" in
+the Details of
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)).
 
 ## See also
 
@@ -73,22 +81,25 @@ fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
 )
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 
-VarCorr(fit)
-#>           Variance   Std.Dev
-#> 1|sp     0.0000000 0.0000000
-#> 1|sp__   0.7748109 0.8802334
-#> 1|site   0.0000000 0.0000000
-#> residual 3.2656287 1.8071051
-# variances on a comparable scale: rescale the terms whose covariance
-# matrices were standardized (the phylogenetic term here)
 v <- VarCorr(fit)
-sf <- ifelse(rownames(v) == "residual", 1, fit$scale_factors[rownames(v)])
-setNames(v$Variance * sf, rownames(v))
-#>     1|sp   1|sp__   1|site residual 
-#> 0.000000 1.172953 0.000000 3.265629 
+v
+#>          Variance  Std.Dev
+#> 1|sp     0.000000 0.000000
+#> 1|sp__   1.172953 1.083030
+#> 1|site   0.000000 0.000000
+#> residual 3.265629 1.807105
 # proportion of the variance among species that is phylogenetic
-v_sp <- v[c("1|sp", "1|sp__"), "Variance"] * fit$scale_factors[c("1|sp", "1|sp__")]
+v_sp <- v[c("1|sp", "1|sp__"), "Variance"]
 v_sp[2] / sum(v_sp)
-#> 1|sp__ 
-#>      1 
+#> [1] 1
+# with standardize_cov = "det" (the default before phyr 1.9.7), the variance
+# of 1|sp__ is on another scale: multiply it by its scale factor first
+fit_det <- update(fit, standardize_cov = "det")
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+fit_det$scale_factors
+#>     1|sp   1|sp__   1|site 
+#> 1.000000 1.513857 1.000000 
+VarCorr(fit_det)[c("1|sp", "1|sp__"), "Variance"] * fit_det$scale_factors[c("1|sp", "1|sp__")]
+#>     1|sp   1|sp__ 
+#> 0.000000 1.172953 
 ```

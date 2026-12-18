@@ -20,6 +20,7 @@ tidy(
   effects = c("fixed", "ran_pars"),
   conf.int = FALSE,
   conf.level = 0.95,
+  labels = c("phyr", "broom.mixed"),
   ...
 )
 
@@ -47,6 +48,12 @@ glance(x, ...)
 
   Their confidence level.
 
+- labels:
+
+  The labels of the random terms: `"phyr"` (variances, labeled by the
+  names of the terms) or `"broom.mixed"` (standard deviations, labeled
+  as `broom.mixed`, see Details).
+
 - ...:
 
   Ignored.
@@ -63,11 +70,36 @@ error, z statistic and p-value, and one row per random term
 (`effect = "ran_pars"`, `group` the name of the term as in
 [`VarCorr()`](https://daijiang.github.io/phyr/reference/VarCorr.md),
 `term = "var"`), with its variance (on the scale of the standardized
-covariance matrices for phylogenetic terms; see `scale_factors`). With
+covariance matrices for phylogenetic terms, see `standardize_cov` of
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)). With
 `conf.int = TRUE`, the confidence intervals of
 [`confint.communityPGLMM()`](https://daijiang.github.io/phyr/reference/confint.communityPGLMM.md)
 (profile likelihood intervals for the variances, which need several fits
 of the model).
+
+With `labels = "broom.mixed"`, the rows of the random terms are labeled
+as
+[`broom.mixed::tidy()`](https://generics.r-lib.org/reference/tidy.html)
+labels those of `lme4` fits (with its default `scales = "sdcor"`):
+standard deviations, with `group` the grouping variable(s) of the term
+(e.g. `"sp__"` for `(1 | sp__)`, `"sp__@site"` for `(1 | sp__@site)`,
+and `"Residual"`), and `term` `"sd__(Intercept)"`, `"sd__x"` for a slope
+of `x`, or `"sd__Observation"` for the residual standard deviation;
+their confidence intervals are the square roots of those of the
+variances.
+
+For models fitted with `bayes = TRUE`,
+[`tidy()`](https://generics.r-lib.org/reference/tidy.html) gives the
+posterior means (or other summaries, see `marginal.summ` of
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)) with
+the posterior standard deviations of the fixed effects as `std.error`,
+no statistic and p-value, and the credible intervals with
+`conf.int = TRUE`.
+[`glance()`](https://generics.r-lib.org/reference/glance.html) gives
+`logLik`, `AIC` and `BIC` for `bayes = FALSE` (see
+[`logLik.communityPGLMM()`](https://daijiang.github.io/phyr/reference/logLik.communityPGLMM.md)),
+and for `bayes = TRUE` the marginal log-likelihood of INLA as `logLik`,
+with `DIC` and `WAIC`.
 
 ## Examples
 
@@ -88,19 +120,34 @@ tidy(fit)
 #> 1    fixed     <NA> (Intercept) -0.2721731 0.567400730 -0.479684 0.6314520934
 #> 2    fixed     <NA>       shade  0.0226918 0.006730928  3.371274 0.0007482134
 #> 3 ran_pars     1|sp         var  0.0000000          NA        NA           NA
-#> 4 ran_pars   1|sp__         var  0.7748109          NA        NA           NA
+#> 4 ran_pars   1|sp__         var  1.1729530          NA        NA           NA
 #> 5 ran_pars   1|site         var  0.0000000          NA        NA           NA
 #> 6 ran_pars residual         var  3.2656287          NA        NA           NA
 glance(fit)
 #>   nobs    sigma    logLik      AIC      BIC DIC WAIC df.residual
 #> 1  225 1.807105 -467.4094 946.8188 967.3154  NA   NA         219
-if (FALSE) { # \dontrun{
+# \donttest{
 # the same model with 10 candidate trees, combined with Rubin's rules
+if (requireNamespace("mice", quietly = TRUE)) {
 trees <- replicate(10, ape::rcoal(length(phy$tip.label), tip.label = phy$tip.label),
                    simplify = FALSE)
 fits <- lapply(trees, function(tr) {
   pglmm(freq ~ shade + (1 | sp__) + (1 | site), data = dat, cov_ranef = list(sp = tr))
 })
 summary(mice::pool(mice::as.mira(fits)))
-} # }
+}
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#>          term   estimate   std.error  statistic       df      p.value
+#> 1 (Intercept) -0.1465660 0.657485871 -0.2229188 186.0654 0.8238431988
+#> 2       shade  0.0226918 0.006740243  3.3666151 217.0270 0.0009000094
+# }
 ```

@@ -29,7 +29,8 @@ anova(object, ..., refit = TRUE)
 - refit:
 
   Refit the REML fits by maximum likelihood when the fixed effects of
-  the models differ.
+  the models differ, or when some of the models are fitted by REML and
+  others by maximum likelihood.
 
 ## Value
 

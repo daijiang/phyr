@@ -100,9 +100,9 @@ pglmm_plot_re(
 
   The formula can have offsets, e.g. `+ offset(log(effort))` for counts
   with different sampling efforts or areas: terms of the linear
-  predictor with a known coefficient of one. They are supported with
-  `method = "Laplace"` (binomial, poisson and negative binomial models)
-  and `bayes = TRUE`, and are included in the predicted values
+  predictor with a known coefficient of one. They are supported for
+  gaussian models, with `method = "Laplace"` (the other families) and
+  with `bayes = TRUE`, and are included in the predicted values
   ([`predict()`](https://rdrr.io/r/stats/predict.html),
   [`fitted()`](https://rdrr.io/r/stats/fitted.values.html),
   [`simulate()`](https://rdrr.io/r/stats/simulate.html); with `newdata`,
@@ -113,34 +113,49 @@ pglmm_plot_re(
   A [`data.frame`](https://rdrr.io/r/base/data.frame.html) containing
   the variables named in formula. Rows with missing values in the
   response, the fixed effects, the grouping variables or the covariates
-  of random slopes are dropped before fitting; this is equivalent to
-  removing those rows from `data` manually before calling `pglmm`. As a
-  result, `pglmm(data_with_NAs)` and `pglmm(na.omit(data[, vars]))`
-  (with `vars` the variables of the model) produce identical estimates.
-  With `random.effects`, the rows with missing values in the response or
-  the fixed effects are dropped, together with their values in
+  of random slopes (or the weights) are dropped before fitting, with a
+  message giving their number; this is equivalent to removing those rows
+  from `data` manually before calling `pglmm`. As a result,
+  `pglmm(data_with_NAs)` and `pglmm(na.omit(data[, vars]))` (with `vars`
+  the variables of the model) produce identical estimates. With
+  `random.effects`, the rows with missing values in the response or the
+  fixed effects are dropped, together with their values in
   `random.effects`.
 
 - family:
 
   Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
-  "nbinomial", "Gamma", "betabinomial", "beta", "zeroinflated.poisson"
-  or "zeroinflated.nbinomial" for Generalized Linear Mixed Models.
-  "family" should be specified as a character string (i.e., quoted), or
-  as a family object (e.g. `binomial(link = "cloglog")`). For binomial
-  and Poisson data, we use the canonical logit and log link functions,
-  respectively, by default; binomial models can also have the probit or
-  the complementary log-log link, with
-  `family = binomial(link = "probit")` or `binomial(link = "cloglog")`
-  (with `bayes = FALSE` and `method = "Laplace"`). The cloglog link is
-  the usual one for presence/absence data from plots of different sizes
-  or sampling efforts: with `offset(log(area))` in the formula, the
+  "nbinomial", "Gamma", "betabinomial", "beta", "zeroinflated.poisson",
+  "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
+  Linear Mixed Models. "family" should be specified as a character
+  string (i.e., quoted), or as a family object (e.g.
+  `binomial(link = "cloglog")`). The family objects and names of glmmTMB
+  for these families are also accepted (glmmTMB is not needed: they are
+  matched by their names and links): `nbinom2()` or `"nbinom2"` for
+  `"nbinomial"`, `beta_family()` or `"beta_family"` for `"beta"`,
+  `betabinomial()`, and `Gamma(link = "log")` for `"Gamma"` (whose link
+  is the log); links other than those of the families of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md), the
+  other negative binomials of glmmTMB (`nbinom1`) and
+  `MASS::negative.binomial(theta)` (whose `theta` is fixed; that of
+  `"nbinomial"` is estimated) are errors. For binomial and Poisson data,
+  we use the canonical logit and log link functions, respectively, by
+  default; binomial models can also have the probit or the complementary
+  log-log link, with `family = binomial(link = "probit")` or
+  `binomial(link = "cloglog")` (with `bayes = FALSE` and
+  `method = "Laplace"`, or with `bayes = TRUE`). The cloglog link is the
+  usual one for presence/absence data from plots of different sizes or
+  sampling efforts: with `offset(log(area))` in the formula, the
   probability of presence is \\1 - \exp(-\lambda \\ area)\\, as for a
   poisson number of individuals with the rate \\\lambda\\ per unit of
   area. Binomial data can be either presence/absence, or a two-column
-  array of 'successes' and 'failures'. For both binomial and Poisson
-  data, we add an observation-level random term by default via
-  `add.obs.re = TRUE`.
+  array of 'successes' and 'failures'. For poisson data, and binomial
+  data with more than one trial (`cbind(successes, failures)`, or
+  proportions with the numbers of trials as `weights`), we add an
+  observation-level random term `1|obs` by default via
+  `add.obs.re = TRUE` (not for binary data, where it cannot be
+  estimated, nor for the other families, whose dispersion parameter
+  accounts for overdispersion).
 
   "nbinomial" is the negative binomial distribution for overdispersed
   counts, with the log link and the variance \\\mu + \mu^2 / \theta\\
@@ -154,7 +169,10 @@ pglmm_plot_re(
   observation-level random term is added. With `bayes = FALSE`, negative
   binomial models are always fitted with `method = "Laplace"`, with
   starting values from
-  [`MASS::glm.nb()`](https://rdrr.io/pkg/MASS/man/glm.nb.html).
+  [`MASS::glm.nb()`](https://rdrr.io/pkg/MASS/man/glm.nb.html); with
+  `bayes = TRUE`, with the nbinomial likelihood of INLA, whose size
+  parameter is \\\theta\\ (with INLA's prior, a penalized complexity
+  prior, `pc.mgamma(7)`, that shrinks towards the poisson model).
 
   "Gamma" (or "gamma") is the Gamma distribution for positive continuous
   responses (e.g. biomass, body size, durations), with the log link and
@@ -165,11 +183,13 @@ pglmm_plot_re(
   \\\nu\\ is estimated with the other parameters (element `shape` of the
   fitted model; [`sigma()`](https://rdrr.io/r/stats/sigma.html) of
   `glmmTMB` is \\1/\sqrt{\nu}\\, the coefficient of variation). No
-  observation-level random term is added. Gamma models are only
-  available with `bayes = FALSE`, and are always fitted with
-  `method = "Laplace"`, with starting values from
-  [`glm()`](https://rdrr.io/r/stats/glm.html) and
-  [`MASS::gamma.shape()`](https://rdrr.io/pkg/MASS/man/gamma.shape.glm.html).
+  observation-level random term is added. With `bayes = FALSE`, Gamma
+  models are always fitted with `method = "Laplace"`, with starting
+  values from [`glm()`](https://rdrr.io/r/stats/glm.html) and
+  [`MASS::gamma.shape()`](https://rdrr.io/pkg/MASS/man/gamma.shape.glm.html);
+  with `bayes = TRUE`, with the gamma likelihood of INLA, whose
+  precision parameter is the shape (with INLA's prior, log-gamma(1,
+  0.01) on it).
 
   "betabinomial" is the beta-binomial distribution for overdispersed
   binomial data (successes out of trials, given as
@@ -185,7 +205,10 @@ pglmm_plot_re(
   accounts for overdispersion, no observation-level random term is
   added; it is an alternative to the binomial distribution with `1|obs`.
   Its overdispersion cannot be estimated with 0/1 data (one trial per
-  observation). Only with `bayes = FALSE` and `method = "Laplace"`.
+  observation). With `bayes = FALSE`, only with `method = "Laplace"`;
+  with `bayes = TRUE`, with the betabinomial likelihood of INLA, whose
+  overdispersion is \\\rho = 1 / (1 + \phi)\\ (with INLA's prior, normal
+  with mean 0 and standard deviation 1.6 on the logit of \\\rho\\).
 
   "beta" is the beta distribution for proportions strictly between 0 and
   1 (e.g. percent cover, relative abundance), with the logit link, mean
@@ -197,27 +220,40 @@ pglmm_plot_re(
   model). Responses of exactly 0 or 1 are not allowed: transform them
   (e.g. \\(y (n - 1) + 0.5) / n\\, Smithson and Verkuilen 2006), or use
   "betabinomial" for counts. Prior weights multiply the log density.
-  Only with `bayes = FALSE` and `method = "Laplace"`.
+  With `bayes = FALSE`, only with `method = "Laplace"`; with
+  `bayes = TRUE`, with the beta likelihood of INLA, whose precision
+  parameter is \\\phi\\ (with INLA's prior, log-gamma(1, 0.1) on it).
 
   "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson
   and negative binomial distributions with zero inflation: \\y = 0\\
   with the probability `zi`, and from the count distribution with mean
   \\\mu\\ (log link) otherwise, so that the mean of \\y\\ is \\(1 - zi)
   \mu\\. With `bayes = FALSE`, `zi` is the same for all observations (as
-  `glmmTMB(ziformula = ~1)`) and is estimated with the other parameters
-  (element `zi` of the fitted model, and `theta` for the negative
-  binomial), with the Laplace approximation;
+  `glmmTMB(ziformula = ~1)`), or depends on covariates (`ziformula`),
+  and is estimated with the other parameters (element `zi` of the fitted
+  model, and `theta` for the negative binomial), with the Laplace
+  approximation;
   [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
   `predict(type = "response")` give the mean of \\y\\, \\(1 - zi) \mu\\.
   No observation-level random term is added.
 
-  If `bayes = TRUE` there are three additional families available:
-  "zeroinflated.binomial", "zeroinflated.poisson" and
-  "zeroinflated.nbinomial", which add a zero inflation parameter; this
-  parameter gives the probability that the response is a zero. The rest
-  of the parameters of the model then reflect the "non-zero" part part
-  of the model. Note that "zeroinflated.binomial" only makes sense for
-  success/failure response data.
+  "zeroinflated.binomial" is the binomial distribution (logit link) with
+  zero inflation: \\y = 0\\ with the probability `zi`, and from the
+  binomial distribution with the probability \\p\\ otherwise, so that
+  \\P(y = 0) = zi + (1 - zi) (1 - p)^n\\ for \\n\\ trials and the mean
+  proportion of successes is \\(1 - zi) p\\ (as
+  `glmmTMB(family = binomial, ziformula = ~1)`). The response is given
+  as for binomial models; with 0/1 data, the zero inflation is hardly
+  distinguishable from a lower \\p\\. As for the other zero-inflated
+  families, with `bayes = FALSE`, `zi` is estimated with the other
+  parameters with the Laplace approximation (element `zi` of the fitted
+  model). No observation-level random term is added.
+
+  With `bayes = TRUE`, the zero-inflated families are the
+  "zeroinflated...1" likelihoods of INLA, with the same parameters (with
+  INLA's prior on `zi`, normal with mean -1 and standard deviation 2.2
+  on its logit). With `repulsion = TRUE`, these fits are slow (see
+  `ML.init`).
 
 - sp.var:
 
@@ -256,7 +292,8 @@ pglmm_plot_re(
 
 - x:
 
-  A fitted model with class communityPGLMM.
+  A fitted model with class communityPGLMM (it can also be given as the
+  first argument).
 
 - show.image:
 
@@ -300,12 +337,14 @@ pglmm_plot_re(
 - add.tree.sp:
 
   Whether to add a phylogeny of species at the top of the simulated site
-  by sp matrix plot, default is TRUE.
+  by sp matrix plot, default is TRUE. Needs the package latticeExtra;
+  ignored when no image is shown (`show.image = FALSE` and
+  `show.sim.image = FALSE`).
 
 - add.tree.site:
 
   Whether to add a phylogeny of sites at the right of the simulated site
-  by sp matrix plot, default is FALSE.
+  by sp matrix plot, default is FALSE. As `add.tree.sp`.
 
 - cov_ranef:
 
@@ -315,15 +354,15 @@ pglmm_plot_re(
   `list(sp = tree1, site = tree2)`). The actual object can be either a
   phylogeny with class "phylo" or a prepared covariance matrix. If it is
   a phylogeny, `pglmm` will prune it and then convert it to a covariance
-  matrix assuming Brownian motion evolution. `pglmm` will also
-  standardize all covariance matrices to have determinant of one (unless
-  `standardize_cov = FALSE`), so the estimated variances of these terms
-  are on the scale of the standardized matrices; use `scale_factors` of
-  the fitted model to rescale them (see "Extracting the variances of
-  random terms" in Details). Group variables will be converted to
-  factors and all covariance matrices will be rearranged so that rows
-  and columns are in the same order as the levels of their corresponding
-  group variables.
+  matrix assuming Brownian motion evolution. `pglmm` then standardizes
+  all covariance matrices as set by `standardize_cov` (by default, to a
+  mean diagonal of one), and the estimated variances of these terms are
+  on the scale of the standardized matrices (see "Standardization of the
+  covariance matrices" in the Details of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)).
+  Group variables will be converted to factors and all covariance
+  matrices will be rearranged so that rows and columns are in the same
+  order as the levels of their corresponding group variables.
 
 - tree.panel.space:
 

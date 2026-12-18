@@ -94,7 +94,8 @@ report both of a pair: MPD and MNTD, in units of branch length, are the
 more common choice, and PSV, between 0 and 1, is easier to compare
 between phylogenies. PE depends on all the sites of the data: the sum of
 PE over sites is the PD of all the sites together, divided among them.
-Sites with fewer than two species have no MPD, MNTD, PSV, PSE or PSC.
+Sites with fewer than two species have no MPD, MNTD, PSV, PSE or PSC,
+and sites with fewer than three species have no VPD.
 
 With `abundance = TRUE`, MPD, MNTD and VPD weight species by their
 abundances. Abundance-weighted MPD averages over pairs of different

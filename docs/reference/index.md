@@ -76,7 +76,15 @@ Functions to fit PGLMMs.
 
 - [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
   [`predict(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`residuals(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`fitted(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`simulate(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`model.frame(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
   : Phylogenetic Generalized Linear Mixed Model for Comparative Data
+
+- [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
+  [`print(`*`<pglmm_heterogeneity>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
+  : Heterogeneity of models with known sampling variances
 
 - [`pglmm_iV()`](https://daijiang.github.io/phyr/reference/pglmm_iV.md)
   : Inverse of the covariance matrix of a fitted PGLMM
@@ -94,6 +102,7 @@ Functions to fit PGLMMs.
 
 - [`ranef(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/ranef.md)
   [`print(`*`<ranef.pglmm>`*`)`](https://daijiang.github.io/phyr/reference/ranef.md)
+  [`as.data.frame(`*`<ranef.pglmm>`*`)`](https://daijiang.github.io/phyr/reference/ranef.md)
   : Extract group-level estimates of random effects
 
 - [`summary(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/summary.pglmm_compare.md)
@@ -112,6 +121,9 @@ Functions to fit PGLMMs.
 
 - [`confint(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/confint.communityPGLMM.md)
   : Confidence intervals for the parameters of a fitted pglmm
+
+- [`extractAIC(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/extractAIC.communityPGLMM.md)
+  : AIC of a communityPGLMM model for drop1() and step()
 
 - [`family(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/family.communityPGLMM.md)
   : Family Objects for communityPGLMM objects
@@ -151,6 +163,10 @@ Functions to fit PGLMMs.
 - [`residuals(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/residuals.communityPGLMM.md)
   : Residuals of communityPGLMM objects
 
+- [`sigma(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/sigma.communityPGLMM.md)
+  [`deviance(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/sigma.communityPGLMM.md)
+  : Residual standard deviation and deviance of a communityPGLMM model
+
 - [`simulate(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/simulate.communityPGLMM.md)
   : Simulate from a communityPGLMM object
 
@@ -164,6 +180,9 @@ Functions to fit PGLMMs.
 
 - [`vcov(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/vcov.communityPGLMM.md)
   : Covariance matrix of the fixed effects
+
+- [`weights(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/weights.communityPGLMM.md)
+  : Prior weights of a communityPGLMM model
 
 - [`get_design_matrix()`](https://daijiang.github.io/phyr/reference/get_design_matrix_pglmm.md)
   :
@@ -194,7 +213,7 @@ Functions to help with data processing.
 - [`rm_site_noobs()`](https://daijiang.github.io/phyr/reference/rm_site_noobs.md)
   : Remove site that has no observations of any species
 - [`rm_sp_noobs()`](https://daijiang.github.io/phyr/reference/rm_sp_noobs.md)
-  : Remove species that not observed in any site
+  : Remove species that are not observed in any site
 - [`` `%nin%` ``](https://daijiang.github.io/phyr/reference/nin.md) :
   Not in
 - [`align_comm_V()`](https://daijiang.github.io/phyr/reference/align_comm_V.md)
@@ -205,7 +224,7 @@ Functions to help with data processing.
 
 ## Data Sets
 
-Examplary data sets used in the package
+Example data sets used in the package
 
 - [`comm_a`](https://daijiang.github.io/phyr/reference/comm_a.md) :
   Example community data

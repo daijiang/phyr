@@ -30,10 +30,11 @@ pglmm_is_singular(x, tol = 1e-04)
 
 - tol:
 
-  Tolerance: a term is at the boundary when its standard deviation is
-  smaller than `tol`, relative to the residual standard deviation for
-  gaussian models (on the scale of the link function for the other
-  families). The default, `1e-4`, is that of
+  Tolerance: a term is at the boundary when its standard deviation (for
+  an average level, i.e. with the mean diagonal of its covariance
+  matrix) is smaller than `tol`, relative to the residual standard
+  deviation for gaussian models (on the scale of the link function for
+  the other families). The default, `1e-4`, is that of
   [`lme4::isSingular()`](https://rdrr.io/pkg/lme4/man/isSingular.html).
 
 ## Value

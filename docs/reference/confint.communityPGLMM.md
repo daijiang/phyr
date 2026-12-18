@@ -64,18 +64,24 @@ are wide. Each limit needs several fits of the model with the variance
 fixed, so for large models, use `parm` to choose the variances of
 interest. They are available for models fitted with `bayes = FALSE` and
 either `sparse = TRUE` (gaussian models; the default when the model has
-phylogenies) or `method = "Laplace"` (the default for binomial and
-poisson models). Penalized quasi-likelihood (`method = "PQL"`) has no
+phylogenies) or `method = "Laplace"` (the default for the other
+families). Penalized quasi-likelihood (`method = "PQL"`) has no
 likelihood to profile, and models fitted with `sparse = FALSE` keep no
 sparse factorization; their variances get `NA`. The variances of terms
 with a covariance matrix (e.g. a phylogeny) are on the scale of the
-standardized matrix, as `s2r` and `s2n` of the fitted model: multiply
-them by `scale_factors` to compare them with other terms (see
+standardized matrix, as `s2r` and `s2n` of the fitted model (with
+`standardize_cov = "det"` or `"none"`, multiply them by `scale_factors`
+to compare them with other terms; see
 [`VarCorr()`](https://daijiang.github.io/phyr/reference/VarCorr.md)).
+The dispersion parameters of the families (`theta`, `shape`, `phi` and
+`zi` of the fitted model) are estimated again at each point of the
+profiles, but get no intervals here.
 
-For models fitted with `bayes = TRUE`, the intervals are the 95%
-credible intervals reported by INLA (`B.ci`, `s2r.ci`, `s2n.ci` and
-`s2resid.ci`).
+For models fitted with `bayes = TRUE`, the intervals are equal-tailed
+credible intervals: for `level = 0.95`, those reported by INLA (`B.ci`,
+`s2r.ci`, `s2n.ci` and `s2resid.ci`); for other levels, the quantiles of
+the posterior marginals of the fixed effects and of the precisions of
+INLA.
 
 ## See also
 
@@ -102,7 +108,7 @@ confint(fit)
 #> (Intercept) -1.384258059 0.83991193
 #> shade        0.009499427 0.03588418
 #> 1|sp         0.000000000 1.91066115
-#> 1|sp__       0.000000000 2.14640273
+#> 1|sp__       0.000000000 3.24934716
 #> 1|site       0.000000000 0.25996778
 #> residual     2.710426523 3.97896486
 ```

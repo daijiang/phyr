@@ -42,5 +42,17 @@ pcd_pred(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE)
 
 ## Value
 
-A list with species richness of the pool, expected PSV, PSV of the pool,
-and unique number of species richness across sites.
+A list with species richness of the pool (`nsp_pool`), expected PSV
+(`psv_bar`), PSV of the pool (`psv_pool`), the unique numbers of species
+richness across sites (`nsr`), and the species of the pool (`sp_pool`,
+used by [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) to
+check its communities).
+
+## Details
+
+The species pool is all the species (columns) of `comm_1` (and `comm_2`)
+that are in `tree`, also those that are absent from all sites, as for
+[`psv()`](https://daijiang.github.io/phyr/reference/psd.md): add columns
+of zeros to include species of a regional pool. The correlation matrix
+of the species is computed from the whole phylogeny (from its root), so
+that a phylogeny and its var-cov matrix give the same results.

@@ -1,7 +1,10 @@
 # Covariance matrix of the fixed effects
 
 The covariance matrix of the estimates of the fixed effects (`B.cov` of
-the fitted model), for models fitted with `bayes = FALSE`.
+the fitted model). For models fitted with `bayes = TRUE`, it is their
+posterior covariance matrix: the posterior correlations of INLA (of its
+Gaussian approximation), with the posterior standard deviations
+(`B.se`).
 
 ## Usage
 

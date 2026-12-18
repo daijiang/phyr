@@ -1,8 +1,13 @@
 # Plot the original dataset and predicted values (optional)
 
 Plots a representation of the marginal posterior distribution of model
-parameters. Note this function requires the packages `ggplot2` and
-`ggridges` to be installed.
+parameters: the fixed effects, and the standard deviations of the random
+terms (and the residual standard deviation of gaussian models), drawn
+from the posterior marginals of their log precisions. The dispersion
+parameters of the other families (e.g. `theta` of negative binomial
+models, `zi` of zero-inflated ones) are not shown. Note this function
+requires the packages `ggplot2`, `ggridges`, `dplyr` and `tidyr` to be
+installed.
 
 ## Usage
 
@@ -50,7 +55,11 @@ plot_bayes(x, n_samp = 1000, sort = TRUE, ...)
 
 - predicted:
 
-  Whether to plot predicted values side by side with observed ones.
+  Whether to plot predicted values side by side with observed ones (the
+  values of
+  [`pglmm_predicted_values()`](https://daijiang.github.io/phyr/reference/pglmm-predicted-values.md),
+  on the scale of the linear predictor for the families other than
+  gaussian).
 
 - ...:
 

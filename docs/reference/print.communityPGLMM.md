@@ -23,3 +23,7 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 - ...:
 
   Additional arguments, currently ignored.
+
+## Value
+
+`x`, invisibly.

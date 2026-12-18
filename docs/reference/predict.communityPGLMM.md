@@ -14,8 +14,10 @@ predict(
   type = c("link", "response"),
   allow.new.levels = FALSE,
   se.fit = FALSE,
-  interval = c("none", "confidence"),
+  interval = c("none", "confidence", "credible"),
   level = 0.95,
+  cov_ranef = NULL,
+  nsamp = 1000,
   ...
 )
 ```
@@ -38,12 +40,19 @@ predict(
 
   (formula, `NULL`, or `NA`) specify which random effects to condition
   on when predicting. If `NULL`, include all random effects (i.e Xb +
-  Zu); if `NA` or `~0`, include no random effects (i.e. Xb).
+  Zu); if `NA` or `~0`, include no random effects (i.e. Xb); a formula
+  with random terms (e.g. `~ (1 | sp__) + (1 | site)`, written as in the
+  names of
+  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md))
+  includes these terms only (not the observation-level term `1|obs`;
+  without `se.fit` and `interval`).
 
 - type:
 
   Whether the predicted values are on the scale of the linear predictor
-  (`"link"`, default) or of the response (`"response"`).
+  (`"link"`, default) or of the response (`"response"`: the mean of the
+  response, the inverse link of the linear predictor, times \\1 - zi\\
+  for the zero-inflated families).
 
 - allow.new.levels:
 
@@ -54,9 +63,11 @@ predict(
 
 - se.fit:
 
-  Whether to return the standard errors of the predictions (models
-  fitted with `bayes = FALSE`). Without random effects (`re.form = NA`),
-  they come from the covariance matrix of the fixed effects
+  Whether to return the standard errors of the predictions (for models
+  fitted with `bayes = TRUE`, the posterior standard deviations, see
+  Details). For models fitted with `bayes = FALSE`: without random
+  effects (`re.form = NA`), they come from the covariance matrix of the
+  fixed effects
   ([vcov()](https://daijiang.github.io/phyr/reference/vcov.communityPGLMM.md)).
   With the random effects (`re.form = NULL`, models fitted with the
   sparse code or `method = "Laplace"`), they are the standard errors of
@@ -69,18 +80,35 @@ predict(
   new levels give `NA`. With `type = "response"`, the standard errors
   are on the scale of the response (delta method). With
   `newdata = NULL`, the predictions are those of the rows of the data
-  used for the fit, without the observation-level term `1|obs` of
-  binomial and poisson models.
+  used for the fit (the same as without `se.fit`, with the estimates of
+  the observation-level term `1|obs` of binomial and poisson models),
+  and the standard errors leave out the uncertainty of the estimates of
+  `1|obs`.
 
 - interval:
 
   `"confidence"` for confidence intervals of the predictions (on the
   scale of the linear predictor, transformed with `type = "response"`),
-  from the standard errors of `se.fit`.
+  from the standard errors of `se.fit`. For models fitted with
+  `bayes = TRUE`, credible intervals from samples of the posterior (see
+  Details), also given by `"credible"` (only for these models).
 
 - level:
 
-  Confidence level of the intervals.
+  Confidence (or credible) level of the intervals.
+
+- cov_ranef:
+
+  A named list as `cov_ranef` of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md), with
+  phylogenies (or covariance matrices) that include species of `newdata`
+  that are not in the data used to fit the model, to predict their
+  random effects from the phylogeny (see Details).
+
+- nsamp:
+
+  Number of samples of the posterior used for `se.fit` and `interval` of
+  models fitted with `bayes = TRUE`.
 
 - ...:
 
@@ -92,9 +120,9 @@ predict(
 
 A matrix with one column (`Y_hat`) and one row for each row of the data
 (or of `newdata`), with the columns `lower` and `upper` with
-`interval = "confidence"`. With `se.fit = TRUE`, a list with this matrix
-(`fit`) and the standard errors (`se.fit`). Rows of `newdata` with
-missing values in the variables needed have `NA`.
+`interval = "confidence"` (or `"credible"`). With `se.fit = TRUE`, a
+list with this matrix (`fit`) and the standard errors (`se.fit`). Rows
+of `newdata` with missing values in the variables needed have `NA`.
 
 ## Details
 
@@ -118,7 +146,19 @@ levels of the grouping variables in `newdata`:
   unless `allow.new.levels = TRUE`, in which case their random effects
   are set to zero (the predictions for them are then unconditional on
   these random terms). This also applies to species that are in the
-  phylogeny but not in the data used to fit the model.
+  phylogeny but not in the data used to fit the model, unless
+  `cov_ranef` is given (see below).
+
+- New species of phylogenetic terms (e.g. `(1 | sp__)`, and new
+  combinations of nested terms such as `(1 | sp__@site)`) are predicted
+  from the phylogeny when `cov_ranef` gives a phylogeny (or covariance
+  matrix) that includes them: their random effects are the best linear
+  unbiased predictions from the estimates of the species of the data,
+  \\u_s = C\_{sS} C\_{SS}^{-1} u_S\\, with \\S\\ the species of the data
+  (at the same site for `(1 | sp__@site)`), and their standard errors
+  (`se.fit`) include the variance of \\u_s\\ given \\u_S\\. The
+  non-phylogenetic term `(1 | sp)` of a new species still needs
+  `allow.new.levels = TRUE`.
 
 - The observation-level random term (`1|obs`), which is added by default
   for poisson and binomial (with more than one trial) models, is always
@@ -130,7 +170,54 @@ For models fitted with `bayes = TRUE`, predictions with `newdata` are
 calculated in the same way, with the posterior summaries (see
 `marginal.summ` of
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)) of
-fixed and random effects. They have no credible intervals.
+fixed and random effects. On the scale of the response
+(`type = "response"`), they are the inverse link of the posterior mean
+of the linear predictor, while the fitted values (and the predictions
+without `newdata`) are the posterior means of the inverse link: for the
+families other than gaussian, the predictions of `newdata` with the data
+of the fit differ from them (e.g. by a few percent for Gamma and
+zero-inflated poisson models).
+
+For models fitted with `bayes = TRUE`, `se.fit` gives the posterior
+standard deviations of the predictions, and `interval = "confidence"`
+(or its synonym `"credible"`) equal-tailed credible intervals, the
+quantiles \\(1 - level) / 2\\ and \\(1 + level) / 2\\, both from `nsamp`
+samples of the posterior:
+
+- With the random effects (`re.form = NULL`), samples of the joint
+  posterior distribution of the fixed and random effects
+  ([`INLA::inla.posterior.sample()`](https://rdrr.io/pkg/INLA/man/posterior.sample.html),
+  which needs a model fitted with `posterior.sample = TRUE`, the
+  default), or with `newdata = NULL`, of the linear predictor of the
+  observations (with the observation-level term `1|obs`). As with
+  `bayes = FALSE`, levels of random terms without phylogeny that are not
+  in the data (`allow.new.levels = TRUE`) are drawn with the variance of
+  the term (of each sample), new species predicted from the phylogeny
+  (`cov_ranef`) include their variance given the species of the data,
+  and other new levels of phylogenetic terms give `NA`.
+
+- Without random effects (`re.form = NA`), samples of the fixed effects
+  from their posterior marginals with their posterior correlations (as
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html) with
+  `re.form = NA`), so that the standard deviations are those of the
+  posterior covariance matrix of the fixed effects
+  ([vcov()](https://daijiang.github.io/phyr/reference/vcov.communityPGLMM.md));
+  for the mean of the response of zero-inflated models
+  (`type = "response"`), samples of the joint posterior of the fixed
+  effects and zi (when the model has them), as zi and the intercept are
+  often correlated.
+
+With `type = "response"`, the standard deviations and intervals are
+those of the samples transformed to the scale of the response (for the
+zero-inflated families, times \\1 - zi\\ with the value of zi of each
+sample), not transformed standard errors. The predictions themselves are
+those without `se.fit` and `interval` (posterior summaries, not
+summaries of the samples). The samples are drawn with seeds from the
+random number generator of R: use
+[`set.seed()`](https://rdrr.io/r/base/Random.html) for reproducible
+intervals. Samples of the joint posterior take a few seconds or more
+(one call of the inla program for each configuration of the
+hyperparameters).
 
 Predictions with `newdata` and random effects are only available for
 models with random terms specified in the formula (i.e. not via the
@@ -210,7 +297,7 @@ predict(fit_pa, newdata = newdat, re.form = NA, se.fit = TRUE)
 #> 
 #> $se.fit
 #>         1         2         3 
-#> 0.5167589 0.4581021 0.5401729 
+#> 0.5235328 0.4631240 0.5426785 
 #> 
 predict(fit_pa, newdata = newdat, type = "response", interval = "confidence")
 #>       Y_hat     lower     upper

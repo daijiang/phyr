@@ -79,7 +79,7 @@ phylo_signal(
 An object of class "phylo_signal": a list with, for lambda, `lambda`,
 `sig2`, `logL`, and with `test = TRUE` `logL0` (lambda = 0), `LR` and
 `P`; for K, `K`, `sig2`, `logL` (at the maximum-likelihood \\\sigma^2\\,
-before the \\n/(n-1)\\ correction; `NA` without `se`), and with
+before the \\n/(n-1)\\ correction; both `NA` without `se`), and with
 `test = TRUE` `P` and `sim_K`. Also `method` and `n`.
 
 ## Details
@@ -89,10 +89,13 @@ C(\lambda) + diag(se^2),\$\$ where \\C(\lambda)\\ is the phylogenetic
 covariance with off-diagonal elements multiplied by \\\lambda\\. For
 lambda, \\\sigma^2\\ and \\\lambda\\ are estimated by maximum likelihood
 with the mean profiled out by GLS; \\\lambda\\ is searched on \[0,
-maximum lambda\] where the maximum keeps the covariance valid (1 for an
-ultrametric tree with no polytomy at the root, often slightly above 1),
-first on a grid and then refined, so results do not depend on random
-starting values.
+maximum lambda\], first on a grid and then refined, so results do not
+depend on random starting values. For an ultrametric tree, the maximum
+is the largest value that keeps the covariance valid: the height of the
+tree divided by the depth of its deepest internal node (slightly above 1
+for most trees, 1 for a star phylogeny); for a tree that is not
+ultrametric, it is 1 (as in
+[`phytools::phylosig()`](https://rdrr.io/pkg/phytools/man/phylosig.html)).
 
 For K, \\\sigma^2\\ of \\V = \sigma^2 C + diag(se^2)\\ is estimated by
 maximum likelihood, multiplied by \\n/(n-1)\\, and K is computed from

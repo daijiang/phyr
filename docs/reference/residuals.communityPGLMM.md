@@ -25,14 +25,38 @@ residuals(
 
 - type:
 
-  Type of residuals, currently only "response" for gaussian pglmm;
-  "deviance" (default) and "response" for binomial, poisson, negative
-  binomial and Gamma pglmm. For binomial models with more than one
-  trial, the response is the proportion of successes.
+  Type of residuals:
+
+  - `"response"` (the default for gaussian models): the observed values
+    minus the fitted values.
+
+  - `"deviance"` (the default for the other families): the signed square
+    roots of the contributions to the deviance (not for gaussian
+    models).
+
+  - `"pearson"`: the response residuals divided by the standard
+    deviation given by the variance function of the family, times the
+    square root of the prior weights (as
+    [`stats::glm()`](https://rdrr.io/r/stats/glm.html) and `lme4`): with
+    the estimated `theta` of negative binomial models, `phi` of beta and
+    beta-binomial models and `zi` of zero-inflated models, but without
+    the dispersion of Gamma models. For gaussian models, the response
+    residuals times the square root of the prior weights (as `lme4`).
+    The sum of their squares divided by the residual degrees of freedom
+    is the usual check of overdispersion.
+
+  - `"working"`: the residuals on the scale of the linear predictor,
+    \\(y - \mu) / (d\mu / d\eta)\\ (not for zero-inflated families).
+
+  For binomial models with more than one trial, the response is the
+  proportion of successes.
 
 - scaled:
 
-  Scale residuals by residual standard deviation for gaussian pglmm.
+  For gaussian models, divide the response and Pearson residuals by the
+  residual standard deviation of each observation (\\\sqrt{s2resid /
+  w}\\ with prior weights \\w\\), so that both are standardized
+  residuals.
 
 - ...:
 
@@ -77,4 +101,13 @@ head(residuals(fit_pa))
 #> [1] -0.9496864  1.2437076  1.1444459 -0.9419739 -1.1941411  0.9538005
 head(residuals(fit_pa, type = "response"))
 #> [1] -0.3629787  0.5385605  0.4804946 -0.3583148 -0.5098219  0.3654681
+
+# poisson model: a check of overdispersion with the Pearson residuals
+fit_p <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, family = "poisson", cov_ranef = list(sp = phy)
+)
+#> We add an observation-level random term '1|obs' for poisson and binomial data.
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+sum(residuals(fit_p, type = "pearson")^2) / df.residual(fit_p)
+#> [1] 0.1806347
 ```

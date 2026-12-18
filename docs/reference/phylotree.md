@@ -10,4 +10,4 @@ phylotree
 
 ## Format
 
-Newick format.
+A phylogeny of class "phylo".

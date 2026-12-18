@@ -17,11 +17,10 @@ mpd(comm, tree, standardize = TRUE, prune.tree = FALSE, cpp = TRUE)
 - comm:
 
   Community data matrix, site as rows and species as columns, site names
-  as row names. Abundances or presence/absence (0/1); a vector of one
-  site, named by species, also works. PSV, PSR and PSC use
-  presence/absence (any value above zero is a presence), PSE uses
-  abundances. Missing values (NA) and negative values are not allowed.
-  Species not in `tree` are dropped with a message.
+  as row names; any value above zero is a presence (for MPD weighted by
+  abundances, see `phylo_alpha(abundance = TRUE)`). A vector of one
+  site, named by species, also works. Species not in `tree` are dropped
+  with a message.
 
 - tree:
 
@@ -97,7 +96,10 @@ Ecography, 39, 709-714.
 ## See also
 
 [`psv`](https://daijiang.github.io/phyr/reference/psd.md),
-[`pd`](https://daijiang.github.io/phyr/reference/pd.md)
+[`pd`](https://daijiang.github.io/phyr/reference/pd.md),
+[`phylo_alpha`](https://daijiang.github.io/phyr/reference/phylo_alpha.md)
+(all the indices, with the same names; see the section on names in
+[`psd`](https://daijiang.github.io/phyr/reference/psd.md))
 
 ## Examples
 

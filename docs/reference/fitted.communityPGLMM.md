@@ -25,7 +25,10 @@ fitted(object, ...)
 
 ## Value
 
-Fitted values. For binomial and poisson PGLMMs, this is equal to mu.
+Fitted values: the means of the response, i.e. mu, the inverse link of
+the linear predictor (for binomial models, the probabilities of
+success), and for the zero-inflated families \\(1 - zi) \mu\\, the mean
+of the zero-inflated distribution.
 
 ## Examples
 

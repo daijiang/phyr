@@ -22,3 +22,7 @@ nobs(object, use.fallback = FALSE, ...)
 - ...:
 
   further arguments to be passed to methods.
+
+## Value
+
+The number of observations used to fit the model (an integer).

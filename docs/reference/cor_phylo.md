@@ -58,9 +58,10 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
   A one-sided formula implicating the variable inside `data`
   representing species, or a vector directly specifying the species. If
   a formula, it must be of the form `~ spp` for the `spp` object
-  containing the species information inside `data`. If a vector, it must
-  be the same length as that of the tip labels in `phy`, and it will be
-  coerced to a character vector like `phy`'s tip labels.
+  containing the species information inside `data`. If a vector, it
+  gives the species of each row of the variates, and it will be coerced
+  to a character vector like `phy`'s tip labels. All species must be in
+  `phy`; tips of `phy` without data are dropped with a message.
 
 - phy:
 
@@ -68,7 +69,8 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
   matrix. If it is a phylogeny, we will coerce tip labels to a character
   vector, and convert it to a variance-covariance matrix assuming
   brownian motion evolution. We will also standardize all var-cov
-  matrices to have determinant of one.
+  matrices to have determinant of one. Species of the phylogeny (or rows
+  and columns of the matrix) without data are dropped, with a message.
 
 - covariates:
 
@@ -79,7 +81,9 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
   variate `y`'s covariates). If the matrix columns aren't named,
   `cor_phylo` will name them `cov_1 ... cov_q`, where `q` is the total
   number of covariates for all variates. Having factor covariates is not
-  supported. Defaults to `NULL`, which indicates no covariates.
+  supported. Constant covariates (confounded with the intercepts) are
+  dropped, with a message. Defaults to `NULL`, which indicates no
+  covariates.
 
 - meas_errors:
 
@@ -129,7 +133,11 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 
 - lower_d:
 
-  Lower bound on the phylogenetic signal parameter. Defaults to `1e-7`.
+  Lower bound on the phylogenetic signal parameter: \\d\\ is estimated
+  as `lower_d + exp(par)` (with `constrain_d = FALSE`), so that it
+  cannot go below `lower_d` (the likelihood keeps increasing as \\d\\
+  goes to zero for data without phylogenetic signal). Defaults to
+  `1e-7`.
 
 - rel_tol:
 
@@ -263,7 +271,10 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md),
   `lme4` and `nlme`; versions of phyr before 1.5.0 (and
   [`ape::corphylo()`](https://rdrr.io/pkg/ape/man/corphylo.html)) added
-  \\\log(p(n-1))/2\\ to it.
+  \\\log(p(n-1))/2\\ to it. As the variates are standardized (each to a
+  standard deviation of one), it can be compared between fits of the
+  same data (e.g. with `no_corr = TRUE`), but not with the
+  log-likelihood of models of the unstandardized data.
 
 - `AIC`:
 
@@ -273,7 +284,9 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 - `BIC`:
 
   BIC for either the restricted likelihood (`REML = TRUE`) or the
-  overall likelihood (`REML = FALSE`).
+  overall likelihood (`REML = FALSE`), with a penalty of \\\log(n)\\ per
+  parameter (\\\log(n/\pi)\\ before phyr 1.9.7, as in
+  [`ape::corphylo()`](https://rdrr.io/pkg/ape/man/corphylo.html)).
 
 - `niter`:
 
@@ -447,156 +460,5 @@ cp2 <- cor_phylo(variates = X, species = data_df$species,
                  phy = phy, covariates = U,
                  meas_errors = M)
 
-
-# \donttest{
-# 
-# 
-# ## Simulation example for the correlation between two variables. The example
-# ## compares the estimates of the correlation coefficients from cor_phylo when
-# ## measurement error is incorporated into the analyses with three other cases:
-# ## (i) when measurement error is excluded, (ii) when phylogenetic signal is
-# ## ignored (assuming a "star" phylogeny), and (iii) neither measurement error
-# ## nor phylogenetic signal are included.
-# 
-# # In the simulations, variable 2 is associated with a single independent variable.
-# 
-# library(ape)
-# 
-# set.seed(1)
-# # Set up parameter values for simulating data
-# n <- 50
-# phy <- rcoal(n, tip.label = 1:n)
-# trt_names <- paste0("par", 1:2)
-# 
-# R <- matrix(c(1, 0.7, 0.7, 1), nrow = 2, ncol = 2)
-# d <- c(0.3, 0.95)
-# B2 <- 1
-# 
-# Se <- c(0.2, 1)
-# M <- matrix(Se, nrow = n, ncol = 2, byrow = TRUE)
-# colnames(M) <- trt_names
-# 
-# # Set up needed matrices for the simulations
-# p <- length(d)
-# 
-# star <- stree(n)
-# star$edge.length <- array(1, dim = c(n, 1))
-# star$tip.label <- phy$tip.label
-# 
-# Vphy <- vcv(phy)
-# Vphy <- Vphy/max(Vphy)
-# Vphy <- Vphy/exp(determinant(Vphy)$modulus[1]/n)
-# 
-# tau <- matrix(1, nrow = n, ncol = 1) %*% diag(Vphy) - Vphy
-# C <- matrix(0, nrow = p * n, ncol = p * n)
-# for (i in 1:p) for (j in 1:p) {
-#   Cd <- (d[i]^tau * (d[j]^t(tau)) * (1 - (d[i] * d[j])^Vphy))/(1 - d[i] * d[j])
-#   C[(n * (i - 1) + 1):(i * n), (n * (j - 1) + 1):(j * n)] <- R[i, j] * Cd
-# }
-# MM <- matrix(M^2, ncol = 1)
-# V <- C + diag(as.numeric(MM))
-# 
-# # Perform a Cholesky decomposition of Vphy. This is used to generate phylogenetic
-# # signal: a vector of independent normal random variables, when multiplied by the
-# # transpose of the Cholesky deposition of Vphy will have covariance matrix
-# # equal to Vphy.
-# iD <- t(chol(V))
-# 
-# # Perform Nrep simulations and collect the results
-# Nrep <- 100
-# cor.list <- matrix(0, nrow = Nrep, ncol = 1)
-# cor.noM.list <- matrix(0, nrow = Nrep, ncol = 1)
-# cor.noP.list <- matrix(0, nrow = Nrep, ncol = 1)
-# cor.noMP.list <- matrix(0, nrow = Nrep, ncol = 1)
-# d.list <- matrix(0, nrow = Nrep, ncol = 2)
-# d.noM.list <- matrix(0, nrow = Nrep, ncol = 2)
-# B.list <- matrix(0, nrow = Nrep, ncol = 3)
-# B.noM.list <- matrix(0, nrow = Nrep, ncol = 3)
-# B.noP.list <- matrix(0, nrow = Nrep, ncol = 3)
-# 
-# 
-# set.seed(2)
-# for (rep in 1:Nrep) {
-# 
-#   XX <- iD %*% rnorm(2 * n)
-#   X <- matrix(XX, n, p)
-#   colnames(X) <- trt_names
-# 
-#   U <- list(cbind(rnorm(n, mean = 2, sd = 10)))
-#   names(U) <- trt_names[2]
-# 
-#   X[,2] <- X[,2] + B2[1] * U[[1]][,1] - B2[1] * mean(U[[1]][,1])
-# 
-#   # Call cor_phylo with (i) phylogeny and measurement error,
-#   # (ii) just phylogeny,
-#   # and (iii) just measurement error
-#   z <- cor_phylo(variates = X,
-#                  covariates = U,
-#                  meas_errors = M,
-#                  phy = phy,
-#                  species = phy$tip.label)
-#   z.noM <- cor_phylo(variates = X,
-#                      covariates = U,
-#                      phy = phy,
-#                      species = phy$tip.label)
-#   z.noP <- cor_phylo(variates = X,
-#                      covariates = U,
-#                      meas_errors = M,
-#                      phy = star,
-#                      species = phy$tip.label)
-# 
-#   cor.list[rep] <- z$corrs[1, 2]
-#   cor.noM.list[rep] <- z.noM$corrs[1, 2]
-#   cor.noP.list[rep] <- z.noP$corrs[1, 2]
-#   cor.noMP.list[rep] <- cor(cbind(
-#     lm(X[,1] ~ 1)$residuals,
-#     lm(X[,2] ~ U[[1]])$residuals))[1,2]
-# 
-#   d.list[rep, ] <- z$d
-#   d.noM.list[rep, ] <- z.noM$d
-# 
-#   B.list[rep, ] <- z$B[,1]
-#   B.noM.list[rep, ] <- z.noM$B[,1]
-#   B.noP.list[rep, ] <- z.noP$B[,1]
-# }
-# 
-# correlation <- rbind(R[1, 2], mean(cor.list), mean(cor.noM.list),
-#                      mean(cor.noP.list), mean(cor.noMP.list))
-# rownames(correlation) <- c("True", "With M and Phy", "Without M",
-#                            "Without Phy", "Without Phy or M")
-# 
-# signal.d <- rbind(d, colMeans(d.list), colMeans(d.noM.list))
-# rownames(signal.d) <- c("True", "With M and Phy", "Without M")
-# 
-# est.B <- rbind(c(0, 0, B2), colMeans(B.list),
-#                colMeans(B.noM.list[-39,]),  # 39th rep didn't converge
-#                colMeans(B.noP.list))
-# rownames(est.B) <- c("True", "With M and Phy", "Without M", "Without Phy")
-# colnames(est.B) <- rownames(z$B)
-# 
-# # Example simulation output:
-# 
-# correlation
-# #                       [,1]
-# # True             0.7000000
-# # With M and Phy   0.6943712
-# # Without M        0.2974162
-# # Without Phy      0.3715406
-# # Without Phy or M 0.3291473
-# 
-# signal.d
-# #                     [,1]      [,2]
-# # True           0.3000000 0.9500000
-# # With M and Phy 0.3025853 0.9422067
-# # Without M      0.2304527 0.4180208
-# 
-# est.B
-# #                      par1_0    par2_0 par2_cov_1
-# # True            0.000000000 0.0000000  1.0000000
-# # With M and Phy -0.008838245 0.1093819  0.9995058
-# # Without M      -0.008240453 0.1142330  0.9995625
-# # Without Phy     0.002933341 0.1096578  1.0028474
-
-# }
 
 ```

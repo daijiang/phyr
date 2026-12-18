@@ -1,6 +1,6 @@
-# Remove species that not observed in any site
+# Remove species that are not observed in any site
 
-Remove species that not observed in any site
+Removes the species (columns) that have no observations in any site.
 
 ## Usage
 
@@ -27,5 +27,3 @@ A site by species data frame.
 ## Author
 
 Daijiang Li
-
-This function will remove species that has no observations in any site.

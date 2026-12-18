@@ -2,15 +2,14 @@
 
 `pglmm_predicted_values` calculates the predicted values of Y. By
 default, they are on the scale of the linear predictor (i.e. in the
-transformed space for the generalized linear mixed models with family
-%in% c("binomial","poisson")).
+transformed space of the link function, e.g. logit for binomial and log
+for poisson models, for the families other than gaussian).
 
 ## Usage
 
 ``` r
 pglmm_predicted_values(
   x,
-  cpp = TRUE,
   gaussian.pred = c("nearest_node", "tip_rm"),
   re.form = NULL,
   type = c("link", "response"),
@@ -23,10 +22,6 @@ pglmm_predicted_values(
 - x:
 
   A fitted model with class communityPGLMM.
-
-- cpp:
-
-  Not used anymore.
 
 - gaussian.pred:
 
@@ -45,16 +40,20 @@ pglmm_predicted_values(
 
   (formula, `NULL`, or `NA`) specify which random effects to condition
   on when predicting. If `NULL`, include all random effects (i.e Xb +
-  Zu); if `NA` or `~0`, include no random effects (i.e. Xb).
+  Zu); if `NA` or `~0`, include no random effects (i.e. Xb); a formula
+  of some of the random terms (e.g. `~ (1 | site)`) includes these, as
+  [`predict()`](https://rdrr.io/r/stats/predict.html).
 
 - type:
 
   Whether the predicted values are on the scale of the linear predictor
-  (`"link"`, default) or of the response (`"response"`).
+  (`"link"`, default) or of the response (`"response"`: the mean of the
+  response, the inverse link of the linear predictor, times \\1 - zi\\
+  for the zero-inflated families).
 
 - ...:
 
-  Optional additional parameters. None are used at present.
+  Not used (nor is the argument `cpp` of older versions of phyr).
 
 ## Value
 

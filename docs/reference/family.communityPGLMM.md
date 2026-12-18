@@ -19,3 +19,10 @@ family(object, ...)
 - ...:
 
   further arguments passed to methods.
+
+## Value
+
+An object of class `family` (see
+[`stats::family()`](https://rdrr.io/r/stats/family.html)), with the
+estimated dispersion parameter of the families that have one (e.g. the
+`theta` of negative binomial models).

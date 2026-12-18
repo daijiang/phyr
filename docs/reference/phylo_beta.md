@@ -550,7 +550,6 @@ phylo_beta(comm_a, phylotree, index = "unifrac", abundance = TRUE)
 #> s3311 0.7659880 0.5005740 0.6367006 0.6124491 0.5567712 0.6156757 0.5658714
 set.seed(1)
 head(phylo_beta(comm_a, phylotree, index = "all", long = TRUE, reps = 100))
-#> Dropping tips from the phylogeny that are not in the community data
 #>   site1 site2  phylosor   unifrac       pcd
 #> 1 s3293 s3294 0.5679234 0.7244274 0.9781296
 #> 2 s3293 s3295 0.8766812 0.9342889 1.1644848

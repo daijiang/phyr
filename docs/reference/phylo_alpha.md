@@ -55,6 +55,13 @@ phylo_alpha(
   standardized effect size of the indices under the null model: exact
   for PD, MPD (with `abundance = FALSE`), PSV and PSR, and for the
   others from `reps` randomizations.
+  ([`pd()`](https://daijiang.github.io/phyr/reference/pd.md) and
+  [`mpd()`](https://daijiang.github.io/phyr/reference/mpd.md) give their
+  exact values by default;
+  [`psv()`](https://daijiang.github.io/phyr/reference/psd.md) and
+  [`psr()`](https://daijiang.github.io/phyr/reference/psd.md) give the
+  expected variances, with `compute.var`: see the section on names in
+  [`psd`](https://daijiang.github.io/phyr/reference/psd.md).)
 
 - reps:
 

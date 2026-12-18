@@ -6,7 +6,7 @@ Calculate pairwise site PCD, users can specify expected values from
 ## Usage
 
 ``` r
-pcd(comm, tree, expectation = NULL, cpp = TRUE, verbose = TRUE, ...)
+pcd(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
 ```
 
 ## Arguments
@@ -26,8 +26,12 @@ pcd(comm, tree, expectation = NULL, cpp = TRUE, verbose = TRUE, ...)
 
 - expectation:
 
-  nsp_pool, psv_bar, psv_pool, and nsr calculated from
+  The result of
+  [`pcd_pred()`](https://daijiang.github.io/phyr/reference/pcd_pred.md)
+  (`nsp_pool`, `psv_bar`, `psv_pool`, `nsr` and `sp_pool`). If `NULL`
+  (default), it is computed from `comm` with
   [`pcd_pred()`](https://daijiang.github.io/phyr/reference/pcd_pred.md).
+  The species of `comm` must be in its pool (an error otherwise).
 
 - cpp:
 
@@ -35,15 +39,20 @@ pcd(comm, tree, expectation = NULL, cpp = TRUE, verbose = TRUE, ...)
 
 - verbose:
 
-  Do you want to see the progress?
+  Whether to print the progress (the index of each site).
 
 - ...:
 
-  Other arguments.
+  Arguments passed to
+  [`pcd_pred()`](https://daijiang.github.io/phyr/reference/pcd_pred.md)
+  when `expectation` is `NULL` (e.g. `reps`).
 
 ## Value
 
-A list of a variety of pairwise dissimilarities.
+A list of `dist` objects: `PCD`, its compositional (`PCDc`) and
+phylogenetic (`PCDp`) components (`PCD = PCDc * PCDp`), and the
+unstandardized `D_pairwise` and the Sorensen dissimilarity
+`dsor_pairwise`.
 
 ## References
 
@@ -60,8 +69,6 @@ which also gives PCD, with PhyloSor and UniFrac
 ``` r
 x1 = pcd_pred(comm_1 = comm_a, comm_2 = comm_b, tree = phylotree, reps = 100)
 pcd(comm = comm_a, tree = phylotree, expectation = x1)
-#> Dropping tips from the phylogeny that are not in the community data
-#> 1 2 3 4 5 6 7 8 9 10 11 12 13 14 
 #> $PCD
 #>           s3293     s3294     s3295     s3296     s3297     s3299     s3300
 #> s3294 0.9914498                                                            

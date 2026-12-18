@@ -87,7 +87,10 @@ psd(
 ## Value
 
 Returns a dataframe of the respective phylogenetic species diversity
-metric values
+metric values, one row per site, with species richness `SR` and, with
+`compute.var = TRUE`, the expected variance `vars` of PSV (for `psv`) or
+PSR (for `psr`); `psd` gives both, as `vars` (PSV) and `PSR_vars` (PSR).
+`psv.spp` returns a named vector.
 
 ## Details
 
@@ -121,16 +124,40 @@ than calling `psv`, `psc`, `psr` and `pse` one by one.
 
 These metrics are bounded either between zero and one (PSV, PSE, PSC) or
 zero and species richness (PSR); but the metrics asymptotically approach
-zero as relatedness increases. Zero can be assigned to communities with
-less than two species, but conclusions drawn from assigning communities
-zero values need be carefully explored for any data set. The data sets
-need not be species-community data sets but may be any community data
-set with an associated phylogeny.
+zero as relatedness increases. Communities with fewer than two species
+get NA. The data sets need not be species-community data sets but may be
+any community data set with an associated phylogeny.
+
+## Names of arguments and columns
+
+`psv()`, `psr()`, `pse()`, `psc()` and `psd()` keep the names of
+picante: the columns `PSVs`, `PSR`, `PSEs`, `PSCs` and `vars` (and
+`PSR_vars` of `psd()`), and the argument `compute.var`, which gives the
+expected variances under the null model (not standardized effect sizes).
+[`pd()`](https://daijiang.github.io/phyr/reference/pd.md) and
+[`mpd()`](https://daijiang.github.io/phyr/reference/mpd.md) use instead
+`standardize = TRUE` (the default) for the mean, standard deviation and
+standardized effect size under the null model (e.g. `MPD_mean`,
+`MPD_sd`, `MPD_ses`).
+[`phylo_alpha()`](https://daijiang.github.io/phyr/reference/phylo_alpha.md)
+computes all these indices in one call, with the same names for all of
+them (`PSV`, `PSV_mean`, `PSV_sd`, `PSV_ses`, ...); its `standardize` is
+`FALSE` by default, as the indices without exact null moments need
+randomizations. The standardized effect size of PSV is
+`(PSVs - PSV of the pool) / sqrt(vars)`, the `PSV_ses` of
+`phylo_alpha(standardize = TRUE)`.
 
 ## References
 
 Helmus M.R., Bland T.J., Williams C.K. & Ives A.R. 2007. Phylogenetic
 measures of biodiversity. American Naturalist, 169, E68-E83
+
+## See also
+
+[`phylo_alpha`](https://daijiang.github.io/phyr/reference/phylo_alpha.md)
+(all the indices, with standardized effect sizes),
+[`mpd`](https://daijiang.github.io/phyr/reference/mpd.md),
+[`pd`](https://daijiang.github.io/phyr/reference/pd.md)
 
 ## Author
 

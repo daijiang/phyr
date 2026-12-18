@@ -55,9 +55,9 @@ get_design_matrix(formula, data, random.effects, na.action = NULL)
 
   The formula can have offsets, e.g. `+ offset(log(effort))` for counts
   with different sampling efforts or areas: terms of the linear
-  predictor with a known coefficient of one. They are supported with
-  `method = "Laplace"` (binomial, poisson and negative binomial models)
-  and `bayes = TRUE`, and are included in the predicted values
+  predictor with a known coefficient of one. They are supported for
+  gaussian models, with `method = "Laplace"` (the other families) and
+  with `bayes = TRUE`, and are included in the predicted values
   ([`predict()`](https://rdrr.io/r/stats/predict.html),
   [`fitted()`](https://rdrr.io/r/stats/fitted.values.html),
   [`simulate()`](https://rdrr.io/r/stats/simulate.html); with `newdata`,
@@ -68,12 +68,13 @@ get_design_matrix(formula, data, random.effects, na.action = NULL)
   A [`data.frame`](https://rdrr.io/r/base/data.frame.html) containing
   the variables named in formula. Rows with missing values in the
   response, the fixed effects, the grouping variables or the covariates
-  of random slopes are dropped before fitting; this is equivalent to
-  removing those rows from `data` manually before calling `pglmm`. As a
-  result, `pglmm(data_with_NAs)` and `pglmm(na.omit(data[, vars]))`
-  (with `vars` the variables of the model) produce identical estimates.
-  With `random.effects`, the rows with missing values in the response or
-  the fixed effects are dropped, together with their values in
+  of random slopes (or the weights) are dropped before fitting, with a
+  message giving their number; this is equivalent to removing those rows
+  from `data` manually before calling `pglmm`. As a result,
+  `pglmm(data_with_NAs)` and `pglmm(na.omit(data[, vars]))` (with `vars`
+  the variables of the model) produce identical estimates. With
+  `random.effects`, the rows with missing values in the response or the
+  fixed effects are dropped, together with their values in
   `random.effects`.
 
 - random.effects:

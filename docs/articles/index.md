@@ -5,8 +5,8 @@
 - [Usage of pglmm()](https://daijiang.github.io/phyr/articles/pglmm.md):
 - [pglmm example with empirical
   data](https://daijiang.github.io/phyr/articles/phyr_example_empirical.md):
-- [Plot random terms of
-  communityPGLMM](https://daijiang.github.io/phyr/articles/plot-re.md):
+- [Plotting the random terms of pglmm()
+  models](https://daijiang.github.io/phyr/articles/plot-re.md):
 
 ### Phylogenetic diversity
 

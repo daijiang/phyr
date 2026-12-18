@@ -13,6 +13,9 @@ simulate(
   re.form = NULL,
   ntry = 5,
   full = FALSE,
+  newdata = NULL,
+  allow.new.levels = FALSE,
+  cov_ranef = NULL,
   ...
 )
 ```
@@ -41,7 +44,13 @@ simulate(
   deterministic part of the simulation (i.e Xb + Zu); if `NA` or `~0`,
   condition on none of the random effects: new values of the random
   effects are drawn for each group with the estimated variances of
-  random terms.
+  random terms; a formula with random terms (as for
+  [`predict.communityPGLMM()`](https://daijiang.github.io/phyr/reference/predict.communityPGLMM.md);
+  `bayes = FALSE`) conditions on these terms and draws new values of the
+  others (with the observation-level term `1|obs` drawn for each
+  observation). With `re.form = NA`, simulations are not available yet
+  for models with repulsion fitted with `sparse = TRUE` or
+  `method = "Laplace"`.
 
 - ntry:
 
@@ -57,18 +66,56 @@ simulate(
   simulation will be done with an approximation of the full joint
   posterior (rather than the marginal posterior, which is the default).
   This method is much slower but is often more stable, and is
-  technically more accurate.
+  technically more accurate. With the default (`full = FALSE`) and
+  `re.form = NULL`, the mean of each observation is drawn from its own
+  posterior marginal, so that the posterior correlations between
+  observations (e.g. of a species) are not kept; with `re.form = NA`,
+  the fixed effects are drawn from their marginals with their posterior
+  correlations.
+
+- newdata:
+
+  An optional data frame (models fitted with `bayes = FALSE`): responses
+  are simulated for its rows, as new observations, from the predictions
+  of [`predict()`](https://rdrr.io/r/stats/predict.html) with `newdata`
+  (with `re.form = NULL`, conditional on the estimates of the random
+  effects; with `re.form = NA`, with new values of the random effects of
+  the levels of `newdata`, drawn with their covariances; with a formula,
+  conditional on its terms and with new values for the others). The
+  observation-level term `1|obs` is drawn anew for each row. For
+  binomial models with more than one trial, the numbers of trials are
+  taken from the response of `newdata` (`cbind(successes, failures)`).
+  Gaussian responses are simulated without prior weights.
+
+- allow.new.levels, cov_ranef:
+
+  As for
+  [`predict.communityPGLMM()`](https://daijiang.github.io/phyr/reference/predict.communityPGLMM.md)
+  (with `newdata`); with `re.form = NA`, the species of phylogenetic
+  terms must be in the phylogeny of the fit or in `cov_ranef`.
 
 - ...:
 
   optional additional arguments (none are used in `.simulateFormula`)
+
+## Value
+
+A matrix of simulated responses, one row per observation (in the order
+of the data used in the fit, or of `newdata`) and one column per
+simulation. Binomial responses given as proportions with the numbers of
+trials as `weights` are simulated as proportions. Prior weights are used
+for gaussian models (the residual variance of an observation is
+`s2resid / w`) and as the numbers of trials of the binomial families;
+the prior weights that multiply the log-likelihood of the other families
+(poisson, negative binomial, Gamma, beta, zero-inflated poisson and
+negative binomial) are ignored, with a warning.
 
 ## Residual diagnostics with DHARMa
 
 The DHARMa package calculates scaled (quantile) residuals from
 simulations of a fitted model, to check the distribution, dispersion and
 other assumptions of the model.
-[`DHARMa::simulateResiduals()`](https://rdrr.io/pkg/DHARMa/man/simulateResiduals.html)
+[`DHARMa::simulateResiduals()`](https://florianhartig.github.io/DHARMa/reference/simulateResiduals.html)
 works with models fitted by
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
 `bayes = FALSE` (all families), through

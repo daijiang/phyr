@@ -89,7 +89,10 @@ Ecography, 39, 709-714.
 
 [`mpd`](https://daijiang.github.io/phyr/reference/mpd.md),
 [`psv`](https://daijiang.github.io/phyr/reference/psd.md),
-[`phylo_beta`](https://daijiang.github.io/phyr/reference/phylo_beta.md)
+[`phylo_beta`](https://daijiang.github.io/phyr/reference/phylo_beta.md),
+[`phylo_alpha`](https://daijiang.github.io/phyr/reference/phylo_alpha.md)
+(all the indices, with the same names; see the section on names in
+[`psd`](https://daijiang.github.io/phyr/reference/psd.md))
 
 ## Examples
 

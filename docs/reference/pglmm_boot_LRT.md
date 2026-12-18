@@ -68,12 +68,18 @@ the boundary (zero), where the chi-square test is conservative.
 As with [`anova()`](https://rdrr.io/r/stats/anova.html), models fitted
 with `REML = TRUE` that differ in their fixed effects are refitted by
 maximum likelihood first. The models must have been fitted with
-`bayes = FALSE` (and binomial and poisson models with
-`method = "Laplace"`) to the same data, and from a call that can be
-evaluated again (their data in the environment of their formula, as for
-[`update()`](https://rdrr.io/r/stats/update.html)). Simulations ignore
-the prior weights of poisson, negative binomial and Gamma models (as
-[`simulate.communityPGLMM()`](https://daijiang.github.io/phyr/reference/simulate.communityPGLMM.md)).
+`bayes = FALSE` (and the families other than gaussian with
+`method = "Laplace"`, the default) to the same data, and from a call
+that can be evaluated again (their data in the environment of their
+formula, as for [`update()`](https://rdrr.io/r/stats/update.html)).
+Simulations ignore the prior weights that multiply the log-likelihood
+(of the poisson, negative binomial, Gamma, beta and zero-inflated
+poisson and negative binomial families; the weights of the binomial
+families are numbers of trials, which are kept), as
+[`simulate.communityPGLMM()`](https://daijiang.github.io/phyr/reference/simulate.communityPGLMM.md).
+The test is not available yet for models with repulsion fitted with
+`sparse = TRUE` or `method = "Laplace"`, whose random effects cannot be
+simulated anew.
 
 ## See also
 

@@ -1,4 +1,4 @@
-# Plot random terms of communityPGLMM
+# Plotting the random terms of pglmm() models
 
 This vignette will show how to visualize the var-covariance matrix of
 random terms for `communityPGLMM` models.
@@ -123,13 +123,15 @@ summary(mod_1)
 ## 
 ## Random effects:
 ##             Variance Std.Dev
-## 1|sp          0.0000  0.0000
-## 1|sp__        0.4807  0.6933
-## 1|site        0.0000  0.0000
-## env|sp        0.0000  0.0000
-## env|sp__      0.5121  0.7156
-## 1|sp__@site   0.1987  0.4457
-## residual      1.4605  1.2085
+## 1|sp          0.0000   0.000
+## 1|sp__        1.0254   1.013
+## 1|site        0.0000   0.000
+## env|sp        0.0000   0.000
+## env|sp__      1.0926   1.045
+## 1|sp__@site   0.4238   0.651
+## residual      1.4605   1.208
+## 
+## Number of observations: 35; groups: sp, 7; site, 5
 ## 
 ## Fixed effects:
 ##               Value Std.Error Zscore Pvalue
@@ -295,8 +297,8 @@ mod1sim = pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__
 ![](plot-re_files/figure-html/unnamed-chunk-12-1.png)
 
 For the `1|sp__` panel, we can see that closely related species have
-similar value across all sites. While the \``|sp__@site` panel shows
-that closely related species within each site have similar values.
+similar value across all sites. While the `1|sp__@site` panel shows that
+closely related species within each site have similar values.
 
 By default, we added a phylogeny for species at the top of each panel
 when we show the simulated site by species matrices. This can be

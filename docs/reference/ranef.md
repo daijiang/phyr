@@ -10,6 +10,9 @@ ranef(object, condVar = FALSE, ...)
 
 # S3 method for class 'ranef.pglmm'
 print(x, n = 10L, ...)
+
+# S3 method for class 'ranef.pglmm'
+as.data.frame(x, row.names = NULL, optional = FALSE, ...)
 ```
 
 ## Arguments
@@ -40,15 +43,21 @@ print(x, n = 10L, ...)
 
   Number of rows to print for each random term.
 
+- row.names, optional:
+
+  Ignored (for compatibility with the generic).
+
 ## Value
 
-A named list with one data frame for each random term, in the same order
-as the random terms of the model. Each data frame has one row per level,
-with one or two columns to identify the level (named after the grouping
-variables), and a column `estimate`. For `bayes = FALSE` and
-`condVar = TRUE`, there is also a column `se`. For `bayes = TRUE`, there
-are also columns `sd`, `lower` and `upper` (posterior standard deviation
-and 95% credible interval).
+A named list (of class `ranef.pglmm`) with one data frame for each
+random term, in the same order as the random terms of the model. Each
+data frame has one row per level, with one or two columns to identify
+the level (named after the grouping variables), and a column `estimate`.
+For `bayes = FALSE` and `condVar = TRUE`, there is also a column `se`.
+For `bayes = TRUE`, there are also columns `sd`, `lower` and `upper`
+(posterior standard deviation and 95% credible interval).
+[`as.data.frame()`](https://rdrr.io/r/base/as.data.frame.html) gives
+them in one data frame (see Details).
 
 ## Details
 
@@ -75,9 +84,10 @@ models (`bayes = TRUE`), the estimates are summaries of the posterior
 marginal distributions of the latent random effects.
 
 All estimates are on the scale of the linear predictor. They do not
-depend on the standardization of the covariance matrices (e.g. to have
-determinant of one), because the estimated variance of the random term
-absorbs it.
+depend on the standardization of the covariance matrices
+(`standardize_cov` of
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)),
+because the estimated variance of the random term absorbs it.
 
 A phylogenetic term such as `(1 | sp__)` is fitted as two random terms
 (see [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)): a
@@ -90,6 +100,22 @@ Only the levels that appear in the data have an estimate (e.g. not the
 species that are in the phylogeny but not in the data). Note that the
 levels are in the order of their first appearance in the data, not
 sorted alphabetically as in `lme4`.
+
+[`as.data.frame()`](https://rdrr.io/r/base/as.data.frame.html) of the
+output of `ranef()` gives one long data frame for all the random terms,
+as [`as.data.frame()`](https://rdrr.io/r/base/as.data.frame.html) of
+[`lme4::ranef()`](https://rdrr.io/pkg/nlme/man/random.effects.html),
+with the columns `component` (the name of the random term, as in
+`names(ranef(fit))`, e.g. `"1|sp__"`), `grpvar` (its grouping variables,
+e.g. `"sp__"`, `"sp"` or `"sp__@site"`, so that the phylogenetic and
+non-phylogenetic terms of a species can be told apart), `term` (the
+covariate of the term: `"(Intercept)"`, or e.g. `"x"` for `(x | sp)`;
+`NA` for `random.effects` lists), `grp` (the level, with the levels of
+the two grouping variables of nested terms joined by `":"`, e.g.
+`"t1:s1"`, as in `lme4`), `condval` (the estimate) and, when available,
+`condsd` (the conditional standard deviation of `condVar = TRUE`, or the
+posterior standard deviation of `bayes = TRUE`); for `bayes = TRUE`,
+also `lower` and `upper` (95% credible interval).
 
 ## See also
 
@@ -202,9 +228,19 @@ head(ranef(fit, condVar = TRUE)[["1|sp__"]])
 
 # variances of the random terms
 VarCorr(fit)
-#>           Variance   Std.Dev
-#> 1|sp     0.0000000 0.0000000
-#> 1|sp__   0.7748109 0.8802334
-#> 1|site   0.0000000 0.0000000
-#> residual 3.2656287 1.8071051
+#>          Variance  Std.Dev
+#> 1|sp     0.000000 0.000000
+#> 1|sp__   1.172953 1.083030
+#> 1|site   0.000000 0.000000
+#> residual 3.265629 1.807105
+
+# all the random terms in one data frame, as lme4
+head(as.data.frame(ranef(fit, condVar = TRUE)))
+#>   component grpvar        term                       grp condval condsd
+#> 1      1|sp     sp (Intercept)               Acer_rubrum       0      0
+#> 2      1|sp     sp (Intercept)      Achillea_millefolium       0      0
+#> 3      1|sp     sp (Intercept)           Amelanchier_spp       0      0
+#> 4      1|sp     sp (Intercept)       Andropogon_gerardii       0      0
+#> 5      1|sp     sp (Intercept)      Anemone_quinquefolia       0      0
+#> 6      1|sp     sp (Intercept) Apocynum_androsaemifolium       0      0
 ```

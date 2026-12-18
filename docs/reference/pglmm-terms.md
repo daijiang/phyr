@@ -80,12 +80,52 @@ Other packages that work with these models, through
 terms with [`car::Anova()`](https://rdrr.io/pkg/car/man/Anova.html) and
 of linear hypotheses with
 [`car::linearHypothesis()`](https://rdrr.io/pkg/car/man/linearHypothesis.html);
-multiple comparisons with `multcomp::glht()`; likelihood ratio tests
-with [`lmtest::lrtest()`](https://rdrr.io/pkg/lmtest/man/lrtest.html);
-model selection and averaging with `MuMIn::dredge()` (with
-`options(na.action = "na.fail")`), `MuMIn::model.sel()` and
-`MuMIn::model.avg()`, which keep the random terms of the global model in
-all the submodels; and plots of predictions with ggeffects through
-emmeans
-(`ggeffects::predict_response(fit, "x", margin = "marginalmeans")` or
-[`ggeffects::ggemmeans()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)).
+multiple comparisons with
+[`multcomp::glht()`](https://rdrr.io/pkg/multcomp/man/glht.html);
+likelihood ratio tests with
+[`lmtest::lrtest()`](https://rdrr.io/pkg/lmtest/man/lrtest.html); model
+selection and averaging with
+[`MuMIn::dredge()`](https://rdrr.io/pkg/MuMIn/man/dredge.html) (with
+`options(na.action = "na.fail")`),
+[`MuMIn::model.sel()`](https://rdrr.io/pkg/MuMIn/man/model.sel.html) and
+[`MuMIn::model.avg()`](https://rdrr.io/pkg/MuMIn/man/model.avg.html),
+which keep the random terms of the global model in all the submodels.
+
+Plots and tables of predictions with ggeffects:
+[`ggeffects::ggpredict()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)
+and
+[`ggeffects::predict_response()`](https://strengejacke.github.io/ggeffects/reference/predict_response.html)
+(with its default `margin = "mean_reference"`) use
+[`predict()`](https://rdrr.io/r/stats/predict.html) (phyr has a method
+for the ggeffects generic `get_predictions()`, and for the insight
+generics `find_formula()`, `get_data()` and `model_info()` that
+ggeffects uses to find the random terms, as insight and ggeffects have
+for `glmmTMB()` models). With `type = "fixed"` (the default), the
+predictions are those of the fixed effects (`re.form = NA`), with
+confidence intervals from their covariance matrix, on the scale of the
+response; for zero-inflated models, they are the conditional mean, and
+with `type = "zero_inflated"`, the mean times \\1 - zi\\. ggeffects
+gives the grouping variables of the random terms that are not in `terms`
+a typical level, which it lists under "Adjusted for" (it sets them to
+`NA`, the population level, only for the model classes that it knows):
+with `type = "fixed"`, these levels are not used. With `type = "random"`
+(or `"zero_inflated_random"`), the predictions are conditional on the
+random effects of the levels of the grid: those given in `terms` (e.g.
+`ggpredict(fit, c("x", "sp [sp1, sp2]"), type = "random")`), and the
+typical levels of the other grouping variables.
+`interval = "prediction"` adds the residual variance of gaussian models.
+Models fitted with `bayes = TRUE` get credible intervals, from samples
+of the posterior (see
+[`predict.communityPGLMM()`](https://daijiang.github.io/phyr/reference/predict.communityPGLMM.md);
+with `type = "random"`, of the joint posterior, which takes a few
+seconds or more; `ci_level = NA` gives the predictions without
+intervals).
+[`ggeffects::ggemmeans()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)
+(`margin = "marginalmeans"`) works through emmeans.
+
+performance does not know these models:
+[`performance::r2()`](https://easystats.github.io/performance/reference/r2.html)
+and
+[`performance::icc()`](https://easystats.github.io/performance/reference/icc.html)
+do not give the values of mixed models. For R2 of these models, use
+[`rr2::R2()`](https://rdrr.io/pkg/rr2/man/R2.html).
