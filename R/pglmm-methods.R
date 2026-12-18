@@ -494,6 +494,53 @@ pglmm_logLik <- function(object) {
   structure(ll, df = as.numeric(df), nobs = nobs(object), class = "logLik")
 }
 
+#' AIC of a communityPGLMM model for drop1() and step()
+#'
+#' `extractAIC()` gives the number of parameters and the AIC of a model fitted
+#' by maximum likelihood (`REML = FALSE`) with `method = "Laplace"` (the
+#' default), so that [stats::drop1()] and [stats::step()] can compare models
+#' with different fixed effects. Restricted likelihoods (`REML = TRUE`, the
+#' default of gaussian models) of models with different fixed effects cannot be
+#' compared, nor can the log-likelihoods of PQL fits: these fits, and those
+#' with `bayes = TRUE`, are an error.
+#'
+#' @param fit A model fitted by [pglmm()] or [pglmm_compare()].
+#' @param scale Not used.
+#' @param k The weight of the number of parameters (2 for AIC, `log(nobs)` for
+#'   BIC).
+#' @param ... Not used.
+#' @return The number of parameters and the AIC (or the criterion of `k`).
+#' @method extractAIC communityPGLMM
+#' @export
+extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
+  if (isTRUE(fit$REML)) {
+    stop("extractAIC() (drop1(), step()) needs models fitted with REML = FALSE: restricted ",
+         "likelihoods of models with different fixed effects cannot be compared.", call. = FALSE)
+  }
+  if (identical(fit$method, "PQL")) {
+    stop("extractAIC() (drop1(), step()) needs models fitted with method = \"Laplace\": the ",
+         "log-likelihood of PQL is that of the working gaussian model.", call. = FALSE)
+  }
+  ll <- pglmm_logLik(fit)
+  df <- attr(ll, "df")
+  c(df, -2 * as.numeric(ll) + k * df)
+}
+
+#' Prior weights of a communityPGLMM model
+#'
+#' The prior weights of the fit (`weights` of [pglmm()]; for binomial
+#' proportions, the numbers of trials), one per observation used, and 1 for
+#' all observations of a fit without weights.
+#'
+#' @param object A model fitted by [pglmm()] or [pglmm_compare()].
+#' @param ... Not used.
+#' @return A numeric vector.
+#' @method weights communityPGLMM
+#' @export
+weights.communityPGLMM <- function(object, ...) {
+  if (is.null(object$prior.weights)) rep(1, nobs(object)) else as.vector(object$prior.weights)
+}
+
 #' Extracting the Model Frame from a communityPGLMM Model
 #' object
 #'

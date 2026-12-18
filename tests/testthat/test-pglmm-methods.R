@@ -203,3 +203,30 @@ test_that("tidy(labels = \"broom.mixed\") labels the random terms as broom.mixed
   expect_equal(r$term, bm$term)
   expect_equal(r$estimate, bm$estimate, tolerance = 1e-3)
 })
+
+test_that("weights() gives the prior weights, and extractAIC() lets drop1() and step() compare fixed effects", {
+  dd <- methods_data()
+  d <- dd$d
+  d$x2 <- rnorm(nrow(d))
+  w <- runif(nrow(d), 0.5, 2)
+  m <- qpglmm(y ~ x + x2 + (1 | sp) + (1 | site), d, weights = w, REML = FALSE)
+  # (weights() was NULL)
+  expect_equal(weights(m), w)
+  expect_equal(weights(qpglmm(y ~ x + (1 | sp) + (1 | site), d)), rep(1, nrow(d)))
+  # binomial proportions: the numbers of trials
+  d$n <- rep(1:3, length.out = nrow(d))
+  d$prop <- rbinom(nrow(d), d$n, 0.4) / d$n
+  mb <- qpglmm(prop ~ x + (1 | sp) + (1 | site), d, "binomial", weights = n)
+  expect_equal(weights(mb), d$n)
+  # (no applicable method for 'extractAIC')
+  expect_equal(extractAIC(m), c(6, AIC(m)))
+  expect_equal(extractAIC(m, k = log(nobs(m)))[2], BIC(m))
+  dr <- drop1(m, test = "Chisq")
+  m1 <- qpglmm(y ~ x + (1 | sp) + (1 | site), d, weights = w, REML = FALSE)
+  expect_equal(dr["x2", "AIC"], AIC(m1))
+  expect_equal(dr["x2", "LRT"], 2 * (m$logLik - m1$logLik))
+  expect_identical(attr(terms(formula(step(m, trace = 0))), "term.labels")[1], "x")
+  expect_error(extractAIC(qpglmm(y ~ x + (1 | sp) + (1 | site), d)), "REML = FALSE")
+  expect_error(extractAIC(qpglmm(pa ~ x + (1 | sp) + (1 | site), d, "binomial", method = "PQL", REML = FALSE)),
+               "Laplace")
+})
