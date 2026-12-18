@@ -15,6 +15,7 @@
   level = 0.95,
   cov_ranef = NULL,
   nsamp = 1000,
+  na.action = stats::na.pass,
   ...
 )
 }
@@ -45,8 +46,9 @@ logit (\code{bayes = FALSE}; these two do not depend on \code{re.form}).}
 
 \item{allow.new.levels}{Whether to allow levels of grouping variables in
 \code{newdata} that were not in the data used to fit the model. If \code{TRUE},
-their random effects are set to zero; if \code{FALSE} (default), they give an
-error. Only used with \code{newdata}.}
+their random effects are set to zero (also for missing levels, \code{NA}, as
+\code{lme4}); if \code{FALSE} (default), they give an error (and missing levels give
+\code{NA}). Only used with \code{newdata}.}
 
 \item{se.fit}{Whether to return the standard errors of the predictions
 (for models fitted with \code{bayes = TRUE}, the posterior standard
@@ -80,6 +82,11 @@ Details).}
 
 \item{nsamp}{Number of samples of the posterior used for \code{se.fit} and
 \code{interval} of models fitted with \code{bayes = TRUE}.}
+
+\item{na.action}{For \code{newdata}: what to do with its rows whose predictions
+are missing (missing values of the predictors), as \code{predict()} of \code{lme4}:
+\link{na.pass} (default) and \link{na.exclude} keep them (\code{NA}), \link{na.omit} drops
+them, \link{na.fail} gives an error.}
 
 \item{...}{Additional arguments passed to \code{\link[=pglmm_predicted_values]{pglmm_predicted_values()}} when
 \code{newdata} is \code{NULL}, e.g. \code{gaussian.pred}.}

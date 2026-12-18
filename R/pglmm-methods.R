@@ -16,11 +16,29 @@ pglmm_coef_names <- function(object) {
 #' approximation), with the posterior standard deviations (`B.se`).
 #'
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
+#' @param full For zero-inflated models fitted with `bayes = FALSE`: `TRUE`
+#'   gives the covariance matrix of the fixed effects and the coefficients of
+#'   zero inflation (logit scale, named `"zi~(Intercept)"`, ...), as
+#'   `vcov(full = TRUE)` of `glmmTMB` (without the variances). Other models have
+#'   only that of the fixed effects (with a warning).
 #' @param ... Ignored.
 #' @return A matrix, with the names of the fixed effects.
 #' @method vcov communityPGLMM
 #' @export
-vcov.communityPGLMM <- function(object, ...) {
+vcov.communityPGLMM <- function(object, full = FALSE, ...) {
+  if (isTRUE(full)) {
+    zc <- pglmm_zi_coefs(object)
+    if (!is.null(zc) && !is.null(object$zi.Bcov)) {
+      V <- vcov.communityPGLMM(object)
+      zn <- paste0("zi~", names(zc$coef))
+      C <- object$zi.Bcov
+      out <- rbind(cbind(V, C), cbind(t(C), zc$cov))
+      dimnames(out) <- list(c(rownames(V), zn), c(rownames(V), zn))
+      return(out)
+    }
+    warning("vcov(full = TRUE): only the covariance matrix of the fixed effects is available ",
+            "for this model.", call. = FALSE)
+  }
   if (isTRUE(object$bayes) && (is.null(object$B.cov) || is.null(object$B.se))) {
     stop("vcov() needs the posterior covariance matrix of the fixed effects, which this fit ",
          "does not have (fitted by phyr 1.9.7 or earlier, or with control.fixed = list(",
@@ -179,7 +197,7 @@ pglmm_ml_models <- function(mods, refit = TRUE) {
   }, TRUE))
   if (any(reml) && (!same.fixed || !all(reml))) {
     if (!refit) {
-      warning(if (!same.fixed) {
+      warning(if (!same.fixed && all(reml)) {
         "Restricted log-likelihoods (REML = TRUE) of models with different fixed effects "
       } else {
         "Restricted log-likelihoods (REML = TRUE) and log-likelihoods (REML = FALSE) "
@@ -626,8 +644,10 @@ extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
 #' Prior weights of a communityPGLMM model
 #'
 #' The prior weights of the fit (`weights` of [pglmm()]; for binomial
-#' proportions, the numbers of trials), one per observation used, and 1 for
-#' all observations of a fit without weights.
+#' models, the numbers of trials, also of `cbind(successes, failures)`, as
+#' [glm()] and `lme4`), one per observation used, and 1 for all observations
+#' of a fit without weights. With `na.action = na.exclude`, `NA` for the rows
+#' with missing values (as [fitted()]).
 #'
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param ... Not used.
@@ -635,7 +655,15 @@ extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
 #' @method weights communityPGLMM
 #' @export
 weights.communityPGLMM <- function(object, ...) {
-  if (is.null(object$prior.weights)) rep(1, nobs(object)) else as.vector(object$prior.weights)
+  w <- if (pglmm_trials_family(object$family)) {
+    rep_len(as.numeric(pglmm_binomial_size(object)), nobs(object))
+  } else if (is.null(object$prior.weights)) {
+    rep(1, nobs(object))
+  } else {
+    as.vector(object$prior.weights)
+  }
+  if (pglmm_na_pad(object)) w <- pglmm_napad(object, w)
+  w
 }
 
 #' Extracting the Model Frame from a communityPGLMM Model

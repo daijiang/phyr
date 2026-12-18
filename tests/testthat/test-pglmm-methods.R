@@ -425,3 +425,59 @@ test_that("na.action = na.exclude with bayes = TRUE", {
     }
   }
 })
+
+test_that("lme4 conventions: names, weights(), predict(na.action), missing levels, vcov(full)", {
+  set.seed(1)
+  d <- data.frame(sp = rep(letters[1:10], 8), site = rep(paste0("s", 1:8), each = 10), x = rnorm(80))
+  d$y <- rnorm(80)
+  d$n <- sample(2:6, 80, TRUE)
+  d$k <- rbinom(80, d$n, 0.4)
+  rownames(d) <- paste0("r", 1:80)
+  d$x[3] <- NA
+  m <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d, na.action = na.exclude))
+  # fitted values and residuals named by the rows of the data, padded
+  expect_equal(names(fitted(m)), rownames(d))
+  expect_equal(names(residuals(m)), rownames(d))
+  expect_length(weights(m), 80)
+  expect_true(is.na(weights(m)[3]))
+  # binomial models: the numbers of trials (also of cbind())
+  b <- quiet(pglmm(cbind(k, n - k) ~ 1 + (1 | sp), d, family = "binomial"))
+  expect_equal(unname(weights(b)), d$n)
+  # predict(newdata): na.action, and missing levels with allow.new.levels
+  nd <- d[1:6, ]
+  nd$site[2] <- NA
+  expect_equal(rownames(predict(m, newdata = nd, na.action = na.omit)), c("r1", "r4", "r5", "r6"))
+  expect_error(predict(m, newdata = nd, na.action = na.fail), "missing values")
+  p <- predict(m, newdata = nd, allow.new.levels = TRUE)
+  expect_true(is.finite(p["r2", 1]) && is.na(p["r3", 1]))
+  expect_equal(p["r2", 1], predict(m, newdata = nd[2, ], re.form = ~ (1 | sp))[, 1])
+  expect_error(model.matrix(m, type = "random"), "fixed effects only")
+  expect_warning(confint(m, parm = "fixed", method = "Wald"), "method is not used")
+  expect_warning(vcov(m, full = TRUE), "only the covariance matrix")
+  expect_equal(nobs(quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d, subset = TRUE))), 79)
+  # (logical variables with contrasts: no warning in predict())
+  d$lg <- !is.na(d$x) & d$x > 0
+  mc <- quiet(pglmm(y ~ lg + (1 | sp) + (1 | site), d, contrasts = list(lg = "contr.sum")))
+  expect_silent(predict(mc, newdata = d[4:6, ], re.form = NA))
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("lme4")
+  l <- lme4::lmer(y ~ x + (1 | sp) + (1 | site), d, na.action = na.exclude)
+  expect_equal(predict(m, newdata = nd, allow.new.levels = TRUE)[, 1],
+               predict(l, newdata = nd, allow.new.levels = TRUE), tolerance = 1e-4)
+})
+
+test_that("vcov(full = TRUE) of zero-inflated models: with the coefficients of zero inflation", {
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("glmmTMB")
+  S <- local({
+    e <- new.env()
+    utils::data("Salamanders", package = "glmmTMB", envir = e)
+    e$Salamanders
+  })
+  p <- qpglmm(count ~ mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = ~mined,
+              REML = FALSE)
+  g <- glmmTMB::glmmTMB(count ~ mined + (1 | site), S, family = poisson, ziformula = ~mined)
+  V <- vcov(p, full = TRUE)
+  expect_equal(rownames(V), c("(Intercept)", "minedno", "zi~(Intercept)", "zi~minedno"))
+  expect_equal(unname(V), unname(vcov(g, full = TRUE)[1:4, 1:4]), tolerance = 1e-3)
+})

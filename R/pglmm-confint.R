@@ -68,6 +68,11 @@
 #' @method confint communityPGLMM
 #' @export
 confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
+  if (!is.null(list(...)$method)) {
+    warning("method is not used: the intervals are Wald intervals for the fixed effects (and ",
+            "the coefficients of zero inflation) and profile intervals for the variances (see ",
+            "?confint.communityPGLMM).", call. = FALSE)
+  }
   if (!is.numeric(level) || length(level) != 1 || level <= 0 || level >= 1) {
     stop("level must be a number between 0 and 1.", call. = FALSE)
   }

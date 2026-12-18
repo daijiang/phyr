@@ -163,8 +163,8 @@ test_that("methods of negative binomial models", {
   expect_identical(attr(logLik(m), "df"), 6)
 
   mu <- fitted(m)
-  expect_equal(mu, exp(pglmm_predicted_values(m)$Y_hat))
-  expect_equal(unname(predict(m, newdata = dn[1:5, ], type = "response")[, 1]), mu[1:5])
+  expect_equal(mu, exp(pglmm_predicted_values(m)$Y_hat), ignore_attr = TRUE)
+  expect_equal(unname(predict(m, newdata = dn[1:5, ], type = "response")[, 1]), mu[1:5], ignore_attr = TRUE)
   expect_equal(residuals(m, type = "response"), dn$y - mu)
   dev <- MASS::negative.binomial(m$theta)$dev.resids(dn$y, mu, rep(1, nrow(dn)))
   expect_equal(residuals(m), sign(dn$y - mu) * sqrt(dev))
@@ -215,7 +215,7 @@ test_that("negative binomial models with bayes = TRUE", {
   bzp <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), data = dz, family = "zeroinflated.nbinomial",
                      bayes = TRUE))
   expect_gt(bzp$zi, 0.1)
-  expect_equal(fitted(bzp), (1 - bzp$zi) * bzp$mu[, 1])
+  expect_equal(fitted(bzp), (1 - bzp$zi) * bzp$mu[, 1], ignore_attr = TRUE)
   mz <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = dz, family = "zeroinflated.nbinomial")
   expect_gt(cor(log(fitted(bzp)), log(fitted(mz))), 0.95)
   expect_equal(bzp$zi, mz$zi, tolerance = 0.2)
@@ -308,7 +308,7 @@ test_that("methods work with Gamma models", {
               cov_ranef = list(sp = gd$phy), REML = FALSE)
   expect_equal(m$family, "Gamma") # "gamma" is the same family
   expect_true(m$shape > 0)
-  expect_equal(fitted(m), unname(exp(predict(m)[, 1])))
+  expect_equal(fitted(m), unname(exp(predict(m)[, 1])), ignore_attr = TRUE)
   r <- residuals(m)
   expect_equal(r^2, Gamma()$dev.resids(d$bm, fitted(m), rep(1, nrow(d))))
   expect_equal(sign(r), sign(d$bm - fitted(m)))
@@ -331,7 +331,7 @@ test_that("methods work with Gamma models", {
   expect_true(lrt$LR >= 0)
   nd <- d[1:4, ]
   expect_equal(unname(predict(m, newdata = nd, type = "response")[, 1]), fitted(m)[1:4],
-               tolerance = 1e-8)
+               tolerance = 1e-8, ignore_attr = TRUE)
 })
 
 test_that("Gamma models give errors when not supported", {
@@ -618,8 +618,8 @@ test_that("zero-inflated poisson and negative binomial models with bayes = FALSE
   expect_true(mz$zi > 0.1 && mz$zi < 0.5)
   expect_output(print(mz), "Zero-inflation probability")
   # the mean of the response: (1 - zi) mu
-  expect_equal(fitted(mz), (1 - mz$zi) * as.vector(mz$mu), tolerance = 1e-10)
-  expect_equal(as.vector(predict(mz, type = "response")), fitted(mz), tolerance = 1e-8)
+  expect_equal(fitted(mz), (1 - mz$zi) * as.vector(mz$mu), tolerance = 1e-10, ignore_attr = TRUE)
+  expect_equal(as.vector(predict(mz, type = "response")), fitted(mz), tolerance = 1e-8, ignore_attr = TRUE)
   nd <- d[1:3, ]
   expect_equal(as.vector(predict(mz, newdata = nd, type = "response", re.form = NA)),
                (1 - mz$zi) * exp(as.vector(cbind(1, nd$x) %*% mz$B)), tolerance = 1e-8)

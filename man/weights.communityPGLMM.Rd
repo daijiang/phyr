@@ -16,6 +16,8 @@ A numeric vector.
 }
 \description{
 The prior weights of the fit (\code{weights} of \code{\link[=pglmm]{pglmm()}}; for binomial
-proportions, the numbers of trials), one per observation used, and 1 for
-all observations of a fit without weights.
+models, the numbers of trials, also of \code{cbind(successes, failures)}, as
+\code{\link[=glm]{glm()}} and \code{lme4}), one per observation used, and 1 for all observations
+of a fit without weights. With \code{na.action = na.exclude}, \code{NA} for the rows
+with missing values (as \code{\link[=fitted]{fitted()}}).
 }

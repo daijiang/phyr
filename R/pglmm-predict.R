@@ -267,7 +267,9 @@ residuals.communityPGLMM <- function(
   type <- match.arg(type, c("deviance", "response", "pearson", "working"))
 
   if (object$family == "gaussian") {
-    if (type == "deviance") stop("no deviance residuals for gaussian model", call. = FALSE)
+    # (deviance residuals of gaussian models are the response residuals, as
+    # lme4 and glm(); they were an error)
+    if (type == "deviance") type <- "response"
     res <- as.numeric(object$Y) - pglmm_predicted_values(object)$Y_hat
     # with prior weights w, the residual variance of an observation is s2resid / w
     # (v + s2_e with known sampling variances v, see pglmm_gaussian_obs_var())
@@ -309,7 +311,16 @@ residuals.communityPGLMM <- function(
     )
   }
 
-  unname(res)
+  pglmm_obs_names(object, unname(res))
+}
+
+# Values of the observations of the fit named by the row names of the data
+# (as lm() and lme4)
+pglmm_obs_names <- function(object, x) {
+  keep <- pglmm_kept_rows(object)
+  rn <- rownames(object$data)
+  if (!is.null(keep) && !is.null(rn) && length(keep) == length(x)) names(x) <- rn[keep]
+  x
 }
 
 #' Fitted values for communityPGLMM
@@ -360,7 +371,7 @@ fitted.communityPGLMM <- function(object, ...) {
     }
   }
 
-  unname(ft)
+  pglmm_obs_names(object, unname(ft))
 }
 
 #' Predict Function for communityPGLMM Model Objects
@@ -474,8 +485,9 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   Details).
 #' @param allow.new.levels Whether to allow levels of grouping variables in
 #'   `newdata` that were not in the data used to fit the model. If `TRUE`,
-#'   their random effects are set to zero; if `FALSE` (default), they give an
-#'   error. Only used with `newdata`.
+#'   their random effects are set to zero (also for missing levels, `NA`, as
+#'   `lme4`); if `FALSE` (default), they give an error (and missing levels give
+#'   `NA`). Only used with `newdata`.
 #' @param se.fit Whether to return the standard errors of the predictions
 #'   (for models fitted with `bayes = TRUE`, the posterior standard
 #'   deviations, see Details). For models fitted with `bayes = FALSE`: without
@@ -502,6 +514,10 @@ fitted.communityPGLMM <- function(object, ...) {
 #' @param level Confidence (or credible) level of the intervals.
 #' @param nsamp Number of samples of the posterior used for `se.fit` and
 #'   `interval` of models fitted with `bayes = TRUE`.
+#' @param na.action For `newdata`: what to do with its rows whose predictions
+#'   are missing (missing values of the predictors), as `predict()` of `lme4`:
+#'   [na.pass] (default) and [na.exclude] keep them (`NA`), [na.omit] drops
+#'   them, [na.fail] gives an error.
 #' @param ... Additional arguments passed to [pglmm_predicted_values()] when
 #'   `newdata` is `NULL`, e.g. `gaussian.pred`.
 #' @return A matrix with one column (`Y_hat`) and one row for each row of the
@@ -556,9 +572,25 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
                                    type = c("link", "response", "conditional", "zprob", "zlink"),
                                    allow.new.levels = FALSE, se.fit = FALSE,
                                    interval = c("none", "confidence", "credible"), level = 0.95,
-                                   cov_ranef = NULL, nsamp = 1000, ...) {
+                                   cov_ranef = NULL, nsamp = 1000, na.action = stats::na.pass, ...) {
   type <- match.arg(type)
   interval <- match.arg(interval)
+  # na.action for the rows of newdata whose predictions are missing (missing
+  # predictors): na.pass and na.exclude keep them (NA), na.omit drops them, and
+  # na.fail stops (as predict() of lme4; it was ignored)
+  na <- pglmm_predict_na_arg(na.action)
+  if (!is.null(newdata) && na %in% c("omit", "fail")) {
+    r <- predict.communityPGLMM(object, newdata = newdata, re.form = re.form, type = type,
+                                allow.new.levels = allow.new.levels, se.fit = se.fit,
+                                interval = interval, level = level, cov_ranef = cov_ranef,
+                                nsamp = nsamp, ...)
+    fit <- if (is.list(r)) r$fit else r
+    bad <- is.na(fit[, 1])
+    if (!any(bad)) return(r)
+    if (na == "fail") stop("missing values in the predictions (of rows of newdata with missing values).", call. = FALSE)
+    keep <- function(x) if (is.null(dim(x))) x[!bad] else x[!bad, , drop = FALSE]
+    return(if (is.list(r)) lapply(r, keep) else keep(r))
+  }
   if (interval == "credible") {
     if (!isTRUE(object$bayes)) {
       stop("interval = \"credible\" is for models fitted with bayes = TRUE; use interval = ",
@@ -991,8 +1023,14 @@ pglmm_predict_X <- function(object, newdata) {
   if (is.null(contr)) contr <- attr(model.matrix(terms(mf0), data = mf0), "contrasts")
   # (model.frame() drops the contrasts set on the factors of newdata, with a
   # warning; those of the fit are given to model.matrix())
+  xl <- .getXlevels(tt, mf0)
+  # (logical variables made factors by the fit, e.g. for their contrasts: as
+  # factors in newdata too; model.frame() warned that they are not factors)
+  for (v in intersect(names(xl), names(newdata))) {
+    if (is.logical(newdata[[v]])) newdata[[v]] <- factor(as.character(newdata[[v]]), levels = xl[[v]])
+  }
   mf <- withCallingHandlers(
-    model.frame(tt, data = newdata, na.action = na.pass, xlev = .getXlevels(tt, mf0)),
+    model.frame(tt, data = newdata, na.action = na.pass, xlev = xl),
     warning = function(w) {
       if (grepl("contrasts dropped from factor", conditionMessage(w))) invokeRestart("muffleWarning")
     }
@@ -1120,7 +1158,10 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
         est[new.level, ] <- NA
       }
     }
-    if (is.null(draws)) est[na.group] <- NA else est[na.group, ] <- NA
+    # (missing levels: NA, or with allow.new.levels = TRUE, the random effect
+    # of a new level, zero, as lme4: the prediction without the term)
+    na.val <- if (allow.new.levels) 0 else NA
+    if (is.null(draws)) est[na.group] <- na.val else est[na.group, ] <- na.val
     if (!is.null(lhs)) est <- est * as.numeric(newdata[[lhs]])
     out <- out + est
   }
@@ -1564,3 +1605,20 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
 
 # Whether a family is zero-inflated (zeroinflated.poisson, ...)
 pglmm_is_zi_family <- function(family) isTRUE(grepl("^zeroinflated", as.character(family)[1]))
+
+# na.action of predict(newdata): "pass", "omit", "exclude" or "fail", from the
+# function or its name
+pglmm_predict_na_arg <- function(na.action) {
+  if (is.null(na.action)) return("pass")
+  if (is.function(na.action)) {
+    for (a in c("pass", "omit", "exclude", "fail")) {
+      if (identical(na.action, get(paste0("na.", a), envir = asNamespace("stats")))) return(a)
+    }
+    stop("na.action should be na.pass, na.omit, na.exclude or na.fail.", call. = FALSE)
+  }
+  a <- sub("^na[.]", "", as.character(na.action)[1])
+  if (!a %in% c("pass", "omit", "exclude", "fail")) {
+    stop("na.action should be na.pass, na.omit, na.exclude or na.fail.", call. = FALSE)
+  }
+  a
+}

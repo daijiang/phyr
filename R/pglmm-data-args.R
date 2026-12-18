@@ -102,6 +102,8 @@ pglmm_subset <- function(data, sexpr, env, value, formula) {
   r <- tryCatch(eval(sexpr, data, env), error = function(e) value())
   if (is.null(r)) return(data)
   if (is.logical(r)) {
+    # (TRUE or FALSE, recycled as by lm())
+    if (length(r) == 1) r <- rep(r, nrow(data))
     if (length(r) != nrow(data)) {
       stop("subset should be a logical vector with one value per row of data (", nrow(data),
            "), or the indices or names of rows.", call. = FALSE)

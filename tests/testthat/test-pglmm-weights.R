@@ -32,7 +32,7 @@ test_that("gaussian weights divide the residual variance, as lmer()", {
     expect_equal(unname(p$B[, 1]), unname(lme4::fixef(l)), tolerance = 1e-5)
     expect_equal(unname(p$B.se[, 1]), unname(sqrt(diag(as.matrix(vcov(l))))), tolerance = 1e-4)
     expect_equal(as.numeric(p$s2resid), stats::sigma(l)^2, tolerance = 1e-5)
-    expect_equal(fitted(p), unname(fitted(l)), tolerance = 1e-4)
+    expect_equal(fitted(p), unname(fitted(l)), tolerance = 1e-4, ignore_attr = TRUE)
   }
 })
 

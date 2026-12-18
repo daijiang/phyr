@@ -4,10 +4,16 @@
 \alias{vcov.communityPGLMM}
 \title{Covariance matrix of the fixed effects}
 \usage{
-\method{vcov}{communityPGLMM}(object, ...)
+\method{vcov}{communityPGLMM}(object, full = FALSE, ...)
 }
 \arguments{
 \item{object}{A model fitted by \code{\link[=pglmm]{pglmm()}} or \code{\link[=pglmm_compare]{pglmm_compare()}}.}
+
+\item{full}{For zero-inflated models fitted with \code{bayes = FALSE}: \code{TRUE}
+gives the covariance matrix of the fixed effects and the coefficients of
+zero inflation (logit scale, named \code{"zi~(Intercept)"}, ...), as
+\code{vcov(full = TRUE)} of \code{glmmTMB} (without the variances). Other models have
+only that of the fixed effects (with a warning).}
 
 \item{...}{Ignored.}
 }

@@ -87,6 +87,11 @@ terms.communityPGLMM <- function(x, fixed.only = TRUE, ...) {
 #' @rdname pglmm-terms
 #' @export
 model.matrix.communityPGLMM <- function(object, ...) {
+  type <- list(...)$type
+  if (!is.null(type) && !identical(type, "fixed")) {
+    stop("model.matrix() of pglmm fits gives the model matrix of the fixed effects only ",
+         "(type = \"fixed\").", call. = FALSE)
+  }
   object$X
 }
 

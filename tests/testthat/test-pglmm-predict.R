@@ -32,13 +32,15 @@ test_that("fitted values and residuals of gaussian models agree with lme4", {
   expect_lt(max(abs(residuals(m) - residuals(l))), 1e-3)
   expect_lt(max(abs(residuals(m, scaled = TRUE) - residuals(l, scaled = TRUE))), 1e-3)
   expect_equal(residuals(m, scaled = TRUE), residuals(m) / sqrt(as.numeric(m$s2resid)))
-  expect_error(residuals(m, type = "deviance"), "no deviance residuals")
+  # (deviance residuals of gaussian models are the response residuals, as lme4)
+  expect_equal(residuals(m, type = "deviance"), residuals(m))
+  expect_equal(names(fitted(m)), rownames(m$data))
 
   # fitted values are the fixed part plus the estimates of random effects
   r <- ranef(m)
   u <- r[["1|sp"]]$estimate[match(d$sp, r[["1|sp"]]$sp)] +
     r[["1|site"]]$estimate[match(d$site, r[["1|site"]]$site)]
-  expect_equal(fitted(m), as.vector(m$X %*% m$B) + u, tolerance = 1e-8)
+  expect_equal(fitted(m), as.vector(m$X %*% m$B) + u, tolerance = 1e-8, ignore_attr = TRUE)
 })
 
 test_that("leave-one-out predictions of gaussian models include fixed effects", {
@@ -52,7 +54,7 @@ test_that("leave-one-out predictions of gaussian models include fixed effects", 
   expect_equal(pglmm_predicted_values(m, gaussian.pred = "tip_rm")$Y_hat, loo,
     tolerance = 1e-8
   )
-  expect_equal(fitted(m, gaussian.pred = "tip_rm"), loo, tolerance = 1e-8)
+  expect_equal(fitted(m, gaussian.pred = "tip_rm"), loo, tolerance = 1e-8, ignore_attr = TRUE)
 })
 
 test_that("simulate() without conditioning on random effects works", {
@@ -95,18 +97,18 @@ test_that("predicted values and residuals of binomial and poisson models", {
   expect_equal(pglmm_predicted_values(mb)$Y_hat, qlogis(mu))
   expect_equal(pglmm_predicted_values(mb, type = "response")$Y_hat, mu)
   expect_equal(predict(mb, type = "response", re.form = NA)[, 1], plogis(as.vector(mb$X %*% mb$B)))
-  expect_equal(fitted(mb), mu)
+  expect_equal(fitted(mb), mu, ignore_attr = TRUE)
   # residuals of binomial models with more than one trial use proportions
-  expect_equal(residuals(mb, type = "response"), unname(d$succ / d$size - mu))
+  expect_equal(residuals(mb, type = "response"), unname(d$succ / d$size - mu), ignore_attr = TRUE)
   dev <- sqrt(binomial()$dev.resids(d$succ / d$size, mu, d$size))
-  expect_equal(residuals(mb), unname(ifelse(d$succ / d$size > mu, dev, -dev)))
+  expect_equal(residuals(mb), unname(ifelse(d$succ / d$size > mu, dev, -dev)), ignore_attr = TRUE)
   g <- lme4::glmer(cbind(succ, fail) ~ x + (1 | sp) + (1 | site), data = d, family = binomial)
   expect_gt(cor(residuals(mb), residuals(g)), 0.99)
 
   mp <- quiet(pglmm(cnt ~ x + (1 | sp) + (1 | site), data = d, family = "poisson"))
   expect_equal(pglmm_predicted_values(mp)$Y_hat, unname(log(mp$mu[, 1])))
   expect_equal(pglmm_predicted_values(mp, type = "response")$Y_hat, unname(mp$mu[, 1]))
-  expect_equal(residuals(mp, type = "response"), unname(d$cnt - mp$mu[, 1]))
+  expect_equal(residuals(mp, type = "response"), unname(d$cnt - mp$mu[, 1]), ignore_attr = TRUE)
 })
 
 test_that("nested terms work without cov_ranef", {
@@ -129,10 +131,10 @@ test_that("predicted values, residuals and simulations of bayesian models", {
   # on the scale of the linear predictor by default, as models with bayes = FALSE
   expect_lt(max(abs(plogis(predict(bb)[, 1]) - mu)), 0.05)
   expect_equal(predict(bb, type = "response")[, 1], mu)
-  expect_equal(fitted(bb), mu)
+  expect_equal(fitted(bb), mu, ignore_attr = TRUE)
   expect_equal(predict(bb, re.form = NA)[, 1], as.vector(bb$X %*% bb$B))
   expect_equal(predict(bb, re.form = NA, type = "response")[, 1], plogis(as.vector(bb$X %*% bb$B)))
-  expect_equal(residuals(bb, type = "response"), d$succ / d$size - mu)
+  expect_equal(residuals(bb, type = "response"), d$succ / d$size - mu, ignore_attr = TRUE)
   mb <- quiet(pglmm(cbind(succ, fail) ~ x + (1 | sp) + (1 | site), data = d, family = "binomial"))
   expect_gt(cor(residuals(bb), residuals(mb)), 0.99)
   s <- simulate(bb, nsim = 100, seed = 1)
