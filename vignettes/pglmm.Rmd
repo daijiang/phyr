@@ -16,7 +16,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-The purpose of this vignette is _not_ to provide detailed explanation of model set up and results. For this purpose, please read the documentation of `?phyr::pglmm` and the chapter 4 of [Ives 2018](https://leanpub.com/correlateddata). The purpose of this vignette is to show how models are fitted, what is new in phyr 1.5.0 (large phylogenies, more families, confidence intervals, model comparison and diagnostics) 1.9.0 (see the next section) and 1.9.7 (the standardization of the covariance matrices, `standardize_cov`), and some cases that are not documented in details.
+The purpose of this vignette is _not_ to provide detailed explanation of model set up and results. For this purpose, please read the documentation of `?phyr::pglmm` and the chapter 4 of [Ives 2018](https://leanpub.com/correlateddata). The purpose of this vignette is to show how models are fitted, what is new in phyr 1.5.0 (large phylogenies, more families, confidence intervals, model comparison and diagnostics) 1.9.0 (see the next section), 1.9.7 (the standardization of the covariance matrices, `standardize_cov`) and the development version (zero inflation that depends on covariates, known sampling variances for phylogenetic meta-analyses, credible intervals of Bayesian predictions, and the `subset`, `na.action` and `contrasts` arguments of `lm()`), and some cases that are not documented in details.
 
 Why include phylogenetic random terms at all? When related species respond alike, the species are not independent replicates, and models without the phylogeny can reject a true null hypothesis (e.g. no effect of a trait on community composition) far too often; see [Li & Ives (2017)](https://doi.org/10.1111/2041-210X.12767), The statistical need to include phylogeny in trait-based analyses of community composition, *Methods in Ecology and Evolution* 8: 1192-1199.
 
@@ -44,20 +44,24 @@ The families of `pglmm()` (and `pglmm_compare()`), with what each supports. With
 | `"Gamma"` | positive continuous (e.g. biomass) | log | `shape` | Laplace | yes | `glmmTMB(family = Gamma(link = "log"))` |
 | `"betabinomial"` | overdispersed successes out of trials (`cbind()`, or proportions with `weights`) | logit | `phi` (precision) | Laplace | yes | `glmmTMB(family = betabinomial())` |
 | `"beta"` | proportions strictly between 0 and 1 (e.g. cover) | logit | `phi` (precision) | Laplace | yes | `glmmTMB(family = beta_family())` |
-| `"zeroinflated.poisson"` | counts with excess zeros | log | `zi` (probability of zero inflation, the same for all observations) | Laplace | yes | `glmmTMB(family = poisson, ziformula = ~1)` |
-| `"zeroinflated.nbinomial"` | overdispersed counts with excess zeros | log | `theta`, `zi` | Laplace | yes | `glmmTMB(family = nbinom2, ziformula = ~1)` |
-| `"zeroinflated.binomial"` | successes out of trials (or 0/1) with excess zeros | logit | `zi` | Laplace | yes | `glmmTMB(family = binomial, ziformula = ~1)` |
+| `"zeroinflated.poisson"` | counts with excess zeros | log | `zi` (probability of zero inflation: the same for all observations, or depending on covariates with `ziformula`) | Laplace | yes (constant `zi`) | `glmmTMB(family = poisson, ziformula = )` |
+| `"zeroinflated.nbinomial"` | overdispersed counts with excess zeros | log | `theta`, `zi` | Laplace | yes (constant `zi`) | `glmmTMB(family = nbinom2, ziformula = )` |
+| `"zeroinflated.binomial"` | successes out of trials (or 0/1) with excess zeros | logit | `zi` | Laplace | yes (constant `zi`) | `glmmTMB(family = binomial, ziformula = )` |
 
 Notes:
 
 - Prior `weights` divide the residual variance of gaussian models (as `lmer()`), are the numbers of trials of binomial, beta-binomial and zero-inflated binomial models (with proportions as response), and multiply the log-likelihood of each observation for the other families (as `glm()` and `glmmTMB()`), with `bayes = FALSE` and `bayes = TRUE`.
 - An observation-level random term `1|obs` is added to poisson models and binomial models with trials (`add.obs.re = TRUE`) to account for overdispersion; the families with a dispersion parameter do not need it. A nested term without phylogeny with one observation per combination of its grouping variables (e.g. `(1 | sp@site)`) is such a term: it replaces `1|obs`, and is dropped (with a warning) when it cannot be estimated (gaussian and binary data).
-- For the zero-inflated families, `fitted()` and `predict(type = "response")` give the mean of the response, `(1 - zi) * mu`; the random terms act on the count part.
+- For the zero-inflated families, `fitted()` and `predict(type = "response")` give the mean of the response, `(1 - zi) * mu`; the random terms act on the count part. `ziformula` (see below) lets `zi` depend on covariates; `family = "poisson"`, `"nbinomial"` or `"binomial"` with a `ziformula` are the zero-inflated families.
+- `family` also accepts the family objects and names of glmmTMB for these families (e.g. `glmmTMB::nbinom2()`, `glmmTMB::beta_family()`, `Gamma(link = "log")`).
+- Gaussian models can have known sampling variances (`samp_var`, for phylogenetic meta-analyses; see below).
 - All families take random slopes, nested terms (with `repulsion`), covariance matrices in `cov_ranef`, `random.effects` lists and `offset()` terms, and work with the methods listed at the end of this vignette.
 
 # How models are fitted
 
 With `bayes = FALSE`, the binomial, poisson and other non-gaussian families are fitted with the Laplace approximation of the likelihood (see the table above for the packages with the same estimates).
+
+With `REML = TRUE` (the default), the standard errors of the fixed effects of these models include the uncertainty of the estimated variances and dispersion parameters (as glmmTMB; since the development version, before which they were 3 to 4% too small for zero-inflated models).
 
 Binomial and poisson models can still be fitted by penalized quasi-likelihood with `method = "PQL"` (as in earlier versions), which underestimates the variances of random terms for binary data and small counts. With `bayes = TRUE`, models are fitted by INLA.
 
@@ -71,6 +75,14 @@ Choose by what you need from the fit, not by the size of the data:
 
 - `bayes = FALSE` is faster at all the sizes we tried, and the gap does not close for large data: `bayes = TRUE` took 2 to 5 times as long for most families (beta models were the exception, at about the same time), e.g. 8 to 45 seconds versus 35 to 136 seconds with 2000 species at 50 sites (100,000 observations; see the vignette "Performance benchmark"). Its estimates and log-likelihoods are those of `lme4` and `glmmTMB`, and it gives REML, likelihood ratio tests (`anova()`, `pglmm_profile_LRT()`, `pglmm_boot_LRT()`), profile likelihood intervals (`confint()`), AIC and BIC, standard errors of predictions, simulations for new data, and residual diagnostics with DHARMa.
 - `bayes = TRUE` gives posterior distributions: credible intervals of all the parameters (including variances and dispersion parameters), with weakly informative priors (`prior = "pc.prior.auto"`) that keep the uncertainty of variances that the data hardly identify, where maximum likelihood may give an estimate of zero; the marginal likelihood, DIC and WAIC; and posterior simulations. Use it when you want these.
+
+Predictions of models fitted with `bayes = TRUE` have posterior standard deviations (`se.fit = TRUE`) and equal-tailed credible intervals (`interval = "credible"`, at any `level`), from `nsamp` samples of the joint posterior of the fixed and random effects (with `re.form = NULL`, the default) or from the posterior of the fixed effects (`re.form = NA`); `ggeffects::ggpredict()` uses them:
+
+```{r bayes-predict}
+fit_b <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy), bayes = TRUE)
+predict(fit_b, newdata = d[1:5, ], interval = "credible", level = 0.9)
+predict(fit_b, newdata = data.frame(x = c(-1, 0, 1)), re.form = NA, interval = "credible")
+```
 
 Zero-inflated models with `repulsion = TRUE` are fragile with INLA: they start from the maximum likelihood fit (`ML.init = TRUE`, the default for them) and still take minutes for a few hundred species and tens of sites (1 to 4 minutes with 500 species at 30 sites, instead of a few seconds with `bayes = FALSE`).
 
@@ -131,6 +143,74 @@ Prior weights are given with `weights`, as in `lm()` and `glm()`: for gaussian m
 
 ```{r weights}
 pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy), weights = w)
+```
+
+# Zero inflation that depends on covariates (`ziformula`)
+
+Counts with more zeros than the poisson or negative binomial distribution allows (e.g. a species absent from sites it cannot live in) can be fitted with zero-inflated families. Each observation is a "structural" zero with probability `zi`, and a draw from the count distribution (which can also be zero) with probability `1 - zi`. `ziformula` is a logistic regression of `zi` on covariates, as in `glmmTMB()`: with `ziformula = ~ z + hab`,
+
+`logit(zi) = g0 + g1 * z + g2 * (hab == "open")`
+
+so that `g1` is the change of the log-odds of a structural zero for one unit of `z` (`exp(g1)` is an odds ratio), and `g2` the difference between the open habitat and the reference level (forest). The formula has fixed effects only; `~ 1` is a constant `zi` (the zero-inflated family) and `~ 0` no zero inflation.
+
+```{r zi, eval = TRUE}
+set.seed(2)
+d$hab <- factor(c("forest", "open")[rbinom(nsite, 1, 0.5) + 1][j]) # habitat of each site
+d$z <- rnorm(nrow(d))
+zi <- plogis(-1 + 0.8 * d$z + 1.2 * (d$hab == "open"))
+d$abund <- ifelse(runif(nrow(d)) < zi, 0, rpois(nrow(d), exp(0.5 + eta)))
+fit_zi <- pglmm(abund ~ x + (1 | sp__) + (1 | site), data = d, family = "poisson",
+                ziformula = ~ z + hab, cov_ranef = list(sp = phy))
+summary(fit_zi)
+```
+
+The table "Zero-inflation model (logit link)" has the coefficients of `zi`; `fit_zi$zi` has the probability of each observation, and `predict(newdata = , type = "response")` gives the mean `(1 - zi) * mu` for new data. The estimates, standard errors and log-likelihood are those of `glmmTMB(abund ~ x + propto(0 + sp | g, C) + (1 | sp) + (1 | site), ziformula = ~ z + hab, family = poisson)`, which is several times slower. Covariates in `ziformula` need `bayes = FALSE`.
+
+# Known sampling variances: phylogenetic meta-analysis (`samp_var`)
+
+In a meta-analysis, each row of the data is an effect size (e.g. a log response ratio or Hedges' g, from `metafor::escalc()`) with its sampling variance, one row per effect size: a species can have several rows (from several studies, populations or traits). `samp_var` gives these known variances (a column of `data`, or `samp_var = se^2` for standard errors), and the model is
+
+`y = X b + Z u + e + m`, with `m ~ N(0, diag(samp_var))` and the residual `e` estimated (it can be zero)
+
+as `metafor::rma.mv(yi, vi, random = list(~ 1 | sp, ~ 1 | sp_phy, ~ 1 | study, ~ 1 | obs), R = list(sp_phy = C))`, with the same estimates, but with the sparse phylogenetic code (with 1000 species and 2475 effect sizes, 0.5 seconds instead of 27 seconds).
+
+```{r meta, eval = TRUE}
+set.seed(3)
+n_es <- sample(1:4, nsp, replace = TRUE) # number of effect sizes of each species
+ma <- data.frame(sp = rep(phy$tip.label, n_es))
+ma$study <- paste0("st", sample(1:25, nrow(ma), replace = TRUE))
+ma$temp <- rnorm(nrow(ma))
+ma$vi <- runif(nrow(ma), 0.02, 0.4) # known sampling variances
+u_study <- setNames(rnorm(25, sd = 0.2), paste0("st", 1:25))
+ma$yi <- 0.2 + 0.3 * ma$temp + u_phy[match(ma$sp, phy$tip.label)] + u_study[ma$study] +
+  rnorm(nrow(ma), sd = 0.2) + rnorm(nrow(ma), sd = sqrt(ma$vi))
+fit_ma <- pglmm(yi ~ temp + (1 | sp__) + (1 | study), data = ma,
+                cov_ranef = list(sp = phy), samp_var = vi)
+summary(fit_ma)
+```
+
+The variances of the random terms are absolute ones (the residual variance is a parameter like the others, and can be zero). `summary()` adds the heterogeneity statistics of `pglmm_heterogeneity()`, as in metafor and Nakagawa and Santos (2012):
+
+- the typical sampling variance, `(n - p) / tr(P)`;
+- `I2` of each term: its variance over the total variance of the effect sizes (with the typical sampling variance), so that the `I2` of the terms add up to the total `I2`, the proportion of the variation that is not sampling error;
+- `share`: the proportion of the variance of all the terms; for `1|sp__`, the phylogenetic heritability `H2`;
+- `QE`: the test of residual heterogeneity (whether the effect sizes vary more than their sampling variances).
+
+Notes:
+
+- With one effect size per species, the non-phylogenetic term `1|sp` is confounded with the residual: use `pglmm_compare(yi ~ temp, data = , phy = , samp_var = vi)` (or `add.obs.re = FALSE`); the same holds for species means with their standard errors in comparative analyses (`samp_var = se^2`).
+- `add.obs.re = FALSE` fits no residual variance (as `rma.mv()` without `~ 1 | obs`).
+- The sampling errors of the rows are assumed independent; for correlated ones (a full variance-covariance matrix of the sampling errors, e.g. effect sizes that share a control group), use `metafor::rma.mv()`.
+- `samp_var` is for gaussian models (effect sizes are analysed on a scale where they are about normal); for counts and proportions, the family already includes the sampling variance: fit the raw data with that family.
+
+# Data arguments: `subset`, `na.action` and `contrasts`
+
+As in `lm()` and `lme4`, `subset` selects rows of `data` (the fit is that of `data[subset, ]`, with the levels and phylogeny of the rows used), `na.action` says what to do with missing values (`na.omit`, the default, drops them with a message; with `na.exclude`, `residuals()`, `fitted()` and `predict()` have `NA` for these rows; `na.fail` gives an error), and `contrasts` sets the contrasts of factors (also those of `ziformula`):
+
+```{r data-args, eval = TRUE}
+fit_s <- pglmm(y ~ x + hab + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy),
+               subset = x > -1, contrasts = list(hab = "contr.sum"))
+fixef(fit_s)
 ```
 
 # Phylogenetic and non-phylogenetic terms
@@ -227,7 +307,7 @@ All models fitted with `pglmm()` have class of `communityPGLMM`. Here is a list 
 
 - `summary()`, `print()`: summary of the fit
 - `fixef()`: estimates of fixed effects, with their standard errors and p-values; `coef()` and `vcov()`: the estimates as a vector and their covariance matrix
-- `ranef()`: estimates of each level of random terms (e.g. one value per species), optionally with their conditional standard deviations (`condVar = TRUE`)
+- `ranef()`: estimates of each level of random terms (e.g. one value per species), optionally with their conditional standard deviations (`condVar = TRUE`); `as.data.frame(ranef(fit))` gives them in one long data frame, as for lme4
 - `VarCorr()`: variances and standard deviations of random terms (for terms with a covariance matrix, on the scale of the standardized matrix: with the default `standardize_cov = "diag"`, the variance of an average level)
 - `confint()`: confidence intervals of fixed effects and variances
 - `logLik()`, `AIC()`, `BIC()`, `anova()`: log-likelihood and model comparison
@@ -235,7 +315,8 @@ All models fitted with `pglmm()` have class of `communityPGLMM`. Here is a list 
 - `pglmm_boot_LRT()`: parametric bootstrap likelihood ratio test of nested models
 - `pglmm_is_singular()`: whether the fit is at the boundary (variances estimated at zero)
 - `fitted()`, `pglmm_predicted_values()`: fitted values
-- `predict()`: predicted values, also for new data (`newdata`)
+- `predict()`: predicted values, also for new data (`newdata`), with standard errors and confidence intervals (`bayes = FALSE`) or posterior standard deviations and credible intervals (`bayes = TRUE`)
+- `pglmm_heterogeneity()`: I2 of each term and the test of residual heterogeneity of models with known sampling variances (`samp_var`)
 - `residuals()`: residuals
 - `simulate()`: simulated responses (e.g. for DHARMa)
 - `update()`: refit with a changed formula or arguments

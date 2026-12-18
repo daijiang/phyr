@@ -18,6 +18,24 @@ version](https://daijiang.r-universe.dev/phyr/badges/version)](https://daijiang.
 
 # What’s new in the development version
 
+- **Zero inflation that depends on covariates**
+  (`ziformula = ~ z + hab`, as in `glmmTMB()`), for poisson, negative
+  binomial and binomial models fitted by maximum likelihood, with the
+  estimates of glmmTMB.
+- **Phylogenetic meta-analysis**: known sampling variances of effect
+  sizes (`samp_var = vi`) in gaussian models, with the estimates of
+  `metafor::rma.mv()` (and much faster with large phylogenies), and the
+  heterogeneity statistics (I2 of each term, the phylogenetic
+  heritability, the test of residual heterogeneity) in `summary()` and
+  `pglmm_heterogeneity()`.
+- **Credible intervals of predictions** with `bayes = TRUE`
+  (`predict(interval = "credible")`, also in `ggeffects::ggpredict()`).
+- **`subset`, `na.action` and `contrasts`** arguments, as in `lm()` and
+  `lme4`; glmmTMB family objects (e.g. `nbinom2()`);
+  `as.data.frame(ranef())`.
+- **REML standard errors** of the fixed effects of non-gaussian models
+  include the uncertainty of the variances (as glmmTMB); they were 3 to
+  4% too small for zero-inflated models.
 - **All families with `bayes = TRUE`**: Gamma, beta and beta-binomial
   models, and the probit and complementary log-log links of binomial
   models, with prior `weights` and `ML.init = TRUE` for all families;
@@ -85,8 +103,8 @@ the changes of phyr 1.5.0 to 1.9.3 below.
 - **Other packages.** `car::Anova()`, `multcomp::glht()`,
   `lmtest::lrtest()`, MuMIn’s `dredge()`, emmeans, marginaleffects and
   ggeffects (`ggpredict()`, `predict_response()`, `ggemmeans()`) work
-  with `pglmm()` models (`performance::r2()` does not: use
-  `rr2::R2()`; see `?"pglmm-terms"`).
+  with `pglmm()` models (`performance::r2()` does not: use `rr2::R2()`;
+  see `?"pglmm-terms"`).
 - **Faster fits.** Gaussian models are about 1.5 times faster and the
   Laplace approximation 1.2 to 1.4 times, with the same estimates, and
   `pglmm_boot_LRT()` refits the simulated data sets without rebuilding
@@ -341,7 +359,7 @@ test2
 ## 
 ## Fixed effects:
 ##                  Value  Std.Error  Zscore    Pvalue    
-## (Intercept) -2.2018863  0.6138136 -3.5872 0.0003342 ***
+## (Intercept) -2.2018860  0.6138137 -3.5872 0.0003342 ***
 ## shade        0.0173478  0.0089481  1.9387 0.0525362 .  
 ## ---
 ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1

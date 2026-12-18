@@ -26,6 +26,11 @@ knitr::opts_chunk$set(
 
 # What's new in the development version
 
+* **Zero inflation that depends on covariates** (`ziformula = ~ z + hab`, as in `glmmTMB()`), for poisson, negative binomial and binomial models fitted by maximum likelihood, with the estimates of glmmTMB.
+* **Phylogenetic meta-analysis**: known sampling variances of effect sizes (`samp_var = vi`) in gaussian models, with the estimates of `metafor::rma.mv()` (and much faster with large phylogenies), and the heterogeneity statistics (I2 of each term, the phylogenetic heritability, the test of residual heterogeneity) in `summary()` and `pglmm_heterogeneity()`.
+* **Credible intervals of predictions** with `bayes = TRUE` (`predict(interval = "credible")`, also in `ggeffects::ggpredict()`).
+* **`subset`, `na.action` and `contrasts`** arguments, as in `lm()` and `lme4`; glmmTMB family objects (e.g. `nbinom2()`); `as.data.frame(ranef())`.
+* **REML standard errors** of the fixed effects of non-gaussian models include the uncertainty of the variances (as glmmTMB); they were 3 to 4% too small for zero-inflated models.
 * **All families with `bayes = TRUE`**: Gamma, beta and beta-binomial models, and the probit and complementary log-log links of binomial models, with prior `weights` and `ML.init = TRUE` for all families; models with repulsion use the sparse code.
 * **`family = "zeroinflated.binomial"` with `bayes = FALSE`** (Laplace approximation), with the estimates of `glmmTMB(family = binomial, ziformula = ~1)`.
 * **When to use `bayes = TRUE`**: both fits give similar estimates, and maximum likelihood (`bayes = FALSE`) is faster at all sizes (2 to 5 times for most families); use INLA for posterior distributions, not for large data (see `?pglmm` and the vignette ["Usage of pglmm()"](https://daijiang.github.io/phyr/articles/pglmm.html)).

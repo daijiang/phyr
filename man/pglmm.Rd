@@ -837,6 +837,9 @@ For \code{bayes = TRUE}, its posterior summary, with the credible interval in
 coefficients of the probability of zero inflation (logit scale), their covariance matrix
 and standard errors (as \code{fixef(m)$zi} and \code{vcov(m)$zi} of \code{glmmTMB}), and
 the formula.}
+\item{samp_var}{for models with known sampling variances, the sampling variances of the
+observations used (\code{samp_var.resid}: whether the model has a residual variance);
+see \code{\link[=pglmm_heterogeneity]{pglmm_heterogeneity()}}}
 \item{random.effects}{the list of random effects}
 \item{B}{estimates of the regression coefficients}
 \item{B.se}{approximate standard errors of the fixed effects regression coefficients;
@@ -858,6 +861,10 @@ itself is listed last. The residual variance is profiled out of the likelihood, 
 these ratios are optimized (this is the same parameterization as \code{theta} of
 \code{lme4} for a term such as \code{(1 | g)}). The variances are
 \code{s2r = s2resid * ss^2} and \code{s2n = s2resid * ss^2} for the corresponding elements.
+\item For gaussian models with known sampling variances (\code{samp_var}), they are the
+standard deviations of the random terms themselves, then that of the residual (named
+\code{residual}; none with \code{add.obs.re = FALSE}): the residual variance cannot be
+profiled out, and can be zero.
 \item For the other families with \code{bayes = FALSE}, and for all models with
 \code{bayes = TRUE}, they are the standard deviations \eqn{\sigma_i}{sigma_i} of the random
 terms themselves (\code{ss^2} equals \code{s2r} and \code{s2n}); for gaussian models with
@@ -878,7 +885,7 @@ across terms; otherwise, multiply them by \code{scale_factors} for that:
 \item{s2n}{variance parameters for nested random effects; same scale as \code{s2r}
 (\code{s2n * scale_factors[names(s2n)]} for the variance of an average observation).}
 \item{s2resid}{for linear mixed models, the residual variance (\code{NULL} for the other
-families). The residual always uses an
+families, and for models with \code{samp_var} and \code{add.obs.re = FALSE}). The residual always uses an
 identity covariance matrix (\code{scale_factor = 1}), so \code{s2resid} is directly
 interpretable without any rescaling.}
 \item{scale_factors}{named numeric vector with one entry per random effect term: the mean

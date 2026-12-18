@@ -72,7 +72,8 @@ Suggests:
     lmtest,
     broom.mixed,
     ggeffects,
-    insight
+    insight,
+    metafor
 VignetteBuilder: knitr
 URL: https://daijiang.github.io/phyr/, https://github.com/daijiang/phyr/
 BugReports: https://github.com/daijiang/phyr/issues
