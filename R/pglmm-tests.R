@@ -312,7 +312,7 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
         l0 <- suppressWarnings(rf.small(Y[, k]))
         l1 <- suppressWarnings(rf.big(Y[map, k]))
         max(2 * (l1 - l0), 0)
-      }, error = function(e) NA_real_)
+      }, error = function(e) conditionMessage(e))
     }
   } else one <- function(k) {
     d <- d0
@@ -327,25 +327,32 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
       l0 <- logLik(suppressWarnings(pglmm_refit(small, formula = f.small, data = d)))
       l1 <- logLik(suppressWarnings(pglmm_refit(big, formula = f.big, data = d)))
       max(2 * (as.numeric(l1) - as.numeric(l0)), 0)
-    }, error = function(e) NA_real_)
+    }, error = function(e) conditionMessage(e))
   }
   ncores <- if (.Platform$OS.type == "windows") 1L else max(1L, as.integer(ncores))
-  stat.sim <- if (ncores > 1) {
-    unlist(parallel::mclapply(seq_len(nsim), one, mc.cores = ncores, mc.set.seed = FALSE))
+  # (the statistics, or the messages of the errors of the refits)
+  res <- if (ncores > 1) {
+    parallel::mclapply(seq_len(nsim), one, mc.cores = ncores, mc.set.seed = FALSE)
   } else {
-    vapply(seq_len(nsim), one, 1)
+    lapply(seq_len(nsim), one)
   }
+  # (mclapply() gives an object of class try-error for a failed job)
+  failed <- !vapply(res, function(z) is.numeric(z) && length(z) == 1, TRUE)
+  stat.sim <- rep(NA_real_, nsim)
+  stat.sim[!failed] <- unlist(res[!failed])
+  errs <- unique(vapply(res[failed], function(z) paste(as.character(z), collapse = " "), ""))
+  first.err <- if (length(errs)) paste0(" The first error: ", trimws(errs[1]))
   # statistics of (about) 0, with differences of the log-likelihoods within
   # the tolerance of the optimizers, are 0: otherwise an observed statistic of
   # 1e-9 is compared with simulated ones of -1e-9 to 1e-9 (made 0)
   stat.sim[!is.na(stat.sim) & stat.sim < 1e-6] <- 0
   if (stat < 1e-6) stat <- 0
   ok <- !is.na(stat.sim)
-  if (!any(ok)) stop("The models could not be fitted to any simulated data set.", call. = FALSE)
+  if (!any(ok)) stop("The models could not be fitted to any simulated data set.", first.err, call. = FALSE)
   if (mean(!ok) > 0.05) {
     warning("The models could not be fitted to ", sum(!ok), " of the ", nsim, " simulated data ",
             "sets (e.g. binary responses that are all 0 or all 1); they are left out of the ",
-            "p-value.", call. = FALSE)
+            "p-value.", first.err, call. = FALSE)
   }
   out <- list(
     stat = stat, df = tab$Df[2], p.chisq = tab[["Pr(>Chisq)"]][2],

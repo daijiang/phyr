@@ -123,3 +123,22 @@ test_that("pglmm_boot_LRT(): a statistic of 0 gives a p-value of 1", {
   expect_equal(t0$p.boot, 1)
   expect_true(all(t0$stat.sim == 0 | t0$stat.sim >= 1e-6))
 })
+
+test_that("pglmm_boot_LRT() gives the first error of the refits that failed", {
+  b <- boot_data()
+  d <- b$d
+  g1 <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = d, REML = FALSE)
+  g0 <- qpglmm(y ~ 1 + (1 | sp) + (1 | site), data = d, REML = FALSE)
+  # ("The models could not be fitted to any simulated data set.", without the cause)
+  local_mocked_bindings(pglmm_refitter = function(...) function(y) stop("the refit failed for a reason"))
+  expect_error(pglmm_boot_LRT(g1, g0, nsim = 3, seed = 1),
+               "any simulated data set. The first error: the refit failed for a reason")
+  n <- 0
+  local_mocked_bindings(pglmm_refitter = function(...) function(y) {
+    n <<- n + 1
+    if (n == 1) stop("only the first one fails") else 0
+  })
+  expect_warning(t1 <- pglmm_boot_LRT(g1, g0, nsim = 9, seed = 1),
+                 "1 of the 9 simulated data sets.*The first error: only the first one fails")
+  expect_equal(sum(is.na(t1$stat.sim)), 1)
+})
