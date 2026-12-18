@@ -411,7 +411,12 @@ of a term with a covariance matrix (whose mean diagonal is one); with \code{"det
 (\eqn{3 s} or 1) is divided by the root mean square of the covariate, so that the prior does
 not depend on its units (as for intercepts, on the scale of the response). It is weakly
 informative: it shrinks the variances that the data do not support towards zero, but not onto
-it. "inla.default" uses the default priors of
+it. It also shrinks large variances on the scale of the link function of the other families
+when the data say little about them: in simulations of binary data of 40 species at 10 sites
+with a phylogenetic variance of 3 (on the logit scale), its posterior means averaged 2.4,
+while the maximum likelihood estimates averaged 3.2; when such variances are expected, set
+the bound with \code{prior = "pc.prior"} and \code{prior_mu} (e.g. \code{prior_mu = 5}
+gave 3.7). "inla.default" uses the default priors of
 \code{INLA} (the default of \code{pglmm()} before), log-gamma(1, 5e-5) on the precisions, which
 puts most of its weight on variances near 1e-4: when the data do not tell a variance from
 zero (e.g. \code{1|sp} and \code{1|sp__} with few species, or nested terms with binary data),
@@ -1266,19 +1271,18 @@ plot(rot.phy.site, main = "Site")
 # full model. In this case, I have used the estimates of the random effects
 # from the reduced model, mod.r$ss, as the initial estimates for the same
 # parameters in the full model, with 0.01 for the last random effect in the
-# full model, (1|sp__@site__). The elements of mod.r$ss are standard
-# deviations (the last one that of the residual), and the starting values of
-# gaussian models are variances relative to the residual variance: the
-# standard deviations of the random terms are divided by the residual one
-# and squared.
+# full model, (1|sp__@site__). For gaussian models, the elements of mod.r$ss
+# are the standard deviations of the random terms relative to the residual
+# standard deviation (the last one is that of the residual), and the
+# starting values are variances relative to the residual variance: those of
+# the random terms are squared.
 
 mod.r <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__),
                         data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
 mod.f <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
                (1|sp__@site__), data = d,
                cov_ranef = list(sp = phy.sp, site = phy.site),
-               s2.init = c((mod.r$ss[names(mod.r$ss) != "residual"] /
-                            mod.r$ss[["residual"]])^2, 0.01))
+               s2.init = c(mod.r$ss[names(mod.r$ss) != "residual"]^2, 0.01))
 mod.f
 pvalue <- pchisq(2*(mod.f$logLik - mod.r$logLik), df = 1, lower.tail = FALSE)
 pvalue

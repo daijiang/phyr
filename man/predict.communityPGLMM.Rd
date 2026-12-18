@@ -118,7 +118,12 @@ to fit the model are different from those without \code{newdata}.
 For models fitted with \code{bayes = TRUE}, predictions with \code{newdata} are
 calculated in the same way, with the posterior summaries (see
 \code{marginal.summ} of \code{\link[=pglmm]{pglmm()}}) of fixed and random effects. They have no
-credible intervals.
+credible intervals. On the scale of the response (\code{type = "response"}),
+they are the inverse link of the posterior mean of the linear predictor,
+while the fitted values (and the predictions without \code{newdata}) are the
+posterior means of the inverse link: for the families other than gaussian,
+the predictions of \code{newdata} with the data of the fit differ from them
+(e.g. by a few percent for Gamma and zero-inflated poisson models).
 
 Predictions with \code{newdata} and random effects are only available for
 models with random terms specified in the formula (i.e. not via the

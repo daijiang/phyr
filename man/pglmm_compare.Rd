@@ -177,7 +177,12 @@ of a term with a covariance matrix (whose mean diagonal is one); with \code{"det
 (\eqn{3 s} or 1) is divided by the root mean square of the covariate, so that the prior does
 not depend on its units (as for intercepts, on the scale of the response). It is weakly
 informative: it shrinks the variances that the data do not support towards zero, but not onto
-it. "inla.default" uses the default priors of
+it. It also shrinks large variances on the scale of the link function of the other families
+when the data say little about them: in simulations of binary data of 40 species at 10 sites
+with a phylogenetic variance of 3 (on the logit scale), its posterior means averaged 2.4,
+while the maximum likelihood estimates averaged 3.2; when such variances are expected, set
+the bound with \code{prior = "pc.prior"} and \code{prior_mu} (e.g. \code{prior_mu = 5}
+gave 3.7). "inla.default" uses the default priors of
 \code{INLA} (the default of \code{pglmm()} before), log-gamma(1, 5e-5) on the precisions, which
 puts most of its weight on variances near 1e-4: when the data do not tell a variance from
 zero (e.g. \code{1|sp} and \code{1|sp__} with few species, or nested terms with binary data),

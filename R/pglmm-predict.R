@@ -397,7 +397,12 @@ fitted.communityPGLMM <- function(object, ...) {
 #' For models fitted with `bayes = TRUE`, predictions with `newdata` are
 #' calculated in the same way, with the posterior summaries (see
 #' `marginal.summ` of [pglmm()]) of fixed and random effects. They have no
-#' credible intervals.
+#' credible intervals. On the scale of the response (`type = "response"`),
+#' they are the inverse link of the posterior mean of the linear predictor,
+#' while the fitted values (and the predictions without `newdata`) are the
+#' posterior means of the inverse link: for the families other than gaussian,
+#' the predictions of `newdata` with the data of the fit differ from them
+#' (e.g. by a few percent for Gamma and zero-inflated poisson models).
 #'
 #' Predictions with `newdata` and random effects are only available for
 #' models with random terms specified in the formula (i.e. not via the

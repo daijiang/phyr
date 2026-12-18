@@ -40,7 +40,15 @@
 #' `MuMIn::model.sel()` and `MuMIn::model.avg()`, which keep the random terms
 #' of the global model in all the submodels; and plots of predictions with
 #' ggeffects through emmeans (`ggeffects::predict_response(fit, "x", margin =
-#' "marginalmeans")` or `ggeffects::ggemmeans()`).
+#' "marginalmeans")` or `ggeffects::ggemmeans()`; the default of
+#' `predict_response()` and `ggeffects::ggpredict()` fail, as ggeffects does
+#' not know that these are mixed models).
+#'
+#' The packages insight and performance do not know these models yet:
+#' `performance::r2()` treats them as models without random terms, and gives
+#' wrong values (also negative ones) without an error, and
+#' `performance::icc()` returns `NULL`. For R2 of these models, use
+#' `rr2::R2()`.
 #'
 #' @param x,object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param fixed.only Only `TRUE` (the fixed effects) is available.

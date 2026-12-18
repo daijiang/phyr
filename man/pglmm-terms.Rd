@@ -51,5 +51,13 @@ likelihood ratio tests with \code{lmtest::lrtest()}; model selection and
 averaging with \code{MuMIn::dredge()} (with \code{options(na.action = "na.fail")}),
 \code{MuMIn::model.sel()} and \code{MuMIn::model.avg()}, which keep the random terms
 of the global model in all the submodels; and plots of predictions with
-ggeffects through emmeans (\code{ggeffects::predict_response(fit, "x", margin = "marginalmeans")} or \code{ggeffects::ggemmeans()}).
+ggeffects through emmeans (\code{ggeffects::predict_response(fit, "x", margin = "marginalmeans")} or \code{ggeffects::ggemmeans()}; the default of
+\code{predict_response()} and \code{ggeffects::ggpredict()} fail, as ggeffects does
+not know that these are mixed models).
+
+The packages insight and performance do not know these models yet:
+\code{performance::r2()} treats them as models without random terms, and gives
+wrong values (also negative ones) without an error, and
+\code{performance::icc()} returns \code{NULL}. For R2 of these models, use
+\code{rr2::R2()}.
 }
