@@ -386,11 +386,37 @@ pglmm_re_repulsion <- function(terms, repulsion) {
   terms
 }
 
-# Whether a nested term without phylogeny (e.g. 1|sp@site) has one level per
-# observation, i.e. each combination of its two variables appears once: it is
-# then an observation-level term
+# Whether binomial data have numbers of trials larger than one:
+# cbind(successes, failures), or proportions with prior weights (the numbers
+# of trials, see pglmm_glmm_data()); not when all are 1 (binary data given as
+# cbind(y, 1 - y) or with weights of 1), which get no 1|obs
+pglmm_has_trials <- function(resp, data) {
+  w <- pglmm_prior_weights(data)
+  if (is.array(resp) && ncol(resp) == 2) {
+    n <- rowSums(resp)
+    return(any(!is.na(n) & n != 1))
+  }
+  !is.null(w) && any(!is.na(w) & w != 1)
+}
+
+# Whether a term has one level per observation, i.e. each combination of its
+# variables (one, or two for nested terms) appears once
 pglmm_one_obs_per_cell <- function(data, g) {
-  !anyDuplicated(data.frame(data[[g[1]]], data[[g[2]]]))
+  !anyDuplicated(data.frame(lapply(g, function(v) data[[v]])))
+}
+
+# Whether the random term t (of terms, from pglmm_parse_re()) is an
+# observation-level term: an intercept without phylogeny with one level per
+# observation, nested (1|sp@site) or not (1|id, as in lme4). Not the term
+# 1|sp added with 1|sp__ (one observation per species: see
+# pglmm_compare_hint()).
+pglmm_is_obs_term <- function(t, terms, data) {
+  if (any(t$phy) || t$lhs != "1") return(FALSE)
+  if (!t$nested) {
+    phy.groups <- unlist(lapply(terms, function(u) if (!u$nested && any(u$phy)) u$group))
+    if (t$group %in% phy.groups) return(FALSE)
+  }
+  pglmm_one_obs_per_cell(data, t$group)
 }
 
 # Whether the model has the observation-level term 1|obs (terms of
@@ -401,19 +427,19 @@ pglmm_one_obs_per_cell <- function(data, g) {
 pglmm_re_obs <- function(terms, data, formula, family, add.obs.re = TRUE) {
   resp <- tryCatch(model.response(model.frame(reformulas::nobars(formula), data, na.action = NULL)),
                    error = function(e) NULL)
-  # binomial data with trials: cbind(successes, failures), or proportions with
-  # prior weights (the numbers of trials, see pglmm_glmm_data())
-  trials <- is.array(resp) || !is.null(pglmm_prior_weights(data))
+  trials <- pglmm_has_trials(resp, data)
   if (!(family == "poisson" || (family == "binomial" && trials))) return(FALSE)
-  obs.term <- any(vapply(terms, function(t) {
-    t$nested && !any(t$phy) && t$lhs == "1" && pglmm_one_obs_per_cell(data, t$group)
-  }, TRUE))
+  obs.term <- any(vapply(terms, pglmm_is_obs_term, TRUE, terms = terms, data = data))
   if (obs.term) {
     if (add.obs.re) {
       message("It seems that you specified an observation-level random term already e.g. (1|sp@site);
                        we will set 'add.obs.re' to FALSE.")
     }
     return(FALSE)
+  }
+  if (add.obs.re && "1|obs" %in% vapply(terms, `[[`, "", "name")) {
+    stop("The random term 1|obs has the name of the observation-level term that pglmm() adds for ",
+         "poisson and binomial data: rename the variable obs.", call. = FALSE)
   }
   if (add.obs.re) {
     message("We add an observation-level random term '1|obs' for poisson and binomial data.")
@@ -551,9 +577,9 @@ pglmm_check_levels <- function(terms, data) {
   invisible(NULL)
 }
 
-# Warn for a nested intercept without phylogeny (e.g. 1|sp@site) with one level
-# per observation (one observation per combination of its grouping
-# variables): an observation-level term, whose variance cannot be estimated
+# Warn for an intercept without phylogeny with one level per observation
+# (e.g. 1|sp@site with one observation per combination of its grouping
+# variables, or 1|id; see pglmm_is_obs_term()): an observation-level term, whose variance cannot be estimated
 # with gaussian data (it is confounded with the residual variance) and binary
 # data, and overlaps the dispersion parameter of the families that have one
 # (it is the observation-level term 1|obs of poisson and binomial data with
@@ -563,7 +589,7 @@ pglmm_check_obs_terms <- function(terms, data, formula, family) {
   family <- as.character(family)
   resp <- tryCatch(model.response(model.frame(reformulas::nobars(formula), data, na.action = NULL)),
                    error = function(e) NULL)
-  binary <- family == "binomial" && !is.array(resp) && is.null(pglmm_prior_weights(data))
+  binary <- family == "binomial" && !pglmm_has_trials(resp, data)
   spec <- pglmm_family_spec(family)
   disp <- if (!is.null(spec$disp)) {
     lab <- spec$disp$name[spec$disp$name != "zi"]
@@ -581,9 +607,10 @@ pglmm_check_obs_terms <- function(terms, data, formula, family) {
   drop <- family == "gaussian" || binary
   out <- character(0)
   for (t in terms) {
-    if (t$nested && !any(t$phy) && t$lhs == "1" && pglmm_one_obs_per_cell(data, t$group)) {
+    if (pglmm_is_obs_term(t, terms, data)) {
       warning("The random term ", t$name, " has one level per observation (one observation for each ",
-              "combination of ", paste(t$group, collapse = " and "), "): it is an observation-level ",
+              if (length(t$group) > 1) paste0("combination of ", paste(t$group, collapse = " and "))
+              else paste0("level of ", t$group), "): it is an observation-level ",
               "term, and ", why, ". ",
               if (drop) "It is dropped from the model (with bayes = FALSE)." else "Consider removing it",
               if (!drop) " (with several observations for some combinations, it is not an observation-level term).",

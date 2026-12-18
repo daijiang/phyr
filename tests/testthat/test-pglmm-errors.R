@@ -119,6 +119,50 @@ test_that("observation-level nested terms: 1|obs not added twice, warnings when 
   expect_no_warning(suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | sp@site), d2, cov_ranef = cr)))
 })
 
+test_that("observation-level terms (1 | id), the name obs and binary data given with trials of 1", {
+  b <- err_data()
+  d <- b$d
+  cr <- list(sp = b$phy)
+  set.seed(4)
+  d$cnt <- rpois(nrow(d), 3)
+  d$id <- seq_len(nrow(d))
+  # (1 | id), as in lme4: the observation-level term, so 1|obs is not added
+  # (the two split the variance)
+  ref <- qpglmm(cnt ~ x + (1 | sp__), d, "poisson", cov_ranef = cr)
+  for (sparse in c(TRUE, FALSE)) {
+    m <- qpglmm(cnt ~ x + (1 | sp__) + (1 | id), d, "poisson", cov_ranef = cr, sparse = sparse,
+                method = if (sparse) "Laplace" else "PQL")
+    expect_false("1|obs" %in% names(m$ss))
+  }
+  m <- qpglmm(cnt ~ x + (1 | sp__) + (1 | id), d, "poisson", cov_ranef = cr)
+  expect_equal(m$logLik, ref$logLik, tolerance = 1e-6)
+  expect_equal(unname(m$ss["1|id"]), unname(ref$ss["1|obs"]), tolerance = 1e-4)
+  # gaussian: confounded with the residual, dropped with a warning
+  expect_warning(expect_message(m <- pglmm(y ~ x + (1 | sp__) + (1 | id), d, cov_ranef = cr), "was dropped"),
+                 "one observation for each level of id")
+  expect_equal(m$logLik, qpglmm(y ~ x + (1 | sp__), d, cov_ranef = cr)$logLik)
+  # the term 1|sp of 1|sp__ with one observation per species is not dropped
+  d1 <- d[d$site == "s1", ]
+  m <- suppressWarnings(qpglmm(y ~ x + (1 | sp__), d1, cov_ranef = cr))
+  expect_true("1|sp" %in% names(m$ss))
+  # a grouping variable named obs (not one level per observation) would be
+  # replaced by, or named as, the term 1|obs that pglmm() adds
+  d$obs <- d$sp
+  for (sparse in c(TRUE, FALSE)) {
+    expect_error(suppressMessages(pglmm(cnt ~ x + (1 | obs) + (1 | site), d, "poisson", sparse = sparse,
+                                        method = if (sparse) "Laplace" else "PQL")),
+                 "rename the variable obs")
+  }
+  # binary data given as cbind(y, 1 - y) or with weights of 1: no 1|obs
+  m0 <- qpglmm(pa ~ x + (1 | sp__), d, "binomial", cov_ranef = cr)
+  m1 <- qpglmm(cbind(pa, 1 - pa) ~ x + (1 | sp__), d, "binomial", cov_ranef = cr)
+  m2 <- qpglmm(pa ~ x + (1 | sp__), d, "binomial", cov_ranef = cr, weights = rep(1, nrow(d)))
+  expect_false("1|obs" %in% names(m1$ss))
+  expect_false("1|obs" %in% names(m2$ss))
+  expect_equal(m1$logLik, m0$logLik, tolerance = 1e-8)
+  expect_equal(m2$logLik, m0$logLik, tolerance = 1e-8)
+})
+
 test_that("covariance matrices that cannot be used: the cause, the levels at fault and a fix", {
   b <- err_data()
   sp <- b$phy$tip.label
