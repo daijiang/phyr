@@ -47,6 +47,14 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     Ntrials <- NULL
   }
   Y <- as.vector(Y)
+  # (INLA crashed on non-integer counts, after a retry)
+  if (base_family %in% c("poisson", "nbinomial", "binomial", "betabinomial") &&
+      any(Y < 0 | abs(Y - round(Y)) > 1e-7, na.rm = TRUE) &&
+      !(base_family %in% c("binomial", "betabinomial") && !is.null(pglmm_prior_weights(data)))) {
+    stop('family = "', family, '" needs counts (integers, zero or larger) as response',
+         if (base_family %in% c("binomial", "betabinomial")) " (or proportions with the numbers of trials as weights)",
+         ".", call. = FALSE)
+  }
 
   # prior weights (weights of pglmm()), as with bayes = FALSE: for gaussian
   # models, the precision of each observation multiplied by its weight (scale
@@ -462,6 +470,18 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   }
 
   out <- do.call(INLA::inla, argus)
+  # the hyperparameters of the likelihood (residual precision, dispersion,
+  # zero inflation) are the first rows of summary.hyperpar, read by position
+  # below: one fixed in bayes_options$control.family is not in it, and the
+  # others were taken for it (e.g. zi = 156, a precision of a random term)
+  n.lik <- (family == "gaussian") + (base_family %in% c("nbinomial", "Gamma", "beta", "betabinomial")) +
+    grepl("zeroinflated", family)
+  n.re <- sum(grepl("inla_effects", rownames(out$summary.hyperpar), fixed = TRUE))
+  if (nrow(out$summary.hyperpar) - n.re != n.lik) {
+    stop("pglmm(bayes = TRUE) needs the hyperparameters of the likelihood (the residual precision, ",
+         "dispersion or zero inflation) to be estimated: do not fix them in ",
+         "bayes_options$control.family.", call. = FALSE)
+  }
   # names of the fixed effects, as with the formula (out$names.fixed keeps
   # those of INLA, for inla.posterior.sample())
   rownames(out$summary.fixed) <- colnames(X)
@@ -568,7 +588,8 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
 
   if (marginal.summ == "median") marginal.summ <- "0.5quant"
 
-  B <- out$summary.fixed[, marginal.summ]
+  # (named, as with bayes = FALSE)
+  B <- stats::setNames(out$summary.fixed[, marginal.summ], colnames(X))
   # the posterior standard deviations of the fixed effects, and their
   # covariance matrix (the posterior correlations of INLA's Gaussian
   # approximation, scaled by these standard deviations), by name

@@ -564,3 +564,23 @@ test_that("ML.init and weights for the families other than gaussian, binomial an
   expect_equal(z2$B, z1$B, tolerance = 1e-3)
   expect_equal(z2$zi, z1$zi, tolerance = 1e-2)
 })
+
+test_that("bayes = TRUE: likelihood hyperparameters fixed in bayes_options, non-integer counts, names of B", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  # (the hyperparameters were read by position: VarCorr() was all NA, and the
+  # zero inflation of a zero-inflated model a precision of a random term)
+  fix <- list(num.threads = "1:1",
+              control.family = list(hyper = list(prec = list(initial = log(2), fixed = TRUE))))
+  expect_error(fit_bayes(y ~ x + (1 | sp__), s, bayes_options = fix), "do not fix them")
+  fixz <- list(num.threads = "1:1",
+               control.family = list(hyper = list(prob = list(initial = -1, fixed = TRUE))))
+  expect_error(fit_bayes(count ~ x + (1 | sp__), s, family = "zeroinflated.poisson", bayes_options = fixz),
+               "do not fix them")
+  # non-integer counts (INLA crashed)
+  s$d$cnt2 <- s$d$count + 0.5
+  expect_error(fit_bayes(cnt2 ~ x + (1 | sp__), s, family = "poisson"), "needs counts")
+  # the fixed effects are named, as with bayes = FALSE
+  m <- fit_bayes(y ~ x + (1 | sp__), s)
+  expect_named(m$B, c("(Intercept)", "x"))
+})
