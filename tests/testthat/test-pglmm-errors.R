@@ -384,6 +384,12 @@ test_that("levels of the fixed effects whose responses are all 0 (or all success
   # as a random term
   expect_no_error(suppressWarnings(suppressMessages(pglmm(cnt ~ x + (1 | site) + (1 | sp), d,
                                                           family = "poisson"))))
+  # a factor only in an interaction (slopes by level) has finite estimates
+  d$hab <- factor(rep(c("a", "b", "c"), 20))
+  d$cnt3 <- d$cnt
+  d$cnt3[d$hab == "a"] <- 0
+  m <- suppressMessages(pglmm(cnt3 ~ x + hab:x + (1 | sp), d, family = "poisson"))
+  expect_true(all(is.finite(m$B)))
 })
 
 test_that("clear errors: non-integer successes, zero-inflated binomial, level of intervals", {

@@ -49,6 +49,7 @@
 * Standard errors of negative binomial (and zero-inflated negative binomial) models of counts above 1e6 came from second differences of the log-likelihood (e.g. 13% too small), as the derivative in the dispersion was missing for these counts; it is computed with `digamma()`, and the standard errors are those of `glmmTMB`.
 * `cov_ranef` is checked before the fit, with clear errors: a phylogeny not in a list (`cov_ranef = tree`), a list without names, a `multiPhylo` (several phylogenies), a distance matrix (`dist`, not a covariance matrix) or another kind of object gave errors such as "object 'Vphy' not found" or "cov_ranef has edge, edge.length, tip.label, Nnode"; a data frame of numbers is taken as a matrix. The dense code (`sparse = FALSE`) no longer reads the elements of `cov_ranef` that no phylogenetic term uses (they gave errors such as "undefined columns selected"), as the sparse code.
 * Factor and logical responses of binomial models are accepted by the dense PQL code (`method = "PQL", sparse = FALSE`), as by the other code paths (the first level, or `FALSE`, a failure; it failed with "Estimation of B failed."); with the other families, they are an error.
+* The check of complete separation (a level of a factor whose responses are all 0, or all successes) looks only at the factors with a main effect: a factor only in an interaction (e.g. `x + f:x`, slopes by level) stopped the fit, whose estimates are finite.
 
 ## Documentation
 

@@ -768,7 +768,7 @@ pglmm_check_init <- function(s2.init, B.init, xcols) {
   s2.init
 }
 
-# Factor levels (of the fixed effects) whose responses are all 0 (poisson and
+# Factor levels (of the main effects) whose responses are all 0 (poisson and
 # negative binomial data), or all 0 or all successes (binomial data): their
 # fixed effect is infinite, and the fits fail with a generic error (or stop
 # with a huge estimate). Stops, naming them.
@@ -788,7 +788,9 @@ pglmm_check_extreme_levels <- function(formula, data, family) {
   }
   if (!is.numeric(y) && !is.logical(y)) return(invisible(NULL))
   y <- as.numeric(y)
-  vars <- intersect(all.vars(delete.response(terms(fm))), names(mf))
+  # (factors with a main effect: those only in interactions, e.g. f:x, can
+  # have levels whose responses are all 0, with finite estimates)
+  vars <- intersect(attr(terms(fm), "term.labels"), names(mf))
   bad <- character(0)
   for (v in vars) {
     x <- mf[[v]]
