@@ -132,8 +132,15 @@ pglmm_laplace_mode <- function(beta, ss, lp, st, fit.beta = FALSE, maxit = 50, t
   # start from the previous mode (see also pglmm_laplace_ll(), which starts
   # again from zero random effects when this fails)
   cur <- point(if (fit.beta) st$beta else beta, st$v, if (s2 > 0) st$o else rep(0, n))
-  if (!is.finite(cur$pen)) { # the previous mode is not a good start here
-    cur <- point(if (fit.beta) st$beta0 else beta, rep(0, pre$q), rep(0, n))
+  # or from zero random effects when that is better: the previous mode can be
+  # a bad start after a large change of the parameters, e.g. from variances
+  # near zero, where v (the random effects divided by their standard
+  # deviations) is large, to large ones: eta is then extreme, the weights
+  # vanish and the search stopped there with a Newton decrement of about
+  # zero (beta models fitted by REML stopped at the starting values)
+  if (!is.finite(cur$pen) || any(st$v != 0) || (s2 > 0 && any(st$o != 0))) {
+    zero <- point(if (fit.beta) st$beta0 else beta, rep(0, pre$q), rep(0, n))
+    if (zero$pen > cur$pen) cur <- zero
   }
   M <- pre$M
   G <- NULL

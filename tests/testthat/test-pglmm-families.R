@@ -561,6 +561,24 @@ test_that("beta models: as glmmTMB(family = beta_family())", {
   expect_equal(sigma(m), sigma(g), tolerance = 1e-3)
 })
 
+test_that("REML beta models do not stop at the starting values (a bad warm start of the mode)", {
+  # a trial point with the variance near zero left a mode with large v, a bad
+  # start at the next point: the fit stopped at the starting variance (0.25)
+  # with a log-likelihood of about -2e5, and no warning
+  set.seed(6)
+  d <- data.frame(site = factor(rep(1:12, each = 25)), x = rnorm(300))
+  mu <- plogis(-0.2 + 0.4 * d$x + rnorm(12, 0, 0.3)[d$site])
+  d$b <- rbeta(300, mu * 10, (1 - mu) * 10)
+  m <- suppressWarnings(pglmm(b ~ x + (1 | site), d, family = "beta"))
+  expect_gt(m$logLik, 100)
+  expect_false(isTRUE(all.equal(m$s2r, 0.25)))
+  skip_on_cran()
+  skip_if_not_installed("glmmTMB")
+  g <- glmmTMB::glmmTMB(b ~ x + (1 | site), d, family = glmmTMB::beta_family(), REML = TRUE)
+  expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
+  expect_equal(unname(m$s2r), unname(glmmTMB::VarCorr(g)$cond$site[1]), tolerance = 1e-4)
+})
+
 test_that("zero-inflated poisson and negative binomial models with bayes = FALSE", {
   skip_on_cran() # (compares with another package)
   Y <- c(0, 0, 1, 3, 0, 7, 2, 0)

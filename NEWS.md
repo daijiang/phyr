@@ -86,6 +86,7 @@
 * `simulate(re.form = NA)` of models fitted with `bayes = TRUE, sparse = FALSE` no longer shows the message of `pglmm()` that a covariance matrix of `random.effects` is that of a phylogeny, which should be given instead.
 * `bayes = TRUE`: `B.init` gives a warning that it is not used (INLA finds the fixed effects from its own initial values; it was ignored without a word), except with `ML.init = TRUE` for binomial, gaussian and poisson models, where it starts the fit by maximum likelihood. The credible interval of the zero inflation (`zi.ci`) is named `zi`, as with `bayes = FALSE` (it had INLA's name, e.g. "zero-probability parameter for zero-inflated poisson_1").
 * Clearer errors: formulas given as strings (`"y ~ x + (1 | sp__)"`, as in `lme4`) are converted to formulas by `pglmm()` and `pglmm_compare()`; the family is checked before the weights, so that a misspelled family with weights gets the error of the family; a phylogeny given as the third argument (`family`, e.g. `pglmm(f, d, tree)`) gets an error saying to give it in `cov_ranef`.
+* Families other than gaussian (`bayes = FALSE`): the search for the mode of the random effects starts from zero random effects when that is better than the previous mode. After a trial point with variances near zero, the previous mode was a bad start (extreme linear predictors, with weights of about zero), and the search stopped there: beta models fitted by REML often stopped at the starting values (a variance of 0.25 and a log-likelihood of about -2e5) without a warning.
 
 ## Documentation
 
