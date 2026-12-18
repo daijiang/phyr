@@ -465,6 +465,15 @@ test_that("ranef(), predict(newdata) and simulate(re.form = NA) of sparse fits m
   }
   ms <- q(f, s$d, cov_ranef = list(sp = s$phy), bayes = TRUE)
   expect_equal(dim(simulate(ms, nsim = 3, re.form = NA)), c(nrow(s$d), 3))
+  # dense fits: no message of pglmm() ("The covariance matrix in
+  # random.effects[[2]] is that of a phylogeny ... give it instead", shown
+  # once per session)
+  old <- options(phyr.matrix.hint = TRUE)
+  on.exit(options(old), add = TRUE)
+  assign("matrix.tree.hint.shown", FALSE, envir = phyr:::.phyr_state)
+  assign("matrix.dense.hint.shown", FALSE, envir = phyr:::.phyr_state)
+  expect_no_message(sd <- simulate(md, nsim = 3, re.form = NA))
+  expect_equal(dim(sd), c(nrow(s$d), 3))
 })
 
 test_that("the bayesian variances summarise the posteriors of 1 / precision", {

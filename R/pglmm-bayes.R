@@ -1135,7 +1135,9 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
   re <- object$random.effects
   has.cov <- length(re) && all(vapply(re, function(z) length(z) > 0, TRUE))
   tm <- if (has.cov) {
-    pglmm_sparse_terms_re(re, obs)
+    # (without the message for pglmm() that a covariance matrix is that of a
+    # phylogeny, which should be given instead)
+    suppressMessages(pglmm_sparse_terms_re(re, obs))
   } else {
     cr <- object$cov_ranef
     if (!is.list(cr)) cr <- NULL
