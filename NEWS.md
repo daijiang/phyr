@@ -56,6 +56,7 @@
 * `simulate()` of `pglmm_compare()` fits with `newdata` takes the species from the row names of `newdata`, as `predict()` (it failed with "newdata does not have the variables of the random term"), and names the rows of the simulations as those of `newdata`.
 * Loading phyr no longer attaches INLA (it put the package, with its 397 functions, at the second position of the search path, which packages must not change): phyr calls the functions of INLA with `INLA::`. Code that used functions of INLA after loading only phyr needs `library(INLA)`.
 * `s2.init` of the dense code (`sparse = FALSE`) has one value or one per random term, as with the sparse code: other lengths were recycled or cut without a warning. For gaussian models, all the code paths accept one more value, which is not used, so that `ss^2` of a fit (the ratios of the variances to the residual variance, then the residual variance) can be given (the sparse code gave an error).
+* `anova()` of models given as objects (e.g. `do.call(anova, list(m1, m2))`) names them `MODEL1`, `MODEL2`, ... (as `lme4`): the row names of the table were the deparsed fits, thousands of characters long.
 * Clearer errors: formulas given as strings (`"y ~ x + (1 | sp__)"`, as in `lme4`) are converted to formulas by `pglmm()` and `pglmm_compare()`; the family is checked before the weights, so that a misspelled family with weights gets the error of the family; a phylogeny given as the third argument (`family`, e.g. `pglmm(f, d, tree)`) gets an error saying to give it in `cov_ranef`.
 
 ## Documentation

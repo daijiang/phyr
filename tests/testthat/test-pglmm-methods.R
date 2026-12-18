@@ -66,6 +66,10 @@ test_that("anova() gives likelihood ratio tests, refitting REML fits when needed
   m1 <- qpglmm(y ~ x + (1 | sp) + (1 | site), d)
   a <- anova(m1, m)
   expect_s3_class(a, "anova")
+  expect_identical(rownames(a), c("m1", "m"))
+  # models given as objects (do.call()) are named MODEL1, ... (the row names
+  # were the deparsed fits)
+  expect_identical(rownames(do.call(anova, list(m1, m))), c("MODEL1", "MODEL2"))
   expect_equal(a$npar, c(5, 6))
   expect_equal(a$logLik, c(m1$logLik, m$logLik))
   expect_equal(a$Chisq[2], 2 * (m$logLik - m1$logLik))

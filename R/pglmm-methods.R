@@ -114,7 +114,14 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
   mods <- c(list(object), list(...))
   args <- as.list(match.call(expand.dots = TRUE))[-1]
   args$refit <- NULL
-  nms <- vapply(args, function(z) deparse1(z), "")
+  # the names of the models as given; models given as objects (do.call()) or
+  # as long expressions are named MODEL1, MODEL2, ... (as lme4)
+  nms <- vapply(seq_along(args), function(i) {
+    z <- args[[i]]
+    nm <- if (is.name(z) || is.call(z)) deparse1(z) else ""
+    if (nm == "" || nchar(nm) > 60) paste0("MODEL", i) else nm
+  }, "")
+  nms <- make.unique(nms)
   if (length(mods) < 2 || !all(vapply(mods, inherits, TRUE, "communityPGLMM"))) {
     stop("anova() compares two or more models fitted by pglmm().", call. = FALSE)
   }
