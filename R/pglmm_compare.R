@@ -272,7 +272,7 @@ pglmm_compare <- function(formula, family = "gaussian",
                           return.fitted.marginals = TRUE,
                           sparse = NULL, standardize_cov = c("diag", "det", "none"),
                           method = c("Laplace", "PQL"), weights = NULL, na.action = NULL,
-                          subset = NULL, contrasts = NULL, samp_var = NULL) {
+                          subset = NULL, contrasts = NULL, samp_var = NULL, offset = NULL) {
   # method is matched by pglmm_fit() ("Laplace" for the families without PQL)
   if (!inherits(phy, "phylo")) stop("phy must be a phylogeny with class 'phylo'.", call. = FALSE)
   pglmm_check_dup_labels(phy, "sp", "phy")
@@ -295,6 +295,11 @@ pglmm_compare <- function(formula, family = "gaussian",
   data <- pglmm_add_samp_var(data, vexpr, pglmm_formula_env(formula, parent.frame()),
                              function() samp_var)
   if (!is.null(pglmm_samp_var(data)) && missing(s2.init)) s2.init <- NULL
+  oexpr <- substitute(offset)
+  fo <- pglmm_add_offset(formula, data, oexpr, pglmm_formula_env(formula, parent.frame()),
+                         function() offset)
+  formula <- fo$formula
+  data <- fo$data
   # covariates of the environment of the formula, as columns of data before
   # its rows are resorted (they were used in their own order, that of the rows
   # of data as given, when the rows were resorted to match the phylogeny)
@@ -376,7 +381,7 @@ pglmm_compare <- function(formula, family = "gaussian",
     })
   }
   z$call <- pglmm_store_call(match.call(), environment(),
-                             list(weights = wexpr, subset = sexpr, samp_var = vexpr))
+                             list(weights = wexpr, subset = sexpr, samp_var = vexpr, offset = oexpr))
   class(z) <- c("pglmm_compare", "communityPGLMM", "pglmm")
   pglmm_boundary_message(z)
   z

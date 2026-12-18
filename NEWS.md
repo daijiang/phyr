@@ -44,6 +44,7 @@
 * Zero-inflated models (`bayes = FALSE`), as `glmmTMB`: `predict(type = "zprob")` (the probability of zero inflation), `"zlink"` (its logit) and `"conditional"` (the mean of the count distribution, without zero inflation), with `se.fit` and `interval`; `confint()` (Wald intervals, rows `"zi~(Intercept)"`, ..., `parm = "zi"`) and `tidy()` (rows of the component `"zi"`, with a column `component`) give the coefficients of zero inflation, also the intercept `logit(zi)` of a constant zi.
 * `ziformula` can have an offset (e.g. `~ x + offset(o)` or `~ 1 + offset(o)`), as in `glmmTMB`.
 * `weights` of `pglmm()` and `pglmm_compare()` can be 0 (it was an error): the rows with weights of 0 are not used in the fit, with a message, as rows with missing values (`na.action`; not an error with `na.fail`). The log-likelihoods are those of the data without these rows, and those of `glmmTMB()` with the weights of 0.
+* `offset` argument of `pglmm()` and `pglmm_compare()`, as in `glm()` and `lme4`: an expression of columns of `data` (`offset = log(area)`), the name of a column, or a vector with one value per row. It is added to the formula as an `offset()` term (`formula()` shows it), so that all the code paths, `predict(newdata = )` (which uses the offset of `newdata`, as `glm()`), refits, `update()` and `anova()` use it; a vector is kept with the rows of the data (with `subset` and missing values). The log-likelihoods are those of `glmer(offset = )`.
 
 ## Bug fixes
 

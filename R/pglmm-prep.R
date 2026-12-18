@@ -547,6 +547,51 @@ pglmm_add_weights <- function(data, wexpr, env, value) {
   data
 }
 
+# The offset argument of pglmm() and pglmm_compare() (as lm(), glm() and lme4):
+# added to the formula as an offset() term, so that all the code paths (and
+# predict(newdata), refits and update()) use it as offset() terms of the
+# formula. An expression of columns of data (offset = log(area)) is added as
+# it is (offset(log(area))); a column given by name ("off") as that column;
+# other values (a vector with one value per row of data, or a single value),
+# evaluated as the weights, are kept in data as the column .pglmm_offset
+# (offset(.pglmm_offset)), so that they stay aligned with the rows of data
+# when rows are dropped. The term is not added again when the formula has it
+# (refits of the formula of the fit). Returns list(formula, data).
+pglmm_add_offset <- function(formula, data, expr, env, value) {
+  out <- list(formula = formula, data = data)
+  if (is.null(expr)) return(out)
+  if (is.null(data)) stop("offset needs data.", call. = FALSE)
+  vars <- all.vars(expr)
+  if (!is.character(expr) && length(vars) && all(vars %in% names(data))) {
+    term <- expr
+    v <- eval(expr, data, env)
+  } else {
+    v <- tryCatch(eval(expr, data, env), error = function(e) value())
+    if (is.null(v)) return(out)
+    term <- quote(.pglmm_offset)
+    if (is.character(v) && length(v) == 1 && nrow(data) != 1) {
+      if (v %nin% names(data)) stop("column \"", v, "\" (offset) not found in data.", call. = FALSE)
+      term <- as.name(v)
+      v <- data[[v]]
+    }
+  }
+  if (!is.numeric(v) || !length(v) %in% c(1, nrow(data))) {
+    stop("offset should be numeric, with one value per row of data.", call. = FALSE)
+  }
+  if (identical(term, quote(.pglmm_offset))) data$.pglmm_offset <- rep_len(as.numeric(v), nrow(data))
+  has <- function(e) {
+    if (!is.call(e)) return(FALSE)
+    if (identical(e[[1]], as.name("offset")) && length(e) == 2 && identical(e[[2]], term)) return(TRUE)
+    any(vapply(as.list(e)[-1], has, TRUE))
+  }
+  if (!has(formula[[length(formula)]])) {
+    fe <- environment(formula)
+    formula[[length(formula)]] <- call("+", formula[[length(formula)]], call("offset", term))
+    environment(formula) <- fe
+  }
+  list(formula = formula, data = data)
+}
+
 # the environment of a formula (as model.frame()), or env
 pglmm_formula_env <- function(formula, env) {
   fe <- if (inherits(formula, "formula")) environment(formula)

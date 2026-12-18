@@ -648,6 +648,13 @@
 #'   numbers of trials of binomial, beta-binomial and zero-inflated binomial observations
 #'   (`Ntrials`), and multiplies the log-likelihood of the observations of the other
 #'   families by them (its `weights`, which INLA describes as experimental).
+#' @param offset Optional offset of the linear predictor, as in [glm()] and [lme4::glmer()]:
+#'   an expression of columns of `data` (e.g. `offset = log(area)`), the name of a column,
+#'   or a vector with one value per row of `data`. It is the same as an `offset()` term of
+#'   the formula, to which it is added (`y ~ x + offset(log(area))`, as `formula()` of the
+#'   fit shows it), so that `predict(newdata = )` uses the offset of the rows of
+#'   `newdata` (a vector of values is not known for `newdata`: an error). It is the offset
+#'   of the conditional model; the `ziformula` can have its own `offset()` terms.
 #' @param ziformula Optional one-sided formula of the probability of zero inflation `zi`, as
 #'   in `glmmTMB()`: `zi = plogis(Z g)`, with `Z` the model matrix of `ziformula` (fixed
 #'   effects only) and coefficients `g` estimated with the other parameters (with the Laplace
@@ -1344,7 +1351,8 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                   return.fitted.marginals = TRUE,
                   sparse = NULL, standardize_cov = c("diag", "det", "none"), method = c("Laplace", "PQL"),
                   sparse_method = c("precision", "flow"), weights = NULL, ziformula = NULL,
-                  na.action = NULL, subset = NULL, contrasts = NULL, samp_var = NULL) {
+                  na.action = NULL, subset = NULL, contrasts = NULL, samp_var = NULL,
+                  offset = NULL) {
   pglmm_defunct_tree(tree, tree_site)
   na.action <- pglmm_na_action_arg(na.action)
   # a formula given as a string (as lme4), in the environment of the call
@@ -1362,6 +1370,13 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   vexpr <- substitute(samp_var)
   data <- pglmm_add_samp_var(data, vexpr, pglmm_formula_env(formula, parent.frame()),
                              function() samp_var)
+  oexpr <- substitute(offset)
+  if (!is.null(oexpr) && inherits(formula, "formula")) {
+    fo <- pglmm_add_offset(formula, as.data.frame(data), oexpr, pglmm_formula_env(formula, parent.frame()),
+                           function() offset)
+    formula <- fo$formula
+    data <- fo$data
+  }
   # (the rows of subset, after the weights of all the rows were evaluated;
   # the variables of the ziformula found outside the data are added first, so
   # that they are subset with it)
@@ -1392,7 +1407,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   # (the rows of data not used, with na.action = na.omit or na.exclude)
   z$na.action <- pglmm_na_store(na.action, as.data.frame(data), rownames(z$data))
   z$call <- pglmm_store_call(match.call(), environment(),
-                             list(weights = wexpr, subset = sexpr, samp_var = vexpr))
+                             list(weights = wexpr, subset = sexpr, samp_var = vexpr, offset = oexpr))
   pglmm_boundary_message(z)
   z
 }

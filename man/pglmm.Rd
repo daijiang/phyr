@@ -45,7 +45,8 @@ pglmm(
   na.action = NULL,
   subset = NULL,
   contrasts = NULL,
-  samp_var = NULL
+  samp_var = NULL,
+  offset = NULL
 )
 }
 \arguments{
@@ -804,6 +805,14 @@ assumed independent; for correlated ones (a full sampling variance-covariance
 matrix \code{V}, e.g. effect sizes sharing a control group), use \code{metafor::rma.mv()}.
 \code{summary()} of these models shows the heterogeneity statistics of
 \code{\link[=pglmm_heterogeneity]{pglmm_heterogeneity()}} (I2 of each term and the test of residual heterogeneity).}
+
+\item{offset}{Optional offset of the linear predictor, as in \code{\link[=glm]{glm()}} and \code{\link[lme4:glmer]{lme4::glmer()}}:
+an expression of columns of \code{data} (e.g. \code{offset = log(area)}), the name of a column,
+or a vector with one value per row of \code{data}. It is the same as an \code{offset()} term of
+the formula, to which it is added (\code{y ~ x + offset(log(area))}, as \code{formula()} of the
+fit shows it), so that \code{predict(newdata = )} uses the offset of the rows of
+\code{newdata} (a vector of values is not known for \code{newdata}: an error). It is the offset
+of the conditional model; the \code{ziformula} can have its own \code{offset()} terms.}
 }
 \value{
 An object (list) of class \code{communityPGLMM} with the following elements:

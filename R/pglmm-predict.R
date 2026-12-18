@@ -1015,6 +1015,12 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
 pglmm_predict_X <- function(object, newdata) {
   mf0 <- model.frame(object$formula, data = object$data, na.action = NULL)
   tt <- delete.response(terms(mf0))
+  # (an offset given to pglmm() as a vector, not as columns of the data)
+  if (".pglmm_offset" %in% all.vars(tt) && ".pglmm_offset" %nin% names(newdata)) {
+    stop("The offset of the model was given as a vector (offset = ", deparse1(object$call$offset),
+         "), whose values for newdata are not known: fit the model with an offset of columns of ",
+         "the data (e.g. offset = log(area)), which newdata then has.", call. = FALSE)
+  }
   vars.missing <- setdiff(all.vars(tt), names(newdata))
   if (length(vars.missing)) {
     stop("newdata does not have the predictor(s): ", paste(vars.missing, collapse = ", "),

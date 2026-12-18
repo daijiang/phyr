@@ -235,6 +235,7 @@ pglmm_refit <- function(object, ..., data = NULL) {
     cl$subset <- NULL
     if (".pglmm_weights" %in% names(data)) cl$weights <- quote(.pglmm_weights)
     if (".pglmm_samp_var" %in% names(data)) cl$samp_var <- quote(.pglmm_samp_var)
+    if (".pglmm_offset" %in% names(data)) cl$offset <- quote(.pglmm_offset)
     env <- new.env(parent = env)
     env$.pglmm_refit_data <- data
     cl$data <- quote(.pglmm_refit_data)
