@@ -32,13 +32,20 @@ pglmm_re_list_prepare <- function(formula, data, random.effects, na.action = "om
          "fitted. Use either random terms in the formula (with cov_ranef) or random.effects.",
          call. = FALSE)
   }
-  N <- nrow(data)
+  # (the rows of the data given, when rows were dropped before, by subset or
+  # for missing values in the ziformula: see pglmm(), columns .pglmm_row and
+  # .pglmm_nrow; the elements of random.effects have the rows of the data
+  # given)
+  orig <- data$.pglmm_row
+  N <- if (is.null(orig)) nrow(data) else data$.pglmm_nrow[1]
+  data$.pglmm_row <- data$.pglmm_nrow <- NULL
   ok <- pglmm_complete_rows(formula, data, character(0))
   pglmm_na_message(ok, formula, data, na.action = na.action)
   keep <- which(ok)
+  idx <- if (is.null(orig)) keep else orig[keep]
   # an element with one value per row of the data (or a single value)
   rows <- function(v, i) {
-    if (length(v) == N) return(v[keep])
+    if (length(v) == N) return(v[idx])
     if (length(v) == 1) return(v)
     stop("random.effects[[", i, "]] has ", length(v), " values; it should have one value per ",
          "row of the data (", N, ").", call. = FALSE)
@@ -82,7 +89,7 @@ pglmm_re_list_prepare <- function(formula, data, random.effects, na.action = "om
              " should end with a covariance matrix.", call. = FALSE)
       }
       if (nrow(V) == N && N != length(keep)) {
-        V <- V[keep, keep, drop = FALSE]
+        V <- V[idx, idx, drop = FALSE]
       } else if (nrow(V) != length(keep)) {
         stop("the covariance matrix of random.effects[[", i, "]] should have one row per row ",
              "of the data (", N, ").", call. = FALSE)

@@ -1347,14 +1347,27 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   na.action <- pglmm_na_action_arg(na.action)
   # a formula given as a string (as lme4), in the environment of the call
   if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
+  # (random.effects lists have values for the rows of the data given: these
+  # rows, for those left after subset, see pglmm_re_list_prepare())
+  if (!is.null(random.effects) && !is.null(data)) {
+    data <- as.data.frame(data)
+    data$.pglmm_row <- seq_len(nrow(data))
+    data$.pglmm_nrow <- nrow(data)
+  }
   wexpr <- substitute(weights)
   data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),
                             function() weights)
   vexpr <- substitute(samp_var)
   data <- pglmm_add_samp_var(data, vexpr, pglmm_formula_env(formula, parent.frame()),
                              function() samp_var)
-  # (the rows of subset, after the weights of all the rows were evaluated)
+  # (the rows of subset, after the weights of all the rows were evaluated;
+  # the variables of the ziformula found outside the data are added first, so
+  # that they are subset with it)
   sexpr <- substitute(subset)
+  if (!is.null(sexpr) && !is.null(ziformula) && !is.null(data)) {
+    zf <- if (is.character(ziformula)) stats::as.formula(ziformula, env = parent.frame()) else ziformula
+    if (inherits(zf, "formula")) data <- pglmm_add_env_vars(zf, as.data.frame(data))
+  }
   data <- pglmm_subset(data, sexpr, pglmm_formula_env(formula, parent.frame()), function() subset,
                        formula)
   z <- pglmm_fit(

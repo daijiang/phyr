@@ -509,3 +509,18 @@ test_that("subset of pglmm_compare(), and with bayes = TRUE", {
   expect_equal(nrow(m$data), sum(s$d$site != "t1"))
   expect_false("t1" %in% ranef(m)[["1|site"]]$site)
 })
+
+test_that("variables of the ziformula outside the data are subset with it", {
+  # (an error: "internal error: the rows of the ziformula")
+  set.seed(5)
+  d <- expand.grid(sp = paste0("sp", 1:10), site = paste0("s", 1:6), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  d$yp <- rpois(nrow(d), 2) * rbinom(nrow(d), 1, 0.7)
+  zz <- rnorm(nrow(d))
+  e1 <- quiet(pglmm(yp ~ x + (1 | sp) + (1 | site), data = d, family = "poisson", ziformula = ~zz,
+                    subset = site != "s1"))
+  d$zz <- zz
+  e2 <- quiet(pglmm(yp ~ x + (1 | sp) + (1 | site), data = d[d$site != "s1", ], family = "poisson",
+                    ziformula = ~zz))
+  expect_equal(e1$logLik, e2$logLik, tolerance = 1e-10)
+})

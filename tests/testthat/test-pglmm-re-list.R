@@ -209,3 +209,33 @@ test_that("random.effects lists: a phylogenetic term and its non-phylogenetic pa
   re2 <- list(slope = list(d$x, sp = spf, covar = diag(12)), sp.phy = re$sp.phy)
   expect_length(quiet(pglmm(y ~ x, data = d, random.effects = re2))$sparse$pairs, 0)
 })
+
+test_that("random.effects lists with subset, and with missing values in the ziformula", {
+  # (the elements of the lists have the rows of the data given: they were not
+  # subset with the data, an error)
+  set.seed(23)
+  phy <- ape::rcoal(12, tip.label = paste0("sp", 1:12))
+  C <- ape::vcv(phy, corr = TRUE)
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:6), stringsAsFactors = FALSE)
+  d$x <- rnorm(72)
+  d$z <- rnorm(72)
+  d$y <- rnorm(72)
+  d$yp <- rpois(72, exp(0.5 + 0.3 * d$x)) * rbinom(72, 1, plogis(1 + d$z))
+  lists <- function(d, nsite) {
+    spf <- factor(d$sp, levels = phy$tip.label)
+    list(sp = list(1, sp = spf, covar = diag(12)), sp.phy = list(1, sp = spf, covar = C),
+         site = list(1, site = factor(d$site), covar = diag(nsite)))
+  }
+  a <- quiet(pglmm(y ~ x, data = d, random.effects = lists(d, 6), subset = site != "s1"))
+  d2 <- d[d$site != "s1", ]
+  b <- quiet(pglmm(y ~ x, data = d2, random.effects = lists(d2, 5)))
+  expect_equal(a$logLik, b$logLik, tolerance = 1e-10)
+  expect_equal(nobs(a), 60)
+  expect_false(any(grepl("^\\.pglmm_", names(a$data))))
+  d$z[3] <- NA
+  z1 <- quiet(pglmm(yp ~ x, data = d, random.effects = lists(d, 6), family = "poisson", ziformula = ~z))
+  d3 <- d[-3, ]
+  z2 <- quiet(pglmm(yp ~ x, data = d3, random.effects = lists(d3, 6), family = "poisson",
+                    ziformula = ~z))
+  expect_equal(z1$logLik, z2$logLik, tolerance = 1e-10)
+})
