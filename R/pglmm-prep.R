@@ -845,6 +845,30 @@ pglmm_add_env_vars <- function(formula, data) {
   data
 }
 
+# The data of a model fitted without data, as lm() and lme4 (model.frame())
+# find them: the variables of the formula (fixed effects, response, grouping
+# variables without "__" and covariates of random slopes) and of the
+# ziformula, from the environment env (that of the formula), with as many
+# values as the response; NULL if there are none (pglmm() then says which
+# variables it does not find).
+pglmm_env_data <- function(formula, ziformula, env) {
+  if (!inherits(formula, "formula") || is.null(env)) return(NULL)
+  zf <- if (inherits(ziformula, "formula")) ziformula
+  vars <- unique(sub("__$", "", c(all.vars(formula), if (!is.null(zf)) all.vars(zf))))
+  vals <- list()
+  for (v in vars) {
+    if (!exists(v, envir = env)) next
+    x <- get(v, envir = env)
+    if ((is.atomic(x) || is.factor(x)) && is.null(dim(x)) && !is.function(x)) vals[[v]] <- x
+  }
+  y <- if (length(formula) == 3) all.vars(formula[[2]]) else character(0)
+  n <- if (length(y) && y[1] %in% names(vals)) length(vals[[y[1]]]) else NA
+  if (is.na(n) || n < 1) return(NULL)
+  vals <- vals[lengths(vals) == n]
+  if (!length(vals)) return(NULL)
+  as.data.frame(vals, stringsAsFactors = FALSE, optional = TRUE)
+}
+
 # The variables of the fixed effects that are neither in data nor in the
 # environment of the formula
 pglmm_check_vars <- function(formula, data) {

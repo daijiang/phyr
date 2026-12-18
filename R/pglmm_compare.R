@@ -285,6 +285,12 @@ pglmm_compare <- function(formula, family = "gaussian",
   # a formula given as a string, in the environment of the call
   if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
   data <- as.data.frame(data) # in case of tibbles
+  # (the species are the row names of data: without them, all the tips were
+  # dropped from phy, with an error about cov_ranef)
+  if (!nrow(data) || !ncol(data)) {
+    stop("pglmm_compare() needs data, with one row per species, named as the tips of phy.",
+         call. = FALSE)
+  }
   wexpr <- substitute(weights)
   data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),
                             function() weights)

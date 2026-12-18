@@ -554,3 +554,29 @@ test_that("random terms with more than two grouping variables, (1 | a/b/c) and (
   lr <- lme4::lmer(y ~ x + (1 | a/b/c), d)
   expect_equal(update(m, REML = TRUE)$logLik, as.numeric(logLik(lr)), tolerance = 1e-6)
 })
+
+test_that("without data, the variables (grouping variables too) are found in the environment, as lm()", {
+  set.seed(1)
+  ph <- ape::rcoal(10)
+  sp <- rep(ph$tip.label, 4)
+  site <- rep(paste0("s", 1:4), each = 10)
+  x <- rnorm(40)
+  y <- x + rnorm(40)
+  d <- data.frame(sp, site, x, y)
+  ref <- pglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = ph))
+  # (an error before: "The grouping variable sp of the random term (1 | sp__) is not in the data")
+  m <- pglmm(y ~ x + (1 | sp__) + (1 | site), cov_ranef = list(sp = ph))
+  expect_equal(m$logLik, ref$logLik)
+  expect_equal(pglmm(y ~ x + (1 | sp__) + (1 | site), data = NULL, cov_ranef = list(sp = ph))$logLik,
+               ref$logLik)
+  expect_equal(predict(m, newdata = d[1:2, ]), predict(ref, newdata = d[1:2, ]))
+  expect_equal(update(m, REML = FALSE)$logLik, update(ref, REML = FALSE)$logLik)
+  # inside a function
+  f <- function() {
+    yy <- y
+    g <- site
+    pglmm(yy ~ x + (1 | g))
+  }
+  expect_equal(f()$logLik, pglmm(y ~ x + (1 | site), d)$logLik)
+  expect_error(pglmm_compare(y[1:10] ~ x[1:10], phy = ph), "needs data")
+})

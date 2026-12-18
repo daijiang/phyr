@@ -167,7 +167,9 @@
 #'   predicted values (\code{predict()}, \code{fitted()}, \code{simulate()}; with
 #'   \code{newdata}, the offset is calculated from it).
 #' @param data A \code{\link{data.frame}} containing the variables named in formula.
-#'   Rows with missing values in the response, the fixed effects, the grouping variables
+#'   Without \code{data}, the variables of the formula (with the grouping variables) and
+#'   of \code{ziformula} are taken from the environment of the formula, as with
+#'   \code{lm()} and \code{lme4}. Rows with missing values in the response, the fixed effects, the grouping variables
 #'   or the covariates of random slopes (or the weights) are dropped before fitting, with a
 #'   message giving their number; this is equivalent to
 #'   removing those rows from \code{data} manually before calling \code{pglmm}. As a
@@ -1362,6 +1364,11 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   na.action <- pglmm_na_action_arg(na.action)
   # a formula given as a string (as lme4), in the environment of the call
   if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
+  # without data, the variables of the formula (and of the ziformula) are
+  # taken from its environment, as lm() and lme4 do
+  if (is.null(data) && is.null(random.effects)) {
+    data <- pglmm_env_data(formula, ziformula, pglmm_formula_env(formula, parent.frame()))
+  }
   # (random.effects lists have values for the rows of the data given: these
   # rows, for those left after subset, see pglmm_re_list_prepare())
   if (!is.null(random.effects) && !is.null(data)) {

@@ -96,7 +96,9 @@ predicted values (\code{predict()}, \code{fitted()}, \code{simulate()}; with
 \code{newdata}, the offset is calculated from it).}
 
 \item{data}{A \code{\link{data.frame}} containing the variables named in formula.
-Rows with missing values in the response, the fixed effects, the grouping variables
+Without \code{data}, the variables of the formula (with the grouping variables) and
+of \code{ziformula} are taken from the environment of the formula, as with
+\code{lm()} and \code{lme4}. Rows with missing values in the response, the fixed effects, the grouping variables
 or the covariates of random slopes (or the weights) are dropped before fitting, with a
 message giving their number; this is equivalent to
 removing those rows from \code{data} manually before calling \code{pglmm}. As a
