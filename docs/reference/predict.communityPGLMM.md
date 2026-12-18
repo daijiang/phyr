@@ -11,13 +11,14 @@ predict(
   object,
   newdata = NULL,
   re.form = NULL,
-  type = c("link", "response"),
+  type = c("link", "response", "conditional", "zprob", "zlink"),
   allow.new.levels = FALSE,
   se.fit = FALSE,
   interval = c("none", "confidence", "credible"),
   level = 0.95,
   cov_ranef = NULL,
   nsamp = 1000,
+  na.action = stats::na.pass,
   ...
 )
 ```
@@ -52,14 +53,20 @@ predict(
   Whether the predicted values are on the scale of the linear predictor
   (`"link"`, default) or of the response (`"response"`: the mean of the
   response, the inverse link of the linear predictor, times \\1 - zi\\
-  for the zero-inflated families).
+  for the zero-inflated families). For zero-inflated models, as
+  `glmmTMB`: `"conditional"`, the mean of the count (or binomial)
+  distribution, without the zero inflation (the inverse link of the
+  linear predictor; for other models, the same as `"response"`),
+  `"zprob"`, the probability of zero inflation `zi`, and `"zlink"`, its
+  logit (`bayes = FALSE`; these two do not depend on `re.form`).
 
 - allow.new.levels:
 
   Whether to allow levels of grouping variables in `newdata` that were
   not in the data used to fit the model. If `TRUE`, their random effects
-  are set to zero; if `FALSE` (default), they give an error. Only used
-  with `newdata`.
+  are set to zero (also for missing levels, `NA`, as `lme4`); if `FALSE`
+  (default), they give an error (and missing levels give `NA`). Only
+  used with `newdata`.
 
 - se.fit:
 
@@ -78,20 +85,23 @@ predict(
   level of a random term without phylogeny that is not in the data
   (`allow.new.levels = TRUE`) adds the variance of the term, and other
   new levels give `NA`. With `type = "response"`, the standard errors
-  are on the scale of the response (delta method). With
-  `newdata = NULL`, the predictions are those of the rows of the data
-  used for the fit (the same as without `se.fit`, with the estimates of
-  the observation-level term `1|obs` of binomial and poisson models),
-  and the standard errors leave out the uncertainty of the estimates of
-  `1|obs`.
+  are on the scale of the response (delta method; for zero-inflated
+  models, they include the uncertainty of zi and its covariance with the
+  fixed effects, as `glmmTMB`). With `newdata = NULL`, the predictions
+  are those of the rows of the data used for the fit (the same as
+  without `se.fit`, with the estimates of the observation-level term
+  `1|obs` of binomial and poisson models), and the standard errors leave
+  out the uncertainty of the estimates of `1|obs`.
 
 - interval:
 
   `"confidence"` for confidence intervals of the predictions (on the
   scale of the linear predictor, transformed with `type = "response"`),
-  from the standard errors of `se.fit`. For models fitted with
-  `bayes = TRUE`, credible intervals from samples of the posterior (see
-  Details), also given by `"credible"` (only for these models).
+  from the standard errors of `se.fit` (for the mean of zero-inflated
+  models, those of its logarithm, from its standard error). For models
+  fitted with `bayes = TRUE`, credible intervals from samples of the
+  posterior (see Details), also given by `"credible"` (only for these
+  models).
 
 - level:
 
@@ -109,6 +119,16 @@ predict(
 
   Number of samples of the posterior used for `se.fit` and `interval` of
   models fitted with `bayes = TRUE`.
+
+- na.action:
+
+  For `newdata`: what to do with its rows whose predictions are missing
+  (missing values of the predictors), as
+  [`predict()`](https://rdrr.io/r/stats/predict.html) of `lme4`:
+  [na.pass](https://rdrr.io/r/stats/na.fail.html) (default) and
+  [na.exclude](https://rdrr.io/r/stats/na.fail.html) keep them (`NA`),
+  [na.omit](https://rdrr.io/r/stats/na.fail.html) drops them,
+  [na.fail](https://rdrr.io/r/stats/na.fail.html) gives an error.
 
 - ...:
 
@@ -176,7 +196,11 @@ of the linear predictor, while the fitted values (and the predictions
 without `newdata`) are the posterior means of the inverse link: for the
 families other than gaussian, the predictions of `newdata` with the data
 of the fit differ from them (e.g. by a few percent for Gamma and
-zero-inflated poisson models).
+zero-inflated poisson models). With `marginal.summ = "median"` or
+`"mode"`, they also differ on the scale of the link (by up to a fifth of
+a posterior standard deviation), as the median or mode of a sum (the
+linear predictor of an observation) is not the sum of the medians or
+modes of its parts.
 
 For models fitted with `bayes = TRUE`, `se.fit` gives the posterior
 standard deviations of the predictions, and `interval = "confidence"`

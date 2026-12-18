@@ -38,7 +38,11 @@ glance(x, ...)
 
 - effects:
 
-  The rows to return: `"fixed"`, `"ran_pars"` or both.
+  The rows to return: `"fixed"`, `"ran_pars"` or both. For zero-inflated
+  models fitted with `bayes = FALSE`, the fixed effects include the
+  coefficients of zero inflation (logit scale; those of `ziformula`, or
+  the intercept of a constant zi), and a column `component` tells them
+  (`"zi"`) from the others (`"cond"`), as `broom.mixed` for `glmmTMB`.
 
 - conf.int:
 
@@ -136,18 +140,18 @@ fits <- lapply(trees, function(tr) {
 })
 summary(mice::pool(mice::as.mira(fits)))
 }
+#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #>          term   estimate   std.error  statistic       df      p.value
-#> 1 (Intercept) -0.1465660 0.657485871 -0.2229188 186.0654 0.8238431988
-#> 2       shade  0.0226918 0.006740243  3.3666151 217.0270 0.0009000094
+#> 1 (Intercept) -0.1662367 0.457064523 -0.3637051 212.7365 0.7164394441
+#> 2       shade  0.0226918 0.006741282  3.3660960 217.0270 0.0009016197
 # }
 ```

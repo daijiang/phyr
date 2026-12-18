@@ -2,6 +2,9 @@ url: https://daijiang.github.io/phyr/
 
 template:
   bootstrap: 5
+  # (\eqn{} and \deqn{} of the help pages: rendered by MathJax; pkgdown's
+  # default leaves them as raw LaTeX in the reference pages)
+  math-rendering: mathjax
 
 articles:
   - title: "Phylogenetic generalized linear mixed models"

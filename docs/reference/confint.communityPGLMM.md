@@ -27,7 +27,8 @@ confint(object, parm, level = 0.95, ...)
   [`VarCorr()`](https://daijiang.github.io/phyr/reference/VarCorr.md),
   e.g. `"1|sp__"`, and `"residual"`) or positions in the rows of the
   result; `"fixed"` for all the fixed effects, `"random"` for all the
-  variances. Default: all.
+  variances, `"zi"` for the coefficients of zero inflation. Default:
+  all.
 
 - level:
 
@@ -40,8 +41,8 @@ confint(object, parm, level = 0.95, ...)
 ## Value
 
 A matrix with one row for each parameter (fixed effects, then the
-variances of the random terms) and two columns, the lower and upper
-limits.
+variances of the random terms, then the coefficients of zero inflation)
+and two columns, the lower and upper limits.
 
 ## Details
 
@@ -75,7 +76,11 @@ to compare them with other terms; see
 [`VarCorr()`](https://daijiang.github.io/phyr/reference/VarCorr.md)).
 The dispersion parameters of the families (`theta`, `shape`, `phi` and
 `zi` of the fitted model) are estimated again at each point of the
-profiles, but get no intervals here.
+profiles, but get no intervals here, except the coefficients of zero
+inflation of zero-inflated models fitted with `bayes = FALSE` (those of
+`ziformula`, or the intercept `logit(zi)` of a constant zi): Wald
+intervals on the logit scale, in rows named `"zi~(Intercept)"`, ... (as
+`glmmTMB`).
 
 For models fitted with `bayes = TRUE`, the intervals are equal-tailed
 credible intervals: for `level = 0.95`, those reported by INLA (`B.ci`,

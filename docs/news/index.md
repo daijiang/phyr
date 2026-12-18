@@ -110,6 +110,28 @@
   smaller than glmmTMB’s (they now agree to 1e-5). Maximum likelihood
   fits already accounted for it.
 
+- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md):
+  the log-likelihood (and the AIC and BIC) are those of the data, in
+  their units: they were those of the standardized variates (each
+  divided by its standard deviation; with REML, also the covariates),
+  and could not be compared with other software or models of the data
+  (they differed by `n * sum(log(sd))`, for ML). The estimates do not
+  change. Checked against the likelihood maximized by brute force (ML
+  and REML).
+
+- [`simulate()`](https://rdrr.io/r/stats/simulate.html) of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  fits returns a data frame, as
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html) of
+  [`lm()`](https://rdrr.io/r/stats/lm.html) and `lme4`: one column per
+  simulation (`sim_1`, `sim_2`, …), the rows named as those of the data
+  (or of `newdata`), and the state of the random number generator (or
+  `seed`) in the attribute `"seed"`; with `seed`, the state of the
+  random number generator is restored afterwards (it was left at
+  `set.seed(seed)`). It returned a matrix: use
+  [`as.matrix()`](https://rdrr.io/r/base/matrix.html) for one.
+
 ### New features
 
 - `pglmm(ziformula = )`: the probability of zero inflation can depend on
@@ -414,6 +436,77 @@
   with n - p degrees of freedom. They agree with `rma.mv()` (QE and the
   typical sampling variance to 1e-10, I2 to the precision of the
   variances).
+
+- [`update()`](https://rdrr.io/r/stats/update.html) method
+  ([`update.communityPGLMM()`](https://daijiang.github.io/phyr/reference/update.communityPGLMM.md)),
+  as that of `lme4`: the call is evaluated in the environment of the
+  formula, then in the global environment, then where
+  [`update()`](https://rdrr.io/r/stats/update.html) is called, so that
+  models fitted inside functions can be updated
+  ([`update.default()`](https://rdrr.io/r/stats/update.html) gave an
+  error, or silently used another data set of the same name where
+  [`update()`](https://rdrr.io/r/stats/update.html) was called).
+
+- Zero-inflated models (`bayes = FALSE`), as `glmmTMB`:
+  `predict(type = "zprob")` (the probability of zero inflation),
+  `"zlink"` (its logit) and `"conditional"` (the mean of the count
+  distribution, without zero inflation), with `se.fit` and `interval`;
+  [`confint()`](https://rdrr.io/r/stats/confint.html) (Wald intervals,
+  rows `"zi~(Intercept)"`, …, `parm = "zi"`) and
+  [`tidy()`](https://generics.r-lib.org/reference/tidy.html) (rows of
+  the component `"zi"`, with a column `component`) give the coefficients
+  of zero inflation, also the intercept `logit(zi)` of a constant zi.
+
+- `ziformula` can have an offset (e.g. `~ x + offset(o)` or
+  `~ 1 + offset(o)`), as in `glmmTMB`.
+
+- `weights` of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  can be 0 (it was an error): the rows with weights of 0 are not used in
+  the fit, with a message, as rows with missing values (`na.action`; not
+  an error with `na.fail`). The log-likelihoods are those of the data
+  without these rows, and those of `glmmTMB()` with the weights of 0.
+
+- `offset` argument of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md),
+  as in [`glm()`](https://rdrr.io/r/stats/glm.html) and `lme4`: an
+  expression of columns of `data` (`offset = log(area)`), the name of a
+  column, or a vector with one value per row. It is added to the formula
+  as an [`offset()`](https://rdrr.io/r/stats/offset.html) term
+  ([`formula()`](https://rdrr.io/r/stats/formula.html) shows it), so
+  that all the code paths, `predict(newdata = )` (which uses the offset
+  of `newdata`, as [`glm()`](https://rdrr.io/r/stats/glm.html)), refits,
+  [`update()`](https://rdrr.io/r/stats/update.html) and
+  [`anova()`](https://rdrr.io/r/stats/anova.html) use it; a vector is
+  kept with the rows of the data (with `subset` and missing values). The
+  log-likelihoods are those of `glmer(offset = )`.
+
+- Random terms with more than two grouping factors, as in `lme4`:
+  `(1 | a/b/c)` (`(1 | a) + (1 | b:a) + (1 | c:b:a)`) and `(1 | a:b:c)`
+  (they were an error, “Nested terms have two grouping variables”). The
+  factors without a phylogeny of a term are combined into their
+  interaction (the column `c.b.a` of the data of the fit, with the
+  levels `"1:2:1"`, …), so that `(1 | sp__:b:a)` is the nested term
+  `(1 | sp__@b.a)`; [`formula()`](https://rdrr.io/r/stats/formula.html)
+  writes the term `(1 | c:b:a)`, and
+  [`update()`](https://rdrr.io/r/stats/update.html), refits and
+  [`predict()`](https://rdrr.io/r/stats/predict.html) or
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html) with `newdata`
+  make the column. The fits are those of `lmer()` (log-likelihoods
+  within 1e-6, ML and REML).
+
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
+  without `data` (or with `data = NULL`) takes the variables of the
+  formula, the grouping variables of the random terms included, and of
+  the `ziformula` from the environment of the formula, as
+  [`lm()`](https://rdrr.io/r/stats/lm.html) and `lme4` (the grouping
+  variables were not found: “The grouping variable sp of the random term
+  (1 \| sp\_\_) is not in the data”).
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  without data says that it needs data with the species as row names (it
+  failed with an error about `cov_ranef`).
 
 ### Bug fixes
 
@@ -730,6 +823,142 @@
   with weights gets the error of the family; a phylogeny given as the
   third argument (`family`, e.g. `pglmm(f, d, tree)`) gets an error
   saying to give it in `cov_ranef`.
+- Families other than gaussian (`bayes = FALSE`): the search for the
+  mode of the random effects starts from zero random effects when that
+  is better than the previous mode. After a trial point with variances
+  near zero, the previous mode was a bad start (extreme linear
+  predictors, with weights of about zero), and the search stopped there:
+  beta models fitted by REML often stopped at the starting values (a
+  variance of 0.25 and a log-likelihood of about -2e5) without a
+  warning.
+- Binomial models with a binary response (0/1, logical or factor) and
+  `weights` (case weights) no longer get the observation-level term
+  `1|obs`: any weight other than 1 was taken as numbers of trials, and
+  the variance of `1|obs`, which cannot be estimated with all-or-nothing
+  outcomes, was absurd (and the fixed effects with it). They now agree
+  with `glmer()`. Proportions with weights (numbers of trials) still get
+  it.
+- [`anova()`](https://rdrr.io/r/stats/anova.html) (refits of REML fits
+  by ML) and
+  [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  (refits from the call) refit the models with the data of the fit (the
+  rows used, with their weights and sampling variances), as `refitML()`
+  of `lme4`: they evaluated the call again, and used the data object as
+  it was then, so that data changed (or replaced by another object of
+  the same name) since the fit silently changed the test. Models with
+  `random.effects` lists, still refitted from the data of the call, give
+  an error if it has changed.
+- `random.effects` lists with the sparse code (the default): a
+  phylogenetic term and its non-phylogenetic partner (the same groups,
+  e.g. a covariance matrix of the phylogeny and an identity matrix for
+  the same species) are paired by their content, so that the restarts
+  for the local optima of these nearly confounded terms are run. They
+  were paired by name, which list terms do not have, and the fit could
+  stop at a worse local optimum than the formula or `sparse = FALSE`
+  (e.g. the phylogenetic variance at zero), without a warning.
+- [`confint()`](https://rdrr.io/r/stats/confint.html) (profile intervals
+  of the variances) of models whose variances are all estimated at zero
+  (e.g. poisson models with `add.obs.re = FALSE`): the intervals were
+  \[0, 0\], since the first step of the profiles was a tenth of the
+  typical standard deviation of the terms, zero there. They now agree
+  with `lme4`.
+- Zero-inflated models (`bayes = FALSE`): the standard errors and
+  confidence intervals of the mean `(1 - zi) mu`
+  (`predict(type = "response", se.fit = TRUE)` or
+  `interval = "confidence"`, and the zero-inflated types of ggeffects)
+  include the uncertainty of `zi` and its covariance with the fixed
+  effects (delta method, as `glmmTMB`; the intervals are those of the
+  logarithm of the mean). They had `zi` fixed at its estimate, and were
+  up to 30% too small. The fit keeps the covariance matrix of the fixed
+  effects and the coefficients of zero inflation (`zi.Bcov`, and
+  `zi.logit.var` for a constant `zi`).
+- `predict(newdata)` and `simulate(newdata)` of models with a
+  `ziformula`: the variables of the `ziformula` must be in `newdata` (an
+  error otherwise). They were taken from the environment of the formula,
+  e.g. a variable of the same name in the global environment, without a
+  warning.
+  [`insight::find_formula()`](https://easystats.github.io/insight/reference/find_formula.html)
+  gives the `ziformula` (`zero_inflated`) and
+  [`insight::get_data()`](https://easystats.github.io/insight/reference/get_data.html)
+  its variables, so that ggeffects predictions of the zero-inflated
+  types work with them.
+- `emmeans(component = "zi")` gives the estimated marginal means of the
+  zero inflation (logit scale, as `glmmTMB`); `component` was ignored,
+  and the means were those of the conditional model. Other components
+  (e.g. `"response"`) give an error.
+- `random.effects` lists work with `subset`, and with missing values in
+  the variables of a `ziformula` (their vectors and matrices, for the
+  rows of the data given, are subset with the data; both gave an error);
+  variables of a `ziformula` found outside the data (in the environment
+  of the formula) are subset with the data by `subset` (an error).
+- `bayes = TRUE` with nested terms given to INLA as lists
+  (`bayes_nested_matrix_as_list = TRUE`, or a singular nested matrix):
+  the levels of `1|sp@site__` were labeled with the wrong grouping
+  variables in
+  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md)
+  (species as sites and sites as species), and `predict(newdata)` did
+  not find them. The columns of
+  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) are in
+  the order of the term.
+- Families other than gaussian (`bayes = FALSE`): a warning when the
+  standard errors of fixed effects are huge or not available, e.g. with
+  complete separation by a covariate (the fit reported convergence, with
+  standard errors of 1e12, without a warning of phyr).
+- Methods, as [`lm()`](https://rdrr.io/r/stats/lm.html) and `lme4`:
+  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
+  [`residuals()`](https://rdrr.io/r/stats/residuals.html) are named by
+  the row names of the data;
+  [`weights()`](https://rdrr.io/r/stats/weights.html) gives the numbers
+  of trials of binomial models (also of `cbind(successes, failures)`; it
+  gave ones) and is padded with `NA` with `na.action = na.exclude`;
+  `residuals(type = "deviance")` of gaussian models gives the response
+  residuals (an error); `predict(newdata)` has `na.action` (`na.omit`
+  drops the rows with missing predictions, `na.fail` stops; it was
+  ignored), and with `allow.new.levels = TRUE`, missing levels of
+  grouping variables get the random effect of a new level, zero (`NA`);
+  `vcov(full = TRUE)` of zero-inflated models gives the covariance
+  matrix of the fixed effects and the coefficients of zero inflation (as
+  `glmmTMB`), and arguments that were silently ignored give a warning
+  (`vcov(full = TRUE)` of other models, `confint(method = )`) or an
+  error (`model.matrix(type = "random")`); `subset = TRUE` (or `FALSE`)
+  is recycled, as by [`lm()`](https://rdrr.io/r/stats/lm.html);
+  `predict(newdata)` of models with contrasts on a logical variable no
+  longer warns that it is not a factor; `anova(refit = FALSE)` of REML
+  and ML fits says so.
+- `simulate(newdata = )`: for models with known sampling variances
+  (`samp_var`), the sampling variances of the rows of `newdata` (its
+  variable of `samp_var`) are added to the residual variance (they were
+  ignored, so that models with `add.obs.re = FALSE` simulated no noise;
+  without the variable, a warning); for binomial proportions with the
+  numbers of trials as `weights`, the numbers of trials are taken from
+  the variable of the weights in `newdata`, and proportions are
+  simulated (an error before, which asked for
+  `cbind(successes, failures)`).
+- [`insight::get_data()`](https://easystats.github.io/insight/reference/get_data.html)
+  (used by ggeffects and marginaleffects) gives the variables of the
+  model as for [`lm()`](https://rdrr.io/r/stats/lm.html), `lme4` and
+  `glmmTMB` models: the columns of the data (e.g. `x` and `o` for
+  `log(x + 5) + offset(log(o))`) of the fixed effects, the response, the
+  `ziformula`, the weights and the grouping variables; it gave the
+  columns of the model frame (`log(x + 5)`, `offset(log(o))`), so that
+  ggeffects could not vary `x`.
+- Phylogenies and covariance matrices with duplicated tip labels (or row
+  names) give an error, in `cov_ranef` of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
+  `phy` of
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md):
+  the rows of the data were matched to the first of them, without a
+  warning.
+- Clearer errors for responses that the families cannot take: character
+  responses (they were coerced to `NA`, with a warning, and the fit
+  failed with “missing value where TRUE/FALSE needed” or used only the
+  other rows), matrices other than `cbind(successes, failures)` of
+  binomial models (“non-conformable arguments”), constant gaussian
+  responses (the fit had standard errors of 0) and data without a
+  complete row (an error about a grouping variable with a single level).
+  Non-integer responses of poisson models give one warning (there was
+  one of [`dpois()`](https://rdrr.io/r/stats/Poisson.html) for each
+  observation).
 
 ### Documentation
 

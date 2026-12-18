@@ -96,7 +96,13 @@ pglmm_plot_re(
 
   Grouping factors are columns of `data`. Their interactions as in
   `lme4`, e.g. `(1|sp:site)`, are fitted as the nested terms
-  `(1|sp@site)`, and `(1|site/sp)` as `(1|site) + (1|sp@site)`.
+  `(1|sp@site)`, and `(1|site/sp)` as `(1|site) + (1|sp@site)`. With
+  more than two grouping factors, e.g. `(1|a/b/c)`
+  (`(1|a) + (1|b:a) + (1|c:b:a)`), the factors without a phylogeny of a
+  term are combined into their interaction, a column of the data of the
+  fit named as them with dots (`(1|c.b.a)`, whose levels are the
+  combinations, e.g. `"1:2:1"`), as `lme4` fits these terms;
+  `(1|sp__:b:a)` is the nested term `(1|sp__@b.a)`.
 
   The formula can have offsets, e.g. `+ offset(log(effort))` for counts
   with different sampling efforts or areas: terms of the linear
@@ -111,16 +117,19 @@ pglmm_plot_re(
 - data:
 
   A [`data.frame`](https://rdrr.io/r/base/data.frame.html) containing
-  the variables named in formula. Rows with missing values in the
-  response, the fixed effects, the grouping variables or the covariates
-  of random slopes (or the weights) are dropped before fitting, with a
-  message giving their number; this is equivalent to removing those rows
-  from `data` manually before calling `pglmm`. As a result,
-  `pglmm(data_with_NAs)` and `pglmm(na.omit(data[, vars]))` (with `vars`
-  the variables of the model) produce identical estimates. With
-  `random.effects`, the rows with missing values in the response or the
-  fixed effects are dropped, together with their values in
-  `random.effects`.
+  the variables named in formula. Without `data`, the variables of the
+  formula (with the grouping variables) and of `ziformula` are taken
+  from the environment of the formula, as with
+  [`lm()`](https://rdrr.io/r/stats/lm.html) and `lme4`. Rows with
+  missing values in the response, the fixed effects, the grouping
+  variables or the covariates of random slopes (or the weights) are
+  dropped before fitting, with a message giving their number; this is
+  equivalent to removing those rows from `data` manually before calling
+  `pglmm`. As a result, `pglmm(data_with_NAs)` and
+  `pglmm(na.omit(data[, vars]))` (with `vars` the variables of the
+  model) produce identical estimates. With `random.effects`, the rows
+  with missing values in the response or the fixed effects are dropped,
+  together with their values in `random.effects`.
 
 - family:
 

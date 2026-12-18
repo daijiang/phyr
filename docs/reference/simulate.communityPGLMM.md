@@ -84,8 +84,11 @@ simulate(
   conditional on its terms and with new values for the others). The
   observation-level term `1|obs` is drawn anew for each row. For
   binomial models with more than one trial, the numbers of trials are
-  taken from the response of `newdata` (`cbind(successes, failures)`).
-  Gaussian responses are simulated without prior weights.
+  taken from the response of `newdata` (`cbind(successes, failures)`),
+  or from the variable of the weights of proportions. Gaussian responses
+  are simulated without prior weights; with known sampling variances
+  (`samp_var`), those of the variable of `samp_var` in `newdata` are
+  added.
 
 - allow.new.levels, cov_ranef:
 
@@ -100,11 +103,18 @@ simulate(
 
 ## Value
 
-A matrix of simulated responses, one row per observation (in the order
-of the data used in the fit, or of `newdata`) and one column per
-simulation. Binomial responses given as proportions with the numbers of
-trials as `weights` are simulated as proportions. Prior weights are used
-for gaussian models (the residual variance of an observation is
+A data frame of simulated responses, as
+[`simulate()`](https://rdrr.io/r/stats/simulate.html) of
+[`lm()`](https://rdrr.io/r/stats/lm.html) and `lme4`: one row per
+observation (in the order of the data used in the fit, named as its
+rows, or of `newdata`) and one column per simulation (`sim_1`, `sim_2`,
+...), with the state of the random number generator (or `seed`) in the
+attribute `"seed"`. With `seed`, the state of the random number
+generator is restored afterwards. (Earlier versions returned a matrix:
+use [`as.matrix()`](https://rdrr.io/r/base/matrix.html) for one.)
+Binomial responses given as proportions with the numbers of trials as
+`weights` are simulated as proportions. Prior weights are used for
+gaussian models (the residual variance of an observation is
 `s2resid / w`) and as the numbers of trials of the binomial families;
 the prior weights that multiply the log-likelihood of the other families
 (poisson, negative binomial, Gamma, beta, zero-inflated poisson and
@@ -151,24 +161,24 @@ sim <- simulate(fit, nsim = 3, seed = 1)
 dim(sim)
 #> [1] 225   3
 head(sim)
-#>          [,1]      [,2]       [,3]
-#> [1,] 1.752849 6.1433838 4.62280384
-#> [2,] 3.765921 2.8356683 2.34179784
-#> [3,] 2.237137 0.8458741 2.38667718
-#> [4,] 5.740527 3.2140361 0.04653327
-#> [5,] 4.290470 4.1706004 1.06767565
-#> [6,] 2.902173 2.6033528 4.48664273
+#>      sim_1     sim_2      sim_3
+#> 1 1.752849 6.1433838 4.62280384
+#> 2 3.765921 2.8356683 2.34179784
+#> 3 2.237137 0.8458741 2.38667718
+#> 4 5.740527 3.2140361 0.04653327
+#> 5 4.290470 4.1706004 1.06767565
+#> 6 2.902173 2.6033528 4.48664273
 
 # with new values of random effects, drawn with their estimated variances
 sim <- simulate(fit, nsim = 3, seed = 1, re.form = NA)
 head(sim)
-#>            [,1]       [,2]       [,3]
-#> [1,] -0.5456290  0.4014994  2.4475270
-#> [2,]  0.5443336  1.3287197 -0.2386654
-#> [3,]  2.3435816  3.1258862  3.3548289
-#> [4,]  3.7809011 -2.2789592  0.7287190
-#> [5,]  2.7246490 -1.0582914  1.4335571
-#> [6,]  3.7406911 -0.4142783  5.1637165
+#>        sim_1      sim_2      sim_3
+#> 1 -0.5456290  0.4014994  2.4475270
+#> 2  0.5443336  1.3287197 -0.2386654
+#> 3  2.3435816  3.1258862  3.3548289
+#> 4  3.7809011 -2.2789592  0.7287190
+#> 5  2.7246490 -1.0582914  1.4335571
+#> 6  3.7406911 -0.4142783  5.1637165
 
 # residual diagnostics with DHARMa (which warns that the class of the model
 # is not among those it lists)

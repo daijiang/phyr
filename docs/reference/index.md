@@ -178,6 +178,9 @@ Functions to fit PGLMMs.
   [`glance(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/tidy.communityPGLMM.md)
   : Tidy and glance methods for pglmm fits
 
+- [`update(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/update.communityPGLMM.md)
+  : Update and refit a pglmm model
+
 - [`vcov(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/vcov.communityPGLMM.md)
   : Covariance matrix of the fixed effects
 

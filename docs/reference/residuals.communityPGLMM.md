@@ -84,12 +84,14 @@ fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
 
 # observed values minus fitted values (conditional on random effects)
 head(residuals(fit))
-#> [1] -2.8849170 -0.4340586  4.2527945 -2.8576868 -3.6950144 10.6151548
+#>          1          2          3          4          5          6 
+#> -2.8849170 -0.4340586  4.2527945 -2.8576868 -3.6950144 10.6151548 
 all.equal(residuals(fit), dat$freq - fitted(fit))
 #> [1] TRUE
 # divided by the residual standard deviation
 head(residuals(fit, scaled = TRUE))
-#> [1] -1.5964302 -0.2401956  2.3533742 -1.5813618 -2.0447148  5.8741216
+#>          1          2          3          4          5          6 
+#> -1.5964302 -0.2401956  2.3533742 -1.5813618 -2.0447148  5.8741216 
 
 # binomial model: deviance (default) or response residuals
 dat$pa <- as.numeric(dat$freq > 0)
@@ -98,9 +100,11 @@ fit_pa <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
 )
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 head(residuals(fit_pa))
-#> [1] -0.9496864  1.2437076  1.1444459 -0.9419739 -1.1941411  0.9538005
+#>          1          2          3          4          5          6 
+#> -0.9496864  1.2437076  1.1444459 -0.9419739 -1.1941411  0.9538005 
 head(residuals(fit_pa, type = "response"))
-#> [1] -0.3629787  0.5385605  0.4804946 -0.3583148 -0.5098219  0.3654681
+#>          1          2          3          4          5          6 
+#> -0.3629787  0.5385605  0.4804946 -0.3583148 -0.5098219  0.3654681 
 
 # poisson model: a check of overdispersion with the Pearson residuals
 fit_p <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),

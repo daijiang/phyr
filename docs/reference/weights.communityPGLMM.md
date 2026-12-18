@@ -2,8 +2,12 @@
 
 The prior weights of the fit (`weights` of
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md); for
-binomial proportions, the numbers of trials), one per observation used,
-and 1 for all observations of a fit without weights.
+binomial models, the numbers of trials, also of
+`cbind(successes, failures)`, as
+[`glm()`](https://rdrr.io/r/stats/glm.html) and `lme4`), one per
+observation used, and 1 for all observations of a fit without weights.
+With `na.action = na.exclude`, `NA` for the rows with missing values (as
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html)).
 
 ## Usage
 

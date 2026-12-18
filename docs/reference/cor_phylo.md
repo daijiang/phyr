@@ -265,16 +265,18 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 - `logLik`:
 
   The log likelihood for either the restricted likelihood
-  (`REML = TRUE`) or the overall likelihood (`REML = FALSE`), of the
-  standardized variates. The restricted likelihood is the likelihood
-  integrated over the coefficients, as in
+  (`REML = TRUE`) or the overall likelihood (`REML = FALSE`) of the
+  data. The restricted likelihood is the likelihood integrated over the
+  coefficients, as in
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md),
   `lme4` and `nlme`; versions of phyr before 1.5.0 (and
   [`ape::corphylo()`](https://rdrr.io/pkg/ape/man/corphylo.html)) added
-  \\\log(p(n-1))/2\\ to it. As the variates are standardized (each to a
-  standard deviation of one), it can be compared between fits of the
-  same data (e.g. with `no_corr = TRUE`), but not with the
-  log-likelihood of models of the unstandardized data.
+  \\\log(p(n-1))/2\\ to it. The model is fitted to the standardized
+  variates (and covariates), and the log-likelihood is converted to the
+  units of the data, so that it can be compared with that of other
+  models of the data; in earlier versions, it was that of the
+  standardized variates (as in
+  [`ape::corphylo()`](https://rdrr.io/pkg/ape/man/corphylo.html)).
 
 - `AIC`:
 

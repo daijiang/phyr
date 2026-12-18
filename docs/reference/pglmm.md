@@ -54,7 +54,8 @@ pglmm(
   na.action = NULL,
   subset = NULL,
   contrasts = NULL,
-  samp_var = NULL
+  samp_var = NULL,
+  offset = NULL
 )
 ```
 
@@ -100,7 +101,13 @@ pglmm(
 
   Grouping factors are columns of `data`. Their interactions as in
   `lme4`, e.g. `(1|sp:site)`, are fitted as the nested terms
-  `(1|sp@site)`, and `(1|site/sp)` as `(1|site) + (1|sp@site)`.
+  `(1|sp@site)`, and `(1|site/sp)` as `(1|site) + (1|sp@site)`. With
+  more than two grouping factors, e.g. `(1|a/b/c)`
+  (`(1|a) + (1|b:a) + (1|c:b:a)`), the factors without a phylogeny of a
+  term are combined into their interaction, a column of the data of the
+  fit named as them with dots (`(1|c.b.a)`, whose levels are the
+  combinations, e.g. `"1:2:1"`), as `lme4` fits these terms;
+  `(1|sp__:b:a)` is the nested term `(1|sp__@b.a)`.
 
   The formula can have offsets, e.g. `+ offset(log(effort))` for counts
   with different sampling efforts or areas: terms of the linear
@@ -115,16 +122,19 @@ pglmm(
 - data:
 
   A [`data.frame`](https://rdrr.io/r/base/data.frame.html) containing
-  the variables named in formula. Rows with missing values in the
-  response, the fixed effects, the grouping variables or the covariates
-  of random slopes (or the weights) are dropped before fitting, with a
-  message giving their number; this is equivalent to removing those rows
-  from `data` manually before calling `pglmm`. As a result,
-  `pglmm(data_with_NAs)` and `pglmm(na.omit(data[, vars]))` (with `vars`
-  the variables of the model) produce identical estimates. With
-  `random.effects`, the rows with missing values in the response or the
-  fixed effects are dropped, together with their values in
-  `random.effects`.
+  the variables named in formula. Without `data`, the variables of the
+  formula (with the grouping variables) and of `ziformula` are taken
+  from the environment of the formula, as with
+  [`lm()`](https://rdrr.io/r/stats/lm.html) and `lme4`. Rows with
+  missing values in the response, the fixed effects, the grouping
+  variables or the covariates of random slopes (or the weights) are
+  dropped before fitting, with a message giving their number; this is
+  equivalent to removing those rows from `data` manually before calling
+  `pglmm`. As a result, `pglmm(data_with_NAs)` and
+  `pglmm(na.omit(data[, vars]))` (with `vars` the variables of the
+  model) produce identical estimates. With `random.effects`, the rows
+  with missing values in the response or the fixed effects are dropped,
+  together with their values in `random.effects`.
 
 - family:
 
@@ -948,8 +958,11 @@ pglmm(
   Optional prior weights, as in
   [`lm()`](https://rdrr.io/r/stats/lm.html) and
   [`glm()`](https://rdrr.io/r/stats/glm.html): a column of `data` (e.g.
-  `weights = w`, or `"w"`) or a vector with one positive value per row
-  of `data`. For gaussian models, the residual variance of an
+  `weights = w`, or `"w"`) or a vector with one value per row of `data`,
+  zero or positive. The rows with weights of 0 are not used in the fit
+  (as [`glm()`](https://rdrr.io/r/stats/glm.html); they are left out as
+  rows with missing values, see `na.action`, but are not an error with
+  `na.fail`). For gaussian models, the residual variance of an
   observation is the residual variance divided by its weight (as
   [`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html)); for
   binomial models, the response is a proportion and the weights are the
@@ -979,15 +992,21 @@ pglmm(
   zero-inflated families. `NULL` (default): the family as given (a
   constant `zi` for the zero-inflated families); `~1`: a constant `zi`
   (the zero-inflated family, also with `bayes = TRUE`); `~0`: no zero
-  inflation (the count family). Formulas with covariates are only
-  available with `bayes = FALSE`. The fitted model has the coefficients
-  in `zi.coef` (logit scale; their covariance matrix in `zi.cov`,
-  standard errors in `zi.se`, shown by
+  inflation (the count family). Formulas with covariates (or an offset,
+  e.g. `~ 1 + offset(o)`, a known part of the logit of `zi`, as in
+  `glmmTMB`) are only available with `bayes = FALSE`. The fitted model
+  has the coefficients in `zi.coef` (logit scale; their covariance
+  matrix in `zi.cov`, standard errors in `zi.se`, shown by
   [`summary()`](https://rdrr.io/r/base/summary.html)) and the
   probability of each observation in `zi`;
-  `predict(newdata, type = "response")`, `simulate(newdata)` and the
-  ggeffects methods compute `zi` for the rows of `newdata`. Rows with
-  missing values in the variables of `ziformula` are not used.
+  `predict(newdata, type = "response")` (and `type = "zprob"`),
+  `simulate(newdata)` and the ggeffects methods compute `zi` for the
+  rows of `newdata`, which must have the variables of `ziformula`.
+  [`tidy()`](https://generics.r-lib.org/reference/tidy.html),
+  [`confint()`](https://rdrr.io/r/stats/confint.html) and
+  `emmeans(component = "zi")` give the coefficients of zero inflation
+  (of a constant zi too). Rows with missing values in the variables of
+  `ziformula` are not used.
 
 - na.action:
 
@@ -1070,6 +1089,21 @@ pglmm(
   [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
   (I2 of each term and the test of residual heterogeneity).
 
+- offset:
+
+  Optional offset of the linear predictor, as in
+  [`glm()`](https://rdrr.io/r/stats/glm.html) and
+  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html): an
+  expression of columns of `data` (e.g. `offset = log(area)`), the name
+  of a column, or a vector with one value per row of `data`. It is the
+  same as an [`offset()`](https://rdrr.io/r/stats/offset.html) term of
+  the formula, to which it is added (`y ~ x + offset(log(area))`, as
+  [`formula()`](https://rdrr.io/r/stats/formula.html) of the fit shows
+  it), so that `predict(newdata = )` uses the offset of the rows of
+  `newdata` (a vector of values is not known for `newdata`: an error).
+  It is the offset of the conditional model; the `ziformula` can have
+  its own [`offset()`](https://rdrr.io/r/stats/offset.html) terms.
+
 ## Value
 
 An object (list) of class `communityPGLMM` with the following elements:
@@ -1150,6 +1184,21 @@ An object (list) of class `communityPGLMM` with the following elements:
   and standard errors (as `fixef(m)$zi` and `vcov(m)$zi` of `glmmTMB`),
   and the formula.
 
+- zi.Bcov, zi.logit.var:
+
+  for zero-inflated models (`bayes = FALSE`): the covariance matrix of
+  the fixed effects and the coefficients of zero inflation (those of the
+  `ziformula`, or `logit(zi)` of a constant zi, whose variance is
+  `zi.logit.var`), for the standard errors of the predictions of the
+  mean (`predict(type = "response")`).
+
+- samp_var:
+
+  for models with known sampling variances, the sampling variances of
+  the observations used (`samp_var.resid`: whether the model has a
+  residual variance); see
+  [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
+
 - random.effects:
 
   the list of random effects
@@ -1201,6 +1250,12 @@ An object (list) of class `communityPGLMM` with the following elements:
     such as `(1 | g)`). The variances are `s2r = s2resid * ss^2` and
     `s2n = s2resid * ss^2` for the corresponding elements.
 
+  - For gaussian models with known sampling variances (`samp_var`), they
+    are the standard deviations of the random terms themselves, then
+    that of the residual (named `residual`; none with
+    `add.obs.re = FALSE`): the residual variance cannot be profiled out,
+    and can be zero.
+
   - For the other families with `bayes = FALSE`, and for all models with
     `bayes = TRUE`, they are the standard deviations \\\sigma_i\\ of the
     random terms themselves (`ss^2` equals `s2r` and `s2n`); for
@@ -1234,7 +1289,8 @@ An object (list) of class `communityPGLMM` with the following elements:
 - s2resid:
 
   for linear mixed models, the residual variance (`NULL` for the other
-  families). The residual always uses an identity covariance matrix
+  families, and for models with `samp_var` and `add.obs.re = FALSE`).
+  The residual always uses an identity covariance matrix
   (`scale_factor = 1`), so `s2resid` is directly interpretable without
   any rescaling.
 

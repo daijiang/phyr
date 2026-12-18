@@ -52,7 +52,8 @@ pglmm_compare(
   na.action = NULL,
   subset = NULL,
   contrasts = NULL,
-  samp_var = NULL
+  samp_var = NULL,
+  offset = NULL
 )
 
 # S3 method for class 'pglmm_compare'
@@ -446,8 +447,11 @@ model.frame(formula, ...)
   Optional prior weights, as in
   [`lm()`](https://rdrr.io/r/stats/lm.html) and
   [`glm()`](https://rdrr.io/r/stats/glm.html): a column of `data` (e.g.
-  `weights = w`, or `"w"`) or a vector with one positive value per row
-  of `data`. For gaussian models, the residual variance of an
+  `weights = w`, or `"w"`) or a vector with one value per row of `data`,
+  zero or positive. The rows with weights of 0 are not used in the fit
+  (as [`glm()`](https://rdrr.io/r/stats/glm.html); they are left out as
+  rows with missing values, see `na.action`, but are not an error with
+  `na.fail`). For gaussian models, the residual variance of an
   observation is the residual variance divided by its weight (as
   [`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html)); for
   binomial models, the response is a proportion and the weights are the
@@ -544,6 +548,21 @@ model.frame(formula, ...)
   shows the heterogeneity statistics of
   [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
   (I2 of each term and the test of residual heterogeneity).
+
+- offset:
+
+  Optional offset of the linear predictor, as in
+  [`glm()`](https://rdrr.io/r/stats/glm.html) and
+  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html): an
+  expression of columns of `data` (e.g. `offset = log(area)`), the name
+  of a column, or a vector with one value per row of `data`. It is the
+  same as an [`offset()`](https://rdrr.io/r/stats/offset.html) term of
+  the formula, to which it is added (`y ~ x + offset(log(area))`, as
+  [`formula()`](https://rdrr.io/r/stats/formula.html) of the fit shows
+  it), so that `predict(newdata = )` uses the offset of the rows of
+  `newdata` (a vector of values is not known for `newdata`: an error).
+  It is the offset of the conditional model; the `ziformula` can have
+  its own [`offset()`](https://rdrr.io/r/stats/offset.html) terms.
 
 - object:
 
@@ -906,7 +925,7 @@ ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #> 
 #> 
 #> Call:Y ~ X1
-#> <environment: 0x7ca1231bd0>
+#> <environment: 0x793a6a1930>
 #> 
 #> Random effect (phylogenetic signal s2):
 #>     s2       Pr

@@ -11,7 +11,13 @@
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
-<script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+<!-- mathjax math --><script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script><script>
+  window.MathJax = {
+    chtml: {
+      fontURL: "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/output/chtml/fonts/woff-v2"
+    }
+  };
+</script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
@@ -361,23 +367,23 @@ posterior distribution of our random effect variance terms.</p>
 <span><span class="co">#&gt; Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; marginal logLik             DIC            WAIC </span></span>
-<span><span class="co">#&gt;          -611.8          1121.7          1101.1 </span></span>
+<span><span class="co">#&gt;          -611.7          1122.0          1101.1 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Random effects:</span></span>
-<span><span class="co">#&gt;                  Variance Std.Dev  lower.CI upper.CI</span></span>
-<span><span class="co">#&gt; 1|sp              2.67936  1.6369 1.3767015   4.8052</span></span>
-<span><span class="co">#&gt; 1|sp__            0.67139  0.8194 0.0075736   3.9349</span></span>
-<span><span class="co">#&gt; 1|site            0.03418  0.1849 0.0005082   0.1756</span></span>
-<span><span class="co">#&gt; disturbance|sp    2.48298  1.5757 1.0627488   4.9117</span></span>
-<span><span class="co">#&gt; disturbance|sp__  0.64841  0.8052 0.0053727   4.1654</span></span>
-<span><span class="co">#&gt; 1|sp__@site       0.45154  0.6720 0.1471396   1.0039</span></span>
+<span><span class="co">#&gt;                  Variance Std.Dev lower.CI upper.CI</span></span>
+<span><span class="co">#&gt; 1|sp              2.68424  1.6384 1.383892   4.8088</span></span>
+<span><span class="co">#&gt; 1|sp__            0.63898  0.7994 0.007085   3.7100</span></span>
+<span><span class="co">#&gt; 1|site            0.03239  0.1800 0.000566   0.1591</span></span>
+<span><span class="co">#&gt; disturbance|sp    2.48435  1.5762 1.064119   4.9078</span></span>
+<span><span class="co">#&gt; disturbance|sp__  0.63123  0.7945 0.004975   4.0661</span></span>
+<span><span class="co">#&gt; 1|sp__@site       0.45219  0.6725 0.148202   1.0034</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Number of observations: 1786; groups: sp, 47; site, 38</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed effects:</span></span>
 <span><span class="co">#&gt;                Value Std.Error lower.CI upper.CI</span></span>
-<span><span class="co">#&gt; (Intercept) -3.27830   0.46704 -4.30411 -2.44100</span></span>
-<span><span class="co">#&gt; disturbance  0.94678   0.43703  0.09634  1.83227</span></span></code></pre></div>
+<span><span class="co">#&gt; (Intercept) -3.27994   0.46893 -4.30867 -2.44073</span></span>
+<span><span class="co">#&gt; disturbance  0.94590   0.43813  0.09341  1.83682</span></span></code></pre></div>
 <p>“pc.prior.auto” is the default prior of <code><a href="../reference/pglmm.html">pglmm()</a></code> (since
 the version after phyr 1.9.7), for all families; we give it explicitly
 here. If you are interested in the details of this kind of prior (known
@@ -404,8 +410,8 @@ density). For the random effects these aren’t too meaningful, but they
 can help distinguish genuine effects in the fixed effects. If these
 credible intervals overlap zero in the fixed effects, the density will
 be plotted with a lighter color to suggest it is not a strong effect.
-Here, the credible interval of <code>disturbance</code> (0.1 to 1.83) is
-wider than its Wald interval from the maximum likelihood fit, and the
+Here, the credible interval of <code>disturbance</code> (0.09 to 1.84)
+is wider than its Wald interval from the maximum likelihood fit, and the
 evidence for an effect of disturbance is weaker than that for the
 species effects.</p>
 </div>
@@ -475,7 +481,7 @@ able to calculate several flavors of R<sup>2</sup>, and supports
 <span><span class="co">#&gt; Models of class pglmm do not have a R2_resid method.</span></span>
 <span><span class="co">#&gt; Models of class pglmm with bayes = TRUE do not have a R2_lik method.</span></span>
 <span><span class="co">#&gt;   R2_pred </span></span>
-<span><span class="co">#&gt; 0.4536394</span></span></code></pre></div>
+<span><span class="co">#&gt; 0.4539718</span></span></code></pre></div>
 <p>There we go! R<sup>2</sup><sub>pred</sub> = 0.47 for <code>mod</code>
 and 0.45 for <code>mod_bayes</code>! We can think of this as saying
 roughly 47% (or 45%) of our response’s variance has been explained by
@@ -525,7 +531,7 @@ those of <code>mod</code>.</p>
 <span><span class="va">roc_mod_bayes</span> <span class="op">&lt;-</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/roc.html" class="external-link">roc</a></span><span class="op">(</span><span class="va">obs_mod_bayes</span>, <span class="va">pred_mod_bayes</span>, percent <span class="op">=</span> <span class="cn">T</span>,</span>
 <span>                           direction <span class="op">=</span> <span class="st">"&lt;"</span>, levels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>,<span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">(</span><span class="va">AUC_bayes</span> <span class="op">=</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/auc.html" class="external-link">auc</a></span><span class="op">(</span><span class="va">roc_mod_bayes</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Area under the curve: 93.23%</span></span>
+<span><span class="co">#&gt; Area under the curve: 93.24%</span></span>
 <span><span class="op">(</span><span class="va">roc_mod_bayes2</span> <span class="op">&lt;-</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/coords.html" class="external-link">coords</a></span><span class="op">(</span><span class="va">roc_mod_bayes</span>, <span class="st">"best"</span>, ret <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"sens"</span>, <span class="st">"spec"</span><span class="op">)</span>,</span>
 <span>                           transpose <span class="op">=</span> <span class="cn">F</span><span class="op">)</span> <span class="op">/</span> <span class="fl">100</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   sensitivity specificity</span></span>
@@ -550,7 +556,7 @@ models.</p>
 <span><span class="va">roc_mod_bayes_no_phy</span> <span class="op">&lt;-</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/roc.html" class="external-link">roc</a></span><span class="op">(</span><span class="va">obs_mod_bayes_no_phy</span>, <span class="va">pred_mod_bayes_no_phy</span>,</span>
 <span>                                  percent <span class="op">=</span> <span class="cn">T</span>, direction <span class="op">=</span> <span class="st">"&lt;"</span>, levels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>,<span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">(</span><span class="va">AUC_bayes_no_phy</span> <span class="op">=</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/auc.html" class="external-link">auc</a></span><span class="op">(</span><span class="va">roc_mod_bayes_no_phy</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Area under the curve: 90.33%</span></span>
+<span><span class="co">#&gt; Area under the curve: 90.34%</span></span>
 <span><span class="op">(</span><span class="va">roc_mod_bayes_no_phy2</span> <span class="op">&lt;-</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/coords.html" class="external-link">coords</a></span><span class="op">(</span><span class="va">roc_mod_bayes_no_phy</span>, <span class="st">"best"</span>, </span>
 <span>                                       ret <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"sens"</span>, <span class="st">"spec"</span><span class="op">)</span>, transpose <span class="op">=</span> <span class="cn">F</span><span class="op">)</span> <span class="op">/</span> <span class="fl">100</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   sensitivity specificity</span></span>
@@ -563,7 +569,7 @@ models.</p>
 <p><img src="phyr_example_empirical_files/figure-html/perfBayesNoPhy-1.png" class="r-plt" alt="" width="672"></p>
 <p>Including species’ phylogenetic relationships in the model indeed
 improved the model performance. After dropping the phylogenetic random
-terms from the model, <code>AUC</code> decreased from 0.9323 to 0.9033
+terms from the model, <code>AUC</code> decreased from 0.9324 to 0.9034
 and <code>TSS</code> decreased from 0.7161 to 0.6648.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

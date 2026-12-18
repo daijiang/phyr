@@ -10,7 +10,7 @@ Gaussian approximation), with the posterior standard deviations
 
 ``` r
 # S3 method for class 'communityPGLMM'
-vcov(object, ...)
+vcov(object, full = FALSE, ...)
 ```
 
 ## Arguments
@@ -20,6 +20,14 @@ vcov(object, ...)
   A model fitted by
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) or
   [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md).
+
+- full:
+
+  For zero-inflated models fitted with `bayes = FALSE`: `TRUE` gives the
+  covariance matrix of the fixed effects and the coefficients of zero
+  inflation (logit scale, named `"zi~(Intercept)"`, ...), as
+  `vcov(full = TRUE)` of `glmmTMB` (without the variances). Other models
+  have only that of the fixed effects (with a warning).
 
 - ...:
 
