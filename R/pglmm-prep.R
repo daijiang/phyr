@@ -404,7 +404,9 @@ pglmm_re_repulsion <- function(terms, repulsion) {
 # cbind(y, 1 - y) or with weights of 1), which get no 1|obs
 pglmm_has_trials <- function(resp, data) {
   w <- pglmm_prior_weights(data)
-  if (is.array(resp) && ncol(resp) == 2) {
+  # (a response of two columns, cbind(successes, failures); a vector can be
+  # a one-dimensional array, e.g. from array(), whose ncol() is NA)
+  if (is.matrix(resp) && ncol(resp) == 2) {
     n <- rowSums(resp)
     return(any(!is.na(n) & n != 1))
   }

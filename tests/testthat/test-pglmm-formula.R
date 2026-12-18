@@ -312,3 +312,19 @@ test_that("covariates of the environment of the formula follow the rows of data"
   b <- suppressWarnings(pglmm_compare(y ~ zc, data = dc, phy = phy))
   expect_equal(unname(b$B[2]), unname(a$B[2]))
 })
+
+test_that("responses that are one-dimensional arrays are fitted by all code paths", {
+  # (y <- array(...), as in the examples of ?pglmm: the dense code failed with
+  # "missing value where TRUE/FALSE needed")
+  s <- formula_data()
+  d <- s$d
+  d$ya <- array(d$y)
+  d$pa <- array(as.numeric(d$y > median(d$y)))
+  for (sp in c(TRUE, FALSE)) {
+    m0 <- qpglmm(y ~ x + (1 | sp) + (1 | site), d, sparse = sp)
+    m1 <- qpglmm(ya ~ x + (1 | sp) + (1 | site), d, sparse = sp)
+    expect_equal(m1$logLik, m0$logLik)
+    # binary data: no 1|obs
+    expect_false("1|obs" %in% names(qpglmm(pa ~ x + (1 | sp) + (1 | site), d, "binomial", sparse = sp)$ss))
+  }
+})
