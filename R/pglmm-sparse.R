@@ -1944,7 +1944,11 @@ pglmm_sparse_stop <- function(object, what) {
 pglmm_sparse_iV_pieces <- function(object) {
   sp <- object$sparse
   pre <- sp$pre
-  if (object$family == "gaussian") {
+  if (!is.null(object$samp_var)) {
+    # known sampling variances: D = diag(v + s2_e), Theta absolute
+    ev <- pglmm_sv_weval(object)
+    list(pre = pre, L = ev$L, thc = ev$th[pre$term.of.col], dw = ev$wt, c = 1)
+  } else if (object$family == "gaussian") {
     ev <- pglmm_sparse_eval(sp$theta, pre)
     dw <- if (is.null(pre$prior.w)) rep(1, nrow(object$X)) else pre$prior.w
     list(pre = pre, L = ev$L, thc = sp$theta[pre$term.of.col], dw = dw,
@@ -2006,9 +2010,12 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
   sp <- object$sparse
   pre <- sp$pre
   glmm <- object$family != "gaussian"
+  has.sv <- !is.null(object$samp_var)
   ev <- NULL
   if (condVar) {
-    ev <- if (glmm) {
+    ev <- if (has.sv) {
+      pglmm_sv_weval(object)
+    } else if (glmm) {
       pglmm_sparse_weval(object$ss, pre, sp$w, object$X, sp$has.obs, full = TRUE)
     } else {
       pglmm_sparse_eval(sp$theta, pre)
@@ -2052,7 +2059,7 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
                                                  dims = c(qa, length(idx))))
       }
     }
-    s2 <- if (glmm) 1 else as.numeric(object$s2resid)
+    s2 <- if (glmm) 1 else pglmm_gaussian_scale(object)
     se <- sp$theta[pre$term.of.col] * sqrt(s2 * pmax(dMi, 0))
   }
   out <- lapply(seq_along(sp$terms), function(k) {

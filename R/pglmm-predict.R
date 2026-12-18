@@ -102,9 +102,9 @@ pglmm_predicted_values <- function(x,
         iVd <- if (ptype == "tip_rm") pglmm_iV_diag(x)
       }
       if (ptype == "nearest_node") {
-        # Xb + Zu (+ offset): the random effects are (V - s2resid * I) %*% iV %*% H
-        # (H = Y - offset - Xb)
-        predicted.values <- as.vector(x$Y) - as.numeric(x$s2resid) * iVH
+        # Xb + Zu (+ offset): the random effects are (V - D) %*% iV %*% H, with
+        # D the variances of the residuals (H = Y - offset - Xb)
+        predicted.values <- as.vector(x$Y) - pglmm_gaussian_obs_var(x) * iVH
       }
       if (ptype == "tip_rm") {
         # prediction of H[i] given H[-i], V[i, -i] %*% solve(V[-i, -i]) %*% H[-i],
@@ -270,11 +270,12 @@ residuals.communityPGLMM <- function(
     if (type == "deviance") stop("no deviance residuals for gaussian model", call. = FALSE)
     res <- as.numeric(object$Y) - pglmm_predicted_values(object)$Y_hat
     # with prior weights w, the residual variance of an observation is s2resid / w
-    pw <- if (is.null(object$prior.weights)) 1 else object$prior.weights
+    # (v + s2_e with known sampling variances v, see pglmm_gaussian_obs_var())
+    ov <- pglmm_gaussian_obs_var(object)
     if (scaled && type != "working") {
-      res <- res * sqrt(pw / as.numeric(object$s2resid))
+      res <- res / sqrt(ov)
     } else if (type == "pearson") {
-      res <- res * sqrt(pw)
+      res <- res * sqrt(pglmm_gaussian_scale(object) / ov)
     }
   } else {
     y <- as.numeric(object$Y)
@@ -1129,9 +1130,9 @@ simulate.communityPGLMM <- function(object, nsim = 1, seed = NULL,
                                     in.sample = TRUE))
     }
     if (object$family == "gaussian") {
-      # with prior weights w, the residual variance is s2resid / w
-      pw <- if (is.null(object$prior.weights)) 1 else object$prior.weights
-      sim <- sim + sqrt(as.numeric(object$s2resid) / pw) * matrix(rnorm(nsim * nn), nrow = nn)
+      # with prior weights w, the residual variance is s2resid / w (v + s2_e
+      # with known sampling variances v)
+      sim <- sim + sqrt(pglmm_gaussian_obs_var(object)) * matrix(rnorm(nsim * nn), nrow = nn)
     } else {
       if (!is.null(pglmm_laplace_wt(object))) warning("ignoring prior weights", call. = FALSE)
       # responses drawn from the family (see pglmm_family_spec()), with the
@@ -1196,7 +1197,7 @@ pglmm_sim_ranef_sparse <- function(object, nsim) {
   v <- as.matrix(Matrix::solve(L, Matrix::solve(L, z, system = "Lt"), system = "Pt"))
   # standard deviations of the terms: relative to the residual one for
   # gaussian models
-  th <- sp$theta * (if (object$family == "gaussian") sqrt(as.numeric(object$s2resid)) else 1)
+  th <- sp$theta * (if (object$family == "gaussian") sqrt(pglmm_gaussian_scale(object)) else 1)
   out <- as.matrix(pre$Z %*% (th[pre$term.of.col] * v))
   if (isTRUE(sp$has.obs)) {
     out <- out + matrix(rnorm(length(out), 0, object$ss[[length(object$ss)]]), ncol = nsim)
@@ -1336,7 +1337,14 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
   }
   pw <- if (in.sample && !is.null(object$prior.weights)) object$prior.weights else 1
   if (object$family == "gaussian") {
-    return(sim + matrix(rnorm(n * nsim, 0, 1), n) * sqrt(as.numeric(object$s2resid) / pw))
+    # (known sampling variances: those of the fit in sample; new observations
+    # have the residual variance only)
+    ov <- if (in.sample && !is.null(object$samp_var)) {
+      pglmm_gaussian_obs_var(object)
+    } else {
+      (if (is.null(object$s2resid)) 0 else as.numeric(object$s2resid)) / pw
+    }
+    return(sim + matrix(rnorm(n * nsim, 0, 1), n) * sqrt(ov))
   }
   spec <- pglmm_family_spec(object$family)
   if (is.null(spec)) stop("simulate() with newdata is not available for family ", object$family, ".",

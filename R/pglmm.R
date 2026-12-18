@@ -688,6 +688,19 @@
 #'   are dropped), as with `contrasts(f) <- contr.sum(3)`, so that `predict(newdata = )`,
 #'   `model.matrix()`, emmeans and the other methods use them too. Without them, the
 #'   contrasts set on the factors, or else those of `options("contrasts")`, are used.
+#' @param samp_var Optional known sampling variances of gaussian observations (e.g. of
+#'   effect sizes in a phylogenetic meta-analysis, or the squared standard errors of
+#'   species means): a column of `data` (e.g. `samp_var = vi`, or `"vi"`) or a vector
+#'   with one positive value per row of `data`. The model is
+#'   \eqn{y = X\beta + Zu + e + m}, with \eqn{m \sim N(0, diag(v))} for the known
+#'   variances \eqn{v} and the residual \eqn{e \sim N(0, \sigma^2_e I)}, whose variance is
+#'   estimated (it can be zero), as `metafor::rma.mv(yi, vi, random = list(..., ~ 1 | obs))`.
+#'   With `add.obs.re = FALSE`, the model has no residual variance, as `rma.mv()` without
+#'   `~ 1 | obs` (an observation-level term such as `(1 | obs)` in the formula is then kept,
+#'   as the residual). The variances of the random terms are then absolute ones (and
+#'   `s2.init` gives the starting values of the variances of the terms, then of the
+#'   residual). Available for gaussian models fitted with the sparse code and
+#'   `bayes = FALSE`, not with `weights`.
 #' @param sparse_method With \code{sparse = TRUE} and \code{bayes = TRUE}, how the
 #'   phylogenetic terms are given to INLA. \code{"precision"} (default): as a latent field
 #'   over all nodes of the phylogeny (tips and internal nodes, without the root), with the
@@ -1309,7 +1322,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                   return.fitted.marginals = TRUE,
                   sparse = NULL, standardize_cov = c("diag", "det", "none"), method = c("Laplace", "PQL"),
                   sparse_method = c("precision", "flow"), weights = NULL, ziformula = NULL,
-                  na.action = NULL, subset = NULL, contrasts = NULL) {
+                  na.action = NULL, subset = NULL, contrasts = NULL, samp_var = NULL) {
   pglmm_defunct_tree(tree, tree_site)
   na.action <- pglmm_na_action_arg(na.action)
   # a formula given as a string (as lme4), in the environment of the call
@@ -1317,6 +1330,9 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   wexpr <- substitute(weights)
   data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),
                             function() weights)
+  vexpr <- substitute(samp_var)
+  data <- pglmm_add_samp_var(data, vexpr, pglmm_formula_env(formula, parent.frame()),
+                             function() samp_var)
   # (the rows of subset, after the weights of all the rows were evaluated)
   sexpr <- substitute(subset)
   data <- pglmm_subset(data, sexpr, pglmm_formula_env(formula, parent.frame()), function() subset,
@@ -1340,7 +1356,8 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   )
   # (the rows of data not used, with na.action = na.omit or na.exclude)
   z$na.action <- pglmm_na_store(na.action, as.data.frame(data), rownames(z$data))
-  z$call <- pglmm_store_call(match.call(), environment(), list(weights = wexpr, subset = sexpr))
+  z$call <- pglmm_store_call(match.call(), environment(),
+                             list(weights = wexpr, subset = sexpr, samp_var = vexpr))
   pglmm_boundary_message(z)
   z
 }
@@ -1486,6 +1503,26 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       stop("weights of ", family, " models need method = \"Laplace\".", call. = FALSE)
     }
   }
+  # known sampling variances (samp_var): gaussian models with the sparse code
+  # (communityPGLMM.gaussian.sparse.sv())
+  has.sv <- !is.null(pglmm_samp_var(data))
+  if (has.sv) {
+    if (family != "gaussian") {
+      stop("samp_var (known sampling variances) is only available for gaussian models.", call. = FALSE)
+    }
+    if (bayes) stop("samp_var is not available yet with bayes = TRUE.", call. = FALSE)
+    if (!is.null(pglmm_prior_weights(data))) {
+      stop("give either weights or samp_var (known sampling variances), not both.", call. = FALSE)
+    }
+    if (!isTRUE(sparse)) {
+      stop("samp_var needs the sparse code (sparse = TRUE, the default with random terms).",
+           call. = FALSE)
+    }
+    if (!is.null(optimizer) && !optimizer %in% c("nlminb", "lbfgs")) {
+      warning("samp_var: models with known sampling variances are fitted with nlminb() and ",
+              "analytic gradients; optimizer is not used.", call. = FALSE)
+    }
+  }
   valid_optimizers <- c("nelder-mead-nlopt", "bobyqa", "Nelder-Mead", "subplex", "lbfgs")
   optimizer.given <- !is.null(optimizer)
   if (is.null(optimizer)) {
@@ -1529,7 +1566,10 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     pglmm_na_message(ok, formula, data, c(re.parsed$vars, zi.vars), na.action = na.action)
     data <- data[ok, , drop = FALSE]
     pglmm_check_levels(re.parsed$terms, data)
-    drop <- pglmm_check_obs_terms(re.parsed$terms, data, formula, family)
+    # (with known sampling variances and no residual variance, add.obs.re =
+    # FALSE, an observation-level term is the residual: it is kept)
+    drop <- if (has.sv && !isTRUE(add.obs.re)) character(0) else
+      pglmm_check_obs_terms(re.parsed$terms, data, formula, family)
     if (length(drop) && !bayes) {
       # observation-level terms whose variance cannot be estimated (gaussian and
       # binary data): dropped
@@ -1670,7 +1710,14 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     # when given, with a tolerance of 1e-8
     sparse.optimizer <- if (optimizer.given) optimizer else "nlminb"
     sparse.reltol <- if (reltol.given) reltol else if (sparse.optimizer %in% c("nlminb", "lbfgs")) 1e-10 else 1e-8
-    if (family == "gaussian") {
+    if (has.sv) {
+      z <- communityPGLMM.gaussian.sparse.sv(
+        formula = formula, data = data, cov_ranef = cov_ranef, REML = REML,
+        s2.init = s2.init, reltol = if (reltol.given) reltol else 1e-10, maxit = maxit,
+        verbose = verbose, standardize_cov = standardize_cov, repulsion = repulsion,
+        add.obs.re = add.obs.re, phylo_only = phylo_only, re.terms = re.terms, re.parsed = re.pass
+      )
+    } else if (family == "gaussian") {
       z <- communityPGLMM.gaussian.sparse(
         formula = formula, data = data, cov_ranef = cov_ranef, REML = REML,
         s2.init = s2.init, reltol = sparse.reltol, maxit = maxit,

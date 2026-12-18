@@ -336,7 +336,7 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
 # (offsets included), the variables of the random terms (vars) and the prior
 # weights (if any)
 pglmm_complete_rows <- function(formula, data, vars) {
-  vars <- c(vars, if (".pglmm_weights" %in% names(data)) ".pglmm_weights")
+  vars <- c(vars, intersect(c(".pglmm_weights", ".pglmm_samp_var"), names(data)))
   mf <- tryCatch(model.frame(reformulas::nobars(formula), data, na.action = NULL),
                  error = function(e) NULL)
   ok <- stats::complete.cases(data[, intersect(vars, names(data)), drop = FALSE])
@@ -351,10 +351,12 @@ pglmm_complete_rows <- function(formula, data, vars) {
 pglmm_na_message <- function(ok, formula, data, vars = character(0), extra = NULL, na.action = "omit") {
   if (all(ok)) return(invisible(NULL))
   n <- sum(!ok)
-  v <- intersect(unique(c(all.vars(reformulas::nobars(formula)), vars, ".pglmm_weights")),
+  v <- intersect(unique(c(all.vars(reformulas::nobars(formula)), vars, ".pglmm_weights",
+                          ".pglmm_samp_var")),
                  names(data))
   v <- v[vapply(v, function(z) anyNA(data[[z]][!ok]), TRUE)]
   v[v == ".pglmm_weights"] <- "weights"
+  v[v == ".pglmm_samp_var"] <- "samp_var"
   if (identical(na.action, "fail")) {
     stop("na.action = na.fail: ", n, " row", if (n > 1) "s", " of the data ha", if (n > 1) "ve" else "s",
          " missing values", if (length(v)) paste0(" (in ", paste(v, collapse = ", "), ")"), ".",

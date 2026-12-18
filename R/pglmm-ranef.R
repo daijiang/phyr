@@ -507,7 +507,7 @@ VarCorr.communityPGLMM <- function(x, sigma = 1, ...) {
     }
   }
 
-  if (object$family == "gaussian") re.names <- c(re.names, "residual")
+  if (object$family == "gaussian" && !is.null(object$s2resid)) re.names <- c(re.names, "residual")
 
   if (!is.null(names(random.effects))) {
     w <- w[re.names, ] # print in the same order of random terms

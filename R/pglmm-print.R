@@ -98,7 +98,7 @@ pglmm_print_summary <- function(x, digits) {
     }
   }
 
-  if (x$family == "gaussian") re.names <- c(re.names, "residual")
+  if (x$family == "gaussian" && !is.null(x$s2resid)) re.names <- c(re.names, "residual")
 
   if (!is.null(names(random.effects))) {
     w <- w[re.names, ] # print in the same order of random terms

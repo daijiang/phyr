@@ -42,7 +42,8 @@ pglmm_compare(
   weights = NULL,
   na.action = NULL,
   subset = NULL,
-  contrasts = NULL
+  contrasts = NULL,
+  samp_var = NULL
 )
 
 \method{predict}{pglmm_compare}(object, newdata = NULL, ...)
@@ -352,6 +353,20 @@ for the fit (character and logical variables are made factors; after the unused 
 are dropped), as with \code{contrasts(f) <- contr.sum(3)}, so that \code{predict(newdata = )},
 \code{model.matrix()}, emmeans and the other methods use them too. Without them, the
 contrasts set on the factors, or else those of \code{options("contrasts")}, are used.}
+
+\item{samp_var}{Optional known sampling variances of gaussian observations (e.g. of
+effect sizes in a phylogenetic meta-analysis, or the squared standard errors of
+species means): a column of \code{data} (e.g. \code{samp_var = vi}, or \code{"vi"}) or a vector
+with one positive value per row of \code{data}. The model is
+\eqn{y = X\beta + Zu + e + m}, with \eqn{m \sim N(0, diag(v))} for the known
+variances \eqn{v} and the residual \eqn{e \sim N(0, \sigma^2_e I)}, whose variance is
+estimated (it can be zero), as \code{metafor::rma.mv(yi, vi, random = list(..., ~ 1 | obs))}.
+With \code{add.obs.re = FALSE}, the model has no residual variance, as \code{rma.mv()} without
+\code{~ 1 | obs} (an observation-level term such as \code{(1 | obs)} in the formula is then kept,
+as the residual). The variances of the random terms are then absolute ones (and
+\code{s2.init} gives the starting values of the variances of the terms, then of the
+residual). Available for gaussian models fitted with the sparse code and
+\code{bayes = FALSE}, not with \code{weights}.}
 
 \item{object}{A fitted model with class pglmm_compare.}
 

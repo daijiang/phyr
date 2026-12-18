@@ -38,7 +38,8 @@ pglmm_is_singular <- function(x, tol = 1e-4) {
 }
 
 # Names of the random terms whose standard deviation is below tol (for
-# gaussian models, ss is already relative to the residual standard deviation),
+# gaussian models, ss is already relative to the residual standard deviation;
+# with known sampling variances, it is divided by their root mean square),
 # for an average level: multiplied by the square root of the mean variance of
 # the levels of the term (the scale factor), which is far from one for
 # covariance matrices that are not standardized or for large phylogenies
@@ -47,6 +48,7 @@ pglmm_boundary_terms <- function(x, tol = 1e-4) {
   if (isTRUE(x$bayes) || is.null(x$ss)) return(character(0))
   ss <- abs(x$ss)
   ss <- ss[names(ss) != "residual"]
+  if (!is.null(x$samp_var)) ss <- ss / sqrt(mean(x$samp_var))
   sf <- rep(1, length(ss))
   if (!is.null(names(ss)) && !is.null(names(x$scale_factors))) {
     m <- x$scale_factors[names(ss)]

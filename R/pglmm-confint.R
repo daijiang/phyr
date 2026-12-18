@@ -188,6 +188,52 @@ pglmm_profile_fun <- function(object) {
       out
     }
     ivar <- setNames(iv, tnames)
+  } else if (!is.null(object$samp_var)) {
+    # known sampling variances (communityPGLMM.gaussian.sparse.sv()): all
+    # parameters y are the variances of the terms, then the residual variance
+    # (if any), with the fixed effects profiled out (pglmm_sv_eval())
+    REML <- isTRUE(object$REML)
+    n <- pre$n
+    p <- pre$p
+    tnames <- names(sp$theta)
+    nt <- length(tnames)
+    has.resid <- isTRUE(object$samp_var.resid)
+    cx <- pglmm_x_cond(object$X)
+    Y <- as.numeric(object$Y) - pglmm_offset(object)
+    yc <- if (!is.na(cx$int)) mean(Y) else 0
+    XY <- cbind(object$X %*% cx$A, Y - yc)
+    w <- 1 / object$samp_var
+    y0 <- c(v[tnames], if (has.resid) object$s2resid[[1]])
+    sc <- c(1 / sf[tnames], if (has.resid) mean(object$samp_var))
+    lower <- c(rep(pglmm_var_lb, nt), if (has.resid) 0)
+    const <- -0.5 * (if (REML) n - p else n) * log(2 * pi) + (if (REML) cx$logdetA else 0)
+    at <- new.env(parent = emptyenv())
+    ll <- function(y) {
+      at$y <- y
+      at$ev <- NULL
+      ss <- sqrt(pmax(y, 0))
+      ev <- tryCatch(suppressWarnings(pglmm_sv_eval(ss, pre, w, XY, has.resid)),
+                     error = function(e) NULL)
+      LL <- pglmm_sparse_glmm_LL_value(ev, REML)
+      if (is.null(ev) || LL >= 1e10) return(-Inf)
+      at$ev <- ev
+      const - LL
+    }
+    grad <- function(y) {
+      if (!identical(at$y, y)) ll(y)
+      out <- rep(NA_real_, length(y))
+      ev <- at$ev
+      if (is.null(ev)) return(out)
+      g <- tryCatch(-pglmm_sparse_glmm_LL_grad(ev, pre, ev$XH, REML, has.resid),
+                    error = function(e) NULL)
+      if (is.null(g)) return(out)
+      it <- seq_len(nt)
+      out <- g
+      out[it] <- g[it] / (2 * ev$th)
+      out[!is.finite(out)] <- NA
+      out
+    }
+    ivar <- setNames(seq_along(y0), c(tnames, if (has.resid) "residual"))
   } else if (identical(object$family, "gaussian") && is.null(object$method)) {
     REML <- isTRUE(object$REML)
     n <- pre$n

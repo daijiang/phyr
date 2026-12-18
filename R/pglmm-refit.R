@@ -42,6 +42,20 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
   X <- object$X
   n <- nrow(X)
   p <- ncol(X)
+  if (!is.null(object$samp_var)) {
+    # known sampling variances (pglmm_sv_optim())
+    has.resid <- isTRUE(object$samp_var.resid)
+    # (with start = "fit", variances at or near zero start from their mean)
+    v <- c(unname(sp$theta)^2, if (has.resid) as.numeric(object$s2resid))
+    s2.init <- if (start == "fit") ifelse(v < 1e-4 * max(v), mean(v), v) else object$s2.init
+    off <- pglmm_offset(object)
+    return(function(y) {
+      y <- as.numeric(y)
+      if (length(y) != n || anyNA(y)) stop("the response must have one value for each row of the fit")
+      pglmm_sv_optim(pre, X, y - off, object$samp_var, sp$sf, sp$pairs, REML, has.resid, s2.init,
+                     ctl$reltol, ctl$maxit)$logLik
+    })
+  }
   if (identical(object$family, "gaussian") && is.null(object$method)) {
     if (!ctl$optimizer %in% c("nlminb", "lbfgs")) return(NULL)
     # (scaled) variances at or near zero start from the default (1) instead:

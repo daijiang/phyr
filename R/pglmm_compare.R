@@ -272,7 +272,7 @@ pglmm_compare <- function(formula, family = "gaussian",
                           return.fitted.marginals = TRUE,
                           sparse = NULL, standardize_cov = c("diag", "det", "none"),
                           method = c("Laplace", "PQL"), weights = NULL, na.action = NULL,
-                          subset = NULL, contrasts = NULL) {
+                          subset = NULL, contrasts = NULL, samp_var = NULL) {
   # method is matched by pglmm_fit() ("Laplace" for the families without PQL)
   if (!inherits(phy, "phylo")) stop("phy must be a phylogeny with class 'phylo'.", call. = FALSE)
   if (!is.null(reformulas::findbars(formula))) {
@@ -287,6 +287,13 @@ pglmm_compare <- function(formula, family = "gaussian",
   wexpr <- substitute(weights)
   data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),
                             function() weights)
+  # known sampling variances (pglmm()): the phylogenetic term and the residual
+  # (unless add.obs.re = FALSE), with absolute variances, whose starting values
+  # are by default those of the fit (not s2.init = 1)
+  vexpr <- substitute(samp_var)
+  data <- pglmm_add_samp_var(data, vexpr, pglmm_formula_env(formula, parent.frame()),
+                             function() samp_var)
+  if (!is.null(pglmm_samp_var(data)) && missing(s2.init)) s2.init <- NULL
   # covariates of the environment of the formula, as columns of data before
   # its rows are resorted (they were used in their own order, that of the rows
   # of data as given, when the rows were resorted to match the phylogeny)
@@ -367,7 +374,8 @@ pglmm_compare <- function(formula, family = "gaussian",
       NULL
     })
   }
-  z$call <- pglmm_store_call(match.call(), environment(), list(weights = wexpr, subset = sexpr))
+  z$call <- pglmm_store_call(match.call(), environment(),
+                             list(weights = wexpr, subset = sexpr, samp_var = vexpr))
   class(z) <- c("pglmm_compare", "communityPGLMM", "pglmm")
   pglmm_boundary_message(z)
   z
@@ -548,7 +556,7 @@ pglmm_compare_print_summary <- function(x, digits) {
     if (length(other) != n.other || any(is.na(other) | other == "")) other <- paste("term", seq_len(n.other) + 1)
     re.names <- c(re.names, other)
   }
-  if (x$family == "gaussian") re.names <- c(re.names, "residual")
+  if (x$family == "gaussian" && !is.null(x$s2resid)) re.names <- c(re.names, "residual")
   
   row.names(w) <- re.names
   print(w, digits = digits)
