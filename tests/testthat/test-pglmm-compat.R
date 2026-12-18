@@ -272,3 +272,28 @@ test_that("ggeffects::ggpredict() works with phylogenetic, zero-inflated and pgl
   expect_equal(q(mc, "x [-1, 1]")$predicted, unname(mc$B[1] + c(-1, 1) * mc$B[2]))
   expect_error(q(mc, "x [-1, 1]", type = "random"), "fixed effects only")
 })
+
+test_that("ggeffects::ggpredict() gives the credible intervals of predict() for bayesian models", {
+  skip_on_cran()
+  skip_if_not_installed("ggeffects")
+  skip_if_no_inla()
+  b <- compat_data()
+  q <- function(...) suppressMessages(suppressWarnings(ggeffects::ggpredict(...)))
+  m <- qpglmm(pa ~ x + (1 | sp) + (1 | site), data = b$d, family = "binomial", bayes = TRUE,
+              bayes_options = list(num.threads = "1:1", control.inla = list(int.strategy = "eb")))
+  nd <- data.frame(x = c(-1, 1))
+  set.seed(1)
+  p <- q(m, "x [-1, 1]")
+  set.seed(1)
+  pr <- predict(m, newdata = nd, re.form = NA, interval = "credible")
+  expect_equal(p$predicted, plogis(unname(pr[, "Y_hat"])))
+  expect_equal(p$conf.low, plogis(unname(pr[, "lower"])))
+  expect_equal(p$conf.high, plogis(unname(pr[, "upper"])))
+  # random: conditional on the levels of the grid, from the joint posterior
+  set.seed(2)
+  p <- q(m, c("x [-1, 1]", "sp [sp1]", "site [s2]"), type = "random")
+  set.seed(2)
+  pr <- predict(m, newdata = data.frame(x = c(-1, 1), sp = "sp1", site = "s2"), interval = "credible")
+  expect_equal(p$conf.low, plogis(unname(pr[, "lower"])))
+  expect_true(all(p$conf.low < p$predicted & p$predicted < p$conf.high))
+})

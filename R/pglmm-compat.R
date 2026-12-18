@@ -60,7 +60,10 @@
 #' grid: those given in `terms` (e.g. `ggpredict(fit, c("x", "sp [sp1, sp2]"),
 #' type = "random")`), and the typical levels of the other grouping variables.
 #' `interval = "prediction"` adds the residual variance of gaussian models.
-#' Models fitted with `bayes = TRUE` get the predictions without intervals.
+#' Models fitted with `bayes = TRUE` get credible intervals, from samples of
+#' the posterior (see [predict.communityPGLMM()]; with `type = "random"`, of
+#' the joint posterior, which takes a few seconds or more; `ci_level = NA`
+#' gives the predictions without intervals).
 #' `ggeffects::ggemmeans()` (`margin = "marginalmeans"`) works through
 #' emmeans.
 #'
@@ -264,7 +267,8 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
            "type = \"fixed\" gives the predictions of the fixed effects.", call. = FALSE)
     }
   }
-  se <- !is.null(ci_level) && !is.na(ci_level) && !isTRUE(model$bayes)
+  ci <- !is.null(ci_level) && !is.na(ci_level)
+  se <- ci && !isTRUE(model$bayes)
   linkinv <- family.communityPGLMM(model)$linkinv
   # zero-inflated types: the mean times 1 - zi, as predict(type = "response")
   # (with a ziformula, zi of each row of the grid)
@@ -272,6 +276,26 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
     if (is.null(model$zi.coef)) 1 - model$zi else 1 - pglmm_zi_predict(model, as.data.frame(data_grid))
   } else {
     1
+  }
+  if (ci && isTRUE(model$bayes)) {
+    # credible intervals from the samples of the posterior (see
+    # predict.communityPGLMM()): of the linear predictor, transformed, or for
+    # the zero-inflated types, of the mean (1 - zi) mu
+    zt <- type %in% c("zero_inflated", "zero_inflated_random")
+    p <- predict(model, newdata = as.data.frame(data_grid), re.form = if (random) NULL else NA,
+                 type = if (zt) "response" else "link", se.fit = TRUE, interval = "credible",
+                 level = ci_level, allow.new.levels = TRUE)
+    tr <- if (zt) identity else linkinv
+    data_grid$predicted <- tr(as.numeric(p$fit[, "Y_hat"]))
+    data_grid$conf.low <- tr(as.numeric(p$fit[, "lower"]))
+    data_grid$conf.high <- tr(as.numeric(p$fit[, "upper"]))
+    if (!zt) attr(data_grid, "std.error") <- as.numeric(p$se.fit)
+    if (identical(interval, "prediction") && verbose) {
+      message("Prediction intervals are not available for models fitted with bayes = TRUE; these are ",
+              "credible intervals.")
+    }
+    attr(data_grid, "prediction.interval") <- FALSE
+    return(data_grid)
   }
   p <- predict(model, newdata = as.data.frame(data_grid), re.form = if (random) NULL else NA,
                type = "link", se.fit = se, allow.new.levels = TRUE)

@@ -68,7 +68,10 @@ used. With \code{type = "random"} (or \code{"zero_inflated_random"}), the
 predictions are conditional on the random effects of the levels of the
 grid: those given in \code{terms} (e.g. \code{ggpredict(fit, c("x", "sp [sp1, sp2]"), type = "random")}), and the typical levels of the other grouping variables.
 \code{interval = "prediction"} adds the residual variance of gaussian models.
-Models fitted with \code{bayes = TRUE} get the predictions without intervals.
+Models fitted with \code{bayes = TRUE} get credible intervals, from samples of
+the posterior (see \code{\link[=predict.communityPGLMM]{predict.communityPGLMM()}}; with \code{type = "random"}, of
+the joint posterior, which takes a few seconds or more; \code{ci_level = NA}
+gives the predictions without intervals).
 \code{ggeffects::ggemmeans()} (\code{margin = "marginalmeans"}) works through
 emmeans.
 
