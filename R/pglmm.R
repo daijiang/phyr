@@ -1299,6 +1299,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                       sparse_method = c("precision", "flow"), ML.init.given = !missing(ML.init)) {
   # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
+  cov_ranef <- pglmm_check_cov_ranef(cov_ranef)
   family <- pglmm_family_name(family) # "gamma" for "Gamma"; links of family objects
   if (!is.null(attr(family, "link"))) {
     # (with bayes = TRUE, the link of the binomial likelihood of INLA)

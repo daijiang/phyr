@@ -163,6 +163,30 @@ test_that("observation-level terms (1 | id), the name obs and binary data given 
   expect_equal(m2$logLik, m0$logLik, tolerance = 1e-8)
 })
 
+test_that("cov_ranef: clear errors for objects that are not phylogenies or covariance matrices", {
+  b <- err_data()
+  d <- b$d
+  V <- ape::vcv(b$phy)
+  f <- y ~ x + (1 | sp__)
+  for (sparse in c(TRUE, FALSE)) {
+    # ("object 'Vphy' not found" for these)
+    expect_error(pglmm(f, d, cov_ranef = list(sp = c(b$phy, b$phy)), sparse = sparse),
+                 "cov_ranef\\$sp has several phylogenies \\(multiPhylo\\)")
+    expect_error(pglmm(f, d, cov_ranef = list(sp = as.dist(V)), sparse = sparse),
+                 "distance matrix \\(dist\\), not a covariance matrix")
+    expect_error(pglmm(f, d, cov_ranef = list(sp = "tree"), sparse = sparse), "of class character")
+    expect_error(pglmm(f, d, cov_ranef = b$phy, sparse = sparse), "cov_ranef should be a list")
+    expect_error(pglmm(f, d, cov_ranef = list(b$phy), sparse = sparse), "should have names")
+    # a data frame of numbers is a matrix
+    m0 <- pglmm(f, d, cov_ranef = list(sp = V), sparse = sparse)
+    m1 <- pglmm(f, d, cov_ranef = list(sp = as.data.frame(V)), sparse = sparse)
+    expect_equal(m1$logLik, m0$logLik)
+    # elements that no term uses are ignored (the dense code gave errors)
+    m2 <- pglmm(f, d, cov_ranef = list(sp = b$phy, genus = b$phy, site = diag(2)), sparse = sparse)
+    expect_equal(m2$logLik, pglmm(f, d, cov_ranef = list(sp = b$phy), sparse = sparse)$logLik)
+  }
+})
+
 test_that("covariance matrices that cannot be used: the cause, the levels at fault and a fix", {
   b <- err_data()
   sp <- b$phy$tip.label

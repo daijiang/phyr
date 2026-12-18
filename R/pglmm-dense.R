@@ -520,7 +520,9 @@ prep_dat_pglmm <- function(formula, data, cov_ranef = NULL, repulsion = FALSE,
     if (!all(phy.vars %in% names(cov_ranef))) {
       pglmm_stop_no_cov(setdiff(phy.vars, names(cov_ranef))[1], cov_ranef)
     }
-    cov_list <- parse_conv_ranef(cov_ranef, data, standardize = standardize_cov)
+    # (only the elements of the phylogenetic terms: the others, e.g. of
+    # variables without such terms, gave errors)
+    cov_list <- parse_conv_ranef(cov_ranef[phy.vars], data, standardize = standardize_cov)
     cov_ranef_list <- cov_list$cleaned_list
     cov_ranef_updated <- cov_list$updated_orgi_list
   } else {

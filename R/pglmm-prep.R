@@ -163,8 +163,6 @@ parse_conv_ranef <- function(x, df, standardize = "diag") {
       Vphy <- Vphy[spl, spl] # same order as species levels
     }
 
-    if (inherits(xx, "dist")) xx <- as.matrix(xx)
-
     if (inherits(xx, c("matrix", "Matrix"))) {
       # already a cov matrix
       if (length(setdiff(spl, row.names(xx)))) {
@@ -532,6 +530,48 @@ pglmm_stop_no_cov <- function(g, cov_ranef) {
 }
 
 # Checks of the arguments of pglmm() before fitting ----
+
+# cov_ranef: a named list of phylogenies (class phylo) and covariance matrices
+# (matrix or Matrix; data frames of numbers are taken as matrices). Other
+# objects gave errors such as "object 'Vphy' not found", and a phylogeny not
+# in a list one naming its components (edge, tip.label, ...). Returns
+# cov_ranef.
+pglmm_check_cov_ranef <- function(cov_ranef) {
+  if (is.null(cov_ranef)) return(NULL)
+  eg <- "e.g. cov_ranef = list(sp = tree, site = Vsite), named by the grouping variables"
+  if (inherits(cov_ranef, c("phylo", "multiPhylo", "matrix", "Matrix", "dist", "data.frame")) ||
+      !is.list(cov_ranef)) {
+    stop("cov_ranef should be a list of phylogenies or covariance matrices, ", eg, ".", call. = FALSE)
+  }
+  if (!length(cov_ranef)) return(NULL)
+  nm <- names(cov_ranef)
+  if (is.null(nm) || any(is.na(nm) | !nzchar(nm))) {
+    stop("The elements of cov_ranef should have names, ", eg, ".", call. = FALSE)
+  }
+  for (g in nm) {
+    x <- cov_ranef[[g]]
+    if (inherits(x, "phylo") || inherits(x, c("matrix", "Matrix"))) next
+    if (inherits(x, "multiPhylo")) {
+      stop("cov_ranef$", g, " has several phylogenies (multiPhylo): give one; to fit a set of ",
+           "phylogenies, fit the model to each of them.", call. = FALSE)
+    }
+    if (inherits(x, "dist")) {
+      stop("cov_ranef$", g, " is a distance matrix (dist), not a covariance matrix: give a ",
+           "covariance matrix, e.g. exp(-as.matrix(d) / range).", call. = FALSE)
+    }
+    if (is.data.frame(x) && all(vapply(x, is.numeric, TRUE))) {
+      m <- as.matrix(x)
+      if (is.null(colnames(m)) || is.null(rownames(m)) || identical(rownames(m), as.character(seq_len(nrow(m))))) {
+        rownames(m) <- colnames(m)
+      }
+      cov_ranef[[g]] <- m
+      next
+    }
+    stop("cov_ranef$", g, " should be a phylogeny (class phylo) or a covariance matrix; it is of class ",
+         paste(class(x), collapse = "/"), ".", call. = FALSE)
+  }
+  cov_ranef
+}
 
 # The family: a name of the families of pglmm(), with a suggestion for a
 # misspelled one
