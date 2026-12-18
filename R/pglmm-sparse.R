@@ -1126,18 +1126,54 @@ pglmm_grad_optim <- function(fn, gr, x0, lower, control) {
 }
 
 # Pairs of positions (in terms) of a phylogenetic term and its
-# non-phylogenetic partner, e.g. 1|sp and 1|sp__ (non-nested terms)
+# non-phylogenetic partner, e.g. 1|sp and 1|sp__ (non-nested terms): by name
+# (formula terms), or else by content (random.effects lists, whose terms have
+# the names of the list): a non-phylogenetic, non-nested term with the same
+# covariate on the same rows and the same groups of rows
 pglmm_sparse_pairs <- function(terms) {
   nm <- names(terms)
   out <- list()
+  used <- integer(0)
   for (k in seq_along(terms)) {
     z <- terms[[k]]
     if (isTRUE(z$phy) && !isTRUE(z$nested)) {
       l <- match(paste0(z$lhs, "|", z$group), nm)
-      if (!is.na(l)) out[[length(out) + 1]] <- c(l, k)
+      if (is.na(l) || isTRUE(terms[[l]]$phy) || isTRUE(terms[[l]]$nested)) {
+        l <- NA_integer_
+        for (j in setdiff(seq_along(terms), c(k, used))) {
+          if (!isTRUE(terms[[j]]$phy) && !isTRUE(terms[[j]]$nested) &&
+              pglmm_same_groups(z$Z, terms[[j]]$Z)) {
+            l <- j
+            break
+          }
+        }
+      }
+      if (!is.na(l)) {
+        out[[length(out) + 1]] <- c(l, k)
+        used <- c(used, l)
+      }
     }
   }
   out
+}
+
+# Whether the design matrices Z1 and Z2 of two non-nested terms (one value of
+# the covariate per row, in the column of its level) have the same covariate
+# on the same rows, and levels that correspond one to one
+pglmm_same_groups <- function(Z1, Z2) {
+  if (is.null(Z1) || is.null(Z2) || nrow(Z1) != nrow(Z2)) return(FALSE)
+  trip <- function(Z) {
+    t <- Matrix::summary(as(as(Z, "generalMatrix"), "CsparseMatrix"))
+    t[order(t$i), c("i", "j", "x")]
+  }
+  a <- trip(Z1)
+  b <- trip(Z2)
+  if (nrow(a) != nrow(b) || anyDuplicated(a$i) || !identical(as.integer(a$i), as.integer(b$i)) ||
+      !isTRUE(all.equal(a$x, b$x))) {
+    return(FALSE)
+  }
+  na <- length(unique(a$j))
+  na == length(unique(b$j)) && na == nrow(unique(cbind(a$j, b$j)))
 }
 
 # Local optimization run(x0) (a function returning the result of nlminb()),

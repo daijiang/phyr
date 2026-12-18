@@ -184,3 +184,28 @@ test_that("random terms in the formula with random.effects are an error, cov_ran
   expect_error(pglmm(y ~ 1 + (1 | site), d, random.effects = re, sparse = FALSE), "would not be fitted")
   expect_warning(pglmm(y ~ 1, d, random.effects = re, cov_ranef = list(sp = phy)), "cov_ranef is not used")
 })
+
+test_that("random.effects lists: a phylogenetic term and its non-phylogenetic partner are paired (restarts)", {
+  # (they were paired by name, which list terms do not have: the restarts of
+  # pglmm_optim_corners() were not run, and the sparse fit stopped at a worse
+  # local optimum than the dense one and the formula)
+  set.seed(23)
+  phy <- ape::rcoal(12, tip.label = paste0("sp", 1:12))
+  C <- ape::vcv(phy, corr = TRUE)
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:6), stringsAsFactors = FALSE)
+  d$x <- rnorm(72)
+  d$y <- 1 + 0.5 * d$x + as.vector(t(chol(C)) %*% rnorm(12))[match(d$sp, phy$tip.label)] + rnorm(72)
+  spf <- factor(d$sp, levels = phy$tip.label)
+  re <- list(sp = list(1, sp = spf, covar = diag(12)), sp.phy = list(1, sp = spf, covar = C),
+             site = list(1, site = factor(d$site), covar = diag(6)))
+  a <- quiet(pglmm(y ~ x, data = d, random.effects = re))
+  b <- quiet(pglmm(y ~ x, data = d, random.effects = re, sparse = FALSE))
+  f <- quiet(pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy)))
+  expect_equal(a$logLik, f$logLik, tolerance = 1e-6)
+  expect_equal(a$logLik, b$logLik, tolerance = 1e-6)
+  expect_length(a$sparse$pairs, 1)
+  expect_equal(a$sparse$pairs[[1]], c(1L, 2L))
+  # (a slope on another covariate is not the partner of an intercept)
+  re2 <- list(slope = list(d$x, sp = spf, covar = diag(12)), sp.phy = re$sp.phy)
+  expect_length(quiet(pglmm(y ~ x, data = d, random.effects = re2))$sparse$pairs, 0)
+})
