@@ -380,11 +380,7 @@ pglmm_compare_sp_var <- function(data) {
 #' @export
 predict.pglmm_compare <- function(object, newdata = NULL, ...) {
   if (!is.null(newdata)) {
-    newdata <- as.data.frame(newdata)
-    v <- object$sp_var
-    if (is.null(v)) v <- "sp"
-    if (v %nin% names(newdata)) newdata[[v]] <- rownames(newdata)
-    return(predict.communityPGLMM(object, newdata = newdata, ...))
+    return(predict.communityPGLMM(object, newdata = pglmm_compare_newdata(object, newdata), ...))
   }
   p <- predict.communityPGLMM(object, newdata = NULL, ...)
   if (is.list(p) && !is.data.frame(p)) lapply(p, pglmm_compare_reorder, object = object)
@@ -410,10 +406,29 @@ fitted.pglmm_compare <- function(object, ...) {
 #' @param nsim,seed As for [simulate.communityPGLMM()].
 #' @export
 simulate.pglmm_compare <- function(object, nsim = 1, seed = NULL, ...) {
+  args <- list(...)
+  if (!is.null(args$newdata)) {
+    # the species of newdata are its row names, as for predict() (it failed
+    # with "newdata does not have the variables of the random term"); the
+    # rows of the simulations are named as those of newdata
+    nd <- pglmm_compare_newdata(object, args$newdata)
+    args$newdata <- nd
+    sim <- do.call(simulate.communityPGLMM, c(list(object, nsim = nsim, seed = seed), args))
+    if (is.null(rownames(sim)) || nrow(sim) == nrow(nd)) rownames(sim) <- rownames(nd)
+    return(sim)
+  }
   sim <- NextMethod()
-  # (with newdata: the rows of newdata)
-  if (!is.null(list(...)$newdata)) return(sim)
   pglmm_compare_reorder(object, sim)
+}
+
+# newdata of pglmm_compare() fits: the species of the rows (the grouping
+# variable of the phylogenetic term) from the row names, if not given
+pglmm_compare_newdata <- function(object, newdata) {
+  newdata <- as.data.frame(newdata)
+  v <- object$sp_var
+  if (is.null(v)) v <- "sp"
+  if (v %nin% names(newdata)) newdata[[v]] <- rownames(newdata)
+  newdata
 }
 
 #' @rdname pglmm_compare

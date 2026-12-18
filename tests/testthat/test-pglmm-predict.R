@@ -565,3 +565,18 @@ test_that("pglmm_predicted_values() with re.form of some random terms, as predic
   expect_false(isTRUE(all.equal(p, pglmm_predicted_values(m, re.form = NA)$Y_hat)))
   expect_error(pglmm_predicted_values(m, re.form = "bogus"), "re.form should be NULL, NA or a formula")
 })
+
+test_that("simulate() of pglmm_compare fits with newdata takes the species from the row names", {
+  set.seed(3)
+  tr <- ape::rcoal(25)
+  dc <- data.frame(x = rnorm(25), row.names = tr$tip.label)
+  dc$y <- dc$x + rnorm(25)
+  mc <- pglmm_compare(y ~ x, data = dc, phy = tr)
+  nd <- dc[1:3, ]
+  # ("newdata does not have the variables of the random term '1|sp__'")
+  s <- simulate(mc, 2, newdata = nd, re.form = NA)
+  expect_equal(dim(s), c(3, 2))
+  expect_equal(rownames(s), rownames(nd))
+  s2 <- simulate(mc, 2, newdata = nd)
+  expect_equal(rownames(s2), rownames(nd))
+})

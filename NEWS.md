@@ -53,6 +53,7 @@
 * Covariates that are not in `data` but in the environment of the formula (e.g. a vector `z` in `y ~ x + z`) are added to the data before its rows are dropped or reordered: `pglmm()` failed with "variable lengths differ" when rows with missing values were dropped, and `pglmm_compare()` used them in the order of the rows as given, not in that of the data resorted to match the phylogeny, so that their estimates were wrong (e.g. a slope of -0.35 instead of 0.91) when the rows of `data` were not in the order of the tips.
 * `simulate(re.form = <formula>)` (some of the random terms) of the data of the fit uses the prior weights and the numbers of trials of the fit, as with `re.form = NULL` or `NA`: the residual variance of weighted gaussian models was that of a weight of 1, binomial proportions with the numbers of trials as weights were an error ("simulate() with newdata needs the numbers of trials"), and the other prior weights were ignored without the warning.
 * `pglmm_predicted_values(re.form = <formula>)` gives the predictions with these random terms, as `predict()`; it took any `re.form` other than `NULL` as `NA` (no random terms).
+* `simulate()` of `pglmm_compare()` fits with `newdata` takes the species from the row names of `newdata`, as `predict()` (it failed with "newdata does not have the variables of the random term"), and names the rows of the simulations as those of `newdata`.
 
 ## Documentation
 
