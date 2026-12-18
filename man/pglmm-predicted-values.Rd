@@ -25,7 +25,8 @@ prediction of its residual given the residuals of all other data points).}
 
 \item{re.form}{(formula, \code{NULL}, or \code{NA}) specify which random effects to condition on when predicting.
 If \code{NULL}, include all random effects (i.e Xb + Zu);
-if \code{NA} or \code{~0}, include no random effects (i.e. Xb).}
+if \code{NA} or \code{~0}, include no random effects (i.e. Xb); a formula of some of
+the random terms (e.g. \code{~ (1 | site)}) includes these, as \code{\link[=predict]{predict()}}.}
 
 \item{type}{Whether the predicted values are on the scale of the linear
 predictor (\code{"link"}, default) or of the response (\code{"response"}: the mean

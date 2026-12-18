@@ -556,3 +556,12 @@ test_that("simulate(re.form = <formula>) of the data of the fit uses the prior w
   mp <- suppressMessages(pglmm(cnt ~ x + (1 | sp) + (1 | site), data = dw, family = "poisson", weights = w))
   expect_warning(simulate(mp, 2, re.form = ~ (1 | site)), "ignoring prior weights")
 })
+
+test_that("pglmm_predicted_values() with re.form of some random terms, as predict()", {
+  m <- pglmm(y ~ x + (1 | sp) + (1 | site), data = d)
+  p <- pglmm_predicted_values(m, re.form = ~ (1 | site))$Y_hat
+  # (it was taken as re.form = NA)
+  expect_equal(p, unname(predict(m, re.form = ~ (1 | site))[, 1]))
+  expect_false(isTRUE(all.equal(p, pglmm_predicted_values(m, re.form = NA)$Y_hat)))
+  expect_error(pglmm_predicted_values(m, re.form = "bogus"), "re.form should be NULL, NA or a formula")
+})

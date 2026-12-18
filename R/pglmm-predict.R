@@ -18,7 +18,8 @@
 #'   prediction of its residual given the residuals of all other data points).
 #' @param re.form (formula, `NULL`, or `NA`) specify which random effects to condition on when predicting.
 #' If `NULL`, include all random effects (i.e Xb + Zu);
-#' if `NA` or `~0`, include no random effects (i.e. Xb).
+#' if `NA` or `~0`, include no random effects (i.e. Xb); a formula of some of
+#' the random terms (e.g. `~ (1 | site)`) includes these, as [predict()].
 #' @param type Whether the predicted values are on the scale of the linear
 #'   predictor (`"link"`, default) or of the response (`"response"`: the mean
 #'   of the response, the inverse link of the linear predictor, times
@@ -62,7 +63,13 @@ pglmm_predicted_values <- function(x,
   type <- match.arg(type)
   linkinv <- pglmm_linkinv(x$family, x)
 
-  if (!is.null(re.form)) { # re.form = NA or ~0: no random effects, Xb (+ offset)
+  # re.form: NULL (all the random terms), NA or ~0 (none), or a formula of
+  # some of them (it was taken as NA, and anything else too), as predict()
+  re.terms <- pglmm_re_form_terms(x, re.form)
+  if (!is.null(re.terms) && length(re.terms)) {
+    return(data.frame(Y_hat = as.vector(predict.communityPGLMM(x, re.form = re.form, type = type))))
+  }
+  if (!is.null(re.terms)) { # re.form = NA or ~0: no random effects, Xb (+ offset)
     predicted.values <- as.vector(x$X %*% x$B) + pglmm_offset(x)
     if (type == "response") predicted.values <- linkinv(predicted.values)
   } else if (isTRUE(x$bayes)) {
