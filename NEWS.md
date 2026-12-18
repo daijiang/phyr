@@ -98,6 +98,7 @@
 * `predict(newdata)` and `simulate(newdata)` of models with a `ziformula`: the variables of the `ziformula` must be in `newdata` (an error otherwise). They were taken from the environment of the formula, e.g. a variable of the same name in the global environment, without a warning. `insight::find_formula()` gives the `ziformula` (`zero_inflated`) and `insight::get_data()` its variables, so that ggeffects predictions of the zero-inflated types work with them.
 * `emmeans(component = "zi")` gives the estimated marginal means of the zero inflation (logit scale, as `glmmTMB`); `component` was ignored, and the means were those of the conditional model. Other components (e.g. `"response"`) give an error.
 * `random.effects` lists work with `subset`, and with missing values in the variables of a `ziformula` (their vectors and matrices, for the rows of the data given, are subset with the data; both gave an error); variables of a `ziformula` found outside the data (in the environment of the formula) are subset with the data by `subset` (an error).
+* `bayes = TRUE` with nested terms given to INLA as lists (`bayes_nested_matrix_as_list = TRUE`, or a singular nested matrix): the levels of `1|sp@site__` were labeled with the wrong grouping variables in `ranef()` (species as sites and sites as species), and `predict(newdata)` did not find them. The columns of `ranef()` are in the order of the term.
 
 ## Documentation
 

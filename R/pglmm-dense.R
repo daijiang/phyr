@@ -644,11 +644,14 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
   # invertible nested matrix for the bayesian version would cause an error
   if (as_list || (bayes && inherits(try(solve(xout), silent = TRUE), "try-error"))) {
     message("nested matrix as a list")
+    # (the factors named by their grouping variables: for 1|sp@site__, the
+    # first is site, and the labels of ranef() and the levels of predict() of
+    # bayes = TRUE were swapped when taken from the term)
     if (!any(phy) || (phy[1] && !phy[2])) { # 1|sp@site, 1|sp__@site
-      return(list(1, data[, g[1]], covar = m1, data[, g[2]]))
+      return(stats::setNames(list(1, data[, g[1]], m1, data[, g[2]]), c("", g[1], "covar", g[2])))
     }
     if (!phy[1] && phy[2]) { # 1|sp@site__
-      return(list(1, data[, g[2]], covar = m2, data[, g[1]]))
+      return(stats::setNames(list(1, data[, g[2]], m2, data[, g[1]]), c("", g[2], "covar", g[1])))
     }
     # 1|sp__@site__: as a matrix
   }

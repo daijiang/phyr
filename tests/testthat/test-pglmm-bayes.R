@@ -611,3 +611,21 @@ test_that("bayes = TRUE: B.init gives a warning, as INLA does not use it", {
   expect_no_warning(fit_bayes(count ~ x + (1 | sp__), s, family = "poisson", B.init = c(0, 1),
                               ML.init = TRUE))
 })
+
+test_that("nested terms given to INLA as lists: their grouping variables are labeled as in the term", {
+  skip_if_no_inla()
+  # (1|sp@site__ had its sp and site labels swapped in ranef(), and
+  # predict(newdata) did not find the levels)
+  s <- sim_bayes_data(nsp = 10, nsite = 5)
+  set.seed(16)
+  sphy <- ape::rcoal(5, tip.label = paste0("s", 1:5))
+  s$d$y2 <- s$d$y + rnorm(nrow(s$d))
+  a <- quiet(pglmm(y2 ~ x + (1 | sp) + (1 | site__) + (1 | sp@site__), s$d,
+                   cov_ranef = list(site = sphy), bayes = TRUE, sparse = FALSE,
+                   bayes_nested_matrix_as_list = TRUE, bayes_options = list(num.threads = "1:1")))
+  r <- ranef(a)[["1|sp@site__"]]
+  expect_equal(names(r)[1:2], c("sp", "site"))
+  expect_true(all(r$sp %in% s$d$sp) && all(r$site %in% s$d$site))
+  nd <- s$d[1:4, ]
+  expect_equal(unname(predict(a, newdata = nd)[, 1]), unname(fitted(a)[1:4]), tolerance = 0.02)
+})

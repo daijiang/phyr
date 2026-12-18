@@ -1004,6 +1004,9 @@ pglmm_ranef_bayes <- function(object, rows = FALSE) {
         names(d) <- gsub("__$", "", gv)
         observed <- paste(d[[1]], d[[2]], sep = "\r") %in%
           paste(re.i[[2]], re.i[[4]], sep = "\r")
+        # (the columns in the order of the term, e.g. sp, site for 1|sp@site__)
+        tv <- gsub("__$", "", re_group_vars(term.names[i]))
+        if (length(tv) == 2 && setequal(tv, names(d))) d <- d[tv]
       } else {
         d <- data.frame(level = s$ID, stringsAsFactors = FALSE)
       }
