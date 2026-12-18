@@ -94,8 +94,14 @@ test_that("cor_phylo produces proper output", {
   # the restricted log-likelihood of ape::corphylo() includes log(XX' XX) / 2,
   # with XX the variates standardized to a standard deviation of one: log(p (n - 1)) / 2
   c_reml <- 0.5 * log(p * (n - 1))
-  expect_gte(phyr_cp$logLik, ape_cp$logLik - c_reml - 1e-6)
-  expect_lt(phyr_cp$logLik, ape_cp$logLik - c_reml + 0.1)
+  # (that of ape::corphylo() is of the standardized variates; that of
+  # cor_phylo() of the data: the restricted likelihood of the variate i has
+  # n - k_i dimensions, k_i its intercept and covariates, and the covariates
+  # are standardized too)
+  dd <- data_list$data
+  std <- (n - 1) * log(sd(dd$par1)) + (n - 2) * log(sd(dd$par2)) + log(sd(dd$cov2a))
+  expect_gte(phyr_cp$logLik + std, ape_cp$logLik - c_reml - 1e-6)
+  expect_lt(phyr_cp$logLik + std, ape_cp$logLik - c_reml + 0.1)
   # AIC and BIC (with log(n); ape::corphylo() uses log(n / pi))
   k <- (phyr_cp$AIC + 2 * phyr_cp$logLik) / 2
   expect_equal(k, (ape_cp$AIC + 2 * ape_cp$logLik) / 2)
@@ -106,7 +112,7 @@ test_that("cor_phylo produces proper output", {
                         meas_errors = list(par1 ~ se1, par2 ~ se2),
                         data = data_list$data, phy = data_list$phy,
                         species = ~ species, lower_d = 0)
-  expect_gte(phyr_def$logLik, ape_cp$logLik - c_reml - 1e-6)
+  expect_gte(phyr_def$logLik + std, ape_cp$logLik - c_reml - 1e-6)
   expect_equal(phyr_def$corrs, phyr_cp$corrs, tolerance = 1e-3)
   
   
@@ -493,4 +499,55 @@ test_that("cor_phylo() drops constant covariates and the tips without data", {
                                                   covariates = list(x1 ~ u + k))),
                  "Constant covariates were dropped .*x1: k")
   expect_equal(fk$B, fu$B)
+})
+
+test_that("the log-likelihood of cor_phylo() is that of the data (not of the standardized variates)", {
+  # (by brute force: the likelihood of the data in their units, maximized)
+  set.seed(28)
+  n <- 40
+  phy <- ape::rcoal(n, tip.label = paste0("t", 1:n))
+  C <- ape::vcv(phy)
+  R <- matrix(c(1, 0.5, 0.5, 1), 2)
+  Z <- MASS::mvrnorm(1, rep(0, 2 * n), kronecker(R, C))
+  u <- rnorm(n)
+  dat <- data.frame(species = phy$tip.label, x1 = 3 * Z[1:n] + rnorm(n, 0, 0.3),
+                    x2 = 1 + 0.5 * u + Z[n + 1:n] / 4 + rnorm(n, 0, 0.3), u = 10 * u)
+  V0 <- C / max(C)
+  V0 <- V0 / exp(determinant(V0)$modulus[1] / n)
+  tau <- matrix(1, n, 1) %*% diag(V0) - V0
+  X <- c(dat$x1, dat$x2)
+  UU <- cbind(rep(1:0, each = n), rep(0:1, each = n), c(rep(0, n), dat$u))
+  nll <- function(par, REML) {
+    L <- matrix(0, 2, 2)
+    L[lower.tri(L, TRUE)] <- par[1:3]
+    Rm <- t(L) %*% L
+    d <- exp(par[4:5]) # (d can be larger than 1)
+    Cm <- matrix(0, 2 * n, 2 * n)
+    for (i in 1:2) for (j in 1:2) {
+      Cm[(n * (i - 1) + 1):(i * n), (n * (j - 1) + 1):(j * n)] <-
+        Rm[i, j] * (d[i]^tau * t(d[j]^tau) * (1 - (d[i] * d[j])^V0)) / (1 - d[i] * d[j])
+    }
+    ch <- tryCatch(chol(Cm), error = function(e) NULL)
+    if (is.null(ch)) return(1e10)
+    tryCatch({
+      iV <- chol2inv(ch)
+      G <- t(UU) %*% iV %*% UU
+      H <- X - UU %*% solve(G, t(UU) %*% iV %*% X)
+      0.5 * (2 * sum(log(diag(ch))) + drop(t(H) %*% iV %*% H) +
+               (if (REML) determinant(G)$modulus[1] else 0) + (2 * n - if (REML) 3 else 0) * log(2 * pi))
+    }, error = function(e) 1e10)
+  }
+  for (REML in c(FALSE, TRUE)) {
+    cp <- cor_phylo(variates = ~ x1 + x2, species = ~species, phy = phy, covariates = list(x2 ~ u),
+                    data = dat, REML = REML)
+    best <- Inf
+    for (s in 1:3) {
+      # (from starting values on the scale of the data)
+      st <- c(sd(dat$x1), 0.3 * sd(dat$x2), sd(dat$x2), rnorm(2, -0.5, 0.5))
+      o <- optim(st, nll, REML = REML, method = "BFGS", control = list(maxit = 2000))
+      o <- optim(o$par, nll, REML = REML, control = list(maxit = 5000, reltol = 1e-12))
+      best <- min(best, o$value)
+    }
+    expect_equal(cp$logLik, -best, tolerance = 1e-4)
+  }
 })

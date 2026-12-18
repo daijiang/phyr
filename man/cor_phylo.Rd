@@ -187,13 +187,14 @@ Defaults to \code{NULL}.}
 respectively. Rownames indicate which coefficient it refers to.}
 \item{\code{B_cov}}{Covariance matrix for regression coefficients.}
 \item{\code{logLik}}{The log likelihood for either the restricted likelihood
-(\code{REML = TRUE}) or the overall likelihood (\code{REML = FALSE}), of the
-standardized variates. The restricted likelihood is the likelihood integrated over
+(\code{REML = TRUE}) or the overall likelihood (\code{REML = FALSE}) of the data.
+The restricted likelihood is the likelihood integrated over
 the coefficients, as in \code{\link[=pglmm]{pglmm()}}, \code{lme4} and \code{nlme}; versions of phyr before 1.5.0
-(and \code{ape::corphylo()}) added \eqn{\log(p(n-1))/2}{log(p (n - 1)) / 2} to it. As
-the variates are standardized (each to a standard deviation of one), it can be
-compared between fits of the same data (e.g. with \code{no_corr = TRUE}), but not with
-the log-likelihood of models of the unstandardized data.}
+(and \code{ape::corphylo()}) added \eqn{\log(p(n-1))/2}{log(p (n - 1)) / 2} to it.
+The model is fitted to the standardized variates (and covariates), and the
+log-likelihood is converted to the units of the data, so that it can be compared
+with that of other models of the data; in earlier versions, it was that of the
+standardized variates (as in \code{ape::corphylo()}).}
 \item{\code{AIC}}{AIC for either the restricted likelihood (\code{REML = TRUE}) or the
 overall likelihood (\code{REML = FALSE}).}
 \item{\code{BIC}}{BIC for either the restricted likelihood (\code{REML = TRUE}) or the

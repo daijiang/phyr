@@ -784,13 +784,14 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'     respectively. Rownames indicate which coefficient it refers to.}
 #'   \item{`B_cov`}{Covariance matrix for regression coefficients.}
 #'   \item{`logLik`}{The log likelihood for either the restricted likelihood
-#'     (\code{REML = TRUE}) or the overall likelihood (\code{REML = FALSE}), of the
-#'     standardized variates. The restricted likelihood is the likelihood integrated over
+#'     (\code{REML = TRUE}) or the overall likelihood (\code{REML = FALSE}) of the data.
+#'     The restricted likelihood is the likelihood integrated over
 #'     the coefficients, as in [pglmm()], `lme4` and `nlme`; versions of phyr before 1.5.0
-#'     (and `ape::corphylo()`) added \eqn{\log(p(n-1))/2}{log(p (n - 1)) / 2} to it. As
-#'     the variates are standardized (each to a standard deviation of one), it can be
-#'     compared between fits of the same data (e.g. with `no_corr = TRUE`), but not with
-#'     the log-likelihood of models of the unstandardized data.}
+#'     (and `ape::corphylo()`) added \eqn{\log(p(n-1))/2}{log(p (n - 1)) / 2} to it.
+#'     The model is fitted to the standardized variates (and covariates), and the
+#'     log-likelihood is converted to the units of the data, so that it can be compared
+#'     with that of other models of the data; in earlier versions, it was that of the
+#'     standardized variates (as in `ape::corphylo()`).}
 #'   \item{`AIC`}{AIC for either the restricted likelihood (\code{REML = TRUE}) or the
 #'     overall likelihood (\code{REML = FALSE}).}
 #'   \item{`BIC`}{BIC for either the restricted likelihood (\code{REML = TRUE}) or the

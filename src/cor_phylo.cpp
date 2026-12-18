@@ -659,6 +659,31 @@ List cp_get_output(const arma::mat& X,
     logLik *= (n * p);
     logLik -= ll_info.LL;
   }
+  // in the units of the data: LL is that of the standardized variates (each
+  // divided by its standard deviation s_i), whose density is that of the data
+  // times s_i^n for each variate; for REML, the restricted likelihood of
+  // variate i has n - k_i dimensions (k_i: its intercept and covariates, the
+  // columns of UU of its block), so that it is s_i^(n - k_i), and the
+  // standardized covariates (divided by their standard deviations) add their
+  // logarithms to log|U' V^-1 U| / 2. The log-likelihood was that of the
+  // standardized data, which did not compare with other software.
+  for (uint_t i = 0; i < p; i++) {
+    double sd = arma::stddev(X.col(i));
+    double ki = 0;
+    if (ll_info.REML) {
+      ki = 1;
+      if (U.size() > 0) {
+        for (uint_t j = 0; j < U[i].n_cols; j++) {
+          double su = arma::stddev(U[i].col(j));
+          if (su > 0) {
+            ki += 1;
+            logLik -= std::log(su);
+          }
+        }
+      }
+    }
+    if (sd > 0) logLik -= (n - ki) * std::log(sd);
+  }
   
   double k = ll_info.min_par.n_elem + ll_info.UU.n_cols;
   double AIC, BIC;
