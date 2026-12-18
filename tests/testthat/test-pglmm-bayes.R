@@ -125,7 +125,9 @@ test_that("bayes = TRUE: the priors of the fixed effects are used for all the co
   # non-syntactic names and pkg::fun() terms (INLA could not evaluate them)
   m1 <- fit_bayes(y3 ~ `my x` + (1 | sp__), s)
   m2 <- fit_bayes(y3 ~ x + (1 | sp__), s)
-  expect_equal(unname(m1$B), unname(m2$B), tolerance = 1e-6)
+  # (the same model; on the CI runners, INLA gives estimates that differ by ~0.005
+  # posterior sd between the two fits, even with one thread, so not compared exactly)
+  expect_true(all(abs(c(m1$B) - c(m2$B)) < 0.02 * c(m2$B.se)))
   expect_named(m1$B.se, c("(Intercept)", "`my x`"))
   m3 <- fit_bayes(y3 ~ splines::ns(x, 2) + (1 | sp__), s)
   expect_length(m3$B, 3)
