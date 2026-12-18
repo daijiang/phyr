@@ -230,3 +230,15 @@ test_that("weights() gives the prior weights, and extractAIC() lets drop1() and 
   expect_error(extractAIC(qpglmm(pa ~ x + (1 | sp) + (1 | site), d, "binomial", method = "PQL", REML = FALSE)),
                "Laplace")
 })
+
+test_that("print() and glance() of PQL fits say that the log-likelihood cannot compare models", {
+  dd <- methods_data()
+  pql <- qpglmm(pa ~ x + (1 | sp) + (1 | site), dd$d, family = "binomial", method = "PQL")
+  # (as logLik() and AIC(); they gave the values without a word)
+  expect_output(print(pql), "PQL: the log-likelihood of the gaussian model of the working response")
+  expect_warning(gl <- glance(pql), "cannot be used to compare models")
+  expect_equal(gl$logLik, pql$logLik)
+  lap <- qpglmm(pa ~ x + (1 | sp) + (1 | site), dd$d, family = "binomial")
+  expect_no_warning(glance(lap))
+  expect_false(any(grepl("PQL:", capture.output(print(lap)))))
+})

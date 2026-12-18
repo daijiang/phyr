@@ -67,6 +67,10 @@ pglmm_print_summary <- function(x, digits) {
     names(AIC) <- "AIC"
     names(BIC) <- "BIC"
     print(c(logLik, AIC, BIC), digits = digits)
+    if (identical(x$method, "PQL")) {
+      cat("(PQL: the log-likelihood of the gaussian model of the working response, which cannot\n",
+          "be used to compare models; fit them with method = \"Laplace\" for that)\n", sep = "")
+    }
   }
 
   # (dispersion and zero inflation, with their credible intervals)

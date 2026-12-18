@@ -335,7 +335,8 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
 #' @export
 glance.communityPGLMM <- function(x, ...) {
   bayes <- isTRUE(x$bayes)
-  ll <- if (!bayes && !is.null(x$AIC)) pglmm_logLik(x)
+  # (with the warning of logLik() for PQL fits)
+  ll <- if (!bayes && !is.null(x$AIC)) logLik(x)
   n <- nrow(x$X)
   data.frame(
     nobs = n,
