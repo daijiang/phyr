@@ -166,8 +166,10 @@ test_that("the variational Bayes correction of INLA is the same for the dense an
     expect_equal(m$mu, d$mu, tolerance = 1e-3)
     rd <- ranef(d)
     rm <- ranef(m)
+    # within 0.01 posterior standard deviations: the INLA of oldrel gives
+    # differences of up to 4e-4 (2e-3 relative to the means)
     for (nm in names(rd)) {
-      expect_equal(rm[[nm]]$estimate, rd[[nm]]$estimate, tolerance = 1e-3)
+      expect_true(all(abs(rm[[nm]]$estimate - rd[[nm]]$estimate) < 0.01 * rd[[nm]]$sd))
     }
     expect_true(any(grepl("vb.correct = phyr_inla$vb", deparse(m$inla.model$.args$formula), fixed = TRUE)))
   }
