@@ -141,13 +141,16 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     if (!is.null(B.init) & length(B.init) != p) {
       warning("B.init not correct length, so computed B.init using glm()")
     }
-    # (the families of glm() closest to those of the model)
+    # (the families of glm() closest to those of the model; binomial() deparses
+    # its argument link, so it gets a variable, not an expression, which covr
+    # instruments into several lines)
+    glm_link <- if (is.null(link)) "logit" else link
     glm_family <- switch(base_family,
       nbinomial = stats::poisson(),
       Gamma = stats::Gamma(link = "log"),
       beta = stats::quasibinomial(),
       betabinomial = stats::binomial(),
-      binomial = stats::binomial(link = if (is.null(link)) "logit" else link),
+      binomial = stats::binomial(link = glm_link),
       base_family
     )
     glm_bayes <- init_fit(glm, family = glm_family)
