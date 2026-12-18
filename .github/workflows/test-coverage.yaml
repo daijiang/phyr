@@ -33,6 +33,38 @@ jobs:
           dependencies: '"all"'
           extra-packages: covr
 
+      # pak keeps nothing of a failed metadata update ('Invalid line 1 in
+      # PACKAGES file'), so download the index of each repository again and
+      # show its first line (the repository that sends a bad file), clear
+      # pak's metadata, and wait a minute before the retry (an immediate retry
+      # got the same bad file)
+      - name: Check the repository indexes, and wait before the retry
+        if: steps.deps.outcome == 'failure'
+        shell: Rscript {0}
+        run: |
+          repos <- getOption("repos")
+          extra <- read.dcf("DESCRIPTION", fields = "Additional_repositories")[1, 1]
+          if (!is.na(extra)) repos <- c(repos, trimws(strsplit(extra, ",")[[1]]))
+          types <- c("source", if (.Platform$OS.type == "windows") "win.binary")
+          for (u in unique(unlist(lapply(types, function(t) contrib.url(repos, t))))) {
+            for (f in c("PACKAGES.gz", "PACKAGES")) {
+              tf <- tempfile()
+              st <- tryCatch(download.file(paste0(u, "/", f), tf, quiet = TRUE, mode = "wb"),
+                             error = function(e) conditionMessage(e), warning = function(w) conditionMessage(w))
+              l1 <- if (identical(st, 0L)) {
+                con <- if (f == "PACKAGES.gz") gzfile(tf) else file(tf)
+                tryCatch(readLines(con, n = 1L, warn = FALSE), error = function(e) conditionMessage(e),
+                         finally = close(con))
+              } else st
+              ok <- identical(st, 0L) && length(l1) == 1L && grepl("^[A-Za-z0-9.]+:", l1)
+              cat(if (ok) "ok  " else "BAD ", paste0(u, "/", f), if (identical(st, 0L)) file.size(tf),
+                  "|", substr(paste(l1, collapse = " "), 1, 200), "\n")
+            }
+          }
+          library(pak, lib.loc = Sys.getenv("R_LIB_FOR_PAK"))
+          pak::meta_clean(force = TRUE)
+          Sys.sleep(60)
+
       # retry once: repository metadata downloads fail intermittently
       - uses: r-lib/actions/setup-r-dependencies@v2
         if: steps.deps.outcome == 'failure'

@@ -63,24 +63,37 @@ jobs:
           # the full job on the same OS and R version, suggested packages included
           cache-version: ${{ matrix.config.deps && 'hard-1' || '1' }}
 
-      # a failed download can leave a broken PACKAGES file in pak's metadata
-      # cache ('Invalid line 1 in PACKAGES file'), which the retry would reuse:
-      # show the first line of each index file, then delete them all
-      - name: Show and clear pak's repository metadata
+      # pak keeps nothing of a failed metadata update ('Invalid line 1 in
+      # PACKAGES file'), so download the index of each repository again and
+      # show its first line (the repository that sends a bad file), clear
+      # pak's metadata, and wait a minute before the retry (an immediate retry
+      # got the same bad file)
+      - name: Check the repository indexes, and wait before the retry
         if: steps.deps.outcome == 'failure'
         shell: Rscript {0}
         run: |
-          library(pak, lib.loc = Sys.getenv("R_LIB_FOR_PAK"))
-          s <- pak::meta_summary()
-          for (f in s$raw_files) {
-            con <- if (grepl("[.]gz$", f)) gzfile(f) else file(f)
-            l1 <- tryCatch(readLines(con, n = 1L, warn = FALSE), error = function(e) conditionMessage(e),
-                           finally = close(con))
-            ok <- file.size(f) == 0 || (length(l1) == 1L && grepl(":", l1))
-            cat(if (file.size(f) == 0) "empty" else if (ok) "ok   " else "BAD  ", " ", file.size(f), " ", sub(s$cachepath, "", f, fixed = TRUE),
-                if (!ok) paste0("\n     first line: ", substr(paste(l1, collapse = ""), 1, 200)), "\n", sep = "")
+          repos <- getOption("repos")
+          extra <- read.dcf("DESCRIPTION", fields = "Additional_repositories")[1, 1]
+          if (!is.na(extra)) repos <- c(repos, trimws(strsplit(extra, ",")[[1]]))
+          types <- c("source", if (.Platform$OS.type == "windows") "win.binary")
+          for (u in unique(unlist(lapply(types, function(t) contrib.url(repos, t))))) {
+            for (f in c("PACKAGES.gz", "PACKAGES")) {
+              tf <- tempfile()
+              st <- tryCatch(download.file(paste0(u, "/", f), tf, quiet = TRUE, mode = "wb"),
+                             error = function(e) conditionMessage(e), warning = function(w) conditionMessage(w))
+              l1 <- if (identical(st, 0L)) {
+                con <- if (f == "PACKAGES.gz") gzfile(tf) else file(tf)
+                tryCatch(readLines(con, n = 1L, warn = FALSE), error = function(e) conditionMessage(e),
+                         finally = close(con))
+              } else st
+              ok <- identical(st, 0L) && length(l1) == 1L && grepl("^[A-Za-z0-9.]+:", l1)
+              cat(if (ok) "ok  " else "BAD ", paste0(u, "/", f), if (identical(st, 0L)) file.size(tf),
+                  "|", substr(paste(l1, collapse = " "), 1, 200), "\n")
+            }
           }
+          library(pak, lib.loc = Sys.getenv("R_LIB_FOR_PAK"))
           pak::meta_clean(force = TRUE)
+          Sys.sleep(60)
 
       # retry once: repository metadata downloads fail intermittently
       - uses: r-lib/actions/setup-r-dependencies@v2
