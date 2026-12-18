@@ -164,7 +164,12 @@ pglmm_glm <- function(formula, data, family) {
     suppressWarnings(glm(formula, data = data, family = family, weights = .pglmm_weights,
                          na.action = na.omit))
   } else {
-    glm(formula, data = data, family = family, na.action = na.omit)
+    # (the warnings of dpois() for non-integer responses of poisson models,
+    # one per observation, are given once by the check of the family)
+    withCallingHandlers(glm(formula, data = data, family = family, na.action = na.omit),
+                        warning = function(w) {
+                          if (startsWith(conditionMessage(w), "non-integer")) invokeRestart("muffleWarning")
+                        })
   }
 }
 

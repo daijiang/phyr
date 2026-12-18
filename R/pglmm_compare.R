@@ -275,6 +275,7 @@ pglmm_compare <- function(formula, family = "gaussian",
                           subset = NULL, contrasts = NULL, samp_var = NULL) {
   # method is matched by pglmm_fit() ("Laplace" for the families without PQL)
   if (!inherits(phy, "phylo")) stop("phy must be a phylogeny with class 'phylo'.", call. = FALSE)
+  pglmm_check_dup_labels(phy, "sp", "phy")
   if (!is.null(reformulas::findbars(formula))) {
     stop("The formula of pglmm_compare() has fixed effects only: the phylogenetic random term ",
          "is added automatically. Use pglmm() for models with other random terms.", call. = FALSE)

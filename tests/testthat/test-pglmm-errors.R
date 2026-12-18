@@ -470,3 +470,38 @@ test_that("complete separation by a covariate gives a warning (huge standard err
   expect_warning(suppressMessages(pglmm(y ~ x + (1 | g), d, family = "binomial")),
                  "complete separation")
 })
+
+test_that("responses of the wrong type, no complete rows and duplicated tip labels give clear errors", {
+  b <- err_data()
+  d <- b$d
+  cr <- list(sp = b$phy)
+  d$ch <- rep(c("a", "b"), length.out = nrow(d))
+  d$c1 <- 2
+  d$na <- NA_real_
+  d$nonint <- seq(0.5, 5, length.out = nrow(d))
+  # (character responses were coerced to NA, with a warning: an error or a fit
+  # of the other rows)
+  for (fam in c("gaussian", "binomial", "poisson")) {
+    expect_error(pglmm(ch ~ x + (1 | sp__), d, fam, cov_ranef = cr), "character vector")
+  }
+  expect_error(pglmm(cbind(y, x) ~ 1 + (1 | sp__), d, cov_ranef = cr), "matrix of 2 columns")
+  expect_error(pglmm(na ~ x + (1 | sp__), d, cov_ranef = cr), "None of the 40 rows")
+  # (standard errors of 0, without a message)
+  expect_error(pglmm(c1 ~ x + (1 | sp__), d, cov_ranef = cr), "2 for all observations")
+  # (one warning, not one per observation)
+  w <- character(0)
+  withCallingHandlers(suppressMessages(pglmm(nonint ~ x + (1 | sp__), d, "poisson", cov_ranef = cr)),
+                      warning = function(x) {
+                        w <<- c(w, conditionMessage(x))
+                        invokeRestart("muffleWarning")
+                      })
+  expect_length(grep("non-integer", w), 1)
+  # duplicated tip labels (the rows were matched to the first of them)
+  phy <- b$phy
+  phy$tip.label[2] <- phy$tip.label[1]
+  expect_error(pglmm(y ~ x + (1 | sp__), d, cov_ranef = list(sp = phy)), "1 duplicated tip label")
+  V <- ape::vcv(phy)
+  expect_error(pglmm(y ~ x + (1 | sp__), d, cov_ranef = list(sp = V)), "1 duplicated row name")
+  dc <- data.frame(y = rnorm(9), row.names = unique(phy$tip.label))
+  expect_error(pglmm_compare(y ~ 1, phy = phy, data = dc), "phy has 1 duplicated tip label")
+})

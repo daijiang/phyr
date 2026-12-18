@@ -351,12 +351,20 @@ pglmm_complete_rows <- function(formula, data, vars) {
 pglmm_na_message <- function(ok, formula, data, vars = character(0), extra = NULL, na.action = "omit") {
   if (all(ok)) return(invisible(NULL))
   n <- sum(!ok)
+  # (no complete row: an error here, rather than that of a later check, e.g.
+  # of a grouping variable with a single level)
+  none <- !any(ok)
   v <- intersect(unique(c(all.vars(reformulas::nobars(formula)), vars, ".pglmm_weights",
                           ".pglmm_samp_var")),
                  names(data))
   v <- v[vapply(v, function(z) anyNA(data[[z]][!ok]), TRUE)]
   v[v == ".pglmm_weights"] <- "weights"
   v[v == ".pglmm_samp_var"] <- "samp_var"
+  if (none) {
+    stop("None of the ", n, " rows of the data has values of all the variables of the model",
+         if (length(v)) paste0(" (missing values in ", paste(v, collapse = ", "), ")"), ".",
+         call. = FALSE)
+  }
   if (identical(na.action, "fail")) {
     stop("na.action = na.fail: ", n, " row", if (n > 1) "s", " of the data ha", if (n > 1) "ve" else "s",
          " missing values", if (length(v)) paste0(" (in ", paste(v, collapse = ", "), ")"), ".",
@@ -594,7 +602,10 @@ pglmm_check_cov_ranef <- function(cov_ranef) {
               "sets the covariances of the ", g, ". Root it first (e.g. ape::root() with an ",
               "outgroup, or phytools::midpoint.root()).", call. = FALSE)
     }
-    if (inherits(x, "phylo") || inherits(x, c("matrix", "Matrix"))) next
+    if (inherits(x, "phylo") || inherits(x, c("matrix", "Matrix"))) {
+      pglmm_check_dup_labels(x, g)
+      next
+    }
     if (inherits(x, "multiPhylo")) {
       stop("cov_ranef$", g, " has several phylogenies (multiPhylo): give one; to fit a set of ",
            "phylogenies, fit the model to each of them.", call. = FALSE)
@@ -608,6 +619,7 @@ pglmm_check_cov_ranef <- function(cov_ranef) {
       if (is.null(colnames(m)) || is.null(rownames(m)) || identical(rownames(m), as.character(seq_len(nrow(m))))) {
         rownames(m) <- colnames(m)
       }
+      pglmm_check_dup_labels(m, g)
       cov_ranef[[g]] <- m
       next
     }
@@ -615,6 +627,21 @@ pglmm_check_cov_ranef <- function(cov_ranef) {
          paste(class(x), collapse = "/"), ".", call. = FALSE)
   }
   cov_ranef
+}
+
+# A phylogeny or covariance matrix of cov_ranef (g) with duplicated tip labels
+# or row names: an error (the rows of the data were matched to the first of
+# them, without a warning)
+pglmm_check_dup_labels <- function(x, g, what = paste0("cov_ranef$", g)) {
+  lab <- if (inherits(x, "phylo")) x$tip.label else rownames(x)
+  dup <- unique(lab[duplicated(lab)])
+  if (length(dup)) {
+    stop(what, " has ", length(dup), if (inherits(x, "phylo")) " duplicated tip label" else
+           " duplicated row name", if (length(dup) > 1) "s", ": ", ps_some(dup),
+         if (length(dup) <= 5) ".", " Each ", if (inherits(x, "phylo")) "tip" else "row",
+         " should be a different level of ", g, ": drop or rename the duplicates.", call. = FALSE)
+  }
+  invisible(NULL)
 }
 
 # The family: a name of the families of pglmm(), with a suggestion for a
@@ -770,6 +797,7 @@ pglmm_check_rank <- function(formula, data, family = NULL) {
   # infinite values (e.g. log(0)) are kept by na.omit() and complete.cases():
   # the sparse code returned a fit of NaN without an error
   y <- model.response(mf)
+  pglmm_check_response(y, family, data)
   # (factor and logical responses are those of binomial models, as glm())
   if ((is.factor(y) || is.logical(y)) && !is.null(family) &&
       !family %in% c("binomial", "betabinomial", "zeroinflated.binomial")) {
@@ -805,6 +833,39 @@ pglmm_check_rank <- function(formula, data, family = NULL) {
          if (length(alias) > 1) "them" else "it", " from the formula.", call. = FALSE)
   }
   invisible(colnames(X))
+}
+
+# Responses that the families cannot take (y, the response of the model frame
+# of the rows used): character vectors (they were coerced to NA, with a
+# warning, and the fit failed with "missing value where TRUE/FALSE needed" or
+# was of the rows that are numbers), matrices other than cbind(successes,
+# failures) of binomial models (gaussian models failed with "non-conformable
+# arguments"), and constant gaussian responses (the fit had standard errors of
+# 0, without a message); a warning for non-integer poisson responses
+pglmm_check_response <- function(y, family = NULL, data = NULL) {
+  if (is.character(y)) {
+    stop("The response is a character vector: give numbers",
+         if (is.null(family) || family %in% c("binomial", "zeroinflated.binomial", "betabinomial"))
+           ", or a factor or logical for binomial models", ".", call. = FALSE)
+  }
+  binom <- !is.null(family) && family %in% c("binomial", "zeroinflated.binomial", "betabinomial")
+  if (is.matrix(y) && ncol(y) > 1 && !(binom && ncol(y) == 2)) {
+    stop("The response is a matrix of ", ncol(y), " columns: ",
+         if (binom) "binomial responses with more than one trial are cbind(successes, failures)."
+         else paste0("family = \"", family, "\" needs one column (cbind() responses are for binomial ",
+                     "models with more than one trial)."), call. = FALSE)
+  }
+  if (identical(family, "gaussian") && is.numeric(y) && length(y) > 1 && all(is.finite(y)) &&
+      diff(range(y)) == 0 && !(".pglmm_samp_var" %in% names(data))) {
+    stop("The response is ", format(y[1]), " for all observations, so the model cannot be fitted.",
+         call. = FALSE)
+  }
+  # (one warning, instead of one of dpois() for each observation)
+  if (identical(family, "poisson") && is.numeric(y) && any(abs(y - round(y)) > 1e-7, na.rm = TRUE)) {
+    warning('The response of family = "poisson" has non-integer values: the log-likelihood ',
+            "(and AIC) is not that of counts.", call. = FALSE)
+  }
+  invisible(NULL)
 }
 
 # Checks the starting values given to pglmm(), once for all the engines:
