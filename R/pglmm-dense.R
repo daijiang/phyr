@@ -69,7 +69,10 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
   # among the random terms
   if (is.null(s2.init)) s2.init <- 1 / q
   B <- B.init
-  s <- as.vector(array(s2.init^0.5, dim = c(1, q)))
+  # (one value, one per random term, or these and a last one that is not
+  # used, as ss^2 of a fit, as the sparse code: other lengths were recycled or
+  # cut without a warning)
+  s <- sqrt(pglmm_s2_init(s2.init, q, resid = TRUE))
 
   if (cpp) {
     if (is.null(St)) St <- as(matrix(0, 0, 0), "sparseMatrix")
@@ -225,7 +228,7 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
   }
   B.init.orig <- B.init
   B.init <- solve(cx$A, B.init)
-  ss <- as.vector(array(s2.init^0.5, dim = c(1, q)))
+  ss <- sqrt(pglmm_s2_init(s2.init, q))
   iterations.pql <- NA
 
   if (cpp) {

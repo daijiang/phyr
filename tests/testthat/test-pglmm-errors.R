@@ -367,6 +367,18 @@ test_that("s2.init and B.init are checked once, and variances of 0 are moved awa
   m1 <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d, sparse = FALSE))
   expect_equal(m0$s2r, m1$s2r, tolerance = 1e-5)
   expect_gt(m0$s2r[1], 0.5)
+  # one value or one per random term (and for gaussian models, optionally the
+  # residual variance, as ss^2 of a fit), also with the dense code (which
+  # recycled or cut other lengths)
+  for (sparse in c(TRUE, FALSE)) {
+    expect_error(pglmm(y ~ x + (1 | sp) + (1 | site), d, sparse = sparse, s2.init = c(0.1, 0.2, 0.3, 0.4)),
+                 "one value per random term \\(2\\) \\(or 3 values.*it has 4")
+    m3 <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d, sparse = sparse, s2.init = m1$ss^2))
+    expect_equal(m3$s2r, m1$s2r, tolerance = 1e-4)
+  }
+  d$cnt <- rpois(60, 3)
+  expect_error(quiet(pglmm(cnt ~ x + (1 | sp) + (1 | site), d, "poisson", method = "PQL", sparse = FALSE,
+                           s2.init = c(0.1, 0.2, 0.3, 0.4))), "one value per random term \\(3\\)")
 })
 
 test_that("levels of the fixed effects whose responses are all 0 (or all successes) are named", {

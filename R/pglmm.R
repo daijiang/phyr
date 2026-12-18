@@ -400,7 +400,9 @@
 #'   and use the output random effects for \code{s2.init}.
 #'   For \code{family = "gaussian"} and \code{bayes = FALSE}, the model is parameterized with the
 #'   variances of random terms relative to the residual variance (see \code{ss} in the Value
-#'   section), and \code{s2.init} gives the starting values of these ratios. The values must be
+#'   section), and \code{s2.init} gives the starting values of these ratios, one value or one per
+#'   random term; it can also have a last value, which is not used, so that \code{ss^2} of a fit
+#'   (the ratios, then the residual variance) can be given. The values must be
 #'   finite and non-negative; values below \code{1e-4} (e.g. 0) are raised to \code{1e-4}, since
 #'   the optimizers cannot move a variance away from 0. With \code{bayes = TRUE}, \code{s2.init}
 #'   has one value (used for all terms) or one per random term, in the order of the formula

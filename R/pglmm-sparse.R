@@ -1782,10 +1782,15 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
 
 # s2.init of the sparse and Laplace code, with one value per random term (q):
 # a single value is recycled, other lengths are an error
-pglmm_s2_init <- function(s2.init, q) {
+pglmm_s2_init <- function(s2.init, q, resid = FALSE) {
+  # gaussian models (resid = TRUE), parameterized with the ratios of the
+  # variances to the residual variance: q + 1 values are those of ss^2 of a
+  # fit (the ratios, then the residual variance, which is not used)
+  if (resid && length(s2.init) == q + 1 && q > 0) return(s2.init[seq_len(q)])
   if (length(s2.init) != 1 && length(s2.init) != q) {
-    stop("s2.init should have one value, or one value per random term (", q, "); it has ",
-         length(s2.init), ".", call. = FALSE)
+    stop("s2.init should have one value, or one value per random term (", q, ")",
+         if (resid) paste0(" (or ", q + 1, " values, as ss^2 of a fit, whose last one is not used)"),
+         "; it has ", length(s2.init), ".", call. = FALSE)
   }
   rep_len(s2.init, q)
 }
@@ -1818,7 +1823,7 @@ pglmm_sparse_gaussian_optim <- function(pre, sf, pairs, REML, s2.init = NULL, re
     # variances, with a derivative at zero that tells whether a variance should
     # be larger. The derivative of a variance at (nearly) zero is computed by
     # finite differences (d/dv = d/dtheta / (2 theta) is not defined there).
-    v0 <- if (is.null(s2.init)) rep(1, nt) else pglmm_s2_init(s2.init, nt) * sf
+    v0 <- if (is.null(s2.init)) rep(1, nt) else pglmm_s2_init(s2.init, nt, resid = TRUE) * sf
     cache <- new.env(parent = emptyenv())
     fn <- function(v) {
       theta <- sqrt(pmax(v, 0) / sf)
@@ -1850,7 +1855,7 @@ pglmm_sparse_gaussian_optim <- function(pre, sf, pairs, REML, s2.init = NULL, re
     convcode <- S0$convergence
     conv.msg <- if (convcode != 0) paste0("nlminb: ", S0$message)
   } else {
-    theta0 <- if (is.null(s2.init)) rep(1, nt) else sqrt(pglmm_s2_init(s2.init, nt))
+    theta0 <- if (is.null(s2.init)) rep(1, nt) else sqrt(pglmm_s2_init(s2.init, nt, resid = TRUE))
     # Derivative-free optimizers from nloptr: Subplex, Nelder-Mead and BOBYQA.
     # The likelihood depends on theta^2 only, so there are no bounds and
     # abs(theta) is used (with a lower bound of zero, Nelder-Mead often stops at

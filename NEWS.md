@@ -55,6 +55,7 @@
 * `pglmm_predicted_values(re.form = <formula>)` gives the predictions with these random terms, as `predict()`; it took any `re.form` other than `NULL` as `NA` (no random terms).
 * `simulate()` of `pglmm_compare()` fits with `newdata` takes the species from the row names of `newdata`, as `predict()` (it failed with "newdata does not have the variables of the random term"), and names the rows of the simulations as those of `newdata`.
 * Loading phyr no longer attaches INLA (it put the package, with its 397 functions, at the second position of the search path, which packages must not change): phyr calls the functions of INLA with `INLA::`. Code that used functions of INLA after loading only phyr needs `library(INLA)`.
+* `s2.init` of the dense code (`sparse = FALSE`) has one value or one per random term, as with the sparse code: other lengths were recycled or cut without a warning. For gaussian models, all the code paths accept one more value, which is not used, so that `ss^2` of a fit (the ratios of the variances to the residual variance, then the residual variance) can be given (the sparse code gave an error).
 
 ## Documentation
 
