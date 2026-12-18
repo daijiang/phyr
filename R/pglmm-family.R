@@ -479,12 +479,37 @@ pglmm_betabinomial_family <- function(phi = NULL) {
     b <- (1 - p) * phi
     lbeta(k + a, n - k + b) - lbeta(a, b)
   }
+  # (saturated: the maximum of the log density over the probability, which is
+  # not at the observed proportion, unlike the binomial: the derivative in
+  # logit(p), phi p (1 - p) (sum_j 1 / (a + j) - sum_j 1 / (b + j)), decreases
+  # in p, and its root is found by bisection; 0 for 0 or all successes)
   fam$dev.resids <- function(y, mu, wt) {
     k <- y * wt
-    ps <- pmin(pmax(y, 1e-8), 1 - 1e-8)
-    2 * (ll(k, wt, ps) - ll(k, wt, mu))
+    h <- function(t) {
+      a <- stats::plogis(t) * phi
+      b <- stats::plogis(-t) * phi
+      digamma(k + a) - digamma(a) - digamma(wt - k + b) + digamma(b)
+    }
+    ps <- stats::plogis(pglmm_root_logit(h, length(k)))
+    sat <- ifelse(k <= 0 | k >= wt, 0, ll(k, wt, ps))
+    2 * (sat - ll(k, wt, mu))
   }
   fam
+}
+
+# The root in t of decreasing functions h(t) (vectorized, one per element of
+# the result), by bisection on t in (-50, 50), e.g. t = logit(p) of the
+# saturated models of the beta and beta-binomial deviances
+pglmm_root_logit <- function(h, n, iter = 80) {
+  lo <- rep(-50, n)
+  hi <- rep(50, n)
+  for (i in seq_len(iter)) {
+    mid <- (lo + hi) / 2
+    up <- h(mid) > 0
+    lo[up] <- mid[up]
+    hi[!up] <- mid[!up]
+  }
+  (lo + hi) / 2
 }
 
 # The beta family (logit link) for proportions strictly between 0 and 1,
@@ -575,14 +600,22 @@ pglmm_family_beta <- function() {
 
 # family object of the beta distribution with the precision phi (for
 # family() and deviance residuals: twice the difference of the log density
-# at mu = y and at the fitted mean)
+# at its maximum over the mean, the saturated model, and at the fitted mean;
+# the maximum is not at mu = y, where the log density can be lower than at
+# the fitted mean, so that these residuals were 0 for many observations: it
+# is where digamma(mu phi) - digamma((1 - mu) phi) = logit(y), whose left
+# side increases with mu)
 pglmm_beta_family <- function(phi = NULL) {
   fam <- stats::quasibinomial()
   fam$family <- "beta"
   if (is.null(phi) || !is.finite(phi)) return(fam)
   fam$variance <- function(mu) mu * (1 - mu) / (1 + phi)
   ll <- function(y, mu) stats::dbeta(y, mu * phi, (1 - mu) * phi, log = TRUE)
-  fam$dev.resids <- function(y, mu, wt) 2 * wt * (ll(y, y) - ll(y, mu))
+  fam$dev.resids <- function(y, mu, wt) {
+    h <- function(t) stats::qlogis(y) - digamma(stats::plogis(t) * phi) + digamma(stats::plogis(-t) * phi)
+    sat <- ll(y, stats::plogis(pglmm_root_logit(h, length(y))))
+    2 * wt * (sat - ll(y, mu))
+  }
   fam
 }
 

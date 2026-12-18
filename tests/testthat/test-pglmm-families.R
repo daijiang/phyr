@@ -443,6 +443,43 @@ test_that("beta-binomial models: as glmmTMB(family = betabinomial())", {
   expect_equal(sigma(m), sigma(g), tolerance = 1e-3)
 })
 
+test_that("deviance residuals of beta and beta-binomial models are from the maximum of the log density", {
+  # the saturated log density is the maximum over the mean, which is not at
+  # mu = y: at mu = y, it could be below that at the fitted mean, so that the
+  # residuals were 0 for many observations
+  phi <- 4
+  y <- c(0.994, 0.5, 0.02, 0.3, 1e-6)
+  mu <- c(0.873, 0.4, 0.1, 0.3, 0.2)
+  llb <- function(y, m) dbeta(y, m * phi, (1 - m) * phi, log = TRUE)
+  sat <- vapply(y, function(yi) optimize(function(m) llb(yi, m), c(1e-12, 1 - 1e-12), maximum = TRUE,
+                                         tol = 1e-12)$objective, 0)
+  dr <- phyr:::pglmm_beta_family(phi)$dev.resids(y, mu, 2)
+  expect_equal(dr, 2 * 2 * (sat - llb(y, mu)), tolerance = 1e-8)
+  expect_true(all(dr > 0))
+  expect_gt(2 * (llb(0.994, 0.873) - llb(0.994, 0.994)), 0) # (above the density at mu = y)
+  n <- c(7, 7, 10, 3, 5)
+  k <- c(0, 3, 10, 1, 4)
+  llbb <- function(k, n, p) lbeta(k + p * phi, n - k + (1 - p) * phi) - lbeta(p * phi, (1 - p) * phi)
+  satb <- vapply(seq_along(k), function(i) {
+    if (k[i] %in% c(0, n[i])) return(0)
+    optimize(function(p) llbb(k[i], n[i], p), c(1e-12, 1 - 1e-12), maximum = TRUE, tol = 1e-12)$objective
+  }, 0)
+  expect_equal(phyr:::pglmm_betabinomial_family(phi)$dev.resids(k / n, mu, n),
+               2 * (satb - llbb(k, n, mu)), tolerance = 1e-8)
+  # fitted models: no residual is 0
+  set.seed(9)
+  d <- expand.grid(sp = paste0("sp", 1:20), site = paste0("s", 1:10), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  m0 <- plogis(0.5 + 0.4 * d$x + rnorm(20, sd = 0.5)[as.integer(factor(d$sp))])
+  d$yb <- rbeta(nrow(d), m0 * 4, (1 - m0) * 4)
+  m <- pglmm(yb ~ x + (1 | sp) + (1 | site), d, "beta")
+  expect_true(all(residuals(m) != 0))
+  d$n <- 7
+  d$k <- rbinom(nrow(d), 7, rbeta(nrow(d), m0 * 4, (1 - m0) * 4))
+  mb <- pglmm(cbind(k, n - k) ~ x + (1 | sp) + (1 | site), d, "betabinomial")
+  expect_true(all(residuals(mb) != 0))
+})
+
 test_that("beta models: as glmmTMB(family = beta_family())", {
   skip_on_cran() # (compares with another package)
   Y <- c(0.1, 0.5, 0.93, 0.02, 0.7, 0.33)
