@@ -791,6 +791,14 @@ test_that("ziformula gives the estimates of glmmTMB(ziformula = )", {
   expect_equal(as.numeric(logLik(m)), as.numeric(logLik(tm)), tolerance = 1e-6)
   expect_equal(unname(m$zi.coef), unname(glmmTMB::fixef(tm)$zi), tolerance = 1e-3)
   expect_equal(unname(m$zi.se), unname(sqrt(diag(vcov(tm)$zi))), tolerance = 1e-3)
+  # the standard errors of b include the uncertainty of the variances and of
+  # the zero inflation, as glmmTMB (they were conditional on them: 3% smaller)
+  expect_equal(unname(m$B.se[, 1]), unname(sqrt(diag(vcov(tm)$cond))), tolerance = 1e-3)
+  m1 <- qpglmm(yp ~ x + (1 | sp__), d, "zeroinflated.poisson", cov_ranef = list(sp = zd$phy),
+               REML = TRUE)
+  t1 <- glmmTMB::glmmTMB(yp ~ x + propto(0 + spf | g, C) + (1 | spf), data = d, family = poisson(),
+                         ziformula = ~1, REML = TRUE)
+  expect_equal(unname(m1$B.se[, 1]), unname(sqrt(diag(vcov(t1)$cond))), tolerance = 1e-3)
   # a covariate with a large mean: the coefficients are estimated for the
   # centred and scaled model matrix (their standard errors were twice too large)
   # (the same model as ~ z, with yr = 2000 + 10 z: g_yr = T g_z)

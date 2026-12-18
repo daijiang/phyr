@@ -603,6 +603,44 @@ pglmm_laplace_hess_cov <- function(lp, st, par, keep, blocks, REML = FALSE) {
   out
 }
 
+# For REML fits (b in the mode): the covariance matrix V of the parameters psi
+# = par[keep] (standard deviations and dispersion, see pglmm_laplace_ll()),
+# the inverse of the Hessian of minus the restricted log-likelihood, and J = d
+# b / d psi, the derivatives of the fixed effects at the mode, both from
+# central differences of the analytic gradient and of the mode, with steps h;
+# NULL when the gradient is not available or V is not a covariance matrix
+pglmm_laplace_reml_cov <- function(lp, st, par, keep, h = 1e-4 * pmax(abs(par[keep]), 1)) {
+  q <- lp$nt + lp$has.obs
+  at <- function(x1) {
+    x <- par
+    x[keep] <- x1
+    kp <- new.env(parent = emptyenv())
+    pglmm_laplace_ll(x, lp, st, REML = TRUE, fit.beta = TRUE, keep = kp)
+    if (is.null(kp$md)) return(NULL)
+    gr <- tryCatch(pglmm_laplace_grad(kp$md, kp$ss, lp, REML = TRUE, fit.beta = TRUE, phi = kp$phi),
+                   error = function(e) NULL)
+    if (is.null(gr) || is.null(kp$md$cur$beta)) return(NULL)
+    g <- -c(gr$theta, if (lp$has.obs) 2 * kp$ss[q] * gr$s2, if (lp$has.disp) gr$phi)[keep]
+    if (length(g) != length(keep) || any(!is.finite(g))) return(NULL)
+    list(g = g, b = kp$md$cur$beta)
+  }
+  d <- length(keep)
+  x0 <- par[keep]
+  H <- matrix(0, d, d)
+  J <- matrix(0, lp$p, d)
+  for (i in seq_len(d)) {
+    e <- replace(numeric(d), i, h[i])
+    ap <- at(x0 + e)
+    am <- at(x0 - e)
+    if (is.null(ap) || is.null(am)) return(NULL)
+    H[, i] <- (ap$g - am$g) / (2 * h[i])
+    J[, i] <- (ap$b - am$b) / (2 * h[i])
+  }
+  V <- tryCatch(solve((H + t(H)) / 2), error = function(e) NULL)
+  if (is.null(V) || any(!is.finite(V)) || any(diag(V) <= 0)) return(NULL)
+  list(V = V, J = J)
+}
+
 # Hessian of f at x by central differences, with steps h
 pglmm_num_hessian <- function(f, x, h = 1e-4 * pmax(abs(x), 1)) {
   d <- length(x)
@@ -914,12 +952,26 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
     B <- md$cur$beta
     B.cov <- solve(md$G)
     LL <- pglmm_laplace_ll(c(ss, if (has.disp) phi), lp, st, REML = TRUE)
-    if (cov && lp$nzi) {
-      # the coefficients of the ziformula: from the Hessian of the restricted
-      # log-likelihood over the standard deviations and the dispersion
-      par <- c(ss, phi)
-      keep <- c(which(ss > 1e-4), q + which(phi > lp$disp.lower + 1e-3))
-      zi.cov <- pglmm_laplace_hess_cov(lp, st, par, keep, list(q + nzi.at), REML = TRUE)[[1]]
+    if (cov) {
+      # G^-1 is the covariance matrix of b given the standard deviations and
+      # the dispersion psi; their uncertainty adds J V J' (as the REML fits of
+      # glmmTMB, from the joint precision of TMB), with V the inverse of the
+      # Hessian of minus the restricted log-likelihood over psi and J = d b / d
+      # psi (b at the mode): for zero-inflated models, whose probability of
+      # zero inflation is correlated with the intercept, the standard errors
+      # were 3 to 4% too small. The standard deviations at (nearly) zero, and
+      # a dispersion at (nearly) its lower bound, are left out, as for ML.
+      # (The covariance matrix of the coefficients of the ziformula is the
+      # block of V.)
+      par <- c(ss, if (has.disp) phi)
+      keep <- c(which(ss > 1e-4), if (has.disp) q + which(phi > lp$disp.lower + 1e-3))
+      rc <- if (length(keep)) pglmm_laplace_reml_cov(lp, st, par, keep)
+      if (!is.null(rc)) {
+        B.cov <- B.cov + rc$J %*% rc$V %*% t(rc$J)
+        if (lp$nzi) zi.cov <- rc$V[match(q + nzi.at, keep), match(q + nzi.at, keep), drop = FALSE]
+      } else if (lp$nzi) {
+        zi.cov <- pglmm_laplace_hess_cov(lp, st, par, keep, list(q + nzi.at), REML = TRUE)[[1]]
+      }
     }
   } else {
     md1 <- pglmm_laplace_mode_final(NULL, sqrt(o1$par[iq] / sf), lp, st, fit.beta = TRUE,
