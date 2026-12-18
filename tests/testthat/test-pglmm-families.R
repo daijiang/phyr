@@ -92,6 +92,28 @@ test_that("negative binomial pglmm agrees with glmmTMB", {
   expect_lt(abs(z$s2n[[1]] / exp(tm$fit$par[["theta"]]) - 1), 1e-3)
 })
 
+test_that("negative binomial models of very large counts have the derivative in the dispersion", {
+  # (counts above 1e6 use dnbinom(); without the derivative in phi, the
+  # standard errors came from second differences of log L, 13% too small)
+  Y <- c(0, 3, 2e6, 5e7, 120, 4e6)
+  lp <- phyr:::pglmm_family_spec("nbinomial")$laplace(Y, NULL)
+  e <- log(c(1, 4, 3e6, 2e7, 100, 5e6))
+  for (q in c(1e-3, 0.3, 2)) {
+    d <- lp$dphi(e, q)
+    expect_false(is.null(d))
+    # (log p is about 1e8: larger steps for its differences)
+    hq <- 1e-3 * q
+    expect_equal(d$lphi, (lp$fam(e, q + hq)$logp - lp$fam(e, q - hq)$logp) / (2 * hq), tolerance = 1e-3)
+  }
+  # the same values as the sums of the small counts
+  Ys <- c(0, 3, 17, 250)
+  es <- log(c(1, 4, 10, 200))
+  big <- phyr:::pglmm_family_spec("nbinomial")$laplace(c(Ys, 2e6), NULL)$dphi(c(es, log(2e6)), 0.4)
+  small <- phyr:::pglmm_family_spec("nbinomial")$laplace(Ys, NULL)$dphi(es, 0.4)
+  one <- phyr:::pglmm_family_spec("nbinomial")$laplace(2e6, NULL)$dphi(log(2e6), 0.4)
+  expect_equal(big$lphi, small$lphi + one$lphi, tolerance = 1e-7)
+})
+
 test_that("negative binomial pglmm is close to glmer.nb", {
   skip_on_cran() # (compares with another package)
   skip_if_not_installed("lme4")

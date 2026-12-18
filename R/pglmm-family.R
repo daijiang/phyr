@@ -266,7 +266,8 @@ pglmm_family_nbinomial <- function() {
                 value = function(phi) 1 / phi, phi = function(theta) 1 / theta, lower = 0),
     laplace = function(Y, size, wt = NULL) {
       ymax <- max(Y)
-      # very large counts: dnbinom() (accurate, but slower) and finite differences
+      # very large counts: dnbinom() (accurate, but slower), and the derivative in
+      # phi from digamma()
       big <- ymax > 1e6
       k <- if (!big) seq_len(ymax) - 1 # 0, ..., max(y) - 1
       # number (sum of the weights) of each value 0, ..., max(y)
@@ -304,7 +305,6 @@ pglmm_family_nbinomial <- function() {
         },
         const = -lgy1,
         dphi = function(eta, phi) {
-          if (big) return(NULL)
           m <- exp(eta)
           x <- phi * m
           den <- 1 + x
@@ -312,7 +312,19 @@ pglmm_family_nbinomial <- function() {
           f <- m^2 * (0.5 - 2 * x / 3 + 0.75 * x^2 - 0.8 * x^3)
           j <- x >= 1e-3
           f[j] <- (log1p(x[j]) - x[j] / den[j]) / phi^2
-          list(lphi = ksums(phi)$T + sum(wt * (f - Y * m / den)), gphi = -wt * (Y - m) * m / den^2,
+          # sum_{k < y} k / (1 + k phi) = theta (y - theta (digamma(theta + y) -
+          # digamma(theta))), theta = 1 / phi, for very large counts (the
+          # derivative was missing, and the standard errors came from second
+          # differences of log L, e.g. 13% too small)
+          T <- if (!big) {
+            ksums(phi)$T
+          } else if (phi > 0) {
+            th <- 1 / phi
+            sum(wt * th * (Y - th * (digamma(th + Y) - digamma(th))))
+          } else {
+            sum(wt * Y * (Y - 1) / 2)
+          }
+          list(lphi = T + sum(wt * (f - Y * m / den)), gphi = -wt * (Y - m) * m / den^2,
                wphi = wt * m * (Y - 2 * m - x * Y) / den^3)
         }
       )
