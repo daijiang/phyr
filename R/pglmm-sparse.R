@@ -1601,11 +1601,14 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   s2r <- if (any(!nested)) s2[which(!nested)] else NULL
 
   # log-likelihood, as communityPGLMM.glmm()
-  mu_hat <- linkinv(as.vector(X %*% B))
+  # (on the log scale: plogis(eta) is 0 or 1 for large |eta|, which gave
+  # 0 * log(0) = NaN)
+  eta_hat <- as.vector(X %*% B)
   if (family == "binomial") {
-    logLik.glm <- sum(Y * log(mu_hat) + (size - Y) * log1p(-mu_hat) + lchoose(size, Y))
+    logLik.glm <- sum(Y * plogis(eta_hat, log.p = TRUE) + (size - Y) * plogis(-eta_hat, log.p = TRUE) +
+                        lchoose(size, Y))
   } else {
-    logLik.glm <- sum(-mu_hat + Y * log(mu_hat) - lfactorial(Y))
+    logLik.glm <- sum(-exp(eta_hat) + Y * eta_hat - lfactorial(Y))
   }
   logdetV_null <- -sum(log(w))
   HiVH_null <- sum(H^2 * w)
