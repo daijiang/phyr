@@ -672,6 +672,13 @@
 #'   its row names, with class `"omit"` or `"exclude"`), as for [lm()]. The estimates are
 #'   the same with `na.omit` and `na.exclude`. For [pglmm_compare()], the rows are
 #'   species, in the order of the rows of `data`.
+#' @param subset An optional vector giving the rows of `data` to use, as in [lm()]: an
+#'   expression evaluated in `data` (e.g. `subset = site != "s1"`), a logical vector with
+#'   one value per row of `data` (`NA` is `FALSE`), or the indices or row names of the rows.
+#'   It is applied before everything else (after `weights` are evaluated for all the rows),
+#'   so that the fit is that of `data[subset, ]`: the levels of the grouping variables and
+#'   the covariance matrices are those of the rows used. With [pglmm_compare()], the species
+#'   left out are dropped from the phylogeny.
 #' @param sparse_method With \code{sparse = TRUE} and \code{bayes = TRUE}, how the
 #'   phylogenetic terms are given to INLA. \code{"precision"} (default): as a latent field
 #'   over all nodes of the phylogeny (tips and internal nodes, without the root), with the
@@ -1293,7 +1300,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                   return.fitted.marginals = TRUE,
                   sparse = NULL, standardize_cov = c("diag", "det", "none"), method = c("Laplace", "PQL"),
                   sparse_method = c("precision", "flow"), weights = NULL, ziformula = NULL,
-                  na.action = NULL) {
+                  na.action = NULL, subset = NULL) {
   pglmm_defunct_tree(tree, tree_site)
   na.action <- pglmm_na_action_arg(na.action)
   # a formula given as a string (as lme4), in the environment of the call
@@ -1301,6 +1308,10 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   wexpr <- substitute(weights)
   data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),
                             function() weights)
+  # (the rows of subset, after the weights of all the rows were evaluated)
+  sexpr <- substitute(subset)
+  data <- pglmm_subset(data, sexpr, pglmm_formula_env(formula, parent.frame()), function() subset,
+                       formula)
   z <- pglmm_fit(
     formula = formula, data = data, family = family, cov_ranef = cov_ranef,
     random.effects = random.effects, REML = REML, optimizer = optimizer,
@@ -1319,7 +1330,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   )
   # (the rows of data not used, with na.action = na.omit or na.exclude)
   z$na.action <- pglmm_na_store(na.action, as.data.frame(data), rownames(z$data))
-  z$call <- pglmm_store_call(match.call(), environment(), list(weights = wexpr))
+  z$call <- pglmm_store_call(match.call(), environment(), list(weights = wexpr, subset = sexpr))
   pglmm_boundary_message(z)
   z
 }

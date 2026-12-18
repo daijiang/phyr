@@ -29,6 +29,8 @@
 
 * `na.action` argument of `pglmm()` and `pglmm_compare()`, as in `lm()` and `lme4`: `na.omit` (or `NULL`, the default, which does not depend on `options("na.action")`: the rows with missing values are dropped, as before), `na.exclude` (they are dropped from the fit, and `residuals()`, `fitted()`, `predict()` and `simulate()` of the data give `NA` for them, so that their values have one row per row of `data`, as with `naresid()`), or `na.fail` (an error, before the fit, if a row has missing values). The fitted model stores the rows not used as `na.action` (their indices in `data`, named by its row names, with class `"omit"` or `"exclude"`), as `lm()`. All the code paths (`bayes = FALSE` and `TRUE`, sparse and dense, `random.effects` lists) are supported.
 
+* `subset` argument of `pglmm()` and `pglmm_compare()`, as in `lm()` and `lme4`: an expression evaluated in `data` (e.g. `subset = site != "s1"`), a logical vector, or the indices or row names of the rows to use. It is applied before everything else (after the `weights` are evaluated for all the rows), so that the fit is that of the rows given (the same estimates as with `data[subset, ]`), and is kept in the call for `update()`, `anova()` and the bootstrap tests.
+
 ## Bug fixes
 
 * `bayes = TRUE`: binomial responses given as `cbind()` of expressions (e.g. `cbind(n - failures, failures)`) fitted the first variable of the expression (`n`) as the numbers of successes, without an error; INLA now gets the evaluated response, as `glm()` and `bayes = FALSE`. Factor and logical responses of binomial models (the first level or `FALSE` a failure) failed, and transformed responses such as `log(y)` are also evaluated before they are given to INLA.

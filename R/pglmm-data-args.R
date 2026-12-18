@@ -85,3 +85,44 @@ pglmm_napad <- function(object, x) {
   }
   x
 }
+
+# subset ----
+
+# The rows of data given by subset of pglmm() and pglmm_compare(), as lm():
+# sexpr (the expression of the argument) is evaluated in data, then in env
+# (the environment of the formula; if that fails, e.g. through a wrapper
+# function, value() forces the argument where it was given). A logical vector
+# with one value per row (NA: not used), or the indices or the row names of
+# the rows. The variables of the formula in env (not in data) are added to
+# data first, so that they are subset with it (see pglmm_add_env_vars()).
+pglmm_subset <- function(data, sexpr, env, value, formula) {
+  if (is.null(sexpr)) return(data)
+  if (is.null(data)) stop("subset needs data.", call. = FALSE)
+  data <- as.data.frame(data)
+  r <- tryCatch(eval(sexpr, data, env), error = function(e) value())
+  if (is.null(r)) return(data)
+  if (is.logical(r)) {
+    if (length(r) != nrow(data)) {
+      stop("subset should be a logical vector with one value per row of data (", nrow(data),
+           "), or the indices or names of rows.", call. = FALSE)
+    }
+    r <- r & !is.na(r)
+  } else if (is.character(r)) {
+    if (anyNA(i <- match(r, rownames(data)))) {
+      stop("subset has names that are not row names of data: ",
+           paste(utils::head(r[is.na(i)], 3), collapse = ", "), ".", call. = FALSE)
+    }
+    r <- i
+  } else if (is.numeric(r)) {
+    if (anyNA(r) || any(abs(r) > nrow(data)) || (any(r < 0) && any(r > 0))) {
+      stop("subset should be indices of the rows of data (1 to ", nrow(data), "), all positive or ",
+           "all negative.", call. = FALSE)
+    }
+  } else {
+    stop("subset should be a logical vector, or the indices or names of rows of data.", call. = FALSE)
+  }
+  if (inherits(formula, "formula")) data <- pglmm_add_env_vars(formula, data)
+  data <- data[r, , drop = FALSE]
+  if (!nrow(data)) stop("subset leaves no rows of the data.", call. = FALSE)
+  data
+}

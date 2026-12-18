@@ -271,7 +271,8 @@ pglmm_compare <- function(formula, family = "gaussian",
                           calc.WAIC = TRUE, bayes_options = NULL, posterior.sample = TRUE,
                           return.fitted.marginals = TRUE,
                           sparse = NULL, standardize_cov = c("diag", "det", "none"),
-                          method = c("Laplace", "PQL"), weights = NULL, na.action = NULL) {
+                          method = c("Laplace", "PQL"), weights = NULL, na.action = NULL,
+                          subset = NULL) {
   # method is matched by pglmm_fit() ("Laplace" for the families without PQL)
   if (!inherits(phy, "phylo")) stop("phy must be a phylogeny with class 'phylo'.", call. = FALSE)
   if (!is.null(reformulas::findbars(formula))) {
@@ -290,6 +291,14 @@ pglmm_compare <- function(formula, family = "gaussian",
   # its rows are resorted (they were used in their own order, that of the rows
   # of data as given, when the rows were resorted to match the phylogeny)
   data <- pglmm_add_env_vars(formula, data)
+  sexpr <- substitute(subset)
+  rn0 <- rownames(data)
+  data <- pglmm_subset(data, sexpr, pglmm_formula_env(formula, parent.frame()), function() subset,
+                       formula)
+  # (the species left out by subset are dropped from phy without the warning
+  # below)
+  gone <- intersect(setdiff(rn0, rownames(data)), phy$tip.label)
+  if (length(gone)) phy <- ape::drop.tip(phy, gone)
   sp <- rownames(data)
   # the order of the rows of the data: residuals(), fitted(), predict() and
   # simulate() give their values in this order (the fit uses that of the tips)
@@ -358,7 +367,7 @@ pglmm_compare <- function(formula, family = "gaussian",
       NULL
     })
   }
-  z$call <- pglmm_store_call(match.call(), environment(), list(weights = wexpr))
+  z$call <- pglmm_store_call(match.call(), environment(), list(weights = wexpr, subset = sexpr))
   class(z) <- c("pglmm_compare", "communityPGLMM", "pglmm")
   pglmm_boundary_message(z)
   z

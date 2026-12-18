@@ -42,7 +42,8 @@ pglmm(
   sparse_method = c("precision", "flow"),
   weights = NULL,
   ziformula = NULL,
-  na.action = NULL
+  na.action = NULL,
+  subset = NULL
 )
 }
 \arguments{
@@ -759,6 +760,14 @@ are in the element \code{na.action} of the fitted model (their indices in \code{
 its row names, with class \code{"omit"} or \code{"exclude"}), as for \code{\link[=lm]{lm()}}. The estimates are
 the same with \code{na.omit} and \code{na.exclude}. For \code{\link[=pglmm_compare]{pglmm_compare()}}, the rows are
 species, in the order of the rows of \code{data}.}
+
+\item{subset}{An optional vector giving the rows of \code{data} to use, as in \code{\link[=lm]{lm()}}: an
+expression evaluated in \code{data} (e.g. \code{subset = site != "s1"}), a logical vector with
+one value per row of \code{data} (\code{NA} is \code{FALSE}), or the indices or row names of the rows.
+It is applied before everything else (after \code{weights} are evaluated for all the rows),
+so that the fit is that of \code{data[subset, ]}: the levels of the grouping variables and
+the covariance matrices are those of the rows used. With \code{\link[=pglmm_compare]{pglmm_compare()}}, the species
+left out are dropped from the phylogeny.}
 }
 \value{
 An object (list) of class \code{communityPGLMM} with the following elements:

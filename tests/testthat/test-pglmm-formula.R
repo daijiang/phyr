@@ -328,3 +328,98 @@ test_that("responses that are one-dimensional arrays are fitted by all code path
     expect_false("1|obs" %in% names(qpglmm(pa ~ x + (1 | sp) + (1 | site), d, "binomial", sparse = sp)$ss))
   }
 })
+
+test_that("subset gives the fit of the rows given, as lm() and lme4", {
+  s <- formula_data()
+  d <- s$d
+  cr <- list(sp = s$phy)
+  keep <- d$site != "t1" & d$x > -1.5
+  dk <- d[keep, ]
+  fits <- list(
+    list(y ~ x + (1 | sp__) + (1 | site)),
+    list(y ~ x + (1 | sp__) + (1 | site), sparse = FALSE),
+    list(cbind(succ, fail) ~ x + (1 | sp__) + (1 | site), family = "binomial"),
+    list(cbind(succ, fail) ~ x + (1 | sp__) + (1 | site), family = "binomial", method = "PQL")
+  )
+  for (a in fits) {
+    m0 <- do.call(qpglmm, c(a, list(data = dk, cov_ranef = cr)))
+    m <- quiet(do.call(pglmm, c(a, list(data = d, cov_ranef = cr, subset = quote(site != "t1" & x > -1.5)))))
+    expect_same_fit(m, m0)
+  }
+  # the forms of subset: an expression, a logical vector, indices, row names
+  m0 <- qpglmm(y ~ x + (1 | sp__) + (1 | site), dk, cov_ranef = cr)
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = site != "t1" & x > -1.5), m0)
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = keep), m0)
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = which(keep)), m0)
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = -which(!keep)), m0)
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = rownames(d)[keep]), m0)
+  # NA in a logical subset: the row is not used, as lm()
+  kna <- keep
+  kna[!keep][1] <- NA
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = kna), m0)
+  # as lmer()
+  skip_if_not_installed("lme4")
+  m <- qpglmm(y ~ x + (1 | sp) + (1 | site), d, subset = site != "t1" & x > -1.5)
+  l <- lme4::lmer(y ~ x + (1 | sp) + (1 | site), d, subset = site != "t1" & x > -1.5)
+  expect_equal(unname(m$B[, 1]), unname(lme4::fixef(l)), tolerance = 1e-4)
+  expect_equal(m$logLik, as.numeric(logLik(l)), tolerance = 1e-6)
+})
+
+test_that("subset with weights, covariates of the environment, missing values and update()", {
+  s <- formula_data()
+  d <- s$d
+  cr <- list(sp = s$phy)
+  keep <- d$site != "t1"
+  # weights of all the rows (a vector), and covariates of the environment of the formula
+  w <- runif(nrow(d), 0.5, 2)
+  zz <- rnorm(nrow(d))
+  m <- qpglmm(y ~ x + zz + (1 | sp__), d, cov_ranef = cr, weights = w, subset = keep)
+  d2 <- d
+  d2$w <- w
+  d2$zz <- zz
+  expect_same_fit(m, qpglmm(y ~ x + zz + (1 | sp__), d2[keep, ], cov_ranef = cr, weights = w))
+  # missing values in the rows used, with na.exclude: the rows of the subset
+  d$x[c(10, 20)] <- NA # (row 10 is in t1, not used)
+  m <- qpglmm(y ~ x + (1 | sp__), d, cov_ranef = cr, subset = site != "t1", na.action = na.exclude)
+  expect_length(residuals(m), sum(keep))
+  expect_identical(unclass(m$na.action), c("20" = 20L - sum(!keep)))
+  # update() and anova() keep subset; levels of a dropped site do not remain
+  m2 <- quiet(update(m, . ~ . + (1 | site)))
+  expect_equal(nobs(m2), sum(keep) - 1)
+  expect_false("t1" %in% ranef(m2)[["1|site"]]$site)
+  expect_s3_class(quiet(anova(m2, m)), "anova")
+  # errors
+  expect_error(pglmm(y ~ x + (1 | sp__), d, cov_ranef = cr, subset = c(TRUE, FALSE)),
+               "one value per row of data")
+  expect_error(pglmm(y ~ x + (1 | sp__), d, cov_ranef = cr, subset = c("1", "nope")), "nope")
+  expect_error(pglmm(y ~ x + (1 | sp__), d, cov_ranef = cr, subset = site == "none"), "no rows")
+})
+
+test_that("subset of pglmm_compare(), and with bayes = TRUE", {
+  set.seed(1)
+  phy <- ape::rcoal(30)
+  dc <- data.frame(x = rnorm(30), row.names = sample(phy$tip.label))
+  dc$y <- dc$x + rnorm(30)
+  keep <- dc$x > -1
+  z0 <- suppressWarnings(pglmm_compare(y ~ x, data = dc[keep, ], phy = phy))
+  # (no warning for the species left out by subset; the rows are resorted)
+  w <- character(0)
+  z <- withCallingHandlers(
+    suppressMessages(pglmm_compare(y ~ x, data = dc, phy = phy, subset = x > -1)),
+    warning = function(e) {
+      w <<- c(w, conditionMessage(e))
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_false(any(grepl("not contained", w)))
+  expect_equal(z$B, z0$B)
+  expect_equal(z$logLik, z0$logLik)
+  expect_identical(names(residuals(z)), rownames(dc)[keep])
+  skip_on_cran()
+  skip_if_no_inla()
+  s <- formula_data()
+  m <- qpglmm(y ~ x + (1 | sp__) + (1 | site), s$d, cov_ranef = list(sp = s$phy), bayes = TRUE,
+              subset = site != "t1")
+  expect_equal(nrow(m$data), sum(s$d$site != "t1"))
+  expect_false("t1" %in% ranef(m)[["1|site"]]$site)
+})
