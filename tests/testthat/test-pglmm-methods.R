@@ -226,7 +226,12 @@ test_that("weights() gives the prior weights, and extractAIC() lets drop1() and 
   expect_equal(dr["x2", "AIC"], AIC(m1))
   expect_equal(dr["x2", "LRT"], 2 * (m$logLik - m1$logLik))
   expect_identical(attr(terms(formula(step(m, trace = 0))), "term.labels")[1], "x")
-  expect_error(extractAIC(qpglmm(y ~ x + (1 | sp) + (1 | site), d)), "REML = FALSE")
+  mr <- qpglmm(y ~ x + (1 | sp) + (1 | site), d)
+  expect_error(extractAIC(mr), "The model was fitted by REML.*update\\(fit, REML = FALSE\\)")
+  expect_error(drop1(mr), "The model was fitted by REML")
+  # the refit that the message suggests
+  expect_equal(extractAIC(update(mr, REML = FALSE))[2],
+               AIC(qpglmm(y ~ x + (1 | sp) + (1 | site), d, REML = FALSE)))
   expect_error(extractAIC(qpglmm(pa ~ x + (1 | sp) + (1 | site), d, "binomial", method = "PQL", REML = FALSE)),
                "Laplace")
 })

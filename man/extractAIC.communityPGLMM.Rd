@@ -26,5 +26,6 @@ default), so that \code{\link[stats:drop1]{stats::drop1()}} and \code{\link[stat
 with different fixed effects. Restricted likelihoods (\code{REML = TRUE}, the
 default of gaussian models) of models with different fixed effects cannot be
 compared, nor can the log-likelihoods of PQL fits: these fits, and those
-with \code{bayes = TRUE}, are an error.
+with \code{bayes = TRUE}, are an error. Refit REML fits by maximum likelihood to
+use these functions, e.g. \code{fit <- update(fit, REML = FALSE)}.
 }

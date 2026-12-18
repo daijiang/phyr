@@ -503,7 +503,8 @@ pglmm_logLik <- function(object) {
 #' with different fixed effects. Restricted likelihoods (`REML = TRUE`, the
 #' default of gaussian models) of models with different fixed effects cannot be
 #' compared, nor can the log-likelihoods of PQL fits: these fits, and those
-#' with `bayes = TRUE`, are an error.
+#' with `bayes = TRUE`, are an error. Refit REML fits by maximum likelihood to
+#' use these functions, e.g. `fit <- update(fit, REML = FALSE)`.
 #'
 #' @param fit A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param scale Not used.
@@ -515,8 +516,10 @@ pglmm_logLik <- function(object) {
 #' @export
 extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
   if (isTRUE(fit$REML)) {
-    stop("extractAIC() (drop1(), step()) needs models fitted with REML = FALSE: restricted ",
-         "likelihoods of models with different fixed effects cannot be compared.", call. = FALSE)
+    stop("The model was fitted by REML (REML = TRUE, the default of gaussian models), whose ",
+         "log-likelihoods cannot be compared between models with different fixed effects. To use ",
+         "extractAIC(), drop1() or step(), refit it by maximum likelihood, e.g. ",
+         "fit <- update(fit, REML = FALSE).", call. = FALSE)
   }
   if (identical(fit$method, "PQL")) {
     stop("extractAIC() (drop1(), step()) needs models fitted with method = \"Laplace\": the ",
