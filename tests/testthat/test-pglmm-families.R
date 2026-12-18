@@ -694,3 +694,165 @@ test_that("zero-inflated binomial models give the estimates of glmmTMB(family = 
   expect_equal(unname(m$B[, 1]), unname(glmmTMB::fixef(g)$cond), tolerance = 1e-4)
   expect_equal(m$zi, plogis(glmmTMB::fixef(g)$zi[[1]]), tolerance = 1e-4)
 })
+
+## zero inflation with covariates (ziformula) ----
+test_that("the Laplace code of ziformula has the derivatives of its log density", {
+  Y <- c(0, 0, 1, 3, 0, 7, 2, 0)
+  size <- rep(8, 8)
+  wt <- c(1, 2, 1, 0.5, 1, 1, 3, 1)
+  e <- c(-1, 0.5, 0, 1.2, 2, 1.8, 0.3, -2)
+  Zz <- cbind(1, c(-1, 0.3, 2, -0.5, 0, 1.1, -2, 0.7))
+  h <- 1e-5
+  for (cnt in c("poisson", "nbinomial", "binomial")) {
+    bin <- cnt == "binomial"
+    lp <- phyr:::pglmm_family_spec(paste0("zeroinflated.", cnt))$laplace(
+      Y, if (bin) size, if (!bin) wt, Zz = Zz)
+    ph <- c(if (cnt == "nbinomial") 0.3, -0.4, 0.8)
+    k <- lp$fam(e, ph)
+    zi <- plogis(as.vector(Zz %*% ph[length(ph) - 1:0]))
+    pc <- function(y) {
+      switch(cnt, poisson = dpois(y, exp(e)), nbinomial = dnbinom(y, mu = exp(e), size = 1 / 0.3),
+             binomial = dbinom(y, size, plogis(e)))
+    }
+    w0 <- if (bin) 1 else wt
+    const <- if (bin) sum(lchoose(size, Y)) else sum(wt * -lgamma(Y + 1))
+    expect_equal(k$logp + const, sum(w0 * log(ifelse(Y == 0, zi + (1 - zi) * pc(0), (1 - zi) * pc(Y)))),
+                 tolerance = 1e-12)
+    expect_equal(k$w, -(lp$fam(e + h, ph)$g - lp$fam(e - h, ph)$g) / (2 * h), tolerance = 1e-6)
+    expect_equal(k$dw, (lp$fam(e + h, ph)$w - lp$fam(e - h, ph)$w) / (2 * h), tolerance = 1e-6)
+    d <- lp$dphi(e, ph)
+    for (j in seq_along(ph)) {
+      pp <- pm <- ph
+      pp[j] <- pp[j] + 1e-7
+      pm[j] <- pm[j] - 1e-7
+      expect_equal(d$lphi[j], (lp$fam(e, pp)$logp - lp$fam(e, pm)$logp) / 2e-7, tolerance = 1e-5)
+      expect_equal(as.matrix(d$gphi)[, j], (lp$fam(e, pp)$g - lp$fam(e, pm)$g) / 2e-7, tolerance = 1e-5)
+      expect_equal(as.matrix(d$wphi)[, j], (lp$fam(e, pp)$w - lp$fam(e, pm)$w) / 2e-7, tolerance = 1e-5)
+    }
+  }
+})
+
+zi_data <- function(seed = 11, nsp = 30, nsite = 8) {
+  set.seed(seed)
+  phy <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
+  C <- ape::vcv(phy, corr = TRUE)
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:nsite), stringsAsFactors = FALSE)
+  n <- nrow(d)
+  d$x <- rnorm(n)
+  d$z <- rnorm(n)
+  d$hab <- factor(sample(c("a", "b"), n, TRUE))
+  i <- match(d$sp, phy$tip.label)
+  eta <- 0.6 + 0.4 * d$x + as.vector(t(chol(C)) %*% rnorm(nsp, sd = 0.6))[i]
+  zi <- runif(n) < plogis(-0.8 + 1.2 * d$z)
+  d$yp <- rpois(n, exp(eta)) * !zi
+  d$yn <- rnbinom(n, mu = exp(eta), size = 3) * !zi
+  d$s <- rbinom(n, 6, plogis(eta - 0.6)) * !zi
+  d$f <- 6 - d$s
+  d$spf <- factor(d$sp, levels = phy$tip.label)
+  d$g <- factor(1)
+  list(d = d, phy = phy, C = C)
+}
+
+test_that("ziformula gives the estimates of glmmTMB(ziformula = )", {
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("glmmTMB")
+  zd <- zi_data()
+  d <- zd$d
+  C <- zd$C
+  cases <- list(
+    list(f = yp ~ x + (1 | sp__), fam = "poisson", tf = yp ~ x + propto(0 + spf | g, C), tfam = poisson()),
+    list(f = yn ~ x + (1 | sp__), fam = "nbinomial", tf = yn ~ x + propto(0 + spf | g, C),
+         tfam = glmmTMB::nbinom2()),
+    list(f = cbind(s, f) ~ x + (1 | sp__), fam = "binomial", tf = cbind(s, f) ~ x + propto(0 + spf | g, C),
+         tfam = binomial())
+  )
+  for (cs in cases) {
+    m <- qpglmm(cs$f, d, cs$fam, cov_ranef = list(sp = zd$phy), REML = FALSE, ziformula = ~ z + hab,
+                add.obs.re = FALSE)
+    expect_equal(m$family, paste0("zeroinflated.", cs$fam))
+    tm <- glmmTMB::glmmTMB(update(cs$tf, . ~ . + (1 | spf)), data = d, family = cs$tfam,
+                           ziformula = ~ z + hab)
+    expect_equal(as.numeric(logLik(m)), as.numeric(logLik(tm)), tolerance = 1e-6)
+    expect_equal(attr(logLik(m), "df"), attr(logLik(tm), "df"))
+    expect_equal(unname(m$B[, 1]), unname(glmmTMB::fixef(tm)$cond), tolerance = 1e-3)
+    expect_equal(unname(m$zi.coef), unname(glmmTMB::fixef(tm)$zi), tolerance = 1e-3)
+    expect_named(m$zi.coef, c("(Intercept)", "z", "habb"))
+    expect_equal(unname(m$zi.se), unname(sqrt(diag(vcov(tm)$zi))), tolerance = 1e-3)
+    expect_equal(unname(m$B.se[, 1]), unname(sqrt(diag(vcov(tm)$cond))), tolerance = 1e-3)
+    expect_length(m$zi, nrow(d))
+    if (cs$fam == "nbinomial") expect_equal(m$theta, sigma(tm), tolerance = 1e-3)
+  }
+  # REML: the coefficients of the zero inflation are estimated with the
+  # variances
+  m <- qpglmm(yp ~ x + (1 | sp__), d, "poisson", cov_ranef = list(sp = zd$phy), REML = TRUE,
+              ziformula = ~ z, add.obs.re = FALSE)
+  tm <- glmmTMB::glmmTMB(yp ~ x + propto(0 + spf | g, C) + (1 | spf), data = d, family = poisson(),
+                         ziformula = ~ z, REML = TRUE)
+  expect_equal(as.numeric(logLik(m)), as.numeric(logLik(tm)), tolerance = 1e-6)
+  expect_equal(unname(m$zi.coef), unname(glmmTMB::fixef(tm)$zi), tolerance = 1e-3)
+  expect_equal(unname(m$zi.se), unname(sqrt(diag(vcov(tm)$zi))), tolerance = 1e-3)
+  # a covariate with a large mean: the coefficients are estimated for the
+  # centred and scaled model matrix (their standard errors were twice too large)
+  # (the same model as ~ z, with yr = 2000 + 10 z: g_yr = T g_z)
+  d$yr <- 2000 + 10 * d$z
+  my <- qpglmm(yp ~ x + (1 | sp__), d, "poisson", cov_ranef = list(sp = zd$phy), REML = FALSE,
+               ziformula = ~ yr, add.obs.re = FALSE)
+  mz <- qpglmm(yp ~ x + (1 | sp__), d, "poisson", cov_ranef = list(sp = zd$phy), REML = FALSE,
+               ziformula = ~ z, add.obs.re = FALSE)
+  Tm <- rbind(c(1, -200), c(0, 0.1))
+  expect_equal(as.numeric(logLik(my)), as.numeric(logLik(mz)), tolerance = 1e-8)
+  expect_equal(unname(my$zi.coef), as.vector(Tm %*% mz$zi.coef), tolerance = 1e-5)
+  expect_equal(unname(my$zi.cov), unname(Tm %*% mz$zi.cov %*% t(Tm)), tolerance = 1e-3)
+})
+
+test_that("ziformula: ~1, ~0, the methods and the errors", {
+  zd <- zi_data(nsp = 20, nsite = 6)
+  d <- zd$d
+  cr <- list(sp = zd$phy)
+  f <- yp ~ x + (1 | sp__)
+  m1 <- qpglmm(f, d, "zeroinflated.poisson", cov_ranef = cr, REML = FALSE)
+  # ~1: the zero-inflated family; ~0: no zero inflation
+  expect_equal(logLik(qpglmm(f, d, "poisson", cov_ranef = cr, REML = FALSE, ziformula = ~1)), logLik(m1))
+  expect_equal(qpglmm(f, d, "zeroinflated.poisson", cov_ranef = cr, ziformula = ~0)$family, "poisson")
+  m <- qpglmm(f, d, "poisson", cov_ranef = cr, REML = FALSE, ziformula = ~ z + hab)
+  expect_lt(as.numeric(logLik(m1)), as.numeric(logLik(m)))
+  expect_equal(anova(m1, m)$Df[2], 2)
+  expect_equal(df.residual(m), nrow(d) - attr(logLik(m), "df"))
+  expect_output(print(summary(m)), "Zero-inflation model (logit link): ~z + hab", fixed = TRUE)
+  # the probability of zero inflation of newdata
+  nd <- d[1:4, ]
+  nd$z <- c(-2, 0, 2, 0)
+  nd$hab <- factor(c("a", "b", "a", "b"), levels = c("a", "b"))
+  zi <- plogis(as.vector(model.matrix(~ z + hab, nd) %*% m$zi.coef))
+  mu <- exp(as.vector(model.matrix(~x, nd) %*% m$B))
+  p <- predict(m, newdata = nd, type = "response", re.form = NA)
+  expect_equal(as.vector(p), (1 - zi) * mu, tolerance = 1e-10)
+  pi <- predict(m, newdata = nd, type = "response", re.form = NA, interval = "confidence")
+  expect_true(all(pi[, "lower"] < p & p < pi[, "upper"]))
+  # in sample: as fitted()
+  expect_equal(as.vector(predict(m, type = "response")), as.vector(fitted(m)))
+  expect_equal(as.vector(fitted(m)), (1 - m$zi) * as.vector(m$mu))
+  # simulate() of newdata, given the random effects: P(y = 0) = zi + (1 - zi) exp(-mu)
+  set.seed(1)
+  sm <- simulate(m, nsim = 4000, newdata = nd, re.form = NULL)
+  mc <- exp(as.vector(predict(m, newdata = nd, type = "link")))
+  expect_lt(max(abs(rowMeans(sm == 0) - (zi + (1 - zi) * exp(-mc)))), 0.03)
+  expect_true(all(is.finite(residuals(m))))
+  expect_true(all(is.finite(residuals(m, type = "pearson"))))
+  ci <- confint(m)
+  expect_true(all(ci[1:2, 1] < m$B & m$B < ci[1:2, 2]))
+  # rows with missing values in the variables of the ziformula are not used
+  d2 <- d
+  d2$z[c(2, 5)] <- NA
+  expect_message(m2 <- pglmm(f, data = d2, family = "poisson", cov_ranef = cr, ziformula = ~ z),
+                 "2 rows of the data with missing values (in z)", fixed = TRUE)
+  expect_length(m2$zi, nrow(d) - 2)
+  # errors
+  expect_error(qpglmm(f, d, "Gamma", cov_ranef = cr, ziformula = ~z), "poisson, nbinomial and binomial")
+  expect_error(qpglmm(f, d, binomial(link = "probit"), cov_ranef = cr, ziformula = ~z), "logit link")
+  expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ z + (1 | sp)), "random terms")
+  expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = y ~ z), "one-sided")
+  expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ zz), "zz of ziformula")
+  expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ z, bayes = TRUE),
+               "only available with bayes = FALSE")
+})

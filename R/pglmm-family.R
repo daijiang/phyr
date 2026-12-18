@@ -48,6 +48,10 @@
 #     with value the reported dispersion parameter (if any)
 #   simulate(mu, value, size): random responses for the means mu (the
 #     probabilities of binomial models)
+# Zero-inflated families also have zi(value), the probabilities of zero
+# inflation in the reported dispersion value (a vector: one per observation
+# with ziformula), response(mu, value), the mean of y, and laplace(Y, size,
+# wt, Zz), with Zz the model matrix of a ziformula (NULL: a constant zi).
 
 # family spec of a family name (NULL for gaussian and unknown families)
 pglmm_family_spec <- function(family) {
@@ -679,9 +683,12 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
       list(name = "zi", label = zi.label, value = function(phi) phi / (1 + phi),
            phi = function(v) v / (1 - v), lower = 0)
     },
+    # the probabilities of zero inflation in the reported value (after theta
+    # for the negative binomial): one, or one per observation (ziformula)
+    zi = function(value) if (nb) value[-1] else value,
     # the mean of y, from the mean mu of the count distribution
-    response = function(mu, value) (1 - value[length(value)]) * mu,
-    laplace = function(Y, size, wt = NULL) {
+    response = function(mu, value) (1 - (if (nb) value[-1] else value)) * mu,
+    laplace = function(Y, size, wt = NULL, Zz = NULL) {
       cl <- cs$laplace(Y, size, wt)
       w0 <- if (is.null(wt)) rep(1, length(Y)) else wt
       i0 <- which(Y == 0)
@@ -728,6 +735,7 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
         L0 <- a + log(exp(lzi - a) + exp(l1zi + l0 - a))
         list(L0 = L0, r = exp(l1zi + l0 - L0), l1zi = l1zi)
       }
+      if (!is.null(Zz)) return(pglmm_zi_laplace_x(Zz, nb, bin, cl, zero, w0, i0, ipos))
       list(
         fam = function(eta, phi) {
           q <- if (nb) phi[1] else 0
@@ -806,7 +814,7 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
     },
     glm.family = function(value = NULL) pglmm_zi_family(count, value),
     simulate = function(mu, value, size) {
-      zi <- value[length(value)]
+      zi <- if (nb) value[-1] else value
       y <- if (nb) stats::rnbinom(length(mu), mu = mu, size = value[1]) else stats::rpois(length(mu), mu)
       y * (stats::runif(length(mu)) >= zi)
     }
@@ -826,7 +834,8 @@ pglmm_family_zib <- function() {
     linkfun = lk$linkfun, linkinv = lk$linkinv,
     disp = list(name = "zi", label = "Zero-inflation probability (zi)",
                 value = function(phi) phi / (1 + phi), phi = function(v) v / (1 - v), lower = 0),
-    response = function(mu, value) (1 - value[length(value)]) * mu,
+    zi = function(value) value,
+    response = function(mu, value) (1 - value) * mu,
     laplace = zl$laplace,
     # starting values of the binomial model (with the zeros), and a
     # probability of zero inflation of 0.1
@@ -837,7 +846,7 @@ pglmm_family_zib <- function() {
       fam <- stats::binomial()
       fam$family <- "zeroinflated.binomial"
       if (is.null(value)) return(fam)
-      zi <- value[length(value)]
+      zi <- value
       # y: proportions, wt: numbers of trials
       fam$dev.resids <- function(y, mu, wt) {
         k <- round(y * wt)
@@ -849,7 +858,7 @@ pglmm_family_zib <- function() {
       fam
     },
     simulate = function(mu, value, size) {
-      zi <- value[length(value)]
+      zi <- value
       stats::rbinom(length(mu), size, mu) * (stats::runif(length(mu)) >= zi)
     }
   )
@@ -863,7 +872,7 @@ pglmm_zi_family <- function(count, value = NULL) {
   fam <- if (count == "poisson") stats::poisson() else pglmm_nb_family(if (!is.null(value)) value[1])
   fam$family <- paste0("zeroinflated.", count)
   if (is.null(value)) return(fam)
-  zi <- value[length(value)]
+  zi <- if (count == "nbinomial") value[-1] else value
   lc <- function(y, mu) {
     if (count == "poisson") stats::dpois(y, mu, log = TRUE) else stats::dnbinom(y, mu = mu, size = value[1], log = TRUE)
   }
@@ -939,14 +948,151 @@ pglmm_family_gamma <- function() {
 # its family has none)
 # the mean of the response from the mean mu of the distribution given eta
 # (for zero-inflated families, (1 - zi) mu; mu for the other families)
-pglmm_response_mean <- function(object, mu, spec = pglmm_family_spec(object$family)) {
+pglmm_response_mean <- function(object, mu, spec = pglmm_family_spec(object$family),
+                                newdata = NULL) {
   if (is.null(spec) || is.null(spec$response)) return(mu)
-  spec$response(mu, pglmm_disp_value(object, spec))
+  spec$response(mu, pglmm_disp_value(object, spec, newdata))
 }
 
-pglmm_disp_value <- function(object, spec = pglmm_family_spec(object$family)) {
+# (with a ziformula, zi has one value per observation of the fit, or of
+# newdata when it is given)
+pglmm_disp_value <- function(object, spec = pglmm_family_spec(object$family), newdata = NULL) {
   if (is.null(spec) || is.null(spec$disp)) return(NULL)
+  if (!is.null(newdata) && !is.null(object$zi.coef)) {
+    v <- unlist(object[setdiff(spec$disp$name, "zi")])
+    return(unname(c(v, pglmm_zi_predict(object, newdata))))
+  }
   v <- unlist(object[spec$disp$name])
-  if (length(v) != length(spec$disp$name)) return(NULL)
-  v
+  if (length(v) < length(spec$disp$name)) return(NULL)
+  unname(v)
+}
+
+# number of dispersion parameters of a fit: theta, shape, ... and zi, or the
+# coefficients of its ziformula
+pglmm_n_disp <- function(object, spec = pglmm_family_spec(object$family)) {
+  if (is.null(spec) || is.null(spec$disp)) return(0L)
+  length(spec$disp$name) - (!is.null(object$zi.coef)) + length(object$zi.coef)
+}
+
+# Laplace code of zero-inflated families with a ziformula (pglmm_family_zi()):
+# zi = plogis(Zz gamma), with the coefficients gamma (after 1 / theta for the
+# negative binomial) as dispersion parameters, without bounds. The
+# derivatives in zi of each observation are those of a constant zi
+# (pglmm_family_zi()), times dzi / d(Zz gamma) = zi (1 - zi) and the columns of
+# Zz. cl: the Laplace code of the count family; zero(eta, q): l0 and its
+# derivatives for the zeros (rows i0); w0: prior weights (ones if none).
+pglmm_zi_laplace_x <- function(Zz, nb, bin, cl, zero, w0, i0, ipos) {
+  Zz <- as.matrix(Zz)
+  k <- ncol(Zz)
+  ig <- nb + seq_len(k)
+  wpos <- w0[ipos]
+  wz <- w0[i0]
+  # log(zi) and log(1 - zi) of each observation
+  lzi_of <- function(phi) {
+    ez <- as.vector(Zz %*% phi[ig])
+    list(lzi = stats::plogis(ez, log.p = TRUE), l1zi = stats::plogis(-ez, log.p = TRUE))
+  }
+  # log(zi + (1 - zi) p0) and r = (1 - zi) p0 / (zi + (1 - zi) p0), for the zeros
+  mix <- function(lz, l0) {
+    lzi <- lz$lzi[i0]
+    l1zi <- lz$l1zi[i0]
+    a <- pmax(lzi, l1zi + l0)
+    L0 <- a + log(exp(lzi - a) + exp(l1zi + l0 - a))
+    list(L0 = L0, r = exp(l1zi + l0 - L0))
+  }
+  list(
+    fam = function(eta, phi) {
+      q <- if (nb) phi[1] else 0
+      lz <- lzi_of(phi)
+      f <- cl$fam(eta, q)
+      zr <- zero(eta, q)
+      mx <- mix(lz, zr$l0)
+      r <- mx$r
+      g <- f$g
+      w <- f$w
+      dw <- f$dw
+      g[i0] <- wz * r * zr$a1
+      w[i0] <- -wz * (r * (1 - r) * zr$a1^2 + r * zr$a2)
+      dw[i0] <- -wz * (r * (1 - r) * (1 - 2 * r) * zr$a1^3 + 3 * r * (1 - r) * zr$a1 * zr$a2 +
+                         r * zr$a3)
+      logp <- f$logp - sum(wz * zr$l0) + sum(wz * mx$L0) + sum(wpos * lz$l1zi[ipos])
+      list(m = exp(lz$l1zi) * (if (bin) f$m else exp(eta)), g = g, w = w, dw = dw, logp = logp)
+    },
+    const = cl$const,
+    dphi = function(eta, phi) {
+      q <- if (nb) phi[1] else 0
+      n <- length(eta)
+      lz <- lzi_of(phi)
+      zr <- zero(eta, q)
+      mx <- mix(lz, zr$l0)
+      r <- mx$r
+      a1 <- zr$a1
+      a2 <- zr$a2
+      # log(zi (1 - zi)) of the zeros, and the derivatives of log p, g and w in
+      # Zz gamma (in logs: zi or p0 can be tiny)
+      ld0 <- lz$lzi[i0] + lz$l1zi[i0]
+      lv <- numeric(n)
+      lv[ipos] <- -wpos * exp(lz$lzi[ipos])
+      lv[i0] <- wz * exp(log(-expm1(zr$l0)) - mx$L0 + ld0)
+      drz <- -exp(zr$l0 + ld0 - 2 * mx$L0) # dr / d(Zz gamma)
+      gv <- numeric(n)
+      gv[i0] <- wz * a1 * drz
+      wv <- numeric(n)
+      wv[i0] <- -wz * drz * ((1 - 2 * r) * a1^2 + a2)
+      lg <- as.vector(crossprod(Zz, lv))
+      gg <- gv * Zz
+      wg <- wv * Zz
+      if (!nb) return(list(lphi = lg, gphi = gg, wphi = wg))
+      # in 1 / theta: the count family for y > 0, and the zeros
+      dc <- cl$dphi(eta, q)
+      if (is.null(dc)) return(NULL)
+      drq <- r * (1 - r) * zr$dl0
+      lq <- dc$lphi - sum(wz * zr$dl0) + sum(wz * r * zr$dl0)
+      gq <- numeric(n)
+      gq[ipos] <- dc$gphi[ipos]
+      gq[i0] <- wz * (drq * a1 + r * zr$da1)
+      wq <- numeric(n)
+      wq[ipos] <- dc$wphi[ipos]
+      wq[i0] <- -wz * ((1 - 2 * r) * drq * a1^2 + 2 * r * (1 - r) * a1 * zr$da1 + drq * a2 +
+                         r * zr$da2)
+      list(lphi = c(lq, lg), gphi = cbind(gq, gg), wphi = cbind(wq, wg))
+    }
+  )
+}
+
+# The family and the ziformula of pglmm(ziformula = ), as in glmmTMB: NULL
+# (the family as given), ~0 (no zero inflation: the count family of a
+# zero-inflated family), ~1 (a constant probability of zero inflation: the
+# zero-inflated family of poisson, nbinomial and binomial models), or a
+# formula with covariates (zi = plogis(Zz gamma)), returned in `formula` (NULL
+# otherwise)
+pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
+  if (is.null(ziformula)) return(list(family = family, formula = NULL))
+  if (is.character(ziformula) && length(ziformula) == 1) {
+    ziformula <- stats::as.formula(ziformula, env = parent.frame(2))
+  }
+  if (!inherits(ziformula, "formula") || length(ziformula) != 2) {
+    stop("ziformula should be a one-sided formula, such as ~ x (as in glmmTMB).", call. = FALSE)
+  }
+  if (length(reformulas::findbars(ziformula))) {
+    stop("ziformula cannot have random terms (only fixed effects for now).", call. = FALSE)
+  }
+  tt <- stats::terms(ziformula)
+  if (!is.null(attr(tt, "offset"))) stop("offset() is not available in ziformula.", call. = FALSE)
+  base <- sub("^zeroinflated\\.", "", family)
+  link <- attr(family, "link")
+  if (!base %in% c("poisson", "nbinomial", "binomial") || (!is.null(link) && link != "logit")) {
+    stop("ziformula is available for the poisson, nbinomial and binomial (logit link) families, ",
+         "and their zero-inflated versions (zeroinflated.poisson, ...).", call. = FALSE)
+  }
+  none <- length(attr(tt, "term.labels")) == 0
+  if (none && attr(tt, "intercept") == 0) return(list(family = base, formula = NULL)) # ~0
+  zi.family <- paste0("zeroinflated.", base)
+  if (none) return(list(family = zi.family, formula = NULL)) # ~1
+  if (bayes) {
+    stop("ziformula with covariates is only available with bayes = FALSE (the zero-inflated ",
+         "likelihoods of INLA have one probability of zero inflation); with bayes = TRUE, use ",
+         "ziformula = ~1.", call. = FALSE)
+  }
+  list(family = zi.family, formula = ziformula)
 }

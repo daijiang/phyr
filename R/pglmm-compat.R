@@ -267,7 +267,12 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
   se <- !is.null(ci_level) && !is.na(ci_level) && !isTRUE(model$bayes)
   linkinv <- family.communityPGLMM(model)$linkinv
   # zero-inflated types: the mean times 1 - zi, as predict(type = "response")
-  scale <- if (type %in% c("zero_inflated", "zero_inflated_random")) 1 - model$zi else 1
+  # (with a ziformula, zi of each row of the grid)
+  scale <- if (type %in% c("zero_inflated", "zero_inflated_random")) {
+    if (is.null(model$zi.coef)) 1 - model$zi else 1 - pglmm_zi_predict(model, as.data.frame(data_grid))
+  } else {
+    1
+  }
   p <- predict(model, newdata = as.data.frame(data_grid), re.form = if (random) NULL else NA,
                type = "link", se.fit = se, allow.new.levels = TRUE)
   fit <- as.numeric(if (se) p$fit[, 1] else p[, 1])

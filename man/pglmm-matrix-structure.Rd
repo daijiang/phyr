@@ -144,7 +144,8 @@ log-gamma(1, 0.1) on it).
 distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from
 the count distribution with mean \eqn{\mu}{mu} (log link) otherwise, so that the mean of
 \eqn{y}{y} is \eqn{(1 - zi) \mu}{(1 - zi) mu}. With \code{bayes = FALSE}, \code{zi} is the same
-for all observations (as \code{glmmTMB(ziformula = ~1)}) and is estimated with the other
+for all observations (as \code{glmmTMB(ziformula = ~1)}), or depends on covariates
+(\code{ziformula}), and is estimated with the other
 parameters (element \code{zi} of the fitted model, and \code{theta} for the negative
 binomial), with the Laplace approximation; \code{fitted()} and \code{predict(type =
   "response")} give the mean of \eqn{y}{y}, \eqn{(1 - zi) \mu}{(1 - zi) mu}. No

@@ -58,7 +58,8 @@
 # dispersion phi of negative binomial models), the mean m, the score g, the
 # observed information w, and the log density logp (without const). offset:
 # the offset of the linear predictor (NULL if none).
-pglmm_laplace_prep <- function(pre, X, Y, size, family, has.obs, offset = NULL, wt = NULL) {
+pglmm_laplace_prep <- function(pre, X, Y, size, family, has.obs, offset = NULL, wt = NULL,
+                               Zz = NULL) {
   Qs <- pre$M
   Qs@x <- pre$qx
   q <- pre$q
@@ -83,14 +84,21 @@ pglmm_laplace_prep <- function(pre, X, Y, size, family, has.obs, offset = NULL, 
   # pglmm_laplace_grad()) and logp
   spec <- pglmm_family_spec(family)
   if (is.null(spec)) stop("internal error: no Laplace code for family ", family)
-  fl <- spec$laplace(Y, size, wt) # wt: prior weights (not for binomial models)
+  # wt: prior weights (not for binomial models); Zz: the model matrix of the
+  # ziformula of zero-inflated families (NULL: a constant zi)
+  fl <- if (is.null(Zz)) spec$laplace(Y, size, wt) else spec$laplace(Y, size, wt, Zz)
+  disp.lower <- if (!is.null(spec$disp)) spec$disp$lower
+  if (!is.null(Zz)) {
+    # 1 / theta (negative binomial), then the coefficients of the ziformula
+    disp.lower <- c(disp.lower[-length(disp.lower)], rep(-Inf, ncol(Zz)))
+  }
   list(pre = pre, X = X, Y = Y, size = size, family = family, has.obs = has.obs,
        n = nrow(X), p = ncol(X), nt = max(pre$term.of.col), Qmult = Qmult, fam = fl$fam,
        const = fl$const, dphi = fl$dphi, spec = spec, has.disp = !is.null(spec$disp),
        # the dispersion parameters (e.g. 1 / theta; for zero-inflated families,
        # also the odds of zero inflation): their number and lower bounds
-       ndisp = if (is.null(spec$disp)) 0L else length(spec$disp$lower),
-       disp.lower = if (!is.null(spec$disp)) spec$disp$lower,
+       ndisp = length(disp.lower), disp.lower = disp.lower,
+       nzi = if (is.null(Zz)) 0L else ncol(Zz),
        offset = if (is.null(offset)) 0 else offset)
 }
 
@@ -558,6 +566,43 @@ pglmm_laplace_bcov <- function(Hs, ip) {
   if (ok(V)) V else NULL
 }
 
+# Covariance matrices of blocks of the parameters par of
+# pglmm_laplace_ll() (ML: b, the standard deviations, phi; REML: without b),
+# from the Hessian of -log L over the parameters at the positions keep (the
+# others fixed at par): one matrix (or NULL) for each element of `blocks`
+# (positions in par, all in keep). The Hessian is from central differences
+# of the analytic gradient, or of log L when the gradient is not available
+# or too inaccurate (e.g. no derivatives in phi, or badly scaled parameters).
+pglmm_laplace_hess_cov <- function(lp, st, par, keep, blocks, REML = FALSE) {
+  fit.beta <- REML
+  q <- lp$nt + lp$has.obs
+  f <- function(x1) {
+    x <- par
+    x[keep] <- x1
+    -pglmm_laplace_ll(x, lp, st, REML, fit.beta)
+  }
+  g <- function(x1) {
+    x <- par
+    x[keep] <- x1
+    kp <- new.env(parent = emptyenv())
+    pglmm_laplace_ll(x, lp, st, REML, fit.beta, keep = kp)
+    if (is.null(kp$md)) return(NULL)
+    gr <- tryCatch(pglmm_laplace_grad(kp$md, kp$ss, lp, REML, fit.beta, phi = kp$phi),
+                   error = function(e) NULL)
+    if (is.null(gr)) return(NULL)
+    -c(if (!fit.beta) gr$beta, gr$theta, if (lp$has.obs) 2 * kp$ss[q] * gr$s2,
+       if (lp$has.disp) gr$phi)[keep]
+  }
+  ib <- lapply(blocks, function(b) match(b, keep))
+  Hs <- pglmm_num_hessian_grad(g, par[keep])
+  out <- lapply(ib, function(i) pglmm_laplace_bcov(Hs, i))
+  if (is.null(out[[1]])) {
+    Hs <- pglmm_num_hessian(f, par[keep])
+    out <- lapply(ib, function(i) pglmm_laplace_bcov(Hs, i))
+  }
+  out
+}
+
 # Hessian of f at x by central differences, with steps h
 pglmm_num_hessian <- function(f, x, h = 1e-4 * pmax(abs(x), 1)) {
   d <- length(x)
@@ -593,7 +638,7 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
                                         reltol = 10^-8, maxit = 500, verbose = FALSE,
                                         standardize_cov = "diag", repulsion = FALSE,
                                         add.obs.re = TRUE, phylo_only = FALSE, re.terms = NULL,
-                                        re.parsed = NULL) {
+                                        re.parsed = NULL, ziformula = NULL) {
   dd <- pglmm_glmm_data(formula, data, family, add.obs.re, re.list = !is.null(re.terms),
                         re.parsed = re.parsed)
   formula.nobars <- dd$formula.nobars
@@ -619,7 +664,16 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   pre <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
   q <- nt + has.obs
   offset <- dd$offset # offset() terms of the formula (NULL if none)
-  lp <- pglmm_laplace_prep(pre, X, Y, size, family, has.obs, offset, wt = dd$wt)
+  # the model matrix of the zero inflation (ziformula with covariates; NULL for
+  # a constant zi)
+  zd <- if (!is.null(ziformula)) pglmm_zi_design(ziformula, data)
+  # its coefficients are estimated for the model matrix centred and scaled (as
+  # b, see pglmm_laplace_fit()), then transformed back: with covariates that
+  # have a large mean (e.g. years), the numerical Hessian is otherwise too
+  # inaccurate for their standard errors
+  zx <- if (!is.null(zd)) pglmm_x_cond(zd$X)
+  Zs <- if (!is.null(zd)) zd$X %*% zx$A
+  lp <- pglmm_laplace_prep(pre, X, Y, size, family, has.obs, offset, wt = dd$wt, Zz = Zs)
   spec <- lp$spec
   spec$check(Y, size)
   has.disp <- lp$has.disp # e.g. the dispersion of negative binomial models
@@ -634,6 +688,12 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   # starting values of b and of the dispersion phi (if any)
   start <- spec$start(formula.nobars, data, X, Y, size, offset)
   phi.init <- start$phi
+  if (!is.null(zd)) {
+    # the coefficients of the ziformula instead of the odds of zero inflation:
+    # zi = 0.1 for all observations
+    g0 <- stats::lm.fit(Zs, rep(stats::qlogis(0.1), n))$coefficients
+    phi.init <- c(phi.init[-length(phi.init)], ifelse(is.na(g0), 0, g0))
+  }
   if (is.null(B.init)) B.init <- start$B
   B.init <- matrix(as.numeric(B.init), ncol = 1)
   # The variances are optimized multiplied by the scale factors of their terms
@@ -738,9 +798,27 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   )
   # the dispersion parameter, as reported by the family (e.g. theta = 1 / phi
   # of negative binomial models, Inf for phi = 0)
-  if (has.disp) {
+  if (has.disp && is.null(zd)) {
     results <- append(results, setNames(as.list(spec$disp$value(phi)), spec$disp$name),
                       after = match("s2resid", names(results)))
+  } else if (has.disp) {
+    # with a ziformula: theta (negative binomial), the probability of zero
+    # inflation of each observation, the coefficients of the ziformula (logit
+    # scale) and their covariance matrix, and what predict() needs for newdata
+    ig <- nd - lp$nzi + seq_len(lp$nzi)
+    zi.coef <- stats::setNames(as.vector(zx$A %*% phi[ig]), colnames(zd$X))
+    zi.cov <- if (is.null(fit$zi.cov)) matrix(NA_real_, lp$nzi, lp$nzi) else zx$A %*% fit$zi.cov %*% t(zx$A)
+    dimnames(zi.cov) <- list(names(zi.coef), names(zi.coef))
+    zi <- list(
+      zi = unname(stats::plogis(as.vector(zd$X %*% zi.coef))), zi.coef = zi.coef,
+      zi.cov = zi.cov, zi.se = sqrt(diag(zi.cov)), ziformula = ziformula,
+      zi.terms = zd$terms, zi.xlevels = zd$xlevels, zi.contrasts = zd$contrasts
+    )
+    # (for refits and profiles: the model matrix of the estimated coefficients,
+    # with phi)
+    results$sparse$Zz <- Zs
+    if (length(phi) > lp$nzi) zi <- c(list(theta = 1 / phi[1]), zi)
+    results <- append(results, zi, after = match("s2resid", names(results)))
   }
   class(results) <- c("communityPGLMM", "pglmm")
   results
@@ -766,6 +844,10 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
   has.disp <- lp$has.disp
   nd <- lp$ndisp
   id <- seq_len(nd)
+  # positions of the coefficients of the ziformula (if any) in phi, and their
+  # covariance matrix (NULL without them)
+  nzi.at <- nd - lp$nzi + seq_len(lp$nzi)
+  zi.cov <- NULL
   lower <- c(rep(pglmm_var_lb, q), if (has.disp) lp$disp.lower)
   # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
   # then transformed back: with covariates that have a large mean, the
@@ -832,6 +914,13 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
     B <- md$cur$beta
     B.cov <- solve(md$G)
     LL <- pglmm_laplace_ll(c(ss, if (has.disp) phi), lp, st, REML = TRUE)
+    if (cov && lp$nzi) {
+      # the coefficients of the ziformula: from the Hessian of the restricted
+      # log-likelihood over the standard deviations and the dispersion
+      par <- c(ss, phi)
+      keep <- c(which(ss > 1e-4), q + which(phi > lp$disp.lower + 1e-3))
+      zi.cov <- pglmm_laplace_hess_cov(lp, st, par, keep, list(q + nzi.at), REML = TRUE)[[1]]
+    }
   } else {
     md1 <- pglmm_laplace_mode_final(NULL, sqrt(o1$par[iq] / sf), lp, st, fit.beta = TRUE,
                               phi = if (has.disp) unname(pmax(o1$par[q + id], lp$disp.lower)) else 0) # b at the mode
@@ -870,30 +959,16 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
       # even in them, so that its second derivatives with b are zero at zero),
       # as is a dispersion at (nearly) zero (e.g. the poisson model for negative
       # binomial models)
-      keep <- c(ip, p + which(ss > 1e-4), if (has.disp) p + q + which(phi > 1e-3))
-      f <- function(par) {
-        x <- o2$par
-        x[keep] <- par
-        -pglmm_laplace_ll(x, lp, st)
-      }
+      keep <- c(ip, p + which(ss > 1e-4), if (has.disp) p + q + which(phi > lp$disp.lower + 1e-3))
       # from central differences of the analytic gradient (the errors of the
       # mode search in log L, amplified by 1 / h^2 in second differences of
       # log L, change the standard errors by up to about 1e-3), or of log L
       # when the gradient is not available (e.g. no derivatives in phi)
-      g <- function(par) {
-        x <- o2$par
-        x[keep] <- par
-        kp <- new.env(parent = emptyenv())
-        pglmm_laplace_ll(x, lp, st, keep = kp)
-        if (is.null(kp$md)) return(NULL)
-        gr <- tryCatch(pglmm_laplace_grad(kp$md, kp$ss, lp, phi = kp$phi), error = function(e) NULL)
-        if (is.null(gr)) return(NULL)
-        -c(gr$beta, gr$theta, if (has.obs) 2 * kp$ss[q] * gr$s2, if (has.disp) gr$phi)[keep]
-      }
       # (with badly scaled parameters, e.g. counts of up to 1e9, the gradient
       # can be too inaccurate for its differences: then from log L too)
-      B.cov <- pglmm_laplace_bcov(pglmm_num_hessian_grad(g, o2$par[keep]), ip)
-      if (is.null(B.cov)) B.cov <- pglmm_laplace_bcov(pglmm_num_hessian(f, o2$par[keep]), ip)
+      cv <- pglmm_laplace_hess_cov(lp, st, o2$par, keep, list(ip, p + q + nzi.at), REML = FALSE)
+      B.cov <- cv[[1]]
+      if (lp$nzi) zi.cov <- cv[[2]]
       if (is.null(B.cov)) B.cov <- matrix(NA_real_, p, p)
     }
     md <- pglmm_laplace_mode_final(B, ss, lp, st, phi = phi)
@@ -904,8 +979,8 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
   B <- as.vector(cx$A %*% B)
   if (!is.null(B.cov)) B.cov <- cx$A %*% B.cov %*% t(cx$A)
   if (REML) LL <- LL + cx$logdetA
-  list(B = B, B.cov = B.cov, ss = ss, phi = phi, md = md, LL = LL, convcode = convcode,
-       message.opt = message.opt, n.eval = n.eval)
+  list(B = B, B.cov = B.cov, zi.cov = zi.cov, ss = ss, phi = phi, md = md, LL = LL,
+       convcode = convcode, message.opt = message.opt, n.eval = n.eval)
 }
 
 # prior weights that multiply the log density (NULL for binomial models,
@@ -920,8 +995,8 @@ pglmm_laplace_wt <- function(object) {
 pglmm_laplace_logLik_at <- function(object, ss) {
   sp <- object$sparse
   lp <- pglmm_laplace_prep(sp$pre, object$X, object$Y, object$size, object$family, sp$has.obs,
-                           object$offset, wt = pglmm_laplace_wt(object))
-  if (lp$has.disp) ss <- c(ss, lp$spec$disp$phi(pglmm_disp_value(object, lp$spec)))
+                           object$offset, wt = pglmm_laplace_wt(object), Zz = sp$Zz)
+  if (lp$has.disp) ss <- c(ss, pglmm_phi_of(object, lp))
   st <- new.env(parent = emptyenv())
   st$beta <- st$beta0 <- as.vector(object$B)
   st$v <- rep(0, sp$pre$q)
@@ -931,4 +1006,42 @@ pglmm_laplace_logLik_at <- function(object, ss) {
   } else {
     pglmm_laplace_ll(c(as.vector(object$B), ss), lp, st)
   }
+}
+
+# the dispersion parameters phi of a fitted Laplace model, as estimated (e.g.
+# 1 / theta, the odds of zero inflation or the coefficients of the ziformula)
+pglmm_phi_of <- function(object, lp) {
+  if (!is.null(object$sparse$phi)) return(object$sparse$phi)
+  lp$spec$disp$phi(pglmm_disp_value(object, lp$spec))
+}
+
+# The model matrix of a ziformula for the rows of data (those of the fit), with
+# what predict() needs to build it for newdata (terms, levels of the factors
+# and contrasts); stops when it has missing or infinite values or is not of
+# full rank
+pglmm_zi_design <- function(ziformula, data) {
+  mf <- stats::model.frame(ziformula, data, na.action = stats::na.pass, drop.unused.levels = TRUE)
+  tt <- attr(mf, "terms")
+  X <- stats::model.matrix(tt, mf)
+  if (nrow(X) != nrow(data)) stop("internal error: the rows of the ziformula", call. = FALSE)
+  if (any(!is.finite(X))) {
+    stop("The model matrix of ziformula has missing or infinite values (e.g. log(0)).", call. = FALSE)
+  }
+  if (qr(X)$rank < ncol(X)) {
+    stop("The model matrix of ziformula is not of full rank: some of its coefficients cannot be ",
+         "estimated (e.g. collinear covariates, or an empty level of a factor).", call. = FALSE)
+  }
+  attr(tt, ".Environment") <- environment(ziformula)
+  list(X = X, terms = tt, xlevels = stats::.getXlevels(tt, mf),
+       contrasts = attr(X, "contrasts"))
+}
+
+# The probabilities of zero inflation of a fit with a ziformula for the rows
+# of newdata
+pglmm_zi_predict <- function(object, newdata) {
+  tt <- object$zi.terms
+  mf <- stats::model.frame(tt, as.data.frame(newdata), xlev = object$zi.xlevels,
+                           na.action = stats::na.pass)
+  Xn <- stats::model.matrix(tt, mf, contrasts.arg = object$zi.contrasts)
+  unname(stats::plogis(as.vector(Xn %*% object$zi.coef)))
 }

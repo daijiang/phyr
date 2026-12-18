@@ -358,7 +358,10 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
     stat = stat, df = tab$Df[2], p.chisq = tab[["Pr(>Chisq)"]][2],
     p.boot = (1 + sum(stat.sim[ok] >= stat)) / (sum(ok) + 1),
     nsim = nsim, n.failed = sum(!ok), stat.sim = stat.sim,
-    formulas = c(reduced = deparse1(formula(small)), full = deparse1(formula(big)))
+    # (with the ziformula of the models that have one)
+    formulas = vapply(list(reduced = small, full = big), function(m) {
+      paste0(deparse1(formula(m)), if (!is.null(m$ziformula)) paste0(", zi ", deparse1(m$ziformula)))
+    }, "")
   )
   class(out) <- "pglmm_boot_LRT"
   out

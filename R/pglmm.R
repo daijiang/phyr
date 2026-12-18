@@ -248,7 +248,8 @@
 #'   distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from
 #'   the count distribution with mean \eqn{\mu}{mu} (log link) otherwise, so that the mean of
 #'   \eqn{y}{y} is \eqn{(1 - zi) \mu}{(1 - zi) mu}. With \code{bayes = FALSE}, \code{zi} is the same
-#'   for all observations (as \code{glmmTMB(ziformula = ~1)}) and is estimated with the other
+#'   for all observations (as \code{glmmTMB(ziformula = ~1)}), or depends on covariates
+#'   (\code{ziformula}), and is estimated with the other
 #'   parameters (element \code{zi} of the fitted model, and \code{theta} for the negative
 #'   binomial), with the Laplace approximation; \code{fitted()} and \code{predict(type =
 #'   "response")} give the mean of \eqn{y}{y}, \eqn{(1 - zi) \mu}{(1 - zi) mu}. No
@@ -638,6 +639,21 @@
 #'   numbers of trials of binomial, beta-binomial and zero-inflated binomial observations
 #'   (`Ntrials`), and multiplies the log-likelihood of the observations of the other
 #'   families by them (its `weights`, which INLA describes as experimental).
+#' @param ziformula Optional one-sided formula of the probability of zero inflation `zi`, as
+#'   in `glmmTMB()`: `zi = plogis(Z g)`, with `Z` the model matrix of `ziformula` (fixed
+#'   effects only) and coefficients `g` estimated with the other parameters (with the Laplace
+#'   approximation). Available for the families `"poisson"`, `"nbinomial"` and
+#'   `"binomial"` (logit link), which then become `"zeroinflated.poisson"`,
+#'   `"zeroinflated.nbinomial"` and `"zeroinflated.binomial"` (as `glmmTMB(family = poisson,
+#'   ziformula = ~ x)`), and for these zero-inflated families. `NULL` (default): the family as
+#'   given (a constant `zi` for the zero-inflated families); `~1`: a constant `zi` (the
+#'   zero-inflated family, also with `bayes = TRUE`); `~0`: no zero inflation (the count
+#'   family). Formulas with covariates are only available with `bayes = FALSE`. The fitted
+#'   model has the coefficients in `zi.coef` (logit scale; their covariance matrix in
+#'   `zi.cov`, standard errors in `zi.se`, shown by `summary()`) and the probability of each
+#'   observation in `zi`; `predict(newdata, type = "response")`, `simulate(newdata)` and the
+#'   ggeffects methods compute `zi` for the rows of `newdata`. Rows with missing values in
+#'   the variables of `ziformula` are not used.
 #' @param sparse_method With \code{sparse = TRUE} and \code{bayes = TRUE}, how the
 #'   phylogenetic terms are given to INLA. \code{"precision"} (default): as a latent field
 #'   over all nodes of the phylogeny (tips and internal nodes, without the root), with the
@@ -794,9 +810,14 @@
 #' \item{phi}{for beta and beta-binomial models, the estimate of the precision parameter
 #'   \eqn{\phi}{phi}; \code{sigma()} of \code{glmmTMB()} models. For \code{bayes = TRUE}, its
 #'   posterior summary, with the credible interval in \code{phi.ci}.}
-#' \item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation.
+#' \item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation
+#'   (with \code{ziformula}, one for each observation).
 #'   For \code{bayes = TRUE}, its posterior summary, with the credible interval in
 #'   \code{zi.ci}.}
+#' \item{zi.coef, zi.cov, zi.se, ziformula}{with a \code{ziformula} that has covariates: the
+#'   coefficients of the probability of zero inflation (logit scale), their covariance matrix
+#'   and standard errors (as \code{fixef(m)$zi} and \code{vcov(m)$zi} of \code{glmmTMB}), and
+#'   the formula.}
 #' \item{random.effects}{the list of random effects}
 #' \item{B}{estimates of the regression coefficients}
 #' \item{B.se}{approximate standard errors of the fixed effects regression coefficients;
@@ -1253,7 +1274,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                   posterior.sample = TRUE,
                   return.fitted.marginals = TRUE,
                   sparse = NULL, standardize_cov = c("diag", "det", "none"), method = c("Laplace", "PQL"),
-                  sparse_method = c("precision", "flow"), weights = NULL) {
+                  sparse_method = c("precision", "flow"), weights = NULL, ziformula = NULL) {
   pglmm_defunct_tree(tree, tree_site)
   # a formula given as a string (as lme4), in the environment of the call
   if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
@@ -1274,7 +1295,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
     return.fitted.marginals = return.fitted.marginals,
     sparse = sparse, standardize_cov = standardize_cov, method = method,
     reltol.given = !missing(reltol), sparse_method = sparse_method,
-    ML.init.given = !missing(ML.init)
+    ML.init.given = !missing(ML.init), ziformula = ziformula
   )
   z$call <- pglmm_store_call(match.call(), environment(), list(weights = wexpr))
   pglmm_boundary_message(z)
@@ -1318,11 +1339,17 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                       return.fitted.marginals = TRUE,
                       sparse = NULL, standardize_cov = c("diag", "det", "none"), phylo_only = FALSE,
                       method = c("Laplace", "PQL"), reltol.given = !missing(reltol),
-                      sparse_method = c("precision", "flow"), ML.init.given = !missing(ML.init)) {
+                      sparse_method = c("precision", "flow"), ML.init.given = !missing(ML.init),
+                      ziformula = NULL) {
   # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   cov_ranef <- pglmm_check_cov_ranef(cov_ranef)
   family <- pglmm_family_name(family) # "gamma" for "Gamma"; links of family objects
+  # the zero inflation (as glmmTMB): ~0 none, ~1 a constant probability (the
+  # zero-inflated families), a formula with covariates: kept in ziformula
+  zi.arg <- pglmm_zi_arg(ziformula, family, bayes)
+  family <- zi.arg$family
+  ziformula <- zi.arg$formula
   if (!is.null(attr(family, "link"))) {
     # (with bayes = TRUE, the link of the binomial likelihood of INLA)
     if (!bayes && length(method) == 1 && identical(method, "PQL")) {
@@ -1358,6 +1385,24 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   }
   data <- as.data.frame(data) # in case of tibbles
   data <- pglmm_add_env_vars(formula, data)
+  zi.vars <- character(0)
+  if (!is.null(ziformula)) {
+    data <- pglmm_add_env_vars(ziformula, data)
+    zi.vars <- all.vars(ziformula)
+    miss <- zi.vars[!zi.vars %in% names(data) &
+                      !vapply(zi.vars, exists, TRUE, envir = environment(ziformula))]
+    if (length(miss)) {
+      stop("The variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = ", "),
+           " of ziformula ", if (length(miss) > 1) "are" else "is", " not in data.", call. = FALSE)
+    }
+    if (!is.null(random.effects)) {
+      # (random.effects lists: rows with missing values in the ziformula are
+      # dropped first)
+      ok <- stats::complete.cases(data[intersect(zi.vars, names(data))])
+      pglmm_na_message(ok, ziformula, data)
+      data <- data[ok, , drop = FALSE]
+    }
+  }
   # random.effects given as lists: the rows used, and their random terms for
   # the sparse code (see R/pglmm-re-list.R); a covariance matrix of the
   # observations that is not positive definite (after merging its identical
@@ -1435,8 +1480,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     # covariance matrices) are built only from the rows that are used:
     # fit(data_with_NAs) == fit(data_NAs_removed), with all code paths.
     pglmm_check_vars(formula, data)
-    ok <- pglmm_complete_rows(formula, data, re.parsed$vars)
-    pglmm_na_message(ok, formula, data, re.parsed$vars)
+    ok <- pglmm_complete_rows(formula, data, c(re.parsed$vars, zi.vars))
+    pglmm_na_message(ok, formula, data, c(re.parsed$vars, zi.vars))
     data <- data[ok, , drop = FALSE]
     pglmm_check_levels(re.parsed$terms, data)
     drop <- pglmm_check_obs_terms(re.parsed$terms, data, formula, family)
@@ -1516,7 +1561,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       s2.init = s2.init, B.init = B.init,
       reltol = if (reltol.given) reltol else 1e-10, maxit = maxit, verbose = verbose,
       standardize_cov = standardize_cov, repulsion = repulsion, add.obs.re = add.obs.re,
-      phylo_only = phylo_only, re.terms = re.terms, re.parsed = re.pass
+      phylo_only = phylo_only, re.terms = re.terms, re.parsed = re.pass, ziformula = ziformula
     )
     return(pglmm_store_info(z, fm_original, re.store, standardize_cov, z$cov_ranef_updated,
                             if (!prep_re) random.effects))

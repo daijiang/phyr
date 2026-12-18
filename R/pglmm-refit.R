@@ -65,7 +65,8 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     has.obs <- isTRUE(sp$has.obs)
     wt <- pglmm_laplace_wt(object)
     B.init <- matrix(as.numeric(object$B), ncol = 1)
-    lp0 <- pglmm_laplace_prep(pre, X, object$Y, size, family, has.obs, object$offset, wt = wt)
+    lp0 <- pglmm_laplace_prep(pre, X, object$Y, size, family, has.obs, object$offset, wt = wt,
+                              Zz = object$sparse$Zz)
     q <- lp0$nt + has.obs
     if (length(sp$sf) != q || length(object$ss) != q) return(NULL)
     lower <- c(rep(pglmm_var_lb, q), if (lp0$has.disp) lp0$disp.lower)
@@ -83,7 +84,8 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) stop("the response must have one value for each row of the fit")
-      lp <- pglmm_laplace_prep(pre, X, y, size, family, has.obs, object$offset, wt = wt)
+      lp <- pglmm_laplace_prep(pre, X, y, size, family, has.obs, object$offset, wt = wt,
+                               Zz = object$sparse$Zz)
       lp$spec$check(y, size)
       fit <- pglmm_laplace_fit(lp, sp$sf, sp$pairs, s20, B.init, REML, ctl$reltol, ctl$maxit,
                                cov = FALSE)

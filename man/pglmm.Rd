@@ -40,7 +40,8 @@ pglmm(
   standardize_cov = c("diag", "det", "none"),
   method = c("Laplace", "PQL"),
   sparse_method = c("precision", "flow"),
-  weights = NULL
+  weights = NULL,
+  ziformula = NULL
 )
 }
 \arguments{
@@ -172,7 +173,8 @@ log-gamma(1, 0.1) on it).
 distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from
 the count distribution with mean \eqn{\mu}{mu} (log link) otherwise, so that the mean of
 \eqn{y}{y} is \eqn{(1 - zi) \mu}{(1 - zi) mu}. With \code{bayes = FALSE}, \code{zi} is the same
-for all observations (as \code{glmmTMB(ziformula = ~1)}) and is estimated with the other
+for all observations (as \code{glmmTMB(ziformula = ~1)}), or depends on covariates
+(\code{ziformula}), and is estimated with the other
 parameters (element \code{zi} of the fitted model, and \code{theta} for the negative
 binomial), with the Laplace approximation; \code{fitted()} and \code{predict(type =
   "response")} give the mean of \eqn{y}{y}, \eqn{(1 - zi) \mu}{(1 - zi) mu}. No
@@ -722,6 +724,21 @@ precision of gaussian observations by the weights (its \code{scale}), uses them 
 numbers of trials of binomial, beta-binomial and zero-inflated binomial observations
 (\code{Ntrials}), and multiplies the log-likelihood of the observations of the other
 families by them (its \code{weights}, which INLA describes as experimental).}
+
+\item{ziformula}{Optional one-sided formula of the probability of zero inflation \code{zi}, as
+in \code{glmmTMB()}: \verb{zi = plogis(Z g)}, with \code{Z} the model matrix of \code{ziformula} (fixed
+effects only) and coefficients \code{g} estimated with the other parameters (with the Laplace
+approximation). Available for the families \code{"poisson"}, \code{"nbinomial"} and
+\code{"binomial"} (logit link), which then become \code{"zeroinflated.poisson"},
+\code{"zeroinflated.nbinomial"} and \code{"zeroinflated.binomial"} (as \code{glmmTMB(family = poisson, ziformula = ~ x)}), and for these zero-inflated families. \code{NULL} (default): the family as
+given (a constant \code{zi} for the zero-inflated families); \code{~1}: a constant \code{zi} (the
+zero-inflated family, also with \code{bayes = TRUE}); \code{~0}: no zero inflation (the count
+family). Formulas with covariates are only available with \code{bayes = FALSE}. The fitted
+model has the coefficients in \code{zi.coef} (logit scale; their covariance matrix in
+\code{zi.cov}, standard errors in \code{zi.se}, shown by \code{summary()}) and the probability of each
+observation in \code{zi}; \code{predict(newdata, type = "response")}, \code{simulate(newdata)} and the
+ggeffects methods compute \code{zi} for the rows of \code{newdata}. Rows with missing values in
+the variables of \code{ziformula} are not used.}
 }
 \value{
 An object (list) of class \code{communityPGLMM} with the following elements:
@@ -752,9 +769,14 @@ with the credible interval in \code{shape.ci}.}
 \item{phi}{for beta and beta-binomial models, the estimate of the precision parameter
 \eqn{\phi}{phi}; \code{sigma()} of \code{glmmTMB()} models. For \code{bayes = TRUE}, its
 posterior summary, with the credible interval in \code{phi.ci}.}
-\item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation.
+\item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation
+(with \code{ziformula}, one for each observation).
 For \code{bayes = TRUE}, its posterior summary, with the credible interval in
 \code{zi.ci}.}
+\item{zi.coef, zi.cov, zi.se, ziformula}{with a \code{ziformula} that has covariates: the
+coefficients of the probability of zero inflation (logit scale), their covariance matrix
+and standard errors (as \code{fixef(m)$zi} and \code{vcov(m)$zi} of \code{glmmTMB}), and
+the formula.}
 \item{random.effects}{the list of random effects}
 \item{B}{estimates of the regression coefficients}
 \item{B.se}{approximate standard errors of the fixed effects regression coefficients;

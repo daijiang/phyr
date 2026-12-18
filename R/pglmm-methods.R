@@ -61,7 +61,7 @@ df.residual.communityPGLMM <- function(object, ...) {
   } else {
     # (with the dispersion of the families that have one: theta of negative
     # binomial models, zi of zero-inflated models)
-    ncol(object$X) + nrow(VarCorr(object)) + length(pglmm_disp_value(object))
+    ncol(object$X) + nrow(VarCorr(object)) + pglmm_n_disp(object)
   }
   n - npar
 }

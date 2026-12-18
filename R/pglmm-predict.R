@@ -141,10 +141,10 @@ pglmm_offset <- function(object) {
 # name used by INLA for zero-inflated models (e.g. zeroinflatedbinomial1). With
 # the fitted model (object), the mean of the response (for zero-inflated
 # families, (1 - zi) times the inverse link)
-pglmm_linkinv <- function(family, object = NULL) {
+pglmm_linkinv <- function(family, object = NULL, newdata = NULL) {
   spec <- pglmm_family_spec(family)
   if (!is.null(spec) && !is.null(object) && !is.null(spec$response)) {
-    return(function(eta) pglmm_response_mean(object, spec$linkinv(eta), spec))
+    return(function(eta) pglmm_response_mean(object, spec$linkinv(eta), spec, newdata))
   }
   if (!is.null(spec)) return(spec$linkinv)
   if (grepl("poisson", family) || grepl("nbinomial", family)) {
@@ -180,7 +180,7 @@ pglmm_response_var <- function(fam, mu, wt, value, family, zi.family) {
   v <- fam$variance(mu) / wt
   if (identical(family, "betabinomial")) v <- v * (1 + (wt - 1) / (value[1] + 1))
   if (zi.family) {
-    zi <- value[length(value)]
+    zi <- if (identical(family, "zeroinflated.nbinomial")) value[-1] else value
     v <- (1 - zi) * (v + zi * mu^2)
   }
   v
@@ -559,7 +559,8 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
       pglmm_predict_se_re(object, newdata, fx$X, allow.new.levels, cov_ranef = cov_ranef)
     }
   }
-  linkinv <- pglmm_linkinv(object$family, object)
+  # (with a ziformula, the response mean has zi of the rows of newdata)
+  linkinv <- pglmm_linkinv(object$family, object, newdata)
   fit <- matrix(if (type == "response") linkinv(eta) else eta, ncol = 1,
                 dimnames = list(rownames(newdata), "Y_hat"))
   if (interval == "confidence") {
@@ -569,17 +570,17 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     fit <- cbind(fit, lu)
   }
   if (!isTRUE(se.fit)) return(fit)
-  if (type == "response") se <- se * abs(pglmm_mu_eta(object, eta))
+  if (type == "response") se <- se * abs(pglmm_mu_eta(object, eta, newdata))
   list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
 }
 
 # d mu / d eta of the link function of a fitted model (for the standard errors
 # on the scale of the response)
-pglmm_mu_eta <- function(object, eta) {
+pglmm_mu_eta <- function(object, eta, newdata = NULL) {
   spec <- pglmm_family_spec(object$family)
   link <- if (is.null(spec)) "identity" else spec$link
   # (zero-inflated families: times 1 - zi)
-  pglmm_response_mean(object, stats::make.link(link)$mu.eta(eta), spec)
+  pglmm_response_mean(object, stats::make.link(link)$mu.eta(eta), spec, newdata)
 }
 
 # Standard errors of the predictions with the random effects (re.form =
@@ -1205,7 +1206,8 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
     size <- rowSums(y)
   }
   mu <- spec$linkinv(sim)
-  value <- pglmm_disp_value(object, spec)
+  # (with a ziformula, zi of the rows of newdata)
+  value <- pglmm_disp_value(object, spec, if (!in.sample) newdata)
   out <- apply(mu, 2, function(m) spec$simulate(m, value, size))
   matrix(out, nrow = n)
 }

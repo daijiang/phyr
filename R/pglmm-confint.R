@@ -149,7 +149,7 @@ pglmm_profile_fun <- function(object) {
   if (identical(object$method, "Laplace")) {
     REML <- isTRUE(object$REML)
     lp <- pglmm_laplace_prep(pre, object$X, object$Y, object$size, object$family, sp$has.obs,
-                             object$offset, wt = pglmm_laplace_wt(object))
+                             object$offset, wt = pglmm_laplace_wt(object), Zz = object$sparse$Zz)
     p <- lp$p
     tnames <- names(object$ss) # the terms in the order of the fit, then 1|obs
     nt <- length(tnames) - sp$has.obs
@@ -157,7 +157,7 @@ pglmm_profile_fun <- function(object) {
     st$beta <- st$beta0 <- as.vector(object$B)
     st$v <- rep(0, pre$q)
     st$o <- rep(0, nrow(object$X))
-    phi0 <- if (lp$has.disp) lp$spec$disp$phi(pglmm_disp_value(object, lp$spec))
+    phi0 <- if (lp$has.disp) pglmm_phi_of(object, lp)
     # all parameters y: (b for ML), the variances in the order of tnames, (phi)
     y0 <- c(if (!REML) as.vector(object$B), v[tnames], phi0)
     iv <- (if (REML) 0 else p) + seq_along(tnames)

@@ -164,6 +164,15 @@ pglmm_print_disp <- function(x, digits) {
     nm <- spec$disp$name[i]
     value <- x[[nm]]
     if (is.null(value)) next
+    if (nm == "zi" && !is.null(x$zi.coef)) {
+      # a ziformula: its coefficients (logit scale), as glmmTMB
+      cat("\nZero-inflation model (logit link): ", deparse1(x$ziformula), "\n", sep = "")
+      z <- x$zi.coef / x$zi.se
+      tab <- cbind(Estimate = x$zi.coef, Std.Error = x$zi.se, Zscore = z,
+                   Pvalue = 2 * stats::pnorm(abs(z), lower.tail = FALSE))
+      stats::printCoefmat(tab, digits = digits, P.values = TRUE, has.Pvalue = TRUE)
+      next
+    }
     cat("\n", spec$disp$label[i], ":\n", sep = "")
     ci <- x[[paste0(nm, ".ci")]]
     if (isTRUE(x$bayes) && !is.null(ci)) {
