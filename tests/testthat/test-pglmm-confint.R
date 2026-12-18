@@ -93,3 +93,23 @@ test_that("confint() handles parm, and gives NA for the variances it cannot prof
                 cov_ranef = list(sp = dd$phy), method = "PQL")
   expect_true(all(is.na(quiet(confint(pql, parm = "random")))))
 })
+
+test_that("profile intervals of variances when all are estimated at zero", {
+  # (the first step was a tenth of the typical standard deviation of the
+  # terms, zero here: the intervals were [0, 0])
+  set.seed(11)
+  phy <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:8), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  set.seed(1)
+  d$c0 <- rpois(nrow(d), exp(0.7 + 0.3 * d$x))
+  m <- quiet(pglmm(c0 ~ x + (1 | sp) + (1 | site), data = d, family = "poisson", add.obs.re = FALSE,
+                   REML = FALSE))
+  expect_true(all(m$s2r == 0))
+  ci <- confint(m, parm = "random")
+  expect_equal(unname(ci[, 1]), c(0, 0))
+  # (the variances of the intervals of lme4: 0.02685, 0.02784)
+  expect_equal(unname(ci[, 2]), c(0.026855, 0.027840), tolerance = 1e-3)
+  pf <- phyr:::pglmm_profile_fun(m)
+  expect_equal(pf$ll0 - pf$prof("1|sp", ci[1, 2]), qchisq(0.95, 1) / 2, tolerance = 1e-3)
+})

@@ -324,8 +324,17 @@ pglmm_profile_fun <- function(object) {
     if (is.finite(r)) env$better <- max(env$better, r - ll0)
     r
   }
+  # the typical standard deviation of the terms, for the first steps of the
+  # profiles of the variances estimated at zero; when all are at zero (it was
+  # zero, and the intervals were [0, 0]), 1 on the scale of the link function
+  # (Laplace fits) or the standard deviation of the response
+  scale <- sqrt(mean(v[names(ivar)] * sf[names(ivar)]))
+  if (!is.finite(scale) || scale <= 0) {
+    scale <- if (identical(object$method, "Laplace")) 1 else stats::sd(as.vector(object$Y))
+    if (!is.finite(scale) || scale <= 0) scale <- 1
+  }
   list(v = v[names(ivar)], ll0 = ll0, prof = prof, env = env, sf = sf[names(ivar)],
-       scale = sqrt(mean(v[names(ivar)] * sf[names(ivar)])))
+       scale = scale)
 }
 
 # Profile likelihood interval of the variance k: the values where the profile
