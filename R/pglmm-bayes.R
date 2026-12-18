@@ -561,6 +561,9 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     zeroinlated_param <- out$summary.hyperpar[if (base_family == "nbinomial") 2 else 1, marginal.summ]
     variances <- variances[-1]
     zeroinflated_param.ci <- hp[1, ]
+    # (named as with bayes = FALSE; it was the name of INLA, e.g. "zero-probability
+    # parameter for zero-inflated poisson_1")
+    rownames(zeroinflated_param.ci) <- "zi"
     variances.ci <- variances.ci[-1, ]
     hp <- hp[-1, ]
   } else {

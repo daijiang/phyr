@@ -293,6 +293,8 @@ test_that("the credible intervals of the variances are labelled, and the summary
   expect_equal(dimnames(m$s2r.ci), list(c("1|sp", "1|sp__"), c("0.025quant", "0.975quant")))
   expect_true(all(m$s2r.ci[, 1] < m$s2r.ci[, 2]))
   expect_true(m$zi.ci[1, 1] < m$zi.ci[1, 2])
+  # (it was "zero-probability parameter for zero-inflated poisson_1")
+  expect_identical(rownames(m$zi.ci), "zi")
   out <- capture.output(print(m))
   expect_equal(sum(grepl("^zi ", out)), 1)
   f <- fixef(m)
@@ -593,4 +595,15 @@ test_that("bayes = TRUE: nested terms of slopes use the dense code by default", 
   expect_null(m$bayes_sparse)
   m0 <- fit_bayes(y ~ x + (1 | sp__) + (x | sp__@site), s, sparse = FALSE)
   expect_equal(m$B, m0$B, tolerance = 1e-3)
+})
+
+test_that("bayes = TRUE: B.init gives a warning, as INLA does not use it", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  # (it was ignored without a word)
+  expect_warning(fit_bayes(count ~ x + (1 | sp__), s, family = "poisson", B.init = c(0, 1)),
+                 "B.init is not used with bayes = TRUE")
+  # with ML.init = TRUE, it starts the fit by maximum likelihood
+  expect_no_warning(fit_bayes(count ~ x + (1 | sp__), s, family = "poisson", B.init = c(0, 1),
+                              ML.init = TRUE))
 })

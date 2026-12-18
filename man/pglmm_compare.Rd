@@ -235,9 +235,11 @@ correspond in order to the predictor (independent) variables in the
 formula. If \code{B.init} is not provided, these are estimated
 using \code{\link{lm}} or \code{\link{glm}} assuming no phylogenetic signal.
 A better approach might be to run \code{\link[lme4:lmer]{lmer}} and use the
-output fixed effects for \code{B.init}. It is not used with \code{bayes = TRUE}: INLA
-starts the fixed effects from its own initial values (\code{s2.init} and \code{ML.init}
-give the initial values of the variances).}
+output fixed effects for \code{B.init}. It is not used with \code{bayes = TRUE} (a warning
+is given): INLA starts the fixed effects from its own initial values (\code{s2.init} and
+\code{ML.init} give the initial values of the variances), except that with
+\code{ML.init = TRUE}, it starts the fit by maximum likelihood of binomial, gaussian and
+poisson models.}
 
 \item{calc.WAIC}{Should the WAIC be calculated and returned
 when doing a Bayesian PGLMM? Ignored if \code{bayes = FALSE}.}
