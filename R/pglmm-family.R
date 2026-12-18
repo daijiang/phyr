@@ -321,6 +321,9 @@ pglmm_family_nbinomial <- function() {
       if (any(Y < 0 | Y != round(Y))) {
         stop('family = "nbinomial" needs counts (integers, zero or larger) as response.', call. = FALSE)
       }
+      # (as poisson: the intercept would go to minus infinity)
+      if (all(Y == 0)) stop("The response is 0 for all observations, so the model cannot be fitted.",
+                            call. = FALSE)
       invisible(NULL)
     },
     # starting values of b and of the dispersion phi = 1 / theta from

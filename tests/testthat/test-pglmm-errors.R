@@ -44,6 +44,18 @@ test_that("responses that cannot be fitted by the family", {
   expect_error(pglmm(one ~ x + (1 | sp__), d, "binomial", cov_ranef = cr), "all successes")
   expect_error(pglmm(y ~ x + (1 | sp__), d, "binomial", cov_ranef = cr), "should be 0 or 1")
   expect_error(pglmm(zero ~ x + (1 | sp__), d, "poisson", cov_ranef = cr), "0 for all observations")
+  # (negative binomial: an intercept of -52 and a positive log-likelihood)
+  expect_error(pglmm(zero ~ x + (1 | sp__), d, "nbinomial", cov_ranef = cr), "0 for all observations")
+  # infinite responses and covariates (e.g. log(0)): the sparse code returned a
+  # fit of NaN, with convcode 0
+  d$cnt <- rep(0:3, 10)
+  for (sparse in c(TRUE, FALSE)) {
+    expect_error(pglmm(log(cnt) ~ x + (1 | sp__), d, cov_ranef = cr, sparse = sparse),
+                 "The response has 10 infinite values")
+    expect_error(pglmm(y ~ log(cnt) + (1 | sp__), d, cov_ranef = cr, sparse = sparse),
+                 "The fixed effect log\\(cnt\\) has infinite values")
+  }
+  expect_error(pglmm(log(cnt) ~ x + (1 | sp__), d, "poisson", cov_ranef = cr), "infinite value")
   expect_error(pglmm(y ~ x + (1 | sp__), d, "poisson", cov_ranef = cr), "zero or larger")
   expect_error(pglmm(zero ~ x + (1 | sp__), d, "binomial", cov_ranef = cr, method = "PQL"),
                "0 \\(no success\\) for all")

@@ -624,7 +624,21 @@ pglmm_check_rank <- function(formula, data) {
   fm <- reformulas::nobars(formula)
   mf <- tryCatch(model.frame(fm, data = data, na.action = stats::na.omit), error = function(e) NULL)
   if (is.null(mf) || !nrow(mf)) return(invisible(NULL))
+  # infinite values (e.g. log(0)) are kept by na.omit() and complete.cases():
+  # the sparse code returned a fit of NaN without an error
+  y <- model.response(mf)
+  if (is.numeric(y) && any(!is.finite(y))) {
+    nb <- sum(!is.finite(as.matrix(y)))
+    stop("The response has ", nb, " infinite value", if (nb > 1) "s", " (e.g. log(0)); drop ",
+         if (nb > 1) "these rows" else "this row", " or transform the response otherwise.", call. = FALSE)
+  }
   X <- model.matrix(attr(mf, "terms"), data = mf)
+  bad <- colnames(X)[colSums(!is.finite(X)) > 0]
+  if (length(bad)) {
+    stop("The fixed effect", if (length(bad) > 1) "s", " ", paste(bad, collapse = ", "), " ha",
+         if (length(bad) > 1) "ve" else "s", " infinite values (e.g. log(0)); drop these rows or ",
+         "transform the covariates otherwise.", call. = FALSE)
+  }
   if (!ncol(X)) {
     stop("Models without fixed effects (e.g. y ~ 0 + (1 | sp)) are not supported: keep the ",
          "intercept (y ~ 1 + (1 | sp)).", call. = FALSE)
