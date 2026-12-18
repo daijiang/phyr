@@ -392,3 +392,27 @@ test_that("ranef() works with bayesian models", {
   expect_named(r3[["1|sp__@site"]], c("sp", "site", "estimate", "sd", "lower", "upper"))
   expect_sum(b3, r3)
 })
+
+test_that("conditional variances of Laplace fits with negative weights give no NaN warnings", {
+  # (beta-binomial: the weight of a zero count with a large fitted mean is
+  # negative, where the log density is not concave)
+  set.seed(1)
+  phy <- ape::rcoal(25)
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:12), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  d$f <- factor(sample(c("a", "b", "c"), nrow(d), TRUE))
+  invisible(rnorm(25)); invisible(rnorm(12)); invisible(rnorm(nrow(d)))
+  for (k in 1:6) invisible(runif(nrow(d)))
+  d$n <- sample(3:8, nrow(d), TRUE)
+  set.seed(2)
+  p <- plogis(0.3 + 0.5 * d$x + rnorm(25, 0, 0.6)[match(d$sp, phy$tip.label)])
+  d$ybb <- rbinom(nrow(d), d$n, rbeta(nrow(d), p * 3, (1 - p) * 3))
+  m <- quiet(pglmm(cbind(ybb, n - ybb) ~ x + (1 | sp) + (1 | site), data = d, family = "betabinomial",
+                   REML = FALSE))
+  skip_if(all(m$sparse$w >= 0), "no negative weight in these data")
+  # ("NaNs produced" in log(wt))
+  expect_no_warning(r <- ranef(m, condVar = TRUE))
+  expect_false(anyNA(unlist(lapply(r, `[[`, "se"))))
+  expect_no_warning(p <- predict(m, se.fit = TRUE))
+  expect_false(anyNA(p$se.fit))
+})

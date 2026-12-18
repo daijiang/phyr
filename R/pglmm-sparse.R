@@ -1251,7 +1251,10 @@ pglmm_sparse_weval <- function(ss, pre, w, XR, has.obs, full = FALSE) {
   } else {
     as.numeric(Matrix::determinant(L, sqrt = FALSE)$modulus)
   }
-  out <- list(L = L, G = G, logdetV = logdetM - pre$logdetQ - sum(log(wt)))
+  # (the weights of the Laplace approximation, used for the conditional
+  # variances, can be negative where the log density is not concave: V is then
+  # not a covariance matrix, and log|V| is not used)
+  out <- list(L = L, G = G, logdetV = if (all(wt > 0)) logdetM - pre$logdetQ - sum(log(wt)) else NaN)
   if (full) {
     out$MiR <- MiR
     out$wt <- wt
