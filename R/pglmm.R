@@ -1237,6 +1237,8 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                   sparse = NULL, standardize_cov = c("diag", "det", "none"), method = c("Laplace", "PQL"),
                   sparse_method = c("precision", "flow"), weights = NULL) {
   pglmm_defunct_tree(tree, tree_site)
+  # a formula given as a string (as lme4), in the environment of the call
+  if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
   wexpr <- substitute(weights)
   data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),
                             function() weights)
@@ -1366,6 +1368,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       }
     }
   }
+  # (before the checks that name the family, e.g. of the weights)
+  pglmm_check_family(family, bayes)
   if (!is.null(pglmm_prior_weights(data)) && !bayes) {
     # (with bayes = TRUE, see communityPGLMM.bayes())
     if (family == "gaussian" && !isTRUE(sparse)) {
@@ -1383,7 +1387,6 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     optimizer <- match.arg(optimizer, valid_optimizers)
   }
 
-  pglmm_check_family(family, bayes)
   if (bayes) {
     # (before the fits, which can be long)
     prior <- pglmm_check_choice(prior, c("pc.prior.auto", "pc.prior", "uninformative", "inla.default"), "prior")

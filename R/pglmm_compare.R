@@ -278,6 +278,8 @@ pglmm_compare <- function(formula, family = "gaussian",
          "is added automatically. Use pglmm() for models with other random terms.", call. = FALSE)
   }
   family <- pglmm_family_name(family) # (stops when the data are given as family)
+  # a formula given as a string, in the environment of the call
+  if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
   data <- as.data.frame(data) # in case of tibbles
   wexpr <- substitute(weights)
   data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),

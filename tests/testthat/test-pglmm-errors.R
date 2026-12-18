@@ -419,3 +419,21 @@ test_that("clear errors: non-integer successes, zero-inflated binomial, level of
   V <- ape::vcv(ape::rcoal(10, tip.label = letters[1:10])) * 3
   expect_no_warning(suppressMessages(pglmm(y ~ x + (1 | sp__), d, cov_ranef = list(sp = V), sparse = FALSE)))
 })
+
+test_that("formulas given as strings, misspelled families with weights, a phylogeny as family", {
+  b <- err_data()
+  d <- b$d
+  cr <- list(sp = b$phy)
+  # ("No random terms specified, use lm or glm instead")
+  m <- pglmm("y ~ x + (1 | sp__)", d, cov_ranef = cr)
+  expect_equal(m$logLik, pglmm(y ~ x + (1 | sp__), d, cov_ranef = cr)$logLik)
+  # the family is checked first ("weights of binomail models need method = 'Laplace'")
+  expect_error(pglmm(pa ~ x + (1 | sp__), d, "binomail", cov_ranef = cr, weights = rep(2, nrow(d))),
+               "Did you mean \"binomial\"")
+  # a phylogeny in third position ("Was the data frame given as the second argument?")
+  expect_error(pglmm(y ~ x + (1 | sp__), d, b$phy), "Was a phylogeny given as the third argument")
+  # pglmm_compare(): a formula as a string
+  dc <- data.frame(x = rnorm(10), row.names = b$phy$tip.label)
+  dc$y <- dc$x + rnorm(10)
+  expect_equal(pglmm_compare("y ~ x", data = dc, phy = b$phy)$B, pglmm_compare(y ~ x, data = dc, phy = b$phy)$B)
+})

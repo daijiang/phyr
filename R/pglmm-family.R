@@ -105,7 +105,9 @@ pglmm_family_name <- function(family) {
   }
   if (is.data.frame(family) || is.list(family) || !is.character(family) || length(family) != 1) {
     stop("family should be a character string (e.g. \"binomial\") or a family object (e.g. ",
-         "binomial()). ", if (is.data.frame(family) || is.list(family)) {
+         "binomial()). ", if (inherits(family, c("phylo", "matrix", "Matrix"))) {
+           "Was a phylogeny given as the third argument? Give it in cov_ranef, e.g. cov_ranef = list(sp = tree)."
+         } else if (is.data.frame(family) || is.list(family)) {
            "Was the data frame given as the second argument? Give it as data = d."
          }, call. = FALSE)
   }
