@@ -451,3 +451,32 @@ test_that("zero-inflated models fit from the default start (log densities not co
   g <- glmmTMB::glmmTMB(y ~ x + (1 | sp) + (1 | site), data = d, family = poisson, ziformula = ~1, REML = TRUE)
   expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
 })
+
+test_that("joint ML fits restart from the corners of pairs of terms (zero-inflated negative binomial)", {
+  skip_on_cran()
+  # from the solution with b in the mode, the joint fit stayed at an optimum
+  # with 1|sp__ at zero, 0.40 below that of glmmTMB (-681.064)
+  set.seed(3)
+  tr <- ape::rcoal(30)
+  tr$tip.label <- paste0("s", 1:30)
+  d <- expand.grid(sp = tr$tip.label, site = paste0("site", 1:15), stringsAsFactors = FALSE)
+  V <- ape::vcv(tr)
+  V <- V / mean(diag(V))
+  bsp <- setNames(as.vector(t(chol(V)) %*% rnorm(30)) * 0.7, tr$tip.label)
+  bsite <- setNames(rnorm(15, sd = 0.5), paste0("site", 1:15))
+  d$x <- rnorm(nrow(d))
+  d$eta <- 0.3 + 0.5 * d$x + bsp[d$sp] + bsite[d$site] + rnorm(30)[match(d$sp, tr$tip.label)] * 0.3
+  set.seed(3)
+  y0 <- rpois(nrow(d), exp(d$eta + 1)) * (runif(nrow(d)) > 0.6) # (as in the original check)
+  d$y <- rnbinom(nrow(d), mu = exp(d$eta + 1), size = 3) * (runif(nrow(d)) > 0.6)
+  m <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, family = "zeroinflated.nbinomial",
+             cov_ranef = list(sp = tr), REML = FALSE)
+  expect_gt(m$ss[["1|sp__"]], 0.1)
+  skip_if_not_installed("glmmTMB")
+  d$spf <- factor(d$sp, levels = tr$tip.label)
+  d$dummy <- factor(1)
+  rownames(V) <- colnames(V) <- tr$tip.label
+  g <- glmmTMB::glmmTMB(y ~ x + (1 | spf) + propto(0 + spf | dummy, V) + (1 | site), ziformula = ~1,
+                        data = d, family = glmmTMB::nbinom2)
+  expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
+})

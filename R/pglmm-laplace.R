@@ -843,9 +843,18 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
     sb <- tryCatch(sqrt(diag(solve(md1$G))), error = function(e) NULL)
     if (length(sb) != p || !all(is.finite(sb) & sb > 0)) sb <- rep(1, p)
     sc <- c(sb, rep(1, np))
-    o2 <- pglmm_laplace_optim(function(par) objective(par * sc, FALSE, FALSE), c(st$beta, o1$par) / sc,
-                              c(rep(-Inf, p), lower), ctrl,
-                              grad = function(par) gradient(par * sc, FALSE, FALSE) * sc)
+    # with the restarts of pglmm_optim_corners() too (from the corners of the
+    # pairs of terms, and inside the variances at zero): from the solution of
+    # o1, the joint fit could stay at a boundary optimum (a variance at zero)
+    # of the likelihood of zero-inflated negative binomial models, below a
+    # better one (by 0.4 to 0.7 in 2 of 20 simulated data sets); with the
+    # fixed effects and the dispersion, the restarts are screened with 10
+    # iterations (2 did not reach the better optimum)
+    o2 <- pglmm_optim_corners(function(x, iter.max = maxit) {
+      pglmm_laplace_optim(function(par) objective(par * sc, FALSE, FALSE), x,
+                          c(rep(-Inf, p), lower), modifyList(ctrl, list(iter.max = iter.max)),
+                          grad = function(par) gradient(par * sc, FALSE, FALSE) * sc)
+    }, c(st$beta, o1$par) / sc, lapply(pairs, function(pr) pr + p), var.idx = p + iq, screen = 10)
     o2$par <- o2$par * sc
     convcode <- o2$convergence
     message.opt <- o2$message

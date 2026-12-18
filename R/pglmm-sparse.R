@@ -1167,7 +1167,8 @@ pglmm_sparse_pairs <- function(terms) {
 #
 # The best solution is returned, with the total number of evaluations of the
 # function.
-pglmm_optim_corners <- function(run, x0, pairs, lb = pglmm_var_lb, screen = 2, zeros = TRUE) {
+pglmm_optim_corners <- function(run, x0, pairs, lb = pglmm_var_lb, screen = 2, zeros = TRUE,
+                                var.idx = seq_along(x0)) {
   best <- run(x0)
   n.eval <- best$evaluations[["function"]]
   for (pr in pairs) {
@@ -1188,7 +1189,9 @@ pglmm_optim_corners <- function(run, x0, pairs, lb = pglmm_var_lb, screen = 2, z
     }
   }
   if (zeros) {
-    for (k in which(best$par <= lb * (1 + 1e-8) & x0 > 10 * lb)) {
+    # (var.idx: the positions of the variances in x, e.g. after the fixed
+    # effects of the joint ML fits of the Laplace approximation)
+    for (k in intersect(which(best$par <= lb * (1 + 1e-8) & x0 > 10 * lb), var.idx)) {
       cand <- lapply(x0[k] * 10^-(1:4), function(v) {
         x <- best$par
         x[k] <- v
