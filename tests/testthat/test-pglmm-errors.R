@@ -462,3 +462,11 @@ test_that("repulsion of the wrong length names the terms, and unrooted phylogeni
   expect_false(ape::is.rooted(poly))
   expect_no_warning(pglmm(y ~ x + (1 | sp__), d, cov_ranef = list(sp = poly)))
 })
+
+test_that("complete separation by a covariate gives a warning (huge standard errors)", {
+  set.seed(1)
+  d <- data.frame(g = factor(rep(1:10, each = 20)), x = rnorm(200))
+  d$y <- as.numeric(d$x > 0)
+  expect_warning(suppressMessages(pglmm(y ~ x + (1 | g), d, family = "binomial")),
+                 "complete separation")
+})

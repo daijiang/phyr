@@ -795,6 +795,17 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   dimnames(B.cov) <- list(colnames(X), colnames(X))
   B.se <- as.matrix(sqrt(diag(B.cov)))
   B.zscore <- B / B.se
+  # fixed effects that the data do not determine: standard errors that are
+  # not available or huge (e.g. 1e12 with complete separation, which gave no
+  # warning)
+  bad <- !is.finite(B.se[, 1]) | B.se[, 1] > 1e4 * (1 + abs(B[, 1]))
+  if (any(bad)) {
+    warning("The standard errors of the fixed effects ", paste(rownames(B)[bad], collapse = ", "),
+            " are huge or not available: the data may not determine them, e.g. with ",
+            "complete separation (a predictor, or a combination of them, predicts a ",
+            "response at its bound perfectly, as all zeros above a value of a covariate). ",
+            "Check the data and the fixed effects, or simplify the model.", call. = FALSE)
+  }
 
   cur <- md$cur
   th <- unname(ss[seq_len(nt)])

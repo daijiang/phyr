@@ -100,6 +100,7 @@
 * `emmeans(component = "zi")` gives the estimated marginal means of the zero inflation (logit scale, as `glmmTMB`); `component` was ignored, and the means were those of the conditional model. Other components (e.g. `"response"`) give an error.
 * `random.effects` lists work with `subset`, and with missing values in the variables of a `ziformula` (their vectors and matrices, for the rows of the data given, are subset with the data; both gave an error); variables of a `ziformula` found outside the data (in the environment of the formula) are subset with the data by `subset` (an error).
 * `bayes = TRUE` with nested terms given to INLA as lists (`bayes_nested_matrix_as_list = TRUE`, or a singular nested matrix): the levels of `1|sp@site__` were labeled with the wrong grouping variables in `ranef()` (species as sites and sites as species), and `predict(newdata)` did not find them. The columns of `ranef()` are in the order of the term.
+* Families other than gaussian (`bayes = FALSE`): a warning when the standard errors of fixed effects are huge or not available, e.g. with complete separation by a covariate (the fit reported convergence, with standard errors of 1e12, without a warning of phyr).
 
 ## Documentation
 
