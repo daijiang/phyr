@@ -133,13 +133,29 @@ pglmm_laplace_mode <- function(beta, ss, lp, st, fit.beta = FALSE, maxit = 50, t
   dec.old <- Inf
   for (it in 0:maxit) {
     w <- cur$w
+    # The Newton step needs M positive definite. It is when w > 0 (log
+    # densities concave in eta), but the observed information w of a zero of
+    # the zero-inflated families, or of beta data near 0 or 1, is negative
+    # where the log density is convex, e.g. at the start (v = 0) with large
+    # variances, where the search failed. The step is then that of a modified
+    # Newton method, with w at least zero (an ascent direction, with the line
+    # search below); the log determinant at the mode uses the exact w.
+    L <- NULL
+    if (any(w < 0)) {
+      L <- tryCatch(pglmm_laplace_factor(pre, pglmm_laplace_mvals(M, pre, th, w, s2)),
+                    error = function(e) NULL)
+      modified <- is.null(L)
+      if (modified) w <- pmax(w, 0)
+    } else {
+      modified <- FALSE
+    }
     den <- 1 + s2 * w
     wt <- w / den
     res <- cur$g # the score of log p(y | eta): y - m for canonical links
     e <- (res + w * cur$o) / den
     gv <- thc * pglmm_sptmv(Z, e) - cur$Qv
-    M@x <- pglmm_sparse_mvals(pre, th, pglmm_spmv(pre$wmap, wt))
-    L <- pglmm_laplace_factor(pre, M)
+    M <- pglmm_laplace_mvals(M, pre, th, w, s2)
+    if (is.null(L) || modified) L <- pglmm_laplace_factor(pre, M)
     if (fit.beta) {
       ip <- seq_len(p)
       WX <- wt * X
@@ -185,6 +201,18 @@ pglmm_laplace_mode <- function(beta, ss, lp, st, fit.beta = FALSE, maxit = 50, t
   st$v <- cur$v
   st$o <- cur$o
   if (fit.beta) st$beta <- cur$beta
+  if (modified) {
+    # M with the exact weights at the mode (an error if it is not positive
+    # definite: the mode is then not a maximum), and G = X' V^-1 X with them
+    w <- cur$w
+    wt <- w / (1 + s2 * w)
+    L <- pglmm_laplace_factor(pre, pglmm_laplace_mvals(M, pre, th, w, s2))
+    if (fit.beta) {
+      WX <- wt * X
+      R <- thc * as.matrix(Matrix::crossprod(Z, WX))
+      G <- crossprod(X, WX) - crossprod(R, pglmm_sparse_solve(L, pre, R))
+    }
+  }
   logdetK <- if (isTRUE(pre$ldl)) {
     sum(log(abs(Matrix::diag(L))))
   } else {
@@ -192,6 +220,13 @@ pglmm_laplace_mode <- function(beta, ss, lp, st, fit.beta = FALSE, maxit = 50, t
   }
   ll <- cur$pen + lp$const - 0.5 * (logdetK - pre$logdetQ) - 0.5 * sum(log1p(s2 * cur$w))
   list(ll = ll, cur = cur, L = L, G = G, conv = conv, iterations = it)
+}
+
+# M = Q / s2 + Z' W Z of pglmm_laplace_mode() for the weights w of the
+# observations (with 1|obs of variance s2, w / (1 + s2 w))
+pglmm_laplace_mvals <- function(M, pre, th, w, s2) {
+  M@x <- pglmm_sparse_mvals(pre, th, pglmm_spmv(pre$wmap, w / (1 + s2 * w)))
+  M
 }
 
 # The factorization of M in pglmm_laplace_mode(): an error when M is not
@@ -203,14 +238,23 @@ pglmm_laplace_mode <- function(beta, ss, lp, st, fit.beta = FALSE, maxit = 50, t
 pglmm_laplace_factor <- function(pre, M) {
   # (the warning is muffled and the error given after the factorization has
   # returned: an error from the handler would leave CHOLMOD in the middle of
-  # its computation, which then hung the next factorizations)
+  # its computation, which then hung the next factorizations; recent versions
+  # of Matrix give an error after the warning, "leading principal minor of
+  # order k is not positive", which is given as the same error)
   bad <- FALSE
-  L <- withCallingHandlers(pglmm_sparse_factor(pre, M), warning = function(w) {
-    if (grepl("not positive definite", conditionMessage(w), fixed = TRUE)) {
+  L <- tryCatch(
+    withCallingHandlers(pglmm_sparse_factor(pre, M), warning = function(w) {
+      if (grepl("not positive definite", conditionMessage(w), fixed = TRUE)) {
+        bad <<- TRUE
+        invokeRestart("muffleWarning")
+      }
+    }),
+    error = function(e) {
+      if (!grepl("not positive", conditionMessage(e), fixed = TRUE)) stop(e)
       bad <<- TRUE
-      invokeRestart("muffleWarning")
+      NULL
     }
-  })
+  )
   if (bad) stop("The matrix of the mode is not positive definite.", call. = FALSE)
   L
 }
@@ -616,11 +660,12 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
       stop("The model could not be fitted: the log-likelihood or the fixed effects could not be computed near the ",
            "estimates (", conditionMessage(e), "). ",
            if (pglmm_trials_family(family)) {
-             paste0("With binomial data, this happens with complete separation: a predictor ",
+             paste0("With binomial data, this can happen with complete separation: a predictor ",
                     "(or a combination of them) predicts the response perfectly (glm() then ",
                     "warns that fitted probabilities are numerically 0 or 1). ")
            },
-           "Check the fixed effects, or simplify the model.", call. = FALSE)
+           "Check the fixed effects, try other starting values (s2.init), or simplify the model.",
+           call. = FALSE)
     }
   )
   B <- fit$B
