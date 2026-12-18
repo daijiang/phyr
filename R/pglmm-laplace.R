@@ -718,6 +718,7 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   # inaccurate for their standard errors
   zx <- if (!is.null(zd)) pglmm_x_cond(zd$X)
   Zs <- if (!is.null(zd)) zd$X %*% zx$A
+  if (!is.null(zd) && any(zd$offset != 0)) attr(Zs, "zi.offset") <- zd$offset
   lp <- pglmm_laplace_prep(pre, X, Y, size, family, has.obs, offset, wt = dd$wt, Zz = Zs)
   spec <- lp$spec
   spec$check(Y, size)
@@ -855,7 +856,7 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
     zi.cov <- if (is.null(fit$zi.cov)) matrix(NA_real_, lp$nzi, lp$nzi) else zx$A %*% fit$zi.cov %*% t(zx$A)
     dimnames(zi.cov) <- list(names(zi.coef), names(zi.coef))
     zi <- list(
-      zi = unname(stats::plogis(as.vector(zd$X %*% zi.coef))), zi.coef = zi.coef,
+      zi = unname(stats::plogis(as.vector(zd$X %*% zi.coef) + zd$offset)), zi.coef = zi.coef,
       zi.cov = zi.cov, zi.se = sqrt(diag(zi.cov)), ziformula = ziformula,
       zi.terms = zd$terms, zi.xlevels = zd$xlevels, zi.contrasts = zd$contrasts
     )
@@ -864,6 +865,18 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
     results$sparse$Zz <- Zs
     if (length(phi) > lp$nzi) zi <- c(list(theta = 1 / phi[1]), zi)
     results <- append(results, zi, after = match("s2resid", names(results)))
+  }
+  # the covariance of the fixed effects and the coefficients of zero
+  # inflation (logit scale: those of the ziformula, or for a constant zi,
+  # logit(zi) = log(odds)), see pglmm_zi_joint()
+  if (!is.null(fit$zi.Bcov)) {
+    if (lp$nzi) {
+      results$zi.Bcov <- fit$zi.Bcov %*% t(zx$A)
+    } else {
+      odds <- phi[which(spec$disp$name == "zi")]
+      results$zi.Bcov <- fit$zi.Bcov / odds
+      results$zi.logit.var <- unname(fit$zi.var[1, 1] / odds^2)
+    }
   }
   class(results) <- c("communityPGLMM", "pglmm")
   results
@@ -893,6 +906,14 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
   # covariance matrix (NULL without them)
   nzi.at <- nd - lp$nzi + seq_len(lp$nzi)
   zi.cov <- NULL
+  # the parameters of zero inflation in phi (the coefficients of the
+  # ziformula, or the odds of a constant zi), their covariance matrix with
+  # the fixed effects (zi.Bcov: the uncertainty of predictions of the mean of
+  # the response, (1 - zi) mu, includes that of zi), and for a constant zi,
+  # the variance of its odds (zi.var)
+  zi.at <- if (lp$nzi) nzi.at else if (has.disp) which(lp$spec$disp$name == "zi") else integer(0)
+  zi.Bcov <- NULL
+  zi.var <- NULL
   lower <- c(rep(pglmm_var_lb, q), if (has.disp) lp$disp.lower)
   # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
   # then transformed back: with covariates that have a large mean, the
@@ -973,9 +994,15 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
       par <- c(ss, if (has.disp) phi)
       keep <- c(which(ss > 1e-4), if (has.disp) q + which(phi > lp$disp.lower + 1e-3))
       rc <- if (length(keep)) pglmm_laplace_reml_cov(lp, st, par, keep)
+      iz <- match(q + zi.at, keep)
       if (!is.null(rc)) {
         B.cov <- B.cov + rc$J %*% rc$V %*% t(rc$J)
         if (lp$nzi) zi.cov <- rc$V[match(q + nzi.at, keep), match(q + nzi.at, keep), drop = FALSE]
+        # (b depends on psi through J: the covariance of b and zi is J V)
+        if (length(zi.at) && !anyNA(iz)) {
+          zi.Bcov <- rc$J %*% rc$V[, iz, drop = FALSE]
+          zi.var <- rc$V[iz, iz, drop = FALSE]
+        }
       } else if (lp$nzi) {
         zi.cov <- pglmm_laplace_hess_cov(lp, st, par, keep, list(q + nzi.at), REML = TRUE)[[1]]
       }
@@ -1025,9 +1052,18 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
       # when the gradient is not available (e.g. no derivatives in phi)
       # (with badly scaled parameters, e.g. counts of up to 1e9, the gradient
       # can be too inaccurate for its differences: then from log L too)
-      cv <- pglmm_laplace_hess_cov(lp, st, o2$par, keep, list(ip, p + q + nzi.at), REML = FALSE)
+      jz <- p + q + zi.at
+      joint <- length(zi.at) && all(jz %in% keep)
+      cv <- pglmm_laplace_hess_cov(lp, st, o2$par, keep,
+                                   c(list(ip, p + q + nzi.at), if (joint) list(c(ip, jz))),
+                                   REML = FALSE)
       B.cov <- cv[[1]]
       if (lp$nzi) zi.cov <- cv[[2]]
+      if (joint && !is.null(cv[[3]])) {
+        iz <- p + seq_along(zi.at)
+        zi.Bcov <- cv[[3]][ip, iz, drop = FALSE]
+        zi.var <- cv[[3]][iz, iz, drop = FALSE]
+      }
       if (is.null(B.cov)) B.cov <- matrix(NA_real_, p, p)
     }
     md <- pglmm_laplace_mode_final(B, ss, lp, st, phi = phi)
@@ -1037,8 +1073,10 @@ pglmm_laplace_fit <- function(lp, sf, pairs, s20, B.init, REML = TRUE, reltol = 
   # -log|X' V^-1 X| / 2 = -log|Xs' V^-1 Xs| / 2 + log|det A|
   B <- as.vector(cx$A %*% B)
   if (!is.null(B.cov)) B.cov <- cx$A %*% B.cov %*% t(cx$A)
+  if (!is.null(zi.Bcov)) zi.Bcov <- cx$A %*% zi.Bcov
   if (REML) LL <- LL + cx$logdetA
-  list(B = B, B.cov = B.cov, zi.cov = zi.cov, ss = ss, phi = phi, md = md, LL = LL,
+  list(B = B, B.cov = B.cov, zi.cov = zi.cov, zi.Bcov = zi.Bcov, zi.var = zi.var, ss = ss,
+       phi = phi, md = md, LL = LL,
        convcode = convcode, message.opt = message.opt, n.eval = n.eval)
 }
 
@@ -1086,21 +1124,43 @@ pglmm_zi_design <- function(ziformula, data) {
   if (any(!is.finite(X))) {
     stop("The model matrix of ziformula has missing or infinite values (e.g. log(0)).", call. = FALSE)
   }
+  offset <- stats::model.offset(mf)
+  if (is.null(offset)) offset <- rep(0, nrow(X))
+  if (any(!is.finite(offset))) {
+    stop("The offset of ziformula has missing or infinite values.", call. = FALSE)
+  }
   if (qr(X)$rank < ncol(X)) {
     stop("The model matrix of ziformula is not of full rank: some of its coefficients cannot be ",
          "estimated (e.g. collinear covariates, or an empty level of a factor).", call. = FALSE)
   }
   attr(tt, ".Environment") <- environment(ziformula)
-  list(X = X, terms = tt, xlevels = stats::.getXlevels(tt, mf),
+  list(X = X, offset = as.vector(offset), terms = tt, xlevels = stats::.getXlevels(tt, mf),
        contrasts = attr(X, "contrasts"))
+}
+
+# The model matrix of the ziformula of a fit for the rows of newdata (X), and
+# its offset (0 if none). The variables of the ziformula must be in newdata
+# (as those of the fixed effects, pglmm_predict_X()): model.frame() would
+# otherwise take them from the environment of the formula, e.g. a variable of
+# the same name in the global environment.
+pglmm_zi_newX <- function(object, newdata) {
+  tt <- object$zi.terms
+  newdata <- as.data.frame(newdata)
+  vars <- all.vars(tt)
+  miss <- setdiff(vars, names(newdata))
+  if (length(miss)) {
+    stop("newdata does not have the variable", if (length(miss) > 1) "s", " of the ziformula: ",
+         paste(miss, collapse = ", "), ".", call. = FALSE)
+  }
+  mf <- stats::model.frame(tt, newdata, xlev = object$zi.xlevels, na.action = stats::na.pass)
+  Xn <- stats::model.matrix(tt, mf, contrasts.arg = object$zi.contrasts)
+  off <- stats::model.offset(mf)
+  list(X = Xn, offset = if (is.null(off)) 0 else as.vector(off))
 }
 
 # The probabilities of zero inflation of a fit with a ziformula for the rows
 # of newdata
 pglmm_zi_predict <- function(object, newdata) {
-  tt <- object$zi.terms
-  mf <- stats::model.frame(tt, as.data.frame(newdata), xlev = object$zi.xlevels,
-                           na.action = stats::na.pass)
-  Xn <- stats::model.matrix(tt, mf, contrasts.arg = object$zi.contrasts)
-  unname(stats::plogis(as.vector(Xn %*% object$zi.coef)))
+  Z <- pglmm_zi_newX(object, newdata)
+  unname(stats::plogis(as.vector(Z$X %*% object$zi.coef) + Z$offset))
 }

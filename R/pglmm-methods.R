@@ -311,7 +311,11 @@ update.communityPGLMM <- function(object, formula., ..., evaluate = TRUE) {
 #' log-likelihood of INLA as `logLik`, with `DIC` and `WAIC`.
 #'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].
-#' @param effects The rows to return: `"fixed"`, `"ran_pars"` or both.
+#' @param effects The rows to return: `"fixed"`, `"ran_pars"` or both. For
+#'   zero-inflated models fitted with `bayes = FALSE`, the fixed effects include
+#'   the coefficients of zero inflation (logit scale; those of `ziformula`, or
+#'   the intercept of a constant zi), and a column `component` tells them
+#'   (`"zi"`) from the others (`"cond"`), as `broom.mixed` for `glmmTMB`.
 #' @param labels The labels of the random terms: `"phyr"` (variances, labeled by the
 #'   names of the terms) or `"broom.mixed"` (standard deviations, labeled as
 #'   `broom.mixed`, see Details).
@@ -367,6 +371,23 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
       f$conf.high <- ci[nm, 2]
     }
     out$fixed <- f
+    # the coefficients of zero inflation (logit scale), as broom.mixed for
+    # glmmTMB: rows of the component "zi"
+    zc <- pglmm_zi_coefs(x)
+    if (!is.null(zc)) {
+      zse <- sqrt(diag(zc$cov))
+      z <- data.frame(effect = "fixed", group = NA_character_, term = names(zc$coef),
+                      estimate = unname(zc$coef), std.error = unname(zse),
+                      statistic = unname(zc$coef / zse),
+                      p.value = unname(2 * stats::pnorm(-abs(zc$coef / zse))),
+                      stringsAsFactors = FALSE)
+      if (conf.int) {
+        zci <- confint(x, parm = "zi", level = conf.level)
+        z$conf.low <- unname(zci[, 1])
+        z$conf.high <- unname(zci[, 2])
+      }
+      out$zi <- z
+    }
   }
   if ("ran_pars" %in% effects) {
     vc <- VarCorr(x)
@@ -395,7 +416,9 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
     }
     out$ran_pars <- r
   }
+  comp <- if (!is.null(out$zi)) rep(ifelse(names(out) == "zi", "zi", "cond"), vapply(out, nrow, 1L))
   out <- do.call(rbind, unname(out))
+  if (!is.null(comp)) out <- cbind(out[1], component = comp, out[-1], stringsAsFactors = FALSE)
   rownames(out) <- NULL
   out
 }

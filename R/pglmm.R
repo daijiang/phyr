@@ -655,12 +655,15 @@
 #'   ziformula = ~ x)`), and for these zero-inflated families. `NULL` (default): the family as
 #'   given (a constant `zi` for the zero-inflated families); `~1`: a constant `zi` (the
 #'   zero-inflated family, also with `bayes = TRUE`); `~0`: no zero inflation (the count
-#'   family). Formulas with covariates are only available with `bayes = FALSE`. The fitted
+#'   family). Formulas with covariates (or an offset, e.g. `~ 1 + offset(o)`, a known part of
+#'   the logit of `zi`, as in `glmmTMB`) are only available with `bayes = FALSE`. The fitted
 #'   model has the coefficients in `zi.coef` (logit scale; their covariance matrix in
 #'   `zi.cov`, standard errors in `zi.se`, shown by `summary()`) and the probability of each
-#'   observation in `zi`; `predict(newdata, type = "response")`, `simulate(newdata)` and the
-#'   ggeffects methods compute `zi` for the rows of `newdata`. Rows with missing values in
-#'   the variables of `ziformula` are not used.
+#'   observation in `zi`; `predict(newdata, type = "response")` (and `type = "zprob"`),
+#'   `simulate(newdata)` and the ggeffects methods compute `zi` for the rows of `newdata`,
+#'   which must have the variables of `ziformula`. `tidy()`, `confint()` and
+#'   `emmeans(component = "zi")` give the coefficients of zero inflation (of a constant zi
+#'   too). Rows with missing values in the variables of `ziformula` are not used.
 #' @param na.action What to do with the rows of `data` with missing values (in the
 #'   response, the fixed effects, the variables of the random terms or the weights), as in
 #'   [lm()] and `lme4`: [na.omit] (or `NULL`, the default, which does not depend on
@@ -870,6 +873,11 @@
 #'   coefficients of the probability of zero inflation (logit scale), their covariance matrix
 #'   and standard errors (as \code{fixef(m)$zi} and \code{vcov(m)$zi} of \code{glmmTMB}), and
 #'   the formula.}
+#' \item{zi.Bcov, zi.logit.var}{for zero-inflated models (\code{bayes = FALSE}): the covariance
+#'   matrix of the fixed effects and the coefficients of zero inflation (those of the
+#'   \code{ziformula}, or \code{logit(zi)} of a constant zi, whose variance is
+#'   \code{zi.logit.var}), for the standard errors of the predictions of the mean
+#'   (\code{predict(type = "response")}).}
 #' \item{samp_var}{for models with known sampling variances, the sampling variances of the
 #'   observations used (\code{samp_var.resid}: whether the model has a residual variance);
 #'   see [pglmm_heterogeneity()]}

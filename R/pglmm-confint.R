@@ -28,7 +28,11 @@
 #' `standardize_cov = "det"` or `"none"`, multiply them by `scale_factors` to
 #' compare them with other terms; see [VarCorr()]). The dispersion parameters
 #' of the families (`theta`, `shape`, `phi` and `zi` of the fitted model) are
-#' estimated again at each point of the profiles, but get no intervals here.
+#' estimated again at each point of the profiles, but get no intervals here,
+#' except the coefficients of zero inflation of zero-inflated models fitted
+#' with `bayes = FALSE` (those of `ziformula`, or the intercept `logit(zi)` of a
+#' constant zi): Wald intervals on the logit scale, in rows named
+#' `"zi~(Intercept)"`, ... (as `glmmTMB`).
 #'
 #' For models fitted with `bayes = TRUE`, the intervals are equal-tailed
 #' credible intervals: for `level = 0.95`, those reported by INLA (`B.ci`,
@@ -39,12 +43,13 @@
 #' @param parm The parameters: names (the names of the fixed effects, and of
 #'   the random terms as in [VarCorr()], e.g. `"1|sp__"`, and `"residual"`)
 #'   or positions in the rows of the result; `"fixed"` for all the fixed
-#'   effects, `"random"` for all the variances. Default: all.
+#'   effects, `"random"` for all the variances, `"zi"` for the coefficients of
+#'   zero inflation. Default: all.
 #' @param level The confidence level.
 #' @param ... Ignored.
 #' @return A matrix with one row for each parameter (fixed effects, then the
-#'   variances of the random terms) and two columns, the lower and upper
-#'   limits.
+#'   variances of the random terms, then the coefficients of zero inflation)
+#'   and two columns, the lower and upper limits.
 #' @seealso [VarCorr()], [pglmm_profile_LRT()].
 #' @examples
 #' # community data: abundance of each species at each site
@@ -71,7 +76,11 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
   B <- setNames(as.vector(object$B), bn)
   vc <- VarCorr(object)
   vnames <- rownames(vc)
-  all <- c(names(B), vnames)
+  # the coefficients of zero inflation (bayes = FALSE)
+  zc <- pglmm_zi_coefs(object)
+  if (!is.null(zc)) names(zc$coef) <- paste0("zi~", names(zc$coef))
+  znames <- names(zc$coef)
+  all <- c(names(B), vnames, znames)
   if (missing(parm)) {
     parm <- all
   } else if (is.numeric(parm)) {
@@ -79,7 +88,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
     parm <- all[parm]
   } else {
     parm <- unique(unlist(lapply(parm, function(z) {
-      switch(z, fixed = names(B), random = vnames, z)
+      switch(z, fixed = names(B), random = vnames, zi = znames, z)
     })))
     bad <- setdiff(parm, all)
     if (length(bad)) {
@@ -107,6 +116,12 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
     se <- setNames(as.vector(object$B.se), names(B))
     z <- qnorm(1 - a)
     out[fx, ] <- cbind(B[fx] - z * se[fx], B[fx] + z * se[fx])
+  }
+  zx <- intersect(parm, znames)
+  if (length(zx)) {
+    se <- setNames(sqrt(diag(zc$cov)), znames)
+    z <- qnorm(1 - a)
+    out[zx, ] <- cbind(zc$coef[zx] - z * se[zx], zc$coef[zx] + z * se[zx])
   }
   rv <- intersect(parm, vnames)
   if (!length(rv)) return(out)

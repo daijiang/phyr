@@ -462,7 +462,12 @@ fitted.communityPGLMM <- function(object, ...) {
 #' @param type Whether the predicted values are on the scale of the linear
 #'   predictor (`"link"`, default) or of the response (`"response"`: the mean
 #'   of the response, the inverse link of the linear predictor, times
-#'   \eqn{1 - zi}{1 - zi} for the zero-inflated families).
+#'   \eqn{1 - zi}{1 - zi} for the zero-inflated families). For zero-inflated
+#'   models, as `glmmTMB`: `"conditional"`, the mean of the count (or
+#'   binomial) distribution, without the zero inflation (the inverse link of
+#'   the linear predictor; for other models, the same as `"response"`),
+#'   `"zprob"`, the probability of zero inflation `zi`, and `"zlink"`, its
+#'   logit (`bayes = FALSE`; these two do not depend on `re.form`).
 #' @param cov_ranef A named list as `cov_ranef` of [pglmm()], with phylogenies (or
 #'   covariance matrices) that include species of `newdata` that are not in the data
 #'   used to fit the model, to predict their random effects from the phylogeny (see
@@ -483,13 +488,15 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   without phylogeny that is not in the data (`allow.new.levels = TRUE`)
 #'   adds the variance of the term, and other new levels give `NA`. With
 #'   `type = "response"`, the standard errors are on the scale of the response
-#'   (delta method). With `newdata = NULL`, the predictions are those of the
+#'   (delta method; for zero-inflated models, they include the uncertainty of
+#'   zi and its covariance with the fixed effects, as `glmmTMB`). With `newdata = NULL`, the predictions are those of the
 #'   rows of the data used for the fit (the same as without `se.fit`, with the
 #'   estimates of the observation-level term `1|obs` of binomial and poisson models),
 #'   and the standard errors leave out the uncertainty of the estimates of `1|obs`.
 #' @param interval `"confidence"` for confidence intervals of the predictions
 #'   (on the scale of the linear predictor, transformed with `type =
-#'   "response"`), from the standard errors of `se.fit`. For models fitted
+#'   "response"`), from the standard errors of `se.fit` (for the mean of
+#'   zero-inflated models, those of its logarithm, from its standard error). For models fitted
 #'   with `bayes = TRUE`, credible intervals from samples of the posterior
 #'   (see Details), also given by `"credible"` (only for these models).
 #' @param level Confidence (or credible) level of the intervals.
@@ -546,7 +553,7 @@ fitted.communityPGLMM <- function(object, ...) {
 #' @method predict communityPGLMM
 #' @export
 predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
-                                   type = c("link", "response"),
+                                   type = c("link", "response", "conditional", "zprob", "zlink"),
                                    allow.new.levels = FALSE, se.fit = FALSE,
                                    interval = c("none", "confidence", "credible"), level = 0.95,
                                    cov_ranef = NULL, nsamp = 1000, ...) {
@@ -568,6 +575,10 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   if (interval == "confidence" && (!is.numeric(level) || length(level) != 1 || !is.finite(level) ||
                                    level <= 0 || level >= 1)) {
     stop("level should be a number between 0 and 1 (e.g. 0.95).", call. = FALSE)
+  }
+  if (type %in% c("conditional", "zprob", "zlink")) {
+    return(pglmm_predict_zi_types(object, newdata, re.form, type, allow.new.levels, se.fit,
+                                  interval, level, cov_ranef, nsamp, ...))
   }
   re.terms <- pglmm_re_form_terms(object, re.form)
   no.re <- identical(re.terms, character(0))
@@ -621,6 +632,25 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   linkinv <- pglmm_linkinv(object$family, object, newdata)
   fit <- matrix(if (type == "response") linkinv(eta) else eta, ncol = 1,
                 dimnames = list(rownames(newdata), "Y_hat"))
+  # the mean of zero-inflated models, (1 - zi) mu: its standard errors by the
+  # delta method, with the uncertainty of zi and its covariance with the fixed
+  # effects, and the intervals from those of its log (positive)
+  zj <- if (want.se && type == "response") pglmm_zi_joint(object, newdata, fx$X)
+  if (!is.null(zj)) {
+    spec <- pglmm_family_spec(object$family)
+    mu <- spec$linkinv(eta)
+    dmu <- abs(stats::make.link(spec$link)$mu.eta(eta))
+    a <- (1 - zj$zi) * dmu
+    b <- -mu * zj$zi * (1 - zj$zi)
+    se <- sqrt(pmax(a^2 * se^2 + b^2 * zj$var + 2 * a * b * zj$cov, 0))
+    if (interval == "confidence") {
+      z <- stats::qnorm(1 - (1 - level) / 2)
+      r <- fit[, 1]
+      fit <- cbind(fit, lower = r * exp(-z * se / r), upper = r * exp(z * se / r))
+    }
+    if (!isTRUE(se.fit)) return(fit)
+    return(list(fit = fit, se.fit = stats::setNames(se, rownames(newdata))))
+  }
   if (interval == "confidence") {
     z <- stats::qnorm(1 - (1 - level) / 2)
     lu <- cbind(lower = eta - z * se, upper = eta + z * se)
@@ -630,6 +660,102 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   if (!isTRUE(se.fit)) return(fit)
   if (type == "response") se <- se * abs(pglmm_mu_eta(object, eta, newdata))
   list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
+}
+
+# Zero inflation of a model fitted with bayes = FALSE by the rows of newdata
+# (X: their model matrix of the fixed effects): the probabilities zi, and the
+# variances of the linear predictor of zi (logit scale, var) and its
+# covariances with x'b (cov); NULL for other models or when the covariances
+# are not available (then those of earlier fits, without the uncertainty of
+# zi). See pglmm_zi_coefs().
+pglmm_zi_joint <- function(object, newdata, X) {
+  zc <- pglmm_zi_coefs(object)
+  if (is.null(zc) || is.null(object$zi.Bcov) || anyNA(zc$cov)) return(NULL)
+  Z <- pglmm_zi_X(object, newdata)
+  lin <- as.vector(Z$X %*% zc$coef) + Z$offset
+  list(zi = stats::plogis(lin), var = rowSums((Z$X %*% zc$cov) * Z$X),
+       cov = rowSums((X %*% object$zi.Bcov) * Z$X))
+}
+
+# The coefficients of zero inflation (logit scale) of a fit with bayes = FALSE
+# and their covariance matrix: those of the ziformula, or for a constant zi,
+# the intercept logit(zi); NULL for other models
+pglmm_zi_coefs <- function(object) {
+  if (isTRUE(object$bayes) || !pglmm_is_zi_family(object$family)) return(NULL)
+  if (!is.null(object$zi.coef)) {
+    return(list(coef = object$zi.coef, cov = object$zi.cov))
+  }
+  zi <- object$zi
+  if (is.null(zi) || length(zi) != 1) return(NULL)
+  v <- if (is.null(object$zi.logit.var)) NA_real_ else object$zi.logit.var
+  list(coef = c("(Intercept)" = stats::qlogis(zi)),
+       cov = matrix(v, 1, 1, dimnames = list("(Intercept)", "(Intercept)")))
+}
+
+# The model matrix of zero inflation for the rows of newdata (X; one column
+# of ones for a constant zi) and its offset (0 if none)
+pglmm_zi_X <- function(object, newdata) {
+  if (is.null(object$zi.coef)) {
+    return(list(X = matrix(1, nrow(newdata), 1, dimnames = list(NULL, "(Intercept)")), offset = 0))
+  }
+  pglmm_zi_newX(object, newdata)
+}
+
+# predict() with type = "conditional" (the mean of the count distribution
+# (zero-inflated models), mu, without the zero inflation: the response for
+# the other models), "zprob" (the probability of zero inflation) or "zlink"
+# (its logit), as glmmTMB. "conditional" is from the predictions of the link
+# (its standard errors by the delta method, its intervals transformed);
+# "zprob" and "zlink" from the coefficients of zero inflation (their
+# standard errors from their covariance matrix, bayes = FALSE).
+pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.levels, se.fit,
+                                   interval, level, cov_ranef, nsamp, ...) {
+  spec <- pglmm_family_spec(object$family)
+  if (type == "conditional") {
+    r <- predict.communityPGLMM(object, newdata = newdata, re.form = re.form, type = "link",
+                                allow.new.levels = allow.new.levels, se.fit = se.fit,
+                                interval = interval, level = level, cov_ranef = cov_ranef,
+                                nsamp = nsamp, ...)
+    linkinv <- if (is.null(spec)) pglmm_linkinv(object$family) else spec$linkinv
+    link <- if (is.null(spec)) "identity" else spec$link
+    fit <- if (is.list(r)) r$fit else r
+    eta <- fit[, 1]
+    fit[] <- linkinv(fit)
+    if (!is.list(r)) return(fit)
+    list(fit = fit, se.fit = r$se.fit * abs(stats::make.link(link)$mu.eta(eta)))
+  } else {
+    if (!pglmm_is_zi_family(object$family)) {
+      stop("type = \"", type, "\" is for zero-inflated models.", call. = FALSE)
+    }
+    if (isTRUE(object$bayes)) {
+      stop("type = \"", type, "\" is for models fitted with bayes = FALSE (with bayes = TRUE, zi ",
+           "is constant: see the fit).", call. = FALSE)
+    }
+    zc <- pglmm_zi_coefs(object)
+    if (is.null(newdata)) {
+      keep <- pglmm_kept_rows(object)
+      nd <- if (is.null(keep)) object$data else object$data[keep, , drop = FALSE]
+      if (pglmm_na_pad(object)) {
+        return(pglmm_napad(object, pglmm_predict_zi_types(
+          pglmm_na_strip(object), nd, re.form, type, allow.new.levels, se.fit, interval, level,
+          cov_ranef, nsamp, ...)))
+      }
+      newdata <- nd
+    }
+    newdata <- as.data.frame(newdata)
+    Z <- pglmm_zi_X(object, newdata)
+    lin <- as.vector(Z$X %*% zc$coef) + Z$offset
+    se <- sqrt(pmax(rowSums((Z$X %*% zc$cov) * Z$X), 0))
+    tr <- if (type == "zprob") stats::plogis else identity
+    fit <- matrix(tr(lin), ncol = 1, dimnames = list(rownames(newdata), "Y_hat"))
+    if (interval == "confidence") {
+      z <- stats::qnorm(1 - (1 - level) / 2)
+      fit <- cbind(fit, lower = tr(lin - z * se), upper = tr(lin + z * se))
+    }
+    if (!isTRUE(se.fit)) return(fit)
+    if (type == "zprob") se <- se * stats::dlogis(lin)
+    list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
+  }
 }
 
 # predict(se.fit, interval) of models fitted with bayes = TRUE: the predictions
@@ -1435,3 +1561,6 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
   }
   out
 }
+
+# Whether a family is zero-inflated (zeroinflated.poisson, ...)
+pglmm_is_zi_family <- function(family) isTRUE(grepl("^zeroinflated", as.character(family)[1]))

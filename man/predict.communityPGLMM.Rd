@@ -8,7 +8,7 @@
   object,
   newdata = NULL,
   re.form = NULL,
-  type = c("link", "response"),
+  type = c("link", "response", "conditional", "zprob", "zlink"),
   allow.new.levels = FALSE,
   se.fit = FALSE,
   interval = c("none", "confidence", "credible"),
@@ -36,7 +36,12 @@ these terms only (not the observation-level term \code{1|obs}; without \code{se.
 \item{type}{Whether the predicted values are on the scale of the linear
 predictor (\code{"link"}, default) or of the response (\code{"response"}: the mean
 of the response, the inverse link of the linear predictor, times
-\eqn{1 - zi}{1 - zi} for the zero-inflated families).}
+\eqn{1 - zi}{1 - zi} for the zero-inflated families). For zero-inflated
+models, as \code{glmmTMB}: \code{"conditional"}, the mean of the count (or
+binomial) distribution, without the zero inflation (the inverse link of
+the linear predictor; for other models, the same as \code{"response"}),
+\code{"zprob"}, the probability of zero inflation \code{zi}, and \code{"zlink"}, its
+logit (\code{bayes = FALSE}; these two do not depend on \code{re.form}).}
 
 \item{allow.new.levels}{Whether to allow levels of grouping variables in
 \code{newdata} that were not in the data used to fit the model. If \code{TRUE},
@@ -54,13 +59,15 @@ as for the conditional modes of \code{\link[=ranef]{ranef()}}); a level of a ran
 without phylogeny that is not in the data (\code{allow.new.levels = TRUE})
 adds the variance of the term, and other new levels give \code{NA}. With
 \code{type = "response"}, the standard errors are on the scale of the response
-(delta method). With \code{newdata = NULL}, the predictions are those of the
+(delta method; for zero-inflated models, they include the uncertainty of
+zi and its covariance with the fixed effects, as \code{glmmTMB}). With \code{newdata = NULL}, the predictions are those of the
 rows of the data used for the fit (the same as without \code{se.fit}, with the
 estimates of the observation-level term \code{1|obs} of binomial and poisson models),
 and the standard errors leave out the uncertainty of the estimates of \code{1|obs}.}
 
 \item{interval}{\code{"confidence"} for confidence intervals of the predictions
-(on the scale of the linear predictor, transformed with \code{type = "response"}), from the standard errors of \code{se.fit}. For models fitted
+(on the scale of the linear predictor, transformed with \code{type = "response"}), from the standard errors of \code{se.fit} (for the mean of
+zero-inflated models, those of its logarithm, from its standard error). For models fitted
 with \code{bayes = TRUE}, credible intervals from samples of the posterior
 (see Details), also given by \code{"credible"} (only for these models).}
 

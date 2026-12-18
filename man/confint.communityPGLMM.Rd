@@ -12,7 +12,8 @@
 \item{parm}{The parameters: names (the names of the fixed effects, and of
 the random terms as in \code{\link[=VarCorr]{VarCorr()}}, e.g. \code{"1|sp__"}, and \code{"residual"})
 or positions in the rows of the result; \code{"fixed"} for all the fixed
-effects, \code{"random"} for all the variances. Default: all.}
+effects, \code{"random"} for all the variances, \code{"zi"} for the coefficients of
+zero inflation. Default: all.}
 
 \item{level}{The confidence level.}
 
@@ -20,8 +21,8 @@ effects, \code{"random"} for all the variances. Default: all.}
 }
 \value{
 A matrix with one row for each parameter (fixed effects, then the
-variances of the random terms) and two columns, the lower and upper
-limits.
+variances of the random terms, then the coefficients of zero inflation)
+and two columns, the lower and upper limits.
 }
 \description{
 Confidence intervals for the fixed effects and the variances of the random
@@ -53,7 +54,11 @@ standardized matrix, as \code{s2r} and \code{s2n} of the fitted model (with
 \code{standardize_cov = "det"} or \code{"none"}, multiply them by \code{scale_factors} to
 compare them with other terms; see \code{\link[=VarCorr]{VarCorr()}}). The dispersion parameters
 of the families (\code{theta}, \code{shape}, \code{phi} and \code{zi} of the fitted model) are
-estimated again at each point of the profiles, but get no intervals here.
+estimated again at each point of the profiles, but get no intervals here,
+except the coefficients of zero inflation of zero-inflated models fitted
+with \code{bayes = FALSE} (those of \code{ziformula}, or the intercept \code{logit(zi)} of a
+constant zi): Wald intervals on the logit scale, in rows named
+\code{"zi~(Intercept)"}, ... (as \code{glmmTMB}).
 
 For models fitted with \code{bayes = TRUE}, the intervals are equal-tailed
 credible intervals: for \code{level = 0.95}, those reported by INLA (\code{B.ci},

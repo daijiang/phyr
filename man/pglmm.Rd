@@ -744,12 +744,15 @@ approximation). Available for the families \code{"poisson"}, \code{"nbinomial"} 
 \code{"zeroinflated.nbinomial"} and \code{"zeroinflated.binomial"} (as \code{glmmTMB(family = poisson, ziformula = ~ x)}), and for these zero-inflated families. \code{NULL} (default): the family as
 given (a constant \code{zi} for the zero-inflated families); \code{~1}: a constant \code{zi} (the
 zero-inflated family, also with \code{bayes = TRUE}); \code{~0}: no zero inflation (the count
-family). Formulas with covariates are only available with \code{bayes = FALSE}. The fitted
+family). Formulas with covariates (or an offset, e.g. \code{~ 1 + offset(o)}, a known part of
+the logit of \code{zi}, as in \code{glmmTMB}) are only available with \code{bayes = FALSE}. The fitted
 model has the coefficients in \code{zi.coef} (logit scale; their covariance matrix in
 \code{zi.cov}, standard errors in \code{zi.se}, shown by \code{summary()}) and the probability of each
-observation in \code{zi}; \code{predict(newdata, type = "response")}, \code{simulate(newdata)} and the
-ggeffects methods compute \code{zi} for the rows of \code{newdata}. Rows with missing values in
-the variables of \code{ziformula} are not used.}
+observation in \code{zi}; \code{predict(newdata, type = "response")} (and \code{type = "zprob"}),
+\code{simulate(newdata)} and the ggeffects methods compute \code{zi} for the rows of \code{newdata},
+which must have the variables of \code{ziformula}. \code{tidy()}, \code{confint()} and
+\code{emmeans(component = "zi")} give the coefficients of zero inflation (of a constant zi
+too). Rows with missing values in the variables of \code{ziformula} are not used.}
 
 \item{na.action}{What to do with the rows of \code{data} with missing values (in the
 response, the fixed effects, the variables of the random terms or the weights), as in
@@ -837,6 +840,11 @@ For \code{bayes = TRUE}, its posterior summary, with the credible interval in
 coefficients of the probability of zero inflation (logit scale), their covariance matrix
 and standard errors (as \code{fixef(m)$zi} and \code{vcov(m)$zi} of \code{glmmTMB}), and
 the formula.}
+\item{zi.Bcov, zi.logit.var}{for zero-inflated models (\code{bayes = FALSE}): the covariance
+matrix of the fixed effects and the coefficients of zero inflation (those of the
+\code{ziformula}, or \code{logit(zi)} of a constant zi, whose variance is
+\code{zi.logit.var}), for the standard errors of the predictions of the mean
+(\code{predict(type = "response")}).}
 \item{samp_var}{for models with known sampling variances, the sampling variances of the
 observations used (\code{samp_var.resid}: whether the model has a residual variance);
 see \code{\link[=pglmm_heterogeneity]{pglmm_heterogeneity()}}}

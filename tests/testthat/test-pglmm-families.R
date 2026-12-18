@@ -950,3 +950,88 @@ test_that("families of glmmTMB and MASS: the same models as the names of pglmm()
   expect_identical(zb$family, "nbinomial")
   expect_true(is.finite(zb$theta))
 })
+
+test_that("zero-inflated models: predictions of the mean with the uncertainty of zi, zprob, zlink, conditional (as glmmTMB)", {
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("glmmTMB")
+  S <- local({
+    e <- new.env()
+    utils::data("Salamanders", package = "glmmTMB", envir = e)
+    e$Salamanders
+  })
+  nd <- S[c(1, 100, 500, 640), ]
+  for (zf in list(~mined, ~1)) {
+    p <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = zf,
+                REML = FALSE)
+    g <- glmmTMB::glmmTMB(count ~ spp + mined + (1 | site), S, family = poisson, ziformula = zf)
+    # (the standard errors of the mean (1 - zi) mu left out the uncertainty of
+    # zi: up to 30% too small)
+    a <- predict(p, newdata = nd, re.form = NA, type = "response", se.fit = TRUE)
+    b <- predict(g, newdata = nd, re.form = NA, type = "response", se.fit = TRUE)
+    expect_equal(unname(a$fit[, 1]), unname(b$fit), tolerance = 1e-4)
+    expect_equal(unname(a$se.fit), unname(b$se.fit), tolerance = 1e-4)
+    ci <- predict(p, newdata = nd, re.form = NA, type = "response", interval = "confidence")
+    expect_true(all(ci[, "lower"] > 0 & ci[, "lower"] < ci[, 1] & ci[, "upper"] > ci[, 1]))
+    for (tp in c("zprob", "zlink", "conditional")) {
+      a <- predict(p, newdata = nd, re.form = NA, type = tp, se.fit = TRUE)
+      b <- predict(g, newdata = nd, re.form = NA, type = tp, se.fit = TRUE)
+      expect_equal(unname(a$fit[, 1]), unname(b$fit), tolerance = 1e-4)
+      expect_equal(unname(a$se.fit), unname(b$se.fit), tolerance = 1e-4)
+    }
+    expect_equal(nrow(predict(p, type = "zprob")), nrow(S))
+    # Wald intervals and tidy() rows of the coefficients of zero inflation
+    cg <- confint(g, method = "wald")
+    zr <- grep("^zi", rownames(cg))
+    expect_equal(unname(confint(p, parm = "zi")), unname(cg[zr, 1:2, drop = FALSE]), tolerance = 1e-4)
+    td <- tidy(p)
+    expect_equal(td$estimate[td$component == "zi"], unname(glmmTMB::fixef(g)$zi), tolerance = 1e-4)
+  }
+  # REML: the delta method with the covariances of b and zi (J V)
+  p <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = ~mined)
+  g <- glmmTMB::glmmTMB(count ~ spp + mined + (1 | site), S, family = poisson, ziformula = ~mined,
+                        REML = TRUE)
+  V <- vcov(g, full = TRUE)
+  k <- ncol(p$X)
+  expect_equal(unname(p$zi.Bcov), unname(V[1:k, k + 1:2]), tolerance = 1e-3)
+  # (predict() of glmmTMB's REML fits does not use their estimates: by hand)
+  X <- model.matrix(~ spp + mined, nd)
+  Z <- model.matrix(~mined, nd)
+  mu <- exp(as.vector(X %*% p$B))
+  zi <- plogis(as.vector(Z %*% p$zi.coef))
+  a <- (1 - zi) * mu
+  b <- -mu * zi * (1 - zi)
+  se <- sqrt(a^2 * rowSums((X %*% p$B.cov) * X) + b^2 * rowSums((Z %*% p$zi.cov) * Z) +
+               2 * a * b * rowSums((X %*% p$zi.Bcov) * Z))
+  expect_equal(unname(predict(p, newdata = nd, re.form = NA, type = "response", se.fit = TRUE)$se.fit),
+               unname(se), tolerance = 1e-8)
+})
+
+test_that("ziformula: offsets, and variables missing from newdata", {
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("glmmTMB")
+  S <- local({
+    e <- new.env()
+    utils::data("Salamanders", package = "glmmTMB", envir = e)
+    e$Salamanders
+  })
+  set.seed(3)
+  S$o <- runif(nrow(S), -1, 1)
+  for (zf in list(~ mined + offset(o), ~ 1 + offset(o))) {
+    p <- qpglmm(count ~ mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = zf,
+                REML = FALSE)
+    g <- glmmTMB::glmmTMB(count ~ mined + (1 | site), S, family = poisson, ziformula = zf)
+    expect_equal(p$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
+    expect_equal(unname(p$zi.coef), unname(glmmTMB::fixef(g)$zi), tolerance = 1e-4)
+    expect_equal(unname(predict(p, newdata = S[1:5, ], type = "zprob")[, 1]),
+                 unname(predict(g, newdata = S[1:5, ], type = "zprob")), tolerance = 1e-4)
+  }
+  expect_error(pglmm(count ~ mined + (1 | site), S, family = "zeroinflated.poisson",
+                     ziformula = ~ 0 + offset(o)), "needs coefficients")
+  # a variable of the ziformula missing from newdata was taken from the global
+  # environment (a variable of the same name there): an error
+  S$w <- rnorm(nrow(S))
+  p <- qpglmm(count ~ mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = ~w)
+  nd <- S[1:3, c("mined", "site")]
+  w <- 5
+  expect_error(predict(p, newdata = nd, type = "response"), "variable of the ziformula: w")
+})

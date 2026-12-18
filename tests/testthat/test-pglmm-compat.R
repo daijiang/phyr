@@ -297,3 +297,38 @@ test_that("ggeffects::ggpredict() gives the credible intervals of predict() for 
   expect_equal(p$conf.low, plogis(unname(pr[, "lower"])))
   expect_true(all(p$conf.low < p$predicted & p$predicted < p$conf.high))
 })
+
+test_that("emmeans component = \"zi\" and ggeffects zero-inflated predictions of zero-inflated models", {
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("glmmTMB")
+  skip_if_not_installed("emmeans")
+  S <- local({
+    e <- new.env()
+    utils::data("Salamanders", package = "glmmTMB", envir = e)
+    e$Salamanders
+  })
+  p <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = ~mined,
+              REML = FALSE)
+  g <- glmmTMB::glmmTMB(count ~ spp + mined + (1 | site), S, family = poisson, ziformula = ~mined)
+  # (component was ignored: the means of the conditional model)
+  e1 <- as.data.frame(emmeans::emmeans(p, ~mined, component = "zi"))
+  e2 <- as.data.frame(emmeans::emmeans(g, ~mined, component = "zi"))
+  expect_equal(e1$emmean, e2$emmean, tolerance = 1e-4)
+  expect_equal(e1$SE, e2$SE, tolerance = 1e-4)
+  expect_error(suppressMessages(emmeans::emmeans(p, ~mined, component = "response")))
+  p1 <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", REML = FALSE)
+  g1 <- glmmTMB::glmmTMB(count ~ spp + mined + (1 | site), S, family = poisson, ziformula = ~1)
+  e <- as.data.frame(emmeans::emmeans(p1, ~1, component = "zi"))
+  expect_equal(e$emmean, unname(glmmTMB::fixef(g1)$zi), tolerance = 1e-4)
+  expect_equal(e$SE, unname(sqrt(diag(vcov(g1)$zi))), tolerance = 1e-4)
+  skip_if_not_installed("ggeffects")
+  # (the ziformula is found, and its variables are in the grid)
+  expect_equal(insight::find_formula(p)$zero_inflated, ~mined, ignore_attr = TRUE)
+  expect_true("mined" %in% names(insight::get_data(p)))
+  a <- as.data.frame(suppressMessages(ggeffects::ggpredict(p, "spp", type = "zero_inflated")))
+  b <- as.data.frame(suppressMessages(ggeffects::ggpredict(g, "spp", type = "zero_inflated")))
+  expect_equal(a$predicted, b$predicted, tolerance = 1e-4)
+  r <- predict(p, newdata = transform(a[, "x", drop = FALSE], spp = x, mined = factor("yes", levels(S$mined))),
+               re.form = NA, type = "response", interval = "confidence")
+  expect_equal(a$conf.low, unname(r[, "lower"]), tolerance = 1e-6)
+})

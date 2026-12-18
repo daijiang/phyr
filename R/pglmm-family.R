@@ -1009,6 +1009,9 @@ pglmm_n_disp <- function(object, spec = pglmm_family_spec(object$family)) {
 # Zz. cl: the Laplace code of the count family; zero(eta, q): l0 and its
 # derivatives for the zeros (rows i0); w0: prior weights (ones if none).
 pglmm_zi_laplace_x <- function(Zz, nb, bin, cl, zero, w0, i0, ipos) {
+  # (the offset of the ziformula, if any, in the attribute zi.offset of Zz)
+  zoff <- attr(Zz, "zi.offset")
+  if (is.null(zoff)) zoff <- 0
   Zz <- as.matrix(Zz)
   k <- ncol(Zz)
   ig <- nb + seq_len(k)
@@ -1016,7 +1019,7 @@ pglmm_zi_laplace_x <- function(Zz, nb, bin, cl, zero, w0, i0, ipos) {
   wz <- w0[i0]
   # log(zi) and log(1 - zi) of each observation
   lzi_of <- function(phi) {
-    ez <- as.vector(Zz %*% phi[ig])
+    ez <- as.vector(Zz %*% phi[ig]) + zoff
     list(lzi = stats::plogis(ez, log.p = TRUE), l1zi = stats::plogis(-ez, log.p = TRUE))
   }
   # log(zi + (1 - zi) p0) and r = (1 - zi) p0 / (zi + (1 - zi) p0), for the zeros
@@ -1105,7 +1108,7 @@ pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
     stop("ziformula cannot have random terms (only fixed effects for now).", call. = FALSE)
   }
   tt <- stats::terms(ziformula)
-  if (!is.null(attr(tt, "offset"))) stop("offset() is not available in ziformula.", call. = FALSE)
+  has.offset <- !is.null(attr(tt, "offset"))
   base <- sub("^zeroinflated\\.", "", family)
   link <- attr(family, "link")
   if (!base %in% c("poisson", "nbinomial", "binomial") || (!is.null(link) && link != "logit")) {
@@ -1113,11 +1116,18 @@ pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
          "and their zero-inflated versions (zeroinflated.poisson, ...).", call. = FALSE)
   }
   none <- length(attr(tt, "term.labels")) == 0
-  if (none && attr(tt, "intercept") == 0) return(list(family = base, formula = NULL)) # ~0
+  if (none && attr(tt, "intercept") == 0) {
+    if (has.offset) {
+      stop("ziformula with an offset needs coefficients to estimate (e.g. ~ 1 + offset(o)).",
+           call. = FALSE)
+    }
+    return(list(family = base, formula = NULL)) # ~0
+  }
   zi.family <- paste0("zeroinflated.", base)
-  if (none) return(list(family = zi.family, formula = NULL)) # ~1
+  # (~1 + offset(o): an intercept with the offset, as a formula with covariates)
+  if (none && !has.offset) return(list(family = zi.family, formula = NULL)) # ~1
   if (bayes) {
-    stop("ziformula with covariates is only available with bayes = FALSE (the zero-inflated ",
+    stop("ziformula with covariates (or an offset) is only available with bayes = FALSE (the zero-inflated ",
          "likelihoods of INLA have one probability of zero inflation); with bayes = TRUE, use ",
          "ziformula = ~1.", call. = FALSE)
   }
