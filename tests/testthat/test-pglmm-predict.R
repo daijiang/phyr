@@ -76,14 +76,14 @@ test_that("simulate() without conditioning on random effects works", {
   expect_equal(mean(apply(s, 1, var)) / as.numeric(m$s2resid), 1, tolerance = 0.05)
 
   mb <- quiet(pglmm(cbind(succ, fail) ~ x + (1 | sp) + (1 | site), data = d, family = "binomial"))
-  sb <- simulate(mb, nsim = 200, re.form = NA, seed = 1)
+  sb <- as.matrix(simulate(mb, nsim = 200, re.form = NA, seed = 1))
   expect_equal(dim(sb), c(nrow(d), 200L))
   expect_true(all(sb >= 0 & sb <= d$size))
   expect_gt(max(sb), 1)
   expect_equal(mean(sb / d$size), mean(d$succ / d$size), tolerance = 0.15)
 
   mp <- quiet(pglmm(cnt ~ x + (1 | sp) + (1 | site), data = d, family = "poisson"))
-  sp <- simulate(mp, nsim = 200, re.form = NA, seed = 1)
+  sp <- as.matrix(simulate(mp, nsim = 200, re.form = NA, seed = 1))
   expect_equal(dim(sp), c(nrow(d), 200L))
   expect_true(all(sp >= 0 & sp == round(sp)))
   expect_equal(mean(sp), mean(d$cnt), tolerance = 0.25)
@@ -137,7 +137,7 @@ test_that("predicted values, residuals and simulations of bayesian models", {
   expect_equal(residuals(bb, type = "response"), d$succ / d$size - mu, ignore_attr = TRUE)
   mb <- quiet(pglmm(cbind(succ, fail) ~ x + (1 | sp) + (1 | site), data = d, family = "binomial"))
   expect_gt(cor(residuals(bb), residuals(mb)), 0.99)
-  s <- simulate(bb, nsim = 100, seed = 1)
+  s <- as.matrix(simulate(bb, nsim = 100, seed = 1))
   expect_equal(dim(s), c(nrow(d), 100L))
   expect_true(all(s <= d$size))
   expect_equal(mean(s), mean(d$succ), tolerance = 0.15)
@@ -149,10 +149,10 @@ test_that("predicted values, residuals and simulations of bayesian models", {
   expect_equal(residuals(bg, scaled = TRUE), residuals(bg) / sqrt(as.numeric(bg$s2resid)))
   # simulations of gaussian models have residual errors; with re.form = NA,
   # new values of the random effects (and the means of the fixed part)
-  s <- simulate(bg, nsim = 300, seed = 1)
+  s <- as.matrix(simulate(bg, nsim = 300, seed = 1))
   expect_gt(mean(apply(s, 1, var)), 0.8 * as.numeric(bg$s2resid))
   for (full in c(FALSE, TRUE)) {
-    s <- simulate(bg, nsim = 200, seed = 1, re.form = NA, full = full)
+    s <- as.matrix(simulate(bg, nsim = 200, seed = 1, re.form = NA, full = full))
     expect_gt(mean(apply(s, 1, var)), 0.8 * sum(bg$ss^2))
     expect_equal(mean(s), mean(d$y), tolerance = 0.3)
   }
@@ -160,7 +160,7 @@ test_that("predicted values, residuals and simulations of bayesian models", {
   bp <- quiet(pglmm(cnt ~ x + offset(log(size)) + (1 | sp) + (1 | site), data = d, family = "poisson",
                     bayes = TRUE))
   for (full in c(FALSE, TRUE)) {
-    s <- simulate(bp, nsim = 100, seed = 1, re.form = NA, full = full)
+    s <- as.matrix(simulate(bp, nsim = 100, seed = 1, re.form = NA, full = full))
     expect_equal(mean(s), mean(d$cnt), tolerance = 0.3)
   }
 
@@ -618,9 +618,9 @@ test_that("simulate(newdata): conditional, or with new values of the random effe
   p <- pred_phy_data()
   m <- suppressWarnings(suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | site), p$d,
                                                 cov_ranef = list(sp = p$phy))))
-  s1 <- simulate(m, nsim = 4000, seed = 1, newdata = p$d[1:4, ])
+  s1 <- as.matrix(simulate(m, nsim = 4000, seed = 1, newdata = p$d[1:4, ]))
   expect_equal(dim(s1), c(4, 4000))
-  expect_equal(rowMeans(s1), unname(predict(m, newdata = p$d[1:4, ])[, 1]), tolerance = 0.05)
+  expect_equal(rowMeans(s1), unname(predict(m, newdata = p$d[1:4, ])[, 1]), tolerance = 0.05, ignore_attr = TRUE)
   # new values of the random effects: the covariances of simulate(re.form = NA)
   a <- simulate(m, nsim = 20000, seed = 1, re.form = NA)[1:4, ]
   b <- simulate(m, nsim = 20000, seed = 2, re.form = NA, newdata = p$d[1:4, ])
@@ -692,4 +692,35 @@ test_that("simulate() of pglmm_compare fits with newdata takes the species from 
   expect_equal(rownames(s), rownames(nd))
   s2 <- simulate(mc, 2, newdata = nd)
   expect_equal(rownames(s2), rownames(nd))
+})
+
+test_that("simulate() returns a data frame with a seed attribute, and restores the random number generator", {
+  set.seed(1)
+  d <- data.frame(sp = rep(letters[1:10], 8), site = rep(paste0("s", 1:8), each = 10), x = rnorm(80))
+  d$y <- rnorm(80)
+  d$n <- sample(2:6, 80, TRUE)
+  d$p <- rbinom(80, d$n, 0.4) / d$n
+  d$vi <- runif(80, 0.1, 0.3)
+  rownames(d) <- paste0("r", 1:80)
+  m <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d))
+  set.seed(5)
+  a <- runif(1)
+  set.seed(5)
+  s <- simulate(m, nsim = 2, seed = 9)
+  expect_equal(runif(1), a) # (the state before simulate() is restored)
+  expect_s3_class(s, "data.frame")
+  expect_equal(names(s), c("sim_1", "sim_2"))
+  expect_equal(rownames(s), rownames(d))
+  expect_equal(attr(s, "seed"), 9, ignore_attr = TRUE)
+  expect_identical(simulate(m, nsim = 2, seed = 9), s)
+  expect_length(simulate(m, seed = 1)[[1]], 80) # (the lme4 idiom)
+  # samp_var models without a residual: newdata with their sampling variances
+  sv <- quiet(pglmm(y ~ x + (1 | sp), d, samp_var = vi, add.obs.re = FALSE))
+  s1 <- simulate(sv, nsim = 2000, newdata = d[1:3, ], seed = 2)
+  expect_equal(unname(apply(s1, 1, var)), d$vi[1:3], tolerance = 0.15)
+  expect_warning(simulate(sv, nsim = 2, newdata = d[1:3, c("x", "sp")]), "sampling variances")
+  # binomial proportions with weights: the trials of newdata from the weights
+  bp <- quiet(pglmm(p ~ x + (1 | sp), d, family = "binomial", weights = n))
+  s2 <- as.matrix(simulate(bp, nsim = 3, newdata = d[1:3, ], seed = 3))
+  expect_true(all(abs(s2 * d$n[1:3] - round(s2 * d$n[1:3])) < 1e-8))
 })

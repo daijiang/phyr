@@ -443,7 +443,9 @@ simulate.pglmm_compare <- function(object, nsim = 1, seed = NULL, ...) {
     return(sim)
   }
   sim <- NextMethod()
-  pglmm_napad(object, pglmm_compare_reorder(object, sim))
+  out <- pglmm_napad(object, pglmm_compare_reorder(object, sim))
+  attr(out, "seed") <- attr(sim, "seed")
+  out
 }
 
 # newdata of pglmm_compare() fits: the species of the rows (the grouping

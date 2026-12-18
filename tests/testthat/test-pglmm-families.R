@@ -176,7 +176,7 @@ test_that("methods of negative binomial models", {
     expect_true(all(sim >= 0 & sim == round(sim)))
   }
   # simulated counts have the variance mu + mu^2 / theta
-  sim <- simulate(m, nsim = 2000, seed = 1)
+  sim <- as.matrix(simulate(m, nsim = 2000, seed = 1))
   i <- which.max(mu)
   expect_lt(abs(var(sim[i, ]) / (mu[i] + mu[i]^2 / m$theta) - 1), 0.15)
 

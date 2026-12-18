@@ -1197,13 +1197,19 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
 #'   drawn with their covariances; with a formula, conditional on its terms and with new
 #'   values for the others). The observation-level term `1|obs` is drawn anew for each
 #'   row. For binomial models with more than one trial, the numbers of trials are taken
-#'   from the response of `newdata` (`cbind(successes, failures)`). Gaussian responses
-#'   are simulated without prior weights.
+#'   from the response of `newdata` (`cbind(successes, failures)`), or from the variable of
+#'   the weights of proportions. Gaussian responses are simulated without prior weights;
+#'   with known sampling variances (`samp_var`), those of the variable of `samp_var` in
+#'   `newdata` are added.
 #' @param allow.new.levels,cov_ranef As for [predict.communityPGLMM()] (with `newdata`);
 #'   with `re.form = NA`, the species of phylogenetic terms must be in the phylogeny of
 #'   the fit or in `cov_ranef`.
-#' @return A matrix of simulated responses, one row per observation (in the
-#'   order of the data used in the fit, or of `newdata`) and one column per simulation.
+#' @return A data frame of simulated responses, as `simulate()` of [lm()] and `lme4`:
+#'   one row per observation (in the order of the data used in the fit, named as its
+#'   rows, or of `newdata`) and one column per simulation (`sim_1`, `sim_2`, ...), with
+#'   the state of the random number generator (or `seed`) in the attribute `"seed"`.
+#'   With `seed`, the state of the random number generator is restored afterwards.
+#'   (Earlier versions returned a matrix: use `as.matrix()` for one.)
 #'   Binomial responses given as proportions with the numbers of trials as `weights` are
 #'   simulated as proportions. Prior weights are used for gaussian models (the residual
 #'   variance of an observation is `s2resid / w`) and as the numbers of trials of the binomial
@@ -1261,12 +1267,44 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
 simulate.communityPGLMM <- function(object, nsim = 1, seed = NULL,
                                     re.form = NULL, ntry = 5, full = FALSE, newdata = NULL,
                                     allow.new.levels = FALSE, cov_ranef = NULL, ...) {
-  if (!is.null(seed)) set.seed(seed)
+  # the random number generator as in simulate() of lm() and lme4: with seed,
+  # its state is restored afterwards, and the seed is kept in the attribute
+  # "seed" of the result
+  if (!exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) stats::runif(1)
+  if (is.null(seed)) {
+    rng <- get(".Random.seed", envir = .GlobalEnv)
+  } else {
+    old <- get(".Random.seed", envir = .GlobalEnv)
+    on.exit(assign(".Random.seed", old, envir = .GlobalEnv))
+    set.seed(seed)
+    rng <- structure(seed, kind = as.list(RNGkind()))
+  }
+  sim <- pglmm_simulate(object, nsim = nsim, re.form = re.form, ntry = ntry, full = full,
+                        newdata = newdata, allow.new.levels = allow.new.levels,
+                        cov_ranef = cov_ranef, ...)
+  pglmm_sim_frame(sim, rng, if (!is.null(newdata)) rownames(as.data.frame(newdata)))
+}
+
+# The simulations (a matrix, one column per simulation) as simulate() of lm()
+# and lme4 gives them: a data frame with the columns sim_1, sim_2, ..., the
+# rows named as those of the data (or of newdata), and the attribute "seed"
+pglmm_sim_frame <- function(sim, rng, rn = NULL) {
+  sim <- as.matrix(sim)
+  if (is.null(rownames(sim)) && length(rn) == nrow(sim)) rownames(sim) <- rn
+  out <- as.data.frame(sim)
+  names(out) <- paste0("sim_", seq_len(ncol(sim)))
+  attr(out, "seed") <- rng
+  out
+}
+
+# The simulations of simulate.communityPGLMM(), a matrix
+pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FALSE,
+                           newdata = NULL, allow.new.levels = FALSE, cov_ranef = NULL, ...) {
   if (!is.null(newdata)) {
     return(pglmm_simulate_newdata(object, newdata, nsim, re.form, allow.new.levels, cov_ranef))
   }
   if (pglmm_na_pad(object)) {
-    return(pglmm_napad(object, simulate.communityPGLMM(
+    return(pglmm_napad(object, pglmm_simulate(
       pglmm_na_strip(object), nsim = nsim, re.form = re.form, ntry = ntry, full = full,
       allow.new.levels = allow.new.levels, cov_ranef = cov_ranef, ...
     )))
@@ -1320,6 +1358,11 @@ simulate.communityPGLMM <- function(object, nsim = 1, seed = NULL,
     sim <- bayes_simulate(object, nsim = nsim, re.form = re.form, ntry = ntry, full = full)
   }
 
+  # (rows named as those of the data, as fitted())
+  sim <- as.matrix(sim)
+  keep <- pglmm_kept_rows(object)
+  rn <- rownames(object$data)
+  if (!is.null(keep) && !is.null(rn) && length(keep) == nrow(sim)) rownames(sim) <- rn[keep]
   sim
 }
 
@@ -1504,12 +1547,24 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
   }
   pw <- if (in.sample && !is.null(object$prior.weights)) object$prior.weights else 1
   if (object$family == "gaussian") {
-    # (known sampling variances: those of the fit in sample; new observations
-    # have the residual variance only)
+    # (known sampling variances: those of the fit in sample; for new
+    # observations, those of the variable of samp_var in newdata, with the
+    # residual variance; without it, the residual variance only, with a
+    # warning: models without a residual (add.obs.re = FALSE) had no noise)
+    s2e <- if (is.null(object$s2resid)) 0 else as.numeric(object$s2resid)
     ov <- if (in.sample && !is.null(object$samp_var)) {
       pglmm_gaussian_obs_var(object)
+    } else if (!is.null(object$samp_var)) {
+      v <- pglmm_newdata_arg(object, "samp_var", newdata)
+      if (is.null(v)) {
+        warning("simulate() with newdata: newdata does not have the sampling variances (samp_var) ",
+                "of its rows; the simulations have the residual variance only.", call. = FALSE)
+        s2e
+      } else {
+        v + s2e
+      }
     } else {
-      (if (is.null(object$s2resid)) 0 else as.numeric(object$s2resid)) / pw
+      s2e / pw
     }
     return(sim + matrix(rnorm(n * nsim, 0, 1), n) * sqrt(ov))
   }
@@ -1528,12 +1583,22 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
       return(if (!is.null(object$prior.weights)) out / size else out)
     }
   } else if (trials && any(pglmm_binomial_size(object) != 1)) {
+    # the numbers of trials of newdata: from the variable of the weights of
+    # proportions (simulated as proportions, as the response; this was an
+    # error), or from the response cbind(successes, failures)
+    w <- if (!is.null(object$prior.weights)) pglmm_newdata_arg(object, "weights", newdata)
+    if (!is.null(w)) {
+      mu <- spec$linkinv(sim)
+      value <- pglmm_disp_value(object, spec, newdata)
+      return(matrix(apply(mu, 2, function(m) spec$simulate(m, value, w)), nrow = n) / w)
+    }
     mf <- tryCatch(model.frame(object$formula, data = newdata, na.action = NULL),
                    error = function(e) NULL)
     y <- if (!is.null(mf)) model.response(mf)
     if (!is.matrix(y) || ncol(y) != 2) {
       stop("simulate() with newdata needs the numbers of trials of this binomial model: give the ",
-           "response, cbind(successes, failures), in newdata.", call. = FALSE)
+           "response, cbind(successes, failures), or the variable of the weights, in newdata.",
+           call. = FALSE)
     }
     size <- rowSums(y)
   }
@@ -1542,6 +1607,19 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
   value <- pglmm_disp_value(object, spec, if (!in.sample) newdata)
   out <- apply(mu, 2, function(m) spec$simulate(m, value, size))
   matrix(out, nrow = n)
+}
+
+# The values of an argument of the call of the fit evaluated as a column (or
+# expression of columns) of newdata, e.g. the weights or samp_var: a numeric
+# vector with one value per row, or NULL (only the columns of newdata are
+# used, not variables of the same names elsewhere)
+pglmm_newdata_arg <- function(object, name, newdata) {
+  e <- object$call[[name]]
+  if (is.null(e)) return(NULL)
+  v <- tryCatch(eval(e, as.data.frame(newdata), baseenv()), error = function(err) NULL)
+  if (is.character(v) && length(v) == 1 && v %in% names(newdata)) v <- newdata[[v]]
+  if (!is.numeric(v) || length(v) != nrow(newdata) || anyNA(v) || any(v <= 0)) return(NULL)
+  as.numeric(v)
 }
 
 # New values of the random effects of the terms (names) for the rows of

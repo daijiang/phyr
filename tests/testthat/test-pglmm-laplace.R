@@ -207,7 +207,7 @@ test_that("methods work for models fitted with method = 'Laplace'", {
   expect_true(all(r[["1|sp"]]$se > 0))
   # fitted values: inverse link of X b + Z u + o, with the conditional modes
   eta <- unname(as.vector(m$X %*% m$B) + as.vector(m$sparse$pre$Z %*% m$sparse$u) + m$sparse$u.obs)
-  expect_equal(fitted(m), plogis(eta))
+  expect_equal(fitted(m), plogis(eta), ignore_attr = TRUE)
   expect_equal(as.vector(predict(m)), eta)
   # with newdata, the observation-level term is zero
   expect_equal(as.vector(predict(m, newdata = s$d)), eta - m$sparse$u.obs, tolerance = 1e-8)

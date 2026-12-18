@@ -53,8 +53,10 @@ with \code{re.form = NA}, with new values of the random effects of the levels of
 drawn with their covariances; with a formula, conditional on its terms and with new
 values for the others). The observation-level term \code{1|obs} is drawn anew for each
 row. For binomial models with more than one trial, the numbers of trials are taken
-from the response of \code{newdata} (\code{cbind(successes, failures)}). Gaussian responses
-are simulated without prior weights.}
+from the response of \code{newdata} (\code{cbind(successes, failures)}), or from the variable of
+the weights of proportions. Gaussian responses are simulated without prior weights;
+with known sampling variances (\code{samp_var}), those of the variable of \code{samp_var} in
+\code{newdata} are added.}
 
 \item{allow.new.levels, cov_ranef}{As for \code{\link[=predict.communityPGLMM]{predict.communityPGLMM()}} (with \code{newdata});
 with \code{re.form = NA}, the species of phylogenetic terms must be in the phylogeny of
@@ -64,8 +66,12 @@ the fit or in \code{cov_ranef}.}
     \code{.simulateFormula})}
 }
 \value{
-A matrix of simulated responses, one row per observation (in the
-order of the data used in the fit, or of \code{newdata}) and one column per simulation.
+A data frame of simulated responses, as \code{simulate()} of \code{\link[=lm]{lm()}} and \code{lme4}:
+one row per observation (in the order of the data used in the fit, named as its
+rows, or of \code{newdata}) and one column per simulation (\code{sim_1}, \code{sim_2}, ...), with
+the state of the random number generator (or \code{seed}) in the attribute \code{"seed"}.
+With \code{seed}, the state of the random number generator is restored afterwards.
+(Earlier versions returned a matrix: use \code{as.matrix()} for one.)
 Binomial responses given as proportions with the numbers of trials as \code{weights} are
 simulated as proportions. Prior weights are used for gaussian models (the residual
 variance of an observation is \code{s2resid / w}) and as the numbers of trials of the binomial

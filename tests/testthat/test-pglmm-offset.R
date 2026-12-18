@@ -68,7 +68,7 @@ test_that("predictions and simulations include the offset", {
   xb <- as.vector(model.matrix(~x, d) %*% m$B)
   expect_equal(unname(predict(m, re.form = NA)[, 1]), xb + log(d$effort))
   expect_equal(unname(predict(m, newdata = d, re.form = NA)[, 1]), xb + log(d$effort))
-  expect_equal(unname(predict(m)[, 1]), log(fitted(m)))
+  expect_equal(unname(predict(m)[, 1]), log(fitted(m)), ignore_attr = TRUE)
   # with newdata, the offset is calculated from it
   nd <- d[1:3, ]
   nd$effort <- c(1, 2, 4)
