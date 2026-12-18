@@ -794,9 +794,11 @@ as the residual). The variances of the random terms are then absolute ones (and
 \code{s2.init} gives the starting values of the variances of the terms, then of the
 residual). Available for gaussian models fitted with the sparse code and
 \code{bayes = FALSE}, not with \code{weights}. For standard errors (e.g. of species
-means), give their squares (\code{samp_var = se^2}). \code{summary()} then shows the
-heterogeneity statistics of \code{\link[=pglmm_heterogeneity]{pglmm_heterogeneity()}} (I2 of each term and the
-test of residual heterogeneity).}
+means), give their squares (\code{samp_var = se^2}). The sampling errors of the rows are
+assumed independent; for correlated ones (a full sampling variance-covariance
+matrix \code{V}, e.g. effect sizes sharing a control group), use \code{metafor::rma.mv()}.
+\code{summary()} of these models shows the heterogeneity statistics of
+\code{\link[=pglmm_heterogeneity]{pglmm_heterogeneity()}} (I2 of each term and the test of residual heterogeneity).}
 }
 \value{
 An object (list) of class \code{communityPGLMM} with the following elements:

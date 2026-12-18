@@ -701,9 +701,11 @@
 #'   `s2.init` gives the starting values of the variances of the terms, then of the
 #'   residual). Available for gaussian models fitted with the sparse code and
 #'   `bayes = FALSE`, not with `weights`. For standard errors (e.g. of species
-#'   means), give their squares (`samp_var = se^2`). `summary()` then shows the
-#'   heterogeneity statistics of [pglmm_heterogeneity()] (I2 of each term and the
-#'   test of residual heterogeneity).
+#'   means), give their squares (`samp_var = se^2`). The sampling errors of the rows are
+#'   assumed independent; for correlated ones (a full sampling variance-covariance
+#'   matrix `V`, e.g. effect sizes sharing a control group), use `metafor::rma.mv()`.
+#'   `summary()` of these models shows the heterogeneity statistics of
+#'   [pglmm_heterogeneity()] (I2 of each term and the test of residual heterogeneity).
 #' @param sparse_method With \code{sparse = TRUE} and \code{bayes = TRUE}, how the
 #'   phylogenetic terms are given to INLA. \code{"precision"} (default): as a latent field
 #'   over all nodes of the phylogeny (tips and internal nodes, without the root), with the
