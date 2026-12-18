@@ -99,8 +99,42 @@ test_that("columns of the data named as objects of the INLA model do not change 
       expect_equal(m$B, ref$B, tolerance = 1e-3)
     }
   }
-  # a covariate with a reserved name is an error
-  expect_error(fit_bayes(y ~ inla_effects + (1 | sp__), s2), "used by pglmm\\(bayes = TRUE\\)")
+  # (INLA gets only the columns of X, under its own names: covariates named
+  # as its objects are fitted as others)
+  m <- fit_bayes(y ~ inla_effects + phyr_inla + (1 | sp__), s2)
+  expect_named(m$B.se, c("(Intercept)", "inla_effects", "phyr_inla"))
+})
+
+test_that("bayes = TRUE: the priors of the fixed effects are used for all the columns of X", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  set.seed(15)
+  # a slope of 100 with a residual sd of 300: INLA's default prior (sd 31.6)
+  # shrank the coefficients of poly() (columns named "1", "2" by INLA)
+  s$d$y3 <- 100 * s$d$x + rnorm(nrow(s$d), 0, 300)
+  s$d$`my x` <- s$d$x
+  ml <- pglmm(y3 ~ poly(x, 2) + (1 | sp__), data = s$d, cov_ranef = list(sp = s$phy))
+  for (sparse in c(TRUE, FALSE)) {
+    m <- fit_bayes(y3 ~ poly(x, 2) + (1 | sp__), s, sparse = sparse)
+    # (within a fifth of a standard error; the slope was shrunk to about 16)
+    expect_true(all(abs(m$B - ml$B[, 1]) < 0.2 * ml$B.se[, 1]))
+    expect_gt(m$B[2], 600)
+    expect_equal(rownames(m$B.ci), colnames(ml$X))
+    expect_equal(rownames(m$inla.model$summary.fixed), colnames(ml$X))
+  }
+  # non-syntactic names and pkg::fun() terms (INLA could not evaluate them)
+  m1 <- fit_bayes(y3 ~ `my x` + (1 | sp__), s)
+  m2 <- fit_bayes(y3 ~ x + (1 | sp__), s)
+  expect_equal(unname(m1$B), unname(m2$B), tolerance = 1e-6)
+  expect_named(m1$B.se, c("(Intercept)", "`my x`"))
+  m3 <- fit_bayes(y3 ~ splines::ns(x, 2) + (1 | sp__), s)
+  expect_length(m3$B, 3)
+  # an offset, and simulate(full = TRUE) with the names of INLA
+  s$d$off <- log(2)
+  mo <- fit_bayes(y3 ~ x + offset(off) + (1 | sp__), s)
+  expect_equal(unname(mo$B[1]), unname(m2$B[1]) - log(2), tolerance = 0.02)
+  sim <- simulate(m2, nsim = 2, re.form = NA, full = TRUE, seed = 1)
+  expect_equal(dim(sim), c(nrow(s$d), 2))
 })
 
 test_that("ML.init with sparse = FALSE gives the ML variances to their terms", {

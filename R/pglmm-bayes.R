@@ -47,8 +47,6 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     Ntrials <- NULL
   }
   Y <- as.vector(Y)
-  formula_bayes <- formula
-  formula_bayes[[2]] <- as.name(".pglmm_response")
 
   # prior weights (weights of pglmm()), as with bayes = FALSE: for gaussian
   # models, the precision of each observation multiplied by its weight (scale
@@ -203,8 +201,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     diagonal <- NULL
   }
 
-  # contruct INLA formula
-  inla_formula <- Reduce(paste, deparse(formula_bayes))
+  # the random terms of the INLA formula
   if (sparse) {
     inla_effects <- lapply(sparse_terms, function(z) z$idx)
     inla_weights <- lapply(sparse_terms, function(z) z$w)
@@ -359,57 +356,28 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   }
 
   f_form <- paste(f_form, collapse = " + ")
-  inla_formula <- paste(inla_formula, f_form, sep = " + ")
-
-  if (calc.DIC) {
-    if (calc.WAIC) {
-      control.compute <- list(dic = TRUE, waic = TRUE)
-    } else {
-      control.compute <- list(dic = TRUE)
-    }
-  } else {
-    if (calc.WAIC) {
-      control.compute <- list(waic = TRUE)
-    } else {
-      control.compute <- list()
-    }
-  }
 
   # the objects of the f() terms, in one object with a reserved name: INLA
   # evaluates the arguments of f() in its data first, so that columns of the
-  # data with the names of these objects (e.g. diagonal) replaced them; the
-  # columns that would hide phyr_inla or inla_effects (the levels of the
-  # terms, whose name labels the terms of the fit) are not given to INLA (a
-  # name without a leading dot, which INLA drops with sparse_method = "flow")
+  # data with the names of these objects (e.g. diagonal) replaced them; its
+  # data are only the columns of X, the response and the offset (see below)
   phyr_inla <- list(weights = inla_weights, Cmat = inla_Cmat,
                     values = if (sparse) inla_values, reps = if (!sparse) inla_reps,
                     vb = inla_vb,
                     s2 = s2.init, diagonal = diagonal,
                     hyper = hyper)
-  reserved <- c("inla_effects", "phyr_inla", ".pglmm_response")
-  bad <- intersect(all.vars(formula_bayes[[3]]), reserved)
-  if (length(bad)) {
-    stop("The names ", paste(bad, collapse = ", "), " are used by pglmm(bayes = TRUE); rename ",
-         if (length(bad) > 1) "these variables." else "this variable.", call. = FALSE)
-  }
-  # (data are kept as given for the fitted model)
-  data.inla <- data[setdiff(names(data), reserved)]
-  data.inla$.pglmm_response <- Y
   argus <- c(
     list(
-      formula = as.formula(inla_formula),
-      data = data.inla,
       verbose = verbose,
       family = family
     ),
     bayes_options
   )
   # priors of the fixed effects (unless given in bayes_options$control.fixed):
-  # see pglmm_bayes_fixed_prec(); by name, as the intercept of
-  # sparse_method = "flow" is a column of the model (inla_X1)
-  flow.A <- sparse && any(vapply(sparse_terms, function(z) z$type == "flow", TRUE))
+  # see pglmm_bayes_fixed_prec(); by the names of the columns of X given to
+  # INLA (inla_X1, ...; the intercept is one of them)
   fixed.prec <- pglmm_bayes_fixed_prec(X, Y, base_family)
-  if (flow.A) names(fixed.prec) <- paste0("inla_X", seq_len(p))
+  names(fixed.prec) <- paste0("inla_X", seq_len(p))
   # (exact names: $prec would match prec.intercept)
   cf <- argus$control.fixed
   if (is.null(cf)) cf <- list()
@@ -444,21 +412,31 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }
   }
 
+  # the fixed effects are the columns of X (intercept included), given to INLA
+  # as inla_X1, inla_X2, ... (and the offset as inla_offset): INLA names the
+  # columns of terms such as poly(x, 2) "1", "2", so that their priors (by
+  # name) were not used (INLA's default, sd 31.6, shrank them), and it could
+  # not evaluate non-syntactic names (`my x`) or pkg::fun() terms
+  X.names <- paste0("inla_X", seq_len(p))
+  offset <- model.offset(mf)
   if (sparse && !is.null(inla_A)) {
-    if (!is.null(attr(terms(formula_bayes), "offset"))) {
+    if (!is.null(offset)) {
       stop("offset() is not available yet with sparse_method = \"flow\".", call. = FALSE)
     }
-    # the fixed effects (columns of X, intercept included) only on the first n
-    # rows of the latent predictor, zero for the rates of the branches; the
-    # response stays of length n
-    X.names <- paste0("inla_X", seq_len(p))
+    # the fixed effects only on the first n rows of the latent predictor, zero
+    # for the rates of the branches; the response stays of length n
     data_A <- stats::setNames(lapply(seq_len(p), function(j) c(X[, j], rep(0, ncol(inla_A) - n))), X.names)
     data_A$.pglmm_response <- Y
-    argus$formula <- as.formula(paste(deparse(formula_bayes[[2]]), "~ -1 +", paste(X.names, collapse = " + "),
-                                      "+", f_form))
-    argus$data <- data_A
     argus$control.predictor$A <- inla_A
+  } else {
+    data_A <- stats::setNames(lapply(seq_len(p), function(j) X[, j]), X.names)
+    data_A$.pglmm_response <- Y
+    if (!is.null(offset)) data_A$inla_offset <- as.numeric(offset)
   }
+  argus$formula <- as.formula(paste(".pglmm_response ~ -1 +", paste(X.names, collapse = " + "),
+                                    if (!is.null(offset)) "+ offset(inla_offset)",
+                                    "+", f_form))
+  argus$data <- data_A
 
   if (family == "gaussian") {
     if (is.null(argus$control.family)) {
@@ -484,10 +462,10 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   }
 
   out <- do.call(INLA::inla, argus)
-  if (sparse && !is.null(inla_A)) { # names of the fixed effects, as with the formula
-    rownames(out$summary.fixed) <- colnames(X)
-    names(out$marginals.fixed) <- colnames(X)
-  }
+  # names of the fixed effects, as with the formula (out$names.fixed keeps
+  # those of INLA, for inla.posterior.sample())
+  rownames(out$summary.fixed) <- colnames(X)
+  names(out$marginals.fixed) <- colnames(X)
 
   if (calc.DIC) {
     DIC <- out$dic$dic
@@ -1087,7 +1065,9 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
       }
     } else {
       beta <- if (full) {
-        nms <- if (flow) paste0("inla_X", seq_len(ncol(object$X))) else rownames(fit$summary.fixed)
+        # (the names of INLA: inla_X1, ...; fits of phyr 1.9.7 or earlier
+        # without sparse_method = "flow": those of the formula)
+        nms <- if (!is.null(fit$names.fixed)) fit$names.fixed else rownames(fit$summary.fixed)
         s <- INLA::inla.posterior.sample(k, fit, selection = stats::setNames(as.list(rep(0, length(nms))), nms),
                                          num.threads = "1:1", seed = pglmm_inla_seed())
         do.call(cbind, lapply(s, function(x) as.numeric(x$latent)))
