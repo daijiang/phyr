@@ -674,6 +674,12 @@ test_that("diversity functions check tip labels and accept distance objects", {
   colnames(V)[2] <- rownames(V)[2] <- colnames(V)[1]
   expect_error(psv(cm[, -2], V), "duplicated species names")
   expect_equal(mpd(cm, as.dist(ape::cophenetic.phylo(tr))), mpd(cm, tr))
+  # a distance matrix where a var-cov matrix is needed: a clear error
+  D <- ape::cophenetic.phylo(tr)
+  for (sc in c(TRUE, FALSE))
+    expect_error(psv(cm, D, scale.vcv = sc), "distance matrix")
+  expect_error(pse(cm, D), "distance matrix")
+  expect_error(pcd_pred(cm, tree = D, reps = 5), "distance matrix")
   expect_true(is.matrix(match_comm_tree(cm[1, , drop = FALSE], tr)$comm))
   # unrooted phylogenies: a warning for the measures from the root
   ut <- ape::unroot(tr)

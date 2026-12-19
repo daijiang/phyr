@@ -232,8 +232,10 @@ vcv_tips = function(tree, tips) {
   V + depth[ape::getMRCA(tree, tips)]
 }
 
-# A covariance matrix given as `tree`: square, symmetric, named, no NA.
-check_cov_matrix = function(V) {
+# A covariance matrix given as `tree`: square, symmetric, named, no NA; with
+# dist_ok = FALSE, not a distance matrix (zeros on the diagonal; only mpd() and
+# phylo_alpha() take one, and give -D / 2 to align_comm_V()).
+check_cov_matrix = function(V, dist_ok = FALSE) {
   if (inherits(V, "dist")) V = as.matrix(V) # a distance matrix (e.g. for mpd())
   if (inherits(V, "Matrix")) V = as.matrix(V)
   if (is.data.frame(V)) V = as.matrix(V)
@@ -256,6 +258,10 @@ check_cov_matrix = function(V) {
     stop("The phylogenetic var-covar matrix has missing values (NA).", call. = FALSE)
   if (!is_symmetric_cpp(V, 1e-8))
     stop("The phylogenetic var-covar matrix is not symmetric.", call. = FALSE)
+  if (!dist_ok && all(diag(V) == 0) && any(V > 0))
+    stop("`tree` is a distance matrix (zeros on its diagonal), not a phylogenetic ",
+         "var-covar matrix: give the phylogeny, or its var-covar matrix (e.g. from ",
+         "ape::vcv()).", call. = FALSE)
   V
 }
 

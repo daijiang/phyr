@@ -231,7 +231,7 @@ psd <- function(comm, tree, compute.var = TRUE, scale.vcv = TRUE, prune.tree = F
 #' mpd(comm_a, phylotree)
 mpd <- function(comm, tree, standardize = TRUE, prune.tree = FALSE, cpp = TRUE) {
   if (!inherits(tree, "phylo")) {
-    tree <- check_cov_matrix(tree)
+    tree <- check_cov_matrix(tree, dist_ok = TRUE)
     # a distance matrix D: PSV of -D / 2 is the mean of D / 2 over pairs
     if (all(diag(tree) == 0)) tree <- -tree / 2
   }

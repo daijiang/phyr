@@ -159,7 +159,7 @@ phylo_alpha <- function(comm, tree,
   is_phylo <- inherits(tree, "phylo")
   is_dist <- FALSE
   if (!is_phylo) {
-    tree <- check_cov_matrix(tree)
+    tree <- check_cov_matrix(tree, dist_ok = TRUE)
     is_dist <- all(diag(tree) == 0)
   }
   use_all <- !missing(index) && "all" %in% index
