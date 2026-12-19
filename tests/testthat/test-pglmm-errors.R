@@ -505,3 +505,21 @@ test_that("responses of the wrong type, no complete rows and duplicated tip labe
   dc <- data.frame(y = rnorm(9), row.names = unique(phy$tip.label))
   expect_error(pglmm_compare(y ~ 1, phy = phy, data = dc), "phy has 1 duplicated tip label")
 })
+
+test_that("gaussian models with no more observations than fixed effects give a clear error", {
+  # (the sparse code returned a residual variance of -Inf and a log-likelihood
+  # of -1e10 with REML, an unbounded one with ML; the dense code "Estimation of
+  # B failed")
+  b <- err_data()
+  cr <- list(sp = b$phy)
+  for (args in list(list(), list(REML = FALSE), list(sparse = FALSE))) {
+    expect_error(quiet(do.call(pglmm, c(list(y ~ x + (1 | sp__), b$d[1:2, ], cov_ranef = cr), args))),
+                 "2 observations and 2 fixed effects: gaussian models need more observations")
+  }
+  expect_true(is.finite(qpglmm(y ~ x + (1 | sp__), b$d[1:5, ], cov_ranef = cr)$logLik))
+  # and never a log-likelihood from the value of the likelihood where it
+  # cannot be evaluated (1e10)
+  local_mocked_bindings(pglmm_sparse_LL_value = function(...) 1e10)
+  expect_error(qpglmm(y ~ x + (1 | sp__), b$d, cov_ranef = cr),
+               "The likelihood of the gaussian model could not be evaluated")
+})

@@ -1757,6 +1757,12 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
                                     verbose, optimizer)
   theta <- op$theta
   LL <- op$LL
+  # (1e10: the value of pglmm_sparse_LL_value() where the likelihood cannot
+  # be evaluated, e.g. with a residual sum of squares of zero)
+  if (!is.finite(LL) || LL >= 1e10) {
+    stop("The likelihood of the gaussian model could not be evaluated at any value of the ",
+         "variances (e.g. residuals of zero): check the response and the fixed effects.", call. = FALSE)
+  }
   convcode <- op$convcode
   conv.msg <- op$conv.msg
   n.eval <- op$n.eval

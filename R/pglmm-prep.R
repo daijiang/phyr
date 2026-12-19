@@ -1007,6 +1007,16 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
          if (length(bad) > 1) "ve" else "s", " infinite values (e.g. log(0)); drop these rows or ",
          "transform the covariates otherwise.", call. = FALSE)
   }
+  # gaussian models need more observations than fixed effects, for the
+  # residual variance (with as many, the residuals are zero: the sparse code
+  # returned a log-likelihood of -1e10, or an unbounded one for ML); not with
+  # known sampling variances (samp_var) or bayes = TRUE (with priors)
+  if (identical(family, "gaussian") && !bayes && nrow(X) <= ncol(X) && ncol(X) > 0 &&
+      !(".pglmm_samp_var" %in% names(data))) {
+    stop("The model has ", nrow(X), " observation", if (nrow(X) > 1) "s", " and ", ncol(X),
+         " fixed effect", if (ncol(X) > 1) "s", ": gaussian models need more observations than ",
+         "fixed effects (to estimate the residual variance).", call. = FALSE)
+  }
   if (!ncol(X)) {
     stop("Models without fixed effects (e.g. y ~ 0 + (1 | sp)) are not supported: keep the ",
          "intercept (y ~ 1 + (1 | sp)).", call. = FALSE)

@@ -136,6 +136,12 @@ pglmm_sv_optim <- function(pre, X, Y, sv, sf, pairs, REML, has.resid, s2.init = 
   ss <- sqrt(vv / sf)
   ev <- pglmm_sv_eval(ss, pre, w, XY, has.resid)
   LL <- pglmm_sparse_glmm_LL_value(ev, REML)
+  # (1e10: the value of pglmm_sparse_glmm_LL_value() where the likelihood
+  # cannot be evaluated)
+  if (LL >= 1e10) {
+    stop("The likelihood of the gaussian model could not be evaluated at any value of the ",
+         "variances: check the response, the fixed effects and samp_var.", call. = FALSE)
+  }
 
   # back to the scale of the data
   ip <- seq_len(p)
