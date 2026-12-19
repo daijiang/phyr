@@ -51,8 +51,8 @@ test_that("the C++ and R versions of the dense code give the same fits", {
   expect_same_dense_fit(m$cpp, m$r)
   m <- fit2("cbind(freq, freq2)", family = "binomial", add.obs.re = FALSE)
   expect_same_dense_fit(m$cpp, m$r)
-  m <- fit2("prob", family = "binomial")
-  expect_same_dense_fit(m$cpp, m$r)
+  # (proportions without their numbers of trials: an error, as with the sparse code)
+  expect_error(fit2("prob", family = "binomial"), "should be integers")
   m <- fit2("pa", family = "binomial", optimizer = "Nelder-Mead")
   expect_same_dense_fit(m$cpp, m$r, aic = FALSE)
   # an observation-level term given as (1 | sp@site) instead of 1|obs
