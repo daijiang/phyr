@@ -721,3 +721,16 @@ test_that("match_comm_tree() keeps the species of both communities; pcd() checks
                dimnames = list(c("a", "b"), paste0("s", 1:4)))
   expect_error(pcd(cm, tr, expectation = e), "not in the species pool of `expectation`: s4")
 })
+
+test_that("pcd_pred() checks its pool and takes a phylogeny as second argument", {
+  tr <- ape::rcoal(5)
+  cm <- matrix(1, 3, 1, dimnames = list(letters[1:3], tr$tip.label[1]))
+  for (cpp in c(TRUE, FALSE))
+    expect_error(pcd_pred(cm, tree = tr, reps = 5, cpp = cpp), "at least two species")
+  expect_error(pcd(cm, tr, reps = 5), "at least two species")
+  set.seed(1)
+  a <- pcd_pred(comm_a, phylotree, reps = 5)
+  set.seed(1)
+  expect_identical(a, pcd_pred(comm_a, tree = phylotree, reps = 5))
+  expect_error(pcd_pred(comm_a, phylotree, tree = phylotree), "`comm_2` is a phylogeny")
+})

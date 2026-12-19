@@ -29,6 +29,14 @@
 #' @export
 #'
 pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
+  # pcd_pred(comm, phylogeny): the phylogeny given as the second argument
+  if (inherits(comm_2, "phylo")) {
+    if (!missing(tree))
+      stop("`comm_2` is a phylogeny: give the second community data as `comm_2` ",
+           "and the phylogeny as `tree`.", call. = FALSE)
+    tree = comm_2
+    comm_2 = NULL
+  }
   # presence/absence; the species pool: all columns of the communities
   comm_1 = (comm_matrix(comm_1) > 0) * 1
   if (!is.null(comm_2)) comm_2 = (comm_matrix(comm_2) > 0) * 1
@@ -38,6 +46,9 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
   pool = matrix(1, 1, length(sp_pool), dimnames = list(NULL, sp_pool))
   V = align_comm_V(pool, tree, scale.vcv = TRUE)$Cmatrix
   sp_pool = colnames(V)
+  if (length(sp_pool) < 2)
+    stop("The species pool (the species of the communities that are in `tree`) ",
+         "needs at least two species.", call. = FALSE)
   comm_1 = rm_site_noobs(comm_1[, colnames(comm_1) %in% sp_pool, drop = FALSE], warn = TRUE)
   if (!is.null(comm_2))
     comm_2 = rm_site_noobs(comm_2[, colnames(comm_2) %in% sp_pool, drop = FALSE], warn = TRUE)
