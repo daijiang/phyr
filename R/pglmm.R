@@ -439,8 +439,8 @@
 #'   poisson models.
 #' @param reltol A control parameter dictating the relative tolerance
 #'   for convergence in the optimization; see \code{\link{optim}}. By default \code{1e-10}
-#'   (\code{1e-8} with the derivative-free optimizers of \code{sparse = TRUE}; \code{1e-6},
-#'   the value in the usage, with \code{sparse = FALSE}), for each run of the optimizer,
+#'   (\code{1e-8} with the derivative-free optimizers of \code{sparse = TRUE}; the value in the
+#'   usage, \code{1e-6}, is not used unless given), for each run of the optimizer,
 #'   including each PQL iteration of binomial and poisson models; with \code{bayes = TRUE}, the
 #'   maximum likelihood fit of \code{ML.init} uses the default of \code{bayes = FALSE}. With \code{method = "Laplace"}, the relative tolerance
 #'   of \code{nlminb()} (default \code{1e-10}); \code{maxit} is then its maximum number of
@@ -1489,6 +1489,17 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     stop("The model has no random terms (such as (1 | sp__) in the formula): use lm() or glm() ",
          "for models with fixed effects only.", call. = FALSE)
   }
+  # logical arguments: TRUE or FALSE (NA gave "missing value where TRUE/FALSE
+  # needed" deep in the code)
+  flags <- list(REML = REML, bayes = bayes, add.obs.re = add.obs.re, verbose = verbose, cpp = cpp,
+                ML.init = ML.init, calc.DIC = calc.DIC, calc.WAIC = calc.WAIC,
+                posterior.sample = posterior.sample)
+  for (a in names(flags)) {
+    if (!isTRUE(flags[[a]]) && !isFALSE(flags[[a]])) stop(a, " must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (!is.logical(repulsion) || !length(repulsion) || anyNA(repulsion)) {
+    stop("repulsion must be TRUE or FALSE (or one of these per nested phylogenetic term).", call. = FALSE)
+  }
   # elements of a random.effects list without a name (when others have one):
   # named by their position, as INLA needs names for all the terms of bayes = TRUE
   if (!is.null(random.effects) && !is.null(names(random.effects))) {
@@ -1632,9 +1643,9 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
 
   if (bayes) {
     if (!requireNamespace("INLA", quietly = TRUE)) {
-      stop("To run pglmm with bayes = TRUE, you need to install the packages 'INLA'. \
-           Please run in your R terminal:\
-           install.packages('INLA', repos='https://inla.r-inla-download.org/R/stable')")
+      stop("pglmm() with bayes = TRUE needs the package INLA. Install it with ",
+           "install.packages(\"INLA\", repos = c(getOption(\"repos\"), ",
+           "INLA = \"https://inla.r-inla-download.org/R/stable\"), dep = TRUE).", call. = FALSE)
     }
     if ((family %nin% c("gaussian", "binomial", "poisson", "nbinomial", "Gamma", "beta", "betabinomial",
                         "zeroinflated.binomial", "zeroinflated.poisson", "zeroinflated.nbinomial"))) {

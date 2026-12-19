@@ -378,6 +378,11 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
            " of the random term ", term, if (length(miss) > 1) " are" else " is",
            " not in the data.", call. = FALSE)
     }
+    if (lhs %in% c("0", "-1")) {
+      stop("Random terms without an intercept, such as ", term, ", are not supported: use ",
+           "(1 | g) for a random intercept, or (x | g) for a random slope of x (without the ",
+           "intercept).", call. = FALSE)
+    }
     if (lhs != "1") {
       if (lhs %nin% names(data)) {
         stop("The covariate ", lhs, " of the random slope ", term, " must be a column of data",
@@ -611,8 +616,8 @@ pglmm_re_obs <- function(terms, data, formula, family, add.obs.re = TRUE) {
   obs.term <- any(vapply(terms, pglmm_is_obs_term, TRUE, terms = terms, data = data))
   if (obs.term) {
     if (add.obs.re) {
-      message("It seems that you specified an observation-level random term already e.g. (1|sp@site);
-                       we will set 'add.obs.re' to FALSE.")
+      message("It seems that you specified an observation-level random term already, e.g. ",
+              "(1|sp@site); we will set 'add.obs.re' to FALSE.")
     }
     return(FALSE)
   }
@@ -892,9 +897,15 @@ pglmm_env_data <- function(formula, ziformula, env) {
 # environment of the formula
 pglmm_check_vars <- function(formula, data) {
   v <- all.vars(reformulas::nobars(formula))
+  if ("." %in% v) {
+    stop("Formulas with . (all the other columns of data) are not supported: give the ",
+         "covariates by name.", call. = FALSE)
+  }
   env <- environment(formula)
   if (is.null(env)) env <- parent.frame()
-  miss <- v[!v %in% names(data) & !vapply(v, exists, TRUE, envir = env)]
+  # (variables outside data: not functions, e.g. t or c, found by exists())
+  found <- function(x) exists(x, envir = env) && !is.function(get(x, envir = env))
+  miss <- v[!v %in% names(data) & !vapply(v, found, TRUE)]
   if (length(miss)) {
     stop("The variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = ", "),
          " of the formula ", if (length(miss) > 1) "are" else "is", " not in data.", call. = FALSE)

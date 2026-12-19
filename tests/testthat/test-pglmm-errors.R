@@ -566,3 +566,15 @@ test_that("constant Gamma and beta responses give a clear error", {
   expect_error(qpglmm(p4 ~ x + (1 | sp__), d, "beta", cov_ranef = list(sp = b$phy)),
                "The response is 0.4 for all observations")
 })
+
+test_that("clear errors for NA flags, y ~ ., (0 | g) and variables that are functions", {
+  set.seed(1)
+  d <- data.frame(y = rnorm(40), x = rnorm(40), sp = rep(letters[1:8], 5),
+                  site = rep(LETTERS[1:5], each = 8))
+  expect_error(pglmm(y ~ x + (1 | sp), d, REML = NA), "REML must be TRUE or FALSE")
+  expect_error(pglmm(y ~ x + (1 | sp), d, bayes = NA), "bayes must be TRUE or FALSE")
+  expect_error(pglmm(y ~ x + (1 | sp@site), d, repulsion = NA), "repulsion must be TRUE or FALSE")
+  expect_error(pglmm(y ~ t + (1 | sp), d), "The variable t of the formula is not in data")
+  expect_error(pglmm(y ~ . + (1 | sp), d), "Formulas with \\. .* are not supported")
+  expect_error(pglmm(y ~ x + (0 | sp), d), "Random terms without an intercept")
+})
