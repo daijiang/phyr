@@ -235,10 +235,16 @@ ps_prepare <- function(x, phy, se) {
     se <- se[names(x)]
     if (any(is.na(se) & !is.na(x))) stop("se has NA values.")
     if (any(se < 0, na.rm = TRUE)) stop("se should be non-negative.")
+    if (any(is.infinite(se))) {
+      stop("se has infinite values: ", ps_some(names(se)[is.infinite(se)]), call. = FALSE)
+    }
   }
   if (anyNA(x)) {
     warning(sum(is.na(x)), " species with NA in x were dropped.", call. = FALSE)
     x <- x[!is.na(x)]
+  }
+  if (any(is.infinite(x))) {
+    stop("x has infinite values: ", ps_some(names(x)[is.infinite(x)]), call. = FALSE)
   }
   if (anyDuplicated(phy$tip.label)) {
     dup <- unique(phy$tip.label[duplicated(phy$tip.label)])
@@ -281,7 +287,7 @@ ps_prepare <- function(x, phy, se) {
   list(
     parent = phy$edge[, 1], child = phy$edge[, 2], len = phy$edge.length,
     n = n, nnode = phy$Nnode, y = y, se2 = se2, h = h,
-    has_se = any(se2 > 0), max_lambda = max_lambda
+    has_se = any(se2 > 0), max_lambda = max_lambda, tips = phy$tip.label
   )
 }
 
@@ -352,6 +358,15 @@ ps_lambda <- function(pr, test) {
   # when signal is strong; if V is singular there, the likelihood is -Inf
   grid <- seq(0, pr$max_lambda, length.out = 21)
   gl <- vapply(grid, function(l) prof(l)[1], numeric(1))
+  if (all(gl == -Inf)) {
+    # the covariance is singular for every lambda: tips at the root (their
+    # variance is their height for any lambda) without measurement error
+    zero <- pr$tips[pr$h <= 0 & pr$se2 == 0]
+    stop("lambda cannot be estimated: the covariance matrix is singular for every lambda",
+         if (length(zero)) paste0(" (tips at distance zero from the root, with zero variance: ",
+                                  ps_some(zero), "). Give their standard errors (se), or",
+                                  " fix the branch lengths") else "", ".", call. = FALSE)
+  }
   i <- which.max(gl)
   lo <- grid[max(i - 1, 1)]
   hi <- grid[min(i + 1, length(grid))]
@@ -393,9 +408,11 @@ ps_K <- function(pr, test, nsim) {
     }
     tp <- ps_tp(p, sig2, se2, y)
     if (anyNA(tp)) {
-      stop("K cannot be computed: the phylogenetic covariance matrix is singular (tips with ",
-           "branches of length zero, e.g. identical species). Give their standard errors (se), ",
-           "or use method = \"lambda\".", call. = FALSE)
+      zero <- pr$tips[pr$h <= 0 & pr$se2 == 0]
+      stop("K cannot be computed: the phylogenetic covariance matrix is singular (",
+           if (length(zero)) paste0("tips at distance zero from the root: ", ps_some(zero))
+           else "tips with branches of length zero, e.g. identical species",
+           "). Give their standard errors (se), or use method = \"lambda\".", call. = FALSE)
     }
     a <- tp[3] / tp[2]
     trV <- sig2 * sum_h + sum(se2)

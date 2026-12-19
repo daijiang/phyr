@@ -304,3 +304,20 @@ test_that("K stops with a clear message when the covariance matrix is singular",
   expect_error(phylo_signal(x, phy, method = "K", test = FALSE), "singular")
   expect_true(is.finite(phylo_signal(x, phy, method = "K", se = rep(0.1, 4), test = FALSE)$K))
 })
+
+test_that("infinite values and tips at the root give clear errors", {
+  phy <- ape::read.tree(text = "((a:1,b:1):1,(c:1,d:1):1,e:2);")
+  x <- c(a = 1, b = 1.2, c = 0.3, d = -0.4, e = 0.8)
+  for (m in c("lambda", "K")) {
+    expect_error(phylo_signal(replace(x, 2, Inf), phy, method = m, test = FALSE),
+                 "x has infinite values: b")
+    expect_error(phylo_signal(x, phy, se = replace(rep(0.1, 5), 3, Inf), method = m, test = FALSE),
+                 "se has infinite values: c")
+  }
+  # a tip at distance zero from the root has zero variance for every lambda
+  p0 <- ape::read.tree(text = "((a:1,b:1):1,c:0,d:2);")
+  x0 <- c(a = 1, b = 2, c = 3, d = 0.5)
+  expect_error(phylo_signal(x0, p0, test = FALSE), "singular for every lambda.*: c")
+  expect_error(phylo_signal(x0, p0, method = "K", test = FALSE), "distance zero from the root: c")
+  expect_true(is.finite(phylo_signal(x0, p0, se = rep(0.1, 4), test = FALSE)$logL))
+})
