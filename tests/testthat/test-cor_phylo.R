@@ -64,14 +64,14 @@ test_that("cor_phylo produces proper output", {
   expect_s3_class(phyr_cp, "cor_phylo")
   expect_equal(names(phyr_cp), c("corrs", "d", "B", "B_cov", "logLik", "AIC",
                                       "BIC", "niter", "convcode", "rcond_vals",
-                                      "bootstrap", "call"),
+                                      "bootstrap", "settings", "call"),
                     label = "Names not correct.",
                ignore_attr = TRUE)
   phyr_cp_names <- sapply(names(phyr_cp), function(x) class(phyr_cp[[x]]))
   expected_classes <- c(corrs = "matrix", d = "matrix", B = "matrix", B_cov = "matrix", 
                         logLik = "numeric", AIC = "numeric", BIC = "numeric", 
                         niter = "numeric", convcode = "integer", rcond_vals = "numeric",
-                        bootstrap = "list", call = "call")
+                        bootstrap = "list", settings = "list", call = "call")
   expect_class_equal <- function(par_name) {
     eval(bquote(expect_equal(class(phyr_cp[[.(par_name)]])[1], 
                              expected_classes[[.(par_name)]], ignore_attr = TRUE)))
@@ -139,14 +139,14 @@ test_that("cor_phylo produces proper output", {
   expect_s3_class(phyr_cp, "cor_phylo")
   expect_equal(names(phyr_cp), c("corrs", "d", "B", "B_cov", "logLik", "AIC",
                                       "BIC", "niter", "convcode", "rcond_vals",
-                                      "bootstrap", "call"),
+                                      "bootstrap", "settings", "call"),
                     label = "Names not correct.", 
                ignore_attr = TRUE)
   phyr_cp_names <- sapply(names(phyr_cp), function(x) class(phyr_cp[[x]]))
   expected_classes <- c(corrs = "matrix", d = "matrix", B = "matrix", B_cov = "matrix", 
                         logLik = "numeric", AIC = "numeric", BIC = "numeric", 
                         niter = "numeric", convcode = "integer", rcond_vals = "numeric",
-                        bootstrap = "list", call = "call")
+                        bootstrap = "list", settings = "list", call = "call")
   for (n_ in names(phyr_cp)) expect_class_equal(n_)
   
   
@@ -575,4 +575,39 @@ test_that("cor_phylo() checks a var-cov matrix given as `phy` (names, order of t
   expect_error(cor_phylo(~ par1 + par2, ~ species, V3, data = d), "row and column names")
   expect_error(cor_phylo(~ par1 + par2, ~ species, unname(V), data = d), "row and column names")
   expect_error(cor_phylo(~ par1 + par2, ~ species, V[, -1], data = d), "square")
+})
+
+test_that("cor_phylo() keeps its settings: arguments given as variables, refit_boots() in a function and with tips without data", {
+  set.seed(10)
+  phy <- ape::rcoal(30, tip.label = paste0("t", 1:30))
+  d <- data.frame(species = phy$tip.label, par1 = rnorm(30), par2 = rnorm(30))
+  cd <- TRUE
+  f <- cor_phylo(~ par1 + par2, ~ species, phy, data = d, constrain_d = cd)
+  expect_true(f$settings$constrain_d)
+  expect_output(print(f), "values of d constrained")
+  expect_error(cor_phylo(~ par1 + par2, ~ species, phy, data = d, REML = NA),
+               "`REML` argument must be TRUE or FALSE")
+  # cor_phylo() and refit_boots() called inside a function, with variables;
+  # tips of the phylogeny without data
+  fit_fun <- function(dd, rr) {
+    set.seed(1)
+    fit <- suppressMessages(cor_phylo(~ par1 + par2, ~ species, phy, data = dd,
+                                      REML = rr, boot = 2, keep_boots = "all"))
+    list(fit = fit, refits = refit_boots(fit))
+  }
+  out <- fit_fun(d[3:30, ], FALSE)
+  expect_false(out$fit$settings$REML)
+  r1 <- out$refits[[1]]
+  expect_s3_class(r1, "cor_phylo")
+  expect_false(r1$settings$REML)
+  expect_equal(r1$settings$boot, 0)
+  # the refit of a converged replicate gives its estimates
+  expect_equal(c(r1$d), out$fit$bootstrap$d[, 1], tolerance = 1e-4)
+  expect_equal(r1$corrs[1, 2], out$fit$bootstrap$corrs[1, 2, 1], tolerance = 1e-4)
+  expect_identical(r1$call$REML, quote(rr))
+  # settings changed in refit_boots()
+  r2 <- refit_boots(out$fit, inds = 1, REML = TRUE)
+  expect_true(r2[[1]]$settings$REML)
+  expect_true(is.na(r2[[2]]))
+  expect_error(refit_boots(out$fit, data = d), "cannot change the data")
 })

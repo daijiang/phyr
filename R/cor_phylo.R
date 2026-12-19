@@ -74,51 +74,6 @@ get_Vphy <- function(phy) {
 
 
 
-#' Retrieve an argument value based on a function call.
-#' 
-#' If not present in the call, this returns the default value for that function.
-#' Note that this returns an object of class `call`, not a vector.
-#' Note also that if you used `match.arg` inside the function, you should do
-#' `eval(call_arg(...))[1]` to get the actual value of the argument used.
-#' 
-#'
-#' @param .call Call to a function.
-#' @param .arg Name of argument from the function.
-#' 
-#' @noRd
-#' 
-call_arg <- function(.call, .arg) {
-  
-  .fun <- eval(.call[[1]])
-  fun_formals <- formals(.fun)
-  default_value <- fun_formals[[.arg]]
-  
-  call_list <- as.list(.call)[-1]
-  if (is.null(call_list[[.arg]])) {
-    if (is.null(names(call_list))) {
-      if (length(call_list) < which(names(fun_formals) == .arg)) return(default_value)
-      names(call_list) <- rep("", length(call_list))
-    }
-    
-    # arguments in `.fun` not represented by names in the call:
-    cp_args <- fun_formals[!names(fun_formals) %in% names(call_list)]
-    
-    # removing named arguments from `.fun` call bc we already know they don't
-    # contain `.arg`
-    call_list <- call_list[names(call_list) == ""]
-    
-    if (length(call_list) < which(names(cp_args) == .arg)) {
-      return(default_value)
-    } else {
-      return(cp_args[[which(names(cp_args) == .arg)]])
-    }
-    
-  } else {
-    return(call_list[[.arg]])
-  }
-}
-
-
 #' Deparse a formula to a single string.
 #'
 #' @noRd
@@ -838,8 +793,12 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'     Depending on the value of `keep_boots`, this list may also contain a 
 #'     list of matrices containing the bootstrapped parameter sets (`mats`).
 #'     If `keep_boots == "fail"`, then `mats` will contain a `<0 x 0 matrix>` 
-#'     for rep(s) that succeed.
+#'     for rep(s) that succeed. With `mats`, it also contains the inputs of the fit
+#'     (`inputs`), used by [refit_boots()].
 #'     To view bootstrapped confidence intervals, use `boot_ci`.}
+#'   \item{`settings`}{A list of the settings of the fit (`REML`, `method`, `no_corr`,
+#'     `constrain_d`, `lower_d`, `rel_tol`, `max_iter`, `restart`, `sann_options`,
+#'     `verbose`, `rcond_threshold`, `boot`, `keep_boots`).}
 #' 
 #' @export
 #'
@@ -961,16 +920,24 @@ cor_phylo <- function(variates,
   method <- match.arg(method, c("bobyqa", "nelder-mead-r", "subplex",
                                 "nelder-mead-nlopt", "sann"))
 
+  for (log_par in c("REML", "no_corr", "constrain_d", "verbose", "restart")) {
+    lp <- get(log_par)
+    if (!is.logical(lp) || length(lp) != 1 || is.na(lp)) {
+      stop("In `cor_phylo`, the `", log_par, "` argument must be TRUE or FALSE.",
+           call. = FALSE)
+    }
+  }
+  # the settings of the fit, used by print() and refit_boots()
+  settings <- list(REML = REML, method = method, no_corr = no_corr,
+                   constrain_d = constrain_d, lower_d = lower_d, rel_tol = rel_tol,
+                   max_iter = max_iter, restart = restart, sann_options = as.list(sann),
+                   verbose = verbose, rcond_threshold = rcond_threshold, boot = boot,
+                   keep_boots = keep_boots)
+
   call_ <- match.call()
   # So it doesn't show the whole function if using do.call:
   if (call_[1] != as.call(quote(cor_phylo()))) {
     call_[1] <- as.call(quote(cor_phylo()))
-  }
-  # Fixing later errors when users used `T` or `F` instead of `TRUE` or `FALSE`
-  for (log_par in c("REML", "no_corr", "constrain_d", "verbose", "restart")) {
-    if (!is.null(call_[[log_par]]) && inherits(call_[[log_par]], "name")) {
-      call_[[log_par]] <- as.logical(paste(call_[[log_par]]))
-    }
   }
   
   Vphy <- get_Vphy(phy)
@@ -1044,6 +1011,9 @@ cor_phylo <- function(variates,
     if (keep_boots == "none") {
       output$bootstrap$mats <- NULL
     } else {
+      # the inputs (in the order of the phylogeny) for refit_boots()
+      output$bootstrap$inputs <- list(X = X, U = U, M = M, Vphy = Vphy,
+                                      phy_order = phy_order)
       # Ordering output matrices back to original order (bc they were previously
       # reordered based on the phylogeny)
       order_ <- match(spp_vec, rownames(Vphy))
@@ -1062,7 +1032,7 @@ cor_phylo <- function(variates,
   # It'll just be confusing outside that context.
   output$min_par <- NULL
   
-  output <- c(output, list(call = call_))
+  output <- c(output, list(settings = settings, call = call_))
   class(output) <- "cor_phylo"
   
   return(output)
@@ -1096,7 +1066,9 @@ cor_phylo <- function(variates,
 #'     Any bootstrap replicates not present in `inds` will have `NA` in the output
 #'     object.
 #'     Defaults to `NULL`.
-#' @param ... Arguments that should be changed from the original call to `cor_phylo`.
+#' @param ... Arguments that should be changed from the original call to `cor_phylo`
+#'     (settings such as `method`, `max_iter` or `rel_tol`; not the data).
+#'     The other settings are those of the original fit.
 #'     The `boot` argument is always set to `0` for refits because you don't want
 #'     to bootstrap your bootstraps.
 #'
@@ -1142,73 +1114,40 @@ refit_boots <- function(cp_obj, inds = NULL, ...) {
     }
   }
   
+  inputs <- cp_obj$bootstrap$inputs
+  if (is.null(inputs) || is.null(cp_obj$settings)) {
+    stop("This `cor_phylo` object was fitted with an older version of phyr: ",
+         "please fit it again to use `refit_boots`.", call. = FALSE)
+  }
+  new_args <- list(...)
+  inputs_args <- c("variates", "species", "phy", "covariates", "meas_errors", "data")
+  if (any(names(new_args) %in% inputs_args)) {
+    stop("In `refit_boots`, the arguments in `...` cannot change the data (",
+         paste0("`", inputs_args, "`", collapse = ", "), ").", call. = FALSE)
+  }
+  # the settings of the original fit, with those in `...`; never bootstrapped
+  settings <- utils::modifyList(cp_obj$settings, new_args)
+  settings$boot <- 0
+  settings$keep_boots <- NULL
+  
   new_call <- cp_obj$call
   new_call$boot <- NULL
   new_call$keep_boots <- NULL
+  for (x in names(new_args)) new_call[[x]] <- new_args[[x]]
   
-  # This is a roundabout way of doing it, but it's necessary for when matrices
-  # are input directly:
-  arg_names <- names(new_call)[names(new_call) != ""]
-  # The inner for loop and tryCatch is to iterate through the parent environments
-  # until you find the object
-  call_objs <- lapply(arg_names, function(x) {
-    for (i in 2:5) {
-      result = tryCatch(
-        { eval(new_call[[x]], envir = parent.frame(n = i)) },
-        error = function(e) {
-          if (grepl("not found", e)) {
-            return(NA_complex_)
-          } else stop(e)
-        })
-      if (!identical(result, NA_complex_)) break
-    }
-    return(result)
-  })
-  names(call_objs) <- arg_names
-  
-  data <- call_objs$data
-  Vphy <- get_Vphy(call_objs$phy)
-  
-  spp_vec <- cp_get_species(call_objs$species, data, Vphy)
-  
-  phy_order <- match(rownames(Vphy), spp_vec)
-  X <- extract_variates(call_objs$variates, phy_order, data)
-  variate_names <- colnames(X)
-  U <- call_objs$covariates
-  U <- extract_covariates(eval(U), phy_order, variate_names, data)
-  M <- call_objs$meas_errors
-  M <- extract_meas_errors(M, phy_order, variate_names, data)
-  
-  species <- rownames(Vphy)
-  
-  new_call$variates <- quote(X)
-  new_call$species <- quote(species)
-  new_call$phy <- quote(Vphy)
-  new_call$covariates <- quote(U)
-  new_call$meas_errors <- quote(M)
-  new_call$data <- NULL
-  
-  new_args <- list(...)
-  for (x in names(new_args)) {
-    new_call[[x]] <- new_args[[x]]
-  }
-  
+  variate_names <- rownames(cp_obj$corrs)
   new_cps <- as.list(rep(NA, length(cp_obj$bootstrap$mats)))
   
   for (i in inds) {
     
-    X <- cp_obj$bootstrap$mats[[i]]
+    X <- cp_obj$bootstrap$mats[[i]][inputs$phy_order, , drop = FALSE]
     colnames(X) <- variate_names
-    X <- X[phy_order,]
     
-    new_cps[[i]] <- eval(new_call)
-    
-    new_cps[[i]]$call$variates <- cp_obj$call$variates
-    new_cps[[i]]$call$species <- cp_obj$call$species
-    new_cps[[i]]$call$phy <- cp_obj$call$phy
-    new_cps[[i]]$call$covariates <- cp_obj$call$covariates
-    new_cps[[i]]$call$meas_errors <- cp_obj$call$meas_errors
-    new_cps[[i]]$call$data <- cp_obj$call$data
+    new_cps[[i]] <- do.call("cor_phylo",
+                            c(list(variates = X, species = rownames(inputs$Vphy),
+                                   phy = inputs$Vphy, covariates = inputs$U,
+                                   meas_errors = inputs$M), settings))
+    new_cps[[i]]$call <- new_call
   }
   
   class(new_cps) <- "cp_refits"
@@ -1413,19 +1352,19 @@ print.cor_phylo <- function(x, digits = max(3, getOption("digits") - 3), ...) {
   cat("\nPhylogenetic signal (OU process):\n")
   d <- data.frame(d = x$d)
   print(d, digits = digits)
-  if (call_arg(x$call, "constrain_d")) {
+  if (isTRUE(x$settings$constrain_d)) {
     cat("\nvalues of d constrained to be in [0, 1]\n")
   }
   cat("\nCoefficients:\n")
   coef <- as.data.frame(x$B)
   printCoefmat(coef, digits = digits, P.values = TRUE, has.Pvalue = TRUE)
   if (x$convcode != 0) {
-    if (eval(call_arg(x$call, "method"))[1] %in% c("nelder-mead-r", "sann")) {
+    if (isTRUE(x$settings$method %in% c("nelder-mead-r", "sann"))) {
       cat("\n~~~~~~~~~~~\nWarning: convergence in optim() not reached after",
           x$niter, "iterations\n~~~~~~~~~~~\n")
     } else {
       cat("\n~~~~~~~~~~~\nWarning: convergence in nlopt optimizer (method \"",
-          eval(call_arg(x$call, "method"))[1],
+          x$settings$method,
           "\") not reached after ", x$niter," iterations\n~~~~~~~~~~~\n", sep = "")
     }
   }

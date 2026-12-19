@@ -231,8 +231,12 @@ a vector of convergence codes (\code{convcodes}).
 Depending on the value of \code{keep_boots}, this list may also contain a
 list of matrices containing the bootstrapped parameter sets (\code{mats}).
 If \code{keep_boots == "fail"}, then \code{mats} will contain a \verb{<0 x 0 matrix>}
-for rep(s) that succeed.
+for rep(s) that succeed. With \code{mats}, it also contains the inputs of the fit
+(\code{inputs}), used by \code{\link[=refit_boots]{refit_boots()}}.
 To view bootstrapped confidence intervals, use \code{boot_ci}.}
+\item{\code{settings}}{A list of the settings of the fit (\code{REML}, \code{method}, \code{no_corr},
+\code{constrain_d}, \code{lower_d}, \code{rel_tol}, \code{max_iter}, \code{restart}, \code{sann_options},
+\code{verbose}, \code{rcond_threshold}, \code{boot}, \code{keep_boots}).}
 
 \code{boot_ci} returns a list of confidence intervals with the following fields:
 \describe{

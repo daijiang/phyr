@@ -25,7 +25,9 @@ Any bootstrap replicates not present in \code{inds} will have \code{NA} in the o
 object.
 Defaults to \code{NULL}.}
 
-\item{...}{Arguments that should be changed from the original call to \code{cor_phylo}.
+\item{...}{Arguments that should be changed from the original call to \code{cor_phylo}
+(settings such as \code{method}, \code{max_iter} or \code{rel_tol}; not the data).
+The other settings are those of the original fit.
 The \code{boot} argument is always set to \code{0} for refits because you don't want
 to bootstrap your bootstraps.}
 
