@@ -300,6 +300,11 @@ check_species_overlap = function(comm_sp, sp, what) {
   invisible(NULL)
 }
 
+# One finite whole number
+is_whole_number = function(x) {
+  is.numeric(x) && length(x) == 1 && is.finite(x) && x == round(x)
+}
+
 # "a, b, c and 7 more"
 name_list = function(x, max = 5) {
   x = as.character(x)

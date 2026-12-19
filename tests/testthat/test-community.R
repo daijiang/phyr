@@ -779,3 +779,10 @@ test_that("prune.tree = TRUE warns once, without the internal call", {
   expect_equal(suppressWarnings(psv(cm, tr, prune.tree = TRUE)), psv(cm, sub))
   expect_warning(phylo_alpha(cm, tr, index = "psv", prune.tree = TRUE), "Pruning")
 })
+
+test_that("numbers of randomizations are checked", {
+  expect_error(phylo_alpha(comm_a, phylotree, standardize = TRUE, reps = 2.5), "whole number")
+  expect_error(phylo_alpha(comm_a, phylotree, standardize = TRUE, reps = Inf), "whole number")
+  expect_error(pcd_pred(comm_a, tree = phylotree, reps = 0), "positive whole number")
+  expect_error(pcd_pred(comm_a, tree = phylotree, reps = 2.5), "positive whole number")
+})

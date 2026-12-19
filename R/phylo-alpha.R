@@ -177,8 +177,8 @@ phylo_alpha <- function(comm, tree,
            "computed, not ", name_list(toupper(setdiff(index, dist_idx))), ".",
            call. = FALSE)
   }
-  if (!is.numeric(reps) || length(reps) != 1 || is.na(reps) || reps < 0 || reps == 1)
-    stop("`reps` must be 0 or a number of randomizations of at least 2.", call. = FALSE)
+  if (!is_whole_number(reps) || reps < 0 || reps == 1)
+    stop("`reps` must be 0 or a whole number of randomizations of at least 2.", call. = FALSE)
   reps <- as.integer(reps)
   # the indices without exact null moments
   no_exact <- setdiff(index, c("pd", "psv", "psr", if (!abundance) "mpd"))

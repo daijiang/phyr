@@ -38,6 +38,8 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
     tree = comm_2
     comm_2 = NULL
   }
+  if (!is_whole_number(reps) || reps < 1)
+    stop("`reps` must be a positive whole number of random draws.", call. = FALSE)
   # presence/absence; the species pool: all columns of the communities
   comm_1 = (comm_matrix(comm_1) > 0) * 1
   if (!is.null(comm_2)) comm_2 = (comm_matrix(comm_2) > 0) * 1

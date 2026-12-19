@@ -95,6 +95,8 @@ phylo_signal <- function(x, phy, se = NULL, data = NULL, species = NULL,
                          method = c("lambda", "K"), test = TRUE, nsim = 1000) {
   method <- match.arg(method)
   if (!inherits(phy, "phylo")) stop("phy should be an object of class \"phylo\".")
+  if (method == "K" && test && (!is_whole_number(nsim) || nsim < 1))
+    stop("`nsim` must be a positive whole number of randomizations.", call. = FALSE)
   env <- parent.frame()
   x <- ps_get(substitute(x), data, env, "x")
   se <- ps_get(substitute(se), data, env, "se")

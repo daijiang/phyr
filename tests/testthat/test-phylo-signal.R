@@ -321,3 +321,11 @@ test_that("infinite values and tips at the root give clear errors", {
   expect_error(phylo_signal(x0, p0, method = "K", test = FALSE), "distance zero from the root: c")
   expect_true(is.finite(phylo_signal(x0, p0, se = rep(0.1, 4), test = FALSE)$logL))
 })
+
+test_that("nsim is checked for the K test", {
+  phy <- ape::read.tree(text = "((a:1,b:1):1,(c:1,d:1):1);")
+  x <- c(a = 1, b = 1.2, c = 0.3, d = -0.4)
+  expect_error(phylo_signal(x, phy, method = "K", nsim = 0), "nsim")
+  expect_error(phylo_signal(x, phy, method = "K", nsim = 9.5), "nsim")
+  expect_no_error(phylo_signal(x, phy, method = "K", nsim = 0, test = FALSE))
+})
