@@ -446,13 +446,25 @@ pglmm_complete_rows <- function(formula, data, vars) {
                  error = function(e) NULL)
   ok <- stats::complete.cases(data[, intersect(vars, names(data)), drop = FALSE])
   if (!is.null(mf)) ok <- ok & stats::complete.cases(mf)
-  ok & !pglmm_zero_weight_rows(data)
+  ok & !pglmm_zero_weight_rows(data) & !pglmm_zero_trial_rows(formula, data)
 }
 
 # The rows of data with prior weights of 0
 pglmm_zero_weight_rows <- function(data) {
   if (is.null(data) || ".pglmm_weights" %nin% names(data)) return(rep(FALSE, NROW(data)))
   data$.pglmm_weights %in% 0
+}
+
+# The rows of data with binomial responses of zero trials, cbind(0, 0): they
+# add nothing to the likelihood, and are not used, as rows with weights of 0
+# (the working response of PQL is 0 / 0 there: the fits failed with
+# "Estimation of B failed")
+pglmm_zero_trial_rows <- function(formula, data) {
+  none <- rep(FALSE, NROW(data))
+  if (is.null(data) || !inherits(formula, "formula") || length(formula) < 3) return(none)
+  y <- tryCatch(eval(formula[[2]], data, environment(formula)), error = function(e) NULL)
+  if (!is.matrix(y) || !is.numeric(y) || ncol(y) != 2 || nrow(y) != NROW(data)) return(none)
+  y[, 1] %in% 0 & y[, 2] %in% 0
 }
 
 # A message for the rows of data that are not used (ok = FALSE: missing
@@ -468,10 +480,16 @@ pglmm_na_message <- function(ok, formula, data, vars = character(0), extra = NUL
     message(sum(zw), " row", if (sum(zw) > 1) "s", " of the data with weights of 0 ",
             if (sum(zw) > 1) "were" else "was", " not used", extra, ".")
   }
+  # (and rows of binomial responses with zero trials)
+  zt <- !ok & !zw & pglmm_zero_trial_rows(formula, data)
+  if (any(zt) && any(ok)) {
+    message(sum(zt), " row", if (sum(zt) > 1) "s", " of the data with zero trials (cbind(0, 0)) ",
+            if (sum(zt) > 1) "were" else "was", " not used", extra, ".")
+  }
   # (no complete row: an error here, rather than that of a later check, e.g.
   # of a grouping variable with a single level)
   none <- !any(ok)
-  ok <- ok | zw
+  ok <- ok | zw | zt
   if (all(ok) && !none) return(invisible(NULL))
   n <- if (none) length(ok) else sum(!ok)
   v <- intersect(unique(c(all.vars(reformulas::nobars(formula)), vars, ".pglmm_weights",
@@ -483,7 +501,8 @@ pglmm_na_message <- function(ok, formula, data, vars = character(0), extra = NUL
   if (none) {
     stop("None of the ", n, " rows of the data has values of all the variables of the model",
          if (length(v)) paste0(" (missing values in ", paste(v, collapse = ", "), ")"),
-         if (any(zw)) " and a weight other than 0", ".", call. = FALSE)
+         if (any(zw)) " and a weight other than 0", if (any(zt)) " and at least one trial", ".",
+         call. = FALSE)
   }
   if (identical(na.action, "fail")) {
     stop("na.action = na.fail: ", n, " row", if (n > 1) "s", " of the data ha", if (n > 1) "ve" else "s",

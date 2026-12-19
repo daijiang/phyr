@@ -233,3 +233,25 @@ test_that("rows with weights of 0 are not used, as in lm(), lme4 and glmmTMB", {
   gp <- glmmTMB::glmmTMB(n ~ x + (1 | g), d, weights = w, family = poisson)
   expect_equal(mp$logLik, as.numeric(logLik(gp)), tolerance = 1e-6)
 })
+
+test_that("binomial rows with zero trials, cbind(0, 0), are not used, as rows with weights of 0", {
+  # (PQL, sparse and dense, failed with "Estimation of B failed": the working
+  # response is 0 / 0 there)
+  set.seed(8)
+  d <- data.frame(g = factor(rep(1:8, each = 6)), x = rnorm(48))
+  d$n <- sample(1:6, 48, replace = TRUE)
+  d$s <- rbinom(48, d$n, plogis(-0.3 + d$x + rnorm(8, sd = 0.5)[d$g]))
+  d$n[c(2, 30)] <- d$s[c(2, 30)] <- 0
+  d$f <- d$n - d$s
+  for (args in list(list(), list(method = "PQL"), list(method = "PQL", sparse = FALSE),
+                    list(family = "betabinomial"))) {
+    a <- c(list(cbind(s, f) ~ x + (1 | g), family = "binomial"), args)
+    a <- a[!duplicated(names(a), fromLast = TRUE)]
+    expect_message(m <- suppressWarnings(do.call(pglmm, c(a, list(data = d)))),
+                   "2 rows of the data with zero trials \\(cbind\\(0, 0\\)\\) were not used")
+    m0 <- quiet(do.call(pglmm, c(a, list(data = d[d$n > 0, ]))))
+    expect_equal(m$logLik, m0$logLik)
+    expect_equal(m$B, m0$B)
+    expect_equal(unclass(m$na.action), c(`2` = 2L, `30` = 30L))
+  }
+})
