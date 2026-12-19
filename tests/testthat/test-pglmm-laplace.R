@@ -446,6 +446,15 @@ test_that("zero-inflated models fit from the default start (log densities not co
   pre <- list(L = NULL, ldl = FALSE)
   M <- Matrix::forceSymmetric(Matrix::Matrix(diag(3) - 2, sparse = TRUE))
   expect_error(phyr:::pglmm_laplace_factor(pre, M), "The matrix of the mode is not positive definite")
+  # with auxiliary variables (repulsion), the LDL' factorization of K =
+  # [M0 C; C' -B] does not fail: M = M0 + C B^-1 C' is positive definite only
+  # when D has as many negative pivots as auxiliary variables (K had been
+  # accepted with M indefinite, and the mode was then a saddle point)
+  pre <- list(L = NULL, ldl = TRUE, q = 2L, qa = 3L)
+  K <- function(m0) Matrix::forceSymmetric(Matrix::Matrix(
+    rbind(c(1, 0, 0), c(0, m0, 1), c(0, 1, -1)), sparse = TRUE))
+  expect_error(phyr:::pglmm_laplace_factor(pre, K(-3)), "The matrix of the mode is not positive definite")
+  expect_equal(sum(Matrix::diag(phyr:::pglmm_laplace_factor(pre, K(1))) < 0), 1L)
   skip_on_cran()
   skip_if_not_installed("glmmTMB")
   g <- glmmTMB::glmmTMB(y ~ x + (1 | sp) + (1 | site), data = d, family = poisson, ziformula = ~1, REML = TRUE)

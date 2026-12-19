@@ -270,6 +270,15 @@ pglmm_laplace_factor <- function(pre, M) {
       NULL
     }
   )
+  # with auxiliary variables (repulsion), the LDL' factorization of
+  # K = [M0 C; C' -B] never fails: M (the Schur complement M0 + C B^-1 C') is
+  # positive definite if and only if D has as many negative pivots as there
+  # are auxiliary variables (Sylvester's law of inertia, with B positive
+  # definite), and none zero; otherwise the mode found would be a saddle point
+  if (!bad && isTRUE(pre$ldl)) {
+    D <- Matrix::diag(L)
+    bad <- !all(is.finite(D)) || any(D == 0) || sum(D < 0) != pre$qa - pre$q
+  }
   if (bad) stop("The matrix of the mode is not positive definite.", call. = FALSE)
   L
 }
