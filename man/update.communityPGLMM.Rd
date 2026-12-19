@@ -22,7 +22,8 @@ The refitted model (or its call).
 Refits a model fitted by \code{\link[=pglmm]{pglmm()}} or \code{\link[=pglmm_compare]{pglmm_compare()}} with changed
 arguments, e.g. another formula (\code{. ~ . + z}), \code{REML = FALSE}, other data or
 another \code{ziformula}, as \code{\link[stats:update]{stats::update()}}. The call of the model is
-evaluated, as \code{update()} of \code{lme4}, in the environment of its formula (so
-that models fitted inside functions can be updated), then in the global
-environment, then where \code{update()} is called.
+evaluated in the first of these environments where its variables (e.g. the
+data) are found: the environment of its formula (so that models fitted
+inside functions can be updated), the global environment, and where
+\code{update()} is called.
 }

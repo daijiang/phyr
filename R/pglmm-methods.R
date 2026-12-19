@@ -260,9 +260,10 @@ pglmm_refit_stored <- function(object) is.null(object$call$random.effects)
 #' Refits a model fitted by [pglmm()] or [pglmm_compare()] with changed
 #' arguments, e.g. another formula (`. ~ . + z`), `REML = FALSE`, other data or
 #' another `ziformula`, as [stats::update()]. The call of the model is
-#' evaluated, as `update()` of `lme4`, in the environment of its formula (so
-#' that models fitted inside functions can be updated), then in the global
-#' environment, then where `update()` is called.
+#' evaluated in the first of these environments where its variables (e.g. the
+#' data) are found: the environment of its formula (so that models fitted
+#' inside functions can be updated), the global environment, and where
+#' `update()` is called.
 #'
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param formula. Changes to the formula (see [stats::update.formula()]).
@@ -289,11 +290,25 @@ update.communityPGLMM <- function(object, formula., ..., evaluate = TRUE) {
   if (!evaluate) return(cl)
   ff <- environment(formula(object))
   pf <- parent.frame()
-  sf <- sys.frames()[[1]]
   if (is.null(ff)) ff <- pf
-  tryCatch(eval(cl, ff), error = function(e) {
-    tryCatch(eval(cl, sf), error = function(e2) eval(cl, pf))
-  })
+  eval(cl, pglmm_update_env(cl, list(ff, sys.frames()[[1]], pf)))
+}
+
+# The environment where update() evaluates the call of a model: the first of
+# envs (that of the formula, the global environment, where update() is
+# called) where the variables of its arguments (data, cov_ranef, ...; not
+# those evaluated in the data, such as weights) are found, the first one if
+# none has them all. The call is evaluated once, so that the errors of the fit
+# are those of this environment.
+pglmm_update_env <- function(cl, envs) {
+  in.data <- c("formula", "ziformula", "weights", "samp_var", "offset", "subset")
+  args <- as.list(cl)[-1]
+  args <- args[setdiff(names(args), c("", in.data))]
+  v <- unique(unlist(lapply(args, all.vars)))
+  for (e in envs) {
+    if (all(vapply(v, exists, TRUE, envir = e))) return(e)
+  }
+  envs[[1]]
 }
 
 #' Tidy and glance methods for pglmm fits

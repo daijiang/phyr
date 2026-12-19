@@ -481,3 +481,24 @@ test_that("vcov(full = TRUE) of zero-inflated models: with the coefficients of z
   expect_equal(rownames(V), c("(Intercept)", "minedno", "zi~(Intercept)", "zi~minedno"))
   expect_equal(unname(V), unname(vcov(g, full = TRUE)[1:4, 1:4]), tolerance = 1e-3)
 })
+
+test_that("update() evaluates the call once, where its data are found, and shows the error of the fit", {
+  dd <- methods_data(nsp = 10, nsite = 5)
+  f <- function(d, phy) {
+    dloc <- d
+    ploc <- phy
+    quiet(pglmm(y ~ x + (1 | sp__) + (1 | site), data = dloc, cov_ranef = list(sp = ploc)))
+  }
+  m <- f(dd$d, dd$phy)
+  expect_identical(m$call$data, quote(dloc))
+  # (the error of the fit, not that of the data not found elsewhere)
+  expect_error(update(m, family = "nonsense"), "nonsense")
+  # data of the caller
+  g <- function(m) {
+    d2 <- dd$d[1:30, ]
+    ploc <- dd$phy
+    quiet(update(m, data = d2))
+  }
+  expect_equal(nrow(g(m)$data), 30)
+  expect_equal(nrow(quiet(update(m, REML = FALSE))$data), nrow(dd$d))
+})
