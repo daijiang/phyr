@@ -348,3 +348,21 @@ test_that("insight::get_data() gives the variables of the model, as for glmmTMB 
   expect_equal(nrow(g), nrow(d) - 1)
   expect_equal(g$x, d$x[-3])
 })
+
+test_that("emmeans counts the offset once when it was given with the offset argument", {
+  skip_if_not_installed("emmeans")
+  b <- compat_data()
+  d <- b$d
+  d$o <- runif(nrow(d), 1, 3)
+  d$cnt <- rpois(nrow(d), 2 * d$o)
+  m1 <- suppressMessages(qpglmm(cnt ~ x + offset(log(o)) + (1 | sp__) + (1 | site), data = d,
+                                family = "poisson", cov_ranef = list(sp = b$phy)))
+  m2 <- suppressMessages(qpglmm(cnt ~ x + (1 | sp__) + (1 | site), data = d, family = "poisson",
+                                cov_ranef = list(sp = b$phy), offset = log(o)))
+  e1 <- as.data.frame(emmeans::emmeans(m1, ~ 1))$emmean
+  e2 <- as.data.frame(emmeans::emmeans(m2, ~ 1))$emmean
+  expect_equal(e2, e1, tolerance = 1e-6)
+  # (the offset at the mean of o, as emmeans does for offset() terms)
+  b1 <- fixef(m1)[, 1]
+  expect_equal(e1, unname(b1[1] + b1[2] * mean(d$x) + log(mean(d$o))), tolerance = 1e-6)
+})

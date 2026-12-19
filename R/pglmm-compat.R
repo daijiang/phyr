@@ -109,7 +109,11 @@ recover_data.communityPGLMM <- function(object, data = NULL, component = "cond",
   pglmm_compat_check(object, "emmeans")
   component <- pglmm_emm_component(object, component)
   trms <- if (component == "zi") pglmm_emm_zi_terms(object) else stats::delete.response(terms(object))
-  emmeans::recover_data(object$call, trms, na.action = NULL,
+  # (without the offset argument of the call: the fit has it in its formula,
+  # as an offset() term, which emmeans would add a second time)
+  cl <- object$call
+  cl$offset <- NULL
+  emmeans::recover_data(cl, trms, na.action = NULL,
                         data = if (is.null(data)) object$data else data, ...)
 }
 
