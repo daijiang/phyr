@@ -1570,7 +1570,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     }
   }
   # random.effects given as lists: the rows used, and their random terms for
-  # the sparse code (see R/pglmm-re-list.R); a covariance matrix of the
+  # the sparse code (see pglmm_re_list_prepare() in R/pglmm-prep.R); a covariance matrix of the
   # observations that is not positive definite (after merging its identical
   # rows) needs the dense code
   re.terms <- NULL
