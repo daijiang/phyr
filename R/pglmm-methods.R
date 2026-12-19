@@ -153,14 +153,8 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
            "is that of the working gaussian model, not of the model.", call. = FALSE)
     }
   }
+  pglmm_check_same_data(mods)
   n <- vapply(mods, function(m) nrow(m$X), 1)
-  same.y <- all(vapply(mods[-1], function(m) {
-    length(m$Y) == length(mods[[1]]$Y) && isTRUE(all.equal(as.vector(m$Y), as.vector(mods[[1]]$Y)))
-  }, TRUE))
-  if (length(unique(n)) > 1 || !same.y) {
-    stop("The models must be fitted to the same data (the same response and observations).",
-         call. = FALSE)
-  }
   if (length(unique(vapply(mods, function(m) m$family, ""))) > 1) {
     stop("The models must have the same family.", call. = FALSE)
   }
@@ -642,6 +636,11 @@ pglmm_logLik <- function(object) {
 #' @method extractAIC communityPGLMM
 #' @export
 extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
+  if (isTRUE(fit$bayes)) {
+    stop("extractAIC() (drop1(), step()) is for models fitted by maximum likelihood ",
+         "(bayes = FALSE); models fitted with bayes = TRUE have the DIC and WAIC (calc.DIC, ",
+         "calc.WAIC).", call. = FALSE)
+  }
   if (isTRUE(fit$REML)) {
     stop("The model was fitted by REML (REML = TRUE, the default of gaussian models), whose ",
          "log-likelihoods cannot be compared between models with different fixed effects. To use ",
@@ -692,4 +691,18 @@ weights.communityPGLMM <- function(object, ...) {
 #' @export
 model.frame.communityPGLMM <- function(formula, ...) {
   model.frame(formula$formula, formula$data)
+}
+
+# Models compared by anova() and pglmm_boot_LRT() must be fitted to the same
+# data (the same response and observations)
+pglmm_check_same_data <- function(mods) {
+  n <- vapply(mods, function(m) nrow(m$X), 1)
+  same.y <- all(vapply(mods[-1], function(m) {
+    length(m$Y) == length(mods[[1]]$Y) && isTRUE(all.equal(as.vector(m$Y), as.vector(mods[[1]]$Y)))
+  }, TRUE))
+  if (length(unique(n)) > 1 || !same.y) {
+    stop("The models must be fitted to the same data (the same response and observations).",
+         call. = FALSE)
+  }
+  invisible(NULL)
 }

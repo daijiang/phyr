@@ -250,6 +250,8 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
     if (!inherits(m, "communityPGLMM")) stop("full and reduced must be models fitted by pglmm().", call. = FALSE)
     if (isTRUE(m$bayes)) stop("pglmm_boot_LRT() needs models fitted with bayes = FALSE.", call. = FALSE)
   }
+  # (before the refits by maximum likelihood, which can be long)
+  pglmm_check_same_data(mods)
   # the observed statistic, as anova() (with the refits by maximum likelihood,
   # done once)
   mods <- pglmm_ml_models(mods)
