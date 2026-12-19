@@ -5,8 +5,11 @@
 \alias{traits}
 \title{Example species traits data}
 \format{
-A data frame with 18 species and 3 variables: sla,
-height, and seed dispersal mode.
+A data frame with 18 rows (species) and 4 columns: \code{sp} (the
+species names, as the tip labels of \code{phylotree} and the columns of
+\code{comm_a}, which has 15 of these species), and 3 traits: \code{sla} (specific leaf area),
+\code{veg.height} (vegetative height), and \code{disp.mode} (seed dispersal
+mode, a factor).
 }
 \usage{
 traits

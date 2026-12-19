@@ -37,8 +37,10 @@
 #' @docType data
 #' @keywords datasets
 #' @name envi
-#' @format A data frame with 15 sites and 4 variables: sand proportion,
-#' canopy shade proportion, precipitation, and minimum temperature.
+#' @format A data frame with 15 rows (sites) and 5 columns: \code{site} (the
+#' site names, as the row names of \code{comm_a}), and 4 variables: \code{sand}
+#' (sand proportion), \code{shade} (canopy shade proportion), \code{precip}
+#' (precipitation), and \code{tmin} (minimum temperature).
 "envi"
 
 #' Example species traits data
@@ -48,8 +50,11 @@
 #' @docType data
 #' @keywords datasets
 #' @name traits
-#' @format A data frame with 18 species and 3 variables: sla,
-#' height, and seed dispersal mode.
+#' @format A data frame with 18 rows (species) and 4 columns: \code{sp} (the
+#' species names, as the tip labels of \code{phylotree} and the columns of
+#' \code{comm_a}, which has 15 of these species), and 3 traits: \code{sla} (specific leaf area),
+#' \code{veg.height} (vegetative height), and \code{disp.mode} (seed dispersal
+#' mode, a factor).
 "traits"
 
 #' Phylogeny and community data from an Oldfield ecosystem in Southern Ontario, Canada

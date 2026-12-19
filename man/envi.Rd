@@ -5,8 +5,10 @@
 \alias{envi}
 \title{Example environmental data}
 \format{
-A data frame with 15 sites and 4 variables: sand proportion,
-canopy shade proportion, precipitation, and minimum temperature.
+A data frame with 15 rows (sites) and 5 columns: \code{site} (the
+site names, as the row names of \code{comm_a}), and 4 variables: \code{sand}
+(sand proportion), \code{shade} (canopy shade proportion), \code{precip}
+(precipitation), and \code{tmin} (minimum temperature).
 }
 \usage{
 envi
