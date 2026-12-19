@@ -646,6 +646,23 @@ pglmm_need_pkgs <- function(pkgs, fun) {
   invisible(TRUE)
 }
 
+# The value of an argument of pglmm() on the rows of the data (weights,
+# offset, samp_var): expr evaluated in data, then in env (the environment of
+# the formula); if that fails, e.g. through a wrapper function, value() forces
+# the argument where it was given. A single string is the name of a column of
+# data. Returns list(v, col), with col the name of the column given as a
+# string (NULL otherwise).
+pglmm_eval_row_arg <- function(expr, data, env, value, what) {
+  v <- tryCatch(eval(expr, data, env), error = function(e) value())
+  col <- NULL
+  if (is.character(v) && length(v) == 1 && nrow(data) != 1) {
+    if (v %nin% names(data)) stop("column \"", v, "\" (", what, ") not found in data.", call. = FALSE)
+    col <- v
+    v <- data[[v]]
+  }
+  list(v = v, col = col)
+}
+
 # The prior weights of pglmm() and pglmm_compare(): evaluated as lm() and
 # glm() do (a column of data, given by name, or a vector, with one value per
 # row of data: wexpr is evaluated in data, then in env, the environment of the
@@ -656,12 +673,8 @@ pglmm_need_pkgs <- function(pkgs, fun) {
 pglmm_add_weights <- function(data, wexpr, env, value) {
   if (is.null(wexpr)) return(data)
   if (is.null(data)) stop("weights need data.", call. = FALSE)
-  w <- tryCatch(eval(wexpr, data, env), error = function(e) value())
+  w <- pglmm_eval_row_arg(wexpr, data, env, value, "weights")$v
   if (is.null(w)) return(data)
-  if (is.character(w) && length(w) == 1 && nrow(data) != 1) {
-    if (w %nin% names(data)) stop("column \"", w, "\" (weights) not found in data.", call. = FALSE)
-    w <- data[[w]]
-  }
   if (!is.numeric(w) || length(w) != nrow(data)) {
     stop("weights should be numeric, with one value per row of data.", call. = FALSE)
   }
@@ -693,14 +706,10 @@ pglmm_add_offset <- function(formula, data, expr, env, value) {
     term <- expr
     v <- eval(expr, data, env)
   } else {
-    v <- tryCatch(eval(expr, data, env), error = function(e) value())
+    a <- pglmm_eval_row_arg(expr, data, env, value, "offset")
+    v <- a$v
     if (is.null(v)) return(out)
-    term <- quote(.pglmm_offset)
-    if (is.character(v) && length(v) == 1 && nrow(data) != 1) {
-      if (v %nin% names(data)) stop("column \"", v, "\" (offset) not found in data.", call. = FALSE)
-      term <- as.name(v)
-      v <- data[[v]]
-    }
+    term <- if (is.null(a$col)) quote(.pglmm_offset) else as.name(a$col)
   }
   if (!is.numeric(v) || !length(v) %in% c(1, nrow(data))) {
     stop("offset should be numeric, with one value per row of data.", call. = FALSE)

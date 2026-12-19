@@ -23,12 +23,8 @@
 pglmm_add_samp_var <- function(data, expr, env, value) {
   if (is.null(expr)) return(data)
   if (is.null(data)) stop("samp_var needs data.", call. = FALSE)
-  v <- tryCatch(eval(expr, data, env), error = function(e) value())
+  v <- pglmm_eval_row_arg(expr, data, env, value, "samp_var")$v
   if (is.null(v)) return(data)
-  if (is.character(v) && length(v) == 1 && nrow(data) != 1) {
-    if (v %nin% names(data)) stop("column \"", v, "\" (samp_var) not found in data.", call. = FALSE)
-    v <- data[[v]]
-  }
   if (!is.numeric(v) || length(v) != nrow(data)) {
     stop("samp_var should be numeric, with one value per row of data.", call. = FALSE)
   }
