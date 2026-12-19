@@ -125,8 +125,7 @@ pd_prep <- function(comm, tree, rooted = TRUE) {
   if (anyDuplicated(tree$tip.label))
     stop("Tip labels of the phylogeny are not unique.", call. = FALSE)
   if (is.null(tree$edge.length)) tree <- ape::compute.brlen(tree, 1)
-  if (anyNA(tree$edge.length) || any(tree$edge.length < 0))
-    stop("The phylogeny has missing or negative branch lengths.", call. = FALSE)
+  check_brlen(tree)
   tree <- ape::reorder.phylo(tree, "postorder")
   tip_col <- match(tree$tip.label, sp) - 1L
   tip_col[is.na(tip_col)] <- -1L

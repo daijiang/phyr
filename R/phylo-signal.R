@@ -221,6 +221,7 @@ ps_label_hint <- function(nm, tips) {
 # Match data to tree and set up the pieces the three-point pass needs.
 ps_prepare <- function(x, phy, se) {
   if (is.null(phy$edge.length)) stop("phy needs branch lengths.")
+  check_brlen(phy)
   if (!is.numeric(x) || is.null(names(x))) {
     stop("x should be a column of data, or a numeric vector named by species",
          " (or with the species given in `species`).")

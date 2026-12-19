@@ -680,6 +680,17 @@ test_that("diversity functions check tip labels and accept distance objects", {
     expect_error(psv(cm, D, scale.vcv = sc), "distance matrix")
   expect_error(pse(cm, D), "distance matrix")
   expect_error(pcd_pred(cm, tree = D, reps = 5), "distance matrix")
+  # missing or negative branch lengths
+  for (bl in c(NA, -0.1)) {
+    trn <- tr
+    trn$edge.length[2] <- bl
+    expect_error(psv(cm, trn), "missing or negative branch lengths")
+    expect_error(mpd(cm, trn), "missing or negative branch lengths")
+    expect_error(pcd(cm, trn, reps = 5), "missing or negative branch lengths")
+    expect_error(phylo_alpha(cm, trn, index = "psv"), "missing or negative branch lengths")
+    expect_error(phylo_signal(stats::setNames(rnorm(10), tr$tip.label), trn),
+                 "missing or negative branch lengths")
+  }
   expect_true(is.matrix(match_comm_tree(cm[1, , drop = FALSE], tr)$comm))
   # unrooted phylogenies: a warning for the measures from the root
   ut <- ape::unroot(tr)

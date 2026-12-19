@@ -191,6 +191,7 @@ align_comm_V = function(comm, tree, prune.tree = FALSE, scale.vcv = TRUE){
       stop("The phylogeny has duplicated tip labels: ",
            name_list(unique(tree$tip.label[duplicated(tree$tip.label)])), call. = FALSE)
     if (is.null(tree$edge.length)) tree = ape::compute.brlen(tree, 1) # If phylo has no given branch lengths
+    check_brlen(tree)
     sp = tree$tip.label[tree$tip.label %in% comm_sp] # in the order of the tips
     check_species_overlap(comm_sp, sp, "phylogeny")
     if (prune.tree) {
@@ -215,6 +216,13 @@ align_comm_V = function(comm, tree, prune.tree = FALSE, scale.vcv = TRUE){
   comm = comm[, colnames(Cmatrix), drop = FALSE]
 
   return(list(Cmatrix = Cmatrix, comm = comm))
+}
+
+# Branch lengths that are missing or negative: an error
+check_brlen = function(tree) {
+  if (anyNA(tree$edge.length) || any(tree$edge.length < 0))
+    stop("The phylogeny has missing or negative branch lengths.", call. = FALSE)
+  invisible(tree)
 }
 
 # The var-cov matrix of `tips` in the phylogeny `tree`, without building the
