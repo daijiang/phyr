@@ -143,8 +143,12 @@ inline double block_chol(std::vector<arma::mat>& chols,
     arma::mat Ak = arma::diagmat(pq.subvec(s, s + n_sp - 1)) + nj_fixed[k];
     if (!arma::chol(chols[k], Ak)) {
       arma::mat Ak_j = Ak + 1e-10 * arma::eye(n_sp, n_sp);
-      if (!arma::chol(chols[k], Ak_j))
-        arma::chol(chols[k], Ak_j + 1e-6 * arma::eye(n_sp, n_sp));
+      if (!arma::chol(chols[k], Ak_j) &&
+          !arma::chol(chols[k], Ak_j + 1e-6 * arma::eye(n_sp, n_sp))) {
+        // (an empty factor would silently drop the log-determinant of the block)
+        Rcpp::stop("The covariance matrix of site %d is not positive definite (missing or infinite "
+                   "values in the fitted values?).", k + 1);
+      }
     }
     logdetA += 2.0 * arma::accu(arma::log(chols[k].diag()));
   }

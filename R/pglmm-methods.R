@@ -512,6 +512,8 @@ family.communityPGLMM <- function(object, ...) {
 #' `deviance()` gives minus twice the log-likelihood (the restricted
 #' log-likelihood for `REML = TRUE`) of models fitted with `bayes = FALSE`, as
 #' `deviance()` of `lme4` for maximum likelihood fits; `NA` for `bayes = TRUE`.
+#' For PQL fits it is that of the gaussian model of the working response, with
+#' the warning of [logLik.communityPGLMM()].
 #' The deviance residuals are given by [residuals.communityPGLMM()].
 #'
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
@@ -554,6 +556,11 @@ sigma.communityPGLMM <- function(object, ...) {
 #' @export
 deviance.communityPGLMM <- function(object, ...) {
   if (pglmm_is_bayes(object) || is.null(object$logLik)) return(NA_real_)
+  if (pglmm_is_pql(object)) {
+    warning("The deviance of PQL fits is that of the gaussian model of the working response: ",
+            "it cannot be used to compare models. Fit the models with method = \"Laplace\" for that.",
+            call. = FALSE)
+  }
   -2 * as.numeric(object$logLik)
 }
 

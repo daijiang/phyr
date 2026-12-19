@@ -32,6 +32,8 @@ The probability of zero inflation \code{zi} is not part of \code{sigma()}.
 \code{deviance()} gives minus twice the log-likelihood (the restricted
 log-likelihood for \code{REML = TRUE}) of models fitted with \code{bayes = FALSE}, as
 \code{deviance()} of \code{lme4} for maximum likelihood fits; \code{NA} for \code{bayes = TRUE}.
+For PQL fits it is that of the gaussian model of the working response, with
+the warning of \code{\link[=logLik.communityPGLMM]{logLik.communityPGLMM()}}.
 The deviance residuals are given by \code{\link[=residuals.communityPGLMM]{residuals.communityPGLMM()}}.
 }
 \examples{

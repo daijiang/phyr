@@ -50,6 +50,11 @@
 
 ## Bug fixes
 
+* `pglmm()` accepts `method` in any case (`"laplace"`, `"pql"`) and `optimizer = "nlminb"` (the default of the sparse code; `"lbfgs"` in the dense code).
+* With `bayes = TRUE` and `ML.init = TRUE`, `B.init` now starts the maximum likelihood fit of all the families that have one (it was ignored without a warning with `sparse = TRUE`).
+* `pglmm()` stops on an offset with PQL or on `phylo_only = TRUE` without random terms before showing its hints.
+* `deviance()` of PQL fits warns, as `logLik()` does, that it is that of the working response.
+* The dense C++ code stops with an error when the covariance matrix of a site is not positive definite, instead of silently dropping its log-determinant.
 * `pglmm(method = "Laplace")` with `repulsion = TRUE` (zero-inflated and beta models, and `ML.init` of zero-inflated models with `bayes = TRUE`): the mode of the random effects could be a saddle point, not a maximum (the LDL' factorization used with repulsion never reports a matrix that is not positive definite), so that the log-likelihood and estimates were wrong without a warning (in 4 of 6 simulated zero-inflated poisson data sets of 30 species by 10 sites). Such a matrix is now detected (from the signs of the pivots), and handled as with the other models.
 * `simulate(newdata = )` of models with `repulsion = TRUE` drew the random effects of the terms with repulsion from the covariance matrix of the phylogeny instead of its inverse (the correlation of two close species at a site was +0.95 instead of -0.86); predictions and simulations of new species of these terms, which cannot be predicted from `cov_ranef`, are an error unless `allow.new.levels = TRUE`.
 * emmeans of models with the `offset` argument counted the offset twice.

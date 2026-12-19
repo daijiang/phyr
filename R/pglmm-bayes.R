@@ -747,7 +747,7 @@ pglmm_inla_vb_limit <- function(bayes_options) {
 # NULL, with a warning, if this fit fails.
 pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects, REML,
                                 add.obs.re, maxit, standardize_cov, phylo_only, terms,
-                                repulsion = FALSE) {
+                                repulsion = FALSE, B.init = NULL) {
   # (the families of bayes = FALSE)
   if (family %nin% c("gaussian", pglmm_laplace_families)) {
     warning("ML.init is not available for family = \"", family, "\" (it has no maximum likelihood ",
@@ -761,7 +761,7 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
     formula = formula, data = data, family = family, cov_ranef = cov_ranef,
     random.effects = random.effects, REML = REML, add.obs.re = add.obs.re, maxit = maxit,
     bayes = FALSE, sparse = TRUE, method = "Laplace", standardize_cov = standardize_cov,
-    phylo_only = phylo_only, repulsion = repulsion
+    phylo_only = phylo_only, repulsion = repulsion, B.init = B.init
   ))), silent = TRUE)
   if (inherits(ml, "try-error")) {
     warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
@@ -1389,7 +1389,7 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
       formula = m$fm_original, data = data, family = family, cov_ranef = m$cov_ranef,
       random.effects = NULL, REML = m$REML, add.obs.re = m$add.obs.re, maxit = m$maxit,
       standardize_cov = m$standardize_cov, phylo_only = m$phylo_only, terms = names(random.effects),
-      repulsion = m$repulsion
+      repulsion = m$repulsion, B.init = B.init
     )
     if (!is.null(init)) {
       s2.init <- init$s2

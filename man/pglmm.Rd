@@ -257,7 +257,8 @@ likelihood estimates, comparable with \code{lme4::glmer()} and \code{glmmTMB()}.
 
 \item{optimizer}{Optimizer to use. Options: \code{"lbfgs"} (L-BFGS with analytic gradient;
 default for Gaussian, also available for binomial/Poisson), \code{"nelder-mead-nlopt"}
-(default for binomial/Poisson), \code{"bobyqa"}, \code{"Nelder-Mead"}, or \code{"subplex"}.
+(default for binomial/Poisson), \code{"bobyqa"}, \code{"Nelder-Mead"}, \code{"subplex"},
+or \code{"nlminb"} (the same as \code{"lbfgs"}).
 \code{"Nelder-Mead"} is from the stats package; all others are from the nloptr package.
 With \code{sparse = TRUE}, the default (and \code{"lbfgs"}) is \code{nlminb()} with the
 analytic gradient of the likelihood (see \code{sparse}); \code{"subplex"},

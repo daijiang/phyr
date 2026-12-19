@@ -323,7 +323,8 @@
 #'  likelihood estimates, comparable with \code{lme4::glmer()} and \code{glmmTMB()}.
 #' @param optimizer Optimizer to use. Options: \code{"lbfgs"} (L-BFGS with analytic gradient;
 #'   default for Gaussian, also available for binomial/Poisson), \code{"nelder-mead-nlopt"}
-#'   (default for binomial/Poisson), \code{"bobyqa"}, \code{"Nelder-Mead"}, or \code{"subplex"}.
+#'   (default for binomial/Poisson), \code{"bobyqa"}, \code{"Nelder-Mead"}, \code{"subplex"},
+#'   or \code{"nlminb"} (the same as \code{"lbfgs"}).
 #'   \code{"Nelder-Mead"} is from the stats package; all others are from the nloptr package.
 #'   With \code{sparse = TRUE}, the default (and \code{"lbfgs"}) is \code{nlminb()} with the
 #'   analytic gradient of the likelihood (see \code{sparse}); \code{"subplex"},
@@ -1544,12 +1545,15 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   # (before the checks that name the family, e.g. of the weights)
   pglmm_check_family(family, bayes)
   has.sv <- pglmm_check_engine_args(data, family, bayes, sparse, laplace, optimizer)
-  valid_optimizers <- c("nelder-mead-nlopt", "bobyqa", "Nelder-Mead", "subplex", "lbfgs")
+  valid_optimizers <- c("nelder-mead-nlopt", "bobyqa", "Nelder-Mead", "subplex", "lbfgs", "nlminb")
   optimizer.given <- !is.null(optimizer)
   if (is.null(optimizer)) {
     optimizer <- if (family == "gaussian") "lbfgs" else "nelder-mead-nlopt"
   } else {
     optimizer <- match.arg(optimizer, valid_optimizers)
+    # "nlminb" (the default of the sparse code) is "lbfgs", the optimizer with
+    # the gradient, in the dense code
+    if (optimizer == "nlminb" && !isTRUE(sparse)) optimizer <- "lbfgs"
   }
 
   if (bayes) {
@@ -1627,6 +1631,11 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
 # families), a formula with covariates kept in ziformula), and the Laplace
 # approximation for the links other than logit and the families without PQL
 pglmm_fit_family <- function(family, ziformula, method = c("Laplace", "PQL"), bayes) {
+  # (method in any case: "laplace", "pql")
+  if (is.character(method) && length(method) == 1 && !is.na(method)) {
+    i <- match(tolower(method), c("laplace", "pql"))
+    if (!is.na(i)) method <- c("Laplace", "PQL")[i]
+  }
   family <- pglmm_family_name(family) # "gamma" for "Gamma"; links of family objects
   # the zero inflation (as glmmTMB): ~0 none, ~1 a constant probability (the
   # zero-inflated families), a formula with covariates: kept in ziformula
@@ -1819,12 +1828,12 @@ pglmm_bayes_fit_defaults <- function(family, re.store, prep_re, ML.init, ML.init
     if (!ML.init.given) ML.init <- TRUE
     if (is.null(bayes_options$control.inla$cmin)) bayes_options$control.inla$cmin <- 0
   }
-  # B.init only starts the fit by maximum likelihood of ML.init = TRUE (binomial,
-  # gaussian and poisson models): INLA finds the fixed effects itself
-  if (!is.null(B.init) && !(ML.init && family %in% c("binomial", "gaussian", "poisson"))) {
+  # B.init only starts the fit by maximum likelihood of ML.init = TRUE (the
+  # families of bayes = FALSE): INLA finds the fixed effects itself
+  if (!is.null(B.init) && !(ML.init && family %in% c("gaussian", pglmm_laplace_families))) {
     warning("B.init is not used with bayes = TRUE: INLA finds the fixed effects from its own ",
-            "initial values (B.init only starts the fit of ML.init = TRUE of binomial, gaussian ",
-            "and poisson models).", call. = FALSE)
+            "initial values (B.init only starts the maximum likelihood fit of ML.init = TRUE).",
+            call. = FALSE)
   }
   list(ML.init = ML.init, bayes_options = bayes_options)
 }
@@ -1833,7 +1842,7 @@ pglmm_bayes_fit_defaults <- function(family, re.store, prep_re, ML.init, ML.init
 # depend on the code path
 pglmm_fit_hints <- function(formula, data, cov_ranef, family, bayes, sparse, laplace, prep_re, re.parsed,
                             phylo_only) {
-  if (!bayes && !isTRUE(sparse) && !laplace) pglmm_blas_hint(nrow(data))
+  # (the checks first, so that no hint is shown before an error)
   # offsets are used by the Laplace code, INLA and the gaussian code; stop
   # instead of silently fitting PQL models without them
   if (!bayes && !laplace && family != "gaussian" &&
@@ -1842,14 +1851,14 @@ pglmm_fit_hints <- function(formula, data, cov_ranef, family, bayes, sparse, lap
          "(the default for the other families), or with bayes = TRUE: not with method = \"PQL\".",
          call. = FALSE)
   }
-
+  if (phylo_only && !prep_re) {
+    stop("phylo_only = TRUE needs random terms in the formula and cov_ranef.", call. = FALSE)
+  }
+  if (!bayes && !isTRUE(sparse) && !laplace) pglmm_blas_hint(nrow(data))
   if (!isTRUE(sparse) && !bayes && !laplace && prep_re && length(pglmm_re_phy_vars(re.parsed$terms))) {
     pglmm_sparse_hint(nrow(data), cov_ranef)
   }
   if (!phylo_only && prep_re) pglmm_compare_hint(re.parsed$specs, data)
-  if (phylo_only && !prep_re) {
-    stop("phylo_only = TRUE needs random terms in the formula and cov_ranef.", call. = FALSE)
-  }
   invisible(NULL)
 }
 
@@ -1915,7 +1924,7 @@ pglmm_fit_bayes_sparse <- function(m) {
       formula = m$formula, data = data, family = m$family, cov_ranef = m$cov_ranef,
       random.effects = m$random.effects, REML = m$REML, add.obs.re = m$add.obs.re, maxit = m$maxit,
       standardize_cov = m$standardize_cov, phylo_only = m$phylo_only, terms = names(sparse_terms),
-      repulsion = m$repulsion
+      repulsion = m$repulsion, B.init = B.init
     )
     if (!is.null(init)) {
       s2.init <- init$s2
