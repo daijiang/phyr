@@ -46,7 +46,7 @@ coerced to a character vector like \code{phy}'s tip labels. All species must be 
 \code{phy}; tips of \code{phy} without data are dropped with a message.}
 
 \item{phy}{Either a phylogeny of class \code{phylo} or a prepared variance-covariance
-matrix.
+matrix (symmetric, with the species as row and column names).
 If it is a phylogeny, we will coerce tip labels to a character vector, and
 convert it to a variance-covariance matrix assuming brownian motion evolution.
 We will also standardize all var-cov matrices to have determinant of one.

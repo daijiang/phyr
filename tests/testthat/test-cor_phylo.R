@@ -551,3 +551,28 @@ test_that("the log-likelihood of cor_phylo() is that of the data (not of the sta
     expect_equal(cp$logLik, -best, tolerance = 1e-4)
   }
 })
+
+test_that("cor_phylo() checks a var-cov matrix given as `phy` (names, order of the columns, Matrix)", {
+  set.seed(10)
+  phy <- ape::rcoal(20, tip.label = paste0("t", 1:20))
+  d <- data.frame(species = phy$tip.label, par1 = rnorm(20), par2 = rnorm(20))
+  V <- ape::vcv(phy)
+  a <- cor_phylo(~ par1 + par2, ~ species, V, data = d)
+  # columns in another order than the rows: reordered
+  b <- cor_phylo(~ par1 + par2, ~ species, V[, rev(colnames(V))], data = d)
+  expect_equal(b$corrs, a$corrs)
+  # Matrix class
+  m <- cor_phylo(~ par1 + par2, ~ species, Matrix::Matrix(V), data = d)
+  expect_equal(m$corrs, a$corrs)
+  # another scale: the same fit (up to the convergence of the optimizer)
+  s <- cor_phylo(~ par1 + par2, ~ species, 5 * V, data = d)
+  expect_equal(s$corrs, a$corrs, tolerance = 0.01)
+  V2 <- V
+  V2[1, 2] <- V2[1, 2] + 0.1
+  expect_error(cor_phylo(~ par1 + par2, ~ species, V2, data = d), "must be symmetric")
+  V3 <- V
+  colnames(V3)[1] <- "x"
+  expect_error(cor_phylo(~ par1 + par2, ~ species, V3, data = d), "row and column names")
+  expect_error(cor_phylo(~ par1 + par2, ~ species, unname(V), data = d), "row and column names")
+  expect_error(cor_phylo(~ par1 + par2, ~ species, V[, -1], data = d), "square")
+})

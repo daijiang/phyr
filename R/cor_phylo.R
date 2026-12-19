@@ -41,18 +41,28 @@ get_Vphy <- function(phy) {
     
   } else if (inherits(phy, c("matrix", "Matrix"))) {
     
-    if ((det(phy) - 1) > 0.0001){
-      
-      phy <- phy / max(phy)
-      phy <- phy/exp(determinant(phy)$modulus[1]/nrow(phy))
-      
-      if((det(phy) - 1) > 0.0001) {
-        warning("\nFailed to standarized the var-cov matrix in `phy` argument to ",
-                "`cor_phylo`", call. = FALSE, immediate. = TRUE)
-      }
+    # (the matrix is standardized to a determinant of one by cor_phylo_cpp)
+    Vphy <- as.matrix(phy)
+    if (!is.numeric(Vphy) || nrow(Vphy) != ncol(Vphy)) {
+      stop("The var-cov matrix in the `phy` argument to `cor_phylo` must be a ",
+           "square numeric matrix.", call. = FALSE)
     }
-    
-    Vphy <- phy
+    rn <- rownames(Vphy)
+    cn <- colnames(Vphy)
+    if (is.null(rn)) rn <- cn
+    if (is.null(cn)) cn <- rn
+    if (is.null(rn) || anyDuplicated(rn) || !setequal(rn, cn)) {
+      stop("The var-cov matrix in the `phy` argument to `cor_phylo` must have the ",
+           "species as row and column names (the same names, without duplicates).",
+           call. = FALSE)
+    }
+    dimnames(Vphy) <- list(rn, cn)
+    # columns in the order of the rows
+    Vphy <- Vphy[, rn, drop = FALSE]
+    if (!isSymmetric(Vphy)) {
+      stop("The var-cov matrix in the `phy` argument to `cor_phylo` must be symmetric.",
+           call. = FALSE)
+    }
     
   } else stop("\nThe `phy` argument to `cor_phylo` is not of class \"phylo\" ",
               "or a matrix.", call. = FALSE)
@@ -679,7 +689,7 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'   coerced to a character vector like `phy`'s tip labels. All species must be in
 #'   `phy`; tips of `phy` without data are dropped with a message.
 #' @param phy Either a phylogeny of class `phylo` or a prepared variance-covariance
-#'   matrix.
+#'   matrix (symmetric, with the species as row and column names).
 #'   If it is a phylogeny, we will coerce tip labels to a character vector, and
 #'   convert it to a variance-covariance matrix assuming brownian motion evolution.
 #'   We will also standardize all var-cov matrices to have determinant of one.
@@ -976,7 +986,7 @@ cor_phylo <- function(variates,
       get_Vphy(ape::keep.tip(phy, spp_vec))
     } else {
       keep <- rownames(Vphy) %in% spp_vec
-      get_Vphy(phy[keep, keep, drop = FALSE])
+      Vphy[keep, keep, drop = FALSE]
     }
   }
   
