@@ -22,14 +22,14 @@
 # missing values are dropped with the others
 pglmm_add_samp_var <- function(data, expr, env, value) {
   if (is.null(expr)) return(data)
-  if (is.null(data)) stop("samp_var needs data.", call. = FALSE)
+  if (is.null(data)) phyr_abort("samp_var needs data.")
   v <- pglmm_eval_row_arg(expr, data, env, value, "samp_var")$v
   if (is.null(v)) return(data)
   if (!is.numeric(v) || length(v) != nrow(data)) {
-    stop("samp_var should be numeric, with one value per row of data.", call. = FALSE)
+    phyr_abort("samp_var should be numeric, with one value per row of data.")
   }
   if (any(!is.na(v) & (!is.finite(v) | v <= 0))) {
-    stop("samp_var (the known sampling variances) should be positive.", call. = FALSE)
+    phyr_abort("samp_var (the known sampling variances) should be positive.")
   }
   data$.pglmm_samp_var <- as.numeric(v)
   data
@@ -135,8 +135,8 @@ pglmm_sv_optim <- function(pre, X, Y, sv, sf, pairs, REML, has.resid, s2.init = 
   # (1e10: the value of pglmm_sparse_glmm_LL_value() where the likelihood
   # cannot be evaluated)
   if (LL >= 1e10) {
-    stop("The likelihood of the gaussian model could not be evaluated at any value of the ",
-         "variances: check the response, the fixed effects and samp_var.", call. = FALSE)
+    phyr_abort("The likelihood of the gaussian model could not be evaluated at any value of the ",
+               "variances: check the response, the fixed effects and samp_var.")
   }
 
   # back to the scale of the data
@@ -199,8 +199,8 @@ communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, R
   pairs <- pglmm_sparse_pairs(terms)
   fit <- pglmm_sv_optim(pre, X, Y, sv, sf, pairs, REML, has.resid, s2.init, reltol, maxit, verbose)
   if (!is.null(fit$conv.msg)) {
-    warning("The optimizer did not converge (", fit$conv.msg,
-            "). Estimates may be unreliable. Consider increasing maxit.")
+    phyr_warn("The optimizer did not converge (", fit$conv.msg,
+              "). Estimates may be unreliable. Consider increasing maxit.")
   }
   B <- matrix(fit$B, ncol = 1, dimnames = list(colnames(X), NULL))
   B.cov <- fit$B.cov
@@ -329,8 +329,7 @@ pglmm_gaussian_obs_var <- function(object) {
 #' pglmm_heterogeneity(m)
 pglmm_heterogeneity <- function(x) {
   if (!inherits(x, "communityPGLMM") || is.null(x$samp_var)) {
-    stop("pglmm_heterogeneity() needs a model fitted with known sampling variances (samp_var).",
-         call. = FALSE)
+    phyr_abort("pglmm_heterogeneity() needs a model fitted with known sampling variances (samp_var).")
   }
   v <- x$samp_var
   X <- x$X

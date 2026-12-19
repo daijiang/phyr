@@ -1488,8 +1488,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
   # (before the checks and messages that depend on the random terms)
   if (if (is.null(random.effects)) is.null(reformulas::findbars(formula)) else !length(random.effects)) {
-    stop("The model has no random terms (such as (1 | sp__) in the formula): use lm() or glm() ",
-         "for models with fixed effects only.", call. = FALSE)
+    phyr_abort("The model has no random terms (such as (1 | sp__) in the formula): use lm() or glm() ",
+               "for models with fixed effects only.")
   }
   # logical arguments: TRUE or FALSE (NA gave "missing value where TRUE/FALSE
   # needed" deep in the code)
@@ -1497,10 +1497,10 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                 ML.init = ML.init, calc.DIC = calc.DIC, calc.WAIC = calc.WAIC,
                 posterior.sample = posterior.sample)
   for (a in names(flags)) {
-    if (!isTRUE(flags[[a]]) && !isFALSE(flags[[a]])) stop(a, " must be TRUE or FALSE.", call. = FALSE)
+    if (!isTRUE(flags[[a]]) && !isFALSE(flags[[a]])) phyr_abort(a, " must be TRUE or FALSE.")
   }
   if (!is.logical(repulsion) || !length(repulsion) || anyNA(repulsion)) {
-    stop("repulsion must be TRUE or FALSE (or one of these per nested phylogenetic term).", call. = FALSE)
+    phyr_abort("repulsion must be TRUE or FALSE (or one of these per nested phylogenetic term).")
   }
   # elements of a random.effects list without a name (when others have one):
   # named by their position, as INLA needs names for all the terms of bayes = TRUE
@@ -1518,14 +1518,14 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   method <- fm$method
   sparse_method <- match.arg(sparse_method)
   if (sparse_method == "flow" && !bayes) {
-    stop("sparse_method = \"flow\" is only available with bayes = TRUE for now.", call. = FALSE)
+    phyr_abort("sparse_method = \"flow\" is only available with bayes = TRUE for now.")
   }
   laplace <- method == "Laplace" && !bayes && family %in% pglmm_laplace_families
   # sparse = NULL (default): the sparse code whenever it supports the model;
   # TRUE or FALSE as given
   if (!is.null(sparse) && !isTRUE(sparse) && !isFALSE(sparse)) {
-    stop("sparse must be TRUE, FALSE or NULL (the default: the sparse code whenever it supports ",
-         "the model).", call. = FALSE)
+    phyr_abort("sparse must be TRUE, FALSE or NULL (the default: the sparse code whenever it supports ",
+               "the model).")
   }
   sparse.given <- !is.null(sparse)
   if (is.null(sparse)) {
@@ -1645,8 +1645,7 @@ pglmm_fit_family <- function(family, ziformula, method = c("Laplace", "PQL"), ba
   if (!is.null(attr(family, "link"))) {
     # (with bayes = TRUE, the link of the binomial likelihood of INLA)
     if (!bayes && length(method) == 1 && identical(method, "PQL")) {
-      stop("The ", attr(family, "link"), " link is only available with method = \"Laplace\".",
-           call. = FALSE)
+      phyr_abort("The ", attr(family, "link"), " link is only available with method = \"Laplace\".")
     }
     method <- "Laplace"
   }
@@ -1654,7 +1653,7 @@ pglmm_fit_family <- function(family, ziformula, method = c("Laplace", "PQL"), ba
     # negative binomial and Gamma models are only fitted with the Laplace
     # approximation (PQL has no likelihood to estimate their dispersion with)
     if (length(method) == 1 && identical(match.arg(method, c("PQL", "Laplace")), "PQL")) {
-      stop('family = "', family, '" is only available with method = "Laplace".', call. = FALSE)
+      phyr_abort('family = "', family, '" is only available with method = "Laplace".')
     }
     method <- "Laplace"
   }
@@ -1673,8 +1672,8 @@ pglmm_fit_zi_data <- function(ziformula, data, random.effects, na.action) {
     miss <- zi.vars[!zi.vars %in% names(data) &
                       !vapply(zi.vars, exists, TRUE, envir = environment(ziformula))]
     if (length(miss)) {
-      stop("The variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = ", "),
-           " of ziformula ", if (length(miss) > 1) "are" else "is", " not in data.", call. = FALSE)
+      phyr_abort("The variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = ", "),
+                 " of ziformula ", if (length(miss) > 1) "are" else "is", " not in data.")
     }
     if (!is.null(random.effects)) {
       # (random.effects lists: rows with missing values in the ziformula are
@@ -1701,8 +1700,8 @@ pglmm_fit_re_list <- function(formula, data, random.effects, cov_ranef, na.actio
   re.terms <- NULL
   if (!is.null(random.effects)) {
     if (length(cov_ranef)) {
-      warning("cov_ranef is not used with random.effects (which give the covariance matrices of ",
-              "their terms).", call. = FALSE)
+      phyr_warn("cov_ranef is not used with random.effects (which give the covariance matrices of ",
+                "their terms).")
     }
     rp <- pglmm_re_list_prepare(formula, data, random.effects, na.action = na.action)
     data <- rp$data
@@ -1711,10 +1710,10 @@ pglmm_fit_re_list <- function(formula, data, random.effects, cov_ranef, na.actio
       re.terms <- pglmm_sparse_terms_re(random.effects, rownames(data))
       if (!is.null(re.terms$singular)) {
         if (laplace || sparse.given) {
-          stop("The covariance matrix of random.effects[[", re.terms$singular, "]] is not positive ",
-               "definite (also after merging its identical rows), which ",
-               if (laplace) "method = \"Laplace\"" else "sparse = TRUE", " does not support; ",
-               "use ", if (laplace) "method = \"PQL\" with ", "sparse = FALSE.", call. = FALSE)
+          phyr_abort("The covariance matrix of random.effects[[", re.terms$singular, "]] is not positive ",
+                     "definite (also after merging its identical rows), which ",
+                     if (laplace) "method = \"Laplace\"" else "sparse = TRUE", " does not support; ",
+                     "use ", if (laplace) "method = \"PQL\" with ", "sparse = FALSE.")
         }
         sparse <- FALSE
         re.terms <- NULL
@@ -1730,10 +1729,10 @@ pglmm_check_engine_args <- function(data, family, bayes, sparse, laplace, optimi
   if (!is.null(pglmm_prior_weights(data)) && !bayes) {
     # (with bayes = TRUE, see communityPGLMM.bayes())
     if (family == "gaussian" && !isTRUE(sparse)) {
-      stop("weights of gaussian models need the sparse code (sparse = TRUE).", call. = FALSE)
+      phyr_abort("weights of gaussian models need the sparse code (sparse = TRUE).")
     }
     if (family != "gaussian" && !laplace) {
-      stop("weights of ", family, " models need method = \"Laplace\".", call. = FALSE)
+      phyr_abort("weights of ", family, " models need method = \"Laplace\".")
     }
   }
   # known sampling variances (samp_var): gaussian models with the sparse code
@@ -1741,19 +1740,18 @@ pglmm_check_engine_args <- function(data, family, bayes, sparse, laplace, optimi
   has.sv <- !is.null(pglmm_samp_var(data))
   if (has.sv) {
     if (family != "gaussian") {
-      stop("samp_var (known sampling variances) is only available for gaussian models.", call. = FALSE)
+      phyr_abort("samp_var (known sampling variances) is only available for gaussian models.")
     }
-    if (bayes) stop("samp_var is not available yet with bayes = TRUE.", call. = FALSE)
+    if (bayes) phyr_abort("samp_var is not available yet with bayes = TRUE.")
     if (!is.null(pglmm_prior_weights(data))) {
-      stop("give either weights or samp_var (known sampling variances), not both.", call. = FALSE)
+      phyr_abort("give either weights or samp_var (known sampling variances), not both.")
     }
     if (!isTRUE(sparse)) {
-      stop("samp_var needs the sparse code (sparse = TRUE, the default with random terms).",
-           call. = FALSE)
+      phyr_abort("samp_var needs the sparse code (sparse = TRUE, the default with random terms).")
     }
     if (!is.null(optimizer) && !optimizer %in% c("nlminb", "lbfgs")) {
-      warning("samp_var: models with known sampling variances are fitted with nlminb() and ",
-              "analytic gradients; optimizer is not used.", call. = FALSE)
+      phyr_warn("samp_var: models with known sampling variances are fitted with nlminb() and ",
+                "analytic gradients; optimizer is not used.")
     }
   }
   has.sv
@@ -1765,9 +1763,9 @@ pglmm_check_bayes_args <- function(prior, marginal.summ) {
   prior <- pglmm_check_choice(prior, c("pc.prior.auto", "pc.prior", "uninformative", "inla.default"), "prior")
   marginal.summ <- pglmm_check_choice(marginal.summ, c("mean", "median", "mode"), "marginal.summ")
   if (!requireNamespace("INLA", quietly = TRUE)) {
-    stop("pglmm() with bayes = TRUE needs the package INLA. Install it with ",
-         "install.packages(\"INLA\", repos = c(getOption(\"repos\"), ",
-         "INLA = \"https://inla.r-inla-download.org/R/stable\"), dep = TRUE).", call. = FALSE)
+    phyr_abort("pglmm() with bayes = TRUE needs the package INLA. Install it with ",
+               "install.packages(\"INLA\", repos = c(getOption(\"repos\"), ",
+               "INLA = \"https://inla.r-inla-download.org/R/stable\"), dep = TRUE).")
   }
   list(prior = prior, marginal.summ = marginal.summ)
 }
@@ -1798,8 +1796,9 @@ pglmm_fit_terms <- function(formula, data, phylo_only, zi.vars, na.action, has.s
   if (length(drop) && !bayes) {
     # observation-level terms whose variance cannot be estimated (gaussian and
     # binary data): dropped
-    message("The random term", if (length(drop) > 1) "s", " ", paste(drop, collapse = ", "),
-            if (length(drop) > 1) " were" else " was", " dropped from the model (see the warning).")
+    phyr_inform("The random term", if (length(drop) > 1) "s", " ", paste(drop, collapse = ", "),
+                if (length(drop) > 1) " were" else " was", " dropped from the model (see the warning).",
+                class = "phyr_message_obs_term")
     formula <- pglmm_drop_terms(formula, drop)
     re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
     formula <- re.parsed$formula
@@ -1831,9 +1830,8 @@ pglmm_bayes_fit_defaults <- function(family, re.store, prep_re, ML.init, ML.init
   # B.init only starts the fit by maximum likelihood of ML.init = TRUE (the
   # families of bayes = FALSE): INLA finds the fixed effects itself
   if (!is.null(B.init) && !(ML.init && family %in% c("gaussian", pglmm_laplace_families))) {
-    warning("B.init is not used with bayes = TRUE: INLA finds the fixed effects from its own ",
-            "initial values (B.init only starts the maximum likelihood fit of ML.init = TRUE).",
-            call. = FALSE)
+    phyr_warn("B.init is not used with bayes = TRUE: INLA finds the fixed effects from its own ",
+              "initial values (B.init only starts the maximum likelihood fit of ML.init = TRUE).")
   }
   list(ML.init = ML.init, bayes_options = bayes_options)
 }
@@ -1847,12 +1845,11 @@ pglmm_fit_hints <- function(formula, data, cov_ranef, family, bayes, sparse, lap
   # instead of silently fitting PQL models without them
   if (!bayes && !laplace && family != "gaussian" &&
       !is.null(attr(terms(reformulas::nobars(formula)), "offset"))) {
-    stop("offset() in the formula is only supported for gaussian models, with method = \"Laplace\" ",
-         "(the default for the other families), or with bayes = TRUE: not with method = \"PQL\".",
-         call. = FALSE)
+    phyr_abort("offset() in the formula is only supported for gaussian models, with method = \"Laplace\" ",
+               "(the default for the other families), or with bayes = TRUE: not with method = \"PQL\".")
   }
   if (phylo_only && !prep_re) {
-    stop("phylo_only = TRUE needs random terms in the formula and cov_ranef.", call. = FALSE)
+    phyr_abort("phylo_only = TRUE needs random terms in the formula and cov_ranef.")
   }
   if (!bayes && !isTRUE(sparse) && !laplace) pglmm_blas_hint(nrow(data))
   if (!isTRUE(sparse) && !bayes && !laplace && prep_re && length(pglmm_re_phy_vars(re.parsed$terms))) {

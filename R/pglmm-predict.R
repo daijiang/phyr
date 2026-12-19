@@ -116,7 +116,7 @@ pglmm_predicted_values <- function(x,
       # mu is linkinv(X %*% B + b), with b the estimates of the random effects
       predicted.values <- spec$linkfun(as.vector(x$mu))
     } else {
-      stop("no predicted values for family ", x$family, " yet", call. = FALSE)
+      phyr_abort("no predicted values for family ", x$family, " yet")
     }
     if (type == "response") predicted.values <- linkinv(predicted.values)
   }
@@ -262,7 +262,7 @@ residuals.communityPGLMM <- function(
   }
   spec <- pglmm_family_spec(object$family)
   if (object$family != "gaussian" && is.null(spec)) {
-    stop("no residual methods for family ", object$family, " yet", call. = FALSE)
+    phyr_abort("no residual methods for family ", object$family, " yet")
   }
   type <- match.arg(type, c("deviance", "response", "pearson", "working"))
 
@@ -304,7 +304,7 @@ residuals.communityPGLMM <- function(
       pearson = (y - mr) / sqrt(pglmm_response_var(fam, mu, wt, value, spec$family, zi.family)),
       working = {
         if (zi.family) {
-          stop("no working residuals for zero-inflated families", call. = FALSE)
+          phyr_abort("no working residuals for zero-inflated families")
         }
         (y - mu) / fam$mu.eta(fam$linkfun(mu))
       }
@@ -590,14 +590,14 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     fit <- if (is.list(r)) r$fit else r
     bad <- is.na(fit[, 1])
     if (!any(bad)) return(r)
-    if (na == "fail") stop("missing values in the predictions (of rows of newdata with missing values).", call. = FALSE)
+    if (na == "fail") phyr_abort("missing values in the predictions (of rows of newdata with missing values).")
     keep <- function(x) if (is.null(dim(x))) x[!bad] else x[!bad, , drop = FALSE]
     return(if (is.list(r)) lapply(r, keep) else keep(r))
   }
   if (interval == "credible") {
     if (!pglmm_is_bayes(object)) {
-      stop("interval = \"credible\" is for models fitted with bayes = TRUE; use interval = ",
-           "\"confidence\".", call. = FALSE)
+      phyr_abort("interval = \"credible\" is for models fitted with bayes = TRUE; use interval = ",
+                 "\"confidence\".")
     }
     interval <- "confidence"
   }
@@ -609,7 +609,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   }
   if (interval == "confidence" && (!is.numeric(level) || length(level) != 1 || !is.finite(level) ||
                                    level <= 0 || level >= 1)) {
-    stop("level should be a number between 0 and 1 (e.g. 0.95).", call. = FALSE)
+    phyr_abort("level should be a number between 0 and 1 (e.g. 0.95).")
   }
   if (type %in% c("conditional", "zprob", "zlink")) {
     return(pglmm_predict_zi_types(object, newdata, re.form, type, allow.new.levels, se.fit,
@@ -619,8 +619,8 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   no.re <- identical(re.terms, character(0))
   want.se <- isTRUE(se.fit) || interval == "confidence"
   if (!is.null(re.terms) && !no.re && want.se) {
-    stop("se.fit and interval are available with re.form = NULL (all the random terms) or NA ",
-         "(none).", call. = FALSE)
+    phyr_abort("se.fit and interval are available with re.form = NULL (all the random terms) or NA ",
+               "(none).")
   }
   if (is.null(newdata) && !want.se && (is.null(re.terms) || no.re)) {
     out <- as.matrix(pglmm_predicted_values(object, re.form = if (no.re) NA, type = type, ...))
@@ -763,11 +763,11 @@ pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.lev
     list(fit = fit, se.fit = r$se.fit * abs(stats::make.link(link)$mu.eta(eta)))
   } else {
     if (!pglmm_is_zi_family(object$family)) {
-      stop("type = \"", type, "\" is for zero-inflated models.", call. = FALSE)
+      phyr_abort("type = \"", type, "\" is for zero-inflated models.")
     }
     if (pglmm_is_bayes(object)) {
-      stop("type = \"", type, "\" is for models fitted with bayes = FALSE (with bayes = TRUE, zi ",
-           "is constant: see the fit).", call. = FALSE)
+      phyr_abort("type = \"", type, "\" is for models fitted with bayes = FALSE (with bayes = TRUE, zi ",
+                 "is constant: see the fit).")
     }
     zc <- pglmm_zi_coefs(object)
     if (is.null(newdata)) {
@@ -807,7 +807,7 @@ pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.lev
 pglmm_predict_bayes <- function(object, newdata, fx, eta, in.sample, no.re, type, se.fit, interval,
                                 level, allow.new.levels, cov_ranef, nsamp, ...) {
   if (!is.numeric(nsamp) || length(nsamp) != 1 || !is.finite(nsamp) || nsamp < 2) {
-    stop("nsamp should be a number of posterior samples (2 or more, e.g. 1000).", call. = FALSE)
+    phyr_abort("nsamp should be a number of posterior samples (2 or more, e.g. 1000).")
   }
   nsamp <- as.integer(nsamp)
   n <- nrow(newdata)
@@ -882,9 +882,9 @@ pglmm_mu_eta <- function(object, eta, newdata = NULL) {
 # phylogeny add the variance of the term; other new levels give NA.
 pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, cov_ranef = NULL) {
   if (is.null(object$sparse)) {
-    stop("se.fit and interval with the random effects (re.form = NULL) are available for ",
-         "models fitted with the sparse code (sparse = TRUE, the default) or method = ",
-         "\"Laplace\"; use re.form = NA for the fixed effects only.", call. = FALSE)
+    phyr_abort("se.fit and interval with the random effects (re.form = NULL) are available for ",
+               "models fitted with the sparse code (sparse = TRUE, the default) or method = ",
+               "\"Laplace\"; use re.form = NA for the fixed effects only.")
   }
   sp <- object$sparse
   pc <- pglmm_sparse_iV_pieces(object)
@@ -902,7 +902,7 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
     gv <- if (is.null(info)) z$group else info$group
     lhs <- if (is.null(info)) "1" else info$lhs
     if (!all(gv %in% names(newdata)) || (lhs != "1" && !lhs %in% names(newdata))) {
-      stop("newdata does not have the variables of the random term '", z$name, "'.", call. = FALSE)
+      phyr_abort("newdata does not have the variables of the random term '", z$name, "'.")
     }
     x <- if (lhs == "1") rep(1, n) else as.numeric(newdata[[lhs]])
     key.new <- do.call(paste, c(lapply(gv, function(g) as.character(newdata[[g]])), sep = "\r"))
@@ -954,8 +954,8 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
     }
     if (any(miss)) {
       if (!allow.new.levels) {
-        stop("newdata has levels of the random term '", z$name, "' that were not in the data ",
-             "used to fit the model. Use allow.new.levels = TRUE.", call. = FALSE)
+        phyr_abort("newdata has levels of the random term '", z$name, "' that were not in the data ",
+                   "used to fit the model. Use allow.new.levels = TRUE.")
       }
       th <- pc$thc[offset[k] + 1L]
       if (!any(z$phy)) newvar[miss] <- newvar[miss] + th^2 / pc$c * x[miss]^2 else bad[miss] <- TRUE
@@ -1022,15 +1022,13 @@ pglmm_predict_X <- function(object, newdata) {
   tt <- delete.response(terms(mf0))
   # (an offset given to pglmm() as a vector, not as columns of the data)
   if (".pglmm_offset" %in% all.vars(tt) && ".pglmm_offset" %nin% names(newdata)) {
-    stop("The offset of the model was given as a vector (offset = ", deparse1(object$call$offset),
-         "), whose values for newdata are not known: fit the model with an offset of columns of ",
-         "the data (e.g. offset = log(area)), which newdata then has.", call. = FALSE)
+    phyr_abort("The offset of the model was given as a vector (offset = ", deparse1(object$call$offset),
+               "), whose values for newdata are not known: fit the model with an offset of columns of ",
+               "the data (e.g. offset = log(area)), which newdata then has.")
   }
   vars.missing <- setdiff(all.vars(tt), names(newdata))
   if (length(vars.missing)) {
-    stop("newdata does not have the predictor(s): ", paste(vars.missing, collapse = ", "),
-      call. = FALSE
-    )
+    phyr_abort("newdata does not have the predictor(s): ", paste(vars.missing, collapse = ", "))
   }
   # the contrasts of the fit (not those of the current options("contrasts"))
   contr <- attr(object$X, "contrasts")
@@ -1051,9 +1049,7 @@ pglmm_predict_X <- function(object, newdata) {
   )
   X <- model.matrix(tt, data = mf, contrasts.arg = contr)
   if (ncol(X) != length(object$B) || !identical(colnames(X), colnames(object$X))) {
-    stop("The design matrix of newdata does not match the fixed effects of the model.",
-      call. = FALSE
-    )
+    phyr_abort("The design matrix of newdata does not match the fixed effects of the model.")
   }
   off <- model.offset(mf) # offset() terms of the formula, from newdata
   list(X = X, offset = if (!is.null(off)) as.numeric(off))
@@ -1093,21 +1089,17 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     info <- pglmm_term_info(object, term)
     gv <- info$group
     if (is.null(gv) || !all(gv %in% names(r[[i]]))) {
-      stop("Predictions with newdata are not available for the random term '", term,
-        "'; they need random terms specified in the formula. Use re.form = NA for ",
-        "predictions without random effects.",
-        call. = FALSE
-      )
+      phyr_abort("Predictions with newdata are not available for the random term '", term,
+              "'; they need random terms specified in the formula. Use re.form = NA for ",
+              "predictions without random effects.")
     }
     term.vars[[i]] <- list(group = gv, slope = if (info$lhs != "1") info$lhs)
   }
   vars.missing <- setdiff(unlist(term.vars), names(newdata))
   if (length(vars.missing)) {
-    stop("newdata does not have the variable(s) of random terms: ",
-      paste(vars.missing, collapse = ", "),
-      ". Use re.form = NA for predictions without random effects.",
-      call. = FALSE
-    )
+    phyr_abort("newdata does not have the variable(s) of random terms: ",
+            paste(vars.missing, collapse = ", "),
+            ". Use re.form = NA for predictions without random effects.")
   }
 
   for (i in which(use)) {
@@ -1162,13 +1154,11 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     if (any(new.level)) {
       if (!allow.new.levels) {
         new.labels <- unique(gsub("\r", ":", key.new[new.level], fixed = TRUE))
-        stop("newdata has levels of the random term '", term,
-          "' that were not in the data used to fit the model: ",
-          paste(new.labels[seq_len(min(5, length(new.labels)))], collapse = ", "),
-          if (length(new.labels) > 5) ", ...",
-          ". Use allow.new.levels = TRUE to set their random effects to zero.",
-          call. = FALSE
-        )
+        phyr_abort("newdata has levels of the random term '", term,
+                "' that were not in the data used to fit the model: ",
+                paste(new.labels[seq_len(min(5, length(new.labels)))], collapse = ", "),
+                if (length(new.labels) > 5) ", ...",
+                ". Use allow.new.levels = TRUE to set their random effects to zero.")
       }
       if (is.null(draws)) {
         est[new.level] <- 0
@@ -1348,7 +1338,7 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
       sim <- sim + pglmm_sim_ranef(object, nsim)
     } else {
       # some of the random terms: condition on them, and draw the others anew
-      if (full) stop("full = TRUE is available with re.form = NULL or NA.", call. = FALSE)
+      if (full) phyr_abort("full = TRUE is available with re.form = NULL or NA.")
       # (the rows of the fit, with their prior weights and numbers of trials)
       keep <- pglmm_kept_rows(object)
       nd <- if (is.null(keep)) object$data else object$data[keep, , drop = FALSE]
@@ -1363,7 +1353,7 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
       # with known sampling variances v)
       sim <- sim + sqrt(pglmm_gaussian_obs_var(object)) * matrix(rnorm(nsim * nn), nrow = nn)
     } else {
-      if (!is.null(pglmm_laplace_wt(object))) warning("ignoring prior weights", call. = FALSE)
+      if (!is.null(pglmm_laplace_wt(object))) phyr_warn("ignoring prior weights")
       # responses drawn from the family (see pglmm_family_spec()), with the
       # means given by the inverse link of the linear predictor
       spec <- pglmm_family_spec(object$family)
@@ -1420,8 +1410,8 @@ pglmm_sim_ranef_sparse <- function(object, nsim) {
   sp <- object$sparse
   pre <- sp$pre
   if (pre$qa > pre$q) {
-    stop("simulate() with re.form = NA is not available yet for models with repulsion ",
-         "fitted with sparse = TRUE or method = \"Laplace\".", call. = FALSE)
+    phyr_abort("simulate() with re.form = NA is not available yet for models with repulsion ",
+               "fitted with sparse = TRUE or method = \"Laplace\".")
   }
   Q <- pre$M
   Q@x <- pre$qx
@@ -1459,13 +1449,13 @@ pglmm_predict_cov <- function(cov_ranef, v) {
   if (is.null(cov_ranef) || is.null(cov_ranef[[v]])) return(NULL)
   x <- cov_ranef[[v]]
   if (inherits(x, "phylo")) {
-    if (is.null(x$edge.length)) stop("The phylogeny of ", v, " in cov_ranef has no branch lengths.", call. = FALSE)
+    if (is.null(x$edge.length)) phyr_abort("The phylogeny of ", v, " in cov_ranef has no branch lengths.")
     x <- ape::vcv(x)
   }
   x <- as.matrix(x)
   if (is.null(rownames(x)) || !identical(rownames(x), colnames(x))) {
-    stop("The covariance matrix of ", v, " in cov_ranef needs the names of the levels as row ",
-         "and column names.", call. = FALSE)
+    phyr_abort("The covariance matrix of ", v, " in cov_ranef needs the names of the levels as row ",
+               "and column names.")
   }
   x
 }
@@ -1473,9 +1463,9 @@ pglmm_predict_cov <- function(cov_ranef, v) {
 # Error for new levels (new species) of a random term with repulsion: they
 # cannot be predicted from cov_ranef
 pglmm_stop_new_repulsion <- function(term) {
-  stop("newdata has levels of the random term '", term, "' that were not in the data used to fit ",
-       "the model; their random effects cannot be predicted from cov_ranef in a term with ",
-       "repulsion. Use allow.new.levels = TRUE to set them to zero.", call. = FALSE)
+  phyr_abort("newdata has levels of the random term '", term, "' that were not in the data used to fit ",
+             "the model; their random effects cannot be predicted from cov_ranef in a term with ",
+             "repulsion. Use allow.new.levels = TRUE to set them to zero.")
 }
 
 # Best linear unbiased predictions of the random effects of new levels of a
@@ -1531,19 +1521,19 @@ pglmm_re_form_terms <- function(object, re.form) {
   if (is.null(re.form)) return(NULL)
   if (identical(re.form, NA)) return(character(0))
   if (!inherits(re.form, "formula")) {
-    stop("re.form should be NULL, NA or a formula (e.g. ~0, or ~ (1 | sp__)).", call. = FALSE)
+    phyr_abort("re.form should be NULL, NA or a formula (e.g. ~0, or ~ (1 | sp__)).")
   }
   bars <- reformulas::findbars(re.form)
   if (!length(bars)) {
     if (identical(gsub(" ", "", deparse(re.form)), "~0")) return(character(0))
-    stop("re.form should be ~0, or a formula with random terms such as ~ (1 | sp__).", call. = FALSE)
+    phyr_abort("re.form should be ~0, or a formula with random terms such as ~ (1 | sp__).")
   }
   nm <- vapply(bars, function(b) gsub(" ", "", paste(deparse(b), collapse = "")), "")
   avail <- names(object$ss)[names(object$ss) != "residual"]
   bad <- setdiff(nm, avail)
   if (length(bad)) {
-    stop("re.form has random terms that are not in the model: ", paste(bad, collapse = ", "),
-         ". The terms are ", paste(avail, collapse = ", "), ".", call. = FALSE)
+    phyr_abort("re.form has random terms that are not in the model: ", paste(bad, collapse = ", "),
+               ". The terms are ", paste(avail, collapse = ", "), ".")
   }
   nm
 }
@@ -1560,7 +1550,7 @@ pglmm_re_form_terms <- function(object, re.form) {
 pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.levels, cov_ranef,
                                    in.sample = FALSE) {
   if (pglmm_is_bayes(object)) {
-    stop("simulate() with newdata is available for models fitted with bayes = FALSE.", call. = FALSE)
+    phyr_abort("simulate() with newdata is available for models fitted with bayes = FALSE.")
   }
   newdata <- pglmm_add_group_cols_newdata(object, as.data.frame(newdata))
   n <- nrow(newdata)
@@ -1589,8 +1579,8 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
     } else if (!is.null(object$samp_var)) {
       v <- pglmm_newdata_arg(object, "samp_var", newdata)
       if (is.null(v)) {
-        warning("simulate() with newdata: newdata does not have the sampling variances (samp_var) ",
-                "of its rows; the simulations have the residual variance only.", call. = FALSE)
+        phyr_warn("simulate() with newdata: newdata does not have the sampling variances (samp_var) ",
+                  "of its rows; the simulations have the residual variance only.")
         s2e
       } else {
         v + s2e
@@ -1601,12 +1591,11 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
     return(sim + matrix(rnorm(n * nsim, 0, 1), n) * sqrt(ov))
   }
   spec <- pglmm_family_spec(object$family)
-  if (is.null(spec)) stop("simulate() with newdata is not available for family ", object$family, ".",
-                          call. = FALSE)
+  if (is.null(spec)) phyr_abort("simulate() with newdata is not available for family ", object$family, ".")
   trials <- pglmm_trials_family(object$family)
   size <- 1
   if (in.sample) {
-    if (!trials && !is.null(pglmm_laplace_wt(object))) warning("ignoring prior weights", call. = FALSE)
+    if (!trials && !is.null(pglmm_laplace_wt(object))) phyr_warn("ignoring prior weights")
     if (trials) {
       size <- pglmm_binomial_size(object)
       mu <- spec$linkinv(sim)
@@ -1628,9 +1617,8 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
                    error = function(e) NULL)
     y <- if (!is.null(mf)) model.response(mf)
     if (!is.matrix(y) || ncol(y) != 2) {
-      stop("simulate() with newdata needs the numbers of trials of this binomial model: give the ",
-           "response, cbind(successes, failures), or the variable of the weights, in newdata.",
-           call. = FALSE)
+      phyr_abort("simulate() with newdata needs the numbers of trials of this binomial model: give the ",
+                 "response, cbind(successes, failures), or the variable of the weights, in newdata.")
     }
     size <- rowSums(y)
   }
@@ -1668,12 +1656,12 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
   for (t in terms) {
     info <- pglmm_term_info(object, t)
     if (is.null(info) || is.null(info$group)) {
-      stop("simulate() with newdata is not available for the random term '", t, "' (random ",
-           "terms specified with random.effects).", call. = FALSE)
+      phyr_abort("simulate() with newdata is not available for the random term '", t, "' (random ",
+                 "terms specified with random.effects).")
     }
     gv <- info$group
     if (!all(gv %in% names(newdata)) || (info$lhs != "1" && !info$lhs %in% names(newdata))) {
-      stop("newdata does not have the variables of the random term '", t, "'.", call. = FALSE)
+      phyr_abort("newdata does not have the variables of the random term '", t, "'.")
     }
     ok <- stats::complete.cases(newdata[gv])
     key <- do.call(paste, c(lapply(gv, function(g) as.character(newdata[[g]])), sep = "\r"))
@@ -1691,14 +1679,14 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
         # species that were not in the fit have no covariance in the model
         fsp <- unique(as.character(fit.lev[[g]]))
         if (!all(lg %in% fsp)) {
-          stop("simulate() with newdata is not available for species that were not in the data ",
-               "of the fit in the random term '", t, "' with repulsion.", call. = FALSE)
+          phyr_abort("simulate() with newdata is not available for species that were not in the data ",
+                     "of the fit in the random term '", t, "' with repulsion.")
         }
         C <- pglmm_predict_cov(if (is.list(object$cov_ranef)) object$cov_ranef, g)
         if (is.null(C) || !all(fsp %in% rownames(C))) C <- pglmm_predict_cov(cov_ranef, g)
         if (is.null(C) || !all(fsp %in% rownames(C))) {
-          stop("simulate() with newdata and new values of the random term '", t, "' needs the ",
-               "phylogeny of the species of the fit: give it in cov_ranef.", call. = FALSE)
+          phyr_abort("simulate() with newdata and new values of the random term '", t, "' needs the ",
+                     "phylogeny of the species of the fit: give it in cov_ranef.")
         }
         C <- solve(C[fsp, fsp, drop = FALSE])
         K <- K * C[lg, lg, drop = FALSE]
@@ -1711,8 +1699,8 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
           if (!is.null(C0) && all(lg %in% rownames(C0))) C <- C0
         }
         if (is.null(C) || !all(lg %in% rownames(C))) {
-          stop("simulate() with newdata and new values of the random term '", t, "' needs the ",
-               "phylogeny of the species of newdata: give it in cov_ranef.", call. = FALSE)
+          phyr_abort("simulate() with newdata and new values of the random term '", t, "' needs the ",
+                     "phylogeny of the species of newdata: give it in cov_ranef.")
         }
         K <- K * C[lg, lg, drop = FALSE]
         fl <- as.character(fit.lev[[g]])
@@ -1743,11 +1731,11 @@ pglmm_predict_na_arg <- function(na.action) {
     for (a in c("pass", "omit", "exclude", "fail")) {
       if (identical(na.action, get(paste0("na.", a), envir = asNamespace("stats")))) return(a)
     }
-    stop("na.action should be na.pass, na.omit, na.exclude or na.fail.", call. = FALSE)
+    phyr_abort("na.action should be na.pass, na.omit, na.exclude or na.fail.")
   }
   a <- sub("^na[.]", "", as.character(na.action)[1])
   if (!a %in% c("pass", "omit", "exclude", "fail")) {
-    stop("na.action should be na.pass, na.omit, na.exclude or na.fail.", call. = FALSE)
+    phyr_abort("na.action should be na.pass, na.omit, na.exclude or na.fail.")
   }
   a
 }

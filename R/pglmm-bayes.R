@@ -51,9 +51,9 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   if (base_family %in% c("poisson", "nbinomial", "binomial", "betabinomial") &&
       any(Y < 0 | abs(Y - round(Y)) > 1e-7, na.rm = TRUE) &&
       !(base_family %in% c("binomial", "betabinomial") && !is.null(pglmm_prior_weights(data)))) {
-    stop('family = "', family, '" needs counts (integers, zero or larger) as response',
-         if (base_family %in% c("binomial", "betabinomial")) " (or proportions with the numbers of trials as weights)",
-         ".", call. = FALSE)
+    phyr_abort('family = "', family, '" needs counts (integers, zero or larger) as response',
+               if (base_family %in% c("binomial", "betabinomial")) " (or proportions with the numbers of trials as weights)",
+               ".")
   }
 
   # prior weights (weights of pglmm()), as with bayes = FALSE: for gaussian
@@ -70,15 +70,15 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     # of the zero-inflated poisson and negative binomial observations)
     if (family %in% c("binomial", "betabinomial", "zeroinflated.binomial")) {
       if (!is.null(Ntrials)) {
-        stop("give binomial data either as cbind(successes, failures) or as proportions with ",
-             "weights (the numbers of trials), not both.", call. = FALSE)
+        phyr_abort("give binomial data either as cbind(successes, failures) or as proportions with ",
+                   "weights (the numbers of trials), not both.")
       }
       if (any(Y < 0 | Y > 1)) {
-        stop("with weights, the response of binomial models should be proportions ",
-             "(successes / trials, the weights).", call. = FALSE)
+        phyr_abort("with weights, the response of binomial models should be proportions ",
+                   "(successes / trials, the weights).")
       }
       Y <- as.numeric(Y) * prior.weights
-      if (any(abs(Y - round(Y)) > 1e-7)) warning("non-integer #successes in a binomial pglmm!", call. = FALSE)
+      if (any(abs(Y - round(Y)) > 1e-7)) phyr_warn("non-integer #successes in a binomial pglmm!")
       Ntrials <- prior.weights
     }
   }
@@ -112,8 +112,8 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     } else if (length(s2.init) != q) {
       tn <- if (sparse) names(sparse_terms) else re_term_names(list(random.effects = random.effects))
       if (family == "gaussian") tn <- c(tn, "residual")
-      stop("s2.init should have one value, or one per random term (", q, ": ",
-           paste(tn, collapse = ", "), "); it has ", length(s2.init), ".", call. = FALSE)
+      phyr_abort("s2.init should have one value, or one per random term (", q, ": ",
+                 paste(tn, collapse = ", "), "); it has ", length(s2.init), ".")
     }
   }
 
@@ -131,7 +131,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   }
   if (family == "gaussian") {
     if (!is.null(B.init) & length(B.init) != p) {
-      warning("B.init not correct length, so computed B.init using glm()")
+      phyr_warn("B.init not correct length, so computed B.init using glm()")
     }
     if ((is.null(B.init) | (!is.null(B.init) & length(B.init) != p)) & !is.null(s2.init)) {
       B.init <- init_fit(lm)$coefficients
@@ -145,7 +145,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }
   } else {
     if (!is.null(B.init) & length(B.init) != p) {
-      warning("B.init not correct length, so computed B.init using glm()")
+      phyr_warn("B.init not correct length, so computed B.init using glm()")
     }
     # (the families of glm() closest to those of the model; binomial() deparses
     # its argument link, so it gets a variable, not an expression, which covr
@@ -429,7 +429,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   offset <- model.offset(mf)
   if (sparse && !is.null(inla_A)) {
     if (!is.null(offset)) {
-      stop("offset() is not available yet with sparse_method = \"flow\".", call. = FALSE)
+      phyr_abort("offset() is not available yet with sparse_method = \"flow\".")
     }
     # the fixed effects only on the first n rows of the latent predictor, zero
     # for the rates of the branches; the response stays of length n
@@ -478,9 +478,9 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     grepl("zeroinflated", family)
   n.re <- sum(grepl("inla_effects", rownames(out$summary.hyperpar), fixed = TRUE))
   if (nrow(out$summary.hyperpar) - n.re != n.lik) {
-    stop("pglmm(bayes = TRUE) needs the hyperparameters of the likelihood (the residual precision, ",
-         "dispersion or zero inflation) to be estimated: do not fix them in ",
-         "bayes_options$control.family.", call. = FALSE)
+    phyr_abort("pglmm(bayes = TRUE) needs the hyperparameters of the likelihood (the residual precision, ",
+               "dispersion or zero inflation) to be estimated: do not fix them in ",
+               "bayes_options$control.family.")
   }
   # names of the fixed effects, as with the formula (out$names.fixed keeps
   # those of INLA, for inla.posterior.sample())
@@ -726,7 +726,7 @@ pglmm_inla_seed <- function() sample.int(.Machine$integer.max, 1L)
 # x, checked to be one of choices (exactly); name: the name of the argument
 pglmm_check_choice <- function(x, choices, name) {
   if (!is.character(x) || length(x) != 1 || is.na(x) || !x %in% choices) {
-    stop(name, " should be one of ", paste0("\"", choices, "\"", collapse = ", "), ".", call. = FALSE)
+    phyr_abort(name, " should be one of ", paste0("\"", choices, "\"", collapse = ", "), ".")
   }
   x
 }
@@ -750,9 +750,8 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
                                 repulsion = FALSE, B.init = NULL) {
   # (the families of bayes = FALSE)
   if (family %nin% c("gaussian", pglmm_laplace_families)) {
-    warning("ML.init is not available for family = \"", family, "\" (it has no maximum likelihood ",
-            "fit); give initial values with s2.init if the default ones are problematic.",
-            call. = FALSE)
+    phyr_warn("ML.init is not available for family = \"", family, "\" (it has no maximum likelihood ",
+              "fit); give initial values with s2.init if the default ones are problematic.")
     return(NULL)
   }
   # (the warnings of this fit, e.g. at a variance of zero, are not those of
@@ -833,9 +832,9 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
     # (repulsion: terms of pglmm_sparse_terms(kirchhoff = TRUE), whose
     # precision matrix Q is complete; the auxiliary variables of the code with
     # bayes = FALSE cannot be given to INLA)
-    if (length(z$aux)) stop("Internal error: a random term with auxiliary variables cannot be given to INLA.", call. = FALSE)
+    if (length(z$aux)) phyr_abort("Internal error: a random term with auxiliary variables cannot be given to INLA.")
     Zt <- as(z$Z, "TsparseMatrix")
-    if (anyDuplicated(Zt@i)) stop("Each observation must have one level in each random term.", call. = FALSE)
+    if (anyDuplicated(Zt@i)) phyr_abort("Each observation must have one level in each random term.")
     idx <- rep(1L, n)
     w <- rep(0, n)
     idx[Zt@i + 1L] <- Zt@j + 1L
@@ -915,8 +914,8 @@ pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000, estimates.only = FALS
   sample.flow <- length(flow) && !(estimates.only && ms == "mean")
   if (sample.flow) {
     if (is.null(object$inla.model$misc$configs)) {
-      stop("ranef() of terms fitted with sparse_method = \"flow\" needs posterior samples: ",
-           "refit the model with posterior.sample = TRUE.", call. = FALSE)
+      phyr_abort("ranef() of terms fitted with sparse_method = \"flow\" needs posterior samples: ",
+                 "refit the model with posterior.sample = TRUE.")
     }
     sel <- stats::setNames(as.list(rep(0, length(flow))), names(sr)[flow])
     draws <- INLA::inla.posterior.sample(nsamp, object$inla.model, selection = sel,
@@ -961,15 +960,15 @@ pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000, estimates.only = FALS
 pglmm_ranef_bayes <- function(object, rows = FALSE) {
   if (!is.null(object$bayes_sparse)) {
     if (is.null(object$bayes_sparse$report)) {
-      stop("ranef() needs models fitted with bayes = TRUE and sparse = TRUE by phyr 1.9.0 or ",
-           "later (see object$bayes_sparse$latent); refit the model.", call. = FALSE)
+      phyr_abort("ranef() needs models fitted with bayes = TRUE and sparse = TRUE by phyr 1.9.0 or ",
+                 "later (see object$bayes_sparse$latent); refit the model.")
     }
     return(pglmm_ranef_bayes_sparse(object))
   }
   re <- object$random.effects
   sr <- object$inla.model$summary.random
   if (is.null(sr) || length(sr) != length(re)) {
-    stop("The fitted model does not have the posterior summaries of random effects.")
+    phyr_abort("The fitted model does not have the posterior summaries of random effects.")
   }
   ms <- object$marginal.summ
   if (is.null(ms)) ms <- "mean"
@@ -1056,9 +1055,9 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
   zi.row <- function(nm) grep("zero-probability", nm, fixed = TRUE)[1]
   configs <- !is.null(fit$misc$configs)
   if ((predictor || ranef) && !configs) {
-    stop("se.fit and interval with the random effects (re.form = NULL) of models fitted with ",
-         "bayes = TRUE need the posterior samples: refit the model with posterior.sample = ",
-         "TRUE, or use re.form = NA.", call. = FALSE)
+    phyr_abort("se.fit and interval with the random effects (re.form = NULL) of models fitted with ",
+               "bayes = TRUE need the posterior samples: refit the model with posterior.sample = ",
+               "TRUE, or use re.form = NA.")
   }
   if (!predictor && !ranef && !(zi.joint && configs)) {
     zi <- NULL
@@ -1124,22 +1123,21 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
   cond <- is.null(re.form)
   if (!cond && !(identical(re.form, NA) ||
                  (inherits(re.form, "formula") && identical(deparse(re.form), "~0")))) {
-    stop("For models fitted with bayes = TRUE, re.form must be NULL or NA.", call. = FALSE)
+    phyr_abort("For models fitted with bayes = TRUE, re.form must be NULL or NA.")
   }
   fit <- object$inla.model
   flow <- identical(object$bayes_sparse$method, "flow")
   has.configs <- !is.null(fit$misc$configs)
   if (cond && !full && is.null(fit$marginals.linear.predictor) && is.null(fit$marginals.fitted.values)) {
     if (!has.configs) {
-      stop("simulate() needs the marginals of the fitted values (return.fitted.marginals = TRUE) ",
-           "or the posterior samples (posterior.sample = TRUE); refit the model with one of them.",
-           call. = FALSE)
+      phyr_abort("simulate() needs the marginals of the fitted values (return.fitted.marginals = TRUE) ",
+                 "or the posterior samples (posterior.sample = TRUE); refit the model with one of them.")
     }
     full <- TRUE
   }
   if (full && !has.configs) {
-    stop("simulate(full = TRUE) needs the posterior samples: refit the model with ",
-         "posterior.sample = TRUE.", call. = FALSE)
+    phyr_abort("simulate(full = TRUE) needs the posterior samples: refit the model with ",
+               "posterior.sample = TRUE.")
   }
   n <- nrow(object$X)
   spec <- pglmm_family_spec(object$family) # NULL for gaussian
@@ -1151,7 +1149,7 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
   if (!is.null(object$prior.weights) && !is.null(spec) && !trials) {
     # (weights of the log-likelihood of poisson and negative binomial models,
     # as with bayes = FALSE)
-    warning("ignoring prior weights", call. = FALSE)
+    phyr_warn("ignoring prior weights")
   }
 
   # k draws of the mean (of the count distribution, for zero-inflated
@@ -1205,7 +1203,7 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
     sim[, bad] <- respond(draw_mu(length(bad)))
   }
   if (anyNA(sim)) {
-    warning("Simulation resulted in some NA values after ", ntry, " tries. Consider increasing ntry or using full = TRUE")
+    phyr_warn("Simulation resulted in some NA values after ", ntry, " tries. Consider increasing ntry or using full = TRUE")
   }
   sim
 }
@@ -1239,8 +1237,8 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
                        repulsion = if (length(repul)) repul else FALSE, kirchhoff = TRUE)
   }
   if (!is.null(tm$singular)) {
-    stop("simulate() with re.form = NA cannot draw the random effects of a term with a singular ",
-         "covariance matrix.", call. = FALSE)
+    phyr_abort("simulate() with re.form = NA cannot draw the random effects of a term with a singular ",
+               "covariance matrix.")
   }
   terms <- tm$terms
   ss <- object$ss[names(object$ss) != "residual"]
@@ -1259,10 +1257,10 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
     }
     z <- terms[[nm]]
     if (is.null(z)) {
-      stop("simulate() with re.form = NA cannot find the random term ", nm, ".", call. = FALSE)
+      phyr_abort("simulate() with re.form = NA cannot find the random term ", nm, ".")
     }
     if (length(z$aux)) {
-      stop("simulate() with re.form = NA is not available yet for models with repulsion.", call. = FALSE)
+      phyr_abort("simulate() with re.form = NA is not available yet for models with repulsion.")
     }
     Q <- Matrix::forceSymmetric(z$Q)
     L <- Matrix::Cholesky(Q, perm = TRUE, LDL = FALSE, super = FALSE)
@@ -1326,12 +1324,12 @@ pglmm_bayes_prior_check <- function(out, variances, family, base_family, random.
   ire <- which(prec & !grepl("observations", rownames(shp)))
   if (!is.null(re.names) && length(ire) == length(re.names)) lab[ire] <- re.names
   lab[grepl("observations", rownames(shp)) & prec] <- "residual"
-  warning("The posterior of the variance of ", paste(lab[hit], collapse = ", "),
-          " is about its prior (the default prior of INLA, log-gamma(1, 5e-5) on the precision, ",
-          "which puts most of its weight on variances near 0, about 1e-4): the data do not tell ",
-          if (sum(hit) > 1) "these variances" else "this variance",
-          " from 0, and the estimate is set by the prior. prior = \"pc.prior.auto\" is a weakly ",
-          "informative alternative.", call. = FALSE)
+  phyr_warn("The posterior of the variance of ", paste(lab[hit], collapse = ", "),
+            " is about its prior (the default prior of INLA, log-gamma(1, 5e-5) on the precision, ",
+            "which puts most of its weight on variances near 0, about 1e-4): the data do not tell ",
+            if (sum(hit) > 1) "these variances" else "this variance",
+            " from 0, and the estimate is set by the prior. prior = \"pc.prior.auto\" is a weakly ",
+            "informative alternative.")
   invisible(NULL)
 }
 
@@ -1368,7 +1366,8 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
       s2.init <- if (!is.null(s2)) c(s2, ML.init.z$s2resid)
       B.init <- ML.init.z$B[, 1, drop = TRUE]
     } else {
-      warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE)
+      warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
+              call. = FALSE)
     }
   } else if (family %in% c("binomial", "poisson")) { # this may take too long if dataset is large...
     if (is.null(s2.init)) s2.init <- 0.25
@@ -1382,7 +1381,8 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
       s2.init <- ml_init_s2(ML.init.z)
       B.init <- ML.init.z$B[, 1, drop = TRUE]
     } else {
-      warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE)
+      warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
+              call. = FALSE)
     }
   } else if (m$prep_re) {
     init <- pglmm_bayes_ml_init(
@@ -1396,8 +1396,8 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
       B.init <- init$B
     }
   } else {
-    warning("ML.init is only available with random terms in the formula for family = \"", family,
-            "\" and sparse = FALSE.", call. = FALSE)
+    phyr_warn("ML.init is only available with random terms in the formula for family = \"", family,
+              "\" and sparse = FALSE.")
   }
   list(s2.init = s2.init, B.init = B.init)
 }

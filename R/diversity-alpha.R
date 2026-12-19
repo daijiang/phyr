@@ -120,7 +120,7 @@ psv.spp <- function(comm, tree, scale.vcv = TRUE, prune.tree = FALSE, cpp = TRUE
   comm <- (dat$comm > 0) * 1
   Cmatrix <- dat$Cmatrix
   comm <- comm[rowSums(comm) > 1, , drop = FALSE]  # prune out locations with <2 species
-  if (nrow(comm) == 0) stop("No site has two or more species.", call. = FALSE)
+  if (nrow(comm) == 0) phyr_abort("No site has two or more species.")
 
   # cut the species that are not found in the comm set after all communities with 1 species are removed
   indexcov <- colSums(comm) > 0
@@ -258,43 +258,40 @@ comm_matrix <- function(comm) {
   if (inherits(comm, "Matrix")) comm <- as.matrix(comm)
   if (is.null(dim(comm))) { # one site, as a vector named by species
     if (!is.numeric(comm) && !is.logical(comm)) {
-      stop("`comm` must be a site by species matrix or data frame of numbers.", call. = FALSE)
+      phyr_abort("`comm` must be a site by species matrix or data frame of numbers.")
     }
     comm <- matrix(comm, nrow = 1, dimnames = list(NULL, names(comm)))
   }
   if (is.data.frame(comm)) {
     num <- vapply(comm, function(x) is.numeric(x) || is.logical(x), logical(1))
     if (!all(num)) {
-      stop("`comm` must have only numbers (abundances or 0/1); not numeric: ",
-           name_list(names(comm)[!num]), ". Give site names as row names.", call. = FALSE)
+      phyr_abort("`comm` must have only numbers (abundances or 0/1); not numeric: ",
+                 name_list(names(comm)[!num]), ". Give site names as row names.")
     }
     comm <- as.matrix(comm)
   }
   if (!is.matrix(comm) || !(is.numeric(comm) || is.logical(comm))) {
-    stop("`comm` must be a site by species matrix or data frame of numbers.", call. = FALSE)
+    phyr_abort("`comm` must be a site by species matrix or data frame of numbers.")
   }
   storage.mode(comm) <- "double"
   rn <- rownames(comm)
   if (anyDuplicated(rn)) {
     # (only matrices: the row names of data frames are unique)
     rownames(comm) <- make.unique(rn)
-    message("Duplicated site names (row names of `comm`) made unique with make.unique(): ",
-            name_list(unique(rn[duplicated(rn)])), ".")
+    phyr_inform("Duplicated site names (row names of `comm`) made unique with make.unique(): ",
+                name_list(unique(rn[duplicated(rn)])), ".")
   }
   if (anyNA(comm)) {
     bad <- which(rowSums(is.na(comm)) > 0)
-    stop("`comm` has missing values (NA) in ", length(bad), " site(s) (rows ",
-         name_list(if (is.null(rownames(comm))) bad else rownames(comm)[bad]),
-         "). Replace them with 0 if the species are absent, or remove these sites.",
-         call. = FALSE)
+    phyr_abort("`comm` has missing values (NA) in ", length(bad), " site(s) (rows ",
+               name_list(if (is.null(rownames(comm))) bad else rownames(comm)[bad]),
+               "). Replace them with 0 if the species are absent, or remove these sites.")
   }
   if (any(is.infinite(comm))) {
-    stop("`comm` has infinite values; use abundances or presence/absence (0/1).",
-         call. = FALSE)
+    phyr_abort("`comm` has infinite values; use abundances or presence/absence (0/1).")
   }
   if (any(comm < 0)) {
-    stop("`comm` has negative values; use abundances or presence/absence (0/1).",
-         call. = FALSE)
+    phyr_abort("`comm` has negative values; use abundances or presence/absence (0/1).")
   }
   comm
 }
@@ -544,28 +541,27 @@ pd_cols <- function(dat, include.root, standardize) {
 # matrix, and for each tip its column in it (-1 if none)
 pd_prep <- function(comm, tree, rooted = TRUE) {
   if (!inherits(tree, "phylo")) {
-    stop("`tree` must be a phylogeny (class \"phylo\").", call. = FALSE)
+    phyr_abort("`tree` must be a phylogeny (class \"phylo\").")
   }
   # measures from the root (rooted PD, PhyloSor, UniFrac, PE) use the first
   # node of an unrooted phylogeny as its root (unrooted phylogenies have a
   # basal trichotomy; other basal polytomies, e.g. star trees, are taken as
   # rooted)
   if (rooted && !ape::is.rooted(tree) && sum(tree$edge[, 1] == ape::Ntip(tree) + 1L) == 3) {
-    warning("The phylogeny is unrooted: its basal node is used as the root. Root it ",
-            "(e.g. with ape::root()) for measures that include the branches to the root.",
-            call. = FALSE)
+    phyr_warn("The phylogeny is unrooted: its basal node is used as the root. Root it ",
+              "(e.g. with ape::root()) for measures that include the branches to the root.")
   }
   comm <- comm_matrix(comm)
   sp <- colnames(comm)
   if (is.null(sp))
-    stop("The community data must have species names as column names.", call. = FALSE)
+    phyr_abort("The community data must have species names as column names.")
   if (anyDuplicated(sp))
-    stop("Species names in the community data are not unique: ",
-         name_list(unique(sp[duplicated(sp)])), call. = FALSE)
+    phyr_abort("Species names in the community data are not unique: ",
+               name_list(unique(sp[duplicated(sp)])))
   in_tree <- sp %in% tree$tip.label
   check_species_overlap(sp, sp[in_tree], "phylogeny")
   if (anyDuplicated(tree$tip.label))
-    stop("Tip labels of the phylogeny are not unique.", call. = FALSE)
+    phyr_abort("Tip labels of the phylogeny are not unique.")
   if (is.null(tree$edge.length)) tree <- ape::compute.brlen(tree, 1)
   check_brlen(tree)
   tree <- ape::reorder.phylo(tree, "postorder")
@@ -747,21 +743,20 @@ phylo_alpha <- function(comm, tree,
   } else {
     index <- match.arg(index, all_idx, several.ok = TRUE)
     if (!is_phylo && any(index %in% tree_idx))
-      stop(name_list(toupper(intersect(index, tree_idx))),
-           " needs a phylogeny (class \"phylo\") as `tree`.", call. = FALSE)
+      phyr_abort(name_list(toupper(intersect(index, tree_idx))),
+                 " needs a phylogeny (class \"phylo\") as `tree`.")
     if (is_dist && any(index %nin% dist_idx))
-      stop("With a distance matrix as `tree`, only MPD, MNTD and VPD can be ",
-           "computed, not ", name_list(toupper(setdiff(index, dist_idx))), ".",
-           call. = FALSE)
+      phyr_abort("With a distance matrix as `tree`, only MPD, MNTD and VPD can be ",
+                 "computed, not ", name_list(toupper(setdiff(index, dist_idx))), ".")
   }
   if (!is_whole_number(reps) || reps < 0 || reps == 1)
-    stop("`reps` must be 0 or a whole number of randomizations of at least 2.", call. = FALSE)
+    phyr_abort("`reps` must be 0 or a whole number of randomizations of at least 2.")
   reps <- as.integer(reps)
   # the indices without exact null moments
   no_exact <- setdiff(index, c("pd", "psv", "psr", if (!abundance) "mpd"))
   if (standardize && reps == 0 && length(no_exact))
-    message("No exact standardized values for ", name_list(toupper(no_exact)),
-            ": set `reps` to estimate them from randomizations.")
+    phyr_inform("No exact standardized values for ", name_list(toupper(no_exact)),
+                ": set `reps` to estimate them from randomizations.")
 
   comm <- comm_matrix(comm)
   sp <- colnames(comm)

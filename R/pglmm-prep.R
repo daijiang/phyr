@@ -100,7 +100,7 @@ pglmm_standardize_arg <- function(x) {
   if (isTRUE(x)) return("det")
   if (isFALSE(x)) return("none")
   if (!is.character(x) || !length(x) || anyNA(x)) {
-    stop('standardize_cov must be "diag", "det" or "none".', call. = FALSE)
+    phyr_abort('standardize_cov must be "diag", "det" or "none".')
   }
   match.arg(x, c("diag", "det", "none"))
 }
@@ -137,7 +137,7 @@ pglmm_standardize_matrix <- function(V, standardize) {
 #' @noRd
 
 parse_conv_ranef <- function(x, df, standardize = "diag") {
-  if (is.null(names(x))) stop("conv_ranef list must have names")
+  if (is.null(names(x))) phyr_abort("conv_ranef list must have names")
   standardize <- pglmm_standardize_arg(standardize)
   x2 <- x
   out_list <- lapply(1:length(x), function(i) {
@@ -149,15 +149,14 @@ parse_conv_ranef <- function(x, df, standardize = "diag") {
         pglmm_stop_missing_levels(names(x)[i], spl, xx$tip.label)
       }
       if (length(setdiff(xx$tip.label, spl))) {
-        warning(paste0("Drop species from the phylogeny that are not in the variable ", names(x)[i]),
-          call. = FALSE, immediate. = TRUE
-        )
+        phyr_warn("Drop species from the phylogeny that are not in the variable ", names(x)[i],
+                  class = "phyr_warning_species_dropped")
         xx <- ape::drop.tip(xx, setdiff(xx$tip.label, spl))
       }
       Vphy <- ape::vcv(xx)
       if (!pglmm_is_pd(Vphy)) {
-        stop(pglmm_cov_problem(Vphy, paste0("the phylogeny of variable ", names(x)[i],
-                                            " in cov_ranef"), tree = TRUE), call. = FALSE)
+        phyr_abort(pglmm_cov_problem(Vphy, paste0("the phylogeny of variable ", names(x)[i],
+                                                  " in cov_ranef"), tree = TRUE))
       }
       Vphy <- pglmm_standardize_matrix(Vphy, standardize)
       Vphy <- Vphy[spl, spl] # same order as species levels
@@ -171,15 +170,14 @@ parse_conv_ranef <- function(x, df, standardize = "diag") {
       # keep the levels in the data only, in the same order as the levels
       # (also when the matrix has the same names but in a different order)
       if (is.null(colnames(xx)) || !identical(rownames(xx), colnames(xx))) {
-        stop(paste0("The row and column names of the matrix of variable ", names(x)[i],
-                    " must be the same and in the same order"))
+        phyr_abort(paste0("The row and column names of the matrix of variable ", names(x)[i],
+                          " must be the same and in the same order"))
       }
       xx <- xx[spl, spl, drop = FALSE]
       # (chol() uses only the upper triangle, so a matrix that is not
       # symmetric could pass the test of positive definiteness)
       if (!pglmm_is_symmetric(xx) || !pglmm_is_pd(xx)) {
-        stop(pglmm_cov_problem(xx, paste0("variable ", names(x)[i], " in cov_ranef")),
-             call. = FALSE)
+        phyr_abort(pglmm_cov_problem(xx, paste0("variable ", names(x)[i], " in cov_ranef")))
       }
       # standardized as documented (no warning); "det": only if its
       # determinant is not already one
@@ -220,21 +218,21 @@ pglmm_add_group_cols <- function(formula, data) {
     gp <- parts[[k]]
     phy <- grepl("__$", gp)
     if (sum(phy) > 1) {
-      stop("Random terms with a phylogeny (or covariance matrix) for two grouping variables have ",
-           "no other grouping variables: ", deparse1(bars[[k]]), ".", call. = FALSE)
+      phyr_abort("Random terms with a phylogeny (or covariance matrix) for two grouping variables have ",
+                 "no other grouping variables: ", deparse1(bars[[k]]), ".")
     }
     np <- gp[!phy]
     miss <- setdiff(np, names(data))
     if (length(miss)) {
-      stop("The grouping variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = " and "),
-           " of the random term (", deparse1(bars[[k]]), ")", if (length(miss) > 1) " are" else " is",
-           " not in the data.", call. = FALSE)
+      phyr_abort("The grouping variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = " and "),
+                 " of the random term (", deparse1(bars[[k]]), ")", if (length(miss) > 1) " are" else " is",
+                 " not in the data.")
     }
     nm <- paste(np, collapse = ".")
     v <- pglmm_group_interaction(data, np)
     if (nm %in% names(data) && !identical(as.character(data[[nm]]), v)) {
-      stop("The data have a column ", nm, ", the name of the interaction of the grouping variables ",
-           paste(np, collapse = ", "), " of (", deparse1(bars[[k]]), "): rename it.", call. = FALSE)
+      phyr_abort("The data have a column ", nm, ", the name of the interaction of the grouping variables ",
+                 paste(np, collapse = ", "), " of (", deparse1(bars[[k]]), "): rename it.")
     }
     data[[nm]] <- v
     cols[[nm]] <- np
@@ -335,14 +333,14 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
     term <- paste0("(", x2[2], " | ", grp, ")")
     bad <- grep("`", c(lhs, strsplit(grp, " ?[@:] ?")[[1]]), value = TRUE, fixed = TRUE)
     if (length(bad)) {
-      stop("The grouping variables and covariates of random terms need syntactic names (letters, ",
-           "digits, dots and underscores), unlike ", bad[1], " in ", term, ": rename the column ",
-           "(e.g. names(data) <- make.names(names(data))).", call. = FALSE)
+      phyr_abort("The grouping variables and covariates of random terms need syntactic names (letters, ",
+                 "digits, dots and underscores), unlike ", bad[1], " in ", term, ": rename the column ",
+                 "(e.g. names(data) <- make.names(names(data))).")
     }
     if (grepl("+", lhs, fixed = TRUE)) {
-      stop("Random terms with several covariates, such as ", term, ", are not allowed yet. ",
-           "Split them into terms with one covariate each (e.g. (1 | sp) + (x | sp), or ",
-           "(x || sp)); the terms are independent.", call. = FALSE)
+      phyr_abort("Random terms with several covariates, such as ", term, ", are not allowed yet. ",
+                 "Split them into terms with one covariate each (e.g. (1 | sp) + (x | sp), or ",
+                 "(x || sp)); the terms are independent.")
     }
     if (lhs != x2[2]) {
       bars[[k]][[2]] <- str2lang(lhs)
@@ -368,32 +366,31 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
       rewritten <- TRUE
     }
     if (length(gp) > 2) {
-      stop("Nested terms have two grouping variables (e.g. 1 | sp@site), not ", length(gp),
-           " as in ", term, ".", call. = FALSE)
+      phyr_abort("Nested terms have two grouping variables (e.g. 1 | sp@site), not ", length(gp),
+                 " as in ", term, ".")
     }
     g <- sub("__$", "", gp)
     miss <- setdiff(g, names(data))
     if (length(miss)) {
-      stop("The grouping variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = " and "),
-           " of the random term ", term, if (length(miss) > 1) " are" else " is",
-           " not in the data.", call. = FALSE)
+      phyr_abort("The grouping variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = " and "),
+                 " of the random term ", term, if (length(miss) > 1) " are" else " is",
+                 " not in the data.")
     }
     if (lhs %in% c("0", "-1")) {
-      stop("Random terms without an intercept, such as ", term, ", are not supported: use ",
-           "(1 | g) for a random intercept, or (x | g) for a random slope of x (without the ",
-           "intercept).", call. = FALSE)
+      phyr_abort("Random terms without an intercept, such as ", term, ", are not supported: use ",
+                 "(1 | g) for a random intercept, or (x | g) for a random slope of x (without the ",
+                 "intercept).")
     }
     if (lhs != "1") {
       if (lhs %nin% names(data)) {
-        stop("The covariate ", lhs, " of the random slope ", term, " must be a column of data",
-             if (make.names(lhs) != lhs) " (e.g. compute it as a new column first)", ".",
-             call. = FALSE)
+        phyr_abort("The covariate ", lhs, " of the random slope ", term, " must be a column of data",
+                   if (make.names(lhs) != lhs) " (e.g. compute it as a new column first)", ".")
       }
       v <- data[[lhs]]
       if (!is.numeric(v) && !is.logical(v)) {
-        stop("The covariate ", lhs, " of the random slope ", term, " is not numeric (class ",
-             class(v)[1], "). Random slopes need numeric covariates; for a factor, use numeric ",
-             "(0/1) columns for its levels, each in its own random term.", call. = FALSE)
+        phyr_abort("The covariate ", lhs, " of the random slope ", term, " is not numeric (class ",
+                   class(v)[1], "). Random slopes need numeric covariates; for a factor, use numeric ",
+                   "(0/1) columns for its levels, each in its own random term.")
       }
     }
     specs[[k]] <- list(lhs = lhs, group = g, phy = grepl("__$", gp), nested = length(gp) == 2,
@@ -405,11 +402,11 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
   }))
   dup <- nm %in% partners
   if (any(dup)) {
-    message("The random term", if (sum(dup) > 1) "s", " ",
-            paste0("(", sub("|", " | ", nm[dup], fixed = TRUE), ")", collapse = " and "),
-            " ", if (sum(dup) > 1) "are" else "is", " dropped: ",
-            "a phylogenetic term such as (1 | sp__) already includes its non-phylogenetic ",
-            "term (1 | sp).")
+    phyr_inform("The random term", if (sum(dup) > 1) "s", " ",
+                paste0("(", sub("|", " | ", nm[dup], fixed = TRUE), ")", collapse = " and "),
+                " ", if (sum(dup) > 1) "are" else "is", " dropped: ",
+                "a phylogenetic term such as (1 | sp__) already includes its non-phylogenetic ",
+                "term (1 | sp).")
   }
   # the same term twice (e.g. 1|sp:site and 1|sp@site): kept once
   dup <- dup | duplicated(nm)
@@ -482,14 +479,16 @@ pglmm_na_message <- function(ok, formula, data, vars = character(0), extra = NUL
   # na.fail)
   zw <- !ok & pglmm_zero_weight_rows(data)
   if (any(zw) && any(ok)) {
-    message(sum(zw), " row", if (sum(zw) > 1) "s", " of the data with weights of 0 ",
-            if (sum(zw) > 1) "were" else "was", " not used", extra, ".")
+    phyr_inform(sum(zw), " row", if (sum(zw) > 1) "s", " of the data with weights of 0 ",
+                if (sum(zw) > 1) "were" else "was", " not used", extra, ".",
+                class = "phyr_message_rows_dropped")
   }
   # (and rows of binomial responses with zero trials)
   zt <- !ok & !zw & pglmm_zero_trial_rows(formula, data)
   if (any(zt) && any(ok)) {
-    message(sum(zt), " row", if (sum(zt) > 1) "s", " of the data with zero trials (cbind(0, 0)) ",
-            if (sum(zt) > 1) "were" else "was", " not used", extra, ".")
+    phyr_inform(sum(zt), " row", if (sum(zt) > 1) "s", " of the data with zero trials (cbind(0, 0)) ",
+                if (sum(zt) > 1) "were" else "was", " not used", extra, ".",
+                class = "phyr_message_rows_dropped")
   }
   # (no complete row: an error here, rather than that of a later check, e.g.
   # of a grouping variable with a single level)
@@ -504,19 +503,18 @@ pglmm_na_message <- function(ok, formula, data, vars = character(0), extra = NUL
   v[v == ".pglmm_weights"] <- "weights"
   v[v == ".pglmm_samp_var"] <- "samp_var"
   if (none) {
-    stop("None of the ", n, " rows of the data has values of all the variables of the model",
-         if (length(v)) paste0(" (missing values in ", paste(v, collapse = ", "), ")"),
-         if (any(zw)) " and a weight other than 0", if (any(zt)) " and at least one trial", ".",
-         call. = FALSE)
+    phyr_abort("None of the ", n, " rows of the data has values of all the variables of the model",
+               if (length(v)) paste0(" (missing values in ", paste(v, collapse = ", "), ")"),
+               if (any(zw)) " and a weight other than 0", if (any(zt)) " and at least one trial", ".")
   }
   if (identical(na.action, "fail")) {
-    stop("na.action = na.fail: ", n, " row", if (n > 1) "s", " of the data ha", if (n > 1) "ve" else "s",
-         " missing values", if (length(v)) paste0(" (in ", paste(v, collapse = ", "), ")"), ".",
-         call. = FALSE)
+    phyr_abort("na.action = na.fail: ", n, " row", if (n > 1) "s", " of the data ha", if (n > 1) "ve" else "s",
+               " missing values", if (length(v)) paste0(" (in ", paste(v, collapse = ", "), ")"), ".")
   }
-  message(n, " row", if (n > 1) "s", " of the data with missing values",
-          if (length(v)) paste0(" (in ", paste(v, collapse = ", "), ")"),
-          if (n > 1) " were" else " was", " not used", extra, ".")
+  phyr_inform(n, " row", if (n > 1) "s", " of the data with missing values",
+              if (length(v)) paste0(" (in ", paste(v, collapse = ", "), ")"),
+              if (n > 1) " were" else " was", " not used", extra, ".",
+              class = "phyr_message_rows_dropped")
 }
 
 # The phylogenetic variables of the terms of pglmm_parse_re() (those with a
@@ -543,9 +541,9 @@ pglmm_re_repulsion <- function(terms, repulsion) {
       lab <- paste0(t$lhs, "|", paste0(t$group, ifelse(t$phy, "__", ""), collapse = "@"))
       if (sum(t$phy)) paste0(t$group[t$phy], "__ of ", lab)
     }))
-    stop("repulsion should have one value, or one value per phylogenetic variable of the nested ",
-         "terms (", n.rep, if (n.rep) paste0(": ", paste(labs, collapse = ", ")), "); it has ",
-         length(repulsion), ".", call. = FALSE)
+    phyr_abort("repulsion should have one value, or one value per phylogenetic variable of the nested ",
+               "terms (", n.rep, if (n.rep) paste0(": ", paste(labs, collapse = ", ")), "); it has ",
+               length(repulsion), ".")
   }
   i <- 0
   for (k in nested) {
@@ -616,19 +614,22 @@ pglmm_re_obs <- function(terms, data, formula, family, add.obs.re = TRUE) {
   obs.term <- any(vapply(terms, pglmm_is_obs_term, TRUE, terms = terms, data = data))
   if (obs.term) {
     if (add.obs.re) {
-      message("It seems that you specified an observation-level random term already, e.g. ",
-              "(1|sp@site); we will set 'add.obs.re' to FALSE.")
+      phyr_inform("It seems that you specified an observation-level random term already, e.g. ",
+                  "(1|sp@site); we will set 'add.obs.re' to FALSE.",
+                  class = "phyr_message_obs_term")
     }
     return(FALSE)
   }
   if (add.obs.re && "1|obs" %in% vapply(terms, `[[`, "", "name")) {
-    stop("The random term 1|obs has the name of the observation-level term that pglmm() adds for ",
-         "poisson and binomial data: rename the variable obs.", call. = FALSE)
+    phyr_abort("The random term 1|obs has the name of the observation-level term that pglmm() adds for ",
+               "poisson and binomial data: rename the variable obs.")
   }
   if (add.obs.re) {
-    message("We add an observation-level random term '1|obs' for poisson and binomial data.")
+    phyr_inform("We add an observation-level random term '1|obs' for poisson and binomial data.",
+    class = "phyr_message_obs_term")
   } else {
-    message("For poisson and binomial data, it would be a good idea to add an observation-level random term (add.obs.re = TRUE).")
+    phyr_inform("For poisson and binomial data, it would be a good idea to add an observation-level random term (add.obs.re = TRUE).",
+    class = "phyr_message_obs_term")
   }
   add.obs.re
 }
@@ -638,10 +639,10 @@ pglmm_re_obs <- function(terms, data, formula, family, add.obs.re = TRUE) {
 pglmm_need_pkgs <- function(pkgs, fun) {
   miss <- pkgs[!vapply(pkgs, requireNamespace, TRUE, quietly = TRUE)]
   if (length(miss)) {
-    stop(fun, "() needs the package", if (length(miss) > 1) "s", " ",
-         paste(miss, collapse = ", "), ". Install ", if (length(miss) > 1) "them" else "it",
-         " with install.packages(", paste0("c(", paste0('"', miss, '"', collapse = ", "), ")"),
-         ").", call. = FALSE)
+    phyr_abort(fun, "() needs the package", if (length(miss) > 1) "s", " ",
+               paste(miss, collapse = ", "), ". Install ", if (length(miss) > 1) "them" else "it",
+               " with install.packages(", paste0("c(", paste0('"', miss, '"', collapse = ", "), ")"),
+               ").")
   }
   invisible(TRUE)
 }
@@ -656,7 +657,7 @@ pglmm_eval_row_arg <- function(expr, data, env, value, what) {
   v <- tryCatch(eval(expr, data, env), error = function(e) value())
   col <- NULL
   if (is.character(v) && length(v) == 1 && nrow(data) != 1) {
-    if (v %nin% names(data)) stop("column \"", v, "\" (", what, ") not found in data.", call. = FALSE)
+    if (v %nin% names(data)) phyr_abort("column \"", v, "\" (", what, ") not found in data.")
     col <- v
     v <- data[[v]]
   }
@@ -672,16 +673,16 @@ pglmm_eval_row_arg <- function(expr, data, env, value, what) {
 # aligned; see pglmm_prior_weights().
 pglmm_add_weights <- function(data, wexpr, env, value) {
   if (is.null(wexpr)) return(data)
-  if (is.null(data)) stop("weights need data.", call. = FALSE)
+  if (is.null(data)) phyr_abort("weights need data.")
   w <- pglmm_eval_row_arg(wexpr, data, env, value, "weights")$v
   if (is.null(w)) return(data)
   if (!is.numeric(w) || length(w) != nrow(data)) {
-    stop("weights should be numeric, with one value per row of data.", call. = FALSE)
+    phyr_abort("weights should be numeric, with one value per row of data.")
   }
   # (rows with weights of 0 are not used in the fit, as rows with missing
   # values: see pglmm_complete_rows())
   if (any(!is.na(w) & (!is.finite(w) | w < 0))) {
-    stop("weights should be zero or positive.", call. = FALSE)
+    phyr_abort("weights should be zero or positive.")
   }
   data$.pglmm_weights <- as.numeric(w)
   data
@@ -700,7 +701,7 @@ pglmm_add_weights <- function(data, wexpr, env, value) {
 pglmm_add_offset <- function(formula, data, expr, env, value) {
   out <- list(formula = formula, data = data)
   if (is.null(expr)) return(out)
-  if (is.null(data)) stop("offset needs data.", call. = FALSE)
+  if (is.null(data)) phyr_abort("offset needs data.")
   vars <- all.vars(expr)
   if (!is.character(expr) && length(vars) && all(vars %in% names(data))) {
     term <- expr
@@ -712,7 +713,7 @@ pglmm_add_offset <- function(formula, data, expr, env, value) {
     term <- if (is.null(a$col)) quote(.pglmm_offset) else as.name(a$col)
   }
   if (!is.numeric(v) || !length(v) %in% c(1, nrow(data))) {
-    stop("offset should be numeric, with one value per row of data.", call. = FALSE)
+    phyr_abort("offset should be numeric, with one value per row of data.")
   }
   if (identical(term, quote(.pglmm_offset))) data$.pglmm_offset <- rep_len(as.numeric(v), nrow(data))
   has <- function(e) {
@@ -744,9 +745,8 @@ pglmm_prior_weights <- function(data) {
 # cov_ranef
 pglmm_defunct_tree <- function(tree, tree_site) {
   if (is.null(tree) && is.null(tree_site)) return(invisible(NULL))
-  stop("the arguments `tree` and `tree_site` were removed in phyr 1.9.0; give the phylogenies ",
-       "in `cov_ranef` instead, e.g. `cov_ranef = list(sp = tree, site = tree_site)`.",
-       call. = FALSE)
+  phyr_abort("the arguments `tree` and `tree_site` were removed in phyr 1.9.0; give the phylogenies ",
+             "in `cov_ranef` instead, e.g. `cov_ranef = list(sp = tree, site = tree_site)`.")
 }
 
 # Errors for the phylogenies and covariance matrices of cov_ranef ----
@@ -756,19 +756,18 @@ pglmm_defunct_tree <- function(tree, tree_site) {
 # the tip labels only in spaces vs underscores or capitalization
 pglmm_stop_missing_levels <- function(g, lev, labels, what = "phylogeny") {
   miss <- setdiff(lev, labels)
-  stop(length(miss), " of the ", length(lev), " levels of ", g, if (length(miss) > 1) " are" else " is",
-       " not in the ", what, " of cov_ranef$", g, ": ", ps_some(miss), if (length(miss) <= 5) ".",
-       ps_label_hint(miss, labels),
-       "\nDrop these rows from the data, or give a ", what, " that has them.", call. = FALSE)
+  phyr_abort(length(miss), " of the ", length(lev), " levels of ", g, if (length(miss) > 1) " are" else " is",
+             " not in the ", what, " of cov_ranef$", g, ": ", ps_some(miss), if (length(miss) <= 5) ".",
+             ps_label_hint(miss, labels),
+             "\nDrop these rows from the data, or give a ", what, " that has them.")
 }
 
 # A phylogenetic term (e.g. 1|sp__) without its phylogeny in cov_ranef
 pglmm_stop_no_cov <- function(g, cov_ranef) {
   nm <- names(cov_ranef)
-  stop("The phylogenetic term(s) of ", g, " (", g, "__) need a phylogeny or a covariance ",
-       "matrix named ", g, " in cov_ranef, e.g. cov_ranef = list(", g, " = tree); ",
-       if (length(nm)) paste0("cov_ranef has ", paste(nm, collapse = ", "), ".") else "cov_ranef is empty.",
-       call. = FALSE)
+  phyr_abort("The phylogenetic term(s) of ", g, " (", g, "__) need a phylogeny or a covariance ",
+             "matrix named ", g, " in cov_ranef, e.g. cov_ranef = list(", g, " = tree); ",
+             if (length(nm)) paste0("cov_ranef has ", paste(nm, collapse = ", "), ".") else "cov_ranef is empty.")
 }
 
 # Checks of the arguments of pglmm() before fitting ----
@@ -783,12 +782,12 @@ pglmm_check_cov_ranef <- function(cov_ranef) {
   eg <- "e.g. cov_ranef = list(sp = tree, site = Vsite), named by the grouping variables"
   if (inherits(cov_ranef, c("phylo", "multiPhylo", "matrix", "Matrix", "dist", "data.frame")) ||
       !is.list(cov_ranef)) {
-    stop("cov_ranef should be a list of phylogenies or covariance matrices, ", eg, ".", call. = FALSE)
+    phyr_abort("cov_ranef should be a list of phylogenies or covariance matrices, ", eg, ".")
   }
   if (!length(cov_ranef)) return(NULL)
   nm <- names(cov_ranef)
   if (is.null(nm) || any(is.na(nm) | !nzchar(nm))) {
-    stop("The elements of cov_ranef should have names, ", eg, ".", call. = FALSE)
+    phyr_abort("The elements of cov_ranef should have names, ", eg, ".")
   }
   for (g in nm) {
     x <- cov_ranef[[g]]
@@ -798,21 +797,21 @@ pglmm_check_cov_ranef <- function(cov_ranef) {
     # phylogeny with a basal polytomy is a rooted one)
     if (inherits(x, "phylo") && !is.null(x$edge.length) && !ape::is.rooted(x) &&
         !ape::is.ultrametric(x)) {
-      warning("The phylogeny of ", g, " is unrooted: its basal node is taken as the root, which ",
-              "sets the covariances of the ", g, ". Root it first (e.g. ape::root() with an ",
-              "outgroup, or phytools::midpoint.root()).", call. = FALSE)
+      phyr_warn("The phylogeny of ", g, " is unrooted: its basal node is taken as the root, which ",
+                "sets the covariances of the ", g, ". Root it first (e.g. ape::root() with an ",
+                "outgroup, or phytools::midpoint.root()).")
     }
     if (inherits(x, "phylo") || inherits(x, c("matrix", "Matrix"))) {
       pglmm_check_dup_labels(x, g)
       next
     }
     if (inherits(x, "multiPhylo")) {
-      stop("cov_ranef$", g, " has several phylogenies (multiPhylo): give one; to fit a set of ",
-           "phylogenies, fit the model to each of them.", call. = FALSE)
+      phyr_abort("cov_ranef$", g, " has several phylogenies (multiPhylo): give one; to fit a set of ",
+                 "phylogenies, fit the model to each of them.")
     }
     if (inherits(x, "dist")) {
-      stop("cov_ranef$", g, " is a distance matrix (dist), not a covariance matrix: give a ",
-           "covariance matrix, e.g. exp(-as.matrix(d) / range).", call. = FALSE)
+      phyr_abort("cov_ranef$", g, " is a distance matrix (dist), not a covariance matrix: give a ",
+                 "covariance matrix, e.g. exp(-as.matrix(d) / range).")
     }
     if (is.data.frame(x) && all(vapply(x, is.numeric, TRUE))) {
       m <- as.matrix(x)
@@ -823,8 +822,8 @@ pglmm_check_cov_ranef <- function(cov_ranef) {
       cov_ranef[[g]] <- m
       next
     }
-    stop("cov_ranef$", g, " should be a phylogeny (class phylo) or a covariance matrix; it is of class ",
-         paste(class(x), collapse = "/"), ".", call. = FALSE)
+    phyr_abort("cov_ranef$", g, " should be a phylogeny (class phylo) or a covariance matrix; it is of class ",
+               paste(class(x), collapse = "/"), ".")
   }
   cov_ranef
 }
@@ -836,10 +835,10 @@ pglmm_check_dup_labels <- function(x, g, what = paste0("cov_ranef$", g)) {
   lab <- if (inherits(x, "phylo")) x$tip.label else rownames(x)
   dup <- unique(lab[duplicated(lab)])
   if (length(dup)) {
-    stop(what, " has ", length(dup), if (inherits(x, "phylo")) " duplicated tip label" else
-           " duplicated row name", if (length(dup) > 1) "s", ": ", ps_some(dup),
-         if (length(dup) <= 5) ".", " Each ", if (inherits(x, "phylo")) "tip" else "row",
-         " should be a different level of ", g, ": drop or rename the duplicates.", call. = FALSE)
+    phyr_abort(what, " has ", length(dup), if (inherits(x, "phylo")) " duplicated tip label" else
+                 " duplicated row name", if (length(dup) > 1) "s", ": ", ps_some(dup),
+               if (length(dup) <= 5) ".", " Each ", if (inherits(x, "phylo")) "tip" else "row",
+               " should be a different level of ", g, ": drop or rename the duplicates.")
   }
   invisible(NULL)
 }
@@ -853,9 +852,9 @@ pglmm_check_family <- function(family, bayes) {
   near <- if (is.character(family) && length(family) == 1) {
     fams[utils::adist(tolower(family), tolower(fams)) <= 2]
   }
-  stop("family = \"", paste(family, collapse = " "), "\" is not available",
-       if (bayes) " with bayes = TRUE", "; the families are ", paste0("\"", fams, "\"", collapse = ", "),
-       ".", if (length(near)) paste0(" Did you mean \"", near[1], "\"?"), call. = FALSE)
+  phyr_abort("family = \"", paste(family, collapse = " "), "\" is not available",
+             if (bayes) " with bayes = TRUE", "; the families are ", paste0("\"", fams, "\"", collapse = ", "),
+             ".", if (length(near)) paste0(" Did you mean \"", near[1], "\"?"))
 }
 
 # data with the variables of the fixed effects that are not in data but in
@@ -906,8 +905,8 @@ pglmm_env_data <- function(formula, ziformula, env) {
 pglmm_check_vars <- function(formula, data) {
   v <- all.vars(reformulas::nobars(formula))
   if ("." %in% v) {
-    stop("Formulas with . (all the other columns of data) are not supported: give the ",
-         "covariates by name.", call. = FALSE)
+    phyr_abort("Formulas with . (all the other columns of data) are not supported: give the ",
+               "covariates by name.")
   }
   env <- environment(formula)
   if (is.null(env)) env <- parent.frame()
@@ -915,8 +914,8 @@ pglmm_check_vars <- function(formula, data) {
   found <- function(x) exists(x, envir = env) && !is.function(get(x, envir = env))
   miss <- v[!v %in% names(data) & !vapply(v, found, TRUE)]
   if (length(miss)) {
-    stop("The variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = ", "),
-         " of the formula ", if (length(miss) > 1) "are" else "is", " not in data.", call. = FALSE)
+    phyr_abort("The variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = ", "),
+               " of the formula ", if (length(miss) > 1) "are" else "is", " not in data.")
   }
   invisible(NULL)
 }
@@ -928,9 +927,9 @@ pglmm_check_levels <- function(terms, data) {
     g <- t$group
     key <- unique(do.call(paste, c(lapply(g, function(v) as.character(data[[v]])), sep = ":")))
     if (length(key) < 2) {
-      stop("The grouping variable", if (length(g) > 1) "s", " of the random term ", t$name,
-           " ha", if (length(g) > 1) "ve" else "s", " a single level in the data (", key[1],
-           "), so its variance cannot be estimated: remove the term.", call. = FALSE)
+      phyr_abort("The grouping variable", if (length(g) > 1) "s", " of the random term ", t$name,
+                 " ha", if (length(g) > 1) "ve" else "s", " a single level in the data (", key[1],
+                 "), so its variance cannot be estimated: remove the term.")
     }
   }
   invisible(NULL)
@@ -969,22 +968,21 @@ pglmm_check_obs_terms <- function(terms, data, formula, family, stop.all = FALSE
   if (drop && stop.all && length(terms) &&
       all(vapply(terms, pglmm_is_obs_term, TRUE, terms = terms, data = data))) {
     nm <- vapply(terms, `[[`, "", "name")
-    stop("The random term", if (length(nm) > 1) "s", " ", paste(nm, collapse = ", "),
-         if (length(nm) > 1) " have" else " has", " one level per observation: ",
-         if (length(nm) > 1) "they are observation-level terms" else "it is an observation-level term",
-         ", and ", why, ". Without ", if (length(nm) > 1) "them" else "it", ", the model has no ",
-         "random terms: use lm() or glm() for models with fixed effects only.", call. = FALSE)
+    phyr_abort("The random term", if (length(nm) > 1) "s", " ", paste(nm, collapse = ", "),
+               if (length(nm) > 1) " have" else " has", " one level per observation: ",
+               if (length(nm) > 1) "they are observation-level terms" else "it is an observation-level term",
+               ", and ", why, ". Without ", if (length(nm) > 1) "them" else "it", ", the model has no ",
+               "random terms: use lm() or glm() for models with fixed effects only.")
   }
   out <- character(0)
   for (t in terms) {
     if (pglmm_is_obs_term(t, terms, data)) {
-      warning("The random term ", t$name, " has one level per observation (one observation for each ",
-              if (length(t$group) > 1) paste0("combination of ", paste(t$group, collapse = " and "))
-              else paste0("level of ", t$group), "): it is an observation-level ",
-              "term, and ", why, ". ",
-              if (drop) "It is dropped from the model (with bayes = FALSE)." else "Consider removing it",
-              if (!drop) " (with several observations for some combinations, it is not an observation-level term).",
-              call. = FALSE)
+      phyr_warn("The random term ", t$name, " has one level per observation (one observation for each ",
+                if (length(t$group) > 1) paste0("combination of ", paste(t$group, collapse = " and "))
+                else paste0("level of ", t$group), "): it is an observation-level ",
+                "term, and ", why, ". ",
+                if (drop) "It is dropped from the model (with bayes = FALSE)." else "Consider removing it",
+                if (!drop) " (with several observations for some combinations, it is not an observation-level term).")
       if (drop) out <- c(out, t$name)
     }
   }
@@ -1017,9 +1015,8 @@ pglmm_drop_unused_levels <- function(formula, data) {
     f <- data[[z]]
     if (!is.factor(f) || all(levels(f) %in% as.character(f))) next
     if (!is.null(attr(f, "contrasts"))) {
-      warning("The unused levels of ", z, " are dropped, and with them the contrasts set on it ",
-              "(the default contrasts are used); set them on the factor without these levels.",
-              call. = FALSE)
+      phyr_warn("The unused levels of ", z, " are dropped, and with them the contrasts set on it ",
+                "(the default contrasts are used); set them on the factor without these levels.")
     }
     data[[z]] <- droplevels(f)
   }
@@ -1041,21 +1038,21 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
   # (factor and logical responses are those of binomial models, as glm())
   if ((is.factor(y) || is.logical(y)) && !is.null(family) &&
       !family %in% c("binomial", "betabinomial", "zeroinflated.binomial")) {
-    stop("The response is a ", if (is.factor(y)) "factor" else "logical", "; family = \"", family,
-         "\" needs numbers (factor and logical responses are for binomial models).", call. = FALSE)
+    phyr_abort("The response is a ", if (is.factor(y)) "factor" else "logical", "; family = \"", family,
+               "\" needs numbers (factor and logical responses are for binomial models).")
   }
   if (is.numeric(y) && any(!is.finite(y))) {
     nb <- sum(!is.finite(as.matrix(y)))
-    stop("The response has ", nb, " infinite value", if (nb > 1) "s", " (e.g. log(0)); drop ",
-         if (nb > 1) "these rows" else "this row", " or transform the response otherwise.", call. = FALSE)
+    phyr_abort("The response has ", nb, " infinite value", if (nb > 1) "s", " (e.g. log(0)); drop ",
+               if (nb > 1) "these rows" else "this row", " or transform the response otherwise.")
   }
   if (!bayes) pglmm_check_family_response(y, family, data)
   X <- model.matrix(attr(mf, "terms"), data = mf)
   bad <- colnames(X)[colSums(!is.finite(X)) > 0]
   if (length(bad)) {
-    stop("The fixed effect", if (length(bad) > 1) "s", " ", paste(bad, collapse = ", "), " ha",
-         if (length(bad) > 1) "ve" else "s", " infinite values (e.g. log(0)); drop these rows or ",
-         "transform the covariates otherwise.", call. = FALSE)
+    phyr_abort("The fixed effect", if (length(bad) > 1) "s", " ", paste(bad, collapse = ", "), " ha",
+               if (length(bad) > 1) "ve" else "s", " infinite values (e.g. log(0)); drop these rows or ",
+               "transform the covariates otherwise.")
   }
   # gaussian models need more observations than fixed effects, for the
   # residual variance (with as many, the residuals are zero: the sparse code
@@ -1063,25 +1060,25 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
   # known sampling variances (samp_var) or bayes = TRUE (with priors)
   if (identical(family, "gaussian") && !bayes && nrow(X) <= ncol(X) && ncol(X) > 0 &&
       !(".pglmm_samp_var" %in% names(data))) {
-    stop("The model has ", nrow(X), " observation", if (nrow(X) > 1) "s", " and ", ncol(X),
-         " fixed effect", if (ncol(X) > 1) "s", ": gaussian models need more observations than ",
-         "fixed effects (to estimate the residual variance).", call. = FALSE)
+    phyr_abort("The model has ", nrow(X), " observation", if (nrow(X) > 1) "s", " and ", ncol(X),
+               " fixed effect", if (ncol(X) > 1) "s", ": gaussian models need more observations than ",
+               "fixed effects (to estimate the residual variance).")
   }
   if (!ncol(X)) {
-    stop("Models without fixed effects (e.g. y ~ 0 + (1 | sp)) are not supported: keep the ",
-         "intercept (y ~ 1 + (1 | sp)).", call. = FALSE)
+    phyr_abort("Models without fixed effects (e.g. y ~ 0 + (1 | sp)) are not supported: keep the ",
+               "intercept (y ~ 1 + (1 | sp)).")
   }
   # (centred and scaled as in the fits, so that a covariate with a large mean
   # is not taken for a multiple of the intercept)
   qx <- qr(X %*% pglmm_x_cond(X)$A)
   if (qx$rank < ncol(X)) {
     alias <- colnames(X)[qx$pivot[(qx$rank + 1):ncol(X)]]
-    stop("The fixed effects are not identifiable: ",
-         paste0("\"", alias, "\"", collapse = ", "),
-         if (length(alias) > 1) " are linear combinations" else " is a linear combination",
-         " of the other columns of the design matrix (e.g. a predictor that is a multiple of ",
-         "another, or an interaction of factors with a combination without observations); drop ",
-         if (length(alias) > 1) "them" else "it", " from the formula.", call. = FALSE)
+    phyr_abort("The fixed effects are not identifiable: ",
+               paste0("\"", alias, "\"", collapse = ", "),
+               if (length(alias) > 1) " are linear combinations" else " is a linear combination",
+               " of the other columns of the design matrix (e.g. a predictor that is a multiple of ",
+               "another, or an interaction of factors with a combination without observations); drop ",
+               if (length(alias) > 1) "them" else "it", " from the formula.")
   }
   invisible(colnames(X))
 }
@@ -1096,32 +1093,31 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
 # responses
 pglmm_check_response <- function(y, family = NULL, data = NULL, bayes = FALSE) {
   if (is.character(y)) {
-    stop("The response is a character vector: give numbers",
-         if (is.null(family) || family %in% pglmm_binomial_families)
-           ", or a factor or logical for binomial models", ".", call. = FALSE)
+    phyr_abort("The response is a character vector: give numbers",
+               if (is.null(family) || family %in% pglmm_binomial_families)
+                 ", or a factor or logical for binomial models", ".")
   }
   binom <- !is.null(family) && family %in% pglmm_binomial_families
   if (is.matrix(y) && ncol(y) > 1 && !(binom && ncol(y) == 2)) {
-    stop("The response is a matrix of ", ncol(y), " columns: ",
-         if (binom) "binomial responses with more than one trial are cbind(successes, failures)."
-         else paste0("family = \"", family, "\" needs one column (cbind() responses are for binomial ",
-                     "models with more than one trial)."), call. = FALSE)
+    phyr_abort("The response is a matrix of ", ncol(y), " columns: ",
+               if (binom) "binomial responses with more than one trial are cbind(successes, failures)."
+               else paste0("family = \"", family, "\" needs one column (cbind() responses are for binomial ",
+                           "models with more than one trial)."))
   }
   # (also Gamma and beta: their dispersion went to its bound, with a large
   # log-likelihood and no message)
   if (!is.null(family) && family %in% c("gaussian", "Gamma", "gamma", "beta") && is.numeric(y) &&
       length(y) > 1 && all(is.finite(y)) &&
       diff(range(y)) == 0 && !(".pglmm_samp_var" %in% names(data))) {
-    stop("The response is ", format(y[1]), " for all observations, so the model cannot be fitted.",
-         call. = FALSE)
+    phyr_abort("The response is ", format(y[1]), " for all observations, so the model cannot be fitted.")
   }
   # (one warning, instead of one of dpois() for each observation; not when the
   # fit stops on the response anyway: negative or infinite values, or bayes =
   # TRUE, which needs counts)
   if (identical(family, "poisson") && !bayes && is.numeric(y) && all(is.finite(y)) && all(y >= 0) &&
       any(abs(y - round(y)) > 1e-7)) {
-    warning('The response of family = "poisson" has non-integer values: the log-likelihood ',
-            "(and AIC) is not that of counts.", call. = FALSE)
+    phyr_warn('The response of family = "poisson" has non-integer values: the log-likelihood ',
+              "(and AIC) is not that of counts.")
   }
   invisible(NULL)
 }
@@ -1157,17 +1153,17 @@ pglmm_check_family_response <- function(y, family, data) {
 pglmm_check_init <- function(s2.init, B.init, xcols) {
   if (!is.null(s2.init)) {
     if (!is.numeric(s2.init) || !length(s2.init) || any(!is.finite(s2.init)) || any(s2.init < 0)) {
-      stop("s2.init should contain finite, non-negative variances.", call. = FALSE)
+      phyr_abort("s2.init should contain finite, non-negative variances.")
     }
     s2.init <- pmax(as.numeric(s2.init), 1e-4)
   }
   if (!is.null(B.init) && !is.null(xcols)) {
     if (!is.numeric(B.init) || any(!is.finite(B.init))) {
-      stop("B.init should contain finite numbers.", call. = FALSE)
+      phyr_abort("B.init should contain finite numbers.")
     }
     if (length(B.init) != length(xcols)) {
-      stop("B.init should have one value per fixed effect (", length(xcols), ": ",
-           paste(xcols, collapse = ", "), "); it has ", length(B.init), ".", call. = FALSE)
+      phyr_abort("B.init should have one value per fixed effect (", length(xcols), ": ",
+                 paste(xcols, collapse = ", "), "); it has ", length(B.init), ".")
     }
   }
   s2.init
@@ -1212,11 +1208,11 @@ pglmm_check_extreme_levels <- function(formula, data, family) {
     }
   }
   if (length(bad)) {
-    stop("The responses of ", if (length(bad) > 1) "these levels" else "this level",
-         " of the fixed effects are all at a bound: ", paste(bad, collapse = ", "),
-         ". Their fixed effects would be infinite (complete separation), and the model ",
-         "cannot be fitted: drop these rows, merge the level with another, or model the ",
-         "variable as a random term (e.g. (1 | ", sub(" = .*", "", bad[1]), ")).", call. = FALSE)
+    phyr_abort("The responses of ", if (length(bad) > 1) "these levels" else "this level",
+               " of the fixed effects are all at a bound: ", paste(bad, collapse = ", "),
+               ". Their fixed effects would be infinite (complete separation), and the model ",
+               "cannot be fitted: drop these rows, merge the level with another, or model the ",
+               "variable as a random term (e.g. (1 | ", sub(" = .*", "", bad[1]), ")).")
   }
   invisible(NULL)
 }
@@ -1243,8 +1239,8 @@ pglmm_na_action_arg <- function(na.action) {
     a <- sub("^na[.]", "", na.action)
     if (a %in% c("omit", "exclude", "fail")) return(a)
   }
-  stop("na.action should be na.omit (the default), na.exclude or na.fail (or their names): the rows ",
-       "with missing values cannot be used in the fit.", call. = FALSE)
+  phyr_abort("na.action should be na.omit (the default), na.exclude or na.fail (or their names): the rows ",
+             "with missing values cannot be used in the fit.")
 }
 
 # The rows of data (the data given, after subset and weights) that are not
@@ -1322,7 +1318,7 @@ pglmm_napad <- function(object, x) {
 # data first, so that they are subset with it (see pglmm_add_env_vars()).
 pglmm_subset <- function(data, sexpr, env, value, formula) {
   if (is.null(sexpr)) return(data)
-  if (is.null(data)) stop("subset needs data.", call. = FALSE)
+  if (is.null(data)) phyr_abort("subset needs data.")
   data <- as.data.frame(data)
   r <- tryCatch(eval(sexpr, data, env), error = function(e) value())
   if (is.null(r)) return(data)
@@ -1330,27 +1326,27 @@ pglmm_subset <- function(data, sexpr, env, value, formula) {
     # (TRUE or FALSE, recycled as by lm())
     if (length(r) == 1) r <- rep(r, nrow(data))
     if (length(r) != nrow(data)) {
-      stop("subset should be a logical vector with one value per row of data (", nrow(data),
-           "), or the indices or names of rows.", call. = FALSE)
+      phyr_abort("subset should be a logical vector with one value per row of data (", nrow(data),
+                 "), or the indices or names of rows.")
     }
     r <- r & !is.na(r)
   } else if (is.character(r)) {
     if (anyNA(i <- match(r, rownames(data)))) {
-      stop("subset has names that are not row names of data: ",
-           paste(utils::head(r[is.na(i)], 3), collapse = ", "), ".", call. = FALSE)
+      phyr_abort("subset has names that are not row names of data: ",
+                 paste(utils::head(r[is.na(i)], 3), collapse = ", "), ".")
     }
     r <- i
   } else if (is.numeric(r)) {
     if (anyNA(r) || any(abs(r) > nrow(data)) || (any(r < 0) && any(r > 0))) {
-      stop("subset should be indices of the rows of data (1 to ", nrow(data), "), all positive or ",
-           "all negative.", call. = FALSE)
+      phyr_abort("subset should be indices of the rows of data (1 to ", nrow(data), "), all positive or ",
+                 "all negative.")
     }
   } else {
-    stop("subset should be a logical vector, or the indices or names of rows of data.", call. = FALSE)
+    phyr_abort("subset should be a logical vector, or the indices or names of rows of data.")
   }
   if (inherits(formula, "formula")) data <- pglmm_add_env_vars(formula, data)
   data <- data[r, , drop = FALSE]
-  if (!nrow(data)) stop("subset leaves no rows of the data.", call. = FALSE)
+  if (!nrow(data)) phyr_abort("subset leaves no rows of the data.")
   data
 }
 
@@ -1367,31 +1363,30 @@ pglmm_subset <- function(data, sexpr, env, value, formula) {
 pglmm_set_contrasts <- function(data, contrasts, formula, ziformula = NULL) {
   if (is.null(contrasts)) return(data)
   if (!is.list(contrasts) || is.null(names(contrasts)) || any(names(contrasts) == "")) {
-    stop("contrasts should be a named list, e.g. contrasts = list(f = \"contr.sum\"), as for lm().",
-         call. = FALSE)
+    phyr_abort("contrasts should be a named list, e.g. contrasts = list(f = \"contr.sum\"), as for lm().")
   }
   # (the fixed effects of the formula and of the ziformula, if any)
   fixed <- c(all.vars(reformulas::nobars(formula)[[3]]), if (!is.null(ziformula)) all.vars(ziformula))
   for (v in names(contrasts)) {
     if (v %nin% fixed || v %nin% names(data)) {
-      warning("The variable ", v, " of contrasts is not a variable of the fixed effects: its ",
-              "contrasts are not used.", call. = FALSE)
+      phyr_warn("The variable ", v, " of contrasts is not a variable of the fixed effects: its ",
+                "contrasts are not used.")
       next
     }
     x <- data[[v]]
     if (is.character(x) || is.logical(x)) x <- factor(x)
     if (!is.factor(x)) {
-      stop("contrasts are for factors: ", v, " is not a factor (nor a character or logical ",
-           "variable).", call. = FALSE)
+      phyr_abort("contrasts are for factors: ", v, " is not a factor (nor a character or logical ",
+                 "variable).")
     }
     cv <- contrasts[[v]]
     if (is.character(cv) && (length(cv) != 1 || !is.function(get0(cv, mode = "function")))) {
-      stop("contrasts$", v, " should be a contrast function (e.g. contr.sum), its name, or a ",
-           "matrix.", call. = FALSE)
+      phyr_abort("contrasts$", v, " should be a contrast function (e.g. contr.sum), its name, or a ",
+                 "matrix.")
     }
     tryCatch(contrasts(x) <- cv, error = function(e) {
-      stop("contrasts$", v, ": ", conditionMessage(e), " (", v, " has ", nlevels(x),
-           " levels in the data used).", call. = FALSE)
+      phyr_abort("contrasts$", v, ": ", conditionMessage(e), " (", v, " has ", nlevels(x),
+                 " levels in the data used).")
     })
     data[[v]] <- x
   }
@@ -1420,17 +1415,16 @@ pglmm_set_contrasts <- function(data, contrasts, formula, ziformula = NULL) {
 # their factors
 pglmm_re_list_prepare <- function(formula, data, random.effects, na.action = "omit") {
   if (!is.list(random.effects) || !all(vapply(random.effects, is.list, TRUE))) {
-    stop("random.effects should be a list of lists, e.g. ",
-         "list(re1 = list(1, sp = sp, covar = Vsp)).", call. = FALSE)
+    phyr_abort("random.effects should be a list of lists, e.g. ",
+               "list(re1 = list(1, sp = sp, covar = Vsp)).")
   }
   # (the random terms are those of the list: terms of the formula were
   # silently ignored)
   bars <- reformulas::findbars(formula)
   if (length(bars)) {
-    stop("With random.effects, give all the random terms in random.effects: the formula has ",
-         paste0("(", vapply(bars, deparse1, ""), ")", collapse = ", "), ", which would not be ",
-         "fitted. Use either random terms in the formula (with cov_ranef) or random.effects.",
-         call. = FALSE)
+    phyr_abort("With random.effects, give all the random terms in random.effects: the formula has ",
+               paste0("(", vapply(bars, deparse1, ""), ")", collapse = ", "), ", which would not be ",
+               "fitted. Use either random terms in the formula (with cov_ranef) or random.effects.")
   }
   # (the rows of the data given, when rows were dropped before, by subset or
   # for missing values in the ziformula: see pglmm(), columns .pglmm_row and
@@ -1447,8 +1441,8 @@ pglmm_re_list_prepare <- function(formula, data, random.effects, na.action = "om
   rows <- function(v, i) {
     if (length(v) == N) return(v[idx])
     if (length(v) == 1) return(v)
-    stop("random.effects[[", i, "]] has ", length(v), " values; it should have one value per ",
-         "row of the data (", N, ").", call. = FALSE)
+    phyr_abort("random.effects[[", i, "]] has ", length(v), " values; it should have one value per ",
+               "row of the data (", N, ").")
   }
   as_factor <- function(g) if (is.factor(g)) g else factor(g)
   re <- random.effects
@@ -1462,19 +1456,19 @@ pglmm_re_list_prepare <- function(formula, data, random.effects, na.action = "om
       covar <- re.i[[3]]
       lev <- levels(re.i[[2]])
       if (nrow(covar) != length(lev) || ncol(covar) != length(lev)) {
-        stop("the covariance matrix of random.effects[[", i, "]] should have one row and column ",
-             "per level of its grouping variable (", length(lev), ").", call. = FALSE)
+        phyr_abort("the covariance matrix of random.effects[[", i, "]] should have one row and column ",
+                   "per level of its grouping variable (", length(lev), ").")
       }
       rn <- rownames(covar)
       if (!is.null(rn)) {
         if (!identical(rn, colnames(covar))) {
-          stop("the row and column names of the covariance matrix in random.effects[[", i,
-               "]] are not in the same order", call. = FALSE)
+          phyr_abort("the row and column names of the covariance matrix in random.effects[[", i,
+                     "]] are not in the same order")
         }
         if (!identical(rn, lev)) {
           if (length(setdiff(lev, rn))) {
-            stop("some levels in the grouping variable of random.effects[[", i,
-                 "]] are not in the covariance matrix", call. = FALSE)
+            phyr_abort("some levels in the grouping variable of random.effects[[", i,
+                       "]] are not in the covariance matrix")
           }
           warning("the row/column names of the covariance matrix in random.effects[[", i,
                   "]] are not in the order of the levels of its grouping variable; reordering now",
@@ -1485,19 +1479,19 @@ pglmm_re_list_prepare <- function(formula, data, random.effects, na.action = "om
     } else if (len == 1 || len == 2) {
       V <- re.i[[len]]
       if (!inherits(V, c("matrix", "Matrix"))) {
-        stop("random.effects[[", i, "]] with ", len, " element", if (len == 2) "s",
-             " should end with a covariance matrix.", call. = FALSE)
+        phyr_abort("random.effects[[", i, "]] with ", len, " element", if (len == 2) "s",
+                   " should end with a covariance matrix.")
       }
       if (nrow(V) == N && N != length(keep)) {
         V <- V[idx, idx, drop = FALSE]
       } else if (nrow(V) != length(keep)) {
-        stop("the covariance matrix of random.effects[[", i, "]] should have one row per row ",
-             "of the data (", N, ").", call. = FALSE)
+        phyr_abort("the covariance matrix of random.effects[[", i, "]] should have one row per row ",
+                   "of the data (", N, ").")
       }
       re.i[[len]] <- V
       if (len == 2) re.i[[1]] <- rows(re.i[[1]], i)
     } else {
-      stop("random.effects[[", i, "]] should have 1 to 4 elements.", call. = FALSE)
+      phyr_abort("random.effects[[", i, "]] should have 1 to 4 elements.")
     }
     re[[i]] <- re.i
   }
@@ -1543,15 +1537,15 @@ pglmm_re_precision <- function(V, i, levels = NULL) {
   if (all(V[row(V) != col(V)] == 0)) {
     d <- diag(V)
     if (any(d <= 0)) {
-      stop("the covariance matrix of random.effects[[", i, "]] has variances that are not ",
-           "positive.", call. = FALSE)
+      phyr_abort("the covariance matrix of random.effects[[", i, "]] has variances that are not ",
+                 "positive.")
     }
     out[c("Q", "logdetQ", "identity")] <- list(Matrix::Diagonal(x = 1 / d), -sum(log(d)), all(d == 1))
     return(out)
   }
   if (!pglmm_is_symmetric(V) || !pglmm_is_pd(V)) {
     dimnames(V) <- list(levels, levels)
-    stop(pglmm_cov_problem(V, paste0("random.effects[[", i, "]]")), call. = FALSE)
+    phyr_abort(pglmm_cov_problem(V, paste0("random.effects[[", i, "]]")))
   }
   dimnames(V) <- list(paste0("l", seq_len(q)), paste0("l", seq_len(q)))
   tr <- pglmm_matrix_tree(V)
@@ -1679,8 +1673,8 @@ pglmm_hint_off <- function(option, key) {
 # Shows the hint `key` (once per session), with how to turn it off
 pglmm_hint_show <- function(option, ..., key) {
   .phyr_state[[key]] <- TRUE
-  message(..., " This message is shown once per session; set options(", option,
-          " = FALSE) to turn it off.")
+  phyr_inform(..., " This message is shown once per session; set options(", option,
+              " = FALSE) to turn it off.", class = "phyr_message_hint")
   invisible(TRUE)
 }
 

@@ -79,7 +79,7 @@
 #' @rdname pglmm-terms
 #' @export
 terms.communityPGLMM <- function(x, fixed.only = TRUE, ...) {
-  if (!isTRUE(fixed.only)) stop("only the terms of the fixed effects are available.", call. = FALSE)
+  if (!isTRUE(fixed.only)) phyr_abort("only the terms of the fixed effects are available.")
   fixed <- formula(x, fixed.only = TRUE)
   attr(stats::model.frame(fixed, data = x$data, na.action = stats::na.pass), "terms")
 }
@@ -89,15 +89,15 @@ terms.communityPGLMM <- function(x, fixed.only = TRUE, ...) {
 model.matrix.communityPGLMM <- function(object, ...) {
   type <- list(...)$type
   if (!is.null(type) && !identical(type, "fixed")) {
-    stop("model.matrix() of pglmm fits gives the model matrix of the fixed effects only ",
-         "(type = \"fixed\").", call. = FALSE)
+    phyr_abort("model.matrix() of pglmm fits gives the model matrix of the fixed effects only ",
+               "(type = \"fixed\").")
   }
   object$X
 }
 
 pglmm_compat_check <- function(object, pkg) {
   if (pglmm_is_bayes(object)) {
-    stop(pkg, " is available for models fitted with bayes = FALSE.", call. = FALSE)
+    phyr_abort(pkg, " is available for models fitted with bayes = FALSE.")
   }
   invisible(NULL)
 }
@@ -147,18 +147,18 @@ pglmm_emm_component <- function(object, component) {
   if (component == "cond") return(component)
   if (component == "zi") {
     if (!pglmm_is_zi(object)) {
-      stop("component = \"zi\" is for zero-inflated models.", call. = FALSE)
+      phyr_abort("component = \"zi\" is for zero-inflated models.")
     }
     zc <- pglmm_zi_coefs(object)
     if (is.null(zc) || anyNA(zc$cov)) {
-      stop("component = \"zi\" needs the covariance matrix of the coefficients of zero inflation ",
-           "(models fitted with bayes = FALSE, by this version of phyr).", call. = FALSE)
+      phyr_abort("component = \"zi\" needs the covariance matrix of the coefficients of zero inflation ",
+                 "(models fitted with bayes = FALSE, by this version of phyr).")
     }
     return(component)
   }
-  stop("emmeans of pglmm() models has the components \"cond\" (fixed effects) and \"zi\" ",
-       "(zero inflation); for the mean of the response of zero-inflated models, use ",
-       "predict(type = \"response\") or ggeffects.", call. = FALSE)
+  phyr_abort("emmeans of pglmm() models has the components \"cond\" (fixed effects) and \"zi\" ",
+             "(zero inflation); for the mean of the response of zero-inflated models, use ",
+             "predict(type = \"response\") or ggeffects.")
 }
 
 # The terms of the zero inflation of a model (those of its ziformula, or ~1
@@ -316,25 +316,24 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
   if (is.null(type)) type <- "fixed"
   zi <- pglmm_is_zi(model)
   if (!type %in% c("fixed", "random", "zero_inflated", "zero_inflated_random")) {
-    stop("pglmm() models have the prediction types \"fixed\", \"random\" and, for zero-inflated ",
-         "models, \"zero_inflated\" and \"zero_inflated_random\".", call. = FALSE)
+    phyr_abort("pglmm() models have the prediction types \"fixed\", \"random\" and, for zero-inflated ",
+               "models, \"zero_inflated\" and \"zero_inflated_random\".")
   }
   if (type %in% c("zero_inflated", "zero_inflated_random") && !zi) {
-    stop("type = \"", type, "\" is for zero-inflated models.", call. = FALSE)
+    phyr_abort("type = \"", type, "\" is for zero-inflated models.")
   }
   random <- type %in% c("random", "zero_inflated_random")
   if (random) {
     if (inherits(model, "pglmm_compare")) {
-      stop("pglmm_compare() models have predictions of the fixed effects only (type = \"fixed\").",
-           call. = FALSE)
+      phyr_abort("pglmm_compare() models have predictions of the fixed effects only (type = \"fixed\").")
     }
     g <- pglmm_insight_groups(model)
     miss <- g[vapply(g, function(v) is.null(data_grid[[v]]) || anyNA(data_grid[[v]]), TRUE)]
     if (length(miss)) {
-      stop("type = \"random\" gives the predictions for the levels of the random terms given in ",
-           "`terms`, which must include the grouping variables of all of them (missing: ",
-           paste(miss, collapse = ", "), "), e.g. terms = c(\"x\", \"", miss[1], " [a, b]\"). ",
-           "type = \"fixed\" gives the predictions of the fixed effects.", call. = FALSE)
+      phyr_abort("type = \"random\" gives the predictions for the levels of the random terms given in ",
+                 "`terms`, which must include the grouping variables of all of them (missing: ",
+                 paste(miss, collapse = ", "), "), e.g. terms = c(\"x\", \"", miss[1], " [a, b]\"). ",
+                 "type = \"fixed\" gives the predictions of the fixed effects.")
     }
   }
   ci <- !is.null(ci_level) && !is.na(ci_level)
@@ -361,8 +360,8 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
     data_grid$conf.high <- tr(as.numeric(p$fit[, "upper"]))
     if (!zt) attr(data_grid, "std.error") <- as.numeric(p$se.fit)
     if (identical(interval, "prediction") && verbose) {
-      message("Prediction intervals are not available for models fitted with bayes = TRUE; these are ",
-              "credible intervals.")
+      phyr_inform("Prediction intervals are not available for models fitted with bayes = TRUE; these are ",
+                  "credible intervals.")
     }
     attr(data_grid, "prediction.interval") <- FALSE
     return(data_grid)
@@ -377,7 +376,7 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
     data_grid$conf.low <- as.numeric(p[, "lower"])
     data_grid$conf.high <- as.numeric(p[, "upper"])
     if (identical(interval, "prediction") && verbose) {
-      message("Prediction intervals are available for gaussian models; these are confidence intervals.")
+      phyr_inform("Prediction intervals are available for gaussian models; these are confidence intervals.")
     }
     attr(data_grid, "prediction.interval") <- FALSE
     return(data_grid)
@@ -394,7 +393,7 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
         s <- sqrt(s^2 + stats::sigma(model)^2)
         pred.interval <- TRUE
       } else if (verbose) {
-        message("Prediction intervals are available for gaussian models; these are confidence intervals.")
+        phyr_inform("Prediction intervals are available for gaussian models; these are confidence intervals.")
       }
     }
     z <- stats::qnorm((1 + ci_level) / 2)

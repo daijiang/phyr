@@ -85,15 +85,15 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
 plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
   
   if(!requireNamespace("ggplot2", quietly = TRUE)) {
-    stop('plot_bayes requires the ggplot2 package but it is unavailable. Use install.packages("ggplot2") to install it.')
+    phyr_abort('plot_bayes requires the ggplot2 package but it is unavailable. Use install.packages("ggplot2") to install it.')
   }
   
   if(!pglmm_is_bayes(x)) {
-    stop("plot_bayes only works on communityPGLMM objects fit with bayes = TRUE")
+    phyr_abort("plot_bayes only works on communityPGLMM objects fit with bayes = TRUE")
   }
   
   if(!requireNamespace("ggridges", quietly = TRUE)) {
-    stop('plot_bayes requires the ggridges package but it is unavailable. Use install.packages("ggridges") to install it.')
+    phyr_abort('plot_bayes requires the ggridges package but it is unavailable. Use install.packages("ggridges") to install it.')
   }
   pglmm_need_pkgs(c("dplyr", "tidyr"), "plot_bayes")
   
@@ -255,8 +255,8 @@ pglmm_plot_ranef <- function(
   }
   
   if (inherits(x, "pglmm_compare")) {
-    stop("pglmm_plot_ranef() is for community data (species and sites); the covariance ",
-         "matrix of a pglmm_compare() model is in its element vcv.phy.", call. = FALSE)
+    phyr_abort("pglmm_plot_ranef() is for community data (species and sites); the covariance ",
+               "matrix of a pglmm_compare() model is in its element vcv.phy.")
   }
   # the phylogenies are drawn only on the images
   if (!show.image && !show.sim.image) {
@@ -359,7 +359,7 @@ pglmm_plot_ranef <- function(
       }
       hc <- ape::as.hclust.phylo(tree)
     } else {
-      warning("Tree of species is not a phylogeny, skipped")
+      phyr_warn("Tree of species is not a phylogeny, skipped")
       add.tree.sp = FALSE
     }
   }
@@ -376,7 +376,7 @@ pglmm_plot_ranef <- function(
       }
       hc_site <- ape::as.hclust.phylo(tree_site)
     } else {
-      warning("Tree of site is not a phylogeny, skipped")
+      phyr_warn("Tree of site is not a phylogeny, skipped")
       add.tree.site = FALSE
     }
   }
@@ -462,7 +462,7 @@ pglmm_plot_ranef <- function(
   
   if (show.sim.image) {
     if((add.tree.site | add.tree.sp) & length(random.effects) > 6){
-      message("Too many random terms to show, consider turn off phylogeny via \n `add.tree.sp = FALSE` and `add.tree.site = FALSE`")
+      phyr_inform("Too many random terms to show, consider turn off phylogeny via \n `add.tree.sp = FALSE` and `add.tree.site = FALSE`")
     }
     
     if(add.tree.sp & !add.tree.site){

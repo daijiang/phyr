@@ -57,7 +57,7 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
 
   # Compute initial estimates assuming no phylogeny if not provided.
   if (!is.null(B.init) && length(B.init) != p) {
-    warning("B.init not correct length, so computed B.init using lm()")
+    phyr_warn("B.init not correct length, so computed B.init using lm()")
     B.init <- NULL
   }
   if (is.null(B.init)) {
@@ -164,17 +164,17 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
   # Convergence check: nloptr success = 1-4; optim success = 0
   if (optimizer == "Nelder-Mead") {
     if (convcode != 0) {
-      warning(
-        "Optimizer (Nelder-Mead) did not converge (convcode = ", convcode,
-        "). Estimates may be unreliable. Consider increasing maxit."
-      )
+      phyr_warn(
+          "Optimizer (Nelder-Mead) did not converge (convcode = ", convcode,
+          "). Estimates may be unreliable. Consider increasing maxit."
+        )
     }
   } else {
     if (convcode >= 5 || convcode < 0) {
-      warning(
-        "Optimizer (", optimizer, ") did not converge (nloptr status = ", convcode,
-        "). Estimates may be unreliable. Consider increasing maxit."
-      )
+      phyr_warn(
+          "Optimizer (", optimizer, ") did not converge (nloptr status = ", convcode,
+          "). Estimates may be unreliable. Consider increasing maxit."
+        )
     }
   }
 
@@ -219,7 +219,7 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
 
   # Compute initial estimates assuming no phylogeny if not provided
   if (!is.null(B.init) & length(B.init) != p) {
-    warning("B.init not correct length, so computed B.init using glm()")
+    phyr_warn("B.init not correct length, so computed B.init using glm()")
   }
   if ((is.null(B.init) | (!is.null(B.init) & length(B.init) != p))) {
     B.init <- t(matrix(glm(formula = formula, data = data, family = family, na.action = na.omit)$coefficients, ncol = p))
@@ -330,7 +330,7 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
         # cat("         denom", as.matrix(denom), "\n")
         # cat("         num", as.matrix(num), "\n")
         if (any(is.nan(B))) {
-          stop("Estimation of B failed. Check for lack of variation in Y. You could try with a smaller s2.init, but this might not help.")
+          phyr_abort("Estimation of B failed. Check for lack of variation in Y. You could try with a smaller s2.init, but this might not help.")
         }
       }
       # variance component
@@ -383,7 +383,7 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
     iterations.pql <- iteration
   }
   if (!is.na(iterations.pql) && iterations.pql > maxit.pql) {
-    warning("The PQL iterations did not converge (maxit.pql = ", maxit.pql, ").", call. = FALSE)
+    phyr_warn("The PQL iterations did not converge (maxit.pql = ", maxit.pql, ").")
   }
 
   # Extract parameters
@@ -460,17 +460,17 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
   # Convergence check: nloptr success = 1-4; optim success = 0
   if (optimizer == "Nelder-Mead") {
     if (convcode != 0) {
-      warning(
-        "Optimizer (Nelder-Mead) did not converge (convcode = ", convcode,
-        "). Estimates may be unreliable. Consider increasing maxit."
-      )
+      phyr_warn(
+          "Optimizer (Nelder-Mead) did not converge (convcode = ", convcode,
+          "). Estimates may be unreliable. Consider increasing maxit."
+        )
     }
   } else {
     if (convcode >= 5 || convcode < 0) {
-      warning(
-        "Optimizer (", optimizer, ") did not converge (nloptr status = ", convcode,
-        "). Estimates may be unreliable. Consider increasing maxit."
-      )
+      phyr_warn(
+          "Optimizer (", optimizer, ") did not converge (nloptr status = ", convcode,
+          "). Estimates may be unreliable. Consider increasing maxit."
+        )
     }
   }
 
@@ -516,7 +516,7 @@ prep_dat_pglmm <- function(formula, data, cov_ranef = NULL, repulsion = FALSE,
   if (!prep.re.effects) {
     return(list(formula = formula.nobars, random.effects = NULL, cov_ranef_updated = NULL))
   }
-  if (!length(terms)) stop("No random terms specified, use lm or glm instead.", call. = FALSE)
+  if (!length(terms)) phyr_abort("No random terms specified, use lm or glm instead.")
 
   # covariance matrices of the variables with __
   phy.vars <- pglmm_re_phy_vars(terms)
@@ -562,8 +562,7 @@ prep_dat_pglmm <- function(formula, data, cov_ranef = NULL, repulsion = FALSE,
 # and family of the model.
 pglmm_dense_random_effects <- function(object) {
   if (is.null(object$formula_original)) {
-    stop("The covariance matrices of the random terms of this model are not available.",
-         call. = FALSE)
+    phyr_abort("The covariance matrices of the random terms of this model are not available.")
   }
   rep <- unlist(lapply(object$re_terms, function(t) if (isTRUE(t$nested)) t$repulsion[t$phy]))
   if (is.null(rep)) rep <- FALSE
@@ -612,8 +611,8 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
     return(out)
   }
   if (t$lhs != "1" && !bayes) {
-    stop("Nested random terms of slopes (e.g. x|sp__@site) are only available with bayes = TRUE ",
-         "(and sparse = FALSE, the default for these terms).", call. = FALSE)
+    phyr_abort("Nested random terms of slopes (e.g. x|sp__@site) are only available with bayes = TRUE ",
+               "(and sparse = FALSE, the default for these terms).")
   }
   phy <- t$phy
   if (any(g[phy] %nin% names(covs))) pglmm_stop_no_cov(g[phy][g[phy] %nin% names(covs)][1], covs)
@@ -646,7 +645,7 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
 
   # invertible nested matrix for the bayesian version would cause an error
   if (as_list || (bayes && inherits(try(solve(xout), silent = TRUE), "try-error"))) {
-    message("nested matrix as a list")
+    phyr_inform("nested matrix as a list")
     # (the factors named by their grouping variables: for 1|sp@site__, the
     # first is site, and the labels of ranef() and the levels of predict() of
     # bayes = TRUE were swapped when taken from the term)
@@ -738,7 +737,7 @@ get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
       if (length(re.i) == 1) { # a matrix as is
         covM <- re.i[[1]]
         if (!inherits(covM, c("matrix", "Matrix"))) {
-          stop("random term with length 1 is not a cov matrix")
+          phyr_abort("random term with length 1 is not a cov matrix")
         }
         # if(nrow(covM) != nrow(X)) stop("random term with length 1 has different number of rows") # Nas problems
         if (!inherits(covM, "Matrix")) covM <- as(covM, "dgCMatrix") # to make cpp work, as cpp use sp_mat type
@@ -1092,7 +1091,7 @@ pglmm_phylo_only_re <- function(random.effects, terms) {
     if (!isTRUE(t$phylo_only)) next
     re.i <- random.effects[[t$name]]
     if (t$lhs != "1") {
-      stop("Only intercepts of phylogenetic terms, e.g. (1 | sp__), are allowed here.", call. = FALSE)
+      phyr_abort("Only intercepts of phylogenetic terms, e.g. (1 | sp__), are allowed here.")
     }
     f <- re.i[[2]]
     V <- as.matrix(re.i[[3]])[as.integer(f), as.integer(f), drop = FALSE]

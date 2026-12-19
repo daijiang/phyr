@@ -30,10 +30,10 @@ get_Vphy <- function(phy) {
   if (inherits(phy, "phylo")) {
     
     if (is.null(phy$edge.length)) {
-      stop("\nThe input phylogeny has no branch lengths.")
+      phyr_abort("\nThe input phylogeny has no branch lengths.")
     }
     if (is.null(phy$tip.label)) {
-      stop("\nThe input phylogeny has no tip labels.")
+      phyr_abort("\nThe input phylogeny has no tip labels.")
     }
     phy$tip.label <- paste(phy$tip.label)
     phy <- ape::reorder.phylo(phy, "postorder")
@@ -44,28 +44,26 @@ get_Vphy <- function(phy) {
     # (the matrix is standardized to a determinant of one by cor_phylo_cpp)
     Vphy <- as.matrix(phy)
     if (!is.numeric(Vphy) || nrow(Vphy) != ncol(Vphy)) {
-      stop("The var-cov matrix in the `phy` argument to `cor_phylo` must be a ",
-           "square numeric matrix.", call. = FALSE)
+      phyr_abort("The var-cov matrix in the `phy` argument to `cor_phylo` must be a ",
+                 "square numeric matrix.")
     }
     rn <- rownames(Vphy)
     cn <- colnames(Vphy)
     if (is.null(rn)) rn <- cn
     if (is.null(cn)) cn <- rn
     if (is.null(rn) || anyDuplicated(rn) || !setequal(rn, cn)) {
-      stop("The var-cov matrix in the `phy` argument to `cor_phylo` must have the ",
-           "species as row and column names (the same names, without duplicates).",
-           call. = FALSE)
+      phyr_abort("The var-cov matrix in the `phy` argument to `cor_phylo` must have the ",
+                 "species as row and column names (the same names, without duplicates).")
     }
     dimnames(Vphy) <- list(rn, cn)
     # columns in the order of the rows
     Vphy <- Vphy[, rn, drop = FALSE]
     if (!isSymmetric(Vphy)) {
-      stop("The var-cov matrix in the `phy` argument to `cor_phylo` must be symmetric.",
-           call. = FALSE)
+      phyr_abort("The var-cov matrix in the `phy` argument to `cor_phylo` must be symmetric.")
     }
     
-  } else stop("\nThe `phy` argument to `cor_phylo` is not of class \"phylo\" ",
-              "or a matrix.", call. = FALSE)
+  } else phyr_abort("\nThe `phy` argument to `cor_phylo` is not of class \"phylo\" ",
+                    "or a matrix.")
   
 
   return(Vphy)
@@ -93,8 +91,8 @@ proper_formula <- function(formula, arg, data) {
   
   arg <- match.arg(arg, c("variates", "species", "covariates", "meas_errors"))
   
-  em <- function(...) stop(paste0("\nIn `cor_phylo`, argument `", arg, "` ", 
-                                  paste(..., collapse = " "), "."), call. = FALSE)
+  em <- function(...) phyr_abort(paste0("\nIn `cor_phylo`, argument `", arg, "` ", 
+                                        paste(..., collapse = " "), "."))
   
   if (arg == "variates") {
     one_sided <- TRUE
@@ -142,8 +140,7 @@ proper_formula <- function(formula, arg, data) {
         em("should point to only numeric or integer variables")
       }
     }
-    if (any(is.na(vv))) stop("\nIn `cor_phylo`, NAs are not allowed in `", arg, "`.",
-                             call. = FALSE)
+    if (any(is.na(vv))) phyr_abort("\nIn `cor_phylo`, NAs are not allowed in `", arg, "`.")
   }
   
   if (arg == "species") {
@@ -181,18 +178,18 @@ cp_get_species <- function(species, data, Vphy) {
   } else {
     spp_vec <- paste(species)
     if (any(is.na(spp_vec))) {
-      stop("\nIn `cor_phylo`, NAs are not allowed in `species`.", call. = FALSE)
+      phyr_abort("\nIn `cor_phylo`, NAs are not allowed in `species`.")
     }
     
   }
   
   if (sum(duplicated(spp_vec)) > 0) {
-    stop("\nDuplicate species not allowed in `cor_phylo`.", call. = FALSE)
+    phyr_abort("\nDuplicate species not allowed in `cor_phylo`.")
   }
   if (!all(spp_vec %in% rownames(Vphy))) {
-    stop("\nIn `cor_phylo`, the following species in the `species` argument are not ",
-         "found in the phylogeny: ",
-         paste(spp_vec[!spp_vec %in% rownames(Vphy)], collapse = " "), call. = FALSE)
+    phyr_abort("\nIn `cor_phylo`, the following species in the `species` argument are not ",
+               "found in the phylogeny: ",
+               paste(spp_vec[!spp_vec %in% rownames(Vphy)], collapse = " "))
   }
   # (species of the phylogeny that are not in the data are dropped by cor_phylo())
   return(spp_vec)
@@ -217,17 +214,15 @@ extract_variates <- function(variates, phy_order, data) {
     variates <- proper_formula(variates, "variates", data)
   } else if (inherits(variates, "matrix")) {
     if (ncol(variates) < 2) {
-      stop("\nIf a matrix, the argument `variates` input to `cor_phylo` should have ",
-           ">= 2 columns, one for each variate.",
-           call. = FALSE)
+      phyr_abort("\nIf a matrix, the argument `variates` input to `cor_phylo` should have ",
+                 ">= 2 columns, one for each variate.")
     }
     if (is.null(colnames(variates))) colnames(variates) <- paste0("par_", 1:ncol(variates))
     if (any(is.na(variates))) {
-      stop("\nIn `cor_phylo`, NAs are not allowed in `variates`.", call. = FALSE)
+      phyr_abort("\nIn `cor_phylo`, NAs are not allowed in `variates`.")
     }
   } else {
-    stop("\nThe `variates` argument to `cor_phylo` must be a formula or matrix.",
-         call. = FALSE)
+    phyr_abort("\nThe `variates` argument to `cor_phylo` must be a formula or matrix.")
   }
 
   # Ordering the same as the phylogeny
@@ -262,8 +257,7 @@ process_cov_me_list <- function(cov_me, variate_names, phy_order, data, arg) {
   }
   
   if (!inherits(cov_me, "list")) {
-    stop(sprintf("\nIn `cor_phylo`, arg `%s` must be NULL or a list.", arg),
-         call. = FALSE)
+    phyr_abort(sprintf("\nIn `cor_phylo`, arg `%s` must be NULL or a list.", arg))
   }
   
   cm_mats <- cov_me
@@ -274,46 +268,45 @@ process_cov_me_list <- function(cov_me, variate_names, phy_order, data, arg) {
       if (ncol(cm_mats[[i]]) == 0) cm_mats[[i]] <- matrix(0, n, 1)
       lhs <- deparse1(cov_me[[i]][[2]])
       if (!lhs %in% variate_names) {
-        stop("In `cor_phylo`, the left-hand side of the formulas in argument `", arg,
-             "` must be a variate (", paste(variate_names, collapse = ", "),
-             "), not ", lhs, ".", call. = FALSE)
+        phyr_abort("In `cor_phylo`, the left-hand side of the formulas in argument `", arg,
+                   "` must be a variate (", paste(variate_names, collapse = ", "),
+                   "), not ", lhs, ".")
       }
       names(cm_mats)[i] <- lhs
     } else if (inherits(cov_me[[i]], "matrix")) {
       if (is.null(names(cov_me)) || names(cov_me)[i] == "") {
-        stop("\nFor `cor_phylo` argument `", arg, "`, all items that are matrices ",
-             "must be named.", call. = FALSE)
+        phyr_abort("\nFor `cor_phylo` argument `", arg, "`, all items that are matrices ",
+                   "must be named.")
       }
       if (!names(cov_me)[i] %in% variate_names) {
-        stop("\nFor `cor_phylo` argument `", arg, "`, all items that are matrices ",
-             "have names that match variate names.", call. = FALSE)
+        phyr_abort("\nFor `cor_phylo` argument `", arg, "`, all items that are matrices ",
+                   "have names that match variate names.")
       }
       if (any(is.na(cov_me[[i]]))) {
-        stop("\nIn `cor_phylo`, NAs are not allowed in `", arg, "`.", call. = FALSE)
+        phyr_abort("\nIn `cor_phylo`, NAs are not allowed in `", arg, "`.")
       }
     } else {
-      stop("\nIn `cor_phylo`, all items in argument `", arg, "` must be formulas ",
-           "or matrices.", call. = FALSE)
+      phyr_abort("\nIn `cor_phylo`, all items in argument `", arg, "` must be formulas ",
+                 "or matrices.")
     }
     if (nrow(cm_mats[[i]]) != n) {
-      stop("\nItem ", i, " of the `", arg, "` argument of `cor_phylo` ",
-           "is being interpreted as a matrix with a number of rows not equal to `n`. ",
-           call. = FALSE)
+      phyr_abort("\nItem ", i, " of the `", arg, "` argument of `cor_phylo` ",
+                 "is being interpreted as a matrix with a number of rows not equal to `n`. ")
     }
     # Making sure there aren't multiple columns specified for a measurement error:
     if (arg == "meas_errors" && ncol(cm_mats[[i]]) > 1) {
-      stop("\nItem ", i, " of the `", arg, "` argument of `cor_phylo` ",
-           "is being interpreted as a matrix more than one column, ",
-           "which does not work for measurement error.", call. = FALSE)
+      phyr_abort("\nItem ", i, " of the `", arg, "` argument of `cor_phylo` ",
+                 "is being interpreted as a matrix more than one column, ",
+                 "which does not work for measurement error.")
     }
     # Ordering the same as the phylogeny
     cm_mats[[i]] <- cm_mats[[i]][phy_order, , drop = FALSE]
   }
   
   if (anyDuplicated(names(cm_mats))) {
-    stop("In `cor_phylo`, argument `", arg, "` has more than one item for variate(s) ",
-         paste(unique(names(cm_mats)[duplicated(names(cm_mats))]), collapse = ", "),
-         ".", call. = FALSE)
+    phyr_abort("In `cor_phylo`, argument `", arg, "` has more than one item for variate(s) ",
+               paste(unique(names(cm_mats)[duplicated(names(cm_mats))]), collapse = ", "),
+               ".")
   }
   # Filling in any names that are missing:
   for (tn in variate_names[!variate_names %in% names(cm_mats)]) {
@@ -379,20 +372,20 @@ extract_meas_errors <- function(meas_errors, phy_order, variate_names, data) {
   
   if (inherits(meas_errors, "matrix")) {
     if (any(!colnames(meas_errors) %in% variate_names)) {
-      stop("\nIf `meas_errors` argument to `cor_phylo` is a matrix, then it must ",
-           "have column names that all correspond to variate names.", call. = FALSE)
+      phyr_abort("\nIf `meas_errors` argument to `cor_phylo` is a matrix, then it must ",
+                 "have column names that all correspond to variate names.")
     }
     if (nrow(meas_errors) != n) {
-      stop("\nIf `meas_errors` argument to `cor_phylo` is a matrix, ",
-           "then it must have `n` rows.", call. = FALSE)
+      phyr_abort("\nIf `meas_errors` argument to `cor_phylo` is a matrix, ",
+                 "then it must have `n` rows.")
     }
     cnames <- colnames(meas_errors)
     # Split it to use `process_cov_me_list`
     meas_errors <- lapply(split(meas_errors, col(meas_errors)), cbind)
     names(meas_errors) <- cnames
   } else if (!is.null(meas_errors) && !inherits(meas_errors, "list")) {
-    stop("\nThe `meas_errors` argument to `cor_phylo` must be NULL, a list, ",
-         "or matrix.", call. = FALSE)
+    phyr_abort("\nThe `meas_errors` argument to `cor_phylo` must be NULL, a list, ",
+               "or matrix.")
   }
   
   me_mat <- process_cov_me_list(meas_errors, variate_names, phy_order,
@@ -434,8 +427,8 @@ cp_drop_constant_covariates <- function(U) {
     }
   }
   if (length(dropped)) {
-    message("Constant covariates were dropped (they are confounded with the intercepts): ",
-            paste(dropped, collapse = ", "), ".")
+    phyr_inform("Constant covariates were dropped (they are confounded with the intercepts): ",
+                paste(dropped, collapse = ", "), ".")
   }
   U
 }
@@ -530,8 +523,8 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
   for (i in 1:p) {
     if (!is.null(U_means[[i]])) {
       if (length(U_means[[i]]) != length(U_sds[[i]])) {
-        stop("\nAll U_means items should have same length as corresponding item in ",
-             "U_sds")
+        phyr_abort("\nAll U_means items should have same length as corresponding item in ",
+                   "U_sds")
       }
       U[[i]] <- matrix(0, n, length(U_means[[i]]))
       for (j in 1:length(U_means[[i]])) {
@@ -551,8 +544,8 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
   for (i in 1:p) {
     if (!is.null(U[[i]])) {
       if (ncol(U[[i]]) != length(B[[i]])) {
-        stop("\nAll B items should have same length as number of columns in ",
-             "corresponding matrix of U")
+        phyr_abort("\nAll B items should have same length as number of columns in ",
+                   "corresponding matrix of U")
       }
       # Adding effect(s) of U[[i]]:
       for (j in 1:ncol(U[[i]])) {
@@ -911,21 +904,18 @@ cor_phylo <- function(variates,
                       keep_boots = c("fail", "none", "all")) {
   
   if (rel_tol <= 0) {
-    stop("\nIn `cor_phylo`, the `rel_tol` argument must be > 0", call. = FALSE)
+    phyr_abort("\nIn `cor_phylo`, the `rel_tol` argument must be > 0")
   }
 
   sann <- c(maxit = 1000, temp = 1, tmax = 1)
   if (!is.null(sann_options)) {
     if (!inherits(sann_options, "list")) {
-      stop("\nThe `sann_options` argument to `cor_phylo` must be a list.",
-           call. = FALSE)
+      phyr_abort("\nThe `sann_options` argument to `cor_phylo` must be a list.")
     } else if (is.null(names(sann_options))) {
-      stop("\nThe `sann_options` argument to `cor_phylo` must be a named list.",
-           call. = FALSE)
+      phyr_abort("\nThe `sann_options` argument to `cor_phylo` must be a named list.")
     } else if (any(!names(sann_options) %in% names(sann))) {
-      stop("\nThe `sann_options` argument to `cor_phylo` must be a list with only ",
-           "the following names: \"maxit\", \"temp\", and/or \"tmax\".",
-           call. = FALSE)
+      phyr_abort("\nThe `sann_options` argument to `cor_phylo` must be a list with only ",
+                 "the following names: \"maxit\", \"temp\", and/or \"tmax\".")
     }
     for (n in names(sann_options)) sann[n] <- sann_options[[n]]
   }
@@ -938,8 +928,7 @@ cor_phylo <- function(variates,
   for (log_par in c("REML", "no_corr", "constrain_d", "verbose", "restart")) {
     lp <- get(log_par)
     if (!is.logical(lp) || length(lp) != 1 || is.na(lp)) {
-      stop("In `cor_phylo`, the `", log_par, "` argument must be TRUE or FALSE.",
-           call. = FALSE)
+      phyr_abort("In `cor_phylo`, the `", log_par, "` argument must be TRUE or FALSE.")
     }
   }
   # the settings of the fit, used by print() and refit_boots()
@@ -961,9 +950,9 @@ cor_phylo <- function(variates,
   # tips of the phylogeny without data are dropped
   extra <- setdiff(rownames(Vphy), spp_vec)
   if (length(extra)) {
-    message(length(extra), " species of the phylogeny without data ",
-            if (length(extra) > 1) "were" else "was", " dropped: ",
-            paste(utils::head(extra, 5), collapse = ", "), if (length(extra) > 5) ", ...", ".")
+    phyr_inform(length(extra), " species of the phylogeny without data ",
+                if (length(extra) > 1) "were" else "was", " dropped: ",
+                paste(utils::head(extra, 5), collapse = ", "), if (length(extra) > 5) ", ...", ".")
     Vphy <- if (inherits(phy, "phylo")) {
       get_Vphy(ape::keep.tip(phy, spp_vec))
     } else {
@@ -979,22 +968,21 @@ cor_phylo <- function(variates,
   M <- extract_meas_errors(meas_errors, phy_order, variate_names, data)
   # Check for NAs:
   if (sum(is.na(X)) > 0) {
-    stop("\nIn `cor_phylo`, no NAs allowed in `variates`.", call. = FALSE)
+    phyr_abort("\nIn `cor_phylo`, no NAs allowed in `variates`.")
   }
   if (any(sapply(U, function(x) sum(is.na(x)) > 0))) {
-    stop("\nIn `cor_phylo`, no NAs allowed in `covariates`.", call. = FALSE)
+    phyr_abort("\nIn `cor_phylo`, no NAs allowed in `covariates`.")
   }
   if (sum(is.na(M)) > 0) {
-    stop("\nIn `cor_phylo`, no NAs allowed in `meas_errors`.", call. = FALSE)
+    phyr_abort("\nIn `cor_phylo`, no NAs allowed in `meas_errors`.")
   }
   const <- apply(X, 2, function(z) all(z == z[1]))
   if (any(const)) {
-    stop("In `cor_phylo`, the variates must not be constant: ",
-         paste(variate_names[const], collapse = ", "), ".", call. = FALSE)
+    phyr_abort("In `cor_phylo`, the variates must not be constant: ",
+               paste(variate_names[const], collapse = ", "), ".")
   }
   if (any(M < 0)) {
-    stop("In `cor_phylo`, the measurement errors (standard errors) must not be negative.",
-         call. = FALSE)
+    phyr_abort("In `cor_phylo`, the measurement errors (standard errors) must not be negative.")
   }
   U <- cp_drop_constant_covariates(U)
 
@@ -1104,50 +1092,47 @@ cor_phylo <- function(variates,
 refit_boots <- function(cp_obj, inds = NULL, ...) {
   
   if (!inherits(cp_obj, "cor_phylo")) {
-    stop("\nFunction refit_boots only applies to `cor_phylo` objects.",
-         call. = FALSE)
+    phyr_abort("\nFunction refit_boots only applies to `cor_phylo` objects.")
   }
   if (length(cp_obj$bootstrap) == 0) {
-    stop("\nFunction refit_boots only applies to `cor_phylo` objects that ",
-         "have been bootstrapped (i.e., called with boot > 0).",
-         call. = FALSE)
+    phyr_abort("\nFunction refit_boots only applies to `cor_phylo` objects that ",
+               "have been bootstrapped (i.e., called with boot > 0).")
   }
   if (is.null(cp_obj$bootstrap$mats)) {
-    stop("\nFunction refit_boots only applies to `cor_phylo` objects that ",
-         "have been bootstrapped with `keep_boots` = \"fail\" or \"all\".",
-         call. = FALSE)
+    phyr_abort("\nFunction refit_boots only applies to `cor_phylo` objects that ",
+               "have been bootstrapped with `keep_boots` = \"fail\" or \"all\".")
   }
   if (all(sapply(cp_obj$bootstrap$mats, nrow) == 0)) {
-    stop("\nYou are trying to use `refit_boots` on a `cor_phylo` object that ",
-         "was bootstrapped with `keep_boots` = \"fail\", but where none of ",
-         "the replicates failed. Either run it again with `keep_boots` = ",
-         "\"all\" or don't bother refitting any replicates. ",
-         "There is no obvious need to.", call. = FALSE)
+    phyr_abort("\nYou are trying to use `refit_boots` on a `cor_phylo` object that ",
+               "was bootstrapped with `keep_boots` = \"fail\", but where none of ",
+               "the replicates failed. Either run it again with `keep_boots` = ",
+               "\"all\" or don't bother refitting any replicates. ",
+               "There is no obvious need to.")
   }
   if (is.null(inds)) {
     # Only choose those reps where a simulated matrix was returned
     inds <- which(sapply(cp_obj$bootstrap$mats, nrow) > 0)
   } else {
     if (any(inds < 1) | any(inds > length(cp_obj$bootstrap$mats))) {
-      stop("\nThe `inds` argument must only contain integers > 0 and <= ",
-           "length(cp_obj$bootstrap$mats)", call. = FALSE)
+      phyr_abort("\nThe `inds` argument must only contain integers > 0 and <= ",
+                 "length(cp_obj$bootstrap$mats)")
     }
     if (any(sapply(cp_obj$bootstrap$mats[inds], nrow) == 0)) {
-      stop("\nThe `inds` argument must only refer to objects inside ",
-           "cp_obj$bootstrap$mats with >0 rows.", call. = FALSE)
+      phyr_abort("\nThe `inds` argument must only refer to objects inside ",
+                 "cp_obj$bootstrap$mats with >0 rows.")
     }
   }
   
   inputs <- cp_obj$bootstrap$inputs
   if (is.null(inputs) || is.null(cp_obj$settings)) {
-    stop("This `cor_phylo` object was fitted with an older version of phyr: ",
-         "please fit it again to use `refit_boots`.", call. = FALSE)
+    phyr_abort("This `cor_phylo` object was fitted with an older version of phyr: ",
+               "please fit it again to use `refit_boots`.")
   }
   new_args <- list(...)
   inputs_args <- c("variates", "species", "phy", "covariates", "meas_errors", "data")
   if (any(names(new_args) %in% inputs_args)) {
-    stop("In `refit_boots`, the arguments in `...` cannot change the data (",
-         paste0("`", inputs_args, "`", collapse = ", "), ").", call. = FALSE)
+    phyr_abort("In `refit_boots`, the arguments in `...` cannot change the data (",
+               paste0("`", inputs_args, "`", collapse = ", "), ").")
   }
   # the settings of the original fit, with those in `...`; never bootstrapped
   settings <- utils::modifyList(cp_obj$settings, new_args)
@@ -1266,10 +1251,10 @@ boot_ci <- function(mod, ...) {
 boot_ci.cor_phylo <- function(mod, refits = NULL, alpha = 0.05, ...) {
   
   if (length(mod$bootstrap) == 0) {
-    stop("\nThis `cor_phylo` object was not bootstrapped. ",
-         "Please re-run with the `boot` argument set to >0. ",
-         "We recommend >= 2000, but expect this to take 20 minutes or ",
-         "longer.", call. = FALSE)
+    phyr_abort("\nThis `cor_phylo` object was not bootstrapped. ",
+               "Please re-run with the `boot` argument set to >0. ",
+               "We recommend >= 2000, but expect this to take 20 minutes or ",
+               "longer.")
   }
   # Indices for failed convergences:
   fails <- which(mod$bootstrap$convcodes != 0)
@@ -1287,15 +1272,13 @@ boot_ci.cor_phylo <- function(mod, refits = NULL, alpha = 0.05, ...) {
     if (!is.null(refits)) {
       # Check validity of refits argument:
       if (!inherits(refits, "list") & !inherits(refits, "cp_refits")) {
-        stop("\nIn boot_ci for a cor_phylo object, the refits argument must be a list, ",
-             "a cp_refits object, or NULL.",
-             call. = FALSE)
+        phyr_abort("\nIn boot_ci for a cor_phylo object, the refits argument must be a list, ",
+                   "a cp_refits object, or NULL.")
       }
       if (inherits(refits, "list")) {
         if (any(!sapply(refits, inherits, what = "cp_refits"))) {
-          stop("\nIn boot_ci for a cor_phylo object, if the refits argument is a list, ",
-               "all items in that list must be cp_refits objects.",
-               call. = FALSE)
+          phyr_abort("\nIn boot_ci for a cor_phylo object, if the refits argument is a list, ",
+                     "all items in that list must be cp_refits objects.")
         }
       }
       # If just one input, make it a list so it can be treated the same:
@@ -1320,8 +1303,8 @@ boot_ci.cor_phylo <- function(mod, refits = NULL, alpha = 0.05, ...) {
       fails <- fails[fails_to_keep]
     }
     if (length(fails) == length(mod$bootstrap$convcodes)) {
-      stop("None of the ", length(fails), " bootstrap replicates converged: ",
-           "see `refit_boots`.", call. = FALSE)
+      phyr_abort("None of the ", length(fails), " bootstrap replicates converged: ",
+                 "see `refit_boots`.")
     }
     # If some still failed, remove those from the estimate objects:
     if (length(fails) > 0) {

@@ -103,8 +103,8 @@ pglmm_family_name <- function(family) {
                   betabinomial = "logit")
     nm <- pglmm_family_alias(family$family)
     if (nm %in% names(links) && !family$link %in% links[[nm]]) {
-      stop("The link \"", family$link, "\" is not available for family = \"", nm, "\"; the links are ",
-           paste0("\"", links[[nm]], "\"", collapse = ", "), ".", call. = FALSE)
+      phyr_abort("The link \"", family$link, "\" is not available for family = \"", nm, "\"; the links are ",
+                 paste0("\"", links[[nm]], "\"", collapse = ", "), ".")
     }
     if (nm %in% names(links) && family$link != links[[nm]][1]) {
       return(structure(nm, link = family$link))
@@ -112,12 +112,12 @@ pglmm_family_name <- function(family) {
     return(nm)
   }
   if (is.data.frame(family) || is.list(family) || !is.character(family) || length(family) != 1) {
-    stop("family should be a character string (e.g. \"binomial\") or a family object (e.g. ",
-         "binomial()). ", if (inherits(family, c("phylo", "matrix", "Matrix"))) {
-           "Was a phylogeny given as the third argument? Give it in cov_ranef, e.g. cov_ranef = list(sp = tree)."
-         } else if (is.data.frame(family) || is.list(family)) {
-           "Was the data frame given as the second argument? Give it as data = d."
-         }, call. = FALSE)
+    phyr_abort("family should be a character string (e.g. \"binomial\") or a family object (e.g. ",
+               "binomial()). ", if (inherits(family, c("phylo", "matrix", "Matrix"))) {
+                 "Was a phylogeny given as the third argument? Give it in cov_ranef, e.g. cov_ranef = list(sp = tree)."
+               } else if (is.data.frame(family) || is.list(family)) {
+                 "Was the data frame given as the second argument? Give it as data = d."
+               })
   }
   if (identical(family, "gamma")) "Gamma" else pglmm_family_alias(family)
 }
@@ -135,15 +135,14 @@ pglmm_family_alias <- function(nm) {
   alias <- c(nbinom2 = "nbinomial", beta_family = "beta")
   if (nm %in% names(alias)) return(unname(alias[nm]))
   if (grepl("^Negative Binomial\\(", nm)) {
-    stop("The family MASS::negative.binomial() has its dispersion parameter theta fixed (",
-         sub("^Negative Binomial\\((.*)\\)$", "\\1", nm), "); pglmm() estimates it: use ",
-         "family = \"nbinomial\" (the same distribution, as glmmTMB::nbinom2() and MASS::glm.nb()).",
-         call. = FALSE)
+    phyr_abort("The family MASS::negative.binomial() has its dispersion parameter theta fixed (",
+               sub("^Negative Binomial\\((.*)\\)$", "\\1", nm), "); pglmm() estimates it: use ",
+               "family = \"nbinomial\" (the same distribution, as glmmTMB::nbinom2() and MASS::glm.nb()).")
   }
   if (nm %in% c("nbinom1", "nbinom12")) {
-    stop("family = \"", nm, "\" (a negative binomial whose variance is not mu + mu^2 / theta) is not ",
-         "available; the negative binomial of pglmm() is family = \"nbinomial\", that of ",
-         "glmmTMB::nbinom2().", call. = FALSE)
+    phyr_abort("family = \"", nm, "\" (a negative binomial whose variance is not mu + mu^2 / theta) is not ",
+               "available; the negative binomial of pglmm() is family = \"nbinomial\", that of ",
+               "glmmTMB::nbinom2().")
   }
   nm
 }
@@ -206,7 +205,7 @@ pglmm_family_binomial <- function(link = "logit") {
     family = "binomial", link = link, label = "binomial",
     linkfun = lk$linkfun, linkinv = lk$linkinv, disp = NULL,
     laplace = function(Y, size, wt = NULL) {
-      if (!is.null(wt)) stop("internal error: the weights of binomial models are in size")
+      if (!is.null(wt)) phyr_abort("internal error: the weights of binomial models are in size")
       nY <- size - Y
       list(
         fam = if (link == "logit") {
@@ -232,17 +231,17 @@ pglmm_family_binomial <- function(link = "logit") {
     },
     check = function(Y, size) {
       if (any(Y < 0 | Y > size)) {
-        stop("The response of binomial models should be 0 or 1, cbind(successes, failures), or ",
-             "proportions with the numbers of trials as weights.", call. = FALSE)
+        phyr_abort("The response of binomial models should be 0 or 1, cbind(successes, failures), or ",
+                   "proportions with the numbers of trials as weights.")
       }
       if (any(abs(Y - round(Y)) > 1e-7)) {
-        stop("The numbers of successes of binomial models should be integers: 0 or 1, ",
-             "cbind(successes, failures), or proportions times the numbers of trials given as ",
-             "weights.", call. = FALSE)
+        phyr_abort("The numbers of successes of binomial models should be integers: 0 or 1, ",
+                   "cbind(successes, failures), or proportions times the numbers of trials given as ",
+                   "weights.")
       }
       if (all(Y == 0) || all(Y == size)) {
-        stop("The response is ", if (all(Y == 0)) "0 (no success)" else "1 (all successes)",
-             " for all observations, so the model cannot be fitted.", call. = FALSE)
+        phyr_abort("The response is ", if (all(Y == 0)) "0 (no success)" else "1 (all successes)",
+                   " for all observations, so the model cannot be fitted.")
       }
       invisible(NULL)
     },
@@ -271,9 +270,8 @@ pglmm_family_poisson <- function() {
       )
     },
     check = function(Y, size) {
-      if (any(Y < 0)) stop('family = "poisson" needs counts (zero or larger) as response.', call. = FALSE)
-      if (all(Y == 0)) stop("The response is 0 for all observations, so the model cannot be fitted.",
-                            call. = FALSE)
+      if (any(Y < 0)) phyr_abort('family = "poisson" needs counts (zero or larger) as response.')
+      if (all(Y == 0)) phyr_abort("The response is 0 for all observations, so the model cannot be fitted.")
       invisible(NULL)
     },
     start = function(formula, data, X, Y, size, offset) {
@@ -372,11 +370,10 @@ pglmm_family_nbinomial <- function() {
     },
     check = function(Y, size) {
       if (any(Y < 0 | Y != round(Y))) {
-        stop('family = "nbinomial" needs counts (integers, zero or larger) as response.', call. = FALSE)
+        phyr_abort('family = "nbinomial" needs counts (integers, zero or larger) as response.')
       }
       # (as poisson: the intercept would go to minus infinity)
-      if (all(Y == 0)) stop("The response is 0 for all observations, so the model cannot be fitted.",
-                            call. = FALSE)
+      if (all(Y == 0)) phyr_abort("The response is 0 for all observations, so the model cannot be fitted.")
       invisible(NULL)
     },
     # starting values of b and of the dispersion phi = 1 / theta from
@@ -417,7 +414,7 @@ pglmm_family_betabinomial <- function() {
     disp = list(name = "phi", label = "Precision parameter of the beta-binomial distribution (phi)",
                 value = function(q) 1 / q, phi = function(phi) 1 / phi, lower = 0),
     laplace = function(Y, size, wt = NULL) {
-      if (!is.null(wt)) stop("internal error: the weights of beta-binomial models are in size")
+      if (!is.null(wt)) phyr_abort("internal error: the weights of beta-binomial models are in size")
       nY <- size - Y
       fbin <- bin$laplace(Y, size)$fam
       # For integer counts y (up to 500 trials), the differences of the
@@ -506,9 +503,9 @@ pglmm_family_betabinomial <- function() {
     check = function(Y, size) {
       bin$check(Y, size)
       if (all(size <= 1)) {
-        stop("family = \"betabinomial\" needs numbers of trials larger than one (cbind(successes, ",
-             "failures), or proportions with the numbers of trials as weights): with 0/1 data, its ",
-             "overdispersion cannot be estimated (it is the binomial distribution).", call. = FALSE)
+        phyr_abort("family = \"betabinomial\" needs numbers of trials larger than one (cbind(successes, ",
+                   "failures), or proportions with the numbers of trials as weights): with 0/1 data, its ",
+                   "overdispersion cannot be estimated (it is the binomial distribution).")
       }
       invisible(NULL)
     },
@@ -634,10 +631,9 @@ pglmm_family_beta <- function() {
     },
     check = function(Y, size) {
       if (any(Y <= 0 | Y >= 1)) {
-        stop('family = "beta" needs a response strictly between 0 and 1; for proportions that ',
-             "can be 0 or 1, transform them, e.g. (y * (n - 1) + 0.5) / n with n the number of ",
-             "observations (Smithson and Verkuilen 2006), or use \"betabinomial\" for counts.",
-             call. = FALSE)
+        phyr_abort('family = "beta" needs a response strictly between 0 and 1; for proportions that ',
+                   "can be 0 or 1, transform them, e.g. (y * (n - 1) + 0.5) / n with n the number of ",
+                   "observations (Smithson and Verkuilen 2006), or use \"betabinomial\" for counts.")
       }
       invisible(NULL)
     },
@@ -834,11 +830,10 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
     },
     check = function(Y, size) {
       if (any(Y < 0 | Y != round(Y))) {
-        stop("family = \"zeroinflated.", count, "\" needs counts (integers, zero or larger) as ",
-             "response.", call. = FALSE)
+        phyr_abort("family = \"zeroinflated.", count, "\" needs counts (integers, zero or larger) as ",
+                   "response.")
       }
-      if (all(Y == 0)) stop("The response is 0 for all observations, so the model cannot be fitted.",
-                            call. = FALSE)
+      if (all(Y == 0)) phyr_abort("The response is 0 for all observations, so the model cannot be fitted.")
       invisible(NULL)
     },
     # starting values of the count model (with the zeros), and a probability of
@@ -956,7 +951,7 @@ pglmm_family_gamma <- function() {
       )
     },
     check = function(Y, size) {
-      if (any(Y <= 0)) stop('family = "Gamma" needs a response larger than zero.', call. = FALSE)
+      if (any(Y <= 0)) phyr_abort('family = "Gamma" needs a response larger than zero.')
       invisible(NULL)
     },
     # starting values from glm() with the maximum likelihood estimate of the
@@ -1109,24 +1104,23 @@ pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
   # of its call)
   if (is.null(ziformula)) return(list(family = family, formula = NULL))
   if (!inherits(ziformula, "formula") || length(ziformula) != 2) {
-    stop("ziformula should be a one-sided formula, such as ~ x (as in glmmTMB).", call. = FALSE)
+    phyr_abort("ziformula should be a one-sided formula, such as ~ x (as in glmmTMB).")
   }
   if (length(reformulas::findbars(ziformula))) {
-    stop("ziformula cannot have random terms (only fixed effects for now).", call. = FALSE)
+    phyr_abort("ziformula cannot have random terms (only fixed effects for now).")
   }
   tt <- stats::terms(ziformula)
   has.offset <- !is.null(attr(tt, "offset"))
   base <- sub("^zeroinflated\\.", "", family)
   link <- attr(family, "link")
   if (!base %in% c("poisson", "nbinomial", "binomial") || (!is.null(link) && link != "logit")) {
-    stop("ziformula is available for the poisson, nbinomial and binomial (logit link) families, ",
-         "and their zero-inflated versions (zeroinflated.poisson, ...).", call. = FALSE)
+    phyr_abort("ziformula is available for the poisson, nbinomial and binomial (logit link) families, ",
+               "and their zero-inflated versions (zeroinflated.poisson, ...).")
   }
   none <- length(attr(tt, "term.labels")) == 0
   if (none && attr(tt, "intercept") == 0) {
     if (has.offset) {
-      stop("ziformula with an offset needs coefficients to estimate (e.g. ~ 1 + offset(o)).",
-           call. = FALSE)
+      phyr_abort("ziformula with an offset needs coefficients to estimate (e.g. ~ 1 + offset(o)).")
     }
     return(list(family = base, formula = NULL)) # ~0
   }
@@ -1134,9 +1128,9 @@ pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
   # (~1 + offset(o): an intercept with the offset, as a formula with covariates)
   if (none && !has.offset) return(list(family = zi.family, formula = NULL)) # ~1
   if (bayes) {
-    stop("ziformula with covariates (or an offset) is only available with bayes = FALSE (the zero-inflated ",
-         "likelihoods of INLA have one probability of zero inflation); with bayes = TRUE, use ",
-         "ziformula = ~1.", call. = FALSE)
+    phyr_abort("ziformula with covariates (or an offset) is only available with bayes = FALSE (the zero-inflated ",
+               "likelihoods of INLA have one probability of zero inflation); with bayes = TRUE, use ",
+               "ziformula = ~1.")
   }
   list(family = zi.family, formula = ziformula)
 }

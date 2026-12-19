@@ -84,11 +84,11 @@ rm_site_noobs = function(df, warn = FALSE) {
 #'
 match_comm_tree = function(comm, tree, comm_2 = NULL){
   if(!inherits(comm, c("data.frame", "matrix"))){
-    stop("Community data needs to be a data frame or a matrix")
+    phyr_abort("Community data needs to be a data frame or a matrix")
   }
 
   if(!is.null(comm_2) && !inherits(comm_2, c("data.frame", "matrix"))){
-    stop("Community data needs to be a data frame or a matrix")
+    phyr_abort("Community data needs to be a data frame or a matrix")
   }
 
   tree_tips = tree$tip.label
@@ -96,24 +96,24 @@ match_comm_tree = function(comm, tree, comm_2 = NULL){
   intersect_taxa = intersect(tree_tips, comm_taxa)
 
   if(length(intersect_taxa) == 0){
-    stop("No species in common between the community data and the phylogeny")
+    phyr_abort("No species in common between the community data and the phylogeny")
   }
 
   if(!all(tree_tips %in% intersect_taxa)){
-    message("Dropping tips from the phylogeny that are not in the community data")
+    phyr_inform("Dropping tips from the phylogeny that are not in the community data")
     tree = ape::drop.tip(tree, setdiff(tree_tips, intersect_taxa))
   }
 
   if(!all(comm_taxa %in% tree_tips)){
-    message("Dropping species from the community data that are not in the phylogeny")
+    phyr_inform("Dropping species from the community data that are not in the phylogeny")
   }
   # the columns of the tips (in their order), with zeros for the species that
   # are only in the other data set
   fill = function(x, what) {
     miss = setdiff(tree$tip.label, colnames(x))
     if (length(miss)) {
-      message(length(miss), " species of the phylogeny that are not in ", what,
-              " were added to it with zeros")
+      phyr_inform(length(miss), " species of the phylogeny that are not in ", what,
+                  " were added to it with zeros")
       z = matrix(0, nrow(x), length(miss), dimnames = list(rownames(x), miss))
       x = if (is.data.frame(x)) cbind(x, as.data.frame(z)) else cbind(x, z)
     }
@@ -176,22 +176,22 @@ vcv2 = function(phy, corr = FALSE){
 align_comm_V = function(comm, tree, prune.tree = FALSE, scale.vcv = TRUE){
   comm_sp = colnames(comm)
   if (is.null(comm_sp))
-    stop("The community data must have species names as column names.", call. = FALSE)
+    phyr_abort("The community data must have species names as column names.")
   if (anyDuplicated(comm_sp))
-    stop("Species names in the community data are not unique: ",
-         name_list(unique(comm_sp[duplicated(comm_sp)])), call. = FALSE)
+    phyr_abort("Species names in the community data are not unique: ",
+               name_list(unique(comm_sp[duplicated(comm_sp)])))
   if (inherits(tree, "phylo")) {
     if (anyDuplicated(tree$tip.label))
-      stop("The phylogeny has duplicated tip labels: ",
-           name_list(unique(tree$tip.label[duplicated(tree$tip.label)])), call. = FALSE)
+      phyr_abort("The phylogeny has duplicated tip labels: ",
+                 name_list(unique(tree$tip.label[duplicated(tree$tip.label)])))
     if (is.null(tree$edge.length)) tree = ape::compute.brlen(tree, 1) # If phylo has no given branch lengths
     check_brlen(tree)
     sp = tree$tip.label[tree$tip.label %in% comm_sp] # in the order of the tips
     check_species_overlap(comm_sp, sp, "phylogeny")
     if (prune.tree) {
-      warning("Pruning the tree before converting it to a var-cov matrix may give different ",
-              "results (covariances from the most recent common ancestor of the species ",
-              "instead of the root)", call. = FALSE)
+      phyr_warn("Pruning the tree before converting it to a var-cov matrix may give different ",
+                "results (covariances from the most recent common ancestor of the species ",
+                "instead of the root)")
       tree = ape::drop.tip(tree, tree$tip.label[tree$tip.label %nin% comm_sp])
       Cmatrix = vcv2(tree, corr = FALSE)
     } else {
@@ -217,7 +217,7 @@ align_comm_V = function(comm, tree, prune.tree = FALSE, scale.vcv = TRUE){
 # Branch lengths that are missing or negative: an error
 check_brlen = function(tree) {
   if (anyNA(tree$edge.length) || any(tree$edge.length < 0))
-    stop("The phylogeny has missing or negative branch lengths.", call. = FALSE)
+    phyr_abort("The phylogeny has missing or negative branch lengths.")
   invisible(tree)
 }
 
@@ -244,28 +244,26 @@ check_cov_matrix = function(V, dist_ok = FALSE) {
   if (inherits(V, "Matrix")) V = as.matrix(V)
   if (is.data.frame(V)) V = as.matrix(V)
   if (!is.matrix(V) || !is.numeric(V) || nrow(V) != ncol(V)) {
-    stop("`tree` must be a phylogeny (class \"phylo\") or a square ",
-         "phylogenetic var-covar matrix.", call. = FALSE)
+    phyr_abort("`tree` must be a phylogeny (class \"phylo\") or a square ",
+               "phylogenetic var-covar matrix.")
   }
   if (is.null(colnames(V))) colnames(V) = rownames(V)
   if (is.null(colnames(V)))
-    stop("The phylogenetic var-covar matrix must have species names as column names.",
-         call. = FALSE)
+    phyr_abort("The phylogenetic var-covar matrix must have species names as column names.")
   if (is.null(rownames(V))) rownames(V) = colnames(V)
   if (!identical(rownames(V), colnames(V)))
-    stop("The row names and column names of the phylogenetic var-covar matrix differ.",
-         call. = FALSE)
+    phyr_abort("The row names and column names of the phylogenetic var-covar matrix differ.")
   if (anyDuplicated(colnames(V)))
-    stop("The phylogenetic var-covar matrix has duplicated species names: ",
-         name_list(unique(colnames(V)[duplicated(colnames(V))])), call. = FALSE)
+    phyr_abort("The phylogenetic var-covar matrix has duplicated species names: ",
+               name_list(unique(colnames(V)[duplicated(colnames(V))])))
   if (anyNA(V))
-    stop("The phylogenetic var-covar matrix has missing values (NA).", call. = FALSE)
+    phyr_abort("The phylogenetic var-covar matrix has missing values (NA).")
   if (!is_symmetric_cpp(V, 1e-8))
-    stop("The phylogenetic var-covar matrix is not symmetric.", call. = FALSE)
+    phyr_abort("The phylogenetic var-covar matrix is not symmetric.")
   if (!dist_ok && all(diag(V) == 0) && any(V > 0))
-    stop("`tree` is a distance matrix (zeros on its diagonal), not a phylogenetic ",
-         "var-covar matrix: give the phylogeny, or its var-covar matrix (e.g. from ",
-         "ape::vcv()).", call. = FALSE)
+    phyr_abort("`tree` is a distance matrix (zeros on its diagonal), not a phylogenetic ",
+               "var-covar matrix: give the phylogeny, or its var-covar matrix (e.g. from ",
+               "ape::vcv()).")
   V
 }
 
@@ -279,23 +277,23 @@ cov_to_cor = function(V) {
 check_variances = function(V) {
   bad = diag(V) <= 0
   if (any(bad)) {
-    stop("Cannot scale the phylogenetic var-covar matrix to correlations: ",
-         "zero or negative variance (distance from the root) for ",
-         name_list(colnames(V)[bad]), ".", call. = FALSE)
+    phyr_abort("Cannot scale the phylogenetic var-covar matrix to correlations: ",
+               "zero or negative variance (distance from the root) for ",
+               name_list(colnames(V)[bad]), ".")
   }
   invisible(V)
 }
 
 check_species_overlap = function(comm_sp, sp, what) {
   if (length(sp) == 0) {
-    stop("No species in common between the community data and the ", what,
-         ". Check that the column names of the community data are species names ",
-         "spelled as in the ", what, ".", call. = FALSE)
+    phyr_abort("No species in common between the community data and the ", what,
+               ". Check that the column names of the community data are species names ",
+               "spelled as in the ", what, ".")
   }
   out = comm_sp[comm_sp %nin% sp]
   if (length(out)) {
-    message("Dropping ", length(out), " species of the community data not in the ",
-            what, ": ", name_list(out))
+    phyr_inform("Dropping ", length(out), " species of the community data not in the ",
+                what, ": ", name_list(out))
   }
   invisible(NULL)
 }

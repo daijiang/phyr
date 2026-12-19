@@ -33,13 +33,13 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
   # pcd_pred(comm, phylogeny): the phylogeny given as the second argument
   if (inherits(comm_2, "phylo")) {
     if (!missing(tree))
-      stop("`comm_2` is a phylogeny: give the second community data as `comm_2` ",
-           "and the phylogeny as `tree`.", call. = FALSE)
+      phyr_abort("`comm_2` is a phylogeny: give the second community data as `comm_2` ",
+                 "and the phylogeny as `tree`.")
     tree = comm_2
     comm_2 = NULL
   }
   if (!is_whole_number(reps) || reps < 1)
-    stop("`reps` must be a positive whole number of random draws.", call. = FALSE)
+    phyr_abort("`reps` must be a positive whole number of random draws.")
   # presence/absence; the species pool: all columns of the communities
   comm_1 = (comm_matrix(comm_1) > 0) * 1
   if (!is.null(comm_2)) comm_2 = (comm_matrix(comm_2) > 0) * 1
@@ -50,8 +50,8 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
   V = align_comm_V(pool, tree, scale.vcv = TRUE)$Cmatrix
   sp_pool = colnames(V)
   if (length(sp_pool) < 2)
-    stop("The species pool (the species of the communities that are in `tree`) ",
-         "needs at least two species.", call. = FALSE)
+    phyr_abort("The species pool (the species of the communities that are in `tree`) ",
+               "needs at least two species.")
   comm_1 = rm_site_noobs(comm_1[, colnames(comm_1) %in% sp_pool, drop = FALSE], warn = TRUE)
   if (!is.null(comm_2))
     comm_2 = rm_site_noobs(comm_2[, colnames(comm_2) %in% sp_pool, drop = FALSE], warn = TRUE)
@@ -147,20 +147,18 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
   if (!is.null(expectation$sp_pool)) {
     out.pool = setdiff(colnames(comm)[colSums(comm) > 0], expectation$sp_pool)
     if (length(out.pool)) {
-      stop("Species of comm are not in the species pool of `expectation`: ",
-           paste(utils::head(out.pool, 5), collapse = ", "), if (length(out.pool) > 5) ", ...",
-           ". Compute the expectation with pcd_pred() from a pool that includes them.",
-           call. = FALSE)
+      phyr_abort("Species of comm are not in the species pool of `expectation`: ",
+                 paste(utils::head(out.pool, 5), collapse = ", "), if (length(out.pool) > 5) ", ...",
+                 ". Compute the expectation with pcd_pred() from a pool that includes them.")
     }
   }
 
   richness = sort(unique(rowSums(comm)))
   missing_nsr = richness[richness %nin% nsr]
   if (length(missing_nsr)) {
-    stop("`expectation` has no expected PSV (psv_bar) for sites with ",
-         name_list(missing_nsr), " species. Compute it with pcd_pred() from these ",
-         "communities, or from communities that have all these numbers of species.",
-         call. = FALSE)
+    phyr_abort("`expectation` has no expected PSV (psv_bar) for sites with ",
+               name_list(missing_nsr), " species. Compute it with pcd_pred() from these ",
+               "communities, or from communities that have all these numbers of species.")
   }
 
   if (cpp) {
@@ -451,24 +449,24 @@ phylo_beta <- function(comm, tree, index = "phylosor", abundance = FALSE,
   index <- unique(match.arg(index, c(all_idx, "all"), several.ok = TRUE))
   if ("all" %in% index) index <- all_idx
   if (abundance && !any(c("phylosor", "unifrac") %in% index))
-    stop("`abundance = TRUE` weights PhyloSor and UniFrac only; ",
-         "PCD uses presence/absence.", call. = FALSE)
+    phyr_abort("`abundance = TRUE` weights PhyloSor and UniFrac only; ",
+               "PCD uses presence/absence.")
   if (...length() && "pcd" %nin% index)
-    stop("Arguments in `...` are only used with index = \"pcd\": ",
-         name_list(names(list(...))), call. = FALSE)
+    phyr_abort("Arguments in `...` are only used with index = \"pcd\": ",
+               name_list(names(list(...))))
   no_multi <- intersect(index, c(if (abundance) "unifrac", "pcd"))
   if (!pairwise && length(no_multi)) {
     what <- name_list(c(unifrac = "weighted UniFrac", pcd = "PCD")[no_multi])
     if (length(no_multi) == length(index))
-      stop("No multiple-site version of ", what, ": use pairwise = TRUE.", call. = FALSE)
-    message("No multiple-site version of ", what, ": NA.")
+      phyr_abort("No multiple-site version of ", what, ": use pairwise = TRUE.")
+    phyr_inform("No multiple-site version of ", what, ": NA.")
   }
   branch <- setdiff(index, "pcd")
   if (length(branch) && !inherits(tree, "phylo"))
-    stop("PhyloSor and UniFrac need a phylogeny (class \"phylo\") as `tree`; ",
-         "only PCD also works with a var-cov matrix.", call. = FALSE)
+    phyr_abort("PhyloSor and UniFrac need a phylogeny (class \"phylo\") as `tree`; ",
+               "only PCD also works with a var-cov matrix.")
   comm <- comm_matrix(comm)
-  if (nrow(comm) < 2) stop("At least two sites are needed.", call. = FALSE)
+  if (nrow(comm) < 2) phyr_abort("At least two sites are needed.")
   sp <- colnames(comm)
   if (inherits(tree, "phylo") && !is.null(sp) && !anyDuplicated(sp)) {
     # drop the species not in the phylogeny here, so that the message is given once

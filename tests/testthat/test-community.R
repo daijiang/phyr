@@ -774,7 +774,7 @@ test_that("prune.tree = TRUE warns once, without the internal call", {
                dimnames = list(c("a", "b"), paste0("t", 1:6)))
   w <- tryCatch(psv(cm, tr, prune.tree = TRUE), warning = function(w) w)
   expect_match(conditionMessage(w), "^Pruning the tree")
-  expect_null(conditionCall(w))
+  expect_identical(conditionCall(w), quote(psv()))
   sub <- ape::drop.tip(tr, c("t7", "t8"))
   expect_equal(suppressWarnings(psv(cm, tr, prune.tree = TRUE)), psv(cm, sub))
   expect_warning(phylo_alpha(cm, tr, index = "psv", prune.tree = TRUE), "Pruning")

@@ -36,13 +36,13 @@ vcov.communityPGLMM <- function(object, full = FALSE, ...) {
       dimnames(out) <- list(c(rownames(V), zn), c(rownames(V), zn))
       return(out)
     }
-    warning("vcov(full = TRUE): only the covariance matrix of the fixed effects is available ",
-            "for this model.", call. = FALSE)
+    phyr_warn("vcov(full = TRUE): only the covariance matrix of the fixed effects is available ",
+              "for this model.")
   }
   if (pglmm_is_bayes(object) && (is.null(object$B.cov) || is.null(object$B.se))) {
-    stop("vcov() needs the posterior covariance matrix of the fixed effects, which this fit ",
-         "does not have (fitted by phyr 1.9.7 or earlier, or with control.fixed = list(",
-         "correlation.matrix = FALSE) in bayes_options); refit the model.", call. = FALSE)
+    phyr_abort("vcov() needs the posterior covariance matrix of the fixed effects, which this fit ",
+               "does not have (fitted by phyr 1.9.7 or earlier, or with control.fixed = list(",
+               "correlation.matrix = FALSE) in bayes_options); refit the model.")
   }
   V <- as.matrix(object$B.cov)
   nm <- pglmm_coef_names(object)
@@ -141,22 +141,22 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
   }, "")
   nms <- make.unique(nms)
   if (length(mods) < 2 || !all(vapply(mods, inherits, TRUE, "communityPGLMM"))) {
-    stop("anova() compares two or more models fitted by pglmm().", call. = FALSE)
+    phyr_abort("anova() compares two or more models fitted by pglmm().")
   }
   for (m in mods) {
     if (pglmm_is_bayes(m)) {
-      stop("anova() needs models fitted with bayes = FALSE (compare models fitted with ",
-           "bayes = TRUE with their DIC or WAIC).", call. = FALSE)
+      phyr_abort("anova() needs models fitted with bayes = FALSE (compare models fitted with ",
+                 "bayes = TRUE with their DIC or WAIC).")
     }
     if (pglmm_is_pql(m)) {
-      stop("anova() needs models fitted with method = \"Laplace\": the log-likelihood of PQL ",
-           "is that of the working gaussian model, not of the model.", call. = FALSE)
+      phyr_abort("anova() needs models fitted with method = \"Laplace\": the log-likelihood of PQL ",
+                 "is that of the working gaussian model, not of the model.")
     }
   }
   pglmm_check_same_data(mods)
   n <- vapply(mods, function(m) nrow(m$X), 1)
   if (length(unique(vapply(mods, function(m) m$family, ""))) > 1) {
-    stop("The models must have the same family.", call. = FALSE)
+    phyr_abort("The models must have the same family.")
   }
   mods <- pglmm_ml_models(mods, refit)
   ll <- lapply(mods, logLik)
@@ -191,13 +191,13 @@ pglmm_ml_models <- function(mods, refit = TRUE) {
   }, TRUE))
   if (any(reml) && (!same.fixed || !all(reml))) {
     if (!refit) {
-      warning(if (!same.fixed && all(reml)) {
-        "Restricted log-likelihoods (REML = TRUE) of models with different fixed effects "
-      } else {
-        "Restricted log-likelihoods (REML = TRUE) and log-likelihoods (REML = FALSE) "
-      }, "are not comparable; use refit = TRUE.", call. = FALSE)
+      phyr_warn(if (!same.fixed && all(reml)) {
+          "Restricted log-likelihoods (REML = TRUE) of models with different fixed effects "
+        } else {
+          "Restricted log-likelihoods (REML = TRUE) and log-likelihoods (REML = FALSE) "
+        }, "are not comparable; use refit = TRUE.")
     } else {
-      message("refitting model(s) with ML (instead of REML)")
+      phyr_inform("refitting model(s) with ML (instead of REML)")
       mods[reml] <- lapply(mods[reml], pglmm_refit, REML = FALSE)
     }
   }
@@ -216,8 +216,7 @@ pglmm_ml_models <- function(mods, refit = TRUE) {
 pglmm_refit <- function(object, ..., data = NULL) {
   cl <- object$call
   if (is.null(cl)) {
-    stop("The model has no call (fitted with an earlier version of phyr): refit it.",
-         call. = FALSE)
+    phyr_abort("The model has no call (fitted with an earlier version of phyr): refit it.")
   }
   env <- environment(formula(object))
   if (is.null(env)) env <- parent.frame(2)
@@ -239,8 +238,8 @@ pglmm_refit <- function(object, ..., data = NULL) {
   for (a in names(args)) cl[[a]] <- args[[a]]
   r <- suppressMessages(eval(cl, env))
   if (!stored && is.null(data) && !isTRUE(all.equal(as.vector(r$Y), as.vector(object$Y)))) {
-    stop("The data of the model have changed since it was fitted (its refit, from the data of its ",
-         "call, has another response): fit it again.", call. = FALSE)
+    phyr_abort("The data of the model have changed since it was fitted (its refit, from the data of its ",
+               "call, has another response): fit it again.")
   }
   r
 }
@@ -269,8 +268,7 @@ pglmm_refit_stored <- function(object) is.null(object$call$random.effects)
 update.communityPGLMM <- function(object, formula., ..., evaluate = TRUE) {
   cl <- object$call
   if (is.null(cl)) {
-    stop("The model has no call (fitted with an earlier version of phyr): refit it.",
-         call. = FALSE)
+    phyr_abort("The model has no call (fitted with an earlier version of phyr): refit it.")
   }
   extras <- match.call(expand.dots = FALSE)$...
   # (the formula of the model, not its expression in the call, which may be a
@@ -557,9 +555,8 @@ sigma.communityPGLMM <- function(object, ...) {
 deviance.communityPGLMM <- function(object, ...) {
   if (pglmm_is_bayes(object) || is.null(object$logLik)) return(NA_real_)
   if (pglmm_is_pql(object)) {
-    warning("The deviance of PQL fits is that of the gaussian model of the working response: ",
-            "it cannot be used to compare models. Fit the models with method = \"Laplace\" for that.",
-            call. = FALSE)
+    phyr_warn("The deviance of PQL fits is that of the gaussian model of the working response: ",
+              "it cannot be used to compare models. Fit the models with method = \"Laplace\" for that.")
   }
   -2 * as.numeric(object$logLik)
 }
@@ -600,9 +597,9 @@ nobs.communityPGLMM <- function(object, use.fallback = FALSE, ...) {
 logLik.communityPGLMM <- function(object, ...) {
   ll <- pglmm_logLik(object)
   if (pglmm_is_pql(object)) {
-    warning("The log-likelihood of PQL fits is that of the gaussian model of the working ",
-            "response: it cannot be used to compare models (AIC(), BIC(), likelihood ratio ",
-            "tests). Fit the models with method = \"Laplace\" for that.", call. = FALSE)
+    phyr_warn("The log-likelihood of PQL fits is that of the gaussian model of the working ",
+              "response: it cannot be used to compare models (AIC(), BIC(), likelihood ratio ",
+              "tests). Fit the models with method = \"Laplace\" for that.")
   }
   ll
 }
@@ -610,12 +607,11 @@ logLik.communityPGLMM <- function(object, ...) {
 # logLik() without the warning for PQL fits (for the number of parameters)
 pglmm_logLik <- function(object) {
   if (pglmm_is_bayes(object)) {
-    stop("logLik() is not available for models fitted with bayes = TRUE; ",
-         "the marginal log-likelihood of INLA is in $logLik, and DIC and WAIC in $DIC and $WAIC.",
-         call. = FALSE)
+    phyr_abort("logLik() is not available for models fitted with bayes = TRUE; ",
+               "the marginal log-likelihood of INLA is in $logLik, and DIC and WAIC in $DIC and $WAIC.")
   }
   if (is.null(object$logLik) || is.null(object$AIC)) {
-    stop("The fitted model does not have a log-likelihood.", call. = FALSE)
+    phyr_abort("The fitted model does not have a log-likelihood.")
   }
   ll <- as.numeric(object$logLik)
   # the number of parameters (from AIC for fits of older versions of phyr)
@@ -644,19 +640,19 @@ pglmm_logLik <- function(object) {
 #' @export
 extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
   if (pglmm_is_bayes(fit)) {
-    stop("extractAIC() (drop1(), step()) is for models fitted by maximum likelihood ",
-         "(bayes = FALSE); models fitted with bayes = TRUE have the DIC and WAIC (calc.DIC, ",
-         "calc.WAIC).", call. = FALSE)
+    phyr_abort("extractAIC() (drop1(), step()) is for models fitted by maximum likelihood ",
+               "(bayes = FALSE); models fitted with bayes = TRUE have the DIC and WAIC (calc.DIC, ",
+               "calc.WAIC).")
   }
   if (isTRUE(fit$REML)) {
-    stop("The model was fitted by REML (REML = TRUE, the default of gaussian models), whose ",
-         "log-likelihoods cannot be compared between models with different fixed effects. To use ",
-         "extractAIC(), drop1() or step(), refit it by maximum likelihood, e.g. ",
-         "fit <- update(fit, REML = FALSE).", call. = FALSE)
+    phyr_abort("The model was fitted by REML (REML = TRUE, the default of gaussian models), whose ",
+               "log-likelihoods cannot be compared between models with different fixed effects. To use ",
+               "extractAIC(), drop1() or step(), refit it by maximum likelihood, e.g. ",
+               "fit <- update(fit, REML = FALSE).")
   }
   if (pglmm_is_pql(fit)) {
-    stop("extractAIC() (drop1(), step()) needs models fitted with method = \"Laplace\": the ",
-         "log-likelihood of PQL is that of the working gaussian model.", call. = FALSE)
+    phyr_abort("extractAIC() (drop1(), step()) needs models fitted with method = \"Laplace\": the ",
+               "log-likelihood of PQL is that of the working gaussian model.")
   }
   ll <- pglmm_logLik(fit)
   df <- attr(ll, "df")
@@ -708,8 +704,7 @@ pglmm_check_same_data <- function(mods) {
     length(m$Y) == length(mods[[1]]$Y) && isTRUE(all.equal(as.vector(m$Y), as.vector(mods[[1]]$Y)))
   }, TRUE))
   if (length(unique(n)) > 1 || !same.y) {
-    stop("The models must be fitted to the same data (the same response and observations).",
-         call. = FALSE)
+    phyr_abort("The models must be fitted to the same data (the same response and observations).")
   }
   invisible(NULL)
 }
@@ -899,7 +894,7 @@ as.data.frame.ranef.pglmm <- function(x, row.names = NULL, optional = FALSE, ...
     d <- x[[i]]
     nm <- names(x)[i]
     n.lab <- match("estimate", names(d)) - 1L
-    if (is.na(n.lab)) stop("ranef() output without estimates.", call. = FALSE)
+    if (is.na(n.lab)) phyr_abort("ranef() output without estimates.")
     lab <- d[, seq_len(n.lab), drop = FALSE]
     grp <- if (n.lab == 1) as.character(lab[[1]]) else do.call(paste, c(lapply(lab, as.character), sep = ":"))
     # (the names of the terms of the formula are "lhs|group"; those of
@@ -1065,7 +1060,7 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
   }
   re <- object$random.effects
   if (is.null(object$H) || !length(re)) {
-    stop("The fitted model does not have the information needed to estimate random effects.")
+    phyr_abort("The fitted model does not have the information needed to estimate random effects.")
   }
   re.len <- vapply(re, length, 1L)
   i.nn <- which(re.len == 3) # non-nested terms, in the order of object$s2r and St
@@ -1074,7 +1069,7 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
   s2n <- as.numeric(object$s2n)
   if (length(i.nn) != length(s2r) || length(i.ne) != length(s2n) ||
     length(i.ne) != length(object$nested)) {
-    stop("The random terms of the fitted model do not match its variance estimates.")
+    phyr_abort("The random terms of the fitted model do not match its variance estimates.")
   }
   term.names <- re_term_names(object)
   n <- length(object$H)
@@ -1491,9 +1486,9 @@ pglmm_boundary_message <- function(x) {
   if (!isTRUE(getOption("phyr.boundary.message", TRUE))) return(invisible(NULL))
   b <- pglmm_boundary_terms(x)
   if (length(b)) {
-    message("boundary (singular) fit: the variance", if (length(b) > 1) "s", " of ",
-            paste(b, collapse = ", "), if (length(b) > 1) " are" else " is",
-            " (close to) zero; see ?pglmm_is_singular")
+    phyr_inform("boundary (singular) fit: the variance", if (length(b) > 1) "s", " of ",
+                paste(b, collapse = ", "), if (length(b) > 1) " are" else " is",
+                " (close to) zero; see ?pglmm_is_singular", class = "phyr_message_boundary")
   }
   invisible(NULL)
 }

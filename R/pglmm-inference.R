@@ -41,13 +41,13 @@
 #' @export
 #'
 pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
-  if (pglmm_is_bayes(x)) stop("pglmm_profile_LRT only works with models fitted with `bayes = FALSE`")
+  if (pglmm_is_bayes(x)) phyr_abort("pglmm_profile_LRT only works with models fitted with `bayes = FALSE`")
   nre <- sum(names(x$ss) != "residual")
   if (missing(re.number) || !length(re.number) || anyNA(re.number) ||
       any(!re.number %in% seq_len(nre))) {
-    stop("re.number must give the random term(s) to test, as positions in x$ss (1 to ", nre,
-         ", without the residual): ", paste0(seq_len(nre), " = ", names(x$ss)[seq_len(nre)],
-                                              collapse = ", "), ".", call. = FALSE)
+    phyr_abort("re.number must give the random term(s) to test, as positions in x$ss (1 to ", nre,
+               ", without the residual): ", paste0(seq_len(nre), " = ", names(x$ss)[seq_len(nre)],
+                                                    collapse = ", "), ".")
   }
   n <- dim(x$X)[1]
   p <- dim(x$X)[2]
@@ -62,8 +62,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   if (!is.null(prof)) {
     k <- names(x$ss)[re.number]
     if (anyNA(k) || "residual" %in% k) {
-      stop("re.number must give random terms (positions in x$ss, without the residual).",
-           call. = FALSE)
+      phyr_abort("re.number must give random terms (positions in x$ss, without the residual).")
     }
     return(pglmm_lrt_result(prof$ll0 - prof$prof(k, pglmm_var_lb), df, "profile"))
   }
@@ -72,11 +71,11 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   # could take up the variance of the terms tested, the statistic is too large
   # (the residual variance of gaussian models is profiled out)
   if (nre > df) {
-    warning("The likelihood ratio test of this fit is conditional on the estimates of the other ",
-            "variances (they are not estimated again), and is anticonservative with several ",
-            "random terms: compare the models fitted with and without the term(s) with anova(), ",
-            "or use pglmm_boot_LRT(); with sparse = TRUE (gaussian models) or method = ",
-            "\"Laplace\", the test re-estimates the other parameters.", call. = FALSE)
+    phyr_warn("The likelihood ratio test of this fit is conditional on the estimates of the other ",
+              "variances (they are not estimated again), and is anticonservative with several ",
+              "random terms: compare the models fitted with and without the term(s) with anova(), ",
+              "or use pglmm_boot_LRT(); with sparse = TRUE (gaussian models) or method = ",
+              "\"Laplace\", the test re-estimates the other parameters.")
   }
 
   if (pglmm_is_laplace(x)) {
@@ -247,8 +246,8 @@ pglmm_lrt_result <- function(lldiff, df, method) {
 pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   mods <- list(full, reduced)
   for (m in mods) {
-    if (!inherits(m, "communityPGLMM")) stop("full and reduced must be models fitted by pglmm().", call. = FALSE)
-    if (pglmm_is_bayes(m)) stop("pglmm_boot_LRT() needs models fitted with bayes = FALSE.", call. = FALSE)
+    if (!inherits(m, "communityPGLMM")) phyr_abort("full and reduced must be models fitted by pglmm().")
+    if (pglmm_is_bayes(m)) phyr_abort("pglmm_boot_LRT() needs models fitted with bayes = FALSE.")
   }
   # (before the refits by maximum likelihood, which can be long)
   pglmm_check_same_data(mods)
@@ -257,7 +256,7 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   mods <- pglmm_ml_models(mods)
   tab <- suppressMessages(anova(mods[[1]], mods[[2]]))
   if (is.na(tab$Df[2]) || tab$Df[2] <= 0) {
-    stop("The models must be nested, with more parameters in one of them.", call. = FALSE)
+    phyr_abort("The models must be nested, with more parameters in one of them.")
   }
   npar <- vapply(mods, function(m) attr(pglmm_logLik(m), "df"), 1)
   small <- mods[[which.min(npar)]]
@@ -269,12 +268,12 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   # of both models; see pglmm_refit()), or with random.effects lists, the
   # data of the call (all rows, also those dropped for missing values)
   cl <- small$call
-  if (is.null(cl)) stop("The models have no call (fitted with an earlier version of phyr): refit them.", call. = FALSE)
+  if (is.null(cl)) phyr_abort("The models have no call (fitted with an earlier version of phyr): refit them.")
   if (pglmm_refit_stored(small) && pglmm_refit_stored(big)) {
     d0 <- big$data
     i <- match(rownames(d0), rownames(small$data))
     if (anyNA(i) || nrow(small$data) != nrow(d0)) {
-      stop("The rows used to fit the models cannot be found in their data.", call. = FALSE)
+      phyr_abort("The rows used to fit the models cannot be found in their data.")
     }
     for (v in setdiff(names(small$data), names(d0))) d0[[v]] <- small$data[[v]][i]
   } else {
@@ -284,7 +283,7 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   }
   rows <- match(rownames(small$data), rownames(d0))
   if (anyNA(rows) || nrow(small$X) != length(rows)) {
-    stop("The rows used to fit the models cannot be found in their data.", call. = FALSE)
+    phyr_abort("The rows used to fit the models cannot be found in their data.")
   }
   binom <- pglmm_trials_family(small$family)
   size <- if (binom) rep_len(pglmm_binomial_size(small), length(rows)) else NULL
@@ -363,11 +362,11 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   stat.sim[!is.na(stat.sim) & stat.sim < 1e-6] <- 0
   if (stat < 1e-6) stat <- 0
   ok <- !is.na(stat.sim)
-  if (!any(ok)) stop("The models could not be fitted to any simulated data set.", first.err, call. = FALSE)
+  if (!any(ok)) phyr_abort("The models could not be fitted to any simulated data set.", first.err)
   if (mean(!ok) > 0.05) {
-    warning("The models could not be fitted to ", sum(!ok), " of the ", nsim, " simulated data ",
-            "sets (e.g. binary responses that are all 0 or all 1); they are left out of the ",
-            "p-value.", first.err, call. = FALSE)
+    phyr_warn("The models could not be fitted to ", sum(!ok), " of the ", nsim, " simulated data ",
+              "sets (e.g. binary responses that are all 0 or all 1); they are left out of the ",
+              "p-value.", first.err)
   }
   out <- list(
     stat = stat, df = tab$Df[2], p.chisq = tab[["Pr(>Chisq)"]][2],
@@ -467,12 +466,12 @@ print.pglmm_boot_LRT <- function(x, digits = 4, ...) {
 #' @export
 confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
   if (!is.null(list(...)$method)) {
-    warning("method is not used: the intervals are Wald intervals for the fixed effects (and ",
-            "the coefficients of zero inflation) and profile intervals for the variances (see ",
-            "?confint.communityPGLMM).", call. = FALSE)
+    phyr_warn("method is not used: the intervals are Wald intervals for the fixed effects (and ",
+              "the coefficients of zero inflation) and profile intervals for the variances (see ",
+              "?confint.communityPGLMM).")
   }
   if (!is.numeric(level) || length(level) != 1 || level <= 0 || level >= 1) {
-    stop("level must be a number between 0 and 1.", call. = FALSE)
+    phyr_abort("level must be a number between 0 and 1.")
   }
   bn <- rownames(object$B)
   if (is.null(bn)) bn <- colnames(object$X)
@@ -487,7 +486,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
   if (missing(parm)) {
     parm <- all
   } else if (is.numeric(parm)) {
-    if (any(parm < 1 | parm > length(all))) stop("parm must be between 1 and ", length(all), ".", call. = FALSE)
+    if (any(parm < 1 | parm > length(all))) phyr_abort("parm must be between 1 and ", length(all), ".")
     parm <- all[parm]
   } else {
     parm <- unique(unlist(lapply(parm, function(z) {
@@ -495,8 +494,8 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
     })))
     bad <- setdiff(parm, all)
     if (length(bad)) {
-      stop("Unknown parameters: ", paste(bad, collapse = ", "), ". Use one of: ",
-           paste(all, collapse = ", "), ".", call. = FALSE)
+      phyr_abort("Unknown parameters: ", paste(bad, collapse = ", "), ". Use one of: ",
+                 paste(all, collapse = ", "), ".")
     }
   }
   a <- (1 - level) / 2
@@ -530,16 +529,16 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
   if (!length(rv)) return(out)
   prof <- pglmm_profile_fun(object)
   if (is.null(prof)) {
-    message("Profile intervals of the variances are only available for models fitted with ",
-            "bayes = FALSE and sparse = TRUE (gaussian) or method = \"Laplace\"; ",
-            "they are NA here.")
+    phyr_inform("Profile intervals of the variances are only available for models fitted with ",
+                "bayes = FALSE and sparse = TRUE (gaussian) or method = \"Laplace\"; ",
+                "they are NA here.")
     return(out)
   }
   cut <- qchisq(level, 1) / 2
   for (k in rv) out[k, ] <- pglmm_profile_ci(prof, k, cut)
   if (prof$env$better > 1e-4) {
-    warning("The profile found a log-likelihood larger than that of the fit by ",
-            signif(prof$env$better, 2), ": the fit may not be at the optimum.", call. = FALSE)
+    phyr_warn("The profile found a log-likelihood larger than that of the fit by ",
+              signif(prof$env$better, 2), ": the fit may not be at the optimum.")
   }
   out
 }
@@ -811,8 +810,8 @@ pglmm_bayes_ci <- function(object, bnames, vnames, a) {
   mh <- fit$internal.marginals.hyperpar
   if (is.null(object$hyper.terms) || is.null(mh) ||
       length(fit$marginals.fixed) != length(bnames)) {
-    stop("This fit has 95% credible intervals only (fitted by phyr 1.9.7 or earlier); refit the ",
-         "model for other levels.", call. = FALSE)
+    phyr_abort("This fit has 95% credible intervals only (fitted by phyr 1.9.7 or earlier); refit the ",
+               "model for other levels.")
   }
   fx <- t(vapply(fit$marginals.fixed, function(mg) INLA::inla.qmarginal(c(a, 1 - a), mg), c(0, 0)))
   vr <- t(vapply(vnames, function(v) {
@@ -876,7 +875,7 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     off <- pglmm_offset(object)
     return(function(y) {
       y <- as.numeric(y)
-      if (length(y) != n || anyNA(y)) stop("the response must have one value for each row of the fit")
+      if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
       pglmm_sv_optim(pre, X, y - off, object$samp_var, sp$sf, sp$pairs, REML, has.resid, s2.init,
                      ctl$reltol, ctl$maxit)$logLik
     })
@@ -893,7 +892,7 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     off <- pglmm_offset(object) # (the model is fitted to y - offset)
     function(y) {
       y <- as.numeric(y)
-      if (length(y) != n || anyNA(y)) stop("the response must have one value for each row of the fit")
+      if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
       pr <- pglmm_sparse_set_y(pre, X, y - off)
       op <- pglmm_sparse_gaussian_optim(pr, sp$sf, sp$pairs, REML, s2.init, ctl$reltol, ctl$maxit)
       const - op$LL
@@ -922,7 +921,7 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     s20 <- pmax(s20, lower)
     function(y) {
       y <- as.numeric(y)
-      if (length(y) != n || anyNA(y)) stop("the response must have one value for each row of the fit")
+      if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
       lp <- pglmm_laplace_prep(pre, X, y, size, family, has.obs, object$offset, wt = wt,
                                Zz = object$sparse$Zz)
       lp$spec$check(y, size)

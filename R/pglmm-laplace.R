@@ -83,7 +83,7 @@ pglmm_laplace_prep <- function(pre, X, Y, size, family, has.obs, offset = NULL, 
   # m, g, w, dw (the derivative of w in eta, for the gradient,
   # pglmm_laplace_grad()) and logp
   spec <- pglmm_family_spec(family)
-  if (is.null(spec)) stop("internal error: no Laplace code for family ", family)
+  if (is.null(spec)) phyr_abort("internal error: no Laplace code for family ", family)
   # wt: prior weights (not for binomial models); Zz: the model matrix of the
   # ziformula of zero-inflated families (NULL: a constant zi)
   fl <- if (is.null(Zz)) spec$laplace(Y, size, wt) else spec$laplace(Y, size, wt, Zz)
@@ -279,7 +279,7 @@ pglmm_laplace_factor <- function(pre, M) {
     D <- Matrix::diag(L)
     bad <- !all(is.finite(D)) || any(D == 0) || sum(D < 0) != pre$qa - pre$q
   }
-  if (bad) stop("The matrix of the mode is not positive definite.", call. = FALSE)
+  if (bad) phyr_abort("The matrix of the mode is not positive definite.")
   L
 }
 
@@ -737,7 +737,7 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   iq <- seq_len(q)
 
   if (!is.null(B.init) && length(B.init) != p) {
-    warning("B.init not correct length, so computed B.init using glm()")
+    phyr_warn("B.init not correct length, so computed B.init using glm()")
     B.init <- NULL
   }
   # starting values of b and of the dispersion phi (if any)
@@ -772,15 +772,14 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
     pglmm_laplace_fit(lp, sf, pglmm_sparse_pairs(terms), s20, B.init, REML, reltol, maxit, verbose),
     error = function(e) {
       if (!grepl("NA/NaN|singular", conditionMessage(e))) stop(e)
-      stop("The model could not be fitted: the log-likelihood or the fixed effects could not be computed near the ",
-           "estimates (", conditionMessage(e), "). ",
-           if (pglmm_trials_family(family)) {
-             paste0("With binomial data, this can happen with complete separation: a predictor ",
-                    "(or a combination of them) predicts the response perfectly (glm() then ",
-                    "warns that fitted probabilities are numerically 0 or 1). ")
-           },
-           "Check the fixed effects, try other starting values (s2.init), or simplify the model.",
-           call. = FALSE)
+      phyr_abort("The model could not be fitted: the log-likelihood or the fixed effects could not be computed near the ",
+                 "estimates (", conditionMessage(e), "). ",
+                 if (pglmm_trials_family(family)) {
+                   paste0("With binomial data, this can happen with complete separation: a predictor ",
+                          "(or a combination of them) predicts the response perfectly (glm() then ",
+                          "warns that fitted probabilities are numerically 0 or 1). ")
+                 },
+                 "Check the fixed effects, try other starting values (s2.init), or simplify the model.")
     }
   )
   B <- fit$B
@@ -794,11 +793,11 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   n.eval <- fit$n.eval
   ss <- abs(ss)
   if (convcode != 0) {
-    warning("The optimizer (nlminb) did not converge: ", message.opt,
-            ". Estimates may be unreliable. Consider increasing maxit.", call. = FALSE)
+    phyr_warn("The optimizer (nlminb) did not converge: ", message.opt,
+              ". Estimates may be unreliable. Consider increasing maxit.")
   }
   if (!md$conv) {
-    warning("The search for the mode of the random effects did not converge.", call. = FALSE)
+    phyr_warn("The search for the mode of the random effects did not converge.")
   }
   B <- matrix(B, ncol = 1, dimnames = list(colnames(X), NULL))
   dimnames(B.cov) <- list(colnames(X), colnames(X))
@@ -809,11 +808,11 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   # warning)
   bad <- !is.finite(B.se[, 1]) | B.se[, 1] > 1e4 * (1 + abs(B[, 1]))
   if (any(bad)) {
-    warning("The standard errors of the fixed effects ", paste(rownames(B)[bad], collapse = ", "),
-            " are huge or not available: the data may not determine them, e.g. with ",
-            "complete separation (a predictor, or a combination of them, predicts a ",
-            "response at its bound perfectly, as all zeros above a value of a covariate). ",
-            "Check the data and the fixed effects, or simplify the model.", call. = FALSE)
+    phyr_warn("The standard errors of the fixed effects ", paste(rownames(B)[bad], collapse = ", "),
+              " are huge or not available: the data may not determine them, e.g. with ",
+              "complete separation (a predictor, or a combination of them, predicts a ",
+              "response at its bound perfectly, as all zeros above a value of a covariate). ",
+              "Check the data and the fixed effects, or simplify the model.")
   }
 
   cur <- md$cur
@@ -1140,18 +1139,18 @@ pglmm_zi_design <- function(ziformula, data) {
   mf <- stats::model.frame(ziformula, data, na.action = stats::na.pass, drop.unused.levels = TRUE)
   tt <- attr(mf, "terms")
   X <- stats::model.matrix(tt, mf)
-  if (nrow(X) != nrow(data)) stop("internal error: the rows of the ziformula", call. = FALSE)
+  if (nrow(X) != nrow(data)) phyr_abort("internal error: the rows of the ziformula")
   if (any(!is.finite(X))) {
-    stop("The model matrix of ziformula has missing or infinite values (e.g. log(0)).", call. = FALSE)
+    phyr_abort("The model matrix of ziformula has missing or infinite values (e.g. log(0)).")
   }
   offset <- stats::model.offset(mf)
   if (is.null(offset)) offset <- rep(0, nrow(X))
   if (any(!is.finite(offset))) {
-    stop("The offset of ziformula has missing or infinite values.", call. = FALSE)
+    phyr_abort("The offset of ziformula has missing or infinite values.")
   }
   if (qr(X)$rank < ncol(X)) {
-    stop("The model matrix of ziformula is not of full rank: some of its coefficients cannot be ",
-         "estimated (e.g. collinear covariates, or an empty level of a factor).", call. = FALSE)
+    phyr_abort("The model matrix of ziformula is not of full rank: some of its coefficients cannot be ",
+               "estimated (e.g. collinear covariates, or an empty level of a factor).")
   }
   attr(tt, ".Environment") <- environment(ziformula)
   list(X = X, offset = as.vector(offset), terms = tt, xlevels = stats::.getXlevels(tt, mf),
@@ -1169,8 +1168,8 @@ pglmm_zi_newX <- function(object, newdata) {
   vars <- all.vars(tt)
   miss <- setdiff(vars, names(newdata))
   if (length(miss)) {
-    stop("newdata does not have the variable", if (length(miss) > 1) "s", " of the ziformula: ",
-         paste(miss, collapse = ", "), ".", call. = FALSE)
+    phyr_abort("newdata does not have the variable", if (length(miss) > 1) "s", " of the ziformula: ",
+               paste(miss, collapse = ", "), ".")
   }
   mf <- stats::model.frame(tt, newdata, xlev = object$zi.xlevels, na.action = stats::na.pass)
   Xn <- stats::model.matrix(tt, mf, contrasts.arg = object$zi.contrasts)

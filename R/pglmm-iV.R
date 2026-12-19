@@ -183,7 +183,7 @@ pglmm_iV_diag <- function(object) {
 #' iV <- pglmm_iV(fit)
 #' dim(iV)
 pglmm_iV <- function(x) {
-  if (pglmm_is_bayes(x)) stop("iV is not available for models with bayes = TRUE.", call. = FALSE)
+  if (pglmm_is_bayes(x)) phyr_abort("iV is not available for models with bayes = TRUE.")
   if (!is.null(x$iV)) {
     return(as.matrix(x$iV))
   }

@@ -94,9 +94,9 @@
 phylo_signal <- function(x, phy, se = NULL, data = NULL, species = NULL,
                          method = c("lambda", "K"), test = TRUE, nsim = 1000) {
   method <- match.arg(method)
-  if (!inherits(phy, "phylo")) stop("phy should be an object of class \"phylo\".")
+  if (!inherits(phy, "phylo")) phyr_abort("phy should be an object of class \"phylo\".")
   if (method == "K" && test && (!is_whole_number(nsim) || nsim < 1))
-    stop("`nsim` must be a positive whole number of randomizations.", call. = FALSE)
+    phyr_abort("`nsim` must be a positive whole number of randomizations.")
   env <- parent.frame()
   x <- ps_get(substitute(x), data, env, "x")
   se <- ps_get(substitute(se), data, env, "se")
@@ -118,17 +118,17 @@ phylo_signal <- function(x, phy, se = NULL, data = NULL, species = NULL,
 ps_get <- function(expr, data, env, what) {
   if (is.null(data)) return(eval(expr, env))
   if (is.null(expr)) return(NULL)
-  if (!is.data.frame(data)) stop("data should be a data frame.")
+  if (!is.data.frame(data)) phyr_abort("data should be a data frame.")
   v <- eval(expr, data, env)
   if (is.null(v)) return(NULL)
   in_data <- any(ps_vars(expr) %in% names(data))
   if (is.character(v) && length(v) == 1 && nrow(data) != 1) {
-    if (!v %in% names(data)) stop("column \"", v, "\" (", what, ") not found in data.")
+    if (!v %in% names(data)) phyr_abort("column \"", v, "\" (", what, ") not found in data.")
     v <- data[[v]]
     in_data <- TRUE
   }
   if (length(v) != nrow(data)) {
-    stop(what, " should be a column of data (or have one value per row of data).")
+    phyr_abort(what, " should be a column of data (or have one value per row of data).")
   }
   if (in_data) names(v) <- NULL
   v
@@ -150,28 +150,27 @@ ps_vars <- function(expr) {
 # data, else x's own names. With data, a named vector (not a column of data)
 # is matched to the species by its names.
 ps_name <- function(x, se, species, data, phy) {
-  if (is.data.frame(x)) stop("x should be a vector; give the data frame as data and the column as x.")
-  if (!is.numeric(x)) stop("x should be numeric.")
+  if (is.data.frame(x)) phyr_abort("x should be a vector; give the data frame as data and the column as x.")
+  if (!is.numeric(x)) phyr_abort("x should be numeric.")
   sp <- NULL
   from <- NULL
   if (!is.null(species)) {
-    if (length(species) != length(x)) stop("species should have one value per value of x.")
+    if (length(species) != length(x)) phyr_abort("species should have one value per value of x.")
     sp <- as.character(species)
     from <- "species"
   } else if (!is.null(data)) {
     if (.row_names_info(data) <= 0) {
-      stop("data has no row names to use as species; give the column of species names",
-           " with `species =`.", call. = FALSE)
+      phyr_abort("data has no row names to use as species; give the column of species names",
+                 " with `species =`.")
     }
     sp <- rownames(data)
     from <- "row names"
   }
   if (!is.null(sp)) {
-    if (anyNA(sp)) stop("species names have NA values.")
+    if (anyNA(sp)) phyr_abort("species names have NA values.")
     if (from == "row names" && !any(sp %in% phy$tip.label)) {
-      stop("none of the row names of data are in phy$tip.label; if the species are",
-           " in a column, give it with `species =`.", ps_label_hint(sp, phy$tip.label),
-           call. = FALSE)
+      phyr_abort("none of the row names of data are in phy$tip.label; if the species are",
+                 " in a column, give it with `species =`.", ps_label_hint(sp, phy$tip.label))
     }
     if (!is.null(data) && !is.null(names(x))) {
       x <- ps_match_names(x, sp, "x")
@@ -196,10 +195,10 @@ ps_match_names <- function(v, sp, what) {
   nm <- names(v)
   miss <- setdiff(sp, nm)
   if (length(miss) || anyDuplicated(nm)) {
-    stop(what, " is a named vector whose names are not the species of data",
-         if (length(miss)) paste0(" (missing: ", ps_some(miss), ")"),
-         ". Give it as a column of data, unnamed in the order of the rows of data,",
-         " or named by species.", call. = FALSE)
+    phyr_abort(what, " is a named vector whose names are not the species of data",
+               if (length(miss)) paste0(" (missing: ", ps_some(miss), ")"),
+               ". Give it as a column of data, unnamed in the order of the rows of data,",
+               " or named by species.")
   }
   stats::setNames(as.vector(v[sp]), sp)
 }
@@ -222,55 +221,55 @@ ps_label_hint <- function(nm, tips) {
 
 # Match data to tree and set up the pieces the three-point pass needs.
 ps_prepare <- function(x, phy, se) {
-  if (is.null(phy$edge.length)) stop("phy needs branch lengths.")
+  if (is.null(phy$edge.length)) phyr_abort("phy needs branch lengths.")
   check_brlen(phy)
   if (!is.numeric(x) || is.null(names(x))) {
-    stop("x should be a column of data, or a numeric vector named by species",
-         " (or with the species given in `species`).")
+    phyr_abort("x should be a column of data, or a numeric vector named by species",
+               " (or with the species given in `species`).")
   }
   if (!is.null(se)) {
-    if (!is.numeric(se)) stop("se should be numeric.")
+    if (!is.numeric(se)) phyr_abort("se should be numeric.")
     if (is.null(names(se))) {
-      if (length(se) != length(x)) stop("an unnamed se should have the same length as x.")
+      if (length(se) != length(x)) phyr_abort("an unnamed se should have the same length as x.")
       names(se) <- names(x)
     }
-    if (!all(names(x) %in% names(se))) stop("se is missing values for some species in x.")
+    if (!all(names(x) %in% names(se))) phyr_abort("se is missing values for some species in x.")
     se <- se[names(x)]
-    if (any(is.na(se) & !is.na(x))) stop("se has NA values.")
-    if (any(se < 0, na.rm = TRUE)) stop("se should be non-negative.")
+    if (any(is.na(se) & !is.na(x))) phyr_abort("se has NA values.")
+    if (any(se < 0, na.rm = TRUE)) phyr_abort("se should be non-negative.")
     if (any(is.infinite(se))) {
-      stop("se has infinite values: ", ps_some(names(se)[is.infinite(se)]), call. = FALSE)
+      phyr_abort("se has infinite values: ", ps_some(names(se)[is.infinite(se)]))
     }
   }
   if (anyNA(x)) {
-    warning(sum(is.na(x)), " species with NA in x were dropped.", call. = FALSE)
+    phyr_warn(sum(is.na(x)), " species with NA in x were dropped.")
     x <- x[!is.na(x)]
   }
   if (any(is.infinite(x))) {
-    stop("x has infinite values: ", ps_some(names(x)[is.infinite(x)]), call. = FALSE)
+    phyr_abort("x has infinite values: ", ps_some(names(x)[is.infinite(x)]))
   }
   if (anyDuplicated(phy$tip.label)) {
     dup <- unique(phy$tip.label[duplicated(phy$tip.label)])
-    stop("phy has duplicated tip labels: ", ps_some(dup), call. = FALSE)
+    phyr_abort("phy has duplicated tip labels: ", ps_some(dup))
   }
   miss <- setdiff(names(x), phy$tip.label)
   if (length(miss)) {
-    stop(length(miss), " of ", length(x), " species are not in phy$tip.label: ", ps_some(miss),
-         ps_label_hint(miss, phy$tip.label), call. = FALSE)
+    phyr_abort(length(miss), " of ", length(x), " species are not in phy$tip.label: ", ps_some(miss),
+               ps_label_hint(miss, phy$tip.label))
   }
   if (anyDuplicated(names(x))) {
     dup <- unique(names(x)[duplicated(names(x))])
-    stop("species with more than one value: ", ps_some(dup),
-         ". phylo_signal() needs one value per species: summarize repeated measures",
-         " (e.g. the mean, with its standard error as se), or use pglmm().", call. = FALSE)
+    phyr_abort("species with more than one value: ", ps_some(dup),
+               ". phylo_signal() needs one value per species: summarize repeated measures",
+               " (e.g. the mean, with its standard error as se), or use pglmm().")
   }
   drop <- setdiff(phy$tip.label, names(x))
   if (length(drop)) {
-    message(length(drop), " tips without data were dropped from phy.")
+    phyr_inform(length(drop), " tips without data were dropped from phy.")
     phy <- ape::drop.tip(phy, drop)
   }
   n <- length(phy$tip.label)
-  if (n < 3) stop("at least 3 species are needed.")
+  if (n < 3) phyr_abort("at least 3 species are needed.")
   phy <- ape::reorder.phylo(phy, "postorder")
 
   dep <- ape::node.depth.edgelength(phy)
@@ -365,10 +364,10 @@ ps_lambda <- function(pr, test) {
     # the covariance is singular for every lambda: tips at the root (their
     # variance is their height for any lambda) without measurement error
     zero <- pr$tips[pr$h <= 0 & pr$se2 == 0]
-    stop("lambda cannot be estimated: the covariance matrix is singular for every lambda",
-         if (length(zero)) paste0(" (tips at distance zero from the root, with zero variance: ",
-                                  ps_some(zero), "). Give their standard errors (se), or",
-                                  " fix the branch lengths") else "", ".", call. = FALSE)
+    phyr_abort("lambda cannot be estimated: the covariance matrix is singular for every lambda",
+               if (length(zero)) paste0(" (tips at distance zero from the root, with zero variance: ",
+                                        ps_some(zero), "). Give their standard errors (se), or",
+                                        " fix the branch lengths") else "", ".")
   }
   i <- which.max(gl)
   lo <- grid[max(i - 1, 1)]
@@ -412,10 +411,10 @@ ps_K <- function(pr, test, nsim) {
     tp <- ps_tp(p, sig2, se2, y)
     if (anyNA(tp)) {
       zero <- pr$tips[pr$h <= 0 & pr$se2 == 0]
-      stop("K cannot be computed: the phylogenetic covariance matrix is singular (",
-           if (length(zero)) paste0("tips at distance zero from the root: ", ps_some(zero))
-           else "tips with branches of length zero, e.g. identical species",
-           "). Give their standard errors (se), or use method = \"lambda\".", call. = FALSE)
+      phyr_abort("K cannot be computed: the phylogenetic covariance matrix is singular (",
+                 if (length(zero)) paste0("tips at distance zero from the root: ", ps_some(zero))
+                 else "tips with branches of length zero, e.g. identical species",
+                 "). Give their standard errors (se), or use method = \"lambda\".")
     }
     a <- tp[3] / tp[2]
     trV <- sig2 * sum_h + sum(se2)

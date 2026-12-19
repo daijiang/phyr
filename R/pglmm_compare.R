@@ -274,14 +274,14 @@ pglmm_compare <- function(formula, family = "gaussian",
                           method = c("Laplace", "PQL"), weights = NULL, na.action = NULL,
                           subset = NULL, contrasts = NULL, samp_var = NULL, offset = NULL) {
   # method is matched by pglmm_fit() ("Laplace" for the families without PQL)
-  if (!inherits(phy, "phylo")) stop("phy must be a phylogeny with class 'phylo'.", call. = FALSE)
+  if (!inherits(phy, "phylo")) phyr_abort("phy must be a phylogeny with class 'phylo'.")
   pglmm_check_dup_labels(phy, "sp", "phy")
   # a formula given as a string, in the environment of the call (before the
   # check of its random terms, which findbars() does not find in a string)
   if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
   if (!is.null(reformulas::findbars(formula))) {
-    stop("The formula of pglmm_compare() has fixed effects only: the phylogenetic random term ",
-         "is added automatically. Use pglmm() for models with other random terms.", call. = FALSE)
+    phyr_abort("The formula of pglmm_compare() has fixed effects only: the phylogenetic random term ",
+               "is added automatically. Use pglmm() for models with other random terms.")
   }
   family <- pglmm_family_name(family) # (stops when the data are given as family)
   na.action <- pglmm_na_action_arg(na.action)
@@ -289,8 +289,7 @@ pglmm_compare <- function(formula, family = "gaussian",
   # (the species are the row names of data: without them, all the tips were
   # dropped from phy, with an error about cov_ranef)
   if (!nrow(data) || !ncol(data)) {
-    stop("pglmm_compare() needs data, with one row per species, named as the tips of phy.",
-         call. = FALSE)
+    phyr_abort("pglmm_compare() needs data, with one row per species, named as the tips of phy.")
   }
   wexpr <- substitute(weights)
   fenv <- pglmm_formula_env(formula, parent.frame()) # (the environment of the formula)
@@ -324,15 +323,15 @@ pglmm_compare <- function(formula, family = "gaussian",
   # the order of the rows of the data: residuals(), fitted(), predict() and
   # simulate() give their values in this order (the fit uses that of the tips)
   sp_order <- sp
-  if(!all(is.element(sp, phy$tip.label)))  stop("\nSorry, but it appears that there are some species in the rownames of data that are not in phy")
+  if(!all(is.element(sp, phy$tip.label)))  phyr_abort("\nSorry, but it appears that there are some species in the rownames of data that are not in phy")
   if(!all(is.element(phy$tip.label, sp)))  {
-    warning("\nIt appears that there are some species in phy are not contained in the rownames of data; 
-            we will drop these species")
+    phyr_warn("\nIt appears that there are some species in phy are not contained in the rownames of data; 
+              we will drop these species")
     phy = ape::keep.tip(phy, sp)
   }
   
   if(any(sp != phy$tip.label)){
-    warning("\nThe data rows are resorted to match phy$tip.label")
+    phyr_warn("\nThe data rows are resorted to match phy$tip.label")
     data <- data[match(phy$tip.label, sp), , drop = FALSE]
   }
 
@@ -384,7 +383,7 @@ pglmm_compare <- function(formula, family = "gaussian",
   if (!bayes) {
     # test of phylogenetic signal: the phylogenetic term is the first parameter
     z$LRT <- tryCatch(pglmm_profile_LRT(z, re.number = 1, cpp = cpp), error = function(e) {
-      warning("The test of phylogenetic signal failed: ", conditionMessage(e), call. = FALSE)
+      phyr_warn("The test of phylogenetic signal failed: ", conditionMessage(e))
       NULL
     })
   }

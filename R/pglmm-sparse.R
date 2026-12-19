@@ -68,9 +68,9 @@
 #' @noRd
 phylo_precision <- function(tree, standardize = "diag") {
   standardize <- pglmm_standardize_arg(standardize)
-  if (is.null(tree$edge.length)) stop("The phylogeny has no branch lengths.", call. = FALSE)
+  if (is.null(tree$edge.length)) phyr_abort("The phylogeny has no branch lengths.")
   if (anyNA(tree$edge.length) || any(tree$edge.length < 0)) {
-    stop("The phylogeny has negative or missing branch lengths.", call. = FALSE)
+    phyr_abort("The phylogeny has negative or missing branch lengths.")
   }
   ntip <- ape::Ntip(tree)
   # internal branches with length zero: collapse to polytomies (di2multi()
@@ -79,8 +79,8 @@ phylo_precision <- function(tree, standardize = "diag") {
     tree <- ape::di2multi(tree, tol = .Machine$double.eps)
   }
   if (any(tree$edge.length == 0)) {
-    stop("The phylogeny has terminal branches with length zero, ",
-         "which is not supported with sparse = TRUE.", call. = FALSE)
+    phyr_abort("The phylogeny has terminal branches with length zero, ",
+               "which is not supported with sparse = TRUE.")
   }
   root <- ntip + 1L
   nn <- ntip + tree$Nnode - 1L # number of nodes without the root
@@ -314,7 +314,7 @@ chol_H <- function(A) {
 cov_precision <- function(V) {
   V <- as.matrix(V)
   R <- tryCatch(chol(V), error = function(e) {
-    stop(pglmm_cov_problem(V, "a variable in cov_ranef"), call. = FALSE)
+    phyr_abort(pglmm_cov_problem(V, "a variable in cov_ranef"))
   })
   Qd <- chol2inv(R)
   Q <- Matrix::forceSymmetric(Matrix::Matrix((Qd + t(Qd)) / 2, sparse = TRUE))
@@ -414,13 +414,13 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   if (is.null(re.parsed)) re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
   re.terms <- re.parsed$terms
-  if (!length(re.terms)) stop("No random terms specified, use lm or glm instead.", call. = FALSE)
+  if (!length(re.terms)) phyr_abort("No random terms specified, use lm or glm instead.")
   if (!is.null(cov_ranef)) names(cov_ranef) <- gsub("__$", "", names(cov_ranef))
   n <- nrow(data)
   trees <- list() # pruned phylogenies and their precision matrices, by group variable
   # group variable as a factor, with the levels in the order of appearance
   as_group <- function(g) {
-    if (g %nin% names(data)) stop("Group variable ", g, " is not in the data.", call. = FALSE)
+    if (g %nin% names(data)) phyr_abort("Group variable ", g, " is not in the data.")
     factor(data[[g]], levels = unique(as.character(data[[g]])))
   }
   # phylogeny of the group variable g (factor f), pruned to its levels, and
@@ -457,8 +457,8 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
         pglmm_stop_missing_levels(g, levels(f), tree$tip.label)
       }
       if (length(setdiff(tree$tip.label, levels(f)))) {
-        warning(paste0("Drop species from the phylogeny that are not in the variable ", g),
-                call. = FALSE, immediate. = TRUE)
+        phyr_warn("Drop species from the phylogeny that are not in the variable ", g,
+                  class = "phyr_warning_species_dropped")
         tree <- ape::keep.tip(tree, levels(f))
       }
       trees[[g]] <<- c(phylo_precision(tree, standardize = standardize_cov), list(tree = tree))
@@ -537,8 +537,8 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
     phy <- rt$phy
     if (rt$nested) { # nested term, e.g. 1|sp__@site
       if (lhs != "1") {
-        stop("Nested random terms of slopes (e.g. x|sp__@site) are only available with bayes = TRUE ",
-             "(and sparse = FALSE, the default for these terms).", call. = FALSE)
+        phyr_abort("Nested random terms of slopes (e.g. x|sp__@site) are only available with bayes = TRUE ",
+                   "(and sparse = FALSE, the default for these terms).")
       }
       repul <- rt$repulsion
       v1 <- nested_var(g[1], phy[1], repul[1])
@@ -623,7 +623,7 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
       # phylogenetic term without its non-phylogenetic partner (pglmm_compare()),
       # reported as the default code does: a term with one value per
       # observation (s2n), with the estimates of the species in the data
-      if (lhs != "1") stop("Only intercepts of phylogenetic terms, e.g. (1 | sp__), are allowed here.")
+      if (lhs != "1") phyr_abort("Only intercepts of phylogenetic terms, e.g. (1 | sp__), are allowed here.")
       tp <- get_tree(g, f)
       col <- match(as.character(f), tp$tip.label)
       first <- !duplicated(col)
@@ -775,7 +775,7 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
     off <- cumsum(c(0L, nc))
     cv <- lapply(seq_along(terms), function(k) {
       Zt <- as(as(as(terms[[k]]$Z, "generalMatrix"), "CsparseMatrix"), "TsparseMatrix")
-      if (anyDuplicated(Zt@i)) stop("internal error: more than one value per row in a random term")
+      if (anyDuplicated(Zt@i)) phyr_abort("internal error: more than one value per row in a random term")
       col <- rep(NA_integer_, n)
       x <- numeric(n)
       col[Zt@i + 1L] <- off[k] + Zt@j # 0-based
@@ -1400,12 +1400,12 @@ pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = 
   if (!is.null(prior.weights)) {
     if (pglmm_trials_family(family)) {
       if (any(size != 1)) {
-        stop("give binomial data either as cbind(successes, failures) or as proportions with ",
-             "weights (the numbers of trials), not both.", call. = FALSE)
+        phyr_abort("give binomial data either as cbind(successes, failures) or as proportions with ",
+                   "weights (the numbers of trials), not both.")
       }
       if (any(Y < 0 | Y > 1)) {
-        stop("with weights, the response of binomial models should be proportions ",
-             "(successes / trials, the weights).", call. = FALSE)
+        phyr_abort("with weights, the response of binomial models should be proportions ",
+                   "(successes / trials, the weights).")
       }
       Y <- Y * prior.weights
       size <- prior.weights
@@ -1464,7 +1464,7 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   q <- nt + has.obs
 
   if (!is.null(B.init) && length(B.init) != p) {
-    warning("B.init not correct length, so computed B.init using glm()")
+    phyr_warn("B.init not correct length, so computed B.init using glm()")
     B.init <- NULL
   }
   if (is.null(B.init)) {
@@ -1541,7 +1541,7 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
       iteration.m <- iteration.m + 1
       if (verbose) show(c(iteration, B))
       if (any(is.nan(B))) {
-        stop("Estimation of B failed. Check for lack of variation in Y. You could try with a smaller s2.init, but this might not help.")
+        phyr_abort("Estimation of B failed. Check for lack of variation in Y. You could try with a smaller s2.init, but this might not help.")
       }
     }
     # variance component
@@ -1654,12 +1654,12 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   # residual variance)
   k <- p + q
   if (if (use.grad) convcode != 0 else (convcode >= 5 || convcode < 0)) {
-    warning("Optimizer (", optimizer, ") did not converge (",
-            if (use.grad) paste("nlminb:", S0$message) else paste("nloptr status =", convcode),
-            "). Estimates may be unreliable. Consider increasing maxit.")
+    phyr_warn("Optimizer (", optimizer, ") did not converge (",
+              if (use.grad) paste("nlminb:", S0$message) else paste("nloptr status =", convcode),
+              "). Estimates may be unreliable. Consider increasing maxit.")
   }
   if (iteration > maxit.pql) {
-    warning("The PQL iterations did not converge (maxit.pql = ", maxit.pql, ").")
+    phyr_warn("The PQL iterations did not converge (maxit.pql = ", maxit.pql, ").")
   }
 
   # (random.effects lists are stored as given, by pglmm_fit())
@@ -1756,8 +1756,8 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
   # (1e10: the value of pglmm_sparse_LL_value() where the likelihood cannot
   # be evaluated, e.g. with a residual sum of squares of zero)
   if (!is.finite(LL) || LL >= 1e10) {
-    stop("The likelihood of the gaussian model could not be evaluated at any value of the ",
-         "variances (e.g. residuals of zero): check the response and the fixed effects.", call. = FALSE)
+    phyr_abort("The likelihood of the gaussian model could not be evaluated at any value of the ",
+               "variances (e.g. residuals of zero): check the response and the fixed effects.")
   }
   convcode <- op$convcode
   conv.msg <- op$conv.msg
@@ -1787,8 +1787,8 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
   B.zscore <- B / B.se
   k <- p + nt + 1
   if (!is.null(conv.msg)) {
-    warning("The optimizer did not converge (", conv.msg,
-            "). Estimates may be unreliable. Consider increasing maxit.")
+    phyr_warn("The optimizer did not converge (", conv.msg,
+              "). Estimates may be unreliable. Consider increasing maxit.")
   }
 
   # same structure as the random.effects of the default code (in the order of
@@ -1835,9 +1835,9 @@ pglmm_s2_init <- function(s2.init, q, resid = FALSE) {
   # fit (the ratios, then the residual variance, which is not used)
   if (resid && length(s2.init) == q + 1 && q > 0) return(s2.init[seq_len(q)])
   if (length(s2.init) != 1 && length(s2.init) != q) {
-    stop("s2.init should have one value, or one value per random term (", q, ")",
-         if (resid) paste0(" (or ", q + 1, " values, as ss^2 of a fit, whose last one is not used)"),
-         "; it has ", length(s2.init), ".", call. = FALSE)
+    phyr_abort("s2.init should have one value, or one value per random term (", q, ")",
+               if (resid) paste0(" (or ", q + 1, " values, as ss^2 of a fit, whose last one is not used)"),
+               "; it has ", length(s2.init), ".")
   }
   rep_len(s2.init, q)
 }
@@ -1962,8 +1962,7 @@ pglmm_sparse_default <- function(formula, random.effects, bayes = FALSE) {
 # Stop for the methods that are not available yet for the sparse path
 pglmm_sparse_stop <- function(object, what) {
   if (!is.null(object$sparse)) {
-    stop(what, " is not available yet for models fitted with sparse = TRUE or method = \"Laplace\".",
-         call. = FALSE)
+    phyr_abort(what, " is not available yet for models fitted with sparse = TRUE or method = \"Laplace\".")
   }
   invisible(NULL)
 }

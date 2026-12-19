@@ -594,3 +594,16 @@ test_that("method in any case, optimizer = \"nlminb\", deviance() of PQL fits", 
   md <- pglmm(y ~ 1 + (1 | sp) + (1 | site), d, sparse = FALSE, optimizer = "nlminb")
   expect_equal(md$logLik, m$logLik, tolerance = 1e-6)
 })
+
+test_that("conditions have phyr classes and name the function the user called", {
+  d <- data.frame(sp = rep(paste0("sp", 1:5), 4), site = rep(1:4, each = 5), y = rnorm(20))
+  f <- function() pglmm(y ~ 1 + (1 | sp) + (1 | nosuch), data = d)
+  e <- tryCatch(f(), error = identity)
+  expect_s3_class(e, "phyr_error")
+  expect_identical(conditionCall(e), quote(pglmm()))
+  d$y[1] <- NA
+  expect_message(pglmm(y ~ 1 + (1 | sp), data = d), class = "phyr_message_rows_dropped")
+  d$cnt <- rpois(20, 2)
+  expect_message(pglmm(cnt ~ 1 + (1 | sp), data = d, family = "poisson", method = "PQL",
+                       add.obs.re = TRUE), class = "phyr_message_obs_term")
+})
