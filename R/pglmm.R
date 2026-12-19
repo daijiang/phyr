@@ -1386,15 +1386,16 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
     data$.pglmm_row <- seq_len(nrow(data))
     data$.pglmm_nrow <- nrow(data)
   }
+  fenv <- pglmm_formula_env(formula, parent.frame()) # (the environment of the formula)
   wexpr <- substitute(weights)
-  data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),
+  data <- pglmm_add_weights(data, wexpr, fenv,
                             function() weights)
   vexpr <- substitute(samp_var)
-  data <- pglmm_add_samp_var(data, vexpr, pglmm_formula_env(formula, parent.frame()),
+  data <- pglmm_add_samp_var(data, vexpr, fenv,
                              function() samp_var)
   oexpr <- substitute(offset)
   if (!is.null(oexpr) && inherits(formula, "formula")) {
-    fo <- pglmm_add_offset(formula, as.data.frame(data), oexpr, pglmm_formula_env(formula, parent.frame()),
+    fo <- pglmm_add_offset(formula, as.data.frame(data), oexpr, fenv,
                            function() offset)
     formula <- fo$formula
     data <- fo$data
@@ -1411,7 +1412,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   if (!is.null(sexpr) && inherits(ziformula, "formula") && !is.null(data)) {
     data <- pglmm_add_env_vars(ziformula, as.data.frame(data))
   }
-  data <- pglmm_subset(data, sexpr, pglmm_formula_env(formula, parent.frame()), function() subset,
+  data <- pglmm_subset(data, sexpr, fenv, function() subset,
                        formula)
   z <- pglmm_fit(
     formula = formula, data = data, family = family, cov_ranef = cov_ranef,
@@ -1524,7 +1525,6 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     }
     method <- "Laplace"
   }
-  method.given <- length(method) == 1 # (the default is c("Laplace", "PQL"))
   if (family %in% pglmm_laplace_only_families && !bayes) {
     # negative binomial and Gamma models are only fitted with the Laplace
     # approximation (PQL has no likelihood to estimate their dispersion with)
@@ -1647,14 +1647,10 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
            "install.packages(\"INLA\", repos = c(getOption(\"repos\"), ",
            "INLA = \"https://inla.r-inla-download.org/R/stable\"), dep = TRUE).", call. = FALSE)
     }
-    if ((family %nin% c("gaussian", "binomial", "poisson", "nbinomial", "Gamma", "beta", "betabinomial",
-                        "zeroinflated.binomial", "zeroinflated.poisson", "zeroinflated.nbinomial"))) {
-      stop("This family is not available with bayes = TRUE.", call. = FALSE)
-    }
   }
 
 
-  prep_re <- if (is.null(random.effects)) TRUE else FALSE
+  prep_re <- is.null(random.effects)
   if (prep_re) {
     # random terms of the formula, parsed and checked once for all the code
     # paths (pglmm_parse_re()): the formula is then in its standard form

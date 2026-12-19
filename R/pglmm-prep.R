@@ -847,9 +847,8 @@ pglmm_check_dup_labels <- function(x, g, what = paste0("cov_ranef$", g)) {
 # The family: a name of the families of pglmm(), with a suggestion for a
 # misspelled one
 pglmm_check_family <- function(family, bayes) {
+  # (the same families with bayes = TRUE and FALSE)
   fams <- c("gaussian", pglmm_laplace_families)
-  if (bayes) fams <- c("gaussian", "binomial", "poisson", "nbinomial", "Gamma", "beta", "betabinomial",
-                       "zeroinflated.binomial", "zeroinflated.poisson", "zeroinflated.nbinomial")
   if (is.character(family) && length(family) == 1 && family %in% fams) return(invisible(NULL))
   near <- if (is.character(family) && length(family) == 1) {
     fams[utils::adist(tolower(family), tolower(fams)) <= 2]
@@ -1098,10 +1097,10 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
 pglmm_check_response <- function(y, family = NULL, data = NULL, bayes = FALSE) {
   if (is.character(y)) {
     stop("The response is a character vector: give numbers",
-         if (is.null(family) || family %in% c("binomial", "zeroinflated.binomial", "betabinomial"))
+         if (is.null(family) || family %in% pglmm_binomial_families)
            ", or a factor or logical for binomial models", ".", call. = FALSE)
   }
-  binom <- !is.null(family) && family %in% c("binomial", "zeroinflated.binomial", "betabinomial")
+  binom <- !is.null(family) && family %in% pglmm_binomial_families
   if (is.matrix(y) && ncol(y) > 1 && !(binom && ncol(y) == 2)) {
     stop("The response is a matrix of ", ncol(y), " columns: ",
          if (binom) "binomial responses with more than one trial are cbind(successes, failures)."

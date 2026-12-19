@@ -293,17 +293,18 @@ pglmm_compare <- function(formula, family = "gaussian",
          call. = FALSE)
   }
   wexpr <- substitute(weights)
-  data <- pglmm_add_weights(data, wexpr, pglmm_formula_env(formula, parent.frame()),
+  fenv <- pglmm_formula_env(formula, parent.frame()) # (the environment of the formula)
+  data <- pglmm_add_weights(data, wexpr, fenv,
                             function() weights)
   # known sampling variances (pglmm()): the phylogenetic term and the residual
   # (unless add.obs.re = FALSE), with absolute variances, whose starting values
   # are by default those of the fit (not s2.init = 1)
   vexpr <- substitute(samp_var)
-  data <- pglmm_add_samp_var(data, vexpr, pglmm_formula_env(formula, parent.frame()),
+  data <- pglmm_add_samp_var(data, vexpr, fenv,
                              function() samp_var)
   if (!is.null(pglmm_samp_var(data)) && missing(s2.init)) s2.init <- NULL
   oexpr <- substitute(offset)
-  fo <- pglmm_add_offset(formula, data, oexpr, pglmm_formula_env(formula, parent.frame()),
+  fo <- pglmm_add_offset(formula, data, oexpr, fenv,
                          function() offset)
   formula <- fo$formula
   data <- fo$data
@@ -313,7 +314,7 @@ pglmm_compare <- function(formula, family = "gaussian",
   data <- pglmm_add_env_vars(formula, data)
   sexpr <- substitute(subset)
   rn0 <- rownames(data)
-  data <- pglmm_subset(data, sexpr, pglmm_formula_env(formula, parent.frame()), function() subset,
+  data <- pglmm_subset(data, sexpr, fenv, function() subset,
                        formula)
   # (the species left out by subset are dropped from phy without the warning
   # below)

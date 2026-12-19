@@ -82,6 +82,9 @@ pglmm_laplace_families <- c("binomial", "poisson", "nbinomial", "Gamma", "betabi
 pglmm_laplace_only_families <- c("nbinomial", "Gamma", "betabinomial", "beta", "zeroinflated.poisson",
                                  "zeroinflated.nbinomial", "zeroinflated.binomial")
 
+# binomial families (responses of 0/1, cbind(successes, failures) or proportions)
+pglmm_binomial_families <- c("binomial", "zeroinflated.binomial", "betabinomial")
+
 # families whose data are numbers of successes out of trials (cbind(), or
 # proportions with the numbers of trials as weights)
 pglmm_trials_family <- function(family) {
