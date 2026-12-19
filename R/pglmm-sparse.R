@@ -373,24 +373,20 @@ pglmm_matrix_tree <- function(V, tol = 1e-10, max.n = 10000) {
 # (tree = TRUE) or is not that of a phylogeny
 pglmm_matrix_hint <- function(what, tree) {
   key <- if (tree) "matrix.tree.hint.shown" else "matrix.dense.hint.shown"
-  if (!isTRUE(getOption("phyr.matrix.hint", TRUE)) || isTRUE(.phyr_state[[key]])) {
-    return(invisible(FALSE))
-  }
-  .phyr_state[[key]] <- TRUE
+  if (pglmm_hint_off("phyr.matrix.hint", key)) return(invisible(FALSE))
   if (tree) {
-    message("The covariance matrix ", what, " is that of a phylogeny: pglmm() recovered the ",
-            "phylogeny and uses its sparse precision matrix. If you have the phylogeny, give it ",
-            "instead (e.g. cov_ranef = list(sp = tree)): this gives the same model, without the ",
-            "conversion. This message is shown once per session; set ",
-            "options(phyr.matrix.hint = FALSE) to turn it off.")
+    pglmm_hint_show("phyr.matrix.hint", key = key,
+                    "The covariance matrix ", what, " is that of a phylogeny: pglmm() recovered the ",
+                    "phylogeny and uses its sparse precision matrix. If you have the phylogeny, give it ",
+                    "instead (e.g. cov_ranef = list(sp = tree)): this gives the same model, without the ",
+                    "conversion.")
   } else {
-    message("The covariance matrix ", what, " is not that of a phylogeny (to numerical ",
-            "precision), so pglmm() uses its dense inverse, which is slow with many levels. If it ",
-            "comes from a phylogeny (e.g. with transformed branch lengths), give the phylogeny ",
-            "instead (e.g. cov_ranef = list(sp = tree)), which is much faster. This message is ",
-            "shown once per session; set options(phyr.matrix.hint = FALSE) to turn it off.")
+    pglmm_hint_show("phyr.matrix.hint", key = key,
+                    "The covariance matrix ", what, " is not that of a phylogeny (to numerical ",
+                    "precision), so pglmm() uses its dense inverse, which is slow with many levels. If it ",
+                    "comes from a phylogeny (e.g. with transformed branch lengths), give the phylogeny ",
+                    "instead (e.g. cov_ranef = list(sp = tree)), which is much faster.")
   }
-  invisible(TRUE)
 }
 
 # Random terms of the formula for the sparse path: a list with one element per

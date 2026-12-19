@@ -1662,6 +1662,20 @@ pglmm_sparse_terms_re <- function(random.effects, obs) {
 # environment to remember that the hint was shown in this session
 .phyr_state <- new.env(parent = emptyenv())
 
+# Whether the hint `key` is off: turned off with options(<option> = FALSE), or
+# already shown in this session
+pglmm_hint_off <- function(option, key) {
+  !isTRUE(getOption(option, TRUE)) || isTRUE(.phyr_state[[key]])
+}
+
+# Shows the hint `key` (once per session), with how to turn it off
+pglmm_hint_show <- function(option, ..., key) {
+  .phyr_state[[key]] <- TRUE
+  message(..., " This message is shown once per session; set options(", option,
+          " = FALSE) to turn it off.")
+  invisible(TRUE)
+}
+
 # TRUE if R on a Mac uses the reference BLAS while the Accelerate version that
 # comes with R is available
 blas_hint_needed <- function(sysname = Sys.info()[["sysname"]],
@@ -1674,7 +1688,7 @@ blas_hint_needed <- function(sysname = Sys.info()[["sysname"]],
 # One message per session, for models with many observations fitted on a Mac
 # where R uses the (slow) reference BLAS. Nothing is changed on the computer.
 pglmm_blas_hint <- function(n, min.n = 1000) {
-  if (!isTRUE(getOption("phyr.blas.hint", TRUE)) || isTRUE(.phyr_state$blas.hint.shown)) {
+  if (pglmm_hint_off("phyr.blas.hint", "blas.hint.shown")) {
     return(invisible(FALSE))
   }
   if (is.null(n) || n < min.n) {
@@ -1684,21 +1698,19 @@ pglmm_blas_hint <- function(n, min.n = 1000) {
   if (!needed) {
     return(invisible(FALSE))
   }
-  .phyr_state$blas.hint.shown <- TRUE
-  message(
+  pglmm_hint_show(
+    "phyr.blas.hint", key = "blas.hint.shown",
     "R is using the reference BLAS library, which is slow for large models. ",
     "On a Mac, R can use Apple's Accelerate instead, which can make pglmm() several times faster: ",
     "see 'Which BLAS is used and how can it be changed?' in the R for macOS FAQ ",
-    "(https://cran.r-project.org/bin/macosx/RMacOSX-FAQ.html). ",
-    "This message is shown once per session; set options(phyr.blas.hint = FALSE) to turn it off."
+    "(https://cran.r-project.org/bin/macosx/RMacOSX-FAQ.html)."
   )
-  invisible(TRUE)
 }
 
 # Suggest sparse = TRUE for large models whose covariance matrices all come from
 # phylogenies (shown once per session; options(phyr.sparse.hint = FALSE) turns it off).
 pglmm_sparse_hint <- function(n, covs, min.n = 2000, min.sp = 300) {
-  if (!isTRUE(getOption("phyr.sparse.hint", TRUE)) || isTRUE(.phyr_state$sparse.hint.shown)) {
+  if (pglmm_hint_off("phyr.sparse.hint", "sparse.hint.shown")) {
     return(invisible(FALSE))
   }
   covs <- Filter(Negate(is.null), covs)
@@ -1709,13 +1721,11 @@ pglmm_sparse_hint <- function(n, covs, min.n = 2000, min.sp = 300) {
   if (n < min.n && n.sp < min.sp) {
     return(invisible(FALSE))
   }
-  .phyr_state$sparse.hint.shown <- TRUE
-  message(
+  pglmm_hint_show(
+    "phyr.sparse.hint", key = "sparse.hint.shown",
     "This model is large; sparse = TRUE fits the same model with the sparse precision ",
-    "matrix of the phylogeny, which is usually much faster and uses less memory (see ?pglmm). ",
-    "This message is shown once per session; set options(phyr.sparse.hint = FALSE) to turn it off."
+    "matrix of the phylogeny, which is usually much faster and uses less memory (see ?pglmm)."
   )
-  invisible(TRUE)
 }
 
 # Suggest pglmm_compare() when a phylogenetic term such as (1 | sp__) (not
@@ -1724,7 +1734,7 @@ pglmm_sparse_hint <- function(n, covs, min.n = 2000, min.sp = 300) {
 # confounded with the residual (or observation-level) variance. Shown once per
 # session; options(phyr.compare.hint = FALSE) turns it off.
 pglmm_compare_hint <- function(specs, data) {
-  if (!isTRUE(getOption("phyr.compare.hint", TRUE)) || isTRUE(.phyr_state$compare.hint.shown)) {
+  if (pglmm_hint_off("phyr.compare.hint", "compare.hint.shown")) {
     return(invisible(FALSE))
   }
   # variables of phylogenetic intercepts such as (1 | sp__) (specs of pglmm_parse_re())
@@ -1741,13 +1751,11 @@ pglmm_compare_hint <- function(specs, data) {
     return(invisible(FALSE))
   }
   v <- vars[one.row][1]
-  .phyr_state$compare.hint.shown <- TRUE
-  message(
+  pglmm_hint_show(
+    "phyr.compare.hint", key = "compare.hint.shown",
     "Each level of '", v, "' has only one row: the non-phylogenetic term (1 | ", v, ") that ",
     "pglmm() adds with (1 | ", v, "__) is then confounded with the residual variance. ",
     "For comparative data (one row per species), pglmm_compare() fits the model with the ",
-    "phylogenetic term only. This message is shown once per session; set ",
-    "options(phyr.compare.hint = FALSE) to turn it off."
+    "phylogenetic term only."
   )
-  invisible(TRUE)
 }
