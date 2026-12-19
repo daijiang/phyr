@@ -2,24 +2,18 @@
 #' @importFrom Rcpp sourceCpp
 NULL
 
-#' @importFrom ape read.tree write.tree drop.tip compute.brlen vcv.phylo vcv is.rooted
+#' @importFrom ape drop.tip compute.brlen vcv.phylo vcv is.rooted
 #' @importClassesFrom Matrix dgCMatrix
 #' @importMethodsFrom Matrix t solve %*% determinant diag crossprod tcrossprod image
-#' @importFrom methods as show is hasArg
-#' @importFrom graphics par image
+#' @importFrom methods as show is
+#' @importFrom graphics image
 #' @importFrom utils compareVersion packageVersion modifyList
 #' @import stats
 NULL
 
-# issues come with dplyr and the pipe...
-if(getRversion() >= "2.15.1") 
-  utils::globalVariables(c("effect_type", "lower", "upper", "..density..",
-                           "val", "var", "sig", ".pglmm_weights"))
-
-
-logit <- make.link("logit")$linkfun
-
-inv.logit <- make.link("logit")$linkinv
+# the columns used by dplyr and ggplot2 (e.g. in plot_bayes())
+utils::globalVariables(c("effect_type", "lower", "upper", "key",
+                         "val", "var", "sig", ".pglmm_weights"))
 
 #' Remove species that are not observed in any site
 #'
