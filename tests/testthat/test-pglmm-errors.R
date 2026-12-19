@@ -523,3 +523,25 @@ test_that("gaussian models with no more observations than fixed effects give a c
   expect_error(qpglmm(y ~ x + (1 | sp__), b$d, cov_ranef = cr),
                "The likelihood of the gaussian model could not be evaluated")
 })
+
+test_that("the dense code (PQL) checks the response of the family, as the sparse code", {
+  # (it failed inside glm(), "y values must be 0 <= y <= 1", or solve(),
+  # "solution not found")
+  b <- err_data()
+  d <- b$d
+  cr <- list(sp = b$phy)
+  d$two <- ifelse(d$pa == 1, 2, 0)
+  d$half <- d$pa
+  d$half[1] <- 0.5
+  d$neg <- rpois(40, 2)
+  d$neg[1] <- -1
+  d$zero <- 0
+  for (sparse in c(TRUE, FALSE)) {
+    pql <- function(f, family) pglmm(f, d, family, cov_ranef = cr, method = "PQL", sparse = sparse)
+    expect_error(pql(two ~ x + (1 | sp__), "binomial"), "should be 0 or 1")
+    expect_error(pql(half ~ x + (1 | sp__), "binomial"), "should be integers")
+    expect_error(pql(neg ~ x + (1 | sp__), "poisson"), "needs counts \\(zero or larger\\)")
+    expect_error(pql(zero ~ x + (1 | sp__), "binomial"), "0 \\(no success\\) for all")
+    expect_error(pql(zero ~ x + (1 | sp__), "poisson"), "The response is 0 for all observations")
+  }
+})

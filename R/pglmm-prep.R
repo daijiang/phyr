@@ -1019,6 +1019,7 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
     stop("The response has ", nb, " infinite value", if (nb > 1) "s", " (e.g. log(0)); drop ",
          if (nb > 1) "these rows" else "this row", " or transform the response otherwise.", call. = FALSE)
   }
+  if (!bayes) pglmm_check_family_response(y, family, data)
   X <- model.matrix(attr(mf, "terms"), data = mf)
   bad <- colnames(X)[colSums(!is.finite(X)) > 0]
   if (length(bad)) {
@@ -1089,6 +1090,29 @@ pglmm_check_response <- function(y, family = NULL, data = NULL, bayes = FALSE) {
             "(and AIC) is not that of counts.", call. = FALSE)
   }
   invisible(NULL)
+}
+
+# The checks of the response of the family (spec$check of
+# pglmm_family_spec()) before the code paths are chosen, so that all of them
+# (bayes = FALSE) give the same errors: the sparse and Laplace code check it
+# (pglmm_glmm_data()), but the dense code (PQL) failed inside glm() ("y values
+# must be 0 <= y <= 1") or solve() ("solution not found", for a binomial
+# response of zeros). y: the response of the model frame of the rows used.
+# Proportions of binomial models with their numbers of trials as weights are
+# left to pglmm_glmm_data(), which has errors of its own for them.
+pglmm_check_family_response <- function(y, family, data) {
+  spec <- pglmm_family_spec(family)
+  if (is.null(spec) || is.character(y)) return(invisible(NULL))
+  if (pglmm_trials_family(family) && !is.null(pglmm_prior_weights(data))) return(invisible(NULL))
+  if (is.factor(y)) y <- as.numeric(y != levels(y)[1])
+  if (is.matrix(y) && ncol(y) == 2) {
+    size <- rowSums(y)
+    y <- y[, 1]
+  } else {
+    size <- rep(1, NROW(y))
+  }
+  y <- as.numeric(y)
+  spec$check(y, size)
 }
 
 # Checks the starting values given to pglmm(), once for all the engines:
