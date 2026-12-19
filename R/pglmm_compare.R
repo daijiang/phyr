@@ -276,14 +276,15 @@ pglmm_compare <- function(formula, family = "gaussian",
   # method is matched by pglmm_fit() ("Laplace" for the families without PQL)
   if (!inherits(phy, "phylo")) stop("phy must be a phylogeny with class 'phylo'.", call. = FALSE)
   pglmm_check_dup_labels(phy, "sp", "phy")
+  # a formula given as a string, in the environment of the call (before the
+  # check of its random terms, which findbars() does not find in a string)
+  if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
   if (!is.null(reformulas::findbars(formula))) {
     stop("The formula of pglmm_compare() has fixed effects only: the phylogenetic random term ",
          "is added automatically. Use pglmm() for models with other random terms.", call. = FALSE)
   }
   family <- pglmm_family_name(family) # (stops when the data are given as family)
   na.action <- pglmm_na_action_arg(na.action)
-  # a formula given as a string, in the environment of the call
-  if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
   data <- as.data.frame(data) # in case of tibbles
   # (the species are the row names of data: without them, all the tips were
   # dropped from phy, with an error about cov_ranef)

@@ -235,6 +235,8 @@ test_that("pglmm_compare checks its data", {
   rownames(d)[1] <- "not_a_tip"
   expect_error(pglmm_compare(yg ~ x, data = d, phy = cmp$phy), "not in phy")
   expect_error(pglmm_compare(yg ~ x + (1 | sp), data = cmp$d, phy = cmp$phy), "fixed effects only")
+  # (also a formula given as a string)
+  expect_error(pglmm_compare("yg ~ x + (1 | sp)", data = cmp$d, phy = cmp$phy), "fixed effects only")
   # missing values in the response: the same as without these rows
   d <- cmp$d
   d$yg[c(3, 10)] <- NA
