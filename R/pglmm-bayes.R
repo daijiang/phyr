@@ -1334,3 +1334,70 @@ pglmm_bayes_prior_check <- function(out, variances, family, base_family, random.
           "informative alternative.", call. = FALSE)
   invisible(NULL)
 }
+
+# Initial values of bayes = TRUE with the dense code (sparse = FALSE) and
+# ML.init = TRUE: from the fit by maximum likelihood of the dense code
+# (gaussian, binomial and poisson models), or of the sparse code (Laplace)
+# for the other families, whose terms have the names of random.effects. m:
+# the list of pglmm_fit(); formula, data and random.effects: those of the
+# dense code (prep_dat_pglmm()). Returns list(s2.init, B.init).
+pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
+  family <- m$family
+  s2.init <- m$s2.init
+  B.init <- m$B.init
+  if (!m$ML.init) return(list(s2.init = s2.init, B.init = B.init))
+  # INLA takes the variances in the order of random.effects; the fit gives
+  # those of the terms with one value per level (s2r) and of the nested terms
+  # (s2n); NULL (the default initial values) if they do not match the terms
+  ml_init_s2 <- function(z) {
+    nested <- vapply(random.effects, length, 1L) %in% c(1, 2, 4)
+    if (length(z$s2r) != sum(!nested) || length(z$s2n) != sum(nested)) return(NULL)
+    s2 <- numeric(length(random.effects))
+    s2[!nested] <- z$s2r
+    s2[nested] <- z$s2n
+    s2
+  }
+  if (family == "gaussian") {
+    ML.init.z <- try(communityPGLMM.gaussian(
+      formula = formula, data = data, random.effects = random.effects, REML = m$REML,
+      s2.init = s2.init, B.init = B.init, reltol = m$reltol, maxit = m$maxit,
+      verbose = m$verbose, cpp = m$cpp, optimizer = m$optimizer
+    ))
+    if (!inherits(ML.init.z, "try-error")) {
+      s2 <- ml_init_s2(ML.init.z)
+      s2.init <- if (!is.null(s2)) c(s2, ML.init.z$s2resid)
+      B.init <- ML.init.z$B[, 1, drop = TRUE]
+    } else {
+      warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE)
+    }
+  } else if (family %in% c("binomial", "poisson")) { # this may take too long if dataset is large...
+    if (is.null(s2.init)) s2.init <- 0.25
+    ML.init.z <- try(communityPGLMM.glmm(
+      formula = formula, data = data, family = family, random.effects = random.effects,
+      REML = m$REML, s2.init = s2.init, B.init = B.init, reltol = m$reltol, maxit = m$maxit,
+      tol.pql = m$tol.pql, maxit.pql = m$maxit.pql, verbose = m$verbose, cpp = m$cpp,
+      optimizer = m$optimizer
+    ))
+    if (!inherits(ML.init.z, "try-error")) {
+      s2.init <- ml_init_s2(ML.init.z)
+      B.init <- ML.init.z$B[, 1, drop = TRUE]
+    } else {
+      warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE)
+    }
+  } else if (m$prep_re) {
+    init <- pglmm_bayes_ml_init(
+      formula = m$fm_original, data = data, family = family, cov_ranef = m$cov_ranef,
+      random.effects = NULL, REML = m$REML, add.obs.re = m$add.obs.re, maxit = m$maxit,
+      standardize_cov = m$standardize_cov, phylo_only = m$phylo_only, terms = names(random.effects),
+      repulsion = m$repulsion
+    )
+    if (!is.null(init)) {
+      s2.init <- init$s2
+      B.init <- init$B
+    }
+  } else {
+    warning("ML.init is only available with random terms in the formula for family = \"", family,
+            "\" and sparse = FALSE.", call. = FALSE)
+  }
+  list(s2.init = s2.init, B.init = B.init)
+}
