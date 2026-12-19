@@ -734,3 +734,22 @@ test_that("pcd_pred() checks its pool and takes a phylogeny as second argument",
   expect_identical(a, pcd_pred(comm_a, tree = phylotree, reps = 5))
   expect_error(pcd_pred(comm_a, phylotree, tree = phylotree), "`comm_2` is a phylogeny")
 })
+
+test_that("pcd() reports dropped species and empty sites once", {
+  tr <- ape::rcoal(6, tip.label = paste0("t", 1:6))
+  cm <- matrix(c(1, 1, 0, 0, 0, 0, 1,
+                 0, 0, 0, 0, 0, 0, 1,
+                 1, 0, 1, 1, 0, 0, 0,
+                 0, 0, 0, 1, 1, 1, 0), 4, byrow = TRUE,
+               dimnames = list(paste0("s", 1:4), c(paste0("t", 1:6), "zz")))
+  msgs <- character(0)
+  warns <- list()
+  withCallingHandlers(
+    pcd(cm, tr, reps = 10),
+    message = function(m) { msgs <<- c(msgs, conditionMessage(m)); invokeRestart("muffleMessage") },
+    warning = function(w) { warns <<- c(warns, list(w)); invokeRestart("muffleWarning") })
+  expect_length(grep("Dropping 1 species", msgs), 1)
+  expect_length(warns, 1)
+  expect_match(conditionMessage(warns[[1]]), "Removing sites that have no species")
+  expect_null(conditionCall(warns[[1]]))
+})

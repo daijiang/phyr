@@ -124,14 +124,6 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
 #' x1 = pcd_pred(comm_1 = comm_a, comm_2 = comm_b, tree = phylotree, reps = 100)
 #' pcd(comm = comm_a, tree = phylotree, expectation = x1)
 pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...) {
-  if (is.null(expectation)) {
-    expectation = pcd_pred(comm_1 = comm, tree = tree, ...)
-  }
-  nsp_pool = expectation$nsp_pool
-  nsr = expectation$nsr
-  SSii = expectation$psv_bar
-  SCii = expectation$psv_pool
-
   # presence/absence, and the correlation matrix of the species (as in
   # pcd_pred(): the covariances of the whole phylogeny, so that D does not
   # depend on the other species of the pool)
@@ -139,6 +131,14 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
   dat = align_comm_V(comm, tree, scale.vcv = TRUE)
   V = dat$Cmatrix
   comm = rm_site_noobs(dat$comm, warn = TRUE)
+  if (is.null(expectation)) {
+    # (from the checked communities: the same pool, without repeating messages)
+    expectation = pcd_pred(comm_1 = comm, tree = tree, ...)
+  }
+  nsp_pool = expectation$nsp_pool
+  nsr = expectation$nsr
+  SSii = expectation$psv_bar
+  SCii = expectation$psv_pool
   # the species of the communities must be in the pool of the expectation
   # (sp_pool; not in the results of pcd_pred() of phyr before 1.9.7)
   if (!is.null(expectation$sp_pool)) {

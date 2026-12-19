@@ -33,7 +33,7 @@ inv.logit <- make.link("logit")$linkinv
 rm_sp_noobs = function(df, warn = FALSE) {
   if (any(colSums(df) == 0)) {
     if(warn)
-      warning("Removing species that were not appear in any sites", immediate. = TRUE)
+      warning("Removing species that do not appear in any site", immediate. = TRUE, call. = FALSE)
     df = df[, -which(colSums(df) == 0), drop = FALSE]
   }
   df
@@ -52,7 +52,7 @@ rm_sp_noobs = function(df, warn = FALSE) {
 rm_site_noobs = function(df, warn = FALSE) {
   if (any(rowSums(df) == 0)) {
     if(warn)
-      warning("Removing sites that have no species", immediate. = TRUE)
+      warning("Removing sites that have no species", immediate. = TRUE, call. = FALSE)
     df = df[-which(rowSums(df) == 0), , drop = FALSE]
   }
   df
