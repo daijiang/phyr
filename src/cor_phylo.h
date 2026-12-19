@@ -71,6 +71,10 @@ public:
           const arma::mat& M,
           const LogLikInfo& other);
   // (the implicit copy constructor copies all the members)
+
+private:
+  void set_data(const arma::mat& X, const std::vector<arma::mat>& U, const arma::mat& M,
+                const bool& make_UU, const std::string& task);
   
 };
 
@@ -249,90 +253,31 @@ inline arma::mat make_L(const arma::vec& par, const uint_t& p) {
   return L;
   
 }
-inline arma::mat make_L(NumericVector par, const uint_t& p) {
-  
-  arma::mat L(p, p, arma::fill::zeros);
-  
-  if (par.size() == static_cast<int>((static_cast<double>(p) / 2) * (1 + p) + p)) {
-    
-    for (uint_t i = 0, j = 0, k = p - 1; i < p; i++) {
-      for (uint_t l = 0; l < (k-j+1); l++) L(i+l, i) = par[j+l];
-      j = k + 1;
-      k += (p - i - 1);
-    }
-    
-  } else if (par.size() == static_cast<int>(2 * p)) {
-    
-    for (uint_t i = 0; i < p; i++) {
-      L(i, i) = par[i];
-    }
-    
-  } else {
-    
-    stop("\nINTERNAL ERROR: inappropriate length of `par` inside `make_L`");
-    
-  }
-  
-  return L;
-  
-}
 
-
-
-
-inline arma::vec make_d(NumericVector par, 
-                        const uint_t& p,
-                        const bool& constrain_d, 
-                        const double& lower_d,
-                        bool& return_max) {
-  arma::vec d(p, arma::fill::zeros);
-  return_max = false;
-  uint_t size_ = par.size();
-  if (constrain_d) {
-    arma::vec logit_d(p, arma::fill::zeros);
-    for (uint_t i = 0, j = (size_ - p); j < size_; i++, j++) {
-      logit_d(i) = par[j];
-    }
-    /*  --------------------------------  */
-    // In function `cor_phylo_LL`, `return_max = true` indicates to return a huge value
-    if (arma::max(arma::abs(logit_d)) > 10) {
-      return_max = true;
-      return d;
-    }
-    /*  --------------------------------  */
-    
-    for (uint_t i = 0; i < p; i++) d(i) = 1/(1 + std::exp(-1 * logit_d(i)));
-    // If you ever want to allow this to be changed:
-    double upper_d = 1.0;
-    d *= (upper_d - lower_d);
-    d += lower_d;
-  } else {
-    // d = lower_d + exp(par): lower_d is a bound, and the optimizers can move
-    // d towards it (par towards -Inf) without stopping at d = lower_d
-    d.set_size(p);
-    for (uint_t i = 0, j = (size_ - p); j < size_; i++, j++) {
-      if (par[j] > std::log(10.0)) {
-        return_max = true;
-        return d;
-      }
-      d(i) = std::exp(par[j]);
-    }
-    d += lower_d;
-  }
-  return d;
-}
+// d from the last p parameters: lower_d + (1 - lower_d) / (1 + exp(-par)) with
+// constrain_d, lower_d + exp(par) otherwise. With return_max (in the
+// log-likelihood), *return_max is set when the parameters are outside the range
+// where the log-likelihood is evaluated (|logit(d)| > 10, or d - lower_d > 10),
+// and d is then not computed: cor_phylo_LL() returns a huge value.
 inline arma::vec make_d(const arma::vec& par, const uint_t& p,
-                        const bool& constrain_d, const double& lower_d) {
+                        const bool& constrain_d, const double& lower_d,
+                        bool* return_max = nullptr) {
   arma::vec d(p, arma::fill::zeros);
+  arma::vec x = par.tail(p);
+  if (return_max) {
+    *return_max = constrain_d ? arma::max(arma::abs(x)) > 10 : arma::any(x > std::log(10.0));
+    if (*return_max) return d;
+  }
   if (constrain_d) {
-    arma::vec logit_d = par.tail(p);
-    for (uint_t i = 0; i < p; i++) d(i) = 1 / (1 + std::exp(-1 * logit_d(i)));
+    for (uint_t i = 0; i < p; i++) d(i) = 1 / (1 + std::exp(-1 * x(i)));
     // If you ever want to allow this to be changed:
     double upper_d = 1.0;
     d *= (upper_d - lower_d);
     d += lower_d;
   } else {
-    d = arma::exp(par.tail(p));
+    // (lower_d is a bound, and the optimizers can move d towards it, par
+    // towards -Inf, without stopping at d = lower_d)
+    d = arma::exp(x);
     d += lower_d;
   }
   return d;
@@ -429,19 +374,6 @@ inline arma::mat make_iD(const LogLikInfo& ll_info,
   safe_chol(iD, "bootstrapping-matrices setup");
   iD = iD.t();
   return iD;
-}
-
-
-// Standardize Vphy matrix
-inline arma::mat clean_Vphy(const arma::mat& Vphy_) {
-  double n = static_cast<double>(Vphy_.n_rows);
-  arma::mat Vphy = Vphy_;
-  Vphy /= Vphy_.max();
-  double val, sign;
-  arma::log_det(val, sign, Vphy);
-  val = std::exp(val / n);
-  Vphy /= val;
-  return Vphy;
 }
 
 

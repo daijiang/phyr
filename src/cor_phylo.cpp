@@ -57,11 +57,13 @@ double cor_phylo_LL(NumericVector par,
   uint_t n = Vphy.n_rows;
   uint_t p = XX.n_rows / n;
   
-  arma::mat L = make_L(par, p);
+  // (a view of par, without a copy)
+  const arma::vec parv(par.begin(), par.size(), false, true);
+  arma::mat L = make_L(parv, p);
   
   arma::mat R = L.t() * L;
   
-  arma::vec d = make_d(par, p, constrain_d, lower_d, return_max);
+  arma::vec d = make_d(parv, p, constrain_d, lower_d, &return_max);
   if (return_max) return MAX_RETURN;
   
   // OU transform
@@ -133,11 +135,8 @@ std::vector<double> return_rcond_vals(const LogLikInfo& ll_info) {
   const arma::mat& MM(ll_info.MM);
   const arma::mat& Vphy(ll_info.Vphy);
   const arma::mat& tau(ll_info.tau);
-  // const bool& REML(ll_info.REML);
   const bool& constrain_d(ll_info.constrain_d);
   const double& lower_d(ll_info.lower_d);
-  // const bool& verbose(ll_info.verbose);
-  // const double& rcond_threshold(ll_info.rcond_threshold);
   
   std::vector<double> rconds_out(2);
   
@@ -466,7 +465,6 @@ LogLikInfo::LogLikInfo(const arma::mat& X,
     verbose(verbose_), rcond_threshold(rcond_threshold_), iters(0) {
   
   uint_t n = Vphy_.n_rows;
-  uint_t p = X.n_cols;
   
   Vphy = Vphy_;
   Vphy /= Vphy_.max();
@@ -477,55 +475,7 @@ LogLikInfo::LogLikInfo(const arma::mat& X,
   
   tau = arma::vec(n, arma::fill::ones) * Vphy.diag().t() - Vphy;
   
-  arma::mat Xs = X;
-  std::vector<arma::mat> Us = U;
-  arma::mat Ms = M;
-  standardize_matrices(Xs, Us, Ms);
-  
-  
-  XX = arma::reshape(Xs, Xs.n_elem, 1);
-  MM = flex_pow(Ms, 2);
-  MM.reshape(MM.n_elem, 1);
-  UU = arma::kron(arma::eye<arma::mat>(p,p),
-                  arma::mat(n, 1, arma::fill::ones));
-  
-  if (U.size() > 0) {
-    arma::vec zeros(p, arma::fill::zeros);
-    for (uint_t i = 0; i < p; i++) {
-      arma::vec dd = zeros;
-      dd[i] = 1;
-      arma::mat u = arma::kron(dd, Us[i]);
-      for (uint_t j = 0; j < u.n_cols; j++) {
-        // constant covariates are dropped (as in make_B_B_cov)
-        if (arma::stddev(U[i].col(j)) > 0) {
-          UU.insert_cols(UU.n_cols,1);
-          UU.col(UU.n_cols-1) = u.col(j);
-        }
-      }
-    }
-  }
-  
-  arma::mat L;
-  arma::mat eps = Xs;
-  if (U.size() > 0) {
-    for (uint_t i = 0; i < p; i++) {
-      if (U[i].n_cols > 0) {
-        const arma::mat& x(Us[i]);
-        const arma::vec& y(Xs.col(i));
-        arma::vec coef = arma::solve(x, y);
-        arma::vec res = y - x * coef;
-        eps.col(i) = res;
-      } else {
-        eps.col(i) = Xs.col(i) - arma::mean(Xs.col(i));
-      }
-    }
-  }
-  L = arma::cov(eps);
-  safe_chol(L, "model fitting");
-  L = L.t();
-  
-  par0 = make_par(p, L, no_corr, constrain_d);
-  min_par = par0;
+  set_data(X, U, M, true, "model fitting");
 
 }
 
@@ -551,6 +501,23 @@ LogLikInfo::LogLikInfo(const arma::mat& X,
     no_corr(other.no_corr), constrain_d(other.constrain_d), lower_d(other.lower_d),
     verbose(other.verbose), rcond_threshold(other.rcond_threshold), iters(0) {
 
+  set_data(X, U, M, false, "a bootstrap replicate");
+
+}
+
+
+/*
+ The standardized data (XX, MM), the design matrix UU of the standardized
+ covariates (when make_UU; the bootstrap replicates keep that of the data), and
+ the starting values (par0, min_par) from the covariance of the residuals of
+ the variates on their covariates. `task` names the step in the error of a
+ failed Cholesky decomposition.
+ */
+void LogLikInfo::set_data(const arma::mat& X, const std::vector<arma::mat>& U,
+                          const arma::mat& M, const bool& make_UU,
+                          const std::string& task) {
+  
+  uint_t n = X.n_rows;
   uint_t p = X.n_cols;
   
   arma::mat Xs = X;
@@ -558,10 +525,29 @@ LogLikInfo::LogLikInfo(const arma::mat& X,
   arma::mat Ms = M;
   standardize_matrices(Xs, Us, Ms);
   
-  
   XX = arma::reshape(Xs, Xs.n_elem, 1);
   MM = flex_pow(Ms, 2);
   MM.reshape(MM.n_elem, 1);
+  
+  if (make_UU) {
+    UU = arma::kron(arma::eye<arma::mat>(p,p),
+                    arma::mat(n, 1, arma::fill::ones));
+    if (U.size() > 0) {
+      arma::vec zeros(p, arma::fill::zeros);
+      for (uint_t i = 0; i < p; i++) {
+        arma::vec dd = zeros;
+        dd[i] = 1;
+        arma::mat u = arma::kron(dd, Us[i]);
+        for (uint_t j = 0; j < u.n_cols; j++) {
+          // constant covariates are dropped (as in make_B_B_cov)
+          if (arma::stddev(U[i].col(j)) > 0) {
+            UU.insert_cols(UU.n_cols,1);
+            UU.col(UU.n_cols-1) = u.col(j);
+          }
+        }
+      }
+    }
+  }
   
   arma::mat L;
   arma::mat eps = Xs;
@@ -573,16 +559,18 @@ LogLikInfo::LogLikInfo(const arma::mat& X,
         arma::vec coef = arma::solve(x, y);
         arma::vec res = y - x * coef;
         eps.col(i) = res;
+      } else {
+        eps.col(i) = Xs.col(i) - arma::mean(Xs.col(i));
       }
     }
   }
   L = arma::cov(eps);
-  safe_chol(L, "a bootstrap replicate");
+  safe_chol(L, task);
   L = L.t();
   
   par0 = make_par(p, L, no_corr, constrain_d);
   min_par = par0;
-
+  
 }
 
 
