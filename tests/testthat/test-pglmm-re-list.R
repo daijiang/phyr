@@ -239,3 +239,13 @@ test_that("random.effects lists with subset, and with missing values in the zifo
                     ziformula = ~z))
   expect_equal(z1$logLik, z2$logLik, tolerance = 1e-10)
 })
+
+test_that("random.effects without data: the variables of the formula from its environment", {
+  s <- re_list_data(nsp = 10, nsite = 4)
+  m <- qpglmm(y ~ x, s$d, random.effects = s$re[1:3])
+  y <- s$d$y
+  x <- s$d$x
+  expect_same_fit(qpglmm(y ~ x, random.effects = s$re[1:3]), m, tol = 1e-10)
+  # (a variable not found: named, instead of an error about the rows of data)
+  expect_error(pglmm(yy ~ x, random.effects = s$re[1:3]), "yy of the formula is not in data")
+})

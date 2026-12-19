@@ -1369,9 +1369,15 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
     ziformula <- stats::as.formula(ziformula, env = parent.frame())
   }
   # without data, the variables of the formula (and of the ziformula) are
-  # taken from its environment, as lm() and lme4 do
-  if (is.null(data) && is.null(random.effects)) {
+  # taken from its environment, as lm() and lme4 do (also with random.effects,
+  # whose elements then have one value per element of the response)
+  if (is.null(data)) {
     data <- pglmm_env_data(formula, ziformula, pglmm_formula_env(formula, parent.frame()))
+    # (the variables not found, instead of an error about the number of rows
+    # of random.effects)
+    if (is.null(data) && !is.null(random.effects) && inherits(formula, "formula")) {
+      pglmm_check_vars(formula, list())
+    }
   }
   # (random.effects lists have values for the rows of the data given: these
   # rows, for those left after subset, see pglmm_re_list_prepare())
