@@ -1408,7 +1408,7 @@ print.cor_phylo <- function(x, digits = max(3, getOption("digits") - 3), ...) {
   }
   cat("\nCoefficients:\n")
   coef <- as.data.frame(x$B)
-  printCoefmat(coef, P.values = TRUE, has.Pvalue = TRUE)
+  printCoefmat(coef, digits = digits, P.values = TRUE, has.Pvalue = TRUE)
   if (x$convcode != 0) {
     if (eval(call_arg(x$call, "method"))[1] %in% c("nelder-mead-r", "sann")) {
       cat("\n~~~~~~~~~~~\nWarning: convergence in optim() not reached after",

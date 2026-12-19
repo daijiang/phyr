@@ -502,3 +502,18 @@ test_that("update() evaluates the call once, where its data are found, and shows
   expect_equal(nrow(g(m)$data), 30)
   expect_equal(nrow(quiet(update(m, REML = FALSE))$data), nrow(dd$d))
 })
+
+test_that("summary(digits) and print(digits) apply to the table of the fixed effects", {
+  dd <- methods_data(nsp = 10, nsite = 5)
+  m <- qpglmm(y ~ x + (1 | sp__) + (1 | site), dd$d, cov_ranef = list(sp = dd$phy))
+  fixed_lines <- function(out) out[(grep("^Fixed effects", out) + 2):length(out)]
+  est <- format(fixef(m)[2, 1], digits = 7)
+  expect_true(any(grepl(est, fixed_lines(capture.output(summary(m, digits = 7))), fixed = TRUE)))
+  expect_false(any(grepl(est, fixed_lines(capture.output(summary(m, digits = 2))), fixed = TRUE)))
+  expect_false(any(grepl(est, fixed_lines(capture.output(print(m, digits = 2))), fixed = TRUE)))
+  dc <- data.frame(y = rnorm(10), x = rnorm(10), row.names = dd$phy$tip.label)
+  pc <- quiet(pglmm_compare(y ~ x, data = dc, phy = dd$phy))
+  est <- format(fixef(pc)[2, 1], digits = 7)
+  expect_true(any(grepl(est, fixed_lines(capture.output(summary(pc, digits = 7))), fixed = TRUE)))
+  expect_false(any(grepl(est, fixed_lines(capture.output(summary(pc, digits = 2))), fixed = TRUE)))
+})

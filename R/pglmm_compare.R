@@ -589,7 +589,7 @@ pglmm_compare_print_summary <- function(x, digits) {
   if(isTRUE(x$bayes)) {
     printCoefmat(coef, digits = digits, cs.ind = 1:4, tst.ind = integer(0), P.values = FALSE, has.Pvalue = FALSE)
   } else {
-    printCoefmat(coef, P.values = TRUE, has.Pvalue = TRUE)
+    printCoefmat(coef, digits = digits, P.values = TRUE, has.Pvalue = TRUE)
   }
   cat("\n")
 }
