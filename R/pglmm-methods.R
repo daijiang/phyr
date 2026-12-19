@@ -1320,35 +1320,7 @@ pglmm_print_summary <- function(x, digits) {
   pglmm_print_disp(x, digits)
 
   cat("\nRandom effects:\n")
-  w <- data.frame(Variance = c(x$s2r, x$s2n, x$s2resid))
-  w$Std.Dev <- sqrt(w$Variance)
-
-  if (pglmm_is_bayes(x)) {
-    w$lower.CI <- c(x$s2r.ci[, 1], x$s2n.ci[, 1], x$s2resid.ci[, 1])
-    w$upper.CI <- c(x$s2r.ci[, 2], x$s2n.ci[, 2], x$s2resid.ci[, 2])
-  }
-
-  random.effects <- x$random.effects
-  if (!is.null(names(random.effects))) {
-    re.names <- names(random.effects)
-  } else {
-    re.names <- NULL
-    if (length(x$s2r) > 0) {
-      for (i in 1:length(x$s2r)) re.names <- c(re.names, paste("non-nested ", i, sep = ""))
-    }
-    if (length(x$s2n) > 0) {
-      for (i in 1:length(x$s2n)) re.names <- c(re.names, paste("nested ", i, sep = ""))
-    }
-  }
-
-  if (x$family == "gaussian" && !is.null(x$s2resid)) re.names <- c(re.names, "residual")
-
-  if (!is.null(names(random.effects))) {
-    w <- w[re.names, ] # print in the same order of random terms
-  } else {
-    row.names(w) <- re.names
-  }
-
+  w <- VarCorr(x)
   print(w, digits = digits)
   # (I2 of the terms and test of residual heterogeneity, with known sampling variances)
   if (!is.null(x$samp_var)) {
