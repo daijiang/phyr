@@ -913,7 +913,9 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
     }
     miss <- is.na(col) & stats::complete.cases(newdata[gv])
     ph <- if (is.null(info)) z$phy else info$phy
-    if (any(miss) && !is.null(cov_ranef) && sum(ph) == 1) {
+    repul <- !is.null(info) && any(info$repulsion[ph])
+    if (any(miss) && repul && !allow.new.levels) pglmm_stop_new_repulsion(z$name)
+    if (any(miss) && !is.null(cov_ranef) && sum(ph) == 1 && !repul) {
       # new species of phylogenetic terms (cov_ranef): u = w' u_S + e, with e
       # independent of everything, of variance s2 condvar (C scaled as the
       # covariance matrix of the fit, whose mean variance of the levels is
@@ -1121,8 +1123,15 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     new.level <- (if (is.null(draws)) is.na(est) else is.na(idx)) & !na.group
     # new species of phylogenetic terms whose covariances with the species of
     # the data are given in cov_ranef: their best linear unbiased predictions
-    ph <- pglmm_term_info(object, term)$phy
-    if (any(new.level) && !is.null(cov_ranef) && sum(ph) == 1) {
+    # (not with repulsion, whose covariance matrix of the species, the inverse
+    # of that of the phylogeny over the species of the fit, has no covariances
+    # with new species)
+    info <- pglmm_term_info(object, term)
+    ph <- info$phy
+    if (any(new.level) && any(info$repulsion[ph]) && !allow.new.levels) {
+      pglmm_stop_new_repulsion(term)
+    }
+    if (any(new.level) && !is.null(cov_ranef) && sum(ph) == 1 && !any(info$repulsion[ph])) {
       C <- pglmm_predict_cov(cov_ranef, gv[ph])
       if (!is.null(C)) {
         bl <- pglmm_blup_new(e[gv], gv, ph, newdata[new.level, gv, drop = FALSE], C)
@@ -1455,6 +1464,14 @@ pglmm_predict_cov <- function(cov_ranef, v) {
   x
 }
 
+# Error for new levels (new species) of a random term with repulsion: they
+# cannot be predicted from cov_ranef
+pglmm_stop_new_repulsion <- function(term) {
+  stop("newdata has levels of the random term '", term, "' that were not in the data used to fit ",
+       "the model; their random effects cannot be predicted from cov_ranef in a term with ",
+       "repulsion. Use allow.new.levels = TRUE to set them to zero.", call. = FALSE)
+}
+
 # Best linear unbiased predictions of the random effects of new levels of a
 # phylogenetic term from the estimates of its levels: for a new species s,
 # u_s = C[s, S] C[S, S]^-1 u_S, with S the species of the estimated levels (for
@@ -1662,7 +1679,26 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
     for (j in seq_along(gv)) {
       g <- gv[j]
       lg <- as.character(L[[g]])
-      if (isTRUE(info$phy[j])) {
+      if (isTRUE(info$phy[j]) && isTRUE(info$repulsion[j])) {
+        # repulsion: the covariance matrix of the species is the inverse of
+        # that of the phylogeny over the species of the fit (as in the fit);
+        # species that were not in the fit have no covariance in the model
+        fsp <- unique(as.character(fit.lev[[g]]))
+        if (!all(lg %in% fsp)) {
+          stop("simulate() with newdata is not available for species that were not in the data ",
+               "of the fit in the random term '", t, "' with repulsion.", call. = FALSE)
+        }
+        C <- pglmm_predict_cov(if (is.list(object$cov_ranef)) object$cov_ranef, g)
+        if (is.null(C) || !all(fsp %in% rownames(C))) C <- pglmm_predict_cov(cov_ranef, g)
+        if (is.null(C) || !all(fsp %in% rownames(C))) {
+          stop("simulate() with newdata and new values of the random term '", t, "' needs the ",
+               "phylogeny of the species of the fit: give it in cov_ranef.", call. = FALSE)
+        }
+        C <- solve(C[fsp, fsp, drop = FALSE])
+        K <- K * C[lg, lg, drop = FALSE]
+        fl <- as.character(fit.lev[[g]])
+        dfit <- dfit * diag(C)[fl]
+      } else if (isTRUE(info$phy[j])) {
         C <- pglmm_predict_cov(cov_ranef, g)
         if (is.null(C) || !all(lg %in% rownames(C))) {
           C0 <- pglmm_predict_cov(if (is.list(object$cov_ranef)) object$cov_ranef, g)

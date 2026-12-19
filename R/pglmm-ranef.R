@@ -233,16 +233,23 @@ re_term_names <- function(object) {
 # A random term of a fitted model: its grouping variables (group, without
 # "__"), covariate (lhs, "1" for intercepts) and whether each grouping variable
 # has a phylogeny (phy), from the terms of pglmm_parse_re() stored in the model
-# (re_terms); from the name of the term for models without them (fitted
-# before phyr 1.5.0). NULL if unknown (e.g. random.effects given by the user).
+# (re_terms), with the repulsion of each grouping variable (repulsion, nested
+# terms; FALSE otherwise); from the name of the term for models without them
+# (fitted before phyr 1.5.0). NULL if unknown (e.g. random.effects given by the
+# user).
 pglmm_term_info <- function(object, term_name) {
   t <- object$re_terms[[term_name]]
-  if (!is.null(t)) return(t[c("group", "lhs", "phy", "nested")])
+  if (!is.null(t)) {
+    out <- t[c("group", "lhs", "phy", "nested")]
+    out$repulsion <- if (is.null(t$repulsion)) rep(FALSE, length(t$group)) else t$repulsion
+    return(out)
+  }
   gv <- re_group_vars(term_name)
   if (is.null(gv)) return(NULL)
   g <- strsplit(sub("^[^|]*[|]", "", term_name), "@", fixed = TRUE)[[1]]
   list(group = gv, lhs = trimws(sub("[|].*$", "", term_name)),
-       phy = grepl("__$", trimws(g)), nested = length(gv) == 2)
+       phy = grepl("__$", trimws(g)), nested = length(gv) == 2,
+       repulsion = rep(FALSE, length(gv)))
 }
 
 # Labels of the rows of a random term with one value per observation (nested

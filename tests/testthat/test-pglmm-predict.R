@@ -724,3 +724,29 @@ test_that("simulate() returns a data frame with a seed attribute, and restores t
   s2 <- as.matrix(simulate(bp, nsim = 3, newdata = d[1:3, ], seed = 3))
   expect_true(all(abs(s2 * d$n[1:3] - round(s2 * d$n[1:3])) < 1e-8))
 })
+
+test_that("simulate(newdata) of a term with repulsion draws from the inverse of the phylogenetic covariance", {
+  m <- quiet(pglmm(y ~ x + (1 | sp__@site), data = d, cov_ranef = list(sp = phy), repulsion = TRUE))
+  m$s2n[] <- 5
+  m$s2resid <- 1e-8
+  C <- ape::vcv(phy)
+  S <- solve(C[sort(unique(d$sp)), sort(unique(d$sp))])
+  pr <- which(C == max(C[upper.tri(C)]), arr.ind = TRUE)[1, ]
+  sps <- rownames(C)[pr]
+  nd <- data.frame(x = 0, sp = sort(unique(d$sp)), site = "site1")
+  set.seed(1)
+  s <- as.matrix(simulate(m, 4000, newdata = nd, re.form = NA))
+  i <- match(sps, nd$sp)
+  # (the closest species are negatively correlated, as in the fit)
+  expect_lt(abs(cor(s[i[1], ], s[i[2], ]) - cov2cor(S)[sps[1], sps[2]]), 0.05)
+  # new species of a term with repulsion: an error, not the phylogenetic covariance
+  m2 <- quiet(pglmm(y ~ x + (1 | sp__@site), data = d[d$sp != sps[1], ],
+                    cov_ranef = list(sp = phy), repulsion = TRUE))
+  nd2 <- data.frame(x = 0, sp = sps[1], site = "site1")
+  expect_error(simulate(m2, 2, newdata = nd2, re.form = NA, cov_ranef = list(sp = phy)),
+               "with repulsion")
+  expect_error(predict(m2, newdata = nd2, cov_ranef = list(sp = phy)), "with repulsion")
+  expect_error(predict(m2, newdata = nd2, cov_ranef = list(sp = phy), se.fit = TRUE), "with repulsion")
+  expect_equal(predict(m2, newdata = nd2, cov_ranef = list(sp = phy), allow.new.levels = TRUE)[, 1],
+               predict(m2, newdata = nd2, re.form = NA)[, 1], ignore_attr = TRUE)
+})
