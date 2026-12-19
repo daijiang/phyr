@@ -629,3 +629,24 @@ test_that("nested terms given to INLA as lists: their grouping variables are lab
   nd <- s$d[1:4, ]
   expect_equal(unname(predict(a, newdata = nd)[, 1]), unname(fitted(a)[1:4]), tolerance = 0.02)
 })
+
+test_that("bayes = TRUE, sparse = FALSE: random slopes given as lists of 4 use their covariate", {
+  # (the covariate x of list(x, sp, Vsp, site) was not given to INLA: an
+  # intercept term, with a residual variance of 5.09 instead of 2.36)
+  skip_if_no_inla()
+  set.seed(3)
+  nsp <- 8; nsite <- 6
+  phy <- ape::rcoal(nsp, tip.label = paste0("s", 1:nsp))
+  Vsp <- ape::vcv(phy); Vsp <- Vsp / max(Vsp)
+  d <- expand.grid(sp = factor(paste0("s", 1:nsp)), site = factor(paste0("site", 1:nsite)))
+  d$x <- rnorm(nrow(d), 0, 3)
+  d$Y <- d$x * rnorm(nrow(d)) + rnorm(nrow(d), 0, 0.3)
+  re <- list(slope = list(d$x, d$sp, Vsp, d$site))
+  fd <- qpglmm(Y ~ 1, data = d, random.effects = re, bayes = TRUE, sparse = FALSE,
+               calc.WAIC = FALSE, calc.DIC = FALSE)
+  fs <- qpglmm(Y ~ 1, data = d, random.effects = re, bayes = TRUE, sparse = TRUE,
+               calc.WAIC = FALSE, calc.DIC = FALSE)
+  expect_equal(fd$s2resid, fs$s2resid, tolerance = 0.01)
+  expect_equal(fd$s2n, fs$s2n, tolerance = 0.01)
+  expect_match(deparse1(fd$inla.model$.args$formula), "phyr_inla$weights[[1]]", fixed = TRUE)
+})

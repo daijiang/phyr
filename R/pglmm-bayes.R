@@ -305,8 +305,8 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
         if (length(random.effects[[i]]) == 4) {
           if (length(random.effects[[i]][[1]]) == 1) {
             f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i, "]], replicate = phyr_inla$reps[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
-          } else {
-            f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i, "]], replicate = phyr_inla$reps[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
+          } else { # slope of a list of 4 (x, g1, covar, g2): the covariate as weights
+            f_form[i] <- paste0("f(inla_effects[['", names(inla_effects)[i], "']], phyr_inla$weights[[", i, "]], model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i, "]], replicate = phyr_inla$reps[[", i, "]], initial = phyr_inla$s2[", i, "], diagonal = phyr_inla$diagonal)")
           }
         } else { # length of 1 or 2: specified as a matrix (1|sp__@site) or list of 2 (x|sp__@site)
           if (length(random.effects[[i]]) == 1) { # (1|sp__@site) etc.
