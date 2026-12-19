@@ -189,7 +189,9 @@ align_comm_V = function(comm, tree, prune.tree = FALSE, scale.vcv = TRUE){
     sp = tree$tip.label[tree$tip.label %in% comm_sp] # in the order of the tips
     check_species_overlap(comm_sp, sp, "phylogeny")
     if (prune.tree) {
-      warning("Prunning the tree before converting to var-cov matrix may have different results")
+      warning("Pruning the tree before converting it to a var-cov matrix may give different ",
+              "results (covariances from the most recent common ancestor of the species ",
+              "instead of the root)", call. = FALSE)
       tree = ape::drop.tip(tree, tree$tip.label[tree$tip.label %nin% comm_sp])
       Cmatrix = vcv2(tree, corr = FALSE)
     } else {

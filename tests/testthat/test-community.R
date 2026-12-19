@@ -766,3 +766,16 @@ test_that("duplicated site names are made unique, with a message", {
   expect_equal(suppressMessages(labels(phylo_beta(cm, tr))), c("a", "a.1", "b"))
   expect_equal(suppressMessages(labels(pcd(cm, tr, reps = 5)$PCD)), c("a", "a.1", "b"))
 })
+
+test_that("prune.tree = TRUE warns once, without the internal call", {
+  tr <- ape::rcoal(8, tip.label = paste0("t", 1:8))
+  cm <- matrix(c(1, 1, 1, 0, 0, 0,
+                 0, 1, 1, 1, 1, 0), 2, byrow = TRUE,
+               dimnames = list(c("a", "b"), paste0("t", 1:6)))
+  w <- tryCatch(psv(cm, tr, prune.tree = TRUE), warning = function(w) w)
+  expect_match(conditionMessage(w), "^Pruning the tree")
+  expect_null(conditionCall(w))
+  sub <- ape::drop.tip(tr, c("t7", "t8"))
+  expect_equal(suppressWarnings(psv(cm, tr, prune.tree = TRUE)), psv(cm, sub))
+  expect_warning(phylo_alpha(cm, tr, index = "psv", prune.tree = TRUE), "Pruning")
+})
