@@ -174,6 +174,12 @@ test_that("x, se and species can be columns of a data frame", {
     phylo_signal(d$x, d$phy, se = d$se, method = "K", test = FALSE)$K)
   # an unnamed vector with species, without data
   expect_equal(ll(dat$mass, d$phy, se = dat$mass_se, species = dat$sp), ref$logL)
+  # vectors named by species (not columns of data) are matched by their names
+  s_rev <- rev(stats::setNames(dat$mass_se, dat$sp))
+  expect_equal(ll(mass, d$phy, se = s_rev, data = dat, species = sp), ref$logL)
+  expect_equal(ll(rev(d$x), d$phy, se = mass_se, data = dat, species = sp), ref$logL)
+  expect_error(ll(mass, d$phy, se = stats::setNames(dat$mass_se, paste0("z", 1:40)),
+                  data = dat, species = sp), "names are not the species")
 })
 
 test_that("tibbles need a species column", {

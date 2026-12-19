@@ -110,25 +110,43 @@ phylo_signal <- function(x, phy, se = NULL, data = NULL, species = NULL,
 
 # Evaluate an argument of phylo_signal(): without data, as usual; with data, in
 # its columns (then the calling environment), and a single string is taken as a
-# column name.
+# column name. A value computed from columns of data is in the order of its
+# rows: its names (e.g. of a tibble column) are dropped, so that ps_name()
+# matches by names only vectors from outside data.
 ps_get <- function(expr, data, env, what) {
   if (is.null(data)) return(eval(expr, env))
   if (is.null(expr)) return(NULL)
   if (!is.data.frame(data)) stop("data should be a data frame.")
   v <- eval(expr, data, env)
   if (is.null(v)) return(NULL)
+  in_data <- any(ps_vars(expr) %in% names(data))
   if (is.character(v) && length(v) == 1 && nrow(data) != 1) {
     if (!v %in% names(data)) stop("column \"", v, "\" (", what, ") not found in data.")
     v <- data[[v]]
+    in_data <- TRUE
   }
   if (length(v) != nrow(data)) {
     stop(what, " should be a column of data (or have one value per row of data).")
   }
+  if (in_data) names(v) <- NULL
   v
 }
 
+# The variables of an expression, as all.vars() but without the names after
+# `$` or `@` and the package and function of `::` (in dat$se, only dat).
+ps_vars <- function(expr) {
+  if (is.symbol(expr)) return(as.character(expr))
+  if (!is.call(expr)) return(character(0))
+  fn <- expr[[1]]
+  args <- as.list(expr)[-1]
+  if (identical(fn, as.name("$")) || identical(fn, as.name("@"))) args <- args[1]
+  if (identical(fn, as.name("::")) || identical(fn, as.name(":::"))) return(character(0))
+  unique(c(if (is.call(fn)) ps_vars(fn), unlist(lapply(args, ps_vars))))
+}
+
 # Name x (and an unnamed se) by species: from `species`, else the row names of
-# data, else x's own names.
+# data, else x's own names. With data, a named vector (not a column of data)
+# is matched to the species by its names.
 ps_name <- function(x, se, species, data, phy) {
   if (is.data.frame(x)) stop("x should be a vector; give the data frame as data and the column as x.")
   if (!is.numeric(x)) stop("x should be numeric.")
@@ -153,11 +171,35 @@ ps_name <- function(x, se, species, data, phy) {
            " in a column, give it with `species =`.", ps_label_hint(sp, phy$tip.label),
            call. = FALSE)
     }
-    x <- stats::setNames(as.vector(x), sp)
+    if (!is.null(data) && !is.null(names(x))) {
+      x <- ps_match_names(x, sp, "x")
+    } else {
+      x <- stats::setNames(as.vector(x), sp)
+    }
     # a column of data, or a vector in the order of x
-    if (!is.null(se) && (!is.null(data) || is.null(names(se)))) se <- stats::setNames(as.vector(se), sp)
+    if (!is.null(se)) {
+      if (is.null(names(se))) {
+        se <- stats::setNames(as.vector(se), sp)
+      } else if (!is.null(data)) {
+        se <- ps_match_names(se, sp, "se")
+      }
+    }
   }
   list(x = x, se = se)
+}
+
+# A named vector v (with one value per row of data) in the order of the
+# species sp, by its names.
+ps_match_names <- function(v, sp, what) {
+  nm <- names(v)
+  miss <- setdiff(sp, nm)
+  if (length(miss) || anyDuplicated(nm)) {
+    stop(what, " is a named vector whose names are not the species of data",
+         if (length(miss)) paste0(" (missing: ", ps_some(miss), ")"),
+         ". Give it as a column of data, unnamed in the order of the rows of data,",
+         " or named by species.", call. = FALSE)
+  }
+  stats::setNames(as.vector(v[sp]), sp)
 }
 
 # "a, b, c, d, e, ..." for messages
