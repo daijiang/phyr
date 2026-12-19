@@ -623,7 +623,10 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
          "(none).", call. = FALSE)
   }
   if (is.null(newdata) && !want.se && (is.null(re.terms) || no.re)) {
-    return(as.matrix(pglmm_predicted_values(object, re.form = if (no.re) NA, type = type, ...)))
+    out <- as.matrix(pglmm_predicted_values(object, re.form = if (no.re) NA, type = type, ...))
+    # (rows named as those of the data, as fitted())
+    rownames(out) <- names(pglmm_obs_names(object, out[, 1]))
+    return(out)
   }
   in.sample <- is.null(newdata)
   if (in.sample) {
@@ -1348,9 +1351,12 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
       if (full) stop("full = TRUE is available with re.form = NULL or NA.", call. = FALSE)
       # (the rows of the fit, with their prior weights and numbers of trials)
       keep <- pglmm_kept_rows(object)
-      return(pglmm_simulate_newdata(object, if (is.null(keep)) object$data else object$data[keep, , drop = FALSE],
-                                    nsim, re.form, allow.new.levels = FALSE, cov_ranef = NULL,
-                                    in.sample = TRUE))
+      nd <- if (is.null(keep)) object$data else object$data[keep, , drop = FALSE]
+      sim <- pglmm_simulate_newdata(object, nd, nsim, re.form, allow.new.levels = FALSE,
+                                    cov_ranef = NULL, in.sample = TRUE)
+      # (rows named as those of the data, as fitted())
+      rownames(sim) <- rownames(nd)
+      return(sim)
     }
     if (object$family == "gaussian") {
       # with prior weights w, the residual variance is s2resid / w (v + s2_e

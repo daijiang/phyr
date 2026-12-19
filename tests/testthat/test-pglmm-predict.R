@@ -96,7 +96,7 @@ test_that("predicted values and residuals of binomial and poisson models", {
   mu <- unname(mb$mu[, 1])
   expect_equal(pglmm_predicted_values(mb)$Y_hat, qlogis(mu))
   expect_equal(pglmm_predicted_values(mb, type = "response")$Y_hat, mu)
-  expect_equal(predict(mb, type = "response", re.form = NA)[, 1], plogis(as.vector(mb$X %*% mb$B)))
+  expect_equal(predict(mb, type = "response", re.form = NA)[, 1], plogis(as.vector(mb$X %*% mb$B)), ignore_attr = TRUE)
   expect_equal(fitted(mb), mu, ignore_attr = TRUE)
   # residuals of binomial models with more than one trial use proportions
   expect_equal(residuals(mb, type = "response"), unname(d$succ / d$size - mu), ignore_attr = TRUE)
@@ -130,10 +130,10 @@ test_that("predicted values, residuals and simulations of bayesian models", {
   mu <- bb$mu[, 1]
   # on the scale of the linear predictor by default, as models with bayes = FALSE
   expect_lt(max(abs(plogis(predict(bb)[, 1]) - mu)), 0.05)
-  expect_equal(predict(bb, type = "response")[, 1], mu)
+  expect_equal(predict(bb, type = "response")[, 1], mu, ignore_attr = TRUE)
   expect_equal(fitted(bb), mu, ignore_attr = TRUE)
-  expect_equal(predict(bb, re.form = NA)[, 1], as.vector(bb$X %*% bb$B))
-  expect_equal(predict(bb, re.form = NA, type = "response")[, 1], plogis(as.vector(bb$X %*% bb$B)))
+  expect_equal(predict(bb, re.form = NA)[, 1], as.vector(bb$X %*% bb$B), ignore_attr = TRUE)
+  expect_equal(predict(bb, re.form = NA, type = "response")[, 1], plogis(as.vector(bb$X %*% bb$B)), ignore_attr = TRUE)
   expect_equal(residuals(bb, type = "response"), d$succ / d$size - mu, ignore_attr = TRUE)
   mb <- quiet(pglmm(cbind(succ, fail) ~ x + (1 | sp) + (1 | site), data = d, family = "binomial"))
   expect_gt(cor(residuals(bb), residuals(mb)), 0.99)
@@ -225,7 +225,7 @@ test_that("predict() with newdata works with phylogenetic and nested terms", {
     r <- ranef(m)
     obs <- if ("1|obs" %in% names(r)) r[["1|obs"]]$estimate else 0
     expect_equal(fam == "poisson", "1|obs" %in% names(r))
-    expect_equal(unname(p + obs), predict(m)[, 1], tolerance = 1e-8)
+    expect_equal(unname(p + obs), predict(m)[, 1], tolerance = 1e-8, ignore_attr = TRUE)
     expect_equal(
       unname(predict(m, newdata = d, type = "response")[, 1]),
       unname(family(m)$linkinv(p))
@@ -749,4 +749,17 @@ test_that("simulate(newdata) of a term with repulsion draws from the inverse of 
   expect_error(predict(m2, newdata = nd2, cov_ranef = list(sp = phy), se.fit = TRUE), "with repulsion")
   expect_equal(predict(m2, newdata = nd2, cov_ranef = list(sp = phy), allow.new.levels = TRUE)[, 1],
                predict(m2, newdata = nd2, re.form = NA)[, 1], ignore_attr = TRUE)
+})
+
+test_that("predict() and simulate() of the data of the fit name the rows as fitted()", {
+  dn <- d
+  rownames(dn) <- paste0("r", seq_len(nrow(dn)))
+  m <- quiet(pglmm(y ~ x + (1 | sp__) + (1 | site), data = dn, cov_ranef = list(sp = phy)))
+  rn <- names(fitted(m))
+  expect_equal(rn, rownames(dn))
+  expect_equal(rownames(predict(m)), rn)
+  expect_equal(rownames(predict(m, re.form = NA, type = "response")), rn)
+  expect_equal(rownames(predict(m, se.fit = TRUE)$fit), rn)
+  expect_equal(rownames(simulate(m, 2, seed = 1)), rn)
+  expect_equal(rownames(simulate(m, 2, seed = 1, re.form = ~ (1 | site))), rn)
 })

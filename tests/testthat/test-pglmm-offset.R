@@ -34,7 +34,7 @@ test_that("offsets give the same fits as glmmTMB", {
                            (1 | site) + (1 | obsid), data = d, family = poisson)
   expect_equal(m$logLik, as.numeric(logLik(tm)), tolerance = 1e-7)
   expect_equal(as.vector(m$B), unname(glmmTMB::fixef(tm)$cond), tolerance = 1e-4)
-  expect_equal(predict(m, re.form = NA)[, 1], unname(predict(tm, re.form = NA)), tolerance = 1e-4)
+  expect_equal(unname(predict(m, re.form = NA)[, 1]), unname(predict(tm, re.form = NA)), tolerance = 1e-4)
 
   # binomial, offset on the logit scale
   mb <- qpglmm(pa ~ x + offset(0.5 * log(effort)) + (1 | sp__) + (1 | site), data = d,
