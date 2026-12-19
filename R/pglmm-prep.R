@@ -924,8 +924,10 @@ pglmm_check_levels <- function(terms, data) {
 # data, and overlaps the dispersion parameter of the families that have one
 # (it is the observation-level term 1|obs of poisson and binomial data with
 # trials, see pglmm_re_obs()). Returns the names of the terms that cannot be
-# estimated (gaussian and binary data), which pglmm_fit() drops.
-pglmm_check_obs_terms <- function(terms, data, formula, family) {
+# estimated (gaussian and binary data), which pglmm_fit() drops. With
+# stop.all = TRUE (bayes = FALSE), stops if all the random terms would be
+# dropped (the model would have none).
+pglmm_check_obs_terms <- function(terms, data, formula, family, stop.all = FALSE) {
   family <- as.character(family)
   resp <- tryCatch(model.response(model.frame(reformulas::nobars(formula), data, na.action = NULL)),
                    error = function(e) NULL)
@@ -945,6 +947,15 @@ pglmm_check_obs_terms <- function(terms, data, formula, family) {
   }
   if (is.null(why)) return(invisible(character(0)))
   drop <- family == "gaussian" || binary
+  if (drop && stop.all && length(terms) &&
+      all(vapply(terms, pglmm_is_obs_term, TRUE, terms = terms, data = data))) {
+    nm <- vapply(terms, `[[`, "", "name")
+    stop("The random term", if (length(nm) > 1) "s", " ", paste(nm, collapse = ", "),
+         if (length(nm) > 1) " have" else " has", " one level per observation: ",
+         if (length(nm) > 1) "they are observation-level terms" else "it is an observation-level term",
+         ", and ", why, ". Without ", if (length(nm) > 1) "them" else "it", ", the model has no ",
+         "random terms: use lm() or glm() for models with fixed effects only.", call. = FALSE)
+  }
   out <- character(0)
   for (t in terms) {
     if (pglmm_is_obs_term(t, terms, data)) {

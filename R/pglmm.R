@@ -1478,6 +1478,11 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                       sparse_method = c("precision", "flow"), ML.init.given = !missing(ML.init),
                       ziformula = NULL, na.action = "omit", contrasts = NULL) {
   # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
+  # (before the checks and messages that depend on the random terms)
+  if (if (is.null(random.effects)) is.null(reformulas::findbars(formula)) else !length(random.effects)) {
+    stop("The model has no random terms (such as (1 | sp__) in the formula): use lm() or glm() ",
+         "for models with fixed effects only.", call. = FALSE)
+  }
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   cov_ranef <- pglmm_check_cov_ranef(cov_ranef)
   family <- pglmm_family_name(family) # "gamma" for "Gamma"; links of family objects
@@ -1643,7 +1648,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     # (with known sampling variances and no residual variance, add.obs.re =
     # FALSE, an observation-level term is the residual: it is kept)
     drop <- if (has.sv && !isTRUE(add.obs.re)) character(0) else
-      pglmm_check_obs_terms(re.parsed$terms, data, formula, family)
+      pglmm_check_obs_terms(re.parsed$terms, data, formula, family, stop.all = !bayes)
     if (length(drop) && !bayes) {
       # observation-level terms whose variance cannot be estimated (gaussian and
       # binary data): dropped

@@ -150,6 +150,15 @@ test_that("observation-level terms (1 | id), the name obs and binary data given 
   expect_warning(expect_message(m <- pglmm(y ~ x + (1 | sp__) + (1 | id), d, cov_ranef = cr), "was dropped"),
                  "one observation for each level of id")
   expect_equal(m$logLik, qpglmm(y ~ x + (1 | sp__), d, cov_ranef = cr)$logLik)
+  # ... and when it is the only random term: a clear error (not the message
+  # and warning of its drop, then an error of the fitting code), also for
+  # models without random terms (before the messages and errors that need them)
+  expect_error(pglmm(y ~ x + (1 | id), d), "Without it, the model has no random terms")
+  expect_error(pglmm(pa ~ x + (1 | id), d, "binomial"), "Without it, the model has no random terms")
+  expect_error(pglmm(y ~ x, d), "no random terms")
+  expect_error(pglmm(y ~ x, d, weights = rep(2, nrow(d))), "no random terms")
+  expect_error(expect_no_message(pglmm(cnt ~ x, d, "poisson")), "no random terms")
+  expect_error(pglmm(y ~ x, d, random.effects = list()), "no random terms")
   # the term 1|sp of 1|sp__ with one observation per species is not dropped
   d1 <- d[d$site == "s1", ]
   m <- suppressWarnings(qpglmm(y ~ x + (1 | sp__), d1, cov_ranef = cr))

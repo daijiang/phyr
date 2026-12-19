@@ -513,7 +513,7 @@ prep_dat_pglmm <- function(formula, data, cov_ranef = NULL, repulsion = FALSE,
   if (!prep.re.effects) {
     return(list(formula = formula.nobars, random.effects = NULL, cov_ranef_updated = NULL))
   }
-  if (!length(terms)) stop("No random terms specified, use lm or glm instead")
+  if (!length(terms)) stop("No random terms specified, use lm or glm instead.", call. = FALSE)
 
   # covariance matrices of the variables with __
   phy.vars <- pglmm_re_phy_vars(terms)

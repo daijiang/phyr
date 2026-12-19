@@ -418,7 +418,7 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   if (is.null(re.parsed)) re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
   re.terms <- re.parsed$terms
-  if (!length(re.terms)) stop("No random terms specified, use lm or glm instead")
+  if (!length(re.terms)) stop("No random terms specified, use lm or glm instead.", call. = FALSE)
   if (!is.null(cov_ranef)) names(cov_ranef) <- gsub("__$", "", names(cov_ranef))
   n <- nrow(data)
   trees <- list() # pruned phylogenies and their precision matrices, by group variable
