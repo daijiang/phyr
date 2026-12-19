@@ -21,7 +21,8 @@
 #'   var-cov matrix of a phylogeny is).
 #' @param reps Number of random draws, default is 1000 times.
 #' @param cpp Whether to use loops written with c++, default is TRUE. If you came across with errors, try to
-#'   set cpp = FALSE. This normally will run without errors, but slower.
+#'   set cpp = FALSE. This normally will run without errors, but slower. The random draws of the
+#'   two differ, so that the same seed gives different (equally valid) estimates of \code{psv_bar}.
 #' @return A list with species richness of the pool (`nsp_pool`), expected PSV (`psv_bar`),
 #'   PSV of the pool (`psv_pool`), the unique numbers of species richness across sites
 #'   (`nsr`), and the species of the pool (`sp_pool`, used by [pcd()] to check its

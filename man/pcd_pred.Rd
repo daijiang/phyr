@@ -21,7 +21,8 @@ var-cov matrix of a phylogeny is).}
 \item{reps}{Number of random draws, default is 1000 times.}
 
 \item{cpp}{Whether to use loops written with c++, default is TRUE. If you came across with errors, try to
-set cpp = FALSE. This normally will run without errors, but slower.}
+set cpp = FALSE. This normally will run without errors, but slower. The random draws of the
+two differ, so that the same seed gives different (equally valid) estimates of \code{psv_bar}.}
 }
 \value{
 A list with species richness of the pool (\code{nsp_pool}), expected PSV (\code{psv_bar}),

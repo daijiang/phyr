@@ -56,7 +56,9 @@ NumericVector predict_cpp(int n, const arma::vec& nsr, int reps, const arma::mat
     double total = 0;
     IntegerVector n2_idx = seq_len(nsr[n2]) - 1;
     for(int t = 0; t < reps; t++){
-      // the same random draws as the R code (and as before)
+      // random permutations from Rcpp's sample(), which does not use R's
+      // rejection sampling (R >= 3.6): the draws differ from those of
+      // cpp = FALSE in R, even with the same seed
       IntegerVector rp = sample(n, n);
       IntegerVector pick1 = rp[n1_idx];
       IntegerVector pick1_1 = pick1 - 1;
