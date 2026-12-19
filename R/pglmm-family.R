@@ -1102,10 +1102,9 @@ pglmm_zi_laplace_x <- function(Zz, nb, bin, cl, zero, w0, i0, ipos) {
 # formula with covariates (zi = plogis(Zz gamma)), returned in `formula` (NULL
 # otherwise)
 pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
+  # (a ziformula given as a string is converted by pglmm(), in the environment
+  # of its call)
   if (is.null(ziformula)) return(list(family = family, formula = NULL))
-  if (is.character(ziformula) && length(ziformula) == 1) {
-    ziformula <- stats::as.formula(ziformula, env = parent.frame(2))
-  }
   if (!inherits(ziformula, "formula") || length(ziformula) != 2) {
     stop("ziformula should be a one-sided formula, such as ~ x (as in glmmTMB).", call. = FALSE)
   }

@@ -879,6 +879,17 @@ test_that("ziformula: ~1, ~0, the methods and the errors", {
   expect_message(m2 <- pglmm(f, data = d2, family = "poisson", cov_ranef = cr, ziformula = ~ z),
                  "2 rows of the data with missing values (in z)", fixed = TRUE)
   expect_length(m2$zi, nrow(d) - 2)
+  # a ziformula given as a string: its variables from the environment of the
+  # call (here, of a function)
+  g <- function(string) {
+    zloc <- d$z
+    if (string) {
+      quiet(pglmm(f, d, "poisson", cov_ranef = cr, REML = FALSE, ziformula = "~ zloc"))
+    } else {
+      quiet(pglmm(f, d, "poisson", cov_ranef = cr, REML = FALSE, ziformula = ~ zloc))
+    }
+  }
+  expect_equal(g(TRUE)$logLik, g(FALSE)$logLik)
   # errors
   expect_error(qpglmm(f, d, "Gamma", cov_ranef = cr, ziformula = ~z), "poisson, nbinomial and binomial")
   expect_error(qpglmm(f, d, binomial(link = "probit"), cov_ranef = cr, ziformula = ~z), "logit link")

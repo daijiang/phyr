@@ -1362,8 +1362,12 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                   offset = NULL) {
   pglmm_defunct_tree(tree, tree_site)
   na.action <- pglmm_na_action_arg(na.action)
-  # a formula given as a string (as lme4), in the environment of the call
+  # a formula (and a ziformula) given as a string (as lme4), in the
+  # environment of the call
   if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
+  if (is.character(ziformula) && length(ziformula) == 1) {
+    ziformula <- stats::as.formula(ziformula, env = parent.frame())
+  }
   # without data, the variables of the formula (and of the ziformula) are
   # taken from its environment, as lm() and lme4 do
   if (is.null(data) && is.null(random.effects)) {
@@ -1398,9 +1402,8 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   # the variables of the ziformula found outside the data are added first, so
   # that they are subset with it)
   sexpr <- substitute(subset)
-  if (!is.null(sexpr) && !is.null(ziformula) && !is.null(data)) {
-    zf <- if (is.character(ziformula)) stats::as.formula(ziformula, env = parent.frame()) else ziformula
-    if (inherits(zf, "formula")) data <- pglmm_add_env_vars(zf, as.data.frame(data))
+  if (!is.null(sexpr) && inherits(ziformula, "formula") && !is.null(data)) {
+    data <- pglmm_add_env_vars(ziformula, as.data.frame(data))
   }
   data <- pglmm_subset(data, sexpr, pglmm_formula_env(formula, parent.frame()), function() subset,
                        formula)
