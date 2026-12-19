@@ -39,7 +39,7 @@ vcov.communityPGLMM <- function(object, full = FALSE, ...) {
     warning("vcov(full = TRUE): only the covariance matrix of the fixed effects is available ",
             "for this model.", call. = FALSE)
   }
-  if (isTRUE(object$bayes) && (is.null(object$B.cov) || is.null(object$B.se))) {
+  if (pglmm_is_bayes(object) && (is.null(object$B.cov) || is.null(object$B.se))) {
     stop("vcov() needs the posterior covariance matrix of the fixed effects, which this fit ",
          "does not have (fitted by phyr 1.9.7 or earlier, or with control.fixed = list(",
          "correlation.matrix = FALSE) in bayes_options); refit the model.", call. = FALSE)
@@ -74,7 +74,7 @@ coef.communityPGLMM <- function(object, ...) {
 #' @export
 df.residual.communityPGLMM <- function(object, ...) {
   n <- nrow(object$X)
-  npar <- if (!isTRUE(object$bayes) && !is.null(object$AIC)) {
+  npar <- if (!pglmm_is_bayes(object) && !is.null(object$AIC)) {
     attr(pglmm_logLik(object), "df")
   } else {
     # (with the dispersion of the families that have one: theta of negative
@@ -144,11 +144,11 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
     stop("anova() compares two or more models fitted by pglmm().", call. = FALSE)
   }
   for (m in mods) {
-    if (isTRUE(m$bayes)) {
+    if (pglmm_is_bayes(m)) {
       stop("anova() needs models fitted with bayes = FALSE (compare models fitted with ",
            "bayes = TRUE with their DIC or WAIC).", call. = FALSE)
     }
-    if (identical(m$method, "PQL")) {
+    if (pglmm_is_pql(m)) {
       stop("anova() needs models fitted with method = \"Laplace\": the log-likelihood of PQL ",
            "is that of the working gaussian model, not of the model.", call. = FALSE)
     }
@@ -455,7 +455,7 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
 #' @method glance communityPGLMM
 #' @export
 glance.communityPGLMM <- function(x, ...) {
-  bayes <- isTRUE(x$bayes)
+  bayes <- pglmm_is_bayes(x)
   # (with the warning of logLik() for PQL fits)
   ll <- if (!bayes && !is.null(x$AIC)) logLik(x)
   n <- nrow(x$X)
@@ -553,7 +553,7 @@ sigma.communityPGLMM <- function(object, ...) {
 #' @rdname sigma.communityPGLMM
 #' @export
 deviance.communityPGLMM <- function(object, ...) {
-  if (isTRUE(object$bayes) || is.null(object$logLik)) return(NA_real_)
+  if (pglmm_is_bayes(object) || is.null(object$logLik)) return(NA_real_)
   -2 * as.numeric(object$logLik)
 }
 
@@ -592,7 +592,7 @@ nobs.communityPGLMM <- function(object, use.fallback = FALSE, ...) {
 #' @export
 logLik.communityPGLMM <- function(object, ...) {
   ll <- pglmm_logLik(object)
-  if (identical(object$method, "PQL")) {
+  if (pglmm_is_pql(object)) {
     warning("The log-likelihood of PQL fits is that of the gaussian model of the working ",
             "response: it cannot be used to compare models (AIC(), BIC(), likelihood ratio ",
             "tests). Fit the models with method = \"Laplace\" for that.", call. = FALSE)
@@ -602,7 +602,7 @@ logLik.communityPGLMM <- function(object, ...) {
 
 # logLik() without the warning for PQL fits (for the number of parameters)
 pglmm_logLik <- function(object) {
-  if (isTRUE(object$bayes)) {
+  if (pglmm_is_bayes(object)) {
     stop("logLik() is not available for models fitted with bayes = TRUE; ",
          "the marginal log-likelihood of INLA is in $logLik, and DIC and WAIC in $DIC and $WAIC.",
          call. = FALSE)
@@ -636,7 +636,7 @@ pglmm_logLik <- function(object) {
 #' @method extractAIC communityPGLMM
 #' @export
 extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
-  if (isTRUE(fit$bayes)) {
+  if (pglmm_is_bayes(fit)) {
     stop("extractAIC() (drop1(), step()) is for models fitted by maximum likelihood ",
          "(bayes = FALSE); models fitted with bayes = TRUE have the DIC and WAIC (calc.DIC, ",
          "calc.WAIC).", call. = FALSE)
@@ -647,7 +647,7 @@ extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
          "extractAIC(), drop1() or step(), refit it by maximum likelihood, e.g. ",
          "fit <- update(fit, REML = FALSE).", call. = FALSE)
   }
-  if (identical(fit$method, "PQL")) {
+  if (pglmm_is_pql(fit)) {
     stop("extractAIC() (drop1(), step()) needs models fitted with method = \"Laplace\": the ",
          "log-likelihood of PQL is that of the working gaussian model.", call. = FALSE)
   }
@@ -732,7 +732,7 @@ pglmm_check_same_data <- function(mods) {
 #' @method fixef communityPGLMM
 #' @export
 fixef.communityPGLMM <- function(object, ...) {
-  if (isTRUE(object$bayes)) {
+  if (pglmm_is_bayes(object)) {
     # (B.se: the posterior standard deviations, NULL for fits of phyr 1.9.7
     # or earlier)
     se <- if (is.null(object$B.se)) NA_real_ else as.vector(object$B.se)
@@ -842,7 +842,7 @@ fixef.communityPGLMM <- function(object, ...) {
 #' @method ranef communityPGLMM
 #' @export
 ranef.communityPGLMM <- function(object, condVar = FALSE, ...) {
-  if (isTRUE(object$bayes)) {
+  if (pglmm_is_bayes(object)) {
     out <- pglmm_ranef_bayes(object)
   } else {
     out <- pglmm_cond_modes(object, condVar = condVar)
@@ -1205,7 +1205,7 @@ VarCorr.communityPGLMM <- function(x, sigma = 1, ...) {
   w <- data.frame(Variance = c(object$s2r, object$s2n, object$s2resid))
   w$Std.Dev <- sqrt(w$Variance)
 
-  if (isTRUE(object$bayes)) {
+  if (pglmm_is_bayes(object)) {
     w$lower.CI <- c(object$s2r.ci[, 1], object$s2n.ci[, 1], object$s2resid.ci[, 1])
     w$upper.CI <- c(object$s2r.ci[, 2], object$s2n.ci[, 2], object$s2resid.ci[, 2])
   }
@@ -1289,12 +1289,12 @@ pglmm_print_nobs <- function(x, label = "Number of observations", groups = TRUE)
 # The printed summary of a fitted model (summary() and print())
 pglmm_print_summary <- function(x, digits) {
 
-  cat(if (isTRUE(x$bayes)) pglmm_bayes_title(x) else pglmm_fit_title(x))
+  cat(if (pglmm_is_bayes(x)) pglmm_bayes_title(x) else pglmm_fit_title(x))
 
   # the formula with the random terms, without its environment
   cat("\n\nFormula: ", deparse1(formula(x)), "\n\n", sep = "")
 
-  if (isTRUE(x$bayes)) {
+  if (pglmm_is_bayes(x)) {
     logLik <- c(
       "marginal logLik" = unname(x$logLik),
       "DIC" = unname(x$DIC),
@@ -1310,7 +1310,7 @@ pglmm_print_summary <- function(x, digits) {
     names(AIC) <- "AIC"
     names(BIC) <- "BIC"
     print(c(logLik, AIC, BIC), digits = digits)
-    if (identical(x$method, "PQL")) {
+    if (pglmm_is_pql(x)) {
       cat("(PQL: the log-likelihood of the gaussian model of the working response, which cannot\n",
           "be used to compare models; fit them with method = \"Laplace\" for that)\n", sep = "")
     }
@@ -1323,7 +1323,7 @@ pglmm_print_summary <- function(x, digits) {
   w <- data.frame(Variance = c(x$s2r, x$s2n, x$s2resid))
   w$Std.Dev <- sqrt(w$Variance)
 
-  if (isTRUE(x$bayes)) {
+  if (pglmm_is_bayes(x)) {
     w$lower.CI <- c(x$s2r.ci[, 1], x$s2n.ci[, 1], x$s2resid.ci[, 1])
     w$upper.CI <- c(x$s2r.ci[, 2], x$s2n.ci[, 2], x$s2resid.ci[, 2])
   }
@@ -1359,7 +1359,7 @@ pglmm_print_summary <- function(x, digits) {
 
   cat("\nFixed effects:\n")
   coef <- fixef.communityPGLMM(x)
-  if (isTRUE(x$bayes)) {
+  if (pglmm_is_bayes(x)) {
     printCoefmat(coef, digits = digits, cs.ind = 1:4, tst.ind = integer(0), P.values = FALSE, has.Pvalue = FALSE)
   } else {
     printCoefmat(coef, digits = digits, P.values = TRUE, has.Pvalue = TRUE)
@@ -1423,7 +1423,7 @@ pglmm_print_disp <- function(x, digits) {
     }
     cat("\n", spec$disp$label[i], ":\n", sep = "")
     ci <- x[[paste0(nm, ".ci")]]
-    if (isTRUE(x$bayes) && !is.null(ci)) {
+    if (pglmm_is_bayes(x) && !is.null(ci)) {
       print(data.frame(Estimate = value, lower.CI = ci[1, 1], upper.CI = ci[1, 2], row.names = nm),
             digits = digits)
     } else {
@@ -1438,9 +1438,9 @@ pglmm_fit_title <- function(x) {
   lik <- if (isTRUE(x$REML)) "restricted maximum likelihood" else "maximum likelihood"
   if (x$family == "gaussian") return(paste("Linear mixed model fit by", lik))
   out <- paste("Generalized linear mixed model for", pglmm_family_label(x$family), "data fit by")
-  if (identical(x$method, "Laplace")) {
+  if (pglmm_is_laplace(x)) {
     paste0(out, " Laplace approximation (", lik, ")")
-  } else if (identical(x$method, "PQL")) {
+  } else if (pglmm_is_pql(x)) {
     paste0(out, " penalized quasi-likelihood (PQL, ", lik, ")")
   } else {
     paste(out, lik)
@@ -1494,7 +1494,7 @@ pglmm_is_singular <- function(x, tol = 1e-4) {
 # covariance matrices that are not standardized or for large phylogenies
 # standardized to a determinant of one
 pglmm_boundary_terms <- function(x, tol = 1e-4) {
-  if (isTRUE(x$bayes) || is.null(x$ss)) return(character(0))
+  if (pglmm_is_bayes(x) || is.null(x$ss)) return(character(0))
   ss <- abs(x$ss)
   ss <- ss[names(ss) != "residual"]
   if (!is.null(x$samp_var)) ss <- ss / sqrt(mean(x$samp_var))

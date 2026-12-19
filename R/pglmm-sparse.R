@@ -1688,7 +1688,7 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
     ),
     cov_ranef_updated = tm$cov_ranef_updated
   )
-  class(results) <- c("communityPGLMM", "pglmm")
+  results <- new_communityPGLMM(results, "sparse_pql")
   results
 }
 
@@ -1823,7 +1823,7 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
     ),
     cov_ranef_updated = tm$cov_ranef_updated
   )
-  class(results) <- c("communityPGLMM", "pglmm")
+  results <- new_communityPGLMM(results, "sparse_gaussian")
   results
 }
 

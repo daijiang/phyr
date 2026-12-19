@@ -898,7 +898,7 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
       results$zi.logit.var <- unname(fit$zi.var[1, 1] / odds^2)
     }
   }
-  class(results) <- c("communityPGLMM", "pglmm")
+  results <- new_communityPGLMM(results, "laplace")
   results
 }
 

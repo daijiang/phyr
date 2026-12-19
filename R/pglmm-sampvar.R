@@ -250,7 +250,7 @@ communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, R
     ),
     cov_ranef_updated = tm$cov_ranef_updated
   )
-  class(results) <- c("communityPGLMM", "pglmm")
+  results <- new_communityPGLMM(results, "sparse_sv")
   results
 }
 

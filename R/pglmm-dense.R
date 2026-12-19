@@ -191,7 +191,7 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
     mu = NULL, nested = nested, Zt = Zt, St = St,
     convcode = convcode, niter = niter
   )
-  class(results) <- c("communityPGLMM", "pglmm")
+  results <- new_communityPGLMM(results, "dense_gaussian")
   results
 }
 
@@ -485,7 +485,7 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
     H = as.matrix(H), mu = mu, nested = nested, Zt = Zt, St = St,
     convcode = convcode, niter = niter, iterations.pql = iterations.pql
   )
-  class(results) <- c("communityPGLMM", "pglmm")
+  results <- new_communityPGLMM(results, "dense_pql")
   return(results)
 }
 

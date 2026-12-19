@@ -88,7 +88,7 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
     stop('plot_bayes requires the ggplot2 package but it is unavailable. Use install.packages("ggplot2") to install it.')
   }
   
-  if(!isTRUE(x$bayes)) {
+  if(!pglmm_is_bayes(x)) {
     stop("plot_bayes only works on communityPGLMM objects fit with bayes = TRUE")
   }
   

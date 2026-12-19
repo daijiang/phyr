@@ -72,7 +72,7 @@ pglmm_predicted_values <- function(x,
   if (!is.null(re.terms)) { # re.form = NA or ~0: no random effects, Xb (+ offset)
     predicted.values <- as.vector(x$X %*% x$B) + pglmm_offset(x)
     if (type == "response") predicted.values <- linkinv(predicted.values)
-  } else if (isTRUE(x$bayes)) {
+  } else if (pglmm_is_bayes(x)) {
     marginal.summ <- x$marginal.summ
     if (marginal.summ == "median") marginal.summ <- "0.5quant"
     # the first rows are those of the observations (more rows with the matrix
@@ -166,7 +166,7 @@ pglmm_nb_family <- function(theta) {
 # number of trials of binomial models
 pglmm_binomial_size <- function(object) {
   size <- object$size
-  if (is.null(size) && isTRUE(object$bayes)) size <- object$inla.model$.args$Ntrials
+  if (is.null(size) && pglmm_is_bayes(object)) size <- object$inla.model$.args$Ntrials
   if (is.null(size)) size <- 1
   as.numeric(size)
 }
@@ -361,7 +361,7 @@ pglmm_obs_names <- function(object, x) {
 #' @export
 fitted.communityPGLMM <- function(object, ...) {
   if (pglmm_na_pad(object)) return(pglmm_napad(object, fitted.communityPGLMM(pglmm_na_strip(object), ...)))
-  if (isTRUE(object$bayes)) {
+  if (pglmm_is_bayes(object)) {
     ft <- pglmm_predicted_values(object, type = "response")$Y_hat
   } else {
     if (!is.null(pglmm_family_spec(object$family))) {
@@ -595,7 +595,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     return(if (is.list(r)) lapply(r, keep) else keep(r))
   }
   if (interval == "credible") {
-    if (!isTRUE(object$bayes)) {
+    if (!pglmm_is_bayes(object)) {
       stop("interval = \"credible\" is for models fitted with bayes = TRUE; use interval = ",
            "\"confidence\".", call. = FALSE)
     }
@@ -653,7 +653,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
                                        cov_ranef = cov_ranef, terms = re.terms)
     }
   }
-  if (want.se && isTRUE(object$bayes)) {
+  if (want.se && pglmm_is_bayes(object)) {
     return(pglmm_predict_bayes(object, newdata, fx, eta, in.sample, no.re, type, se.fit, interval,
                                level, allow.new.levels, cov_ranef, nsamp, ...))
   }
@@ -719,7 +719,7 @@ pglmm_zi_joint <- function(object, newdata, X) {
 # and their covariance matrix: those of the ziformula, or for a constant zi,
 # the intercept logit(zi); NULL for other models
 pglmm_zi_coefs <- function(object) {
-  if (isTRUE(object$bayes) || !pglmm_is_zi_family(object$family)) return(NULL)
+  if (pglmm_is_bayes(object) || !pglmm_is_zi_family(object$family)) return(NULL)
   if (!is.null(object$zi.coef)) {
     return(list(coef = object$zi.coef, cov = object$zi.cov))
   }
@@ -765,7 +765,7 @@ pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.lev
     if (!pglmm_is_zi_family(object$family)) {
       stop("type = \"", type, "\" is for zero-inflated models.", call. = FALSE)
     }
-    if (isTRUE(object$bayes)) {
+    if (pglmm_is_bayes(object)) {
       stop("type = \"", type, "\" is for models fitted with bayes = FALSE (with bayes = TRUE, zi ",
            "is constant: see the fit).", call. = FALSE)
     }
@@ -813,7 +813,7 @@ pglmm_predict_bayes <- function(object, newdata, fx, eta, in.sample, no.re, type
   n <- nrow(newdata)
   pred.in <- in.sample && !no.re
   d <- pglmm_bayes_predict_draws(object, nsamp, predictor = pred.in, ranef = !in.sample && !no.re,
-                                 zi.joint = type == "response" && startsWith(object$family, "zeroinflated"))
+                                 zi.joint = type == "response" && pglmm_is_zi(object))
   if (pred.in) {
     smp <- d$eta
   } else {
@@ -1333,7 +1333,7 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
 
   # sim <- INLA::inla.posterior.sample(nsim, object$inla.model)
 
-  if (!isTRUE(object$bayes)) {
+  if (!pglmm_is_bayes(object)) {
     nn <- nrow(object$X)
 
     if (is.null(re.form)) {
@@ -1559,7 +1559,7 @@ pglmm_re_form_terms <- function(object, re.form) {
 # other weights are ignored with a warning).
 pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.levels, cov_ranef,
                                    in.sample = FALSE) {
-  if (isTRUE(object$bayes)) {
+  if (pglmm_is_bayes(object)) {
     stop("simulate() with newdata is available for models fitted with bayes = FALSE.", call. = FALSE)
   }
   newdata <- pglmm_add_group_cols_newdata(object, as.data.frame(newdata))

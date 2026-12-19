@@ -96,7 +96,7 @@ model.matrix.communityPGLMM <- function(object, ...) {
 }
 
 pglmm_compat_check <- function(object, pkg) {
-  if (isTRUE(object$bayes)) {
+  if (pglmm_is_bayes(object)) {
     stop(pkg, " is available for models fitted with bayes = FALSE.", call. = FALSE)
   }
   invisible(NULL)
@@ -146,7 +146,7 @@ pglmm_emm_component <- function(object, component) {
   component <- match.arg(component, c("cond", "zi", "response", "all", "disp"))
   if (component == "cond") return(component)
   if (component == "zi") {
-    if (!startsWith(object$family, "zeroinflated")) {
+    if (!pglmm_is_zi(object)) {
       stop("component = \"zi\" is for zero-inflated models.", call. = FALSE)
     }
     zc <- pglmm_zi_coefs(object)
@@ -267,7 +267,7 @@ find_formula.communityPGLMM <- function(x, verbose = TRUE, ...) {
   if (length(rnd) == 1) rnd <- rnd[[1]]
   # (and the ziformula of zero-inflated models, ~1 for a constant zi, as for
   # glmmTMB: ggeffects then finds its variables)
-  zf <- if (startsWith(x$family, "zeroinflated")) {
+  zf <- if (pglmm_is_zi(x)) {
     if (is.null(x$ziformula)) stats::as.formula("~1", env = globalenv()) else x$ziformula
   }
   out <- list(conditional = formula(x, fixed.only = TRUE), random = if (length(rnd)) rnd,
@@ -299,7 +299,7 @@ get_data.communityPGLMM <- function(x, source = "environment", verbose = TRUE, .
 #' @exportS3Method insight::model_info
 model_info.communityPGLMM <- function(x, ...) {
   out <- NextMethod()
-  if (startsWith(x$family, "zeroinflated")) out$is_zero_inflated <- out$is_zeroinf <- TRUE
+  if (pglmm_is_zi(x)) out$is_zero_inflated <- out$is_zeroinf <- TRUE
   out
 }
 
@@ -314,7 +314,7 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
                                            bias_correction = FALSE, link_inverse = NULL,
                                            model_info = NULL, verbose = TRUE, ...) {
   if (is.null(type)) type <- "fixed"
-  zi <- startsWith(model$family, "zeroinflated")
+  zi <- pglmm_is_zi(model)
   if (!type %in% c("fixed", "random", "zero_inflated", "zero_inflated_random")) {
     stop("pglmm() models have the prediction types \"fixed\", \"random\" and, for zero-inflated ",
          "models, \"zero_inflated\" and \"zero_inflated_random\".", call. = FALSE)
@@ -338,7 +338,7 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
     }
   }
   ci <- !is.null(ci_level) && !is.na(ci_level)
-  se <- ci && !isTRUE(model$bayes)
+  se <- ci && !pglmm_is_bayes(model)
   linkinv <- family.communityPGLMM(model)$linkinv
   # zero-inflated types: the mean times 1 - zi, as predict(type = "response")
   # (with a ziformula, zi of each row of the grid)
@@ -347,7 +347,7 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
   } else {
     1
   }
-  if (ci && isTRUE(model$bayes)) {
+  if (ci && pglmm_is_bayes(model)) {
     # credible intervals from the samples of the posterior (see
     # predict.communityPGLMM()): of the linear predictor, transformed, or for
     # the zero-inflated types, of the mean (1 - zi) mu

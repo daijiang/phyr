@@ -41,7 +41,7 @@
 #' @export
 #'
 pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
-  if (isTRUE(x$bayes)) stop("pglmm_profile_LRT only works with models fitted with `bayes = FALSE`")
+  if (pglmm_is_bayes(x)) stop("pglmm_profile_LRT only works with models fitted with `bayes = FALSE`")
   nre <- sum(names(x$ss) != "residual")
   if (missing(re.number) || !length(re.number) || anyNA(re.number) ||
       any(!re.number %in% seq_len(nre))) {
@@ -58,7 +58,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   # sparse gaussian and Laplace fits: the profile likelihood, with the other
   # parameters optimized with the variances re.number at zero (as
   # confint.communityPGLMM())
-  prof <- if (!is.null(x$sparse) && !identical(x$method, "PQL")) pglmm_profile_fun(x)
+  prof <- if (!is.null(x$sparse) && !pglmm_is_pql(x)) pglmm_profile_fun(x)
   if (!is.null(prof)) {
     k <- names(x$ss)[re.number]
     if (anyNA(k) || "residual" %in% k) {
@@ -79,7 +79,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
             "\"Laplace\", the test re-estimates the other parameters.", call. = FALSE)
   }
 
-  if (identical(x$method, "Laplace")) {
+  if (pglmm_is_laplace(x)) {
     # Laplace approximation of the log-likelihood with the variances of the
     # terms re.number set to zero, the other parameters unchanged (for REML,
     # the fixed effects are integrated out)
@@ -248,7 +248,7 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   mods <- list(full, reduced)
   for (m in mods) {
     if (!inherits(m, "communityPGLMM")) stop("full and reduced must be models fitted by pglmm().", call. = FALSE)
-    if (isTRUE(m$bayes)) stop("pglmm_boot_LRT() needs models fitted with bayes = FALSE.", call. = FALSE)
+    if (pglmm_is_bayes(m)) stop("pglmm_boot_LRT() needs models fitted with bayes = FALSE.", call. = FALSE)
   }
   # (before the refits by maximum likelihood, which can be long)
   pglmm_check_same_data(mods)
@@ -503,7 +503,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
   pct <- paste(format(100 * c(a, 1 - a), trim = TRUE, scientific = FALSE, digits = 3), "%")
   out <- matrix(NA_real_, length(parm), 2, dimnames = list(parm, pct))
 
-  if (isTRUE(object$bayes)) {
+  if (pglmm_is_bayes(object)) {
     ci <- if (abs(level - 0.95) > 1e-8) {
       pglmm_bayes_ci(object, names(B), vnames, a)
     } else {
@@ -564,7 +564,7 @@ pglmm_profile_fun <- function(object) {
   names(sf) <- vnames
   v <- setNames(vc$Variance, vnames)
 
-  if (identical(object$method, "Laplace")) {
+  if (pglmm_is_laplace(object)) {
     REML <- isTRUE(object$REML)
     lp <- pglmm_laplace_prep(pre, object$X, object$Y, object$size, object$family, sp$has.obs,
                              object$offset, wt = pglmm_laplace_wt(object), Zz = object$sparse$Zz)
@@ -652,7 +652,7 @@ pglmm_profile_fun <- function(object) {
       out
     }
     ivar <- setNames(seq_along(y0), c(tnames, if (has.resid) "residual"))
-  } else if (identical(object$family, "gaussian") && is.null(object$method)) {
+  } else if (pglmm_engine(object) == "sparse_gaussian") {
     REML <- isTRUE(object$REML)
     n <- pre$n
     p <- pre$p
@@ -704,7 +704,7 @@ pglmm_profile_fun <- function(object) {
   M <- pre$M
   M@factors <- list()
   pre$L <- Matrix::Cholesky(M, perm = TRUE, LDL = isTRUE(pre$ldl), super = !isTRUE(pre$ldl))
-  if (identical(object$method, "Laplace")) lp$pre <- pre
+  if (pglmm_is_laplace(object)) lp$pre <- pre
 
   ll0 <- unname(ll(y0))
   env <- new.env(parent = emptyenv())
@@ -748,7 +748,7 @@ pglmm_profile_fun <- function(object) {
   # (Laplace fits) or the standard deviation of the response
   scale <- sqrt(mean(v[names(ivar)] * sf[names(ivar)]))
   if (!is.finite(scale) || scale <= 0) {
-    scale <- if (identical(object$method, "Laplace")) 1 else stats::sd(as.vector(object$Y))
+    scale <- if (pglmm_is_laplace(object)) 1 else stats::sd(as.vector(object$Y))
     if (!is.finite(scale) || scale <= 0) scale <- 1
   }
   list(v = v[names(ivar)], ll0 = ll0, prof = prof, env = env, sf = sf[names(ivar)],
@@ -856,7 +856,7 @@ pglmm_bayes_ci <- function(object, bnames, vnames, a) {
 pglmm_refitter <- function(object, start = c("default", "fit")) {
   start <- match.arg(start)
   sp <- object$sparse
-  if (isTRUE(object$bayes) || is.null(sp$pre) || is.null(sp$sf) || is.null(sp$control)) {
+  if (pglmm_is_bayes(object) || is.null(sp$pre) || is.null(sp$sf) || is.null(sp$control)) {
     return(NULL)
   }
   # the symbolic factorization (and the positions of the entries of M^-1 of
@@ -881,7 +881,7 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
                      ctl$reltol, ctl$maxit)$logLik
     })
   }
-  if (identical(object$family, "gaussian") && is.null(object$method)) {
+  if (pglmm_engine(object) %in% c("sparse_gaussian", "sparse_sv")) {
     if (!ctl$optimizer %in% c("nlminb", "lbfgs")) return(NULL)
     # (scaled) variances at or near zero start from the default (1) instead:
     # pglmm_optim_corners() checks for a better optimum inside only the
@@ -898,7 +898,7 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
       op <- pglmm_sparse_gaussian_optim(pr, sp$sf, sp$pairs, REML, s2.init, ctl$reltol, ctl$maxit)
       const - op$LL
     }
-  } else if (identical(object$method, "Laplace")) {
+  } else if (pglmm_is_laplace(object)) {
     family <- object$family
     size <- object$size
     has.obs <- isTRUE(sp$has.obs)

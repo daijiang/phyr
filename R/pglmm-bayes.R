@@ -660,7 +660,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
       report = lapply(sparse_terms, function(z) z$report)
     )
   }
-  class(results) <- c("communityPGLMM", "pglmm")
+  results <- new_communityPGLMM(results, "bayes")
   results
 }
 
