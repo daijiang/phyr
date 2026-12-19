@@ -274,6 +274,13 @@ comm_matrix <- function(comm) {
     stop("`comm` must be a site by species matrix or data frame of numbers.", call. = FALSE)
   }
   storage.mode(comm) <- "double"
+  rn <- rownames(comm)
+  if (anyDuplicated(rn)) {
+    # (only matrices: the row names of data frames are unique)
+    rownames(comm) <- make.unique(rn)
+    message("Duplicated site names (row names of `comm`) made unique with make.unique(): ",
+            name_list(unique(rn[duplicated(rn)])), ".")
+  }
   if (anyNA(comm)) {
     bad <- which(rowSums(is.na(comm)) > 0)
     stop("`comm` has missing values (NA) in ", length(bad), " site(s) (rows ",
@@ -298,7 +305,7 @@ site_df <- function(cols, comm) {
   out <- as.data.frame(lapply(cols, unname), col.names = names(cols),
                        check.names = FALSE)
   rn <- rownames(comm)
-  if (!is.null(rn) && !anyDuplicated(rn)) row.names(out) <- rn
+  if (!is.null(rn)) row.names(out) <- rn # (unique: see comm_matrix())
   out
 }
 

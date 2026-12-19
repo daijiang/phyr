@@ -753,3 +753,16 @@ test_that("pcd() reports dropped species and empty sites once", {
   expect_match(conditionMessage(warns[[1]]), "Removing sites that have no species")
   expect_null(conditionCall(warns[[1]]))
 })
+
+test_that("duplicated site names are made unique, with a message", {
+  tr <- ape::rcoal(6, tip.label = paste0("t", 1:6))
+  cm <- matrix(c(1, 1, 1, 0, 0, 0,
+                 0, 1, 1, 1, 1, 0,
+                 1, 0, 0, 0, 1, 1), 3, byrow = TRUE,
+               dimnames = list(c("a", "a", "b"), tr$tip.label))
+  expect_message(x <- psv(cm, tr), "Duplicated site names.*: a")
+  expect_equal(rownames(x), c("a", "a.1", "b"))
+  expect_equal(suppressMessages(rownames(phylo_alpha(cm, tr))), c("a", "a.1", "b"))
+  expect_equal(suppressMessages(labels(phylo_beta(cm, tr))), c("a", "a.1", "b"))
+  expect_equal(suppressMessages(labels(pcd(cm, tr, reps = 5)$PCD)), c("a", "a.1", "b"))
+})
