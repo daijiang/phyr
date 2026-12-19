@@ -1511,6 +1511,122 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   }
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   cov_ranef <- pglmm_check_cov_ranef(cov_ranef)
+  fm <- pglmm_fit_family(family, ziformula, method, bayes)
+  family <- fm$family
+  ziformula <- fm$ziformula
+  method <- fm$method
+  sparse_method <- match.arg(sparse_method)
+  if (sparse_method == "flow" && !bayes) {
+    stop("sparse_method = \"flow\" is only available with bayes = TRUE for now.", call. = FALSE)
+  }
+  laplace <- method == "Laplace" && !bayes && family %in% pglmm_laplace_families
+  # sparse = NULL (default): the sparse code whenever it supports the model;
+  # TRUE or FALSE as given
+  if (!is.null(sparse) && !isTRUE(sparse) && !isFALSE(sparse)) {
+    stop("sparse must be TRUE, FALSE or NULL (the default: the sparse code whenever it supports ",
+         "the model).", call. = FALSE)
+  }
+  sparse.given <- !is.null(sparse)
+  if (is.null(sparse)) {
+    sparse <- pglmm_sparse_default(formula, random.effects, bayes)
+  }
+  data <- as.data.frame(data) # in case of tibbles
+  data <- pglmm_add_env_vars(formula, data)
+  zd <- pglmm_fit_zi_data(ziformula, data, random.effects, na.action)
+  data <- zd$data
+  zi.vars <- zd$zi.vars
+  rl <- pglmm_fit_re_list(formula, data, random.effects, cov_ranef, na.action, sparse, laplace,
+                          sparse.given)
+  data <- rl$data
+  random.effects <- rl$random.effects
+  re.terms <- rl$re.terms
+  sparse <- rl$sparse
+  # (before the checks that name the family, e.g. of the weights)
+  pglmm_check_family(family, bayes)
+  has.sv <- pglmm_check_engine_args(data, family, bayes, sparse, laplace, optimizer)
+  valid_optimizers <- c("nelder-mead-nlopt", "bobyqa", "Nelder-Mead", "subplex", "lbfgs")
+  optimizer.given <- !is.null(optimizer)
+  if (is.null(optimizer)) {
+    optimizer <- if (family == "gaussian") "lbfgs" else "nelder-mead-nlopt"
+  } else {
+    optimizer <- match.arg(optimizer, valid_optimizers)
+  }
+
+  if (bayes) {
+    ba <- pglmm_check_bayes_args(prior, marginal.summ)
+    prior <- ba$prior
+    marginal.summ <- ba$marginal.summ
+  }
+
+  prep_re <- is.null(random.effects)
+  if (prep_re) {
+    ft <- pglmm_fit_terms(formula, data, phylo_only, zi.vars, na.action, has.sv, add.obs.re,
+                          family, bayes)
+    formula <- ft$formula
+    data <- ft$data
+    re.parsed <- ft$re.parsed
+  }
+  # the terms of the model, stored in the fitted model (named by term), so
+  # that methods (ranef(), predict()) do not need to parse the term names
+  data <- pglmm_drop_unused_levels(formula, data)
+  # (and of the factors of the ziformula, whose contrasts are also set)
+  if (!is.null(ziformula)) data <- pglmm_drop_unused_levels(ziformula, data)
+  data <- pglmm_set_contrasts(data, contrasts, formula, ziformula)
+  xcols <- pglmm_check_rank(formula, data, family, bayes)
+  s2.init <- pglmm_check_init(s2.init, B.init, xcols)
+  if (!bayes) pglmm_check_extreme_levels(formula, data, family)
+  # (with the repulsion of nested terms)
+  re.store <- if (prep_re) {
+    stats::setNames(pglmm_re_repulsion(re.parsed$terms, repulsion),
+                    vapply(re.parsed$terms, `[[`, "", "name"))
+  }
+  if (bayes) {
+    bd <- pglmm_bayes_fit_defaults(family, re.store, prep_re, ML.init, ML.init.given, bayes_options,
+                                   B.init)
+    ML.init <- bd$ML.init
+    bayes_options <- bd$bayes_options
+  }
+  fm_original <- formula
+  # the parsed random terms, given to the fitting code so that it does not
+  # parse them again
+  re.pass <- if (prep_re) re.parsed
+  pglmm_fit_hints(formula, data, cov_ranef, family, bayes, sparse, laplace, prep_re, re.pass,
+                  phylo_only)
+
+  # what the engines need: the model (formula, data, random terms) and the
+  # settings of the fit
+  m <- list(
+    formula = formula, data = data, family = family, cov_ranef = cov_ranef,
+    random.effects = random.effects, re.terms = re.terms, re.parsed = re.pass, prep_re = prep_re,
+    phylo_only = phylo_only, ziformula = ziformula, standardize_cov = standardize_cov,
+    repulsion = repulsion, add.obs.re = add.obs.re, fm_original = fm_original,
+    REML = REML, s2.init = s2.init, B.init = B.init, reltol = reltol, reltol.given = reltol.given,
+    maxit = maxit, tol.pql = tol.pql, maxit.pql = maxit.pql, verbose = verbose, cpp = cpp,
+    optimizer = optimizer, optimizer.given = optimizer.given,
+    marginal.summ = marginal.summ, calc.DIC = calc.DIC, calc.WAIC = calc.WAIC, prior = prior,
+    prior_alpha = prior_alpha, prior_mu = prior_mu, ML.init = ML.init, bayes_options = bayes_options,
+    bayes_nested_matrix_as_list = bayes_nested_matrix_as_list, posterior.sample = posterior.sample,
+    return.fitted.marginals = return.fitted.marginals, sparse_method = sparse_method
+  )
+  fit <- if (laplace) {
+    pglmm_fit_laplace(m)
+  } else if (isTRUE(sparse) && bayes) {
+    pglmm_fit_bayes_sparse(m)
+  } else if (isTRUE(sparse)) {
+    pglmm_fit_sparse(m, has.sv)
+  } else {
+    pglmm_fit_dense(m, bayes)
+  }
+  pglmm_store_info(fit$z, fm_original, re.store, standardize_cov, fit$cov_ranef, fit$random.effects)
+}
+
+# ---- the steps of pglmm_fit() ----
+
+# The family, zero inflation and method of pglmm_fit(): the zero inflation
+# (as glmmTMB: ~0 none, ~1 a constant probability (the zero-inflated
+# families), a formula with covariates kept in ziformula), and the Laplace
+# approximation for the links other than logit and the families without PQL
+pglmm_fit_family <- function(family, ziformula, method = c("Laplace", "PQL"), bayes) {
   family <- pglmm_family_name(family) # "gamma" for "Gamma"; links of family objects
   # the zero inflation (as glmmTMB): ~0 none, ~1 a constant probability (the
   # zero-inflated families), a formula with covariates: kept in ziformula
@@ -1534,23 +1650,13 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     method <- "Laplace"
   }
   method <- match.arg(method)
-  sparse_method <- match.arg(sparse_method)
-  if (sparse_method == "flow" && !bayes) {
-    stop("sparse_method = \"flow\" is only available with bayes = TRUE for now.", call. = FALSE)
-  }
-  laplace <- method == "Laplace" && !bayes && family %in% pglmm_laplace_families
-  # sparse = NULL (default): the sparse code whenever it supports the model;
-  # TRUE or FALSE as given
-  if (!is.null(sparse) && !isTRUE(sparse) && !isFALSE(sparse)) {
-    stop("sparse must be TRUE, FALSE or NULL (the default: the sparse code whenever it supports ",
-         "the model).", call. = FALSE)
-  }
-  sparse.given <- !is.null(sparse)
-  if (is.null(sparse)) {
-    sparse <- pglmm_sparse_default(formula, random.effects, bayes)
-  }
-  data <- as.data.frame(data) # in case of tibbles
-  data <- pglmm_add_env_vars(formula, data)
+  list(family = family, ziformula = ziformula, method = method)
+}
+
+# The variables of the ziformula (from data, or from the environment of the
+# ziformula); with random.effects lists, the rows with missing values in them
+# are dropped first. Returns list(data, zi.vars).
+pglmm_fit_zi_data <- function(ziformula, data, random.effects, na.action) {
   zi.vars <- character(0)
   if (!is.null(ziformula)) {
     data <- pglmm_add_env_vars(ziformula, data)
@@ -1569,6 +1675,16 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       data <- data[ok, , drop = FALSE]
     }
   }
+  list(data = data, zi.vars = zi.vars)
+}
+
+# random.effects given as lists: the rows used, and their random terms for the
+# sparse code (see pglmm_re_list_prepare()); a covariance matrix of the
+# observations that is not positive definite (after merging its identical
+# rows) needs the dense code. Returns list(data, random.effects, re.terms,
+# sparse).
+pglmm_fit_re_list <- function(formula, data, random.effects, cov_ranef, na.action, sparse, laplace,
+                              sparse.given) {
   # random.effects given as lists: the rows used, and their random terms for
   # the sparse code (see pglmm_re_list_prepare() in R/pglmm-prep.R); a covariance matrix of the
   # observations that is not positive definite (after merging its identical
@@ -1596,8 +1712,12 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
       }
     }
   }
-  # (before the checks that name the family, e.g. of the weights)
-  pglmm_check_family(family, bayes)
+  list(data = data, random.effects = random.effects, re.terms = re.terms, sparse = sparse)
+}
+
+# Checks of the prior weights and the known sampling variances (samp_var) for
+# the code paths that support them. Returns whether the model has samp_var.
+pglmm_check_engine_args <- function(data, family, bayes, sparse, laplace, optimizer) {
   if (!is.null(pglmm_prior_weights(data)) && !bayes) {
     # (with bayes = TRUE, see communityPGLMM.bayes())
     if (family == "gaussian" && !isTRUE(sparse)) {
@@ -1627,73 +1747,61 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
               "analytic gradients; optimizer is not used.", call. = FALSE)
     }
   }
-  valid_optimizers <- c("nelder-mead-nlopt", "bobyqa", "Nelder-Mead", "subplex", "lbfgs")
-  optimizer.given <- !is.null(optimizer)
-  if (is.null(optimizer)) {
-    optimizer <- if (family == "gaussian") "lbfgs" else "nelder-mead-nlopt"
-  } else {
-    optimizer <- match.arg(optimizer, valid_optimizers)
+  has.sv
+}
+
+# The arguments of bayes = TRUE checked before the fits, which can be long,
+# and INLA. Returns list(prior, marginal.summ).
+pglmm_check_bayes_args <- function(prior, marginal.summ) {
+  prior <- pglmm_check_choice(prior, c("pc.prior.auto", "pc.prior", "uninformative", "inla.default"), "prior")
+  marginal.summ <- pglmm_check_choice(marginal.summ, c("mean", "median", "mode"), "marginal.summ")
+  if (!requireNamespace("INLA", quietly = TRUE)) {
+    stop("pglmm() with bayes = TRUE needs the package INLA. Install it with ",
+         "install.packages(\"INLA\", repos = c(getOption(\"repos\"), ",
+         "INLA = \"https://inla.r-inla-download.org/R/stable\"), dep = TRUE).", call. = FALSE)
   }
+  list(prior = prior, marginal.summ = marginal.summ)
+}
 
-  if (bayes) {
-    # (before the fits, which can be long)
-    prior <- pglmm_check_choice(prior, c("pc.prior.auto", "pc.prior", "uninformative", "inla.default"), "prior")
-    marginal.summ <- pglmm_check_choice(marginal.summ, c("mean", "median", "mode"), "marginal.summ")
-  }
-
-  if (bayes) {
-    if (!requireNamespace("INLA", quietly = TRUE)) {
-      stop("pglmm() with bayes = TRUE needs the package INLA. Install it with ",
-           "install.packages(\"INLA\", repos = c(getOption(\"repos\"), ",
-           "INLA = \"https://inla.r-inla-download.org/R/stable\"), dep = TRUE).", call. = FALSE)
-    }
-  }
-
-
-  prep_re <- is.null(random.effects)
-  if (prep_re) {
-    # random terms of the formula, parsed and checked once for all the code
-    # paths (pglmm_parse_re()): the formula is then in its standard form
+# The random terms of the formula, parsed and checked once for all the code
+# paths, the rows with missing values dropped, and the observation-level terms
+# that cannot be estimated dropped. Returns list(formula, data, re.parsed).
+pglmm_fit_terms <- function(formula, data, phylo_only, zi.vars, na.action, has.sv, add.obs.re,
+                            family, bayes) {
+  # random terms of the formula, parsed and checked once for all the code
+  # paths (pglmm_parse_re()): the formula is then in its standard form
+  re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
+  formula <- re.parsed$formula
+  # Drop the rows with missing values in the response, the fixed effects or
+  # the random terms (grouping variables and covariates of random slopes)
+  # before building the random effects, so that factor levels (and thus
+  # covariance matrices) are built only from the rows that are used:
+  # fit(data_with_NAs) == fit(data_NAs_removed), with all code paths.
+  pglmm_check_vars(formula, data)
+  ok <- pglmm_complete_rows(formula, data, c(re.parsed$vars, zi.vars))
+  pglmm_na_message(ok, formula, data, c(re.parsed$vars, zi.vars), na.action = na.action)
+  data <- data[ok, , drop = FALSE]
+  pglmm_check_levels(re.parsed$terms, data)
+  # (with known sampling variances and no residual variance, add.obs.re =
+  # FALSE, an observation-level term is the residual: it is kept)
+  drop <- if (has.sv && !isTRUE(add.obs.re)) character(0) else
+    pglmm_check_obs_terms(re.parsed$terms, data, formula, family, stop.all = !bayes)
+  if (length(drop) && !bayes) {
+    # observation-level terms whose variance cannot be estimated (gaussian and
+    # binary data): dropped
+    message("The random term", if (length(drop) > 1) "s", " ", paste(drop, collapse = ", "),
+            if (length(drop) > 1) " were" else " was", " dropped from the model (see the warning).")
+    formula <- pglmm_drop_terms(formula, drop)
     re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
     formula <- re.parsed$formula
-    # Drop the rows with missing values in the response, the fixed effects or
-    # the random terms (grouping variables and covariates of random slopes)
-    # before building the random effects, so that factor levels (and thus
-    # covariance matrices) are built only from the rows that are used:
-    # fit(data_with_NAs) == fit(data_NAs_removed), with all code paths.
-    pglmm_check_vars(formula, data)
-    ok <- pglmm_complete_rows(formula, data, c(re.parsed$vars, zi.vars))
-    pglmm_na_message(ok, formula, data, c(re.parsed$vars, zi.vars), na.action = na.action)
-    data <- data[ok, , drop = FALSE]
-    pglmm_check_levels(re.parsed$terms, data)
-    # (with known sampling variances and no residual variance, add.obs.re =
-    # FALSE, an observation-level term is the residual: it is kept)
-    drop <- if (has.sv && !isTRUE(add.obs.re)) character(0) else
-      pglmm_check_obs_terms(re.parsed$terms, data, formula, family, stop.all = !bayes)
-    if (length(drop) && !bayes) {
-      # observation-level terms whose variance cannot be estimated (gaussian and
-      # binary data): dropped
-      message("The random term", if (length(drop) > 1) "s", " ", paste(drop, collapse = ", "),
-              if (length(drop) > 1) " were" else " was", " dropped from the model (see the warning).")
-      formula <- pglmm_drop_terms(formula, drop)
-      re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
-      formula <- re.parsed$formula
-    }
   }
-  # the terms of the model, stored in the fitted model (named by term), so
-  # that methods (ranef(), predict()) do not need to parse the term names
-  data <- pglmm_drop_unused_levels(formula, data)
-  # (and of the factors of the ziformula, whose contrasts are also set)
-  if (!is.null(ziformula)) data <- pglmm_drop_unused_levels(ziformula, data)
-  data <- pglmm_set_contrasts(data, contrasts, formula, ziformula)
-  xcols <- pglmm_check_rank(formula, data, family, bayes)
-  s2.init <- pglmm_check_init(s2.init, B.init, xcols)
-  if (!bayes) pglmm_check_extreme_levels(formula, data, family)
-  # (with the repulsion of nested terms)
-  re.store <- if (prep_re) {
-    stats::setNames(pglmm_re_repulsion(re.parsed$terms, repulsion),
-                    vapply(re.parsed$terms, `[[`, "", "name"))
-  }
+  list(formula = formula, data = data, re.parsed = re.parsed)
+}
+
+# Defaults of bayes = TRUE that depend on the model (pglmm_fit()). Returns
+# list(ML.init, bayes_options).
+pglmm_bayes_fit_defaults <- function(family, re.store, prep_re, ML.init, ML.init.given, bayes_options,
+                                     B.init) {
   # Zero-inflated models with repulsion (bayes = TRUE): from the default
   # starting values, INLA can end, after minutes, in a mode of the
   # hyperparameters far below the posterior mode (e.g. a nested variance of 20
@@ -1706,22 +1814,25 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   # likelihood (ML.init = TRUE), and INLA uses a negative Hessian of the
   # likelihood of at least zero (control.inla(cmin = 0)), which gives stable
   # fits close to those of bayes = FALSE.
-  if (bayes && prep_re && startsWith(family, "zeroinflated") &&
+  if (prep_re && startsWith(family, "zeroinflated") &&
       any(unlist(lapply(re.store, function(t) t$repulsion)))) {
     if (!ML.init.given) ML.init <- TRUE
     if (is.null(bayes_options$control.inla$cmin)) bayes_options$control.inla$cmin <- 0
   }
   # B.init only starts the fit by maximum likelihood of ML.init = TRUE (binomial,
   # gaussian and poisson models): INLA finds the fixed effects itself
-  if (bayes && !is.null(B.init) && !(ML.init && family %in% c("binomial", "gaussian", "poisson"))) {
+  if (!is.null(B.init) && !(ML.init && family %in% c("binomial", "gaussian", "poisson"))) {
     warning("B.init is not used with bayes = TRUE: INLA finds the fixed effects from its own ",
             "initial values (B.init only starts the fit of ML.init = TRUE of binomial, gaussian ",
             "and poisson models).", call. = FALSE)
   }
-  fm_original <- formula
-  # the parsed random terms, given to the fitting code so that it does not
-  # parse them again
-  re.pass <- if (prep_re) re.parsed
+  list(ML.init = ML.init, bayes_options = bayes_options)
+}
+
+# Hints (messages shown once per session) and the checks of pglmm_fit() that
+# depend on the code path
+pglmm_fit_hints <- function(formula, data, cov_ranef, family, bayes, sparse, laplace, prep_re, re.parsed,
+                            phylo_only) {
   if (!bayes && !isTRUE(sparse) && !laplace) pglmm_blas_hint(nrow(data))
   # offsets are used by the Laplace code, INLA and the gaussian code; stop
   # instead of silently fitting PQL models without them
@@ -1739,32 +1850,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   if (phylo_only && !prep_re) {
     stop("phylo_only = TRUE needs random terms in the formula and cov_ranef.", call. = FALSE)
   }
-
-  # what the engines need: the model (formula, data, random terms) and the
-  # settings of the fit
-  m <- list(
-    formula = formula, data = data, family = family, cov_ranef = cov_ranef,
-    random.effects = random.effects, re.terms = re.terms, re.parsed = re.pass, prep_re = prep_re,
-    phylo_only = phylo_only, ziformula = ziformula, standardize_cov = standardize_cov,
-    repulsion = repulsion, add.obs.re = add.obs.re, fm_original = fm_original,
-    REML = REML, s2.init = s2.init, B.init = B.init, reltol = reltol, reltol.given = reltol.given,
-    maxit = maxit, tol.pql = tol.pql, maxit.pql = maxit.pql, verbose = verbose, cpp = cpp,
-    optimizer = optimizer, optimizer.given = optimizer.given,
-    marginal.summ = marginal.summ, calc.DIC = calc.DIC, calc.WAIC = calc.WAIC, prior = prior,
-    prior_alpha = prior_alpha, prior_mu = prior_mu, ML.init = ML.init, bayes_options = bayes_options,
-    bayes_nested_matrix_as_list = bayes_nested_matrix_as_list, posterior.sample = posterior.sample,
-    return.fitted.marginals = return.fitted.marginals, sparse_method = sparse_method
-  )
-  fit <- if (laplace) {
-    pglmm_fit_laplace(m)
-  } else if (isTRUE(sparse) && bayes) {
-    pglmm_fit_bayes_sparse(m)
-  } else if (isTRUE(sparse)) {
-    pglmm_fit_sparse(m, has.sv)
-  } else {
-    pglmm_fit_dense(m, bayes)
-  }
-  pglmm_store_info(fit$z, fm_original, re.store, standardize_cov, fit$cov_ranef, fit$random.effects)
+  invisible(NULL)
 }
 
 # ---- the engines of pglmm_fit() ----
