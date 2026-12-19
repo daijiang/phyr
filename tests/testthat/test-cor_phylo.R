@@ -634,3 +634,39 @@ test_that("cor_phylo() covariates and measurement errors of a variate that is no
                   covariates = list(la ~ cov2), meas_errors = list(la ~ se))
   expect_equal(unname(f$B), unname(f2$B))
 })
+
+test_that("cor_phylo(): constant variates, all-zero covariates, negative measurement errors, failed bootstrap replicates", {
+  set.seed(10)
+  phy <- ape::rcoal(20, tip.label = paste0("t", 1:20))
+  d <- data.frame(species = phy$tip.label, par1 = rnorm(20), par2 = rnorm(20), k = 1,
+                  neg = -0.5, z = 0)
+  expect_error(cor_phylo(~ par1 + k, ~ species, phy, data = d),
+               "the variates must not be constant: k")
+  expect_error(cor_phylo(~ par1 + par2, ~ species, phy, data = d,
+                         meas_errors = list(par1 ~ neg)), "must not be negative")
+  # all-zero covariates: dropped as other constant covariates
+  f0 <- cor_phylo(~ par1 + par2, ~ species, phy, data = d)
+  X <- as.matrix(d[, c("par1", "par2")])
+  expect_message(fz <- cor_phylo(X, species = d$species, phy = phy,
+                                 covariates = list(par1 = cbind(z = rep(0, 20)))),
+                 "Constant covariates were dropped .*par1: z")
+  expect_equal(fz$B, f0$B)
+  expect_message(fz2 <- cor_phylo(~ par1 + par2, ~ species, phy, data = d,
+                                  covariates = list(par1 ~ z)), "par1: z")
+  expect_equal(fz2$B, f0$B)
+  # failed bootstrap replicates: left out of the CIs
+  set.seed(2)
+  fb <- cor_phylo(~ par1 + par2, ~ species, phy, data = d, boot = 4)
+  fb$bootstrap$convcodes[1] <- 1L
+  ci <- boot_ci(fb)
+  fb2 <- fb
+  for (n in c("corrs", "B_cov")) fb2$bootstrap[[n]] <- fb2$bootstrap[[n]][, , -1, drop = FALSE]
+  for (n in c("d", "B0")) fb2$bootstrap[[n]] <- fb2$bootstrap[[n]][, -1, drop = FALSE]
+  fb2$bootstrap$convcodes <- fb2$bootstrap$convcodes[-1]
+  expect_equal(ci, boot_ci(fb2))
+  expect_output(print(fb), "\\(3 reps\\)")
+  expect_output(print(fb), "failed on 1 bootstrap replicate")
+  fb$bootstrap$convcodes[] <- 1L
+  expect_error(boot_ci(fb), "None of the 4 bootstrap replicates converged")
+  expect_output(print(fb), "none of the 4 bootstrap replicates converged")
+})

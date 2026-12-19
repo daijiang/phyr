@@ -238,7 +238,9 @@ To view bootstrapped confidence intervals, use \code{boot_ci}.}
 \code{constrain_d}, \code{lower_d}, \code{rel_tol}, \code{max_iter}, \code{restart}, \code{sann_options},
 \code{verbose}, \code{rcond_threshold}, \code{boot}, \code{keep_boots}).}
 
-\code{boot_ci} returns a list of confidence intervals with the following fields:
+\code{boot_ci} returns confidence intervals from the bootstrap replicates
+that converged (in the original fit or in \code{refits}): a list of confidence
+intervals with the following fields:
 \describe{
 \item{\code{corrs}}{
 Estimates of correlations.

@@ -347,7 +347,7 @@ extract_covariates <- function(covariates, phy_order, variate_names, data) {
   # Naming unnamed covariates
   j <- 1
   for (i in 1:length(cov_mats)) {
-    if (any(cov_mats[[i]] != 0)) {
+    if (!cp_no_covariates(cov_mats[[i]])) {
       names_ <- paste0("cov_", j:(j+ncol(cov_mats[[i]])-1))
       if (is.null(colnames(cov_mats[[i]]))) {
         colnames(cov_mats[[i]]) <- names_
@@ -415,14 +415,18 @@ extract_meas_errors <- function(meas_errors, phy_order, variate_names, data) {
 #' 
 #' @noRd
 #'
+# A variate without covariates has a column of zeros without a name.
+cp_no_covariates <- function(u) {
+  ncol(u) == 1 && is.null(colnames(u)) && all(u == 0)
+}
+
 # Constant covariates (confounded with the intercept of their variate; the
-# fitting code leaves them out) are dropped, with a message. A variate without
-# covariates has a column of zeros.
+# fitting code leaves them out) are dropped, with a message.
 cp_drop_constant_covariates <- function(U) {
   dropped <- character(0)
   for (i in seq_along(U)) {
     u <- U[[i]]
-    if (all(u == 0)) next
+    if (cp_no_covariates(u)) next
     const <- apply(u, 2, function(z) all(z == z[1]))
     if (any(const)) {
       dropped <- c(dropped, paste0(names(U)[i], ": ", colnames(u)[const]))
@@ -983,6 +987,15 @@ cor_phylo <- function(variates,
   if (sum(is.na(M)) > 0) {
     stop("\nIn `cor_phylo`, no NAs allowed in `meas_errors`.", call. = FALSE)
   }
+  const <- apply(X, 2, function(z) all(z == z[1]))
+  if (any(const)) {
+    stop("In `cor_phylo`, the variates must not be constant: ",
+         paste(variate_names[const], collapse = ", "), ".", call. = FALSE)
+  }
+  if (any(M < 0)) {
+    stop("In `cor_phylo`, the measurement errors (standard errors) must not be negative.",
+         call. = FALSE)
+  }
   U <- cp_drop_constant_covariates(U)
 
 
@@ -1235,7 +1248,9 @@ boot_ci <- function(mod, ...) {
 #'     fit for that replicate will be used.
 #'     Defaults to `NULL`.
 #' @param alpha Alpha used for the confidence intervals. Defaults to `0.05`.
-#' @return `boot_ci` returns a list of confidence intervals with the following fields:
+#' @return `boot_ci` returns confidence intervals from the bootstrap replicates
+#'   that converged (in the original fit or in `refits`): a list of confidence
+#'   intervals with the following fields:
 #'   \describe{
 #'     \item{`corrs`}{
 #'       Estimates of correlations.
@@ -1303,6 +1318,10 @@ boot_ci.cor_phylo <- function(mod, refits = NULL, alpha = 0.05, ...) {
       }
       # Remove from `fails` if it converged in refits:
       fails <- fails[fails_to_keep]
+    }
+    if (length(fails) == length(mod$bootstrap$convcodes)) {
+      stop("None of the ", length(fails), " bootstrap replicates converged: ",
+           "see `refit_boots`.", call. = FALSE)
     }
     # If some still failed, remove those from the estimate objects:
     if (length(fails) > 0) {
@@ -1379,9 +1398,13 @@ print.cor_phylo <- function(x, digits = max(3, getOption("digits") - 3), ...) {
           "\") not reached after ", x$niter," iterations\n~~~~~~~~~~~\n", sep = "")
     }
   }
-  if (length(x$bootstrap) > 0) {
+  failed <- sum(x$bootstrap$convcodes != 0)
+  if (length(x$bootstrap) > 0 && failed == length(x$bootstrap$convcodes)) {
+    cat("\n---------\nBootstrapped 95% CIs: none of the ", failed,
+        " bootstrap replicates converged (see refit_boots())\n", sep = "")
+  } else if (length(x$bootstrap) > 0) {
     cis <- boot_ci(x)
-    cat("\n---------\nBootstrapped 95% CIs (", dim(x$bootstrap$corrs)[3],
+    cat("\n---------\nBootstrapped 95% CIs (", length(x$bootstrap$convcodes) - failed,
         " reps):\n\n", sep = "")
     cat("* Correlation matrix:\n")
     cat("  (lower limits below diagonal, upper above)\n")
@@ -1393,12 +1416,9 @@ print.cor_phylo <- function(x, digits = max(3, getOption("digits") - 3), ...) {
     cat("\n* Coefficients:\n")
     print(cis$B0, digits = digits)
     
-    if (length(x$bootstrap$convcodes) > 0) {
-      failed <- sum(x$bootstrap$convcodes != 0)
-      if (failed > 0) {
-        cat("\n~~~~~~~~~~~\nWarning: convergence failed on ", 
-            failed, "bootstrap replicates\n~~~~~~~~~~~\n")
-      }
+    if (failed > 0) {
+      cat("\n~~~~~~~~~~~\nWarning: convergence failed on ", failed,
+          " bootstrap replicate(s), left out of the CIs\n~~~~~~~~~~~\n", sep = "")
     }
   }
   cat("\n")
