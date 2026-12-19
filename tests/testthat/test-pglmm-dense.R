@@ -252,3 +252,14 @@ test_that("unused factor levels are dropped; models without fixed effects stop c
   d$x2 <- d$x + 1e7
   expect_s3_class(qpglmm(y ~ x2 + (1 | sp) + (1 | site), d), "communityPGLMM")
 })
+
+test_that("the dense PQL code with one random term and optimizer = \"Nelder-Mead\"", {
+  # (the C++ code stopped: "With 1 random term and cpp=TRUE use a different optimizer.")
+  set.seed(2)
+  d <- data.frame(sp = rep(letters[1:10], 6), x = rnorm(60))
+  d$y <- rbinom(60, 1, plogis(0.5 * d$x + rnorm(10)[as.integer(factor(d$sp))]))
+  m1 <- quiet(pglmm(y ~ x + (1 | sp), d, "binomial", sparse = FALSE, optimizer = "Nelder-Mead"))
+  m2 <- quiet(pglmm(y ~ x + (1 | sp), d, "binomial", sparse = FALSE, optimizer = "Nelder-Mead", cpp = FALSE))
+  expect_equal(m1$B, m2$B)
+  expect_equal(m1$ss, m2$ss)
+})

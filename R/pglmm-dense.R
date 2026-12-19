@@ -231,6 +231,9 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
   ss <- sqrt(pglmm_s2_init(s2.init, q))
   iterations.pql <- NA
 
+  # Nelder-Mead with one random term: the R code, which uses L-BFGS-B there
+  # (optim()'s Nelder-Mead is unreliable in one dimension; the C++ code stopped)
+  if (cpp && optimizer == "Nelder-Mead" && q == 1) cpp <- FALSE
   if (cpp) {
     # models with non-nested terms, and nested terms that are all diagonal (or
     # absent): everything is calculated with the unique columns of Zt
