@@ -357,6 +357,11 @@ test_that("pglmm_plot_ranef() works with models fitted with the sparse code", {
   v <- vcv_of(f, family = "poisson")
   expect_named(v, c("1|sp", "1|sp__", "1|sp__@site", "1|obs"))
   expect_equal(v, vcv_of(f, family = "poisson", sparse = FALSE, method = "PQL"))
+  # models without phylogenies (no cov_ranef: NULL with the sparse code, NA with the dense one)
+  for (sparse in c(TRUE, FALSE)) {
+    m <- quiet(pglmm(y ~ 1 + (1 | sp) + (1 | site), data = d, sparse = sparse))
+    expect_named(pglmm_plot_ranef(m, show.image = FALSE)$vcv, c("1|sp", "1|site"))
+  }
 })
 
 test_that("plot_bayes() works when the posterior of a precision has a long right tail", {

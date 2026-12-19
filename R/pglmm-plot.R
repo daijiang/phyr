@@ -265,6 +265,7 @@ pglmm_plot_ranef <- function(
   }
   pglmm_need_pkgs(c(if (show.image || show.sim.image) "gridExtra",
                     if (add.tree.sp || add.tree.site) "latticeExtra"), "pglmm_plot_ranef")
+  cov_ranef_update <- NULL
   if(!is.null(x)){ # model input
     random.effects <- x$random.effects
     formula <- x$formula
@@ -338,7 +339,10 @@ pglmm_plot_ranef <- function(
     pl_re_all = do.call(gridExtra::arrangeGrob, c(pl, ncol = n_col, nrow = n_row))
   }
   
-  if(is.na(cov_ranef_update[1])){# model with user provided random effects
+  # models with random.effects given by the user, or without phylogenies (NA,
+  # NULL or an empty list)
+  has.cov <- is.list(cov_ranef_update) && length(cov_ranef_update) > 0
+  if (!has.cov) {
     add.tree.sp = FALSE
     add.tree.site = FALSE
   }
@@ -388,7 +392,7 @@ pglmm_plot_ranef <- function(
     names(Y.mat) = gsub(pattern = "^Y", replacement = "", names(Y.mat))
     sim[[i]] <- as(as.matrix(Y.mat), "denseMatrix")
     # reorder data to match cov matrix
-    if(!is.na(cov_ranef_update[1])){
+    if (has.cov) {
       spll = if(inherits(cov_ranef_update[[sp.var]], "phylo")){
         cov_ranef_update[[sp.var]]$tip.label
       } else {
