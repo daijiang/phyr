@@ -1489,6 +1489,14 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     stop("The model has no random terms (such as (1 | sp__) in the formula): use lm() or glm() ",
          "for models with fixed effects only.", call. = FALSE)
   }
+  # elements of a random.effects list without a name (when others have one):
+  # named by their position, as INLA needs names for all the terms of bayes = TRUE
+  if (!is.null(random.effects) && !is.null(names(random.effects))) {
+    nm <- names(random.effects)
+    empty <- is.na(nm) | nm == ""
+    nm[empty] <- as.character(which(empty))
+    names(random.effects) <- nm
+  }
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   cov_ranef <- pglmm_check_cov_ranef(cov_ranef)
   family <- pglmm_family_name(family) # "gamma" for "Gamma"; links of family objects

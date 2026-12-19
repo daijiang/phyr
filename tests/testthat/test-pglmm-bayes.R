@@ -650,3 +650,18 @@ test_that("bayes = TRUE, sparse = FALSE: random slopes given as lists of 4 use t
   expect_equal(fd$s2n, fs$s2n, tolerance = 0.01)
   expect_match(deparse1(fd$inla.model$.args$formula), "phyr_inla$weights[[1]]", fixed = TRUE)
 })
+
+test_that("bayes = TRUE with a partly named random.effects list", {
+  # (INLA failed: "invalid type (NULL) for variable 'inla_effects[[\"\"]]'")
+  skip_if_no_inla()
+  set.seed(1)
+  phy <- ape::rcoal(6, tip.label = paste0("s", 1:6))
+  d <- expand.grid(sp = factor(paste0("s", 1:6)), site = factor(paste0("site", 1:5)))
+  d$Y <- rnorm(nrow(d))
+  re <- list(a = list(1, d$sp, ape::vcv(phy)), list(1, d$site, diag(5)))
+  for (sp in c(FALSE, TRUE)) {
+    f <- qpglmm(Y ~ 1, data = d, random.effects = re, bayes = TRUE, sparse = sp,
+                calc.WAIC = FALSE, calc.DIC = FALSE)
+    expect_named(f$s2r, c("a", "2"))
+  }
+})
