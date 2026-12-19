@@ -230,12 +230,9 @@ psd <- function(comm, tree, compute.var = TRUE, scale.vcv = TRUE, prune.tree = F
 #' @examples
 #' mpd(comm_a, phylotree)
 mpd <- function(comm, tree, standardize = TRUE, prune.tree = FALSE, cpp = TRUE) {
-  if (!inherits(tree, "phylo")) {
-    tree <- check_cov_matrix(tree, dist_ok = TRUE)
-    # a distance matrix D: PSV of -D / 2 is the mean of D / 2 over pairs
-    if (all(diag(tree) == 0)) tree <- -tree / 2
-  }
-  dat <- psd_prep(comm, tree, scale.vcv = FALSE, prune.tree = prune.tree)
+  # (a distance matrix D as -D / 2: its PSV is the mean of D / 2 over pairs)
+  dat <- psd_prep(comm, tree_prep(tree, dist_ok = TRUE)$tree, scale.vcv = FALSE,
+                  prune.tree = prune.tree)
   x <- psd_compute(dat$comm, dat$Cmatrix, psv = TRUE, cpp = cpp)
   cols <- list(MPD = 2 * x$PSVs, SR = x$SR)
   if (standardize) {
@@ -552,19 +549,10 @@ pd_prep <- function(comm, tree, rooted = TRUE) {
               "(e.g. with ape::root()) for measures that include the branches to the root.")
   }
   comm <- comm_matrix(comm)
-  sp <- colnames(comm)
-  if (is.null(sp))
-    phyr_abort("The community data must have species names as column names.")
-  if (anyDuplicated(sp))
-    phyr_abort("Species names in the community data are not unique: ",
-               name_list(unique(sp[duplicated(sp)])))
+  sp <- check_comm_species(comm)
   in_tree <- sp %in% tree$tip.label
   check_species_overlap(sp, sp[in_tree], "phylogeny")
-  if (anyDuplicated(tree$tip.label))
-    phyr_abort("Tip labels of the phylogeny are not unique.")
-  if (is.null(tree$edge.length)) tree <- ape::compute.brlen(tree, 1)
-  check_brlen(tree)
-  tree <- ape::reorder.phylo(tree, "postorder")
+  tree <- ape::reorder.phylo(check_phylo(tree), "postorder")
   tip_col <- match(tree$tip.label, sp) - 1L
   tip_col[is.na(tip_col)] <- -1L
   list(comm = comm, pa = (comm > 0) * 1, tree = tree, tip_col = as.integer(tip_col),
@@ -729,12 +717,10 @@ phylo_alpha <- function(comm, tree,
   all_idx <- c("pd", "pe", "mpd", "mntd", "vpd", "psv", "psr", "pse", "psc")
   tree_idx <- c("pd", "pe")            # need a phylogeny
   dist_idx <- c("mpd", "mntd", "vpd")  # also from a distance matrix
-  is_phylo <- inherits(tree, "phylo")
-  is_dist <- FALSE
-  if (!is_phylo) {
-    tree <- check_cov_matrix(tree, dist_ok = TRUE)
-    is_dist <- all(diag(tree) == 0)
-  }
+  tp <- tree_prep(tree, dist_ok = TRUE) # (a distance matrix D as -D / 2)
+  tree <- tp$tree
+  is_phylo <- tp$kind == "phylo"
+  is_dist <- tp$kind == "dist"
   use_all <- !missing(index) && "all" %in% index
   if (missing(index) || use_all) {
     if (use_all) index <- all_idx
@@ -758,14 +744,7 @@ phylo_alpha <- function(comm, tree,
     phyr_inform("No exact standardized values for ", name_list(toupper(no_exact)),
                 ": set `reps` to estimate them from randomizations.")
 
-  comm <- comm_matrix(comm)
-  sp <- colnames(comm)
-  if (is_phylo && !is.null(sp) && !anyDuplicated(sp)) {
-    # drop the species not in the phylogeny here, so that the message is given once
-    keep <- sp %in% tree$tip.label
-    check_species_overlap(sp, sp[keep], "phylogeny")
-    comm <- comm[, keep, drop = FALSE]
-  }
+  comm <- comm_prep(comm, tree)
 
   vals <- list()  # the values of each index
   z <- list()     # and their null mean, sd and ses
@@ -780,7 +759,7 @@ phylo_alpha <- function(comm, tree,
     }
   }
   if (any(index %nin% tree_idx)) {
-    dat <- align_comm_V(comm, if (is_dist) -tree / 2 else tree,
+    dat <- align_comm_V(comm, tree,
                         prune.tree = prune.tree, scale.vcv = FALSE)
     C <- dat$Cmatrix
     if (any(c("psv", "psr", "pse", "psc") %in% index)) {

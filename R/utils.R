@@ -174,18 +174,9 @@ vcv2 = function(phy, corr = FALSE){
 #' @export
 #'
 align_comm_V = function(comm, tree, prune.tree = FALSE, scale.vcv = TRUE){
-  comm_sp = colnames(comm)
-  if (is.null(comm_sp))
-    phyr_abort("The community data must have species names as column names.")
-  if (anyDuplicated(comm_sp))
-    phyr_abort("Species names in the community data are not unique: ",
-               name_list(unique(comm_sp[duplicated(comm_sp)])))
+  comm_sp = check_comm_species(comm)
   if (inherits(tree, "phylo")) {
-    if (anyDuplicated(tree$tip.label))
-      phyr_abort("The phylogeny has duplicated tip labels: ",
-                 name_list(unique(tree$tip.label[duplicated(tree$tip.label)])))
-    if (is.null(tree$edge.length)) tree = ape::compute.brlen(tree, 1) # If phylo has no given branch lengths
-    check_brlen(tree)
+    tree = check_phylo(tree)
     sp = tree$tip.label[tree$tip.label %in% comm_sp] # in the order of the tips
     check_species_overlap(comm_sp, sp, "phylogeny")
     if (prune.tree) {
@@ -214,11 +205,65 @@ align_comm_V = function(comm, tree, prune.tree = FALSE, scale.vcv = TRUE){
   return(list(Cmatrix = Cmatrix, comm = comm))
 }
 
+# ---- the community data and the phylogeny of the diversity functions ----
+#
+# comm_matrix() checks the community data (a numeric site x species matrix);
+# tree_prep() tells a phylogeny, a var-cov matrix and a distance matrix apart
+# and checks them; comm_prep() drops the species not in the phylogeny (with
+# one message); align_comm_V() (psv(), mpd(), pcd()) and pd_prep() (pd(),
+# phylo_beta()) then match the two.
+
+# The species names of the community data (its column names): given, unique
+check_comm_species = function(comm) {
+  sp = colnames(comm)
+  if (is.null(sp))
+    phyr_abort("The community data must have species names as column names.")
+  if (anyDuplicated(sp))
+    phyr_abort("Species names in the community data are not unique: ",
+               name_list(unique(sp[duplicated(sp)])))
+  sp
+}
+
+# A phylogeny with unique tip labels and branch lengths (all 1 if it has none),
+# none missing or negative
+check_phylo = function(tree) {
+  if (anyDuplicated(tree$tip.label))
+    phyr_abort("The phylogeny has duplicated tip labels: ",
+               name_list(unique(tree$tip.label[duplicated(tree$tip.label)])))
+  if (is.null(tree$edge.length)) tree = ape::compute.brlen(tree, 1)
+  check_brlen(tree)
+}
+
 # Branch lengths that are missing or negative: an error
 check_brlen = function(tree) {
   if (anyNA(tree$edge.length) || any(tree$edge.length < 0))
     phyr_abort("The phylogeny has missing or negative branch lengths.")
   invisible(tree)
+}
+
+# `tree` of the diversity functions: kind "phylo" (a phylogeny), "vcv" (a
+# var-cov matrix, checked) or, with dist_ok, "dist" (a distance matrix D, as
+# -D / 2: the var-cov matrix whose PSV is the mean of D / 2 over the pairs of
+# species). Returns list(tree, kind).
+tree_prep = function(tree, dist_ok = FALSE) {
+  if (inherits(tree, "phylo")) return(list(tree = tree, kind = "phylo"))
+  tree = check_cov_matrix(tree, dist_ok = dist_ok)
+  if (dist_ok && all(diag(tree) == 0)) return(list(tree = -tree / 2, kind = "dist"))
+  list(tree = tree, kind = "vcv")
+}
+
+# The community data (comm_matrix()) without the species that are not in the
+# phylogeny, dropped here so that the message is given once by the functions
+# that match the data with the phylogeny several times
+comm_prep = function(comm, tree) {
+  comm = comm_matrix(comm)
+  sp = colnames(comm)
+  if (inherits(tree, "phylo") && !is.null(sp) && !anyDuplicated(sp)) {
+    keep = sp %in% tree$tip.label
+    check_species_overlap(sp, sp[keep], "phylogeny")
+    comm = comm[, keep, drop = FALSE]
+  }
+  comm
 }
 
 # The var-cov matrix of `tips` in the phylogeny `tree`, without building the

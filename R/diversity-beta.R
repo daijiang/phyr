@@ -148,7 +148,7 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
     out.pool = setdiff(colnames(comm)[colSums(comm) > 0], expectation$sp_pool)
     if (length(out.pool)) {
       phyr_abort("Species of comm are not in the species pool of `expectation`: ",
-                 paste(utils::head(out.pool, 5), collapse = ", "), if (length(out.pool) > 5) ", ...",
+                 name_list(out.pool),
                  ". Compute the expectation with pcd_pred() from a pool that includes them.")
     }
   }
@@ -465,15 +465,8 @@ phylo_beta <- function(comm, tree, index = "phylosor", abundance = FALSE,
   if (length(branch) && !inherits(tree, "phylo"))
     phyr_abort("PhyloSor and UniFrac need a phylogeny (class \"phylo\") as `tree`; ",
                "only PCD also works with a var-cov matrix.")
-  comm <- comm_matrix(comm)
+  comm <- comm_prep(comm, tree)
   if (nrow(comm) < 2) phyr_abort("At least two sites are needed.")
-  sp <- colnames(comm)
-  if (inherits(tree, "phylo") && !is.null(sp) && !anyDuplicated(sp)) {
-    # drop the species not in the phylogeny here, so that the message is given once
-    keep <- sp %in% tree$tip.label
-    check_species_overlap(sp, sp[keep], "phylogeny")
-    comm <- comm[, keep, drop = FALSE]
-  }
   labs <- site_labels(comm)
 
   # for each index, its components and total, as dist objects or numbers
