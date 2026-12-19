@@ -281,6 +281,10 @@ comm_matrix <- function(comm) {
          "). Replace them with 0 if the species are absent, or remove these sites.",
          call. = FALSE)
   }
+  if (any(is.infinite(comm))) {
+    stop("`comm` has infinite values; use abundances or presence/absence (0/1).",
+         call. = FALSE)
+  }
   if (any(comm < 0)) {
     stop("`comm` has negative values; use abundances or presence/absence (0/1).",
          call. = FALSE)

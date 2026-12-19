@@ -680,6 +680,8 @@ test_that("diversity functions check tip labels and accept distance objects", {
     expect_error(psv(cm, D, scale.vcv = sc), "distance matrix")
   expect_error(pse(cm, D), "distance matrix")
   expect_error(pcd_pred(cm, tree = D, reps = 5), "distance matrix")
+  # infinite abundances
+  expect_error(pse(c(Inf, 1, 1, rep(0, 7)) |> stats::setNames(tr$tip.label), tr), "infinite")
   # missing or negative branch lengths
   for (bl in c(NA, -0.1)) {
     trn <- tr
