@@ -272,7 +272,13 @@ process_cov_me_list <- function(cov_me, variate_names, phy_order, data, arg) {
     if (inherits(cov_me[[i]], "formula")) {
       cm_mats[[i]] <- proper_formula(cov_me[[i]], arg, data)
       if (ncol(cm_mats[[i]]) == 0) cm_mats[[i]] <- matrix(0, n, 1)
-      names(cm_mats)[i] <- paste(cov_me[[i]][[2]])
+      lhs <- deparse1(cov_me[[i]][[2]])
+      if (!lhs %in% variate_names) {
+        stop("In `cor_phylo`, the left-hand side of the formulas in argument `", arg,
+             "` must be a variate (", paste(variate_names, collapse = ", "),
+             "), not ", lhs, ".", call. = FALSE)
+      }
+      names(cm_mats)[i] <- lhs
     } else if (inherits(cov_me[[i]], "matrix")) {
       if (is.null(names(cov_me)) || names(cov_me)[i] == "") {
         stop("\nFor `cor_phylo` argument `", arg, "`, all items that are matrices ",
@@ -304,6 +310,11 @@ process_cov_me_list <- function(cov_me, variate_names, phy_order, data, arg) {
     cm_mats[[i]] <- cm_mats[[i]][phy_order, , drop = FALSE]
   }
   
+  if (anyDuplicated(names(cm_mats))) {
+    stop("In `cor_phylo`, argument `", arg, "` has more than one item for variate(s) ",
+         paste(unique(names(cm_mats)[duplicated(names(cm_mats))]), collapse = ", "),
+         ".", call. = FALSE)
+  }
   # Filling in any names that are missing:
   for (tn in variate_names[!variate_names %in% names(cm_mats)]) {
     cm_mats[[tn]] <- matrix(0, n, 1)

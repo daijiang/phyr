@@ -611,3 +611,26 @@ test_that("cor_phylo() keeps its settings: arguments given as variables, refit_b
   expect_true(is.na(r2[[2]]))
   expect_error(refit_boots(out$fit, data = d), "cannot change the data")
 })
+
+test_that("cor_phylo() covariates and measurement errors of a variate that is not one: an error; of a transformed variate", {
+  set.seed(10)
+  phy <- ape::rcoal(30, tip.label = paste0("t", 1:30))
+  d <- data.frame(species = phy$tip.label, par1 = rnorm(30), par2 = rnorm(30),
+                  par3 = rnorm(30), cov2 = rnorm(30, 10, 4), se = 0.2)
+  d$a <- exp(d$par2 + 0.1 * d$cov2)
+  expect_error(cor_phylo(~ par1 + par2, ~ species, phy, data = d,
+                         covariates = list(par3 ~ cov2)),
+               "must be a variate \\(par1, par2\\), not par3")
+  expect_error(cor_phylo(~ par1 + par2, ~ species, phy, data = d,
+                         meas_errors = list(par3 ~ se)), "must be a variate")
+  expect_error(cor_phylo(~ par1 + par2, ~ species, phy, data = d,
+                         covariates = list(par2 ~ cov2, par2 ~ par3)),
+               "more than one item for variate\\(s\\) par2")
+  f <- cor_phylo(~ par1 + log(a), ~ species, phy, data = d,
+                 covariates = list(log(a) ~ cov2), meas_errors = list(log(a) ~ se))
+  expect_equal(rownames(f$B), c("par1_0", "log(a)_0", "log(a)_cov2"))
+  d$la <- log(d$a)
+  f2 <- cor_phylo(~ par1 + la, ~ species, phy, data = d,
+                  covariates = list(la ~ cov2), meas_errors = list(la ~ se))
+  expect_equal(unname(f$B), unname(f2$B))
+})
