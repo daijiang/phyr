@@ -554,3 +554,15 @@ test_that("the dense code (PQL) checks the response of the family, as the sparse
     expect_error(pql(zero ~ x + (1 | sp__), "poisson"), "The response is 0 for all observations")
   }
 })
+
+test_that("constant Gamma and beta responses give a clear error", {
+  # (the dispersion went to its bound: shape or phi 1e8, logLik +890)
+  b <- err_data()
+  d <- b$d
+  d$two <- 2
+  d$p4 <- 0.4
+  expect_error(qpglmm(two ~ x + (1 | sp__), d, "Gamma", cov_ranef = list(sp = b$phy)),
+               "The response is 2 for all observations")
+  expect_error(qpglmm(p4 ~ x + (1 | sp__), d, "beta", cov_ranef = list(sp = b$phy)),
+               "The response is 0.4 for all observations")
+})

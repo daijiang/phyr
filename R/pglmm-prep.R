@@ -1073,7 +1073,8 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
 # was of the rows that are numbers), matrices other than cbind(successes,
 # failures) of binomial models (gaussian models failed with "non-conformable
 # arguments"), and constant gaussian responses (the fit had standard errors of
-# 0, without a message); a warning for non-integer poisson responses
+# 0, without a message; also Gamma and beta); a warning for non-integer poisson
+# responses
 pglmm_check_response <- function(y, family = NULL, data = NULL, bayes = FALSE) {
   if (is.character(y)) {
     stop("The response is a character vector: give numbers",
@@ -1087,7 +1088,10 @@ pglmm_check_response <- function(y, family = NULL, data = NULL, bayes = FALSE) {
          else paste0("family = \"", family, "\" needs one column (cbind() responses are for binomial ",
                      "models with more than one trial)."), call. = FALSE)
   }
-  if (identical(family, "gaussian") && is.numeric(y) && length(y) > 1 && all(is.finite(y)) &&
+  # (also Gamma and beta: their dispersion went to its bound, with a large
+  # log-likelihood and no message)
+  if (!is.null(family) && family %in% c("gaussian", "Gamma", "gamma", "beta") && is.numeric(y) &&
+      length(y) > 1 && all(is.finite(y)) &&
       diff(range(y)) == 0 && !(".pglmm_samp_var" %in% names(data))) {
     stop("The response is ", format(y[1]), " for all observations, so the model cannot be fitted.",
          call. = FALSE)
