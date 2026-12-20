@@ -31,7 +31,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -272,9 +272,9 @@ range.</p>
 <span><span class="co">#&gt;                  LR           df Pr           method   </span></span>
 <span><span class="co">#&gt; 1|sp             29.1596      1  3.332738e-08 "profile"</span></span>
 <span><span class="co">#&gt; 1|sp__           0.3435194    1  0.2789024    "profile"</span></span>
-<span><span class="co">#&gt; 1|site           2.546585e-11 1  1            "profile"</span></span>
+<span><span class="co">#&gt; 1|site           2.319211e-11 1  1            "profile"</span></span>
 <span><span class="co">#&gt; disturbance|sp   8.051238     1  0.002273628  "profile"</span></span>
-<span><span class="co">#&gt; disturbance|sp__ 2.546585e-11 1  1            "profile"</span></span>
+<span><span class="co">#&gt; disturbance|sp__ 2.319211e-11 1  1            "profile"</span></span>
 <span><span class="co">#&gt; 1|sp__@site      9.453843     1  0.001053536  "profile"</span></span></code></pre></div>
 <p>This result shows that the nested phylogenetic effect is
 statistically significant. What does this mean? A model where the
@@ -363,23 +363,23 @@ posterior distribution of our random effect variance terms.</p>
 <span><span class="co">#&gt; Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; marginal logLik             DIC            WAIC </span></span>
-<span><span class="co">#&gt;          -611.8          1122.0          1101.2 </span></span>
+<span><span class="co">#&gt;          -611.7          1121.6          1101.1 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Random effects:</span></span>
-<span><span class="co">#&gt;                  Variance Std.Dev lower.CI upper.CI</span></span>
-<span><span class="co">#&gt; 1|sp              2.67824  1.6365 1.382393    4.790</span></span>
-<span><span class="co">#&gt; 1|sp__            0.64188  0.8012 0.007823    3.696</span></span>
-<span><span class="co">#&gt; 1|site            0.04152  0.2038 0.000745    0.221</span></span>
-<span><span class="co">#&gt; disturbance|sp    2.49029  1.5781 1.065235    4.938</span></span>
-<span><span class="co">#&gt; disturbance|sp__  0.59076  0.7686 0.003154    3.991</span></span>
-<span><span class="co">#&gt; 1|sp__@site       0.45208  0.6724 0.147899    1.004</span></span>
+<span><span class="co">#&gt;                  Variance Std.Dev  lower.CI upper.CI</span></span>
+<span><span class="co">#&gt; 1|sp              2.68063  1.6373 1.3799703    4.801</span></span>
+<span><span class="co">#&gt; 1|sp__            0.65516  0.8094 0.0074575    3.816</span></span>
+<span><span class="co">#&gt; 1|site            0.03241  0.1800 0.0003883    0.169</span></span>
+<span><span class="co">#&gt; disturbance|sp    2.48129  1.5752 1.0626600    4.906</span></span>
+<span><span class="co">#&gt; disturbance|sp__  0.63885  0.7993 0.0057024    4.063</span></span>
+<span><span class="co">#&gt; 1|sp__@site       0.45185  0.6722 0.1475026    1.004</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Number of observations: 1786; groups: sp, 47; site, 38</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed effects:</span></span>
 <span><span class="co">#&gt;                Value Std.Error lower.CI upper.CI</span></span>
-<span><span class="co">#&gt; (Intercept) -3.28896   0.47536 -4.32683 -2.43900</span></span>
-<span><span class="co">#&gt; disturbance  0.95454   0.45175  0.07845  1.88777</span></span></code></pre></div>
+<span><span class="co">#&gt; (Intercept) -3.27790   0.46760 -4.30615 -2.44098</span></span>
+<span><span class="co">#&gt; disturbance  0.94534   0.43707  0.09481  1.83180</span></span></code></pre></div>
 <p>“pc.prior.auto” is the default prior of <code><a href="../reference/pglmm.html">pglmm()</a></code> (since
 the version after phyr 1.9.7), for all families; we give it explicitly
 here. If you are interested in the details of this kind of prior (known
@@ -406,7 +406,7 @@ density). For the random effects these aren’t too meaningful, but they
 can help distinguish genuine effects in the fixed effects. If these
 credible intervals overlap zero in the fixed effects, the density will
 be plotted with a lighter color to suggest it is not a strong effect.
-Here, the credible interval of <code>disturbance</code> (0.08 to 1.89)
+Here, the credible interval of <code>disturbance</code> (0.09 to 1.83)
 is wider than its Wald interval from the maximum likelihood fit, and the
 evidence for an effect of disturbance is weaker than that for the
 species effects.</p>
@@ -476,8 +476,8 @@ able to calculate several flavors of R<sup>2</sup>, and supports
 <span><span class="op">(</span><span class="va">r2_bayes</span> <span class="op">&lt;-</span> <span class="fu">rr2</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/rr2/man/R2.html" class="external-link">R2</a></span><span class="op">(</span><span class="va">mod_bayes</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Models of class pglmm do not have a R2_resid method.</span></span>
 <span><span class="co">#&gt; Models of class pglmm with bayes = TRUE do not have a R2_lik method.</span></span>
-<span><span class="co">#&gt;   R2_pred </span></span>
-<span><span class="co">#&gt; 0.4533075</span></span></code></pre></div>
+<span><span class="co">#&gt;  R2_pred </span></span>
+<span><span class="co">#&gt; 0.453586</span></span></code></pre></div>
 <p>There we go! R<sup>2</sup><sub>pred</sub> = 0.47 for <code>mod</code>
 and 0.45 for <code>mod_bayes</code>! We can think of this as saying
 roughly 47% (or 45%) of our response’s variance has been explained by
@@ -552,7 +552,7 @@ models.</p>
 <span><span class="va">roc_mod_bayes_no_phy</span> <span class="op">&lt;-</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/roc.html" class="external-link">roc</a></span><span class="op">(</span><span class="va">obs_mod_bayes_no_phy</span>, <span class="va">pred_mod_bayes_no_phy</span>,</span>
 <span>                                  percent <span class="op">=</span> <span class="cn">T</span>, direction <span class="op">=</span> <span class="st">"&lt;"</span>, levels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>,<span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">(</span><span class="va">AUC_bayes_no_phy</span> <span class="op">=</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/auc.html" class="external-link">auc</a></span><span class="op">(</span><span class="va">roc_mod_bayes_no_phy</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Area under the curve: 90.33%</span></span>
+<span><span class="co">#&gt; Area under the curve: 90.34%</span></span>
 <span><span class="op">(</span><span class="va">roc_mod_bayes_no_phy2</span> <span class="op">&lt;-</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/coords.html" class="external-link">coords</a></span><span class="op">(</span><span class="va">roc_mod_bayes_no_phy</span>, <span class="st">"best"</span>, </span>
 <span>                                       ret <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"sens"</span>, <span class="st">"spec"</span><span class="op">)</span>, transpose <span class="op">=</span> <span class="cn">F</span><span class="op">)</span> <span class="op">/</span> <span class="fl">100</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   sensitivity specificity</span></span>
@@ -565,7 +565,7 @@ models.</p>
 <p><img src="phyr_example_empirical_files/figure-html/perfBayesNoPhy-1.png" class="r-plt" alt="" width="672"></p>
 <p>Including species’ phylogenetic relationships in the model indeed
 improved the model performance. After dropping the phylogenetic random
-terms from the model, <code>AUC</code> decreased from 0.9322 to 0.9033
+terms from the model, <code>AUC</code> decreased from 0.9322 to 0.9034
 and <code>TSS</code> decreased from 0.7145 to 0.6648.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

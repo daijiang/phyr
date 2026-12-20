@@ -1,9 +1,19 @@
 # Changelog
 
-## phyr (development version)
+## phyr 1.9.8
 
 ### Changes in results
 
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md): the
+  restarts for the local optima of a phylogenetic term and its
+  non-phylogenetic partner (e.g. `1|sp__` and `1|sp`) could miss a
+  better optimum when one of the two variances was at or near zero (in a
+  re-run of the simulations of Williams et al. 2025, 12 of 14,580 data
+  sets, with log-likelihoods lower than those of glmmTMB by up to 1.5).
+  These restarts now also start from larger variances, and a variance at
+  zero is checked with a few iterations instead of one evaluation.
+  Estimates can change in such data sets (always to a higher
+  likelihood); fits are up to 20% slower for small data sets.
 - `bayes = TRUE`: the default prior of the variances is now
   `prior = "pc.prior.auto"`, a weakly informative penalized complexity
   prior on their standard deviations, for all families (for random

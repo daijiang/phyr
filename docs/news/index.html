@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.7</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -46,10 +46,12 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="development version" id="phyr-development-version">phyr (development version)<a class="anchor" aria-label="anchor" href="#phyr-development-version"></a></h2>
+<h2 class="pkg-version" data-toc-text="1.9.8" id="phyr-198">phyr 1.9.8<a class="anchor" aria-label="anchor" href="#phyr-198"></a></h2>
 <div class="section level3">
-<h3 id="changes-in-results-development-version">Changes in results<a class="anchor" aria-label="anchor" href="#changes-in-results-development-version"></a></h3>
+<h3 id="changes-in-results-1-9-8">Changes in results<a class="anchor" aria-label="anchor" href="#changes-in-results-1-9-8"></a></h3>
 <ul><li>
+<code><a href="../reference/pglmm.html">pglmm()</a></code>: the restarts for the local optima of a phylogenetic term and its non-phylogenetic partner (e.g. <code>1|sp__</code> and <code>1|sp</code>) could miss a better optimum when one of the two variances was at or near zero (in a re-run of the simulations of Williams et al. 2025, 12 of 14,580 data sets, with log-likelihoods lower than those of glmmTMB by up to 1.5). These restarts now also start from larger variances, and a variance at zero is checked with a few iterations instead of one evaluation. Estimates can change in such data sets (always to a higher likelihood); fits are up to 20% slower for small data sets.</li>
+<li>
 <code>bayes = TRUE</code>: the default prior of the variances is now <code>prior = "pc.prior.auto"</code>, a weakly informative penalized complexity prior on their standard deviations, for all families (for random slopes, per unit of the covariate). INLA’s default prior, which made the posteriors of poorly identified variances collapse onto about 1e-4, is <code>prior = "inla.default"</code>; use it to reproduce earlier results.</li>
 <li>
 <code>bayes = TRUE</code>: the fixed effects no longer have shrinking priors: the intercept has a flat prior, and the other coefficients a normal prior with a standard deviation of <code>100 s / sd(x)</code>. <code>bayes_options = list(control.fixed = list(prec = 0.001, prec.intercept = 1e-4))</code> gives the former priors.</li>
@@ -72,7 +74,7 @@
 <code><a href="../reference/pglmm_compare.html">pglmm_compare()</a></code> no longer warns when the rows of the data are not in the order of the tips (they are put in that order for the fit, and results are in the order of the data).</li>
 </ul></div>
 <div class="section level3">
-<h3 id="new-features-development-version">New features<a class="anchor" aria-label="anchor" href="#new-features-development-version"></a></h3>
+<h3 id="new-features-1-9-8">New features<a class="anchor" aria-label="anchor" href="#new-features-1-9-8"></a></h3>
 <ul><li>
 <code>pglmm(ziformula = )</code>: the probability of zero inflation can depend on covariates, as in <code>glmmTMB()</code>, for <code>poisson</code>, <code>nbinomial</code> and <code>binomial</code> (logit link) models and the zero-inflated families (<code>bayes = FALSE</code>). The coefficients are in <code>zi.coef</code>, with <code>zi.se</code> and <code>zi.cov</code>; <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>, <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code>, <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>, <code><a href="https://generics.r-lib.org/reference/tidy.html" class="external-link">tidy()</a></code>, <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code>, the likelihood ratio tests, emmeans (<code>component = "zi"</code>) and ggeffects support them.</li>
 <li>
@@ -94,14 +96,14 @@
 <code><a href="../reference/pglmm.html">pglmm()</a></code> checks the data before fitting, with clear errors for missing species, mismatched labels (e.g. “sp 1” vs “sp1”), malformed <code>cov_ranef</code>, infinite values, and responses that the family cannot take.</li>
 </ul></div>
 <div class="section level3">
-<h3 id="faster-development-version">Faster<a class="anchor" aria-label="anchor" href="#faster-development-version"></a></h3>
+<h3 id="faster-1-9-8">Faster<a class="anchor" aria-label="anchor" href="#faster-1-9-8"></a></h3>
 <ul><li>
 <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> is 1.2 to 1.6 times faster on one core, and about 2 to 3 times faster with 4 cores.</li>
 <li>
 <code><a href="../reference/cor_phylo.html">cor_phylo()</a></code> is 3 to 9 times faster with the new default <code>method = "lbfgs"</code>.</li>
 </ul></div>
 <div class="section level3">
-<h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
+<h3 id="bug-fixes-1-9-8">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-9-8"></a></h3>
 <ul><li>
 <code>pglmm_boot_LRT(ncores &gt; 1)</code> crashed on macOS with Apple’s Accelerate BLAS (forked processes); it now uses R sessions there.</li>
 <li>
@@ -130,7 +132,7 @@
 <li>Many clearer errors, e.g. for <code>cov_ranef</code> that is not a named list of phylogenies or covariance matrices, duplicated tip labels, unrooted phylogenies (a warning), <code>repulsion</code> of the wrong length, and distance matrices given to the diversity functions.</li>
 </ul></div>
 <div class="section level3">
-<h3 id="documentation-development-version">Documentation<a class="anchor" aria-label="anchor" href="#documentation-development-version"></a></h3>
+<h3 id="documentation-1-9-8">Documentation<a class="anchor" aria-label="anchor" href="#documentation-1-9-8"></a></h3>
 <ul><li>
 <code><a href="../reference/pglmm.html">?pglmm</a></code> is shorter: the details of the families, of how models are fitted and of the Bayesian fits are in the new topics <code><a href="../reference/pglmm-families.html">?"pglmm-families"</a></code>, <code><a href="../reference/pglmm-engines.html">?"pglmm-engines"</a></code> and <code><a href="../reference/pglmm-bayes.html">?"pglmm-bayes"</a></code>. All help pages have examples.</li>
 <li>The vignette “Usage of pglmm()” starts with the data and a first model; the README no longer lists the changes of each version (see this file).</li>

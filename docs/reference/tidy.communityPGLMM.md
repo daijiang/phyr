@@ -148,10 +148,10 @@ summary(mice::pool(mice::as.mira(fits)))
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
-#>          term   estimate std.error  statistic      df      p.value
-#> 1 (Intercept) -0.1712420 0.7611673 -0.2249729 215.417 0.8222136068
-#> 2       shade  0.0226918 0.0067387  3.3673858 217.027 0.0008976233
+#>          term   estimate   std.error  statistic      df      p.value
+#> 1 (Intercept) -0.1765986 1.162958430 -0.1518529 216.284 0.8794445035
+#> 2       shade  0.0226918 0.006736481  3.3684949 217.027 0.0008941998
 # }
 ```
