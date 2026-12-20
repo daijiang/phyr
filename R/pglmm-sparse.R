@@ -416,262 +416,295 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
   re.terms <- re.parsed$terms
   if (!length(re.terms)) phyr_abort("No random terms specified, use lm or glm instead.")
   if (!is.null(cov_ranef)) names(cov_ranef) <- gsub("__$", "", names(cov_ranef))
-  n <- nrow(data)
-  trees <- list() # pruned phylogenies and their precision matrices, by group variable
-  # group variable as a factor, with the levels in the order of appearance
-  as_group <- function(group.name) {
-    if (group.name %nin% names(data)) phyr_abort("Group variable ", group.name, " is not in the data.")
-    factor(data[[group.name]], levels = unique(as.character(data[[group.name]])))
-  }
-  # phylogeny of the group variable g (factor f), pruned to its levels, and
-  # its precision matrix
-  get_tree <- function(group.name, group.factor) {
-    if (is.null(trees[[group.name]])) {
-      tree <- cov_ranef[[group.name]]
-      if (is.null(tree)) pglmm_stop_no_cov(group.name, cov_ranef)
-      # covariance matrices, and phylogenies with terminal branches of length
-      # zero (whose precision matrix with internal nodes does not exist): the
-      # (dense) inverse of their covariance matrix
-      as_matrix <- !inherits(tree, "phylo") ||
-        (!is.null(tree$edge.length) &&
-           any(tree$edge.length[tree$edge[, 2] <= ape::Ntip(tree)] == 0, na.rm = TRUE))
-      if (as_matrix) {
-        df <- data.frame(group.factor)
-        names(df) <- group.name
-        parsed.cov <- parse_conv_ranef(stats::setNames(list(tree), group.name), df, standardize = standardize_cov)
-        V <- parsed.cov$cleaned_list[[1]]
-        # the covariance matrix of a phylogeny: the sparse precision matrix of
-        # that phylogeny (V is already standardized); otherwise its inverse
-        matrix.tree <- if (inherits(tree, "phylo")) NULL else pglmm_matrix_tree(V)
-        if (!inherits(tree, "phylo")) pglmm_matrix_hint(paste0("cov_ranef$", group.name), !is.null(matrix.tree))
-        if (!is.null(matrix.tree)) {
-          trees[[group.name]] <<- c(phylo_precision(matrix.tree, standardize = FALSE),
-                           list(tree = parsed.cov$updated_orgi_list[[1]], from.matrix = TRUE))
-          if (flow) trees[[group.name]]$F <<- phylo_flow(trees[[group.name]])
-        } else {
-          trees[[group.name]] <<- c(cov_precision(V), list(tree = parsed.cov$updated_orgi_list[[1]]))
-        }
-        return(trees[[group.name]])
-      }
-      tree <- pglmm_match_levels(group.name, levels(group.factor), tree)
-      trees[[group.name]] <<- c(phylo_precision(tree, standardize = standardize_cov), list(tree = tree))
-      if (flow) trees[[group.name]]$F <<- phylo_flow(trees[[group.name]])
-    }
-    trees[[group.name]]
-  }
-  # rows of the flow matrix (phylogeny) or of the identity matrix (no
-  # phylogeny) for the observations, the precisions of the columns, their
-  # labels, and the scale of the rates; NULL for a covariance matrix (its term
-  # is then given to INLA with its precision matrix, as with "precision")
-  flow_var <- function(group.name, phy) {
-    group.factor <- as_group(group.name)
-    if (!phy) {
-      return(list(D = Matrix::Diagonal(nlevels(group.factor))[as.integer(group.factor), , drop = FALSE],
-                  C = rep(1, nlevels(group.factor)), labels = levels(group.factor), len.scale = 1))
-    }
-    tree.info <- get_tree(group.name, group.factor)
-    if (isTRUE(tree.info$is.matrix)) return(NULL)
-    list(D = tree.info$F[match(as.character(group.factor), tree.info$tip.label), , drop = FALSE], C = tree.info$edge.len,
-         labels = tree.info$node.label, len.scale = tree.info$len.scale)
-  }
-  # one variable of a nested term: its precision matrix F = A + U B^-1 U' (U
-  # and B only with repulsion), H with H H' = A, the column of each observation,
-  # and the variance of each observation. With repulsion, the covariance
-  # matrix V^-1 is standardized again with standardize_cov = "diag", to a mean
-  # diagonal of one (as the dense code does): the covariance matrix is
-  # V^-1 / m and the precision matrix m V, with m the mean diagonal of V^-1
-  # (with "det", V^-1 already has a determinant of one)
-  nested_var <- function(group.name, phy, repul) {
-    group.factor <- as_group(group.name)
-    if (!phy) {
-      I <- Matrix::Diagonal(nlevels(group.factor))
-      return(list(A = I, H = I, logdetF = 0, col = as.integer(group.factor), var = rep(1, n)))
-    }
-    tree.info <- get_tree(group.name, group.factor)
-    i <- match(as.character(group.factor), tree.info$tip.label)
-    if (repul && isTRUE(tree.info$is.matrix)) {
-      # the covariance matrix of the term is V^-1: its precision matrix is V
-      Q.diag <- Matrix::diag(tree.info$Q)
-      std.mult <- if (standardize_cov == "diag") mean(Q.diag) else 1
-      A <- Matrix::forceSymmetric(Matrix::Matrix(std.mult * tree.info$V, sparse = TRUE))
-      return(list(A = A, H = function() chol_H(A), logdetF = -tree.info$logdetQ + length(Q.diag) * log(std.mult),
-                  col = i, var = Q.diag[i] / std.mult))
-    }
-    if (repul) {
-      if (is.null(tree.info$repul)) trees[[group.name]]$repul <<- tree.info$repul <- phylo_repulsion(tree.info)
-      repul.info <- tree.info$repul
-      std.mult <- if (standardize_cov == "diag") mean(repul.info$tip.var) else 1
-      if (kirchhoff) {
-        # (INLA) m V from the flows of the branches and the penalty D of
-        # phylo_repulsion_kirchhoff(), without auxiliary variables (the
-        # precision matrix of the term: pglmm_kirchhoff_precision()); the
-        # rows of the tips come first, as in tree.info$Q
-        k <- phylo_repulsion_kirchhoff(tree.info, std.mult)
-        return(list(A = Matrix::Diagonal(x = k$base), D = k$D, col = i, var = repul.info$tip.var[i] / std.mult))
-      }
-      # m V = m Lambda + P (R / m)^-1 P'
-      return(list(A = Matrix::Diagonal(x = std.mult * repul.info$lam), H = Matrix::Diagonal(x = sqrt(std.mult * repul.info$lam)),
-                  U = if (ncol(repul.info$P)) repul.info$P, B = repul.info$R / std.mult, logdetB = repul.info$logdetR - nrow(repul.info$R) * log(std.mult),
-                  logdetF = repul.info$logdetV + length(repul.info$lam) * log(std.mult), col = i, var = repul.info$tip.var[i] / std.mult))
-    }
-    # H from the Cholesky factor of Q (a tree: no fill), only needed with
-    # repulsion on the other variable
-    list(A = tree.info$Q, H = function() chol_H(tree.info$Q), logdetF = tree.info$logdetQ, col = i,
-         var = tree.info$tip.var[i])
-  }
-  get_H <- function(v) if (is.function(v$H)) v$H() else v$H
+  # what the builders of the terms share: the data, the options, and the
+  # pruned phylogenies with their precision matrices, by group variable
+  # (trees, filled by pglmm_sparse_tree())
+  ctx <- new.env(parent = emptyenv())
+  ctx$data <- data
+  ctx$n <- nrow(data)
+  ctx$cov_ranef <- cov_ranef
+  ctx$standardize_cov <- standardize_cov
+  ctx$flow <- flow
+  ctx$kirchhoff <- kirchhoff
+  ctx$trees <- list()
   # repulsion: one value for each phylogenetic variable of nested terms
   re.terms <- pglmm_re_repulsion(re.terms, repulsion)
-
-  terms <- list()
-  for (rt in re.terms) {
-    lhs <- rt$lhs
-    group.name <- rt$group
-    phy <- rt$phy
-    if (rt$nested) { # nested term, e.g. 1|sp__@site
-      if (lhs != "1") {
-        phyr_abort("Nested random terms of slopes (e.g. x|sp__@site) are only available with bayes = TRUE ",
-                   "(and sparse = FALSE, the default for these terms).")
-      }
-      repul <- rt$repulsion
-      term1 <- nested_var(group.name[1], phy[1], repul[1])
-      term2 <- nested_var(group.name[2], phy[2], repul[2])
-      n.levels1 <- nrow(term1$A)
-      n.levels2 <- nrow(term2$A)
-      # column of each observation: the pair (term2, term1), as in kronecker(F2, F1)
-      col <- (as.numeric(term2$col) - 1) * n.levels1 + term1$col
-      first <- !duplicated(col) # combinations in the data, in the order of appearance
-      aux.vars <- list()
-      if (any(phy)) {
-        # kronecker(F2, F1) = kronecker(A2, A1) + the parts with U B^-1 U',
-        # each written as C B^-1 C' with auxiliary variables (see
-        # pglmm_sparse_setup()), e.g. kronecker(A2, U1 B1^-1 U1') =
-        # kronecker(H2, U1) kronecker(I, B1)^-1 kronecker(H2, U1)'
-        if (kirchhoff && (any(repul & phy))) {
-          kirchhoff.Q <- pglmm_kirchhoff_precision(term1$A, term2$A, term1$D, term2$D)
-          Q <- kirchhoff.Q$Q
-          logdetQ <- kirchhoff.Q$logdetQ
-        } else {
-          Q <- Matrix::forceSymmetric(as(Matrix::kronecker(term2$A, term1$A), "CsparseMatrix"))
-          logdetQ <- n.levels1 * term2$logdetF + n.levels2 * term1$logdetF
-        }
-        if (!is.null(term1$U)) {
-          H2 <- get_H(term2)
-          aux.vars[[length(aux.vars) + 1]] <- list(
-            C = Matrix::kronecker(H2, term1$U), B = Matrix::kronecker(Matrix::Diagonal(ncol(H2)), term1$B),
-            logdetB = ncol(H2) * term1$logdetB
-          )
-        }
-        if (!is.null(term2$U)) {
-          H1 <- get_H(term1)
-          aux.vars[[length(aux.vars) + 1]] <- list(
-            C = Matrix::kronecker(term2$U, H1), B = Matrix::kronecker(term2$B, Matrix::Diagonal(ncol(H1))),
-            logdetB = ncol(H1) * term2$logdetB
-          )
-        }
-        if (!is.null(term1$U) && !is.null(term2$U)) {
-          aux.vars[[length(aux.vars) + 1]] <- list(
-            C = Matrix::kronecker(term2$U, term1$U), B = Matrix::kronecker(term2$B, term1$B),
-            logdetB = nrow(term1$B) * term2$logdetB + nrow(term2$B) * term1$logdetB
-          )
-        }
-      } else {
-        # identity matrix: only the combinations in the data are needed
-        col <- match(col, col[first])
-        Q <- Matrix::Diagonal(sum(first))
-        logdetQ <- 0
-      }
-      labels <- data.frame(as.character(data[[group.name[1]]])[first], as.character(data[[group.name[2]]])[first],
-                           stringsAsFactors = FALSE)
-      names(labels) <- group.name
-      terms[[length(terms) + 1]] <- list(
-        name = rt$name, group = group.name, lhs = lhs, phy = phy, nested = TRUE,
-        repulsion = repul,
-        Z = Matrix::sparseMatrix(i = seq_len(n), j = col, x = 1, dims = c(n, nrow(Q))),
-        Q = Q, logdetQ = logdetQ, aux = aux.vars,
-        # the estimates are reported for the combinations in the data
-        labels = labels, pick = col[first], mean.diag = mean(term1$var * term2$var)
-      )
-      # with repulsion: no flow (the covariance matrix V^-1 has no sparse flow
-      # representation), INLA gets the precision matrix (kirchhoff = TRUE)
-      if (flow && any(phy) && !any(repul)) {
-        flow1 <- flow_var(group.name[1], phy[1])
-        flow2 <- flow_var(group.name[2], phy[2])
-        # pairs of branches (or of a branch and a level), as in kronecker(F2, F1)
-        if (!is.null(flow1) && !is.null(flow2)) {
-          D <- row_kronecker(flow1$D, flow2$D)
-          terms[[length(terms)]]$flow <- list(
-            D = D, C = as.vector(outer(flow1$C, flow2$C)),
-            labels = stats::setNames(expand.grid(flow1$labels, flow2$labels, stringsAsFactors = FALSE), group.name),
-            len.scale = flow1$len.scale * flow2$len.scale,
-            Dlev = D[first, , drop = FALSE] # rows of the combinations reported (labels)
-          )
-        }
-      }
-      next
-    }
-    group.factor <- as_group(group.name)
-    covariate <- if (lhs == "1") rep(1, n) else as.numeric(data[[lhs]])
-    if (rt$phylo_only) {
-      # phylogenetic term without its non-phylogenetic partner (pglmm_compare()),
-      # reported as the default code does: a term with one value per
-      # observation (s2n), with the estimates of the species in the data
-      if (lhs != "1") phyr_abort("Only intercepts of phylogenetic terms, e.g. (1 | sp__), are allowed here.")
-      tree.info <- get_tree(group.name, group.factor)
-      col <- match(as.character(group.factor), tree.info$tip.label)
-      first <- !duplicated(col)
-      labels <- data.frame(as.character(group.factor)[first], stringsAsFactors = FALSE)
-      names(labels) <- group.name
-      terms[[length(terms) + 1]] <- list(
-        name = rt$name, group = group.name, lhs = lhs, phy = TRUE, nested = TRUE,
-        repulsion = FALSE,
-        Z = Matrix::sparseMatrix(i = seq_len(n), j = col, x = 1, dims = c(n, nrow(tree.info$Q))),
-        Q = tree.info$Q, logdetQ = tree.info$logdetQ, aux = list(),
-        labels = labels, pick = col[first], mean.diag = mean(tree.info$tip.var[col])
-      )
-      flow.var <- if (flow) flow_var(group.name, TRUE)
-      if (!is.null(flow.var)) {
-        terms[[length(terms)]]$flow <- list(D = flow.var$D, C = flow.var$C, labels = flow.var$labels,
-                                            len.scale = flow.var$len.scale,
-                                            Dlev = flow.var$D[first, , drop = FALSE])
-      }
-      next
-    }
-    if (!phy) {
-      terms[[length(terms) + 1]] <- list(
-        name = rt$name, group = group.name, lhs = lhs, phy = FALSE, nested = FALSE,
-        Z = Matrix::sparseMatrix(i = seq_len(n), j = as.integer(group.factor), x = covariate,
-                                 dims = c(n, nlevels(group.factor))),
-        Q = Matrix::Diagonal(nlevels(group.factor)), logdetQ = 0, labels = levels(group.factor),
-        n.levels = nlevels(group.factor), mean.diag = 1
-      )
-    } else {
-      tree.info <- get_tree(group.name, group.factor)
-      n.nodes <- nrow(tree.info$Q)
-      terms[[length(terms) + 1]] <- list(
-        name = rt$name, group = group.name, lhs = lhs, phy = TRUE, nested = FALSE,
-        Z = Matrix::sparseMatrix(i = seq_len(n), j = match(as.character(group.factor), tree.info$tip.label),
-                                 x = covariate, dims = c(n, n.nodes)),
-        Q = tree.info$Q, logdetQ = tree.info$logdetQ,
-        # the estimates are reported in the order of the levels, then internal nodes
-        labels = tree.info$node.label, n.levels = nlevels(group.factor),
-        level.order = match(levels(group.factor), tree.info$tip.label), mean.diag = tree.info$mean.diag
-      )
-      flow.var <- if (flow) flow_var(group.name, TRUE)
-      if (!is.null(flow.var)) {
-        # Dlev: the rows of the levels (in the order of the levels), without
-        # the covariate of slopes
-        terms[[length(terms)]]$flow <- list(D = Matrix::Diagonal(x = covariate) %*% flow.var$D, C = flow.var$C,
-                                            labels = flow.var$labels, len.scale = flow.var$len.scale,
-                                            Dlev = tree.info$F[match(levels(group.factor), tree.info$tip.label), , drop = FALSE])
-      }
-    }
-  }
+  terms <- lapply(re.terms, function(rt) {
+    if (rt$nested) pglmm_sparse_term_nested(ctx, rt)
+    else if (rt$phylo_only) pglmm_sparse_term_phylo_only(ctx, rt)
+    else pglmm_sparse_term_simple(ctx, rt)
+  })
   names(terms) <- vapply(terms, function(z) z$name, "")
   # non-nested terms first, as the parameters (ss) of the default code
   ord <- order(vapply(terms, function(z) z$nested, TRUE))
   list(terms = terms[ord], formula.order = order(ord),
-       cov_ranef_updated = lapply(trees, function(z) z$tree))
+       cov_ranef_updated = lapply(ctx$trees, function(z) z$tree))
+}
+
+# The group variable group.name of the data as a factor, with the levels in the
+# order of appearance (ctx: see pglmm_sparse_terms())
+pglmm_sparse_group <- function(ctx, group.name) {
+  data <- ctx$data
+  if (group.name %nin% names(data)) phyr_abort("Group variable ", group.name, " is not in the data.")
+  factor(data[[group.name]], levels = unique(as.character(data[[group.name]])))
+}
+
+# The phylogeny of the group variable group.name (factor group.factor), pruned
+# to its levels, and its precision matrix (computed once, kept in ctx$trees)
+pglmm_sparse_tree <- function(ctx, group.name, group.factor) {
+  if (!is.null(ctx$trees[[group.name]])) return(ctx$trees[[group.name]])
+  tree <- ctx$cov_ranef[[group.name]]
+  if (is.null(tree)) pglmm_stop_no_cov(group.name, ctx$cov_ranef)
+  # covariance matrices, and phylogenies with terminal branches of length
+  # zero (whose precision matrix with internal nodes does not exist): the
+  # (dense) inverse of their covariance matrix
+  as_matrix <- !inherits(tree, "phylo") ||
+    (!is.null(tree$edge.length) &&
+       any(tree$edge.length[tree$edge[, 2] <= ape::Ntip(tree)] == 0, na.rm = TRUE))
+  if (as_matrix) {
+    df <- data.frame(group.factor)
+    names(df) <- group.name
+    parsed.cov <- parse_conv_ranef(stats::setNames(list(tree), group.name), df, standardize = ctx$standardize_cov)
+    V <- parsed.cov$cleaned_list[[1]]
+    # the covariance matrix of a phylogeny: the sparse precision matrix of
+    # that phylogeny (V is already standardized); otherwise its inverse
+    matrix.tree <- if (inherits(tree, "phylo")) NULL else pglmm_matrix_tree(V)
+    if (!inherits(tree, "phylo")) pglmm_matrix_hint(paste0("cov_ranef$", group.name), !is.null(matrix.tree))
+    tree.info <- if (!is.null(matrix.tree)) {
+      c(phylo_precision(matrix.tree, standardize = FALSE),
+        list(tree = parsed.cov$updated_orgi_list[[1]], from.matrix = TRUE))
+    } else {
+      c(cov_precision(V), list(tree = parsed.cov$updated_orgi_list[[1]]))
+    }
+    if (ctx$flow && !is.null(matrix.tree)) tree.info$F <- phylo_flow(tree.info)
+  } else {
+    tree <- pglmm_match_levels(group.name, levels(group.factor), tree)
+    tree.info <- c(phylo_precision(tree, standardize = ctx$standardize_cov), list(tree = tree))
+    if (ctx$flow) tree.info$F <- phylo_flow(tree.info)
+  }
+  ctx$trees[[group.name]] <- tree.info
+  tree.info
+}
+
+# Rows of the flow matrix (phylogeny) or of the identity matrix (no
+# phylogeny) for the observations, the precisions of the columns, their
+# labels, and the scale of the rates; NULL for a covariance matrix (its term
+# is then given to INLA with its precision matrix, as with "precision")
+pglmm_sparse_flow_var <- function(ctx, group.name, phy) {
+  group.factor <- pglmm_sparse_group(ctx, group.name)
+  if (!phy) {
+    return(list(D = Matrix::Diagonal(nlevels(group.factor))[as.integer(group.factor), , drop = FALSE],
+                C = rep(1, nlevels(group.factor)), labels = levels(group.factor), len.scale = 1))
+  }
+  tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
+  if (isTRUE(tree.info$is.matrix)) return(NULL)
+  list(D = tree.info$F[match(as.character(group.factor), tree.info$tip.label), , drop = FALSE], C = tree.info$edge.len,
+       labels = tree.info$node.label, len.scale = tree.info$len.scale)
+}
+
+# One variable of a nested term: its precision matrix F = A + U B^-1 U' (U
+# and B only with repulsion), H with H H' = A, the column of each observation,
+# and the variance of each observation. With repulsion, the covariance
+# matrix V^-1 is standardized again with standardize_cov = "diag", to a mean
+# diagonal of one (as the dense code does): the covariance matrix is
+# V^-1 / m and the precision matrix m V, with m the mean diagonal of V^-1
+# (with "det", V^-1 already has a determinant of one)
+pglmm_sparse_nested_var <- function(ctx, group.name, phy, repul) {
+  group.factor <- pglmm_sparse_group(ctx, group.name)
+  if (!phy) {
+    I <- Matrix::Diagonal(nlevels(group.factor))
+    return(list(A = I, H = I, logdetF = 0, col = as.integer(group.factor), var = rep(1, ctx$n)))
+  }
+  tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
+  i <- match(as.character(group.factor), tree.info$tip.label)
+  if (repul && isTRUE(tree.info$is.matrix)) {
+    # the covariance matrix of the term is V^-1: its precision matrix is V
+    Q.diag <- Matrix::diag(tree.info$Q)
+    std.mult <- if (ctx$standardize_cov == "diag") mean(Q.diag) else 1
+    A <- Matrix::forceSymmetric(Matrix::Matrix(std.mult * tree.info$V, sparse = TRUE))
+    return(list(A = A, H = function() chol_H(A), logdetF = -tree.info$logdetQ + length(Q.diag) * log(std.mult),
+                col = i, var = Q.diag[i] / std.mult))
+  }
+  if (repul) {
+    if (is.null(tree.info$repul)) ctx$trees[[group.name]]$repul <- tree.info$repul <- phylo_repulsion(tree.info)
+    repul.info <- tree.info$repul
+    std.mult <- if (ctx$standardize_cov == "diag") mean(repul.info$tip.var) else 1
+    if (ctx$kirchhoff) {
+      # (INLA) m V from the flows of the branches and the penalty D of
+      # phylo_repulsion_kirchhoff(), without auxiliary variables (the
+      # precision matrix of the term: pglmm_kirchhoff_precision()); the
+      # rows of the tips come first, as in tree.info$Q
+      k <- phylo_repulsion_kirchhoff(tree.info, std.mult)
+      return(list(A = Matrix::Diagonal(x = k$base), D = k$D, col = i, var = repul.info$tip.var[i] / std.mult))
+    }
+    # m V = m Lambda + P (R / m)^-1 P'
+    return(list(A = Matrix::Diagonal(x = std.mult * repul.info$lam), H = Matrix::Diagonal(x = sqrt(std.mult * repul.info$lam)),
+                U = if (ncol(repul.info$P)) repul.info$P, B = repul.info$R / std.mult, logdetB = repul.info$logdetR - nrow(repul.info$R) * log(std.mult),
+                logdetF = repul.info$logdetV + length(repul.info$lam) * log(std.mult), col = i, var = repul.info$tip.var[i] / std.mult))
+  }
+  # H from the Cholesky factor of Q (a tree: no fill), only needed with
+  # repulsion on the other variable
+  list(A = tree.info$Q, H = function() chol_H(tree.info$Q), logdetF = tree.info$logdetQ, col = i,
+       var = tree.info$tip.var[i])
+}
+
+# A nested term (e.g. 1|sp__@site), from its two variables
+pglmm_sparse_term_nested <- function(ctx, rt) {
+  data <- ctx$data
+  n <- ctx$n
+  lhs <- rt$lhs
+  group.name <- rt$group
+  phy <- rt$phy
+  if (lhs != "1") {
+    phyr_abort("Nested random terms of slopes (e.g. x|sp__@site) are only available with bayes = TRUE ",
+               "(and sparse = FALSE, the default for these terms).")
+  }
+  get_H <- function(v) if (is.function(v$H)) v$H() else v$H
+  repul <- rt$repulsion
+  term1 <- pglmm_sparse_nested_var(ctx, group.name[1], phy[1], repul[1])
+  term2 <- pglmm_sparse_nested_var(ctx, group.name[2], phy[2], repul[2])
+  n.levels1 <- nrow(term1$A)
+  n.levels2 <- nrow(term2$A)
+  # column of each observation: the pair (term2, term1), as in kronecker(F2, F1)
+  col <- (as.numeric(term2$col) - 1) * n.levels1 + term1$col
+  first <- !duplicated(col) # combinations in the data, in the order of appearance
+  aux.vars <- list()
+  if (any(phy)) {
+    # kronecker(F2, F1) = kronecker(A2, A1) + the parts with U B^-1 U',
+    # each written as C B^-1 C' with auxiliary variables (see
+    # pglmm_sparse_setup()), e.g. kronecker(A2, U1 B1^-1 U1') =
+    # kronecker(H2, U1) kronecker(I, B1)^-1 kronecker(H2, U1)'
+    if (ctx$kirchhoff && (any(repul & phy))) {
+      kirchhoff.Q <- pglmm_kirchhoff_precision(term1$A, term2$A, term1$D, term2$D)
+      Q <- kirchhoff.Q$Q
+      logdetQ <- kirchhoff.Q$logdetQ
+    } else {
+      Q <- Matrix::forceSymmetric(as(Matrix::kronecker(term2$A, term1$A), "CsparseMatrix"))
+      logdetQ <- n.levels1 * term2$logdetF + n.levels2 * term1$logdetF
+    }
+    if (!is.null(term1$U)) {
+      H2 <- get_H(term2)
+      aux.vars[[length(aux.vars) + 1]] <- list(
+        C = Matrix::kronecker(H2, term1$U), B = Matrix::kronecker(Matrix::Diagonal(ncol(H2)), term1$B),
+        logdetB = ncol(H2) * term1$logdetB
+      )
+    }
+    if (!is.null(term2$U)) {
+      H1 <- get_H(term1)
+      aux.vars[[length(aux.vars) + 1]] <- list(
+        C = Matrix::kronecker(term2$U, H1), B = Matrix::kronecker(term2$B, Matrix::Diagonal(ncol(H1))),
+        logdetB = ncol(H1) * term2$logdetB
+      )
+    }
+    if (!is.null(term1$U) && !is.null(term2$U)) {
+      aux.vars[[length(aux.vars) + 1]] <- list(
+        C = Matrix::kronecker(term2$U, term1$U), B = Matrix::kronecker(term2$B, term1$B),
+        logdetB = nrow(term1$B) * term2$logdetB + nrow(term2$B) * term1$logdetB
+      )
+    }
+  } else {
+    # identity matrix: only the combinations in the data are needed
+    col <- match(col, col[first])
+    Q <- Matrix::Diagonal(sum(first))
+    logdetQ <- 0
+  }
+  labels <- data.frame(as.character(data[[group.name[1]]])[first], as.character(data[[group.name[2]]])[first],
+                       stringsAsFactors = FALSE)
+  names(labels) <- group.name
+  term <- list(
+    name = rt$name, group = group.name, lhs = lhs, phy = phy, nested = TRUE,
+    repulsion = repul,
+    Z = Matrix::sparseMatrix(i = seq_len(n), j = col, x = 1, dims = c(n, nrow(Q))),
+    Q = Q, logdetQ = logdetQ, aux = aux.vars,
+    # the estimates are reported for the combinations in the data
+    labels = labels, pick = col[first], mean.diag = mean(term1$var * term2$var)
+  )
+  # with repulsion: no flow (the covariance matrix V^-1 has no sparse flow
+  # representation), INLA gets the precision matrix (kirchhoff = TRUE)
+  if (ctx$flow && any(phy) && !any(repul)) {
+    flow1 <- pglmm_sparse_flow_var(ctx, group.name[1], phy[1])
+    flow2 <- pglmm_sparse_flow_var(ctx, group.name[2], phy[2])
+    # pairs of branches (or of a branch and a level), as in kronecker(F2, F1)
+    if (!is.null(flow1) && !is.null(flow2)) {
+      D <- row_kronecker(flow1$D, flow2$D)
+      term$flow <- list(
+        D = D, C = as.vector(outer(flow1$C, flow2$C)),
+        labels = stats::setNames(expand.grid(flow1$labels, flow2$labels, stringsAsFactors = FALSE), group.name),
+        len.scale = flow1$len.scale * flow2$len.scale,
+        Dlev = D[first, , drop = FALSE] # rows of the combinations reported (labels)
+      )
+    }
+  }
+  term
+}
+
+# A phylogenetic term without its non-phylogenetic partner (pglmm_compare()),
+# reported as the default code does: a term with one value per observation
+# (s2n), with the estimates of the species in the data
+pglmm_sparse_term_phylo_only <- function(ctx, rt) {
+  n <- ctx$n
+  lhs <- rt$lhs
+  group.name <- rt$group
+  if (lhs != "1") phyr_abort("Only intercepts of phylogenetic terms, e.g. (1 | sp__), are allowed here.")
+  group.factor <- pglmm_sparse_group(ctx, group.name)
+  tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
+  col <- match(as.character(group.factor), tree.info$tip.label)
+  first <- !duplicated(col)
+  labels <- data.frame(as.character(group.factor)[first], stringsAsFactors = FALSE)
+  names(labels) <- group.name
+  term <- list(
+    name = rt$name, group = group.name, lhs = lhs, phy = TRUE, nested = TRUE,
+    repulsion = FALSE,
+    Z = Matrix::sparseMatrix(i = seq_len(n), j = col, x = 1, dims = c(n, nrow(tree.info$Q))),
+    Q = tree.info$Q, logdetQ = tree.info$logdetQ, aux = list(),
+    labels = labels, pick = col[first], mean.diag = mean(tree.info$tip.var[col])
+  )
+  flow.var <- if (ctx$flow) pglmm_sparse_flow_var(ctx, group.name, TRUE)
+  if (!is.null(flow.var)) {
+    term$flow <- list(D = flow.var$D, C = flow.var$C, labels = flow.var$labels,
+                      len.scale = flow.var$len.scale,
+                      Dlev = flow.var$D[first, , drop = FALSE])
+  }
+  term
+}
+
+# A term of one group variable, with (e.g. 1|sp__, x|sp__) or without (e.g.
+# 1|site, x|sp) its phylogeny or covariance matrix
+pglmm_sparse_term_simple <- function(ctx, rt) {
+  n <- ctx$n
+  lhs <- rt$lhs
+  group.name <- rt$group
+  group.factor <- pglmm_sparse_group(ctx, group.name)
+  covariate <- if (lhs == "1") rep(1, n) else as.numeric(ctx$data[[lhs]])
+  if (!rt$phy) {
+    return(list(
+      name = rt$name, group = group.name, lhs = lhs, phy = FALSE, nested = FALSE,
+      Z = Matrix::sparseMatrix(i = seq_len(n), j = as.integer(group.factor), x = covariate,
+                               dims = c(n, nlevels(group.factor))),
+      Q = Matrix::Diagonal(nlevels(group.factor)), logdetQ = 0, labels = levels(group.factor),
+      n.levels = nlevels(group.factor), mean.diag = 1
+    ))
+  }
+  tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
+  n.nodes <- nrow(tree.info$Q)
+  term <- list(
+    name = rt$name, group = group.name, lhs = lhs, phy = TRUE, nested = FALSE,
+    Z = Matrix::sparseMatrix(i = seq_len(n), j = match(as.character(group.factor), tree.info$tip.label),
+                             x = covariate, dims = c(n, n.nodes)),
+    Q = tree.info$Q, logdetQ = tree.info$logdetQ,
+    # the estimates are reported in the order of the levels, then internal nodes
+    labels = tree.info$node.label, n.levels = nlevels(group.factor),
+    level.order = match(levels(group.factor), tree.info$tip.label), mean.diag = tree.info$mean.diag
+  )
+  flow.var <- if (ctx$flow) pglmm_sparse_flow_var(ctx, group.name, TRUE)
+  if (!is.null(flow.var)) {
+    # Dlev: the rows of the levels (in the order of the levels), without
+    # the covariate of slopes
+    term$flow <- list(D = Matrix::Diagonal(x = covariate) %*% flow.var$D, C = flow.var$C,
+                      labels = flow.var$labels, len.scale = flow.var$len.scale,
+                      Dlev = tree.info$F[match(levels(group.factor), tree.info$tip.label), , drop = FALSE])
+  }
+  term
 }
 
 # Everything that does not depend on theta, for the profiled likelihood.
