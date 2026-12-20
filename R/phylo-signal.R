@@ -211,7 +211,8 @@ ps_some <- function(v, k = 5) {
 # If names would match the tip labels up to spaces/underscores, case or
 # surrounding white space, say so (with an example).
 ps_label_hint <- function(nm, tips) {
-  norm <- function(v) tolower(gsub("[[:space:]_]+", "_", trimws(v)))
+  # (spaces and underscores dropped: also "sp 1" vs "sp1")
+  norm <- function(v) tolower(gsub("[[:space:]_]+", "", v))
   i <- match(norm(nm), norm(tips))
   if (all(is.na(i))) return("")
   j <- which(!is.na(i))[1]

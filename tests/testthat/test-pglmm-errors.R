@@ -621,3 +621,27 @@ test_that("the results have the same form for all the code paths", {
     expect_identical(dimnames(m$B.cov), list(c("(Intercept)", "x"), c("(Intercept)", "x")))
   }
 })
+
+test_that("the data are checked first, with clear messages", {
+  set.seed(1)
+  phy <- ape::rcoal(6, tip.label = paste0("sp", 1:6))
+  d <- data.frame(sp = rep(paste0("sp", 1:6), 4), site = rep(paste0("s", 1:4), each = 6), x = rnorm(24))
+  d$y <- d$x + rnorm(24)
+  f <- y ~ x + (1 | sp__) + (1 | site)
+  expect_error(pglmm(f, d[0, ], cov_ranef = list(sp = phy)), "`data` has no rows")
+  expect_error(pglmm(f, as.matrix(d), cov_ranef = list(sp = phy)), "should be a data frame")
+  d2 <- d
+  d2$x <- NA
+  expect_error(pglmm(f, d2, cov_ranef = list(sp = phy)), "None of the 24 rows")
+  V <- ape::vcv(phy)
+  dimnames(V) <- NULL
+  expect_error(pglmm(f, d, cov_ranef = list(sp = V)), "has no row and column names")
+  d2 <- d
+  d2$sp <- as.integer(factor(d2$sp))
+  expect_error(pglmm(f, d2, cov_ranef = list(sp = phy)), "levels of sp are numbers")
+  d2 <- d
+  d2$sp <- sub("sp", "sp ", d2$sp)
+  for (sparse in c(TRUE, FALSE)) {
+    expect_error(pglmm(f, d2, cov_ranef = list(sp = phy), sparse = sparse), "only in spaces")
+  }
+})

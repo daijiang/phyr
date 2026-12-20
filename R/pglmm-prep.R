@@ -145,14 +145,7 @@ parse_conv_ranef <- function(x, df, standardize = "diag") {
     spl <- levels(df[, names(x)[i]])
     if ("phylo" %in% class(xx)) {
       # phylogeny
-      if (length(setdiff(spl, xx$tip.label))) {
-        pglmm_stop_missing_levels(names(x)[i], spl, xx$tip.label)
-      }
-      if (length(setdiff(xx$tip.label, spl))) {
-        phyr_warn("Drop species from the phylogeny that are not in the variable ", names(x)[i],
-                  class = "phyr_warning_species_dropped")
-        xx <- ape::drop.tip(xx, setdiff(xx$tip.label, spl))
-      }
+      xx <- pglmm_match_levels(names(x)[i], spl, xx)
       Vphy <- ape::vcv(xx)
       if (!pglmm_is_pd(Vphy)) {
         phyr_abort(pglmm_cov_problem(Vphy, paste0("the phylogeny of variable ", names(x)[i],
@@ -164,9 +157,7 @@ parse_conv_ranef <- function(x, df, standardize = "diag") {
 
     if (inherits(xx, c("matrix", "Matrix"))) {
       # already a cov matrix
-      if (length(setdiff(spl, row.names(xx)))) {
-        pglmm_stop_missing_levels(names(x)[i], spl, row.names(xx), "covariance matrix")
-      }
+      pglmm_match_levels(names(x)[i], spl, xx)
       # keep the levels in the data only, in the same order as the levels
       # (also when the matrix has the same names but in a different order)
       if (is.null(colnames(xx)) || !identical(rownames(xx), colnames(xx))) {
@@ -755,11 +746,38 @@ pglmm_defunct_tree <- function(tree, tree_site) {
 # covariance matrix) of cov_ranef: which ones, and a hint when they differ from
 # the tip labels only in spaces vs underscores or capitalization
 pglmm_stop_missing_levels <- function(g, lev, labels, what = "phylogeny") {
+  if (is.null(labels)) {
+    phyr_abort("The ", what, " cov_ranef$", g, " has no row and column names: name them by the ",
+               "levels of ", g, " (rownames(V) <- colnames(V) <- the levels).")
+  }
   miss <- setdiff(lev, labels)
+  is_num <- function(v) length(v) && !anyNA(suppressWarnings(as.numeric(v)))
+  num.hint <- if (is_num(miss) && !is_num(labels)) {
+    paste0("\nThe levels of ", g, " are numbers, and the ", what, " has names such as \"",
+           labels[1], "\": give the names in the data.")
+  }
   phyr_abort(length(miss), " of the ", length(lev), " levels of ", g, if (length(miss) > 1) " are" else " is",
              " not in the ", what, " of cov_ranef$", g, ": ", ps_some(miss), if (length(miss) <= 5) ".",
-             ps_label_hint(miss, labels),
+             ps_label_hint(miss, labels), num.hint,
              "\nDrop these rows from the data, or give a ", what, " that has them.")
+}
+
+# The levels lev of the grouping variable g matched with its phylogeny or
+# covariance matrix x in cov_ranef (the same check for all the code paths): an
+# error for the levels that are not in x; the tips of a phylogeny without
+# data are dropped, with a warning. Returns x.
+pglmm_match_levels <- function(g, lev, x) {
+  phylo <- inherits(x, "phylo")
+  labels <- if (phylo) x$tip.label else rownames(x)
+  if (length(setdiff(lev, labels))) {
+    pglmm_stop_missing_levels(g, lev, labels, if (phylo) "phylogeny" else "covariance matrix")
+  }
+  if (phylo && length(setdiff(labels, lev))) {
+    phyr_warn("Drop species from the phylogeny that are not in the variable ", g,
+              class = "phyr_warning_species_dropped")
+    x <- ape::keep.tip(x, lev)
+  }
+  x
 }
 
 # A phylogenetic term (e.g. 1|sp__) without its phylogeny in cov_ranef

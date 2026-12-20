@@ -453,14 +453,7 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
         }
         return(trees[[g]])
       }
-      if (length(setdiff(levels(f), tree$tip.label))) {
-        pglmm_stop_missing_levels(g, levels(f), tree$tip.label)
-      }
-      if (length(setdiff(tree$tip.label, levels(f)))) {
-        phyr_warn("Drop species from the phylogeny that are not in the variable ", g,
-                  class = "phyr_warning_species_dropped")
-        tree <- ape::keep.tip(tree, levels(f))
-      }
+      tree <- pglmm_match_levels(g, levels(f), tree)
       trees[[g]] <<- c(phylo_precision(tree, standardize = standardize_cov), list(tree = tree))
       if (flow) trees[[g]]$F <<- phylo_flow(trees[[g]])
     }

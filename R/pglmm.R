@@ -1531,8 +1531,13 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   if (is.null(sparse)) {
     sparse <- pglmm_sparse_default(formula, random.effects, bayes)
   }
+  if (is.matrix(data) && !is.numeric(data) && !is.logical(data)) {
+    phyr_abort("`data` should be a data frame; it is a matrix of ", typeof(data), " values (all the ",
+               "columns of a matrix have the same type: numbers with text become text).")
+  }
   data <- as.data.frame(data) # in case of tibbles
   data <- pglmm_add_env_vars(formula, data)
+  if (!nrow(data)) phyr_abort("`data` has no rows.")
   zd <- pglmm_fit_zi_data(ziformula, data, random.effects, na.action)
   data <- zd$data
   zi.vars <- zd$zi.vars

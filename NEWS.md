@@ -57,6 +57,7 @@
 
 ## Bug fixes
 
+* `pglmm()` gives clear errors for `data` with no rows, `data` given as a matrix of text, and covariance matrices of `cov_ranef` without row and column names; when the levels of a grouping variable are numbers and the tip labels are not, and when they differ from the tip labels only by spaces or underscores (e.g. "sp 1" vs "sp1"), the error says so. The levels are matched with the phylogeny or covariance matrix by one function for all the code paths.
 * `pglmm()` accepts `method` in any case (`"laplace"`, `"pql"`) and `optimizer = "nlminb"` (the default of the sparse code; `"lbfgs"` in the dense code).
 * With `bayes = TRUE` and `ML.init = TRUE`, `B.init` now starts the maximum likelihood fit of all the families that have one (it was ignored without a warning with `sparse = TRUE`).
 * `pglmm()` stops on an offset with PQL or on `phylo_only = TRUE` without random terms before showing its hints.
