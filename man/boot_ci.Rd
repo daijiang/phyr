@@ -2,7 +2,7 @@
 % Please edit documentation in R/cor_phylo.R
 \name{boot_ci}
 \alias{boot_ci}
-\title{Generic method to output bootstrap confidence intervals from an object.}
+\title{Generic method to output bootstrap confidence intervals from an object}
 \usage{
 boot_ci(mod, ...)
 }

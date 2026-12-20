@@ -16,171 +16,15 @@ status](https://www.r-pkg.org/badges/version/phyr)](https://CRAN.R-project.org/p
 version](https://daijiang.r-universe.dev/phyr/badges/version)](https://daijiang.r-universe.dev/phyr)
 <!-- badges: end -->
 
-# What’s new in the development version
-
-- **Zero inflation that depends on covariates**
-  (`ziformula = ~ z + hab`, as in `glmmTMB()`), for poisson, negative
-  binomial and binomial models fitted by maximum likelihood, with the
-  estimates of glmmTMB.
-- **Phylogenetic meta-analysis**: known sampling variances of effect
-  sizes (`samp_var = vi`) in gaussian models, with the estimates of
-  `metafor::rma.mv()` (and much faster with large phylogenies), and the
-  heterogeneity statistics (I2 of each term, the phylogenetic
-  heritability, the test of residual heterogeneity) in `summary()` and
-  `pglmm_heterogeneity()`.
-- **Credible intervals of predictions** with `bayes = TRUE`
-  (`predict(interval = "credible")`, also in `ggeffects::ggpredict()`).
-- **`subset`, `na.action` and `contrasts`** arguments, as in `lm()` and
-  `lme4`; glmmTMB family objects (e.g. `nbinom2()`);
-  `as.data.frame(ranef())`.
-- **REML standard errors** of the fixed effects of non-gaussian models
-  include the uncertainty of the variances (as glmmTMB); they were 3 to
-  4% too small for zero-inflated models.
-- **All families with `bayes = TRUE`**: Gamma, beta and beta-binomial
-  models, and the probit and complementary log-log links of binomial
-  models, with prior `weights` and `ML.init = TRUE` for all families;
-  models with repulsion use the sparse code.
-- **`family = "zeroinflated.binomial"` with `bayes = FALSE`** (Laplace
-  approximation), with the estimates of
-  `glmmTMB(family = binomial, ziformula = ~1)`.
-- **When to use `bayes = TRUE`**: both fits give similar estimates, and
-  maximum likelihood (`bayes = FALSE`) is faster at all sizes (2 to 5
-  times for most families); use INLA for posterior distributions, not
-  for large data (see `?pglmm` and the vignette [“Usage of
-  pglmm()”](https://daijiang.github.io/phyr/articles/pglmm.html)).
-- **A weakly informative default prior** for the variances with
-  `bayes = TRUE` (`prior = "pc.prior.auto"`); `prior = "inla.default"`
-  gives the earlier results. See the
-  [NEWS](https://daijiang.github.io/phyr/news/index.html).
-
-# What’s new in phyr 1.9.7
-
-phyr 1.9.7 is the first release on CRAN since phyr 1.1.3, and includes
-the changes of phyr 1.5.0 to 1.9.3 below.
-
-- **Variances on the scale of an average species.** Covariance matrices
-  are standardized to a mean diagonal of one
-  (`standardize_cov = "diag"`, the new default), so that the variance of
-  `1|sp__` is comparable with that of `1|sp`, and with glmmTMB, brms and
-  MCMCglmm. `standardize_cov = "det"` gives the earlier results.
-- **Predictions for new species** from the phylogeny
-  (`predict(newdata = , cov_ranef = )`), `re.form` formulas with some of
-  the random terms, and `simulate(newdata = )`.
-- Offsets in gaussian models, `sigma()` and `deviance()` methods, and
-  `tidy(labels = "broom.mixed")`.
-
-# What’s new in phyr 1.9.3
-
-- **Phylogenetic diversity in one call.** `phylo_alpha()` gives PD,
-  phylogenetic endemism, MPD, MNTD, VPD, PSV, PSR, PSE and PSC of each
-  site, with standardized effect sizes that are exact for PD, MPD, PSV
-  and PSR (no randomizations) and from randomizations for the others.
-  `phylo_beta()` gives PhyloSor, UniFrac (unweighted or weighted) and
-  PCD, with their turnover and nestedness parts, between pairs of sites
-  or among all sites. Both are much faster than picante and betapart
-  (e.g. thousands of times for standardized PD and for PhyloSor); see
-  the article *Phylogenetic diversity: alpha and beta*.
-- **New `pd()` and `mpd()`**, with exact null means and standard
-  deviations, and **correct expected variances of PSV and PSR**, which
-  were wrong in earlier versions (and in picante).
-- **`cor_phylo()` is faster and more reliable**: 4 to 20 times faster,
-  and by default it restarts the optimizer from its solution, which
-  reaches the optimum where one run could stop far from it. Fits can
-  change; see the
-  [NEWS](https://daijiang.github.io/phyr/news/index.html).
-
-# What’s new in phyr 1.9.1
-
-- **More families.** `"beta"` for proportions (e.g. percent cover),
-  `"betabinomial"` for overdispersed binomial data, zero-inflated
-  poisson and negative binomial models with `bayes = FALSE`, and the
-  probit and complementary log-log links for binomial models
-  (e.g. presence/absence from plots of different sizes, with
-  `offset(log(area))`). The estimates are those of `glmmTMB()`.
-- **Uncertainty of predictions.** `predict()` gives standard errors
-  (`se.fit = TRUE`) and confidence intervals
-  (`interval = "confidence"`).
-- **Other packages.** `car::Anova()`, `multcomp::glht()`,
-  `lmtest::lrtest()`, MuMIn’s `dredge()`, emmeans, marginaleffects and
-  ggeffects (`ggpredict()`, `predict_response()`, `ggemmeans()`) work
-  with `pglmm()` models (`performance::r2()` does not: use `rr2::R2()`;
-  see `?"pglmm-terms"`).
-- **Faster fits.** Gaussian models are about 1.5 times faster and the
-  Laplace approximation 1.2 to 1.4 times, with the same estimates, and
-  `pglmm_boot_LRT()` refits the simulated data sets without rebuilding
-  the model.
-- **Clearer errors** for common mistakes, such as species that are not
-  in the phylogeny.
-
-# What’s new in phyr 1.9.0
-
-- **One engine for all models.** Covariance matrices in `cov_ranef`,
-  lists in `random.effects` and Bayesian models (`bayes = TRUE`) are now
-  also fitted with the sparse code; a covariance matrix that comes from
-  a phylogeny is converted back to the phylogeny, so it is as fast.
-- **Prior weights** (`weights`), for all families, also with
-  `bayes = TRUE`.
-- **Better tests for binary data.** `pglmm_boot_LRT()` gives a
-  parametric bootstrap test of nested models, which keeps its nominal
-  error rate where Wald and chi-square tests reject a true null
-  hypothesis too often.
-- **Other packages.** Estimated marginal means and contrasts (emmeans),
-  marginal effects (marginaleffects) and effect plots (effects) work
-  with `pglmm()` models.
-- **Fits at the boundary.** A message when a variance is estimated at
-  zero, and `pglmm_is_singular()`.
-
-Some names were removed or deprecated (e.g. the arguments `tree` and
-`tree_site`), and binomial and poisson models with `random.effects` are
-now fitted with the Laplace approximation: see the
-[NEWS](https://daijiang.github.io/phyr/news/index.html).
-
-# What’s new in phyr 1.5.0
-
-phyr 1.5.0 is a major update of `pglmm()`, and adds `phylo_signal()`:
-
-- **Large phylogenies.** Models are fitted with the sparse precision
-  matrix of the phylogeny (`sparse = TRUE`, the default when possible),
-  so time and memory grow about linearly with the number of species. A
-  binomial model with 5000 species at 20 sites (80,000 observations) is
-  fitted in about 6 seconds, versus about 11 minutes for `glmmTMB()`,
-  with the same estimates
-  ([benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html)).
-- **Laplace approximation by default.** Binomial and poisson models are
-  fitted with the Laplace approximation instead of PQL, with the same
-  estimates and log-likelihood as `lme4::glmer()` and `glmmTMB()`.
-- **More families.** Negative binomial (`"nbinomial"`) for overdispersed
-  counts and `"Gamma"` for positive continuous responses, and `offset()`
-  terms in the formula.
-- **Inference.** Profile likelihood confidence intervals of the
-  variances (`confint()`), likelihood ratio tests of nested models
-  (`anova()`), and a full profile likelihood ratio test of each random
-  term (`pglmm_profile_LRT()`).
-- **Standard model methods.** `VarCorr()`, `ranef()` (one estimate per
-  level, as lme4), `fixef()`, `coef()`, `vcov()`,
-  `logLik()`/`AIC()`/`BIC()`, `predict()` with `newdata`, `simulate()`
-  (residual diagnostics with DHARMa), `update()`, and
-  `tidy()`/`glance()` for broom.mixed and `mice::pool()`, e.g. to
-  combine fits with several candidate phylogenies.
-- **Sparse Bayesian models.** `bayes = TRUE` also uses the sparse
-  precision matrix, either as a latent field over all nodes of the
-  phylogeny (giving the posterior of ancestral states) or as a
-  phylogenetic flow (giving the posterior of the rate of each branch).
-- **Phylogenetic signal.** `phylo_signal()` estimates Pagel’s lambda and
-  Blomberg’s K, optionally with known standard errors of the species
-  means, in time linear in the number of species: with 1000 species and
-  measurement error, lambda takes 0.03 seconds instead of about 2
-  minutes with `phytools::phylosig()`, and it reaches the maximum
-  likelihood where other packages can stop short
-  ([benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html)).
-  The trait can be a column of a data frame.
-
-Some defaults and outputs changed (e.g. `ranef()` now returns per-level
-estimates; the variances are in `VarCorr()`). See the
-[NEWS](https://daijiang.github.io/phyr/news/index.html) for the breaking
-changes, and the vignette [“Usage of
-pglmm()”](https://daijiang.github.io/phyr/articles/pglmm.html) for
-examples.
+phyr fits phylogenetic generalized linear mixed models for communities
+and comparative data (`pglmm()`, `pglmm_compare()`), estimates
+correlations among traits accounting for phylogeny (`cor_phylo()`),
+measures phylogenetic signal (`phylo_signal()`), and computes
+phylogenetic diversity metrics of communities (`phylo_alpha()`,
+`phylo_beta()`). See the
+[articles](https://daijiang.github.io/phyr/articles/) for examples, and
+the [NEWS](https://daijiang.github.io/phyr/news/index.html) for the
+changes of each version.
 
 # Installation
 
@@ -320,9 +164,9 @@ test1
 ## Number of observations: 225; groups: sp, 15; site, 15
 ## 
 ## Fixed effects:
-##                  Value  Std.Error  Zscore    Pvalue    
-## (Intercept) -0.1910424  0.3923414 -0.4869 0.6263086    
-## shade        0.0226918  0.0067252  3.3741 0.0007405 ***
+##                 Value Std.Error Zscore  Pvalue    
+## (Intercept) -0.191042  0.392341 -0.487 0.62631    
+## shade        0.022692  0.006725  3.374 0.00074 ***
 ## ---
 ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 # confidence intervals: Wald for the fixed effects, profile likelihood for the variances
@@ -358,9 +202,9 @@ test2
 ## Number of observations: 225; groups: sp, 15; site, 15
 ## 
 ## Fixed effects:
-##                  Value  Std.Error  Zscore    Pvalue    
-## (Intercept) -2.2018860  0.6138137 -3.5872 0.0003342 ***
-## shade        0.0173478  0.0089481  1.9387 0.0525362 .  
+##                 Value Std.Error Zscore   Pvalue    
+## (Intercept) -2.201886  0.613814 -3.587 0.000334 ***
+## shade        0.017348  0.008948  1.939 0.052536 .  
 ## ---
 ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 # is the phylogenetic nested term needed? likelihood ratio test
@@ -405,9 +249,9 @@ z_bipartite
 ## Number of observations: 225; groups: sp, 15; site, 15
 ## 
 ## Fixed effects:
-##                  Value  Std.Error  Zscore    Pvalue    
-## (Intercept) -0.2721731  0.5674007 -0.4797 0.6314521    
-## shade        0.0226918  0.0067309  3.3713 0.0007482 ***
+##                 Value Std.Error Zscore   Pvalue    
+## (Intercept) -0.272173  0.567401 -0.480 0.631452    
+## shade        0.022692  0.006731  3.371 0.000748 ***
 ## ---
 ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -431,6 +275,14 @@ d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x))
 fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
              cov_ranef = list(sp = phy), REML = FALSE)
 ```
+
+# Citation
+
+Li, D., Dinnage, R., Nell, L. A., Helmus, M. R., & Ives, A. R. (2020).
+phyr: An R package for phylogenetic species-distribution modelling in
+ecological communities. *Methods in Ecology and Evolution*, 11,
+1455-1463. <https://doi.org/10.1111/2041-210X.13471>
+(`citation("phyr")`)
 
 # Licenses
 

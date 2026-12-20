@@ -323,15 +323,21 @@ pglmm_compare <- function(formula, family = "gaussian",
   # the order of the rows of the data: residuals(), fitted(), predict() and
   # simulate() give their values in this order (the fit uses that of the tips)
   sp_order <- sp
-  if(!all(is.element(sp, phy$tip.label)))  phyr_abort("\nSorry, but it appears that there are some species in the rownames of data that are not in phy")
-  if(!all(is.element(phy$tip.label, sp)))  {
-    phyr_warn("\nIt appears that there are some species in phy are not contained in the rownames of data; 
-              we will drop these species")
-    phy = ape::keep.tip(phy, sp)
+  miss <- setdiff(sp, phy$tip.label)
+  if (length(miss)) {
+    phyr_abort(length(miss), " of the ", length(sp), " species (the row names of data) ",
+               if (length(miss) > 1) "are" else "is", " not in phy: ", ps_some(miss), if (length(miss) <= 5) ".",
+               ps_label_hint(miss, phy$tip.label),
+               "\nDrop these rows from the data, or give a phylogeny that has them.")
   }
-  
-  if(any(sp != phy$tip.label)){
-    phyr_warn("\nThe data rows are resorted to match phy$tip.label")
+  if (length(setdiff(phy$tip.label, sp))) {
+    phyr_warn("Drop species from phy that are not in the row names of data",
+              class = "phyr_warning_species_dropped")
+    phy <- ape::keep.tip(phy, sp)
+  }
+  # the rows in the order of the tips for the fit (sp_order keeps that of the
+  # data for the results)
+  if (any(sp != phy$tip.label)) {
     data <- data[match(phy$tip.label, sp), , drop = FALSE]
   }
 

@@ -987,6 +987,8 @@ pglmm_phylo_only_re <- function(random.effects, terms) {
 }
 
 
+#' Covariance matrix of the observations given by random terms
+#'
 #' \code{pglmm_matrix_structure} produces the entire
 #' covariance matrix structure (V) when you specify random effects.
 #' @param ss Which of the \code{random.effects} to produce.

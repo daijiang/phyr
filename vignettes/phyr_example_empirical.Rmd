@@ -7,8 +7,6 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-## communityPGLMM Example on Simple Empirical Dataset
-
 ```{r, include = FALSE}
 knitr::opts_chunk$set(
   collapse = TRUE,
@@ -104,7 +102,7 @@ cat("Undisturbed phylogenetic clustering test:\n")
 phyr::pglmm_profile_LRT(mod_undisturbed, re.number = 4)
 ```
 
-Indeed! The original results hold up to this model-based test of the same question. Whew! (╹◡╹)凸 We can also get an idea of how well the model fits the data by plotting the observed and predicted values of the model side-by-side.
+The original results hold up to this model-based test of the same question. We can also get an idea of how well the model fits the data by plotting the observed and predicted values of the model side-by-side.
 
 ```{r plot_mod, fig.width=16, fig.height=9, out.width="90%"}
 plot_data(mod, predicted = TRUE)

@@ -2,8 +2,7 @@
 % Please edit documentation in R/pglmm-dense.R
 \name{pglmm_matrix_structure}
 \alias{pglmm_matrix_structure}
-\title{\code{pglmm_matrix_structure} produces the entire
-covariance matrix structure (V) when you specify random effects.}
+\title{Covariance matrix of the observations given by random terms}
 \usage{
 pglmm_matrix_structure(
   formula,

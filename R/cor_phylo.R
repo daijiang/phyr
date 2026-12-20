@@ -1203,7 +1203,7 @@ print.cp_refits <- function(x, digits = max(3, getOption("digits") - 3), ...) {
 
 
 
-#' Generic method to output bootstrap confidence intervals from an object.
+#' Generic method to output bootstrap confidence intervals from an object
 #'
 #' Implemented only for `cor_phylo` objects thus far.
 #'
