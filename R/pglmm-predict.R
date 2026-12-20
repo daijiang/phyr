@@ -94,9 +94,9 @@ pglmm_predicted_values <- function(x,
                             pglmm_offset(x)))
       }
       if (!is.null(x$sparse)) { # tip_rm, with the sparse factorization
-        pc <- pglmm_sparse_iV_pieces(x)
-        iVH <- as.vector(pglmm_sparse_iV_mult(pc, H))
-        iVd <- pglmm_sparse_iV_diag(pc)
+        iV.pieces <- pglmm_sparse_iV_pieces(x)
+        iVH <- as.vector(pglmm_sparse_iV_mult(iV.pieces, H))
+        iVd <- pglmm_sparse_iV_diag(iV.pieces)
       } else {
         iVH <- as.vector(pglmm_iV_mult(x, H))
         iVd <- if (ptype == "tip_rm") pglmm_iV_diag(x)
@@ -129,12 +129,12 @@ pglmm_predicted_values <- function(x,
 # terms of the formula), calculated from the formula and the data
 pglmm_offset <- function(object) {
   if (!is.null(object$offset)) return(as.numeric(object$offset))
-  fm <- object$formula
-  if (!inherits(fm, "formula") || is.null(attr(terms(fm), "offset"))) return(0)
-  mf <- tryCatch(model.frame(fm, data = object$data, na.action = NULL), error = function(e) NULL)
-  off <- if (!is.null(mf)) model.offset(mf)
-  if (is.null(off) || length(off) != nrow(object$X)) return(0)
-  as.numeric(off)
+  fit.formula <- object$formula
+  if (!inherits(fit.formula, "formula") || is.null(attr(terms(fit.formula), "offset"))) return(0)
+  mframe <- tryCatch(model.frame(fit.formula, data = object$data, na.action = NULL), error = function(e) NULL)
+  offset.values <- if (!is.null(mframe)) model.offset(mframe)
+  if (is.null(offset.values) || length(offset.values) != nrow(object$X)) return(0)
+  as.numeric(offset.values)
 }
 
 # inverse link function of a fitted model; family is a string, which can be the
@@ -273,11 +273,11 @@ residuals.communityPGLMM <- function(
     res <- as.numeric(object$Y) - pglmm_predicted_values(object)$Y_hat
     # with prior weights w, the residual variance of an observation is s2resid / w
     # (v + s2_e with known sampling variances v, see pglmm_gaussian_obs_var())
-    ov <- pglmm_gaussian_obs_var(object)
+    obs.var <- pglmm_gaussian_obs_var(object)
     if (scaled && type != "working") {
-      res <- res / sqrt(ov)
+      res <- res / sqrt(obs.var)
     } else if (type == "pearson") {
-      res <- res * sqrt(pglmm_gaussian_scale(object) / ov)
+      res <- res * sqrt(pglmm_gaussian_scale(object) / obs.var)
     }
   } else {
     y <- as.numeric(object$Y)
@@ -294,14 +294,14 @@ residuals.communityPGLMM <- function(
     fam <- spec$glm.family(value)
     zi.family <- grepl("^zeroinflated", spec$family)
     # the mean of y (zero-inflated families: (1 - zi) mu)
-    mr <- pglmm_response_mean(object, mu, spec)
+    resp.mean <- pglmm_response_mean(object, mu, spec)
     res <- switch(type,
       deviance = {
-        dres <- sqrt(pmax(fam$dev.resids(y, mu, wt), 0))
-        ifelse(y > mr, dres, -dres)
+        dev.res <- sqrt(pmax(fam$dev.resids(y, mu, wt), 0))
+        ifelse(y > resp.mean, dev.res, -dev.res)
       },
-      response = y - mr,
-      pearson = (y - mr) / sqrt(pglmm_response_var(fam, mu, wt, value, spec$family, zi.family)),
+      response = y - resp.mean,
+      pearson = (y - resp.mean) / sqrt(pglmm_response_var(fam, mu, wt, value, spec$family, zi.family)),
       working = {
         if (zi.family) {
           phyr_abort("no working residuals for zero-inflated families")
@@ -318,8 +318,8 @@ residuals.communityPGLMM <- function(
 # (as lm() and lme4)
 pglmm_obs_names <- function(object, x) {
   keep <- pglmm_kept_rows(object)
-  rn <- rownames(object$data)
-  if (!is.null(keep) && !is.null(rn) && length(keep) == length(x)) names(x) <- rn[keep]
+  rnames <- rownames(object$data)
+  if (!is.null(keep) && !is.null(rnames) && length(keep) == length(x)) names(x) <- rnames[keep]
   x
 }
 
@@ -362,16 +362,16 @@ pglmm_obs_names <- function(object, x) {
 fitted.communityPGLMM <- function(object, ...) {
   if (pglmm_na_pad(object)) return(pglmm_napad(object, fitted.communityPGLMM(pglmm_na_strip(object), ...)))
   if (pglmm_is_bayes(object)) {
-    ft <- pglmm_predicted_values(object, type = "response")$Y_hat
+    fit.resp <- pglmm_predicted_values(object, type = "response")$Y_hat
   } else {
     if (!is.null(pglmm_family_spec(object$family))) {
-      ft <- pglmm_response_mean(object, object$mu[, 1])
+      fit.resp <- pglmm_response_mean(object, object$mu[, 1])
     } else {
-      ft <- pglmm_predicted_values(object, ...)$Y_hat
+      fit.resp <- pglmm_predicted_values(object, ...)$Y_hat
     }
   }
 
-  pglmm_obs_names(object, unname(ft))
+  pglmm_obs_names(object, unname(fit.resp))
 }
 
 #' Predict Function for communityPGLMM Model Objects
@@ -581,8 +581,8 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   # na.action for the rows of newdata whose predictions are missing (missing
   # predictors): na.pass and na.exclude keep them (NA), na.omit drops them, and
   # na.fail stops (as predict() of lme4; it was ignored)
-  na <- pglmm_predict_na_arg(na.action)
-  if (!is.null(newdata) && na %in% c("omit", "fail")) {
+  na.fun <- pglmm_predict_na_arg(na.action)
+  if (!is.null(newdata) && na.fun %in% c("omit", "fail")) {
     r <- predict.communityPGLMM(object, newdata = newdata, re.form = re.form, type = type,
                                 allow.new.levels = allow.new.levels, se.fit = se.fit,
                                 interval = interval, level = level, cov_ranef = cov_ranef,
@@ -590,7 +590,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     fit <- if (is.list(r)) r$fit else r
     bad <- is.na(fit[, 1])
     if (!any(bad)) return(r)
-    if (na == "fail") phyr_abort("missing values in the predictions (of rows of newdata with missing values).")
+    if (na.fun == "fail") phyr_abort("missing values in the predictions (of rows of newdata with missing values).")
     keep <- function(x) if (is.null(dim(x))) x[!bad] else x[!bad, , drop = FALSE]
     return(if (is.list(r)) lapply(r, keep) else keep(r))
   }
@@ -636,17 +636,17 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   }
 
   newdata <- pglmm_add_group_cols_newdata(object, as.data.frame(newdata)) # (and tibbles)
-  fx <- pglmm_predict_X(object, newdata)
+  newX <- pglmm_predict_X(object, newdata)
   if (in.sample && is.null(re.terms) || in.sample && no.re) {
     # the predictions of the fit (as without se.fit), with the modes of the
     # observation-level term 1|obs
     eta <- as.vector(pglmm_predicted_values(object, re.form = if (no.re) NA, type = "link", ...)$Y_hat)
   } else {
-    eta <- as.vector(fx$X %*% as.vector(object$B))
+    eta <- as.vector(newX$X %*% as.vector(object$B))
     if (in.sample) {
       eta <- eta + pglmm_offset(object)
-    } else if (!is.null(fx$offset)) {
-      eta <- eta + fx$offset
+    } else if (!is.null(newX$offset)) {
+      eta <- eta + newX$offset
     }
     if (!no.re) {
       eta <- eta + pglmm_predict_ranef(object, newdata, allow.new.levels = allow.new.levels,
@@ -654,16 +654,16 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     }
   }
   if (want.se && pglmm_is_bayes(object)) {
-    return(pglmm_predict_bayes(object, newdata, fx, eta, in.sample, no.re, type, se.fit, interval,
+    return(pglmm_predict_bayes(object, newdata, newX, eta, in.sample, no.re, type, se.fit, interval,
                                level, allow.new.levels, cov_ranef, nsamp, ...))
   }
   se <- NULL
   if (want.se) {
     se <- if (no.re) {
       V <- vcov(object)
-      sqrt(pmax(rowSums((fx$X %*% V) * fx$X), 0))
+      sqrt(pmax(rowSums((newX$X %*% V) * newX$X), 0))
     } else {
-      pglmm_predict_se_re(object, newdata, fx$X, allow.new.levels, cov_ranef = cov_ranef)
+      pglmm_predict_se_re(object, newdata, newX$X, allow.new.levels, cov_ranef = cov_ranef)
     }
   }
   # (with a ziformula, the response mean has zi of the rows of newdata)
@@ -673,14 +673,14 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   # the mean of zero-inflated models, (1 - zi) mu: its standard errors by the
   # delta method, with the uncertainty of zi and its covariance with the fixed
   # effects, and the intervals from those of its log (positive)
-  zj <- if (want.se && type == "response") pglmm_zi_joint(object, newdata, fx$X)
-  if (!is.null(zj)) {
+  zi.joint <- if (want.se && type == "response") pglmm_zi_joint(object, newdata, newX$X)
+  if (!is.null(zi.joint)) {
     spec <- pglmm_family_spec(object$family)
     mu <- spec$linkinv(eta)
     dmu <- abs(stats::make.link(spec$link)$mu.eta(eta))
-    a <- (1 - zj$zi) * dmu
-    b <- -mu * zj$zi * (1 - zj$zi)
-    se <- sqrt(pmax(a^2 * se^2 + b^2 * zj$var + 2 * a * b * zj$cov, 0))
+    a <- (1 - zi.joint$zi) * dmu
+    b <- -mu * zi.joint$zi * (1 - zi.joint$zi)
+    se <- sqrt(pmax(a^2 * se^2 + b^2 * zi.joint$var + 2 * a * b * zi.joint$cov, 0))
     if (interval == "confidence") {
       z <- stats::qnorm(1 - (1 - level) / 2)
       r <- fit[, 1]
@@ -691,9 +691,9 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   }
   if (interval == "confidence") {
     z <- stats::qnorm(1 - (1 - level) / 2)
-    lu <- cbind(lower = eta - z * se, upper = eta + z * se)
-    if (type == "response") lu <- linkinv(lu)
-    fit <- cbind(fit, lu)
+    bounds <- cbind(lower = eta - z * se, upper = eta + z * se)
+    if (type == "response") bounds <- linkinv(bounds)
+    fit <- cbind(fit, bounds)
   }
   if (!isTRUE(se.fit)) return(fit)
   if (type == "response") se <- se * abs(pglmm_mu_eta(object, eta, newdata))
@@ -707,11 +707,11 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
 # are not available (then those of earlier fits, without the uncertainty of
 # zi). See pglmm_zi_coefs().
 pglmm_zi_joint <- function(object, newdata, X) {
-  zc <- pglmm_zi_coefs(object)
-  if (is.null(zc) || is.null(object$zi.Bcov) || anyNA(zc$cov)) return(NULL)
+  zi.coefs <- pglmm_zi_coefs(object)
+  if (is.null(zi.coefs) || is.null(object$zi.Bcov) || anyNA(zi.coefs$cov)) return(NULL)
   Z <- pglmm_zi_X(object, newdata)
-  lin <- as.vector(Z$X %*% zc$coef) + Z$offset
-  list(zi = stats::plogis(lin), var = rowSums((Z$X %*% zc$cov) * Z$X),
+  eta.zi <- as.vector(Z$X %*% zi.coefs$coef) + Z$offset
+  list(zi = stats::plogis(eta.zi), var = rowSums((Z$X %*% zi.coefs$cov) * Z$X),
        cov = rowSums((X %*% object$zi.Bcov) * Z$X))
 }
 
@@ -769,29 +769,29 @@ pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.lev
       phyr_abort("type = \"", type, "\" is for models fitted with bayes = FALSE (with bayes = TRUE, zi ",
                  "is constant: see the fit).")
     }
-    zc <- pglmm_zi_coefs(object)
+    zi.coefs <- pglmm_zi_coefs(object)
     if (is.null(newdata)) {
       keep <- pglmm_kept_rows(object)
-      nd <- if (is.null(keep)) object$data else object$data[keep, , drop = FALSE]
+      data.used <- if (is.null(keep)) object$data else object$data[keep, , drop = FALSE]
       if (pglmm_na_pad(object)) {
         return(pglmm_napad(object, pglmm_predict_zi_types(
-          pglmm_na_strip(object), nd, re.form, type, allow.new.levels, se.fit, interval, level,
+          pglmm_na_strip(object), data.used, re.form, type, allow.new.levels, se.fit, interval, level,
           cov_ranef, nsamp, ...)))
       }
-      newdata <- nd
+      newdata <- data.used
     }
     newdata <- as.data.frame(newdata)
     Z <- pglmm_zi_X(object, newdata)
-    lin <- as.vector(Z$X %*% zc$coef) + Z$offset
-    se <- sqrt(pmax(rowSums((Z$X %*% zc$cov) * Z$X), 0))
-    tr <- if (type == "zprob") stats::plogis else identity
-    fit <- matrix(tr(lin), ncol = 1, dimnames = list(rownames(newdata), "Y_hat"))
+    eta.zi <- as.vector(Z$X %*% zi.coefs$coef) + Z$offset
+    se <- sqrt(pmax(rowSums((Z$X %*% zi.coefs$cov) * Z$X), 0))
+    trans <- if (type == "zprob") stats::plogis else identity
+    fit <- matrix(trans(eta.zi), ncol = 1, dimnames = list(rownames(newdata), "Y_hat"))
     if (interval == "confidence") {
       z <- stats::qnorm(1 - (1 - level) / 2)
-      fit <- cbind(fit, lower = tr(lin - z * se), upper = tr(lin + z * se))
+      fit <- cbind(fit, lower = trans(eta.zi - z * se), upper = trans(eta.zi + z * se))
     }
     if (!isTRUE(se.fit)) return(fit)
-    if (type == "zprob") se <- se * stats::dlogis(lin)
+    if (type == "zprob") se <- se * stats::dlogis(eta.zi)
     list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
   }
 }
@@ -804,7 +804,7 @@ pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.lev
 # the linear predictor (see pglmm_bayes_predict_draws()), on the scale of
 # type: with type = "response", of the transformed samples (times 1 - zi of
 # each sample for the zero-inflated families)
-pglmm_predict_bayes <- function(object, newdata, fx, eta, in.sample, no.re, type, se.fit, interval,
+pglmm_predict_bayes <- function(object, newdata, newX, eta, in.sample, no.re, type, se.fit, interval,
                                 level, allow.new.levels, cov_ranef, nsamp, ...) {
   if (!is.numeric(nsamp) || length(nsamp) != 1 || !is.finite(nsamp) || nsamp < 2) {
     phyr_abort("nsamp should be a number of posterior samples (2 or more, e.g. 1000).")
@@ -812,27 +812,27 @@ pglmm_predict_bayes <- function(object, newdata, fx, eta, in.sample, no.re, type
   nsamp <- as.integer(nsamp)
   n <- nrow(newdata)
   pred.in <- in.sample && !no.re
-  d <- pglmm_bayes_predict_draws(object, nsamp, predictor = pred.in, ranef = !in.sample && !no.re,
+  draws <- pglmm_bayes_predict_draws(object, nsamp, predictor = pred.in, ranef = !in.sample && !no.re,
                                  zi.joint = type == "response" && pglmm_is_zi(object))
   if (pred.in) {
-    smp <- d$eta
+    samples <- draws$eta
   } else {
-    off <- if (in.sample) pglmm_offset(object) else if (!is.null(fx$offset)) fx$offset else 0
-    smp <- as.matrix(fx$X %*% d$beta) + off
+    offset.values <- if (in.sample) pglmm_offset(object) else if (!is.null(newX$offset)) newX$offset else 0
+    samples <- as.matrix(newX$X %*% draws$beta) + offset.values
     if (!no.re) {
-      smp <- smp + pglmm_predict_ranef(object, newdata, allow.new.levels = allow.new.levels,
-                                       cov_ranef = cov_ranef, draws = d)
+      samples <- samples + pglmm_predict_ranef(object, newdata, allow.new.levels = allow.new.levels,
+                                       cov_ranef = cov_ranef, draws = draws)
     }
   }
   if (type == "response") {
     spec <- pglmm_family_spec(object$family)
     if (!is.null(spec)) {
-      smp <- spec$linkinv(smp)
+      samples <- spec$linkinv(samples)
       if (!is.null(spec$response)) {
         # the mean of the response, with zi of each sample
         v <- pglmm_disp_value(object, spec)
-        zi <- if (is.null(d$zi)) rep(v[length(v)], nsamp) else d$zi
-        for (j in seq_len(nsamp)) smp[, j] <- spec$response(smp[, j], replace(v, length(v), zi[j]))
+        zi <- if (is.null(draws$zi)) rep(v[length(v)], nsamp) else draws$zi
+        for (j in seq_len(nsamp)) samples[, j] <- spec$response(samples[, j], replace(v, length(v), zi[j]))
       }
     }
     fit <- if (pred.in) {
@@ -844,18 +844,18 @@ pglmm_predict_bayes <- function(object, newdata, fx, eta, in.sample, no.re, type
     fit <- eta
   }
   fit <- matrix(fit, ncol = 1, dimnames = list(rownames(newdata), "Y_hat"))
-  ok <- rowSums(!is.finite(smp)) == 0
+  ok <- rowSums(!is.finite(samples)) == 0
   if (interval == "confidence") {
-    lu <- matrix(NA_real_, n, 2, dimnames = list(rownames(newdata), c("lower", "upper")))
+    bounds <- matrix(NA_real_, n, 2, dimnames = list(rownames(newdata), c("lower", "upper")))
     if (any(ok)) {
-      lu[ok, ] <- t(apply(smp[ok, , drop = FALSE], 1, stats::quantile,
+      bounds[ok, ] <- t(apply(samples[ok, , drop = FALSE], 1, stats::quantile,
                           probs = c((1 - level) / 2, (1 + level) / 2), names = FALSE))
     }
-    fit <- cbind(fit, lu)
+    fit <- cbind(fit, bounds)
   }
   if (!isTRUE(se.fit)) return(fit)
   se <- rep(NA_real_, n)
-  se[ok] <- apply(smp[ok, , drop = FALSE], 1, stats::sd)
+  se[ok] <- apply(samples[ok, , drop = FALSE], 1, stats::sd)
   list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
 }
 
@@ -886,68 +886,68 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
                "models fitted with the sparse code (sparse = TRUE, the default) or method = ",
                "\"Laplace\"; use re.form = NA for the fixed effects only.")
   }
-  sp <- object$sparse
-  pc <- pglmm_sparse_iV_pieces(object)
-  pre <- pc$pre
+  sparse.info <- object$sparse
+  iV.pieces <- pglmm_sparse_iV_pieces(object)
+  setup <- iV.pieces$pre
   n <- nrow(newdata)
-  q <- pre$q
-  offset <- match(seq_along(sp$terms), pre$term.of.col) - 1L
+  q <- setup$q
+  offset <- match(seq_along(sparse.info$terms), setup$term.of.col) - 1L
   ii <- jj <- xx <- list()
   ii.extra <- jj.extra <- xx.extra <- list()
   newvar <- numeric(n)
   bad <- rep(FALSE, n)
-  for (k in seq_along(sp$terms)) {
-    z <- sp$terms[[k]]
+  for (k in seq_along(sparse.info$terms)) {
+    z <- sparse.info$terms[[k]]
     info <- pglmm_term_info(object, z$name)
-    gv <- if (is.null(info)) z$group else info$group
+    groups <- if (is.null(info)) z$group else info$group
     lhs <- if (is.null(info)) "1" else info$lhs
-    if (!all(gv %in% names(newdata)) || (lhs != "1" && !lhs %in% names(newdata))) {
+    if (!all(groups %in% names(newdata)) || (lhs != "1" && !lhs %in% names(newdata))) {
       phyr_abort("newdata does not have the variables of the random term '", z$name, "'.")
     }
     x <- if (lhs == "1") rep(1, n) else as.numeric(newdata[[lhs]])
-    key.new <- do.call(paste, c(lapply(gv, function(g) as.character(newdata[[g]])), sep = "\r"))
+    key.new <- do.call(paste, c(lapply(groups, function(g) as.character(newdata[[g]])), sep = "\r"))
     if (isTRUE(z$nested)) {
       lab <- z$labels
-      key <- do.call(paste, c(lapply(gv, function(g) as.character(lab[[g]])), sep = "\r"))
+      key <- do.call(paste, c(lapply(groups, function(g) as.character(lab[[g]])), sep = "\r"))
       col <- z$pick[match(key.new, key)]
     } else {
       col <- match(key.new, as.character(z$labels))
       if (isTRUE(z$phy)) col[!col %in% z$level.order] <- NA # internal nodes are not levels
     }
-    miss <- is.na(col) & stats::complete.cases(newdata[gv])
-    ph <- if (is.null(info)) z$phy else info$phy
-    repul <- !is.null(info) && any(info$repulsion[ph])
+    miss <- is.na(col) & stats::complete.cases(newdata[groups])
+    is.phy <- if (is.null(info)) z$phy else info$phy
+    repul <- !is.null(info) && any(info$repulsion[is.phy])
     if (any(miss) && repul && !allow.new.levels) pglmm_stop_new_repulsion(z$name)
-    if (any(miss) && !is.null(cov_ranef) && sum(ph) == 1 && !repul) {
+    if (any(miss) && !is.null(cov_ranef) && sum(is.phy) == 1 && !repul) {
       # new species of phylogenetic terms (cov_ranef): u = w' u_S + e, with e
       # independent of everything, of variance s2 condvar (C scaled as the
       # covariance matrix of the fit, whose mean variance of the levels is
       # the scale factor of the term)
-      C <- pglmm_predict_cov(cov_ranef, gv[ph])
+      C <- pglmm_predict_cov(cov_ranef, groups[is.phy])
       if (!is.null(C)) {
         if (isTRUE(z$nested)) {
           lev <- as.data.frame(z$labels)
-          lcol <- z$pick
+          level.cols <- z$pick
         } else {
-          lcol <- z$level.order
-          lev <- stats::setNames(data.frame(as.character(z$labels)[lcol]), gv)
+          level.cols <- z$level.order
+          lev <- stats::setNames(data.frame(as.character(z$labels)[level.cols]), groups)
         }
-        bl <- pglmm_blup_new(lev, gv, ph, newdata[miss, gv, drop = FALSE], C)
-        sp.lev <- as.character(lev[[gv[ph]]])
+        blup <- pglmm_blup_new(lev, groups, is.phy, newdata[miss, groups, drop = FALSE], C)
+        sp.lev <- as.character(lev[[groups[is.phy]]])
         in.C <- sp.lev %in% rownames(C)
-        sfk <- object$scale_factors[z$name]
-        cs <- if (is.null(sfk) || is.na(sfk) || !any(in.C)) 1 else sfk / mean(diag(C)[sp.lev[in.C]])
-        th <- pc$thc[offset[k] + 1L]
-        rr <- which(miss)
-        for (j in seq_along(rr)) {
-          b <- bl[[j]]
+        scale.factor.k <- object$scale_factors[z$name]
+        cov.scale <- if (is.null(scale.factor.k) || is.na(scale.factor.k) || !any(in.C)) 1 else scale.factor.k / mean(diag(C)[sp.lev[in.C]])
+        theta.k <- iV.pieces$thc[offset[k] + 1L]
+        rows.miss <- which(miss)
+        for (j in seq_along(rows.miss)) {
+          b <- blup[[j]]
           if (is.null(b)) next
-          r <- rr[j]
-          cc <- offset[k] + lcol[b$idx]
-          ii.extra[[length(ii.extra) + 1L]] <- rep(r, length(cc))
-          jj.extra[[length(jj.extra) + 1L]] <- cc
-          xx.extra[[length(xx.extra) + 1L]] <- x[r] * b$w * pc$thc[cc]
-          newvar[r] <- newvar[r] + th^2 / pc$c * x[r]^2 * cs * b$condvar
+          r <- rows.miss[j]
+          cols <- offset[k] + level.cols[b$idx]
+          ii.extra[[length(ii.extra) + 1L]] <- rep(r, length(cols))
+          jj.extra[[length(jj.extra) + 1L]] <- cols
+          xx.extra[[length(xx.extra) + 1L]] <- x[r] * b$w * iV.pieces$thc[cols]
+          newvar[r] <- newvar[r] + theta.k^2 / iV.pieces$c * x[r]^2 * cov.scale * b$condvar
           miss[r] <- FALSE
         }
       }
@@ -957,35 +957,35 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
         phyr_abort("newdata has levels of the random term '", z$name, "' that were not in the data ",
                    "used to fit the model. Use allow.new.levels = TRUE.")
       }
-      th <- pc$thc[offset[k] + 1L]
-      if (!any(z$phy)) newvar[miss] <- newvar[miss] + th^2 / pc$c * x[miss]^2 else bad[miss] <- TRUE
+      theta.k <- iV.pieces$thc[offset[k] + 1L]
+      if (!any(z$phy)) newvar[miss] <- newvar[miss] + theta.k^2 / iV.pieces$c * x[miss]^2 else bad[miss] <- TRUE
     }
     ok <- !is.na(col) & !is.na(x)
     ii[[k]] <- which(ok)
     jj[[k]] <- offset[k] + col[ok]
-    xx[[k]] <- x[ok] * pc$thc[offset[k] + col[ok]]
+    xx[[k]] <- x[ok] * iV.pieces$thc[offset[k] + col[ok]]
   }
   C <- Matrix::sparseMatrix(i = c(unlist(ii), unlist(ii.extra)), j = c(unlist(jj), unlist(jj.extra)),
                             x = c(unlist(xx), unlist(xx.extra)), dims = c(n, q))
   # T = M^-1 Theta Z' D X and S
-  DX <- pc$dw * object$X
-  TZ <- pc$thc * as.matrix(Matrix::crossprod(pre$Z, DX))
-  Tm <- pglmm_sparse_solve(pc$L, pre, TZ)
+  DX <- iV.pieces$dw * object$X
+  TZ <- iV.pieces$thc * as.matrix(Matrix::crossprod(setup$Z, DX))
+  Tm <- pglmm_sparse_solve(iV.pieces$L, setup, TZ)
   S <- crossprod(object$X, DX) - crossprod(TZ, Tm)
   A <- X - as.matrix(C %*% Tm)
   fixed.part <- rowSums((A %*% solve(S)) * A)
   # c' M^-1 c of each row, from the entries of M^-1 at the pairs of its columns
   # (selected inverse) when they are on the pattern of M, by solves otherwise
-  CT <- as(Matrix::t(C), "CsparseMatrix")
-  nr <- diff(CT@p)
-  row <- rep.int(seq_len(n), nr)
-  col <- CT@i
-  val <- CT@x
+  Ct.csc <- as(Matrix::t(C), "CsparseMatrix")
+  n.per.row <- diff(Ct.csc@p)
+  row <- rep.int(seq_len(n), n.per.row)
+  col <- Ct.csc@i
+  val <- Ct.csc@x
   quad <- numeric(n)
-  qa <- if (is.null(pre$qa)) q else pre$qa
-  keys <- pre$mi + as.numeric(pre$mj) * qa
+  q.aux <- if (is.null(setup$qa)) q else setup$qa
+  keys <- setup$mi + as.numeric(setup$mj) * q.aux
   a <- b <- list()
-  for (k in seq_len(max(c(nr, 1L))) - 1L) {
+  for (k in seq_len(max(c(n.per.row, 1L))) - 1L) {
     t1 <- seq_len(max(length(val) - k, 0))
     t1 <- t1[row[t1] == row[t1 + k]]
     a[[k + 1L]] <- t1
@@ -997,19 +997,19 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   if (length(a)) {
     lo <- pmin(col[a], col[b])
     hi <- pmax(col[a], col[b])
-    on <- (lo + as.numeric(hi) * qa) %in% keys
-    off.rows <- unique(row[a][!on])
-    use <- on & !row[a] %in% off.rows
+    on.pattern <- (lo + as.numeric(hi) * q.aux) %in% keys
+    off.rows <- unique(row[a][!on.pattern])
+    use <- on.pattern & !row[a] %in% off.rows
     if (any(use)) {
-      z <- pglmm_sparse_inv_at(pc$L, lo[use], hi[use])
+      z <- pglmm_sparse_inv_at(iV.pieces$L, lo[use], hi[use])
       quad <- quad + pglmm_sum_by(mult[use] * val[a][use] * val[b][use] * z, row[a][use], n)
     }
     for (idx in split(off.rows, ceiling(seq_along(off.rows) / 200))) {
-      R <- as.matrix(CT[, idx, drop = FALSE])
-      quad[idx] <- colSums(R * pglmm_sparse_solve(pc$L, pre, R))
+      R <- as.matrix(Ct.csc[, idx, drop = FALSE])
+      quad[idx] <- colSums(R * pglmm_sparse_solve(iV.pieces$L, setup, R))
     }
   }
-  out <- sqrt(pmax((fixed.part + quad) / pc$c + newvar, 0))
+  out <- sqrt(pmax((fixed.part + quad) / iV.pieces$c + newvar, 0))
   out[bad] <- NA
   out
 }
@@ -1018,41 +1018,41 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
 # built with the factor levels, contrasts, and data-dependent terms (e.g.
 # poly(), scale()) of the data used to fit the model
 pglmm_predict_X <- function(object, newdata) {
-  mf0 <- model.frame(object$formula, data = object$data, na.action = NULL)
-  tt <- delete.response(terms(mf0))
+  mframe.fit <- model.frame(object$formula, data = object$data, na.action = NULL)
+  terms.X <- delete.response(terms(mframe.fit))
   # (an offset given to pglmm() as a vector, not as columns of the data)
-  if (".pglmm_offset" %in% all.vars(tt) && ".pglmm_offset" %nin% names(newdata)) {
+  if (".pglmm_offset" %in% all.vars(terms.X) && ".pglmm_offset" %nin% names(newdata)) {
     phyr_abort("The offset of the model was given as a vector (offset = ", deparse1(object$call$offset),
                "), whose values for newdata are not known: fit the model with an offset of columns of ",
                "the data (e.g. offset = log(area)), which newdata then has.")
   }
-  vars.missing <- setdiff(all.vars(tt), names(newdata))
+  vars.missing <- setdiff(all.vars(terms.X), names(newdata))
   if (length(vars.missing)) {
     phyr_abort("newdata does not have the predictor(s): ", paste(vars.missing, collapse = ", "))
   }
   # the contrasts of the fit (not those of the current options("contrasts"))
   contr <- attr(object$X, "contrasts")
-  if (is.null(contr)) contr <- attr(model.matrix(terms(mf0), data = mf0), "contrasts")
+  if (is.null(contr)) contr <- attr(model.matrix(terms(mframe.fit), data = mframe.fit), "contrasts")
   # (model.frame() drops the contrasts set on the factors of newdata, with a
   # warning; those of the fit are given to model.matrix())
-  xl <- .getXlevels(tt, mf0)
+  x.levels <- .getXlevels(terms.X, mframe.fit)
   # (logical variables made factors by the fit, e.g. for their contrasts: as
   # factors in newdata too; model.frame() warned that they are not factors)
-  for (v in intersect(names(xl), names(newdata))) {
-    if (is.logical(newdata[[v]])) newdata[[v]] <- factor(as.character(newdata[[v]]), levels = xl[[v]])
+  for (v in intersect(names(x.levels), names(newdata))) {
+    if (is.logical(newdata[[v]])) newdata[[v]] <- factor(as.character(newdata[[v]]), levels = x.levels[[v]])
   }
-  mf <- withCallingHandlers(
-    model.frame(tt, data = newdata, na.action = na.pass, xlev = xl),
+  mframe <- withCallingHandlers(
+    model.frame(terms.X, data = newdata, na.action = na.pass, xlev = x.levels),
     warning = function(w) {
       if (grepl("contrasts dropped from factor", conditionMessage(w))) invokeRestart("muffleWarning")
     }
   )
-  X <- model.matrix(tt, data = mf, contrasts.arg = contr)
+  X <- model.matrix(terms.X, data = mframe, contrasts.arg = contr)
   if (ncol(X) != length(object$B) || !identical(colnames(X), colnames(object$X))) {
     phyr_abort("The design matrix of newdata does not match the fixed effects of the model.")
   }
-  off <- model.offset(mf) # offset() terms of the formula, from newdata
-  list(X = X, offset = if (!is.null(off)) as.numeric(off))
+  offset.values <- model.offset(mframe) # offset() terms of the formula, from newdata
+  list(X = X, offset = if (!is.null(offset.values)) as.numeric(offset.values))
 }
 
 # Random part (Zu) of the predictions for new data: sum of the estimates of the
@@ -1087,13 +1087,13 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
   for (i in which(use)) {
     term <- names(r)[i]
     info <- pglmm_term_info(object, term)
-    gv <- info$group
-    if (is.null(gv) || !all(gv %in% names(r[[i]]))) {
+    groups <- info$group
+    if (is.null(groups) || !all(groups %in% names(r[[i]]))) {
       phyr_abort("Predictions with newdata are not available for the random term '", term,
               "'; they need random terms specified in the formula. Use re.form = NA for ",
               "predictions without random effects.")
     }
-    term.vars[[i]] <- list(group = gv, slope = if (info$lhs != "1") info$lhs)
+    term.vars[[i]] <- list(group = groups, slope = if (info$lhs != "1") info$lhs)
   }
   vars.missing <- setdiff(unlist(term.vars), names(newdata))
   if (length(vars.missing)) {
@@ -1105,16 +1105,16 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
   for (i in which(use)) {
     term <- names(r)[i]
     e <- r[[i]]
-    gv <- term.vars[[i]]$group
+    groups <- term.vars[[i]]$group
     lhs <- term.vars[[i]]$slope
 
-    key.est <- do.call(paste, c(lapply(gv, function(g) as.character(e[[g]])), sep = "\r"))
-    key.new <- do.call(paste, c(lapply(gv, function(g) as.character(newdata[[g]])), sep = "\r"))
+    key.est <- do.call(paste, c(lapply(groups, function(g) as.character(e[[g]])), sep = "\r"))
+    key.new <- do.call(paste, c(lapply(groups, function(g) as.character(newdata[[g]])), sep = "\r"))
     idx <- match(key.new, key.est)
     U <- if (!is.null(draws)) draws$u[[i]]
     s2 <- if (!is.null(draws)) draws$s2[i, ]
     est <- if (is.null(draws)) e$estimate[idx] else U[idx, , drop = FALSE]
-    na.group <- !complete.cases(newdata[gv])
+    na.group <- !complete.cases(newdata[groups])
     new.level <- (if (is.null(draws)) is.na(est) else is.na(idx)) & !na.group
     # new species of phylogenetic terms whose covariances with the species of
     # the data are given in cov_ranef: their best linear unbiased predictions
@@ -1122,32 +1122,32 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     # of that of the phylogeny over the species of the fit, has no covariances
     # with new species)
     info <- pglmm_term_info(object, term)
-    ph <- info$phy
-    if (any(new.level) && any(info$repulsion[ph]) && !allow.new.levels) {
+    is.phy <- info$phy
+    if (any(new.level) && any(info$repulsion[is.phy]) && !allow.new.levels) {
       pglmm_stop_new_repulsion(term)
     }
-    if (any(new.level) && !is.null(cov_ranef) && sum(ph) == 1 && !any(info$repulsion[ph])) {
-      C <- pglmm_predict_cov(cov_ranef, gv[ph])
+    if (any(new.level) && !is.null(cov_ranef) && sum(is.phy) == 1 && !any(info$repulsion[is.phy])) {
+      C <- pglmm_predict_cov(cov_ranef, groups[is.phy])
       if (!is.null(C)) {
-        bl <- pglmm_blup_new(e[gv], gv, ph, newdata[new.level, gv, drop = FALSE], C)
+        blup <- pglmm_blup_new(e[groups], groups, is.phy, newdata[new.level, groups, drop = FALSE], C)
         if (!is.null(draws)) {
           # (C scaled as the covariance matrix of the fit, as in pglmm_predict_se_re())
-          sp.lev <- as.character(e[[gv[ph]]])
+          sp.lev <- as.character(e[[groups[is.phy]]])
           in.C <- sp.lev %in% rownames(C)
-          sfk <- object$scale_factors[term]
-          cs <- if (is.null(sfk) || is.na(sfk) || !any(in.C)) 1 else sfk / mean(diag(C)[sp.lev[in.C]])
+          scale.factor.k <- object$scale_factors[term]
+          cov.scale <- if (is.null(scale.factor.k) || is.na(scale.factor.k) || !any(in.C)) 1 else scale.factor.k / mean(diag(C)[sp.lev[in.C]])
         }
-        rr <- which(new.level)
-        for (j in seq_along(rr)) {
-          b <- bl[[j]]
+        rows.miss <- which(new.level)
+        for (j in seq_along(rows.miss)) {
+          b <- blup[[j]]
           if (is.null(b)) next
           if (is.null(draws)) {
-            est[rr[j]] <- sum(b$w * e$estimate[b$idx])
+            est[rows.miss[j]] <- sum(b$w * e$estimate[b$idx])
           } else {
-            est[rr[j], ] <- colSums(b$w * U[b$idx, , drop = FALSE]) +
-              sqrt(s2 * cs * b$condvar) * stats::rnorm(k)
+            est[rows.miss[j], ] <- colSums(b$w * U[b$idx, , drop = FALSE]) +
+              sqrt(s2 * cov.scale * b$condvar) * stats::rnorm(k)
           }
-          new.level[rr[j]] <- FALSE
+          new.level[rows.miss[j]] <- FALSE
         }
       }
     }
@@ -1162,7 +1162,7 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
       }
       if (is.null(draws)) {
         est[new.level] <- 0
-      } else if (!any(ph)) {
+      } else if (!any(is.phy)) {
         # (drawn with the variance of the term in each sample)
         est[new.level, ] <- matrix(stats::rnorm(sum(new.level) * k), ncol = k) * rep(sqrt(s2), each = sum(new.level))
       } else {
@@ -1299,9 +1299,9 @@ simulate.communityPGLMM <- function(object, nsim = 1, seed = NULL,
 # The simulations (a matrix, one column per simulation) as simulate() of lm()
 # and lme4 gives them: a data frame with the columns sim_1, sim_2, ..., the
 # rows named as those of the data (or of newdata), and the attribute "seed"
-pglmm_sim_frame <- function(sim, rng, rn = NULL) {
+pglmm_sim_frame <- function(sim, rng, rnames = NULL) {
   sim <- as.matrix(sim)
-  if (is.null(rownames(sim)) && length(rn) == nrow(sim)) rownames(sim) <- rn
+  if (is.null(rownames(sim)) && length(rnames) == nrow(sim)) rownames(sim) <- rnames
   out <- as.data.frame(sim)
   names(out) <- paste0("sim_", seq_len(ncol(sim)))
   attr(out, "seed") <- rng
@@ -1324,7 +1324,7 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
   # sim <- INLA::inla.posterior.sample(nsim, object$inla.model)
 
   if (!pglmm_is_bayes(object)) {
-    nn <- nrow(object$X)
+    n.obs <- nrow(object$X)
 
     if (is.null(re.form)) {
       # condition on all random effects: Xb + Zu, with u their estimates
@@ -1341,17 +1341,17 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
       if (full) phyr_abort("full = TRUE is available with re.form = NULL or NA.")
       # (the rows of the fit, with their prior weights and numbers of trials)
       keep <- pglmm_kept_rows(object)
-      nd <- if (is.null(keep)) object$data else object$data[keep, , drop = FALSE]
-      sim <- pglmm_simulate_newdata(object, nd, nsim, re.form, allow.new.levels = FALSE,
+      data.used <- if (is.null(keep)) object$data else object$data[keep, , drop = FALSE]
+      sim <- pglmm_simulate_newdata(object, data.used, nsim, re.form, allow.new.levels = FALSE,
                                     cov_ranef = NULL, in.sample = TRUE)
       # (rows named as those of the data, as fitted())
-      rownames(sim) <- rownames(nd)
+      rownames(sim) <- rownames(data.used)
       return(sim)
     }
     if (object$family == "gaussian") {
       # with prior weights w, the residual variance is s2resid / w (v + s2_e
       # with known sampling variances v)
-      sim <- sim + sqrt(pglmm_gaussian_obs_var(object)) * matrix(rnorm(nsim * nn), nrow = nn)
+      sim <- sim + sqrt(pglmm_gaussian_obs_var(object)) * matrix(rnorm(nsim * n.obs), nrow = n.obs)
     } else {
       if (!is.null(pglmm_laplace_wt(object))) phyr_warn("ignoring prior weights")
       # responses drawn from the family (see pglmm_family_spec()), with the
@@ -1375,8 +1375,8 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
   # (rows named as those of the data, as fitted())
   sim <- as.matrix(sim)
   keep <- pglmm_kept_rows(object)
-  rn <- rownames(object$data)
-  if (!is.null(keep) && !is.null(rn) && length(keep) == nrow(sim)) rownames(sim) <- rn[keep]
+  rnames <- rownames(object$data)
+  if (!is.null(keep) && !is.null(rnames) && length(keep) == nrow(sim)) rownames(sim) <- rnames[keep]
   sim
 }
 
@@ -1407,23 +1407,23 @@ pglmm_sim_ranef <- function(object, nsim) {
 # Cholesky factorization of the precision matrix Q = P' L L' P (Matrix
 # convention), v = P' L'^-1 z; the random effects are u = Theta v.
 pglmm_sim_ranef_sparse <- function(object, nsim) {
-  sp <- object$sparse
-  pre <- sp$pre
-  if (pre$qa > pre$q) {
+  sparse.info <- object$sparse
+  setup <- sparse.info$pre
+  if (setup$qa > setup$q) {
     phyr_abort("simulate() with re.form = NA is not available yet for models with repulsion ",
                "fitted with sparse = TRUE or method = \"Laplace\".")
   }
-  Q <- pre$M
-  Q@x <- pre$qx
+  Q <- setup$M
+  Q@x <- setup$qx
   Q@factors <- list() # not the factorization of M cached by pglmm_sparse_setup()
   L <- Matrix::Cholesky(Q, perm = TRUE, LDL = FALSE, super = FALSE)
-  z <- matrix(rnorm(pre$q * nsim), ncol = nsim)
+  z <- matrix(rnorm(setup$q * nsim), ncol = nsim)
   v <- as.matrix(Matrix::solve(L, Matrix::solve(L, z, system = "Lt"), system = "Pt"))
   # standard deviations of the terms: relative to the residual one for
   # gaussian models
-  th <- sp$theta * (if (object$family == "gaussian") sqrt(pglmm_gaussian_scale(object)) else 1)
-  out <- as.matrix(pre$Z %*% (th[pre$term.of.col] * v))
-  if (isTRUE(sp$has.obs)) {
+  theta.k <- sparse.info$theta * (if (object$family == "gaussian") sqrt(pglmm_gaussian_scale(object)) else 1)
+  out <- as.matrix(setup$Z %*% (theta.k[setup$term.of.col] * v))
+  if (isTRUE(sparse.info$has.obs)) {
     out <- out + matrix(rnorm(length(out), 0, object$ss[[length(object$ss)]]), ncol = nsim)
   }
   out
@@ -1474,40 +1474,40 @@ pglmm_stop_new_repulsion <- function(term) {
 # a nested term such as sp__@site, those with the same values of the other
 # grouping variables, e.g. at the same site), and the variance of u_s given
 # u_S, C[s, s] - C[s, S] C[S, S]^-1 C[S, s] (on the scale of C). lev: the group
-# values of the estimated levels (columns gv); newgv: those of the rows to
-# predict; phy: which of gv is phylogenetic (one); C: covariance matrix of the
+# values of the estimated levels (columns groups); newgv: those of the rows to
+# predict; phy: which of groups is phylogenetic (one); C: covariance matrix of the
 # species. Returns a list with one element per row of newgv: NULL (no
 # prediction: a species that is not in C) or list(idx = rows of lev, w =
 # weights, condvar).
-pglmm_blup_new <- function(lev, gv, phy, newgv, C) {
+pglmm_blup_new <- function(lev, groups, phy, newgv, C) {
   out <- vector("list", nrow(newgv))
-  pv <- gv[phy]
-  if (length(pv) != 1 || is.null(C)) return(out)
-  ov <- gv[!phy]
-  sp.new <- as.character(newgv[[pv]])
-  okn <- !is.na(sp.new) & sp.new %in% rownames(C)
-  if (length(ov)) {
-    for (g in ov) okn <- okn & !is.na(newgv[[g]])
+  phy.groups <- groups[phy]
+  if (length(phy.groups) != 1 || is.null(C)) return(out)
+  obs.var <- groups[!phy]
+  sp.new <- as.character(newgv[[phy.groups]])
+  ok.new <- !is.na(sp.new) & sp.new %in% rownames(C)
+  if (length(obs.var)) {
+    for (g in obs.var) ok.new <- ok.new & !is.na(newgv[[g]])
   }
-  if (!any(okn)) return(out)
-  key.lev <- if (length(ov)) do.call(paste, c(lapply(ov, function(g) as.character(lev[[g]])), sep = "\r")) else rep("", nrow(lev))
-  key.new <- if (length(ov)) do.call(paste, c(lapply(ov, function(g) as.character(newgv[[g]])), sep = "\r")) else rep("", nrow(newgv))
-  sp.lev <- as.character(lev[[pv]])
-  for (k in unique(key.new[okn])) {
-    rows <- which(okn & key.new == k)
+  if (!any(ok.new)) return(out)
+  key.lev <- if (length(obs.var)) do.call(paste, c(lapply(obs.var, function(g) as.character(lev[[g]])), sep = "\r")) else rep("", nrow(lev))
+  key.new <- if (length(obs.var)) do.call(paste, c(lapply(obs.var, function(g) as.character(newgv[[g]])), sep = "\r")) else rep("", nrow(newgv))
+  sp.lev <- as.character(lev[[phy.groups]])
+  for (k in unique(key.new[ok.new])) {
+    rows <- which(ok.new & key.new == k)
     cand <- which(key.lev == k & sp.lev %in% rownames(C))
     if (!length(cand)) next
     S <- sp.lev[cand]
     Css <- C[S, S, drop = FALSE]
-    news <- unique(sp.new[rows])
-    W <- tryCatch(solve(Css, C[S, news, drop = FALSE]), error = function(e) {
-      MASS::ginv(Css) %*% C[S, news, drop = FALSE]
+    new.levels <- unique(sp.new[rows])
+    blup.w <- tryCatch(solve(Css, C[S, new.levels, drop = FALSE]), error = function(e) {
+      MASS::ginv(Css) %*% C[S, new.levels, drop = FALSE]
     })
-    colnames(W) <- news
-    cv <- pmax(diag(C)[news] - colSums(C[S, news, drop = FALSE] * W), 0)
-    names(cv) <- news
+    colnames(blup.w) <- new.levels
+    cond.var <- pmax(diag(C)[new.levels] - colSums(C[S, new.levels, drop = FALSE] * blup.w), 0)
+    names(cond.var) <- new.levels
     for (r in rows) {
-      out[[r]] <- list(idx = cand, w = as.vector(W[, sp.new[r]]), condvar = unname(cv[sp.new[r]]))
+      out[[r]] <- list(idx = cand, w = as.vector(blup.w[, sp.new[r]]), condvar = unname(cond.var[sp.new[r]]))
     }
   }
   out
@@ -1567,28 +1567,28 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
   if ("1|obs" %in% all.terms && object$family != "gaussian") {
     sim <- sim + matrix(rnorm(n * nsim, 0, sqrt(as.numeric(s2[["1|obs"]]))), n)
   }
-  pw <- if (in.sample && !is.null(object$prior.weights)) object$prior.weights else 1
+  prior.w <- if (in.sample && !is.null(object$prior.weights)) object$prior.weights else 1
   if (object$family == "gaussian") {
     # (known sampling variances: those of the fit in sample; for new
     # observations, those of the variable of samp_var in newdata, with the
     # residual variance; without it, the residual variance only, with a
     # warning: models without a residual (add.obs.re = FALSE) had no noise)
-    s2e <- if (is.null(object$s2resid)) 0 else as.numeric(object$s2resid)
-    ov <- if (in.sample && !is.null(object$samp_var)) {
+    s2.resid <- if (is.null(object$s2resid)) 0 else as.numeric(object$s2resid)
+    obs.var <- if (in.sample && !is.null(object$samp_var)) {
       pglmm_gaussian_obs_var(object)
     } else if (!is.null(object$samp_var)) {
       v <- pglmm_newdata_arg(object, "samp_var", newdata)
       if (is.null(v)) {
         phyr_warn("simulate() with newdata: newdata does not have the sampling variances (samp_var) ",
                   "of its rows; the simulations have the residual variance only.")
-        s2e
+        s2.resid
       } else {
-        v + s2e
+        v + s2.resid
       }
     } else {
-      s2e / pw
+      s2.resid / prior.w
     }
-    return(sim + matrix(rnorm(n * nsim, 0, 1), n) * sqrt(ov))
+    return(sim + matrix(rnorm(n * nsim, 0, 1), n) * sqrt(obs.var))
   }
   spec <- pglmm_family_spec(object$family)
   if (is.null(spec)) phyr_abort("simulate() with newdata is not available for family ", object$family, ".")
@@ -1613,9 +1613,9 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
       value <- pglmm_disp_value(object, spec, newdata)
       return(matrix(apply(mu, 2, function(m) spec$simulate(m, value, w)), nrow = n) / w)
     }
-    mf <- tryCatch(model.frame(object$formula, data = newdata, na.action = NULL),
+    mframe <- tryCatch(model.frame(object$formula, data = newdata, na.action = NULL),
                    error = function(e) NULL)
-    y <- if (!is.null(mf)) model.response(mf)
+    y <- if (!is.null(mframe)) model.response(mframe)
     if (!is.matrix(y) || ncol(y) != 2) {
       phyr_abort("simulate() with newdata needs the numbers of trials of this binomial model: give the ",
                  "response, cbind(successes, failures), or the variable of the weights, in newdata.")
@@ -1659,59 +1659,59 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
       phyr_abort("simulate() with newdata is not available for the random term '", t, "' (random ",
                  "terms specified with random.effects).")
     }
-    gv <- info$group
-    if (!all(gv %in% names(newdata)) || (info$lhs != "1" && !info$lhs %in% names(newdata))) {
+    groups <- info$group
+    if (!all(groups %in% names(newdata)) || (info$lhs != "1" && !info$lhs %in% names(newdata))) {
       phyr_abort("newdata does not have the variables of the random term '", t, "'.")
     }
-    ok <- stats::complete.cases(newdata[gv])
-    key <- do.call(paste, c(lapply(gv, function(g) as.character(newdata[[g]])), sep = "\r"))
-    L <- unique(newdata[ok, gv, drop = FALSE])
-    keyL <- do.call(paste, c(lapply(gv, function(g) as.character(L[[g]])), sep = "\r"))
+    ok <- stats::complete.cases(newdata[groups])
+    key <- do.call(paste, c(lapply(groups, function(g) as.character(newdata[[g]])), sep = "\r"))
+    L <- unique(newdata[ok, groups, drop = FALSE])
+    keyL <- do.call(paste, c(lapply(groups, function(g) as.character(L[[g]])), sep = "\r"))
     fit.lev <- r[[t]]
     K <- matrix(1, nrow(L), nrow(L))
     dfit <- rep(1, nrow(fit.lev))
-    for (j in seq_along(gv)) {
-      g <- gv[j]
-      lg <- as.character(L[[g]])
+    for (j in seq_along(groups)) {
+      g <- groups[j]
+      levels.g <- as.character(L[[g]])
       if (isTRUE(info$phy[j]) && isTRUE(info$repulsion[j])) {
         # repulsion: the covariance matrix of the species is the inverse of
         # that of the phylogeny over the species of the fit (as in the fit);
         # species that were not in the fit have no covariance in the model
-        fsp <- unique(as.character(fit.lev[[g]]))
-        if (!all(lg %in% fsp)) {
+        fit.levels.g <- unique(as.character(fit.lev[[g]]))
+        if (!all(levels.g %in% fit.levels.g)) {
           phyr_abort("simulate() with newdata is not available for species that were not in the data ",
                      "of the fit in the random term '", t, "' with repulsion.")
         }
         C <- pglmm_predict_cov(if (is.list(object$cov_ranef)) object$cov_ranef, g)
-        if (is.null(C) || !all(fsp %in% rownames(C))) C <- pglmm_predict_cov(cov_ranef, g)
-        if (is.null(C) || !all(fsp %in% rownames(C))) {
+        if (is.null(C) || !all(fit.levels.g %in% rownames(C))) C <- pglmm_predict_cov(cov_ranef, g)
+        if (is.null(C) || !all(fit.levels.g %in% rownames(C))) {
           phyr_abort("simulate() with newdata and new values of the random term '", t, "' needs the ",
                      "phylogeny of the species of the fit: give it in cov_ranef.")
         }
-        C <- solve(C[fsp, fsp, drop = FALSE])
-        K <- K * C[lg, lg, drop = FALSE]
-        fl <- as.character(fit.lev[[g]])
-        dfit <- dfit * diag(C)[fl]
+        C <- solve(C[fit.levels.g, fit.levels.g, drop = FALSE])
+        K <- K * C[levels.g, levels.g, drop = FALSE]
+        fit.levels <- as.character(fit.lev[[g]])
+        dfit <- dfit * diag(C)[fit.levels]
       } else if (isTRUE(info$phy[j])) {
         C <- pglmm_predict_cov(cov_ranef, g)
-        if (is.null(C) || !all(lg %in% rownames(C))) {
-          C0 <- pglmm_predict_cov(if (is.list(object$cov_ranef)) object$cov_ranef, g)
-          if (!is.null(C0) && all(lg %in% rownames(C0))) C <- C0
+        if (is.null(C) || !all(levels.g %in% rownames(C))) {
+          cov.g <- pglmm_predict_cov(if (is.list(object$cov_ranef)) object$cov_ranef, g)
+          if (!is.null(cov.g) && all(levels.g %in% rownames(cov.g))) C <- cov.g
         }
-        if (is.null(C) || !all(lg %in% rownames(C))) {
+        if (is.null(C) || !all(levels.g %in% rownames(C))) {
           phyr_abort("simulate() with newdata and new values of the random term '", t, "' needs the ",
                      "phylogeny of the species of newdata: give it in cov_ranef.")
         }
-        K <- K * C[lg, lg, drop = FALSE]
-        fl <- as.character(fit.lev[[g]])
-        dfit <- dfit * ifelse(fl %in% rownames(C), diag(C)[fl], NA)
+        K <- K * C[levels.g, levels.g, drop = FALSE]
+        fit.levels <- as.character(fit.lev[[g]])
+        dfit <- dfit * ifelse(fit.levels %in% rownames(C), diag(C)[fit.levels], NA)
       } else {
-        K <- K * outer(lg, lg, "==")
+        K <- K * outer(levels.g, levels.g, "==")
       }
     }
-    sf <- object$scale_factors[t]
-    cs <- if (is.null(sf) || is.na(sf) || !any(is.finite(dfit))) 1 else sf / mean(dfit, na.rm = TRUE)
-    u <- rmvnorm_cov(as.numeric(s2[[t]]) * cs * K, nsim)
+    scale.factor <- object$scale_factors[t]
+    cov.scale <- if (is.null(scale.factor) || is.na(scale.factor) || !any(is.finite(dfit))) 1 else scale.factor / mean(dfit, na.rm = TRUE)
+    u <- rmvnorm_cov(as.numeric(s2[[t]]) * cov.scale * K, nsim)
     v <- matrix(0, n, nsim)
     v[ok, ] <- u[match(key[ok], keyL), , drop = FALSE]
     if (info$lhs != "1") v <- v * as.numeric(newdata[[info$lhs]])

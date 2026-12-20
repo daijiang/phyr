@@ -149,8 +149,8 @@ pglmm_family_alias <- function(nm) {
 
 # the link of a family name of pglmm_family_name() (default: the default link)
 pglmm_family_link <- function(family, default) {
-  lk <- attr(family, "link")
-  if (is.null(lk)) default else lk
+  link.funs <- attr(family, "link")
+  if (is.null(link.funs)) default else link.funs
 }
 
 # glm() (or MASS::glm.nb() with family = "nb") for starting values, with the
@@ -186,44 +186,44 @@ pglmm_glm <- function(formula, data, family) {
 # r = t / expm1(t) with t = exp(eta)). w > 0 for these links (F and 1 - F are
 # log-concave), as the mode search needs.
 pglmm_family_binomial <- function(link = "logit") {
-  lk <- stats::make.link(link)
+  link.funs <- stats::make.link(link)
   # r, s, h1, h2, and log p and log(1 - p), for the link
   parts <- switch(link,
     probit = function(eta) {
-      ld <- stats::dnorm(eta, log = TRUE)
-      lp <- stats::pnorm(eta, log.p = TRUE)
-      lq <- stats::pnorm(-eta, log.p = TRUE)
-      list(r = exp(ld - lp), s = exp(ld - lq), h1 = -eta, h2 = eta^2 - 1, lp = lp, lq = lq)
+      log.dens <- stats::dnorm(eta, log = TRUE)
+      log.p <- stats::pnorm(eta, log.p = TRUE)
+      log.q <- stats::pnorm(-eta, log.p = TRUE)
+      list(r = exp(log.dens - log.p), s = exp(log.dens - log.q), h1 = -eta, h2 = eta^2 - 1, lp = log.p, lq = log.q)
     },
     cloglog = function(eta) {
-      t <- exp(pmin(eta, 700))
-      list(r = ifelse(t > 30, t * exp(-t), t / expm1(t)), s = t, h1 = 1 - t, h2 = (1 - t)^2 - t,
-           lp = log(-expm1(-t)), lq = -t)
+      exp.eta <- exp(pmin(eta, 700))
+      list(r = ifelse(exp.eta > 30, exp.eta * exp(-exp.eta), exp.eta / expm1(exp.eta)), s = exp.eta, h1 = 1 - exp.eta, h2 = (1 - exp.eta)^2 - exp.eta,
+           lp = log(-expm1(-exp.eta)), lq = -exp.eta)
     }
   )
   list(
     family = "binomial", link = link, label = "binomial",
-    linkfun = lk$linkfun, linkinv = lk$linkinv, disp = NULL,
+    linkfun = link.funs$linkfun, linkinv = link.funs$linkinv, disp = NULL,
     laplace = function(Y, size, wt = NULL) {
       if (!is.null(wt)) phyr_abort("internal error: the weights of binomial models are in size")
-      nY <- size - Y
+      n.fail <- size - Y
       list(
         fam = if (link == "logit") {
           function(eta, phi = 0) {
-            pr <- stats::plogis(eta)
+            prob <- stats::plogis(eta)
             l1pe <- pmax(eta, 0) + log1p(exp(-abs(eta))) # log(1 + exp(eta)), without overflow
-            m <- size * pr
-            w <- size * pr * (1 - pr)
-            list(m = m, g = Y - m, w = w, dw = w * (1 - 2 * pr), logp = sum(Y * eta - size * l1pe))
+            m <- size * prob
+            w <- size * prob * (1 - prob)
+            list(m = m, g = Y - m, w = w, dw = w * (1 - 2 * prob), logp = sum(Y * eta - size * l1pe))
           }
         } else {
           function(eta, phi = 0) {
             k <- parts(eta)
-            g <- Y * k$r - nY * k$s
-            q2 <- Y * k$r^2 + nY * k$s^2
-            list(m = size * lk$linkinv(eta), g = g, w = q2 - k$h1 * g,
-                 dw = -(2 * Y * k$r^3 - 2 * nY * k$s^3 - 3 * k$h1 * q2 + k$h2 * g),
-                 logp = sum(ifelse(Y > 0, Y * k$lp, 0) + ifelse(nY > 0, nY * k$lq, 0)))
+            g <- Y * k$r - n.fail * k$s
+            q2 <- Y * k$r^2 + n.fail * k$s^2
+            list(m = size * link.funs$linkinv(eta), g = g, w = q2 - k$h1 * g,
+                 dw = -(2 * Y * k$r^3 - 2 * n.fail * k$s^3 - 3 * k$h1 * q2 + k$h2 * g),
+                 logp = sum(ifelse(Y > 0, Y * k$lp, 0) + ifelse(n.fail > 0, n.fail * k$lq, 0)))
           }
         },
         const = sum(lchoose(size, Y))
@@ -254,10 +254,10 @@ pglmm_family_binomial <- function(link = "logit") {
 }
 
 pglmm_family_poisson <- function() {
-  lk <- stats::make.link("log")
+  link.funs <- stats::make.link("log")
   list(
     family = "poisson", link = "log", label = "poisson",
-    linkfun = lk$linkfun, linkinv = lk$linkinv, disp = NULL,
+    linkfun = link.funs$linkfun, linkinv = link.funs$linkinv, disp = NULL,
     laplace = function(Y, size, wt = NULL) {
       if (is.null(wt)) wt <- 1
       list(
@@ -297,20 +297,20 @@ pglmm_family_poisson <- function() {
 # term for small x, and dg/dphi = -(y - m) m / (1 + x)^2,
 # dw/dphi = m (y - 2m - x y) / (1 + x)^3.
 pglmm_family_nbinomial <- function() {
-  lk <- stats::make.link("log")
+  link.funs <- stats::make.link("log")
   list(
     family = "nbinomial", link = "log", label = "negative binomial",
-    linkfun = lk$linkfun, linkinv = lk$linkinv,
+    linkfun = link.funs$linkfun, linkinv = link.funs$linkinv,
     disp = list(name = "theta", label = "Dispersion parameter of the negative binomial distribution (theta)",
                 value = function(phi) 1 / phi, phi = function(theta) 1 / theta, lower = 0),
     laplace = function(Y, size, wt = NULL) {
       ymax <- max(Y)
       # very large counts: dnbinom() (accurate, but slower), and the derivative in
       # phi from digamma()
-      big <- ymax > 1e6
-      k <- if (!big) seq_len(ymax) - 1 # 0, ..., max(y) - 1
+      big.y <- ymax > 1e6
+      k <- if (!big.y) seq_len(ymax) - 1 # 0, ..., max(y) - 1
       # number (sum of the weights) of each value 0, ..., max(y)
-      ny <- if (!big) {
+      ny <- if (!big.y) {
         if (is.null(wt)) tabulate(Y + 1, nbins = ymax + 1) else pglmm_sum_by(wt, Y + 1, ymax + 1)
       }
       if (is.null(wt)) wt <- 1
@@ -331,7 +331,7 @@ pglmm_family_nbinomial <- function() {
           m <- exp(eta)
           x <- phi * m
           den <- 1 + x
-          logp <- if (big) {
+          logp <- if (big.y) {
             suppressWarnings(sum(wt * stats::dnbinom(Y, size = 1 / phi, mu = m, log = TRUE))) + lgy1
           } else if (phi > 0) {
             l <- log1p(x)
@@ -355,11 +355,11 @@ pglmm_family_nbinomial <- function() {
           # digamma(theta))), theta = 1 / phi, for very large counts (the
           # derivative was missing, and the standard errors came from second
           # differences of log L, e.g. 13% too small)
-          T <- if (!big) {
+          T <- if (!big.y) {
             ksums(phi)$T
           } else if (phi > 0) {
-            th <- 1 / phi
-            sum(wt * th * (Y - th * (digamma(th + Y) - digamma(th))))
+            theta.nb <- 1 / phi
+            sum(wt * theta.nb * (Y - theta.nb * (digamma(theta.nb + Y) - digamma(theta.nb))))
           } else {
             sum(wt * Y * (Y - 1) / 2)
           }
@@ -379,9 +379,9 @@ pglmm_family_nbinomial <- function() {
     # starting values of b and of the dispersion phi = 1 / theta from
     # MASS::glm.nb() (the poisson model if it fails)
     start = function(formula, data, X, Y, size, offset) {
-      g0 <- tryCatch(suppressWarnings(pglmm_glm(formula, data, "nb")), error = function(e) NULL)
-      phi <- if (!is.null(g0) && is.finite(g0$theta) && g0$theta > 0) 1 / g0$theta else 1
-      B <- if (!is.null(g0)) stats::coef(g0) else stats::coef(pglmm_glm(formula, data, stats::poisson))
+      glm.init <- tryCatch(suppressWarnings(pglmm_glm(formula, data, "nb")), error = function(e) NULL)
+      phi <- if (!is.null(glm.init) && is.finite(glm.init$theta) && glm.init$theta > 0) 1 / glm.init$theta else 1
+      B <- if (!is.null(glm.init)) stats::coef(glm.init) else stats::coef(pglmm_glm(formula, data, stats::poisson))
       list(B = B, phi = phi)
     },
     glm.family = function(value = NULL) pglmm_nb_family(value),
@@ -406,37 +406,37 @@ pglmm_family_nbinomial <- function() {
 # functions lose their precision for very large a and b); dphi gives the
 # derivatives in q (finite differences for q < 1e-6).
 pglmm_family_betabinomial <- function() {
-  lk <- stats::make.link("logit")
-  bin <- pglmm_family_binomial("logit")
+  link.funs <- stats::make.link("logit")
+  binom.spec <- pglmm_family_binomial("logit")
   list(
     family = "betabinomial", link = "logit", label = "beta-binomial",
-    linkfun = lk$linkfun, linkinv = lk$linkinv,
+    linkfun = link.funs$linkfun, linkinv = link.funs$linkinv,
     disp = list(name = "phi", label = "Precision parameter of the beta-binomial distribution (phi)",
                 value = function(q) 1 / q, phi = function(phi) 1 / phi, lower = 0),
     laplace = function(Y, size, wt = NULL) {
       if (!is.null(wt)) phyr_abort("internal error: the weights of beta-binomial models are in size")
-      nY <- size - Y
-      fbin <- bin$laplace(Y, size)$fam
+      n.fail <- size - Y
+      fbin <- binom.spec$laplace(Y, size)$fam
       # For integer counts y (up to 500 trials), the differences of the
-      # (poly)gamma functions are sums: psi(y + a) - psi(a) = sum_{k < y} 1 / (a + k),
+      # (poly)gamma functions are use.sums: psi(y + a) - psi(a) = sum_{k < y} 1 / (a + k),
       # psi1(y + a) - psi1(a) = -sum 1 / (a + k)^2, psi2(y + a) - psi2(a) =
       # sum 2 / (a + k)^3, lgamma(y + a) - lgamma(a) = sum log(a + k): faster and
       # more accurate (no cancellation for large a); the observations with y > k
       # are the same for all evaluations. lgamma(P) - lgamma(n + P) =
       # -sum_k N_k log(P + k), with N_k the number of observations with n > k.
-      sums <- max(size) <= 500
-      if (sums) {
+      use.sums <- max(size) <= 500
+      if (use.sums) {
         idx <- function(y) lapply(seq_len(max(y)) - 1L, function(k) which(y > k))
         iY <- idx(Y)
-        inY <- idx(nY)
-        Nk <- tabulate(size, nbins = max(size))
-        Nk <- rev(cumsum(rev(Nk))) # number of observations with n > k, k = 0, ...
-        ks <- seq_along(Nk) - 1
+        inY <- idx(n.fail)
+        n.size <- tabulate(size, nbins = max(size))
+        n.size <- rev(cumsum(rev(n.size))) # number of observations with n > k, k = 0, ...
+        ks <- seq_along(n.size) - 1
       }
       # the differences of the functions of y + a and a: list(l = lgamma,
       # d1 = digamma, d2 = trigamma, d3 = psigamma(, 2))
       pdiff <- function(a, y, iy, deriv = 3) {
-        if (!sums) {
+        if (!use.sums) {
           return(list(l = lgamma(y + a) - lgamma(a), d1 = digamma(y + a) - digamma(a),
                       d2 = if (deriv >= 2) trigamma(y + a) - trigamma(a),
                       d3 = if (deriv >= 3) psigamma(y + a, 2) - psigamma(a, 2)))
@@ -446,19 +446,19 @@ pglmm_family_betabinomial <- function() {
         for (k in seq_along(iy)) {
           j <- iy[[k]]
           x <- a[j] + (k - 1)
-          t <- 1 / x
+          exp.eta <- 1 / x
           l[j] <- l[j] + log(x)
-          d1[j] <- d1[j] + t
-          if (deriv >= 2) d2[j] <- d2[j] - t^2
-          if (deriv >= 3) d3[j] <- d3[j] + 2 * t^3
+          d1[j] <- d1[j] + exp.eta
+          if (deriv >= 2) d2[j] <- d2[j] - exp.eta^2
+          if (deriv >= 3) d3[j] <- d3[j] + 2 * exp.eta^3
         }
         list(l = l, d1 = d1, d2 = d2, d3 = d3)
       }
       lgP <- function(P) {
-        if (sums) -sum(Nk * log(P + ks)) else sum(lgamma(P) - lgamma(size + P))
+        if (use.sums) -sum(n.size * log(P + ks)) else sum(lgamma(P) - lgamma(size + P))
       }
       dgP <- function(P) {
-        if (sums) -sum(Nk / (P + ks)) else sum(digamma(P) - digamma(size + P))
+        if (use.sums) -sum(n.size / (P + ks)) else sum(digamma(P) - digamma(size + P))
       }
       list(
         fam = function(eta, phi = 0) {
@@ -468,8 +468,8 @@ pglmm_family_betabinomial <- function() {
           f <- p * (1 - p)
           f1 <- f * (1 - 2 * p)
           f2 <- f * ((1 - 2 * p)^2 - 2 * f)
-          A <- pdiff(p * P, Y, if (sums) iY)
-          B <- pdiff((1 - p) * P, nY, if (sums) inY)
+          A <- pdiff(p * P, Y, if (use.sums) iY)
+          B <- pdiff((1 - p) * P, n.fail, if (use.sums) inY)
           D1 <- A$d1 - B$d1
           S2 <- A$d2 + B$d2
           S3 <- A$d3 - B$d3
@@ -487,8 +487,8 @@ pglmm_family_betabinomial <- function() {
           p <- stats::plogis(eta)
           f <- p * (1 - p)
           f1 <- f * (1 - 2 * p)
-          A <- pdiff(p * P, Y, if (sums) iY)
-          B <- pdiff((1 - p) * P, nY, if (sums) inY)
+          A <- pdiff(p * P, Y, if (use.sums) iY)
+          B <- pdiff((1 - p) * P, n.fail, if (use.sums) inY)
           D1 <- A$d1 - B$d1
           S2 <- A$d2 + B$d2
           dD1 <- p * A$d2 - (1 - p) * B$d2 # d D1 / dP
@@ -501,7 +501,7 @@ pglmm_family_betabinomial <- function() {
       )
     },
     check = function(Y, size) {
-      bin$check(Y, size)
+      binom.spec$check(Y, size)
       if (all(size <= 1)) {
         phyr_abort("family = \"betabinomial\" needs numbers of trials larger than one (cbind(successes, ",
                    "failures), or proportions with the numbers of trials as weights): with 0/1 data, its ",
@@ -538,14 +538,14 @@ pglmm_betabinomial_family <- function(phi = NULL) {
   # in p, and its root is found by bisection; 0 for 0 or all successes)
   fam$dev.resids <- function(y, mu, wt) {
     k <- y * wt
-    h <- function(t) {
-      a <- stats::plogis(t) * phi
-      b <- stats::plogis(-t) * phi
+    h <- function(exp.eta) {
+      a <- stats::plogis(exp.eta) * phi
+      b <- stats::plogis(-exp.eta) * phi
       digamma(k + a) - digamma(a) - digamma(wt - k + b) + digamma(b)
     }
     ps <- stats::plogis(pglmm_root_logit(h, length(k)))
-    sat <- ifelse(k <= 0 | k >= wt, 0, ll(k, wt, ps))
-    2 * (sat - ll(k, wt, mu))
+    sat.ll <- ifelse(k <= 0 | k >= wt, 0, ll(k, wt, ps))
+    2 * (sat.ll - ll(k, wt, mu))
   }
   fam
 }
@@ -578,10 +578,10 @@ pglmm_root_logit <- function(h, n, iter = 80) {
 # and dphi gives the derivatives in q (dP / dq = -P^2). Prior weights
 # multiply the log density.
 pglmm_family_beta <- function() {
-  lk <- stats::make.link("logit")
+  link.funs <- stats::make.link("logit")
   list(
     family = "beta", link = "logit", label = "beta",
-    linkfun = lk$linkfun, linkinv = lk$linkinv,
+    linkfun = link.funs$linkfun, linkinv = link.funs$linkinv,
     disp = list(name = "phi", label = "Precision parameter of the beta distribution (phi)",
                 value = function(q) 1 / q, phi = function(phi) 1 / phi, lower = 1e-8),
     laplace = function(Y, size, wt = NULL) {
@@ -664,9 +664,9 @@ pglmm_beta_family <- function(phi = NULL) {
   fam$variance <- function(mu) mu * (1 - mu) / (1 + phi)
   ll <- function(y, mu) stats::dbeta(y, mu * phi, (1 - mu) * phi, log = TRUE)
   fam$dev.resids <- function(y, mu, wt) {
-    h <- function(t) stats::qlogis(y) - digamma(stats::plogis(t) * phi) + digamma(stats::plogis(-t) * phi)
-    sat <- ll(y, stats::plogis(pglmm_root_logit(h, length(y))))
-    2 * wt * (sat - ll(y, mu))
+    h <- function(exp.eta) stats::qlogis(y) - digamma(stats::plogis(exp.eta) * phi) + digamma(stats::plogis(-exp.eta) * phi)
+    sat.ll <- ll(y, stats::plogis(pglmm_root_logit(h, length(y))))
+    2 * wt * (sat.ll - ll(y, mu))
   }
   fam
 }
@@ -692,22 +692,22 @@ pglmm_beta_family <- function(phi = NULL) {
 # density.
 pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
   count <- match.arg(count)
-  cs <- switch(count, poisson = pglmm_family_poisson(), nbinomial = pglmm_family_nbinomial(),
+  count.spec <- switch(count, poisson = pglmm_family_poisson(), nbinomial = pglmm_family_nbinomial(),
                binomial = pglmm_family_binomial("logit"))
-  nb <- count == "nbinomial"
-  bin <- count == "binomial"
+  is.nb <- count == "nbinomial"
+  is.binom <- count == "binomial"
   zi.label <- "Zero-inflation probability (zi)"
-  lk <- stats::make.link("log")
+  link.funs <- stats::make.link("log")
   zi_of <- function(phi) {
     z <- phi[length(phi)]
     z / (1 + z)
   }
   list(
     family = paste0("zeroinflated.", count), link = "log",
-    label = if (nb) "zero-inflated negative binomial" else "zero-inflated poisson",
-    linkfun = lk$linkfun, linkinv = lk$linkinv,
-    disp = if (nb) {
-      list(name = c("theta", "zi"), label = c(cs$disp$label, zi.label),
+    label = if (is.nb) "zero-inflated negative binomial" else "zero-inflated poisson",
+    linkfun = link.funs$linkfun, linkinv = link.funs$linkinv,
+    disp = if (is.nb) {
+      list(name = c("theta", "zi"), label = c(count.spec$disp$label, zi.label),
            value = function(phi) c(1 / phi[1], phi[2] / (1 + phi[2])),
            phi = function(v) c(1 / v[1], v[2] / (1 - v[2])), lower = c(0, 0))
     } else {
@@ -716,36 +716,36 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
     },
     # the probabilities of zero inflation in the reported value (after theta
     # for the negative binomial): one, or one per observation (ziformula)
-    zi = function(value) if (nb) value[-1] else value,
+    zi = function(value) if (is.nb) value[-1] else value,
     # the mean of y, from the mean mu of the count distribution
-    response = function(mu, value) (1 - (if (nb) value[-1] else value)) * mu,
+    response = function(mu, value) (1 - (if (is.nb) value[-1] else value)) * mu,
     laplace = function(Y, size, wt = NULL, Zz = NULL) {
-      cl <- cs$laplace(Y, size, wt)
-      w0 <- if (is.null(wt)) rep(1, length(Y)) else wt
-      i0 <- which(Y == 0)
-      n0 <- if (bin) rep_len(size, length(Y))[i0]
-      ipos <- which(Y > 0)
-      wpos <- sum(w0[ipos])
+      count.lap <- count.spec$laplace(Y, size, wt)
+      w.prior <- if (is.null(wt)) rep(1, length(Y)) else wt
+      rows.zero <- which(Y == 0)
+      size.zero <- if (is.binom) rep_len(size, length(Y))[rows.zero]
+      rows.pos <- which(Y > 0)
+      w.pos.sum <- sum(w.prior[rows.pos])
       # l0, a1, a2, a3 (and their derivatives in 1 / theta) of the zeros
       zero <- function(eta, q) {
-        if (bin) {
+        if (is.binom) {
           # binomial (logit link): p0 = (1 - p)^n, l0 = -n log(1 + exp(eta)),
           # a1 = -n p, a2 = -n p (1 - p), a3 = -n p (1 - p) (1 - 2 p)
-          e0 <- eta[i0]
-          pr <- stats::plogis(e0)
-          v <- pr * stats::plogis(-e0)
-          return(list(m = pr, l0 = -n0 * (pmax(e0, 0) + log1p(exp(-abs(e0)))), a1 = -n0 * pr,
-                      a2 = -n0 * v, a3 = -n0 * v * (1 - 2 * pr)))
+          eta.zero <- eta[rows.zero]
+          prob <- stats::plogis(eta.zero)
+          v <- prob * stats::plogis(-eta.zero)
+          return(list(m = prob, l0 = -size.zero * (pmax(eta.zero, 0) + log1p(exp(-abs(eta.zero)))), a1 = -size.zero * prob,
+                      a2 = -size.zero * v, a3 = -size.zero * v * (1 - 2 * prob)))
         }
-        m <- exp(eta[i0])
-        if (!nb || q == 0) {
+        m <- exp(eta[rows.zero])
+        if (!is.nb || q == 0) {
           out <- list(m = m, l0 = -m, a1 = -m, a2 = -m, a3 = -m)
         } else {
           x <- q * m
           d <- 1 + x
           out <- list(m = m, l0 = -log1p(x) / q, a1 = -m / d, a2 = -m / d^2, a3 = -m * (1 - x) / d^3)
         }
-        if (nb) {
+        if (is.nb) {
           x <- q * m
           d <- 1 + x
           # d l0 / dq = (log(1 + x) - x / (1 + x)) / q^2, with its series for small x
@@ -766,65 +766,65 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
         L0 <- a + log(exp(lzi - a) + exp(l1zi + l0 - a))
         list(L0 = L0, r = exp(l1zi + l0 - L0), l1zi = l1zi)
       }
-      if (!is.null(Zz)) return(pglmm_zi_laplace_x(Zz, nb, bin, cl, zero, w0, i0, ipos))
+      if (!is.null(Zz)) return(pglmm_zi_laplace_x(Zz, is.nb, is.binom, count.lap, zero, w.prior, rows.zero, rows.pos))
       list(
         fam = function(eta, phi) {
-          q <- if (nb) phi[1] else 0
+          q <- if (is.nb) phi[1] else 0
           z <- phi[length(phi)]
-          f <- cl$fam(eta, q)
-          zr <- zero(eta, q)
-          mx <- mix(z, zr$l0)
-          r <- mx$r
-          wz <- w0[i0]
+          f <- count.lap$fam(eta, q)
+          zero.prob <- zero(eta, q)
+          mix.terms <- mix(z, zero.prob$l0)
+          r <- mix.terms$r
+          w.zero <- w.prior[rows.zero]
           g <- f$g
           w <- f$w
           dw <- f$dw
-          g[i0] <- wz * r * zr$a1
-          w[i0] <- -wz * (r * (1 - r) * zr$a1^2 + r * zr$a2)
-          dw[i0] <- -wz * (r * (1 - r) * (1 - 2 * r) * zr$a1^3 + 3 * r * (1 - r) * zr$a1 * zr$a2 +
-                             r * zr$a3)
+          g[rows.zero] <- w.zero * r * zero.prob$a1
+          w[rows.zero] <- -w.zero * (r * (1 - r) * zero.prob$a1^2 + r * zero.prob$a2)
+          dw[rows.zero] <- -w.zero * (r * (1 - r) * (1 - 2 * r) * zero.prob$a1^3 + 3 * r * (1 - r) * zero.prob$a1 * zero.prob$a2 +
+                             r * zero.prob$a3)
           # the count log density of the zeros is l0: replaced by L0
-          logp <- f$logp - sum(wz * zr$l0) + sum(wz * mx$L0) + wpos * mx$l1zi
-          list(m = (1 - z / (1 + z)) * (if (bin) f$m else exp(eta)), g = g, w = w, dw = dw, logp = logp)
+          logp <- f$logp - sum(w.zero * zero.prob$l0) + sum(w.zero * mix.terms$L0) + w.pos.sum * mix.terms$l1zi
+          list(m = (1 - z / (1 + z)) * (if (is.binom) f$m else exp(eta)), g = g, w = w, dw = dw, logp = logp)
         },
-        const = cl$const,
+        const = count.lap$const,
         dphi = function(eta, phi) {
-          q <- if (nb) phi[1] else 0
+          q <- if (is.nb) phi[1] else 0
           z <- phi[length(phi)]
           zi <- z / (1 + z)
           n <- length(eta)
-          zr <- zero(eta, q)
-          mx <- mix(z, zr$l0)
-          r <- mx$r
-          wz <- w0[i0]
-          a1 <- zr$a1
-          a2 <- zr$a2
-          p0 <- exp(zr$l0)
-          D <- exp(mx$L0)
+          zero.prob <- zero(eta, q)
+          mix.terms <- mix(z, zero.prob$l0)
+          r <- mix.terms$r
+          w.zero <- w.prior[rows.zero]
+          a1 <- zero.prob$a1
+          a2 <- zero.prob$a2
+          p0 <- exp(zero.prob$l0)
+          D <- exp(mix.terms$L0)
           # in zi, then times dzi/dz = (1 - zi)^2
           dz <- (1 - zi)^2
           drz <- -p0 / D^2
-          lz <- (-wpos / (1 - zi) + sum(wz * (1 - p0) / D)) * dz
-          gz <- wz * a1 * drz * dz
-          wzv <- -wz * drz * ((1 - 2 * r) * a1^2 + a2) * dz
+          lz <- (-w.pos.sum / (1 - zi) + sum(w.zero * (1 - p0) / D)) * dz
+          gz <- w.zero * a1 * drz * dz
+          wzv <- -w.zero * drz * ((1 - 2 * r) * a1^2 + a2) * dz
           gcol <- function(v0, vpos = 0) {
             out <- numeric(n)
-            out[ipos] <- vpos
-            out[i0] <- v0
+            out[rows.pos] <- vpos
+            out[rows.zero] <- v0
             out
           }
-          if (!nb) {
+          if (!is.nb) {
             return(list(lphi = lz, gphi = gcol(gz), wphi = gcol(wzv)))
           }
           # in 1 / theta: the count family for y > 0, and the zeros
-          dc <- cl$dphi(eta, q)
+          dc <- count.lap$dphi(eta, q)
           if (is.null(dc)) return(NULL)
-          drq <- r * (1 - r) * zr$dl0
-          lq <- dc$lphi - sum(wz * zr$dl0) + sum(wz * r * zr$dl0)
-          gq <- wz * (drq * a1 + r * zr$da1)
-          wq <- -wz * ((1 - 2 * r) * drq * a1^2 + 2 * r * (1 - r) * a1 * zr$da1 + drq * a2 + r * zr$da2)
-          list(lphi = c(lq, lz), gphi = cbind(gcol(gq, dc$gphi[ipos]), gcol(gz)),
-               wphi = cbind(gcol(wq, dc$wphi[ipos]), gcol(wzv)))
+          drq <- r * (1 - r) * zero.prob$dl0
+          log.q <- dc$lphi - sum(w.zero * zero.prob$dl0) + sum(w.zero * r * zero.prob$dl0)
+          gq <- w.zero * (drq * a1 + r * zero.prob$da1)
+          wq <- -w.zero * ((1 - 2 * r) * drq * a1^2 + 2 * r * (1 - r) * a1 * zero.prob$da1 + drq * a2 + r * zero.prob$da2)
+          list(lphi = c(log.q, lz), gphi = cbind(gcol(gq, dc$gphi[rows.pos]), gcol(gz)),
+               wphi = cbind(gcol(wq, dc$wphi[rows.pos]), gcol(wzv)))
         }
       )
     },
@@ -839,13 +839,13 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
     # starting values of the count model (with the zeros), and a probability of
     # zero inflation of 0.1
     start = function(formula, data, X, Y, size, offset) {
-      s <- cs$start(formula, data, X, Y, size, offset)
+      s <- count.spec$start(formula, data, X, Y, size, offset)
       list(B = s$B, phi = c(s$phi, 0.1 / 0.9))
     },
     glm.family = function(value = NULL) pglmm_zi_family(count, value),
     simulate = function(mu, value, size) {
-      zi <- if (nb) value[-1] else value
-      y <- if (nb) stats::rnbinom(length(mu), mu = mu, size = value[1]) else stats::rpois(length(mu), mu)
+      zi <- if (is.nb) value[-1] else value
+      y <- if (is.nb) stats::rnbinom(length(mu), mu = mu, size = value[1]) else stats::rpois(length(mu), mu)
       y * (stats::runif(length(mu)) >= zi)
     }
   )
@@ -857,19 +857,19 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
 # pglmm_family_zi("binomial"). The response mean is (1 - zi) p (a proportion
 # of the trials).
 pglmm_family_zib <- function() {
-  lk <- stats::make.link("logit")
-  zl <- pglmm_family_zi("binomial")
+  link.funs <- stats::make.link("logit")
+  zi.binom.spec <- pglmm_family_zi("binomial")
   list(
     family = "zeroinflated.binomial", link = "logit", label = "zero-inflated binomial",
-    linkfun = lk$linkfun, linkinv = lk$linkinv,
+    linkfun = link.funs$linkfun, linkinv = link.funs$linkinv,
     disp = list(name = "zi", label = "Zero-inflation probability (zi)",
                 value = function(phi) phi / (1 + phi), phi = function(v) v / (1 - v), lower = 0),
     zi = function(value) value,
     response = function(mu, value) (1 - value) * mu,
-    laplace = zl$laplace,
+    laplace = zi.binom.spec$laplace,
     # starting values of the binomial model (with the zeros), and a
     # probability of zero inflation of 0.1
-    start = zl$start,
+    start = zi.binom.spec$start,
     # (the response of binomial models)
     check = function(Y, size) pglmm_family_binomial("logit")$check(Y, size),
     glm.family = function(value = NULL) {
@@ -882,8 +882,8 @@ pglmm_family_zib <- function() {
         k <- round(y * wt)
         ll <- ifelse(k == 0, log(zi + (1 - zi) * (1 - mu)^wt),
                      log(1 - zi) + stats::dbinom(k, wt, mu, log = TRUE))
-        sat <- ifelse(k == 0, 0, log(1 - zi) + stats::dbinom(k, wt, k / wt, log = TRUE))
-        2 * (sat - ll)
+        sat.ll <- ifelse(k == 0, 0, log(1 - zi) + stats::dbinom(k, wt, k / wt, log = TRUE))
+        2 * (sat.ll - ll)
       }
       fam
     },
@@ -908,8 +908,8 @@ pglmm_zi_family <- function(count, value = NULL) {
   }
   ll <- function(y, mu) ifelse(y == 0, log(zi + (1 - zi) * exp(lc(0, mu))), log(1 - zi) + lc(y, mu))
   fam$dev.resids <- function(y, mu, wt) {
-    sat <- ifelse(y == 0, 0, log(1 - zi) + lc(y, pmax(y, 1e-10)))
-    2 * wt * (sat - ll(y, mu))
+    sat.ll <- ifelse(y == 0, 0, log(1 - zi) + lc(y, pmax(y, 1e-10)))
+    2 * wt * (sat.ll - ll(y, mu))
   }
   fam
 }
@@ -923,10 +923,10 @@ pglmm_zi_family <- function(count, value = NULL) {
 # -nu^2 (log(nu) + 1 - digamma(nu) + log(y) - eta - r), dg/dphi = -nu^2 (r - 1)
 # and dw/dphi = -nu^2 r.
 pglmm_family_gamma <- function() {
-  lk <- stats::make.link("log")
+  link.funs <- stats::make.link("log")
   list(
     family = "Gamma", link = "log", label = "Gamma",
-    linkfun = lk$linkfun, linkinv = lk$linkinv,
+    linkfun = link.funs$linkfun, linkinv = link.funs$linkinv,
     disp = list(name = "shape", label = "Shape parameter of the Gamma distribution (shape)",
                 value = function(phi) 1 / phi, phi = function(shape) 1 / shape, lower = 1e-8),
     laplace = function(Y, size, wt = NULL) {
@@ -957,17 +957,17 @@ pglmm_family_gamma <- function() {
     # starting values from glm() with the maximum likelihood estimate of the
     # shape (MASS::gamma.shape()); the mean of y otherwise
     start = function(formula, data, X, Y, size, offset) {
-      g0 <- tryCatch(pglmm_glm(formula, data, stats::Gamma(link = "log")), error = function(e) NULL)
-      if (!is.null(g0) && any(!is.finite(stats::coef(g0)))) g0 <- NULL
-      if (is.null(g0)) {
+      glm.init <- tryCatch(pglmm_glm(formula, data, stats::Gamma(link = "log")), error = function(e) NULL)
+      if (!is.null(glm.init) && any(!is.finite(stats::coef(glm.init)))) glm.init <- NULL
+      if (is.null(glm.init)) {
         B <- setNames(rep(0, ncol(X)), colnames(X))
         int <- colnames(X) == "(Intercept)"
         B[int] <- log(mean(Y)) - (if (is.null(offset)) 0 else mean(offset))
         return(list(B = B, phi = max(stats::var(Y) / mean(Y)^2, 0.01)))
       }
-      shape <- tryCatch(suppressWarnings(MASS::gamma.shape(g0)$alpha), error = function(e) NA)
-      if (!is.finite(shape) || shape <= 0) shape <- 1 / summary(g0)$dispersion
-      list(B = stats::coef(g0), phi = 1 / shape)
+      shape <- tryCatch(suppressWarnings(MASS::gamma.shape(glm.init)$alpha), error = function(e) NA)
+      if (!is.finite(shape) || shape <= 0) shape <- 1 / summary(glm.init)$dispersion
+      list(B = stats::coef(glm.init), phi = 1 / shape)
     },
     glm.family = function(value = NULL) stats::Gamma(link = "log"),
     simulate = function(mu, value, size) stats::rgamma(length(mu), shape = value, rate = value / mu)
@@ -1009,86 +1009,86 @@ pglmm_n_disp <- function(object, spec = pglmm_family_spec(object$family)) {
 # negative binomial) as dispersion parameters, without bounds. The
 # derivatives in zi of each observation are those of a constant zi
 # (pglmm_family_zi()), times dzi / d(Zz gamma) = zi (1 - zi) and the columns of
-# Zz. cl: the Laplace code of the count family; zero(eta, q): l0 and its
-# derivatives for the zeros (rows i0); w0: prior weights (ones if none).
-pglmm_zi_laplace_x <- function(Zz, nb, bin, cl, zero, w0, i0, ipos) {
+# Zz. count.lap: the Laplace code of the count family; zero(eta, q): l0 and its
+# derivatives for the zeros (rows rows.zero); w.prior: prior weights (ones if none).
+pglmm_zi_laplace_x <- function(Zz, is.nb, bin, count.lap, zero, w.prior, rows.zero, rows.pos) {
   # (the offset of the ziformula, if any, in the attribute zi.offset of Zz)
-  zoff <- attr(Zz, "zi.offset")
-  if (is.null(zoff)) zoff <- 0
+  zi.offset <- attr(Zz, "zi.offset")
+  if (is.null(zi.offset)) zi.offset <- 0
   Zz <- as.matrix(Zz)
   k <- ncol(Zz)
-  ig <- nb + seq_len(k)
-  wpos <- w0[ipos]
-  wz <- w0[i0]
+  idx.zi <- is.nb + seq_len(k)
+  w.pos.sum <- w.prior[rows.pos]
+  w.zero <- w.prior[rows.zero]
   # log(zi) and log(1 - zi) of each observation
   lzi_of <- function(phi) {
-    ez <- as.vector(Zz %*% phi[ig]) + zoff
-    list(lzi = stats::plogis(ez, log.p = TRUE), l1zi = stats::plogis(-ez, log.p = TRUE))
+    eta.zi <- as.vector(Zz %*% phi[idx.zi]) + zi.offset
+    list(lzi = stats::plogis(eta.zi, log.p = TRUE), l1zi = stats::plogis(-eta.zi, log.p = TRUE))
   }
   # log(zi + (1 - zi) p0) and r = (1 - zi) p0 / (zi + (1 - zi) p0), for the zeros
   mix <- function(lz, l0) {
-    lzi <- lz$lzi[i0]
-    l1zi <- lz$l1zi[i0]
+    lzi <- lz$lzi[rows.zero]
+    l1zi <- lz$l1zi[rows.zero]
     a <- pmax(lzi, l1zi + l0)
     L0 <- a + log(exp(lzi - a) + exp(l1zi + l0 - a))
     list(L0 = L0, r = exp(l1zi + l0 - L0))
   }
   list(
     fam = function(eta, phi) {
-      q <- if (nb) phi[1] else 0
+      q <- if (is.nb) phi[1] else 0
       lz <- lzi_of(phi)
-      f <- cl$fam(eta, q)
-      zr <- zero(eta, q)
-      mx <- mix(lz, zr$l0)
-      r <- mx$r
+      f <- count.lap$fam(eta, q)
+      zero.prob <- zero(eta, q)
+      mix.terms <- mix(lz, zero.prob$l0)
+      r <- mix.terms$r
       g <- f$g
       w <- f$w
       dw <- f$dw
-      g[i0] <- wz * r * zr$a1
-      w[i0] <- -wz * (r * (1 - r) * zr$a1^2 + r * zr$a2)
-      dw[i0] <- -wz * (r * (1 - r) * (1 - 2 * r) * zr$a1^3 + 3 * r * (1 - r) * zr$a1 * zr$a2 +
-                         r * zr$a3)
-      logp <- f$logp - sum(wz * zr$l0) + sum(wz * mx$L0) + sum(wpos * lz$l1zi[ipos])
+      g[rows.zero] <- w.zero * r * zero.prob$a1
+      w[rows.zero] <- -w.zero * (r * (1 - r) * zero.prob$a1^2 + r * zero.prob$a2)
+      dw[rows.zero] <- -w.zero * (r * (1 - r) * (1 - 2 * r) * zero.prob$a1^3 + 3 * r * (1 - r) * zero.prob$a1 * zero.prob$a2 +
+                         r * zero.prob$a3)
+      logp <- f$logp - sum(w.zero * zero.prob$l0) + sum(w.zero * mix.terms$L0) + sum(w.pos.sum * lz$l1zi[rows.pos])
       list(m = exp(lz$l1zi) * (if (bin) f$m else exp(eta)), g = g, w = w, dw = dw, logp = logp)
     },
-    const = cl$const,
+    const = count.lap$const,
     dphi = function(eta, phi) {
-      q <- if (nb) phi[1] else 0
+      q <- if (is.nb) phi[1] else 0
       n <- length(eta)
       lz <- lzi_of(phi)
-      zr <- zero(eta, q)
-      mx <- mix(lz, zr$l0)
-      r <- mx$r
-      a1 <- zr$a1
-      a2 <- zr$a2
+      zero.prob <- zero(eta, q)
+      mix.terms <- mix(lz, zero.prob$l0)
+      r <- mix.terms$r
+      a1 <- zero.prob$a1
+      a2 <- zero.prob$a2
       # log(zi (1 - zi)) of the zeros, and the derivatives of log p, g and w in
       # Zz gamma (in logs: zi or p0 can be tiny)
-      ld0 <- lz$lzi[i0] + lz$l1zi[i0]
+      ld0 <- lz$lzi[rows.zero] + lz$l1zi[rows.zero]
       lv <- numeric(n)
-      lv[ipos] <- -wpos * exp(lz$lzi[ipos])
-      lv[i0] <- wz * exp(log(-expm1(zr$l0)) - mx$L0 + ld0)
-      drz <- -exp(zr$l0 + ld0 - 2 * mx$L0) # dr / d(Zz gamma)
+      lv[rows.pos] <- -w.pos.sum * exp(lz$lzi[rows.pos])
+      lv[rows.zero] <- w.zero * exp(log(-expm1(zero.prob$l0)) - mix.terms$L0 + ld0)
+      drz <- -exp(zero.prob$l0 + ld0 - 2 * mix.terms$L0) # dr / d(Zz gamma)
       gv <- numeric(n)
-      gv[i0] <- wz * a1 * drz
+      gv[rows.zero] <- w.zero * a1 * drz
       wv <- numeric(n)
-      wv[i0] <- -wz * drz * ((1 - 2 * r) * a1^2 + a2)
+      wv[rows.zero] <- -w.zero * drz * ((1 - 2 * r) * a1^2 + a2)
       lg <- as.vector(crossprod(Zz, lv))
       gg <- gv * Zz
       wg <- wv * Zz
-      if (!nb) return(list(lphi = lg, gphi = gg, wphi = wg))
+      if (!is.nb) return(list(lphi = lg, gphi = gg, wphi = wg))
       # in 1 / theta: the count family for y > 0, and the zeros
-      dc <- cl$dphi(eta, q)
+      dc <- count.lap$dphi(eta, q)
       if (is.null(dc)) return(NULL)
-      drq <- r * (1 - r) * zr$dl0
-      lq <- dc$lphi - sum(wz * zr$dl0) + sum(wz * r * zr$dl0)
+      drq <- r * (1 - r) * zero.prob$dl0
+      log.q <- dc$lphi - sum(w.zero * zero.prob$dl0) + sum(w.zero * r * zero.prob$dl0)
       gq <- numeric(n)
-      gq[ipos] <- dc$gphi[ipos]
-      gq[i0] <- wz * (drq * a1 + r * zr$da1)
+      gq[rows.pos] <- dc$gphi[rows.pos]
+      gq[rows.zero] <- w.zero * (drq * a1 + r * zero.prob$da1)
       wq <- numeric(n)
-      wq[ipos] <- dc$wphi[ipos]
-      wq[i0] <- -wz * ((1 - 2 * r) * drq * a1^2 + 2 * r * (1 - r) * a1 * zr$da1 + drq * a2 +
-                         r * zr$da2)
-      list(lphi = c(lq, lg), gphi = cbind(gq, gg), wphi = cbind(wq, wg))
+      wq[rows.pos] <- dc$wphi[rows.pos]
+      wq[rows.zero] <- -w.zero * ((1 - 2 * r) * drq * a1^2 + 2 * r * (1 - r) * a1 * zero.prob$da1 + drq * a2 +
+                         r * zero.prob$da2)
+      list(lphi = c(log.q, lg), gphi = cbind(gq, gg), wphi = cbind(wq, wg))
     }
   )
 }
@@ -1109,16 +1109,16 @@ pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
   if (length(reformulas::findbars(ziformula))) {
     phyr_abort("ziformula cannot have random terms (only fixed effects for now).")
   }
-  tt <- stats::terms(ziformula)
-  has.offset <- !is.null(attr(tt, "offset"))
+  zi.terms <- stats::terms(ziformula)
+  has.offset <- !is.null(attr(zi.terms, "offset"))
   base <- sub("^zeroinflated\\.", "", family)
   link <- attr(family, "link")
   if (!base %in% c("poisson", "nbinomial", "binomial") || (!is.null(link) && link != "logit")) {
     phyr_abort("ziformula is available for the poisson, nbinomial and binomial (logit link) families, ",
                "and their zero-inflated versions (zeroinflated.poisson, ...).")
   }
-  none <- length(attr(tt, "term.labels")) == 0
-  if (none && attr(tt, "intercept") == 0) {
+  no.terms <- length(attr(zi.terms, "term.labels")) == 0
+  if (no.terms && attr(zi.terms, "intercept") == 0) {
     if (has.offset) {
       phyr_abort("ziformula with an offset needs coefficients to estimate (e.g. ~ 1 + offset(o)).")
     }
@@ -1126,7 +1126,7 @@ pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
   }
   zi.family <- paste0("zeroinflated.", base)
   # (~1 + offset(o): an intercept with the offset, as a formula with covariates)
-  if (none && !has.offset) return(list(family = zi.family, formula = NULL)) # ~1
+  if (no.terms && !has.offset) return(list(family = zi.family, formula = NULL)) # ~1
   if (bayes) {
     phyr_abort("ziformula with covariates (or an offset) is only available with bayes = FALSE (the zero-inflated ",
                "likelihoods of INLA have one probability of zero inflation); with bayes = TRUE, use ",
