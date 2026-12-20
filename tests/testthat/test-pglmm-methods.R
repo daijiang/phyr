@@ -517,3 +517,36 @@ test_that("summary(digits) and print(digits) apply to the table of the fixed eff
   expect_true(any(grepl(est, fixed_lines(capture.output(summary(pc, digits = 7))), fixed = TRUE)))
   expect_false(any(grepl(est, fixed_lines(capture.output(summary(pc, digits = 2))), fixed = TRUE)))
 })
+
+test_that("sigma() and deviance()", {
+  skip_on_cran() # (compares with another package)
+  set.seed(3)
+  d <- data.frame(sp = rep(paste0("sp", 1:10), 6), site = rep(paste0("s", 1:6), each = 10))
+  d$y <- rnorm(60, sd = 2)
+  d$cnt <- rpois(60, 3)
+  m <- qpglmm(y ~ 1 + (1 | sp) + (1 | site), d, REML = FALSE)
+  expect_equal(sigma(m), sqrt(as.numeric(m$s2resid)))
+  expect_equal(deviance(m), -2 * as.numeric(logLik(m)))
+  expect_equal(glance(m)$sigma, sigma(m))
+  mp <- qpglmm(cnt ~ 1 + (1 | sp) + (1 | site), d, family = "poisson")
+  expect_equal(sigma(mp), 1)
+  if (requireNamespace("lme4", quietly = TRUE)) {
+    ml <- lme4::lmer(y ~ 1 + (1 | sp) + (1 | site), d, REML = FALSE)
+    expect_equal(sigma(m), sigma(ml), tolerance = 1e-5)
+    expect_equal(deviance(m), deviance(ml), tolerance = 1e-6)
+  }
+})
+
+test_that("the results have the same form for all the code paths", {
+  set.seed(2)
+  d <- data.frame(sp = rep(paste0("sp", 1:8), 5), site = rep(paste0("s", 1:5), each = 8))
+  d$x <- rnorm(40)
+  d$y <- d$x + rnorm(40)
+  for (sp in c(TRUE, FALSE)) {
+    m <- qpglmm(y ~ x + (1 | sp) + (1 | site), d, sparse = sp, optimizer = "bobyqa")
+    expect_identical(m$convcode, 0)
+    expect_identical(m$s2n, numeric(0))
+    expect_identical(rownames(m$B.se), c("(Intercept)", "x"))
+    expect_identical(dimnames(m$B.cov), list(c("(Intercept)", "x"), c("(Intercept)", "x")))
+  }
+})

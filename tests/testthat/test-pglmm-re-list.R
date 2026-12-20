@@ -249,3 +249,15 @@ test_that("random.effects without data: the variables of the formula from its en
   # (a variable not found: named, instead of an error about the rows of data)
   expect_error(pglmm(yy ~ x, random.effects = s$re[1:3]), "yy of the formula is not in data")
 })
+
+test_that("random.effects lists and cov_ranef together with the dense code", {
+  set.seed(2)
+  phy <- ape::rcoal(15, tip.label = paste0("sp", 1:15))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:5))
+  d$y <- rnorm(nrow(d))
+  re <- list(sp = list(1, sp = factor(d$sp), covar = diag(15)),
+             site = list(1, site = factor(d$site), covar = diag(5)))
+  m <- qpglmm(y ~ 1, d, random.effects = re, cov_ranef = list(sp = phy), sparse = FALSE)
+  ms <- qpglmm(y ~ 1, d, random.effects = re)
+  expect_equal(m$logLik, ms$logLik, tolerance = 1e-6)
+})

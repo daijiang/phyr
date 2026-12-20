@@ -317,3 +317,13 @@ test_that("pglmm_compare() with the data as second argument says to use data =",
   expect_error(pglmm_compare(yg ~ x, cmp$d, phy = cmp$phy), "Give it as data = d")
   expect_error(pglmm(yg ~ x + (1 | sp), family = 2), "family should be a character string")
 })
+
+test_that("pglmm_compare() drops rows with missing predictors, with their tips", {
+  set.seed(4)
+  phy <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  dc <- data.frame(y = rnorm(20), x = rnorm(20), row.names = phy$tip.label)
+  dc$x[3] <- NA
+  z <- quiet(pglmm_compare(y ~ x, data = dc, phy = phy))
+  expect_equal(nrow(z$X), 19)
+  expect_equal(ape::Ntip(z$phy), 19)
+})

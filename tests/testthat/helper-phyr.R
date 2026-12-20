@@ -1,6 +1,6 @@
 # Helpers shared by the test files (sourced by testthat before the tests)
 
-# the boundary (singular) fit message is tested in test-pglmm-boundary.R
+# the boundary (singular) fit message is tested in test-pglmm-inference.R
 options(phyr.boundary.message = FALSE)
 # the message about covariance matrices and phylogenies is tested in test-pglmm-sparse.R
 options(phyr.matrix.hint = FALSE)

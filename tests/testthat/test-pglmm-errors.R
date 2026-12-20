@@ -287,47 +287,6 @@ test_that("clear errors and checks of inputs", {
   expect_error(pglmm_profile_LRT(m, 4), "re.number must give")
 })
 
-test_that("random.effects lists and cov_ranef together with the dense code", {
-  set.seed(2)
-  phy <- ape::rcoal(15, tip.label = paste0("sp", 1:15))
-  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:5))
-  d$y <- rnorm(nrow(d))
-  re <- list(sp = list(1, sp = factor(d$sp), covar = diag(15)),
-             site = list(1, site = factor(d$site), covar = diag(5)))
-  m <- qpglmm(y ~ 1, d, random.effects = re, cov_ranef = list(sp = phy), sparse = FALSE)
-  ms <- qpglmm(y ~ 1, d, random.effects = re)
-  expect_equal(m$logLik, ms$logLik, tolerance = 1e-6)
-})
-
-test_that("sigma() and deviance()", {
-  skip_on_cran() # (compares with another package)
-  set.seed(3)
-  d <- data.frame(sp = rep(paste0("sp", 1:10), 6), site = rep(paste0("s", 1:6), each = 10))
-  d$y <- rnorm(60, sd = 2)
-  d$cnt <- rpois(60, 3)
-  m <- qpglmm(y ~ 1 + (1 | sp) + (1 | site), d, REML = FALSE)
-  expect_equal(sigma(m), sqrt(as.numeric(m$s2resid)))
-  expect_equal(deviance(m), -2 * as.numeric(logLik(m)))
-  expect_equal(glance(m)$sigma, sigma(m))
-  mp <- qpglmm(cnt ~ 1 + (1 | sp) + (1 | site), d, family = "poisson")
-  expect_equal(sigma(mp), 1)
-  if (requireNamespace("lme4", quietly = TRUE)) {
-    ml <- lme4::lmer(y ~ 1 + (1 | sp) + (1 | site), d, REML = FALSE)
-    expect_equal(sigma(m), sigma(ml), tolerance = 1e-5)
-    expect_equal(deviance(m), deviance(ml), tolerance = 1e-6)
-  }
-})
-
-test_that("pglmm_compare() drops rows with missing predictors, with their tips", {
-  set.seed(4)
-  phy <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
-  dc <- data.frame(y = rnorm(20), x = rnorm(20), row.names = phy$tip.label)
-  dc$x[3] <- NA
-  z <- quiet(pglmm_compare(y ~ x, data = dc, phy = phy))
-  expect_equal(nrow(z$X), 19)
-  expect_equal(ape::Ntip(z$phy), 19)
-})
-
 test_that("rows with missing values: a message, and the numbers in the summary", {
   set.seed(9)
   phy <- ape::rcoal(10, tip.label = paste0("sp", 1:10))
@@ -606,20 +565,6 @@ test_that("conditions have phyr classes and name the function the user called", 
   d$cnt <- rpois(20, 2)
   expect_message(pglmm(cnt ~ 1 + (1 | sp), data = d, family = "poisson", method = "PQL",
                        add.obs.re = TRUE), class = "phyr_message_obs_term")
-})
-
-test_that("the results have the same form for all the code paths", {
-  set.seed(2)
-  d <- data.frame(sp = rep(paste0("sp", 1:8), 5), site = rep(paste0("s", 1:5), each = 8))
-  d$x <- rnorm(40)
-  d$y <- d$x + rnorm(40)
-  for (sp in c(TRUE, FALSE)) {
-    m <- qpglmm(y ~ x + (1 | sp) + (1 | site), d, sparse = sp, optimizer = "bobyqa")
-    expect_identical(m$convcode, 0)
-    expect_identical(m$s2n, numeric(0))
-    expect_identical(rownames(m$B.se), c("(Intercept)", "x"))
-    expect_identical(dimnames(m$B.cov), list(c("(Intercept)", "x"), c("(Intercept)", "x")))
-  }
 })
 
 test_that("the data are checked first, with clear messages", {
