@@ -111,25 +111,25 @@ recover_data.communityPGLMM <- function(object, data = NULL, component = "cond",
   trms <- if (component == "zi") pglmm_emm_zi_terms(object) else stats::delete.response(terms(object))
   # (without the offset argument of the call: the fit has it in its formula,
   # as an offset() term, which emmeans would add a second time)
-  cl <- object$call
-  cl$offset <- NULL
-  emmeans::recover_data(cl, trms, na.action = NULL,
+  fit.call <- object$call
+  fit.call$offset <- NULL
+  emmeans::recover_data(fit.call, trms, na.action = NULL,
                         data = if (is.null(data)) object$data else data, ...)
 }
 
 #' @exportS3Method emmeans::emm_basis
 emm_basis.communityPGLMM <- function(object, trms, xlev, grid, component = "cond", ...) {
   component <- pglmm_emm_component(object, component)
-  m <- stats::model.frame(trms, grid, na.action = stats::na.pass, xlev = xlev)
+  mframe <- stats::model.frame(trms, grid, na.action = stats::na.pass, xlev = xlev)
   if (component == "zi") {
     # the coefficients of zero inflation (logit scale), as glmmTMB
-    zc <- pglmm_zi_coefs(object)
-    X <- stats::model.matrix(trms, m, contrasts.arg = object$zi.contrasts)
+    zi.coefs <- pglmm_zi_coefs(object)
+    X <- stats::model.matrix(trms, mframe, contrasts.arg = object$zi.contrasts)
     misc <- emmeans::.std.link.labels(stats::binomial(), list())
-    return(list(X = X, bhat = zc$coef, nbasis = estimability::all.estble, V = zc$cov,
+    return(list(X = X, bhat = zi.coefs$coef, nbasis = estimability::all.estble, V = zi.coefs$cov,
                 dffun = function(k, dfargs) Inf, dfargs = list(), misc = misc))
   }
-  X <- stats::model.matrix(trms, m, contrasts.arg = attr(object$X, "contrasts"))
+  X <- stats::model.matrix(trms, mframe, contrasts.arg = attr(object$X, "contrasts"))
   bhat <- fixef(object)[, 1]
   V <- vcov(object)
   misc <- emmeans::.std.link.labels(family.communityPGLMM(object), list())
@@ -149,8 +149,8 @@ pglmm_emm_component <- function(object, component) {
     if (!pglmm_is_zi(object)) {
       phyr_abort("component = \"zi\" is for zero-inflated models.")
     }
-    zc <- pglmm_zi_coefs(object)
-    if (is.null(zc) || anyNA(zc$cov)) {
+    zi.coefs <- pglmm_zi_coefs(object)
+    if (is.null(zi.coefs) || anyNA(zi.coefs$cov)) {
       phyr_abort("component = \"zi\" needs the covariance matrix of the coefficients of zero inflation ",
                  "(models fitted with bayes = FALSE, by this version of phyr).")
     }
@@ -165,13 +165,13 @@ pglmm_emm_component <- function(object, component) {
 # for a constant zi), without the offset
 pglmm_emm_zi_terms <- function(object) {
   if (is.null(object$ziformula)) return(stats::terms(stats::as.formula("~1", env = globalenv())))
-  tt <- object$zi.terms
-  if (is.null(attr(tt, "offset"))) return(tt)
-  lab <- attr(tt, "term.labels")
-  f <- if (length(lab)) {
-    stats::reformulate(lab, intercept = attr(tt, "intercept") == 1, env = environment(tt))
+  terms.zi <- object$zi.terms
+  if (is.null(attr(terms.zi, "offset"))) return(terms.zi)
+  zi.labels <- attr(terms.zi, "term.labels")
+  f <- if (length(zi.labels)) {
+    stats::reformulate(zi.labels, intercept = attr(terms.zi, "intercept") == 1, env = environment(terms.zi))
   } else {
-    stats::as.formula("~1", env = environment(tt))
+    stats::as.formula("~1", env = environment(terms.zi))
   }
   stats::terms(f)
 }
@@ -248,9 +248,9 @@ pglmm_insight_random <- function(x) {
   if (inherits(x, "pglmm_compare")) return(list(~ 1 | sp))
   bars <- reformulas::findbars(formula(x))
   unique(lapply(bars, function(b) {
-    g <- gsub("__", "", deparse1(b[[3]]), fixed = TRUE)
-    g <- gsub("@", ":", g, fixed = TRUE)
-    stats::as.formula(paste0("~", deparse1(b[[2]]), " | ", g), env = globalenv())
+    group.names <- gsub("__", "", deparse1(b[[3]]), fixed = TRUE)
+    group.names <- gsub("@", ":", group.names, fixed = TRUE)
+    stats::as.formula(paste0("~", deparse1(b[[2]]), " | ", group.names), env = globalenv())
   }))
 }
 
@@ -263,14 +263,14 @@ pglmm_insight_groups <- function(x) {
 # as insight::find_formula() gives them for glmmTMB models
 #' @exportS3Method insight::find_formula
 find_formula.communityPGLMM <- function(x, verbose = TRUE, ...) {
-  rnd <- pglmm_insight_random(x)
-  if (length(rnd) == 1) rnd <- rnd[[1]]
+  random.terms <- pglmm_insight_random(x)
+  if (length(random.terms) == 1) random.terms <- random.terms[[1]]
   # (and the ziformula of zero-inflated models, ~1 for a constant zi, as for
   # glmmTMB: ggeffects then finds its variables)
   zf <- if (pglmm_is_zi(x)) {
     if (is.null(x$ziformula)) stats::as.formula("~1", env = globalenv()) else x$ziformula
   }
-  out <- list(conditional = formula(x, fixed.only = TRUE), random = if (length(rnd)) rnd,
+  out <- list(conditional = formula(x, fixed.only = TRUE), random = if (length(random.terms)) random.terms,
               zero_inflated = zf)
   out <- out[!vapply(out, is.null, TRUE)]
   class(out) <- c("insight_formula", "list")
@@ -327,8 +327,8 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
     if (inherits(model, "pglmm_compare")) {
       phyr_abort("pglmm_compare() models have predictions of the fixed effects only (type = \"fixed\").")
     }
-    g <- pglmm_insight_groups(model)
-    miss <- g[vapply(g, function(v) is.null(data_grid[[v]]) || anyNA(data_grid[[v]]), TRUE)]
+    group.names <- pglmm_insight_groups(model)
+    miss <- group.names[vapply(group.names, function(v) is.null(data_grid[[v]]) || anyNA(data_grid[[v]]), TRUE)]
     if (length(miss)) {
       phyr_abort("type = \"random\" gives the predictions for the levels of the random terms given in ",
                  "`terms`, which must include the grouping variables of all of them (missing: ",
@@ -350,15 +350,15 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
     # credible intervals from the samples of the posterior (see
     # predict.communityPGLMM()): of the linear predictor, transformed, or for
     # the zero-inflated types, of the mean (1 - zi) mu
-    zt <- type %in% c("zero_inflated", "zero_inflated_random")
+    is.zi.type <- type %in% c("zero_inflated", "zero_inflated_random")
     p <- predict(model, newdata = as.data.frame(data_grid), re.form = if (random) NULL else NA,
-                 type = if (zt) "response" else "link", se.fit = TRUE, interval = "credible",
+                 type = if (is.zi.type) "response" else "link", se.fit = TRUE, interval = "credible",
                  level = ci_level, allow.new.levels = TRUE)
-    tr <- if (zt) identity else linkinv
+    tr <- if (is.zi.type) identity else linkinv
     data_grid$predicted <- tr(as.numeric(p$fit[, "Y_hat"]))
     data_grid$conf.low <- tr(as.numeric(p$fit[, "lower"]))
     data_grid$conf.high <- tr(as.numeric(p$fit[, "upper"]))
-    if (!zt) attr(data_grid, "std.error") <- as.numeric(p$se.fit)
+    if (!is.zi.type) attr(data_grid, "std.error") <- as.numeric(p$se.fit)
     if (identical(interval, "prediction") && verbose) {
       phyr_inform("Prediction intervals are not available for models fitted with bayes = TRUE; these are ",
                   "credible intervals.")

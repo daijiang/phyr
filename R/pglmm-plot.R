@@ -45,20 +45,20 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
     row.names(Y2) = Y2$sp
     Y2 <- Y2[, -1]
     y2 = as(as.matrix(Y2), "dgCMatrix")
-    p2 = image(y2, xlab = ifelse(site.var == "site", "Site", site.var), 
+    img = image(y2, xlab = ifelse(site.var == "site", "Site", site.var), 
                ylab = ifelse(sp.var == "sp", "Species", sp.var), 
                main = "Predicted value",
                sub = "", useAbs = FALSE, 
                scales = list(tck = c(1,0)), ...)
     if(show.sp.names){
-      p2 = update(p2, scales = list(y = list(at = 1:length(rownames(y2)), labels = rownames(y2))))
+      img = update(img, scales = list(y = list(at = 1:length(rownames(y2)), labels = rownames(y2))))
     }
     if(show.site.names){
-      p2 = update(p2, scales = list(x = list(at = 1:length(colnames(y2)), labels = colnames(y2))))
+      img = update(img, scales = list(x = list(at = 1:length(colnames(y2)), labels = colnames(y2))))
     }
     p = update(p, main = "Observed value")
     pglmm_need_pkgs("gridExtra", "plot_data")
-    p = gridExtra::grid.arrange(p, p2, nrow = 1)
+    p = gridExtra::grid.arrange(p, img, nrow = 1)
   }
   
   return(invisible(p))
@@ -101,19 +101,19 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
   # models), by name: the other hyperparameters (e.g. the size of negative
   # binomial models, the probability of zero inflation) are not standard
   # deviations
-  hyp <- x$inla.model$internal.marginals.hyperpar
-  is.prec <- grepl("^Log precision for ", names(hyp))
-  re.names <- sub("^Log precision for ", "", names(hyp)[is.prec])
+  marg.hyper <- x$inla.model$internal.marginals.hyperpar
+  is.prec <- grepl("^Log precision for ", names(marg.hyper))
+  re.names <- sub("^Log precision for ", "", names(marg.hyper)[is.prec])
   re.names[grepl("Gaussian observations", re.names)] <- "residual"
   inside <- grepl('inla_effects\\[\\["', re.names)
   re.names[inside] <- sub('^.*inla_effects\\[\\["(.*)"\\]\\].*$', "\\1", re.names[inside])
   # the names of the terms of the fit, in the order of the hyperparameters
   # (e.g. "non-nested 1" for unnamed random.effects lists, as VarCorr())
-  if (length(x$hyper.terms) == length(hyp)) re.names <- x$hyper.terms[is.prec]
+  if (length(x$hyper.terms) == length(marg.hyper)) re.names <- x$hyper.terms[is.prec]
   # standard deviations sampled from the marginals of the log precisions: the
   # marginals of the precisions can have long right tails, which
   # inla.tmarginal() interpolates to negative precisions (NaN standard deviations)
-  random_samps <- lapply(hyp[is.prec], function(m) exp(-INLA::inla.rmarginal(n_samp, m) / 2)) |>
+  random_samps <- lapply(marg.hyper[is.prec], function(m) exp(-INLA::inla.rmarginal(n_samp, m) / 2)) |>
     setNames(re.names) |>
     dplyr::as_tibble() |>
     tidyr::pivot_longer(cols = dplyr::everything(),
@@ -277,17 +277,17 @@ pglmm_plot_ranef <- function(
       # fits with sparse = TRUE, which keep only the names of the terms) do not
       # keep the covariance matrices of their random terms: built as the dense
       # code does
-      pd <- pglmm_dense_random_effects(x)
-      random.effects <- pd$random.effects
-      cov_ranef_update <- pd$cov_ranef_updated
+      dense.re <- pglmm_dense_random_effects(x)
+      random.effects <- dense.re$random.effects
+      cov_ranef_update <- dense.re$cov_ranef_updated
     }
   } else {
     if (is.null(random.effects)) {
-      pd <- prep_dat_pglmm(formula = formula, data = data, cov_ranef,
+      dense.re <- prep_dat_pglmm(formula = formula, data = data, cov_ranef,
                            repulsion = repulsion, family = family)
-      random.effects <- pd$random.effects
-      formula <- pd$formula
-      cov_ranef_update <- pd$cov_ranef_updated 
+      random.effects <- dense.re$random.effects
+      formula <- dense.re$formula
+      cov_ranef_update <- dense.re$cov_ranef_updated 
     } else {
       # in case users prepared their own list of re
       names(random.effects) <- paste0("re_", 1:length(random.effects))
@@ -296,21 +296,21 @@ pglmm_plot_ranef <- function(
     }
   }
   
-  dss = data.frame(sp = as.factor(data[, sp.var]), site = as.factor(data[, site.var]))
-  nspp <- nlevels(dss$sp)
-  nsite <- nlevels(dss$site)
+  sp.site = data.frame(sp = as.factor(data[, sp.var]), site = as.factor(data[, site.var]))
+  n.sp <- nlevels(sp.site$sp)
+  nsite <- nlevels(sp.site$site)
   
-  nv <- length(random.effects)
+  n.re <- length(random.effects)
   n <- dim(data)[1]
-  vcv <- vector("list", length = nv)
-  for (i in 1:nv) {
-    dm <- get_design_matrix(formula = formula, data = data,
+  vcv <- vector("list", length = n.re)
+  for (i in 1:n.re) {
+    design <- get_design_matrix(formula = formula, data = data,
                             random.effects = random.effects[i])
-    if (dm$q.nonNested == 1) {
-      vcv[[i]] <- t(crossprod(dm$Zt))  # why? it is already a symmetric matrix.
+    if (design$q.nonNested == 1) {
+      vcv[[i]] <- t(crossprod(design$Zt))  # why? it is already a symmetric matrix.
     }
-    if (dm$q.Nested == 1) {
-      vcv[[i]] <- t(dm$nested[[1]])
+    if (design$q.Nested == 1) {
+      vcv[[i]] <- t(design$nested[[1]])
     }
     # row.names(vcv[[i]]) = data$sp # because data already re-arranged
     # colnames(vcv[[i]]) = data$site
@@ -320,23 +320,23 @@ pglmm_plot_ranef <- function(
   n_col <- ceiling(length(vcv)^0.5)
   n_row <- (length(vcv) - 1) %/% n_col + 1
   
-  pl = vector("list", length = nv)
-  names(pl) = names(random.effects)
+  plots = vector("list", length = n.re)
+  names(plots) = names(random.effects)
   if(nrow(data) <= 200){ # tick marks at edge of each site
-    for (i in 1:nv) {
-      pl[[i]] = image(vcv[[i]], main = names(vcv)[i], ylab = "", xlab = "", sub = "",
-                      scales = list(x = list(at = nspp * (1:nsite)), 
-                                    y = list(at = nspp * (1:nsite))), ...)
+    for (i in 1:n.re) {
+      plots[[i]] = image(vcv[[i]], main = names(vcv)[i], ylab = "", xlab = "", sub = "",
+                      scales = list(x = list(at = n.sp * (1:nsite)), 
+                                    y = list(at = n.sp * (1:nsite))), ...)
     }
   } else { # even tick marks
-    for (i in 1:nv) {
-      pl[[i]] = image(vcv[[i]], main = names(vcv)[i], ylab = "", xlab = "", sub = "", ...)
+    for (i in 1:n.re) {
+      plots[[i]] = image(vcv[[i]], main = names(vcv)[i], ylab = "", xlab = "", sub = "", ...)
     }
   }
   
   if (show.image) {
-    do.call(gridExtra::grid.arrange, c(pl, ncol = n_col, nrow = n_row))
-    pl_re_all = do.call(gridExtra::arrangeGrob, c(pl, ncol = n_col, nrow = n_row))
+    do.call(gridExtra::grid.arrange, c(plots, ncol = n_col, nrow = n_row))
+    pl_re_all = do.call(gridExtra::arrangeGrob, c(plots, ncol = n_col, nrow = n_row))
   }
   
   # models with random.effects given by the user, or without phylogenies (NA,
@@ -352,12 +352,12 @@ pglmm_plot_ranef <- function(
     if(inherits(tree, "phylo")){
       if(!ape::is.ultrametric(tree)){
         # correct round offs, force to be ultrametric
-        h <- diag(ape::vcv(tree))
-        d <- max(h) - h
-        ii <- sapply(1:ape::Ntip(tree), function(x,y) which(y==x), y = tree$edge[,2])
-        tree$edge.length[ii] <- tree$edge.length[ii] + d
+        tip.depth <- diag(ape::vcv(tree))
+        depth.diff <- max(tip.depth) - tip.depth
+        tip.edge <- sapply(1:ape::Ntip(tree), function(x,y) which(y==x), y = tree$edge[,2])
+        tree$edge.length[tip.edge] <- tree$edge.length[tip.edge] + depth.diff
       }
-      hc <- ape::as.hclust.phylo(tree)
+      clust <- ape::as.hclust.phylo(tree)
     } else {
       phyr_warn("Tree of species is not a phylogeny, skipped")
       add.tree.sp = FALSE
@@ -369,10 +369,10 @@ pglmm_plot_ranef <- function(
     if(inherits(tree_site, "phylo")){
       if(!ape::is.ultrametric(tree_site)){
         # correct round offs, force to be ultrametric
-        h <- diag(ape::vcv(tree_site))
-        d <- max(h) - h
-        ii <- sapply(1:ape::Ntip(tree_site), function(x,y) which(y==x), y = tree_site$edge[,2])
-        tree_site$edge.length[ii] <- tree_site$edge.length[ii] + d
+        tip.depth <- diag(ape::vcv(tree_site))
+        depth.diff <- max(tip.depth) - tip.depth
+        tip.edge <- sapply(1:ape::Ntip(tree_site), function(x,y) which(y==x), y = tree_site$edge[,2])
+        tree_site$edge.length[tip.edge] <- tree_site$edge.length[tip.edge] + depth.diff
       }
       hc_site <- ape::as.hclust.phylo(tree_site)
     } else {
@@ -382,10 +382,10 @@ pglmm_plot_ranef <- function(
   }
   
   # simulated data
-  sim <- vector("list", length = nv)
-  for(i in 1:nv){
+  sim <- vector("list", length = n.re)
+  for(i in 1:n.re){
     Y <- array(rmvnorm_cov(as.matrix(vcv[[i]]), 1))
-    dat.sim = data.frame(site = dss$site, sp = dss$sp, Y = Y)
+    dat.sim = data.frame(site = sp.site$site, sp = sp.site$sp, Y = Y)
     Y.mat <- reshape(data = dat.sim, timevar = "sp", idvar = "site", direction = "wide", sep = "")
     row.names(Y.mat) = Y.mat$site
     Y.mat$site = NULL
@@ -393,13 +393,13 @@ pglmm_plot_ranef <- function(
     sim[[i]] <- as(as.matrix(Y.mat), "denseMatrix")
     # reorder data to match cov matrix
     if (has.cov) {
-      spll = if(inherits(cov_ranef_update[[sp.var]], "phylo")){
+      sp.levels = if(inherits(cov_ranef_update[[sp.var]], "phylo")){
         cov_ranef_update[[sp.var]]$tip.label
       } else {
         rownames(cov_ranef_update[[sp.var]])
       }
-      if(all(names(Y.mat) %in% spll)){
-        sim[[i]] = sim[[i]][, spll]
+      if(all(names(Y.mat) %in% sp.levels)){
+        sim[[i]] = sim[[i]][, sp.levels]
       }
       # bipartite problems
       sitell = if(inherits(cov_ranef_update[[site.var]], "phylo")){
@@ -414,28 +414,28 @@ pglmm_plot_ranef <- function(
   }
   names(sim) <- names(random.effects)
   
-  pl_sim = vector("list", length = nv)
+  pl_sim = vector("list", length = n.re)
   names(pl_sim) = names(random.effects)
-  for (i in 1:nv) {
+  for (i in 1:n.re) {
     if(add.tree.sp & !add.tree.site){ # only add tree for sp
-      plx = image(sim[[i]], main = names(sim)[i], 
+      img.k = image(sim[[i]], main = names(sim)[i], 
                   ylab = ifelse(site.var == "site", "Site", site.var), 
                   xlab = ifelse(sp.var == "sp", "Species", sp.var), 
                   sub = "", scales = list(tck = c(1,0)),
                   legend = list(top = list(fun = latticeExtra::dendrogramGrob, 
-                                           args = list(x = as.dendrogram(hc), 
+                                           args = list(x = as.dendrogram(clust), 
                                                        side = "top", size = tree.size))), ...)
     }
     
     if(!add.tree.sp & !add.tree.site){ # not to add trees 
-      plx = image(sim[[i]], main = names(sim)[i],
+      img.k = image(sim[[i]], main = names(sim)[i],
                   ylab = ifelse(site.var == "site", "Site", site.var), 
                   xlab = ifelse(sp.var == "sp", "Species", sp.var), 
                   sub = "", ...)
     }
     
     if(add.tree.site & !add.tree.sp){
-      plx = image(sim[[i]], main = names(sim)[i], 
+      img.k = image(sim[[i]], main = names(sim)[i], 
                   ylab = ifelse(site.var == "site", "Site", site.var), 
                   xlab = ifelse(sp.var == "sp", "Species", sp.var),
                   sub = "", scales = list(tck = c(1,0)), 
@@ -445,19 +445,19 @@ pglmm_plot_ranef <- function(
     }
     
     if(add.tree.sp & add.tree.site){
-      plx = image(sim[[i]], main = names(sim)[i], 
+      img.k = image(sim[[i]], main = names(sim)[i], 
                   ylab = ifelse(site.var == "site", "Site", site.var), 
                   xlab = ifelse(sp.var == "sp", "Species", sp.var),
                   sub = "", scales = list(tck = c(1,0)),
                   legend = list(top = list(fun = latticeExtra::dendrogramGrob, 
-                                           args = list(x = as.dendrogram(hc), 
+                                           args = list(x = as.dendrogram(clust), 
                                                        side = "top", size = tree.size)),
                                 right = list(fun = latticeExtra::dendrogramGrob, 
                                              args = list(x = as.dendrogram(hc_site), 
                                                          side = "right", size = tree.size))), ...)
     }
     
-    pl_sim[[i]] = plx
+    pl_sim[[i]] = img.k
   }
   
   if (show.sim.image) {
@@ -488,24 +488,24 @@ pglmm_plot_ranef <- function(
     return(invisible(list(vcv = lapply(vcv, as.matrix), 
                           sim = lapply(sim, as.matrix), tree = tree, 
                           plt_re_all_in_one = pl_re_all, plt_sim_all_in_one = pl_sim_all,
-                          plt_re_list = pl, plt_sim_list = pl_sim)))
+                          plt_re_list = plots, plt_sim_list = pl_sim)))
   }
   if(show.image){
     return(invisible(list(vcv = lapply(vcv, as.matrix), 
                           sim = lapply(sim, as.matrix), tree = tree, 
-                          plt_re_list = pl, plt_sim_list = pl_sim,
+                          plt_re_list = plots, plt_sim_list = pl_sim,
                           plt_re_all_in_one = pl_re_all)))
   }
   if(show.sim.image) {
     return(invisible(list(vcv = lapply(vcv, as.matrix), 
                           sim = lapply(sim, as.matrix), tree = tree, 
-                          plt_re_list = pl, plt_sim_list = pl_sim,
+                          plt_re_list = plots, plt_sim_list = pl_sim,
                           plt_sim_all_in_one = pl_sim_all)))
   }
   
   return(invisible(list(vcv = lapply(vcv, as.matrix), 
                         sim = lapply(sim, as.matrix), tree = tree, 
-                        plt_re_list = pl, plt_sim_list = pl_sim)))
+                        plt_re_list = plots, plt_sim_list = pl_sim)))
 }
 
 #' @export

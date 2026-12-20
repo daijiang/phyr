@@ -292,28 +292,28 @@ pglmm_compare <- function(formula, family = "gaussian",
     phyr_abort("pglmm_compare() needs data, with one row per species, named as the tips of phy.")
   }
   wexpr <- substitute(weights)
-  fenv <- pglmm_formula_env(formula, parent.frame()) # (the environment of the formula)
-  data <- pglmm_add_weights(data, wexpr, fenv,
+  formula.env <- pglmm_formula_env(formula, parent.frame()) # (the environment of the formula)
+  data <- pglmm_add_weights(data, wexpr, formula.env,
                             function() weights)
   # known sampling variances (pglmm()): the phylogenetic term and the residual
   # (unless add.obs.re = FALSE), with absolute variances, whose starting values
   # are by default those of the fit (not s2.init = 1)
   vexpr <- substitute(samp_var)
-  data <- pglmm_add_samp_var(data, vexpr, fenv,
+  data <- pglmm_add_samp_var(data, vexpr, formula.env,
                              function() samp_var)
   if (!is.null(pglmm_samp_var(data)) && missing(s2.init)) s2.init <- NULL
   oexpr <- substitute(offset)
-  fo <- pglmm_add_offset(formula, data, oexpr, fenv,
+  offset.info <- pglmm_add_offset(formula, data, oexpr, formula.env,
                          function() offset)
-  formula <- fo$formula
-  data <- fo$data
+  formula <- offset.info$formula
+  data <- offset.info$data
   # covariates of the environment of the formula, as columns of data before
   # its rows are resorted (they were used in their own order, that of the rows
   # of data as given, when the rows were resorted to match the phylogeny)
   data <- pglmm_add_env_vars(formula, data)
   sexpr <- substitute(subset)
   rn0 <- rownames(data)
-  data <- pglmm_subset(data, sexpr, fenv, function() subset,
+  data <- pglmm_subset(data, sexpr, formula.env, function() subset,
                        formula)
   # (the species left out by subset are dropped from phy without the warning
   # below)
@@ -377,8 +377,8 @@ pglmm_compare <- function(formula, family = "gaussian",
   # (the species not used, in the order of the rows of the data given)
   z$na.action <- pglmm_na_store(na.action, NULL, rownames(data), rows = sp_order)
   # the covariance matrix of the species in the data (not formed with sparse = TRUE)
-  re1 <- z$random.effects[[1]]
-  z$vcv.phy <- if (length(re1) == 1) list(covar = re1[[1]]) # shares memory, no copy
+  re.first <- z$random.effects[[1]]
+  z$vcv.phy <- if (length(re.first) == 1) list(covar = re.first[[1]]) # shares memory, no copy
   z$H <- as.matrix(z$H)
   if (!bayes) {
     # test of phylogenetic signal: the phylogenetic term is the first parameter
@@ -449,10 +449,10 @@ simulate.pglmm_compare <- function(object, nsim = 1, seed = NULL, ...) {
     # the species of newdata are its row names, as for predict() (it failed
     # with "newdata does not have the variables of the random term"); the
     # rows of the simulations are named as those of newdata
-    nd <- pglmm_compare_newdata(object, args$newdata)
-    args$newdata <- nd
+    newdata.used <- pglmm_compare_newdata(object, args$newdata)
+    args$newdata <- newdata.used
     sim <- do.call(simulate.communityPGLMM, c(list(object, nsim = nsim, seed = seed), args))
-    if (is.null(rownames(sim)) || nrow(sim) == nrow(nd)) rownames(sim) <- rownames(nd)
+    if (is.null(rownames(sim)) || nrow(sim) == nrow(newdata.used)) rownames(sim) <- rownames(newdata.used)
     return(sim)
   }
   sim <- NextMethod()
@@ -492,10 +492,10 @@ pglmm_compare_reorder <- function(object, x) {
   idx <- if (is.null(object$sp_order)) seq_len(n) else match(object$sp_order, sp)
   if (anyNA(idx)) idx <- seq_len(n)
   if (is.null(dim(x))) {
-    a <- attributes(x)
+    attrs <- attributes(x)
     x <- x[idx]
     names(x) <- sp[idx]
-    attributes(x) <- c(attributes(x), a[setdiff(names(a), c("names", names(attributes(x))))])
+    attributes(x) <- c(attributes(x), attrs[setdiff(names(attrs), c("names", names(attributes(x))))])
   } else {
     x <- x[idx, , drop = FALSE]
     rownames(x) <- sp[idx]
