@@ -27,13 +27,13 @@ pglmm_coef_names <- function(object) {
 #' @export
 vcov.communityPGLMM <- function(object, full = FALSE, ...) {
   if (isTRUE(full)) {
-    zc <- pglmm_zi_coefs(object)
-    if (!is.null(zc) && !is.null(object$zi.Bcov)) {
+    zi.coefs <- pglmm_zi_coefs(object)
+    if (!is.null(zi.coefs) && !is.null(object$zi.Bcov)) {
       V <- vcov.communityPGLMM(object)
-      zn <- paste0("zi~", names(zc$coef))
+      zi.names <- paste0("zi~", names(zi.coefs$coef))
       C <- object$zi.Bcov
-      out <- rbind(cbind(V, C), cbind(t(C), zc$cov))
-      dimnames(out) <- list(c(rownames(V), zn), c(rownames(V), zn))
+      out <- rbind(cbind(V, C), cbind(t(C), zi.coefs$cov))
+      dimnames(out) <- list(c(rownames(V), zi.names), c(rownames(V), zi.names))
       return(out)
     }
     phyr_warn("vcov(full = TRUE): only the covariance matrix of the fixed effects is available ",
@@ -161,21 +161,21 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
   mods <- pglmm_ml_models(mods, refit)
   ll <- lapply(mods, logLik)
   npar <- vapply(ll, function(z) attr(z, "df"), 1)
-  llv <- vapply(ll, as.numeric, 1)
-  o <- order(npar)
-  npar <- npar[o]
-  llv <- llv[o]
+  ll.values <- vapply(ll, as.numeric, 1)
+  ord.npar <- order(npar)
+  npar <- npar[ord.npar]
+  ll.values <- ll.values[ord.npar]
   nobs <- n[1]
-  chisq <- c(NA, 2 * diff(llv))
+  chisq <- c(NA, 2 * diff(ll.values))
   df <- c(NA, diff(npar))
   tab <- data.frame(
-    npar = npar, AIC = -2 * llv + 2 * npar, BIC = -2 * llv + log(nobs) * npar,
-    logLik = llv, deviance = -2 * llv, Chisq = chisq, Df = df,
+    npar = npar, AIC = -2 * ll.values + 2 * npar, BIC = -2 * ll.values + log(nobs) * npar,
+    logLik = ll.values, deviance = -2 * ll.values, Chisq = chisq, Df = df,
     "Pr(>Chisq)" = ifelse(!is.na(df) & df > 0, pchisq(pmax(chisq, 0), df, lower.tail = FALSE), NA),
-    row.names = nms[o], check.names = FALSE
+    row.names = nms[ord.npar], check.names = FALSE
   )
-  forms <- vapply(mods[o], function(m) deparse1(formula(m)), "")
-  structure(tab, heading = c(paste0(nms[o], ": ", forms, collapse = "\n"), ""),
+  forms <- vapply(mods[ord.npar], function(m) deparse1(formula(m)), "")
+  structure(tab, heading = c(paste0(nms[ord.npar], ": ", forms, collapse = "\n"), ""),
             class = c("anova", "data.frame"))
 }
 
@@ -214,29 +214,29 @@ pglmm_ml_models <- function(mods, refit = TRUE) {
 # random.effects lists (vectors for all the rows of the data given) are
 # refitted from the data of the call, which must give the same response.
 pglmm_refit <- function(object, ..., data = NULL) {
-  cl <- object$call
-  if (is.null(cl)) {
+  fit.call <- object$call
+  if (is.null(fit.call)) {
     phyr_abort("The model has no call (fitted with an earlier version of phyr): refit it.")
   }
   env <- environment(formula(object))
   if (is.null(env)) env <- parent.frame(2)
   args <- list(...)
-  if ("formula" %nin% names(args)) cl$formula <- formula(object)
+  if ("formula" %nin% names(args)) fit.call$formula <- formula(object)
   stored <- pglmm_refit_stored(object)
   if (stored) {
     if (is.null(data)) data <- object$data
-    cl$subset <- NULL
-    if (".pglmm_weights" %in% names(data)) cl$weights <- quote(.pglmm_weights)
-    if (".pglmm_samp_var" %in% names(data)) cl$samp_var <- quote(.pglmm_samp_var)
-    if (".pglmm_offset" %in% names(data)) cl$offset <- quote(.pglmm_offset)
+    fit.call$subset <- NULL
+    if (".pglmm_weights" %in% names(data)) fit.call$weights <- quote(.pglmm_weights)
+    if (".pglmm_samp_var" %in% names(data)) fit.call$samp_var <- quote(.pglmm_samp_var)
+    if (".pglmm_offset" %in% names(data)) fit.call$offset <- quote(.pglmm_offset)
     env <- new.env(parent = env)
     env$.pglmm_refit_data <- data
-    cl$data <- quote(.pglmm_refit_data)
+    fit.call$data <- quote(.pglmm_refit_data)
   } else if (!is.null(data)) {
     args$data <- data
   }
-  for (a in names(args)) cl[[a]] <- args[[a]]
-  r <- suppressMessages(eval(cl, env))
+  for (a in names(args)) fit.call[[a]] <- args[[a]]
+  r <- suppressMessages(eval(fit.call, env))
   if (!stored && is.null(data) && !isTRUE(all.equal(as.vector(r$Y), as.vector(object$Y)))) {
     phyr_abort("The data of the model have changed since it was fitted (its refit, from the data of its ",
                "call, has another response): fit it again.")
@@ -266,24 +266,24 @@ pglmm_refit_stored <- function(object) is.null(object$call$random.effects)
 #' @method update communityPGLMM
 #' @export
 update.communityPGLMM <- function(object, formula., ..., evaluate = TRUE) {
-  cl <- object$call
-  if (is.null(cl)) {
+  fit.call <- object$call
+  if (is.null(fit.call)) {
     phyr_abort("The model has no call (fitted with an earlier version of phyr): refit it.")
   }
   extras <- match.call(expand.dots = FALSE)$...
   # (the formula of the model, not its expression in the call, which may be a
   # variable of a function that is gone)
-  cl$formula <- if (!missing(formula.)) {
+  fit.call$formula <- if (!missing(formula.)) {
     stats::update.formula(formula(object), formula.)
   } else {
     formula(object)
   }
-  for (a in names(extras)) cl[[a]] <- extras[[a]]
-  if (!evaluate) return(cl)
-  ff <- environment(formula(object))
-  pf <- parent.frame()
-  if (is.null(ff)) ff <- pf
-  eval(cl, pglmm_update_env(cl, list(ff, sys.frames()[[1]], pf)))
+  for (a in names(extras)) fit.call[[a]] <- extras[[a]]
+  if (!evaluate) return(fit.call)
+  formula.env <- environment(formula(object))
+  caller.env <- parent.frame()
+  if (is.null(formula.env)) formula.env <- caller.env
+  eval(fit.call, pglmm_update_env(fit.call, list(formula.env, sys.frames()[[1]], caller.env)))
 }
 
 # The environment where update() evaluates the call of a model: the first of
@@ -292,9 +292,9 @@ update.communityPGLMM <- function(object, formula., ..., evaluate = TRUE) {
 # those evaluated in the data, such as weights) are found, the first one if
 # none has them all. The call is evaluated once, so that the errors of the fit
 # are those of this environment.
-pglmm_update_env <- function(cl, envs) {
+pglmm_update_env <- function(fit.call, envs) {
   in.data <- c("formula", "ziformula", "weights", "samp_var", "offset", "subset")
-  args <- as.list(cl)[-1]
+  args <- as.list(fit.call)[-1]
   args <- args[setdiff(names(args), c("", in.data))]
   v <- unique(unlist(lapply(args, all.vars)))
   for (e in envs) {
@@ -399,18 +399,18 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
     out$fixed <- f
     # the coefficients of zero inflation (logit scale), as broom.mixed for
     # glmmTMB: rows of the component "zi"
-    zc <- pglmm_zi_coefs(x)
-    if (!is.null(zc)) {
-      zse <- sqrt(diag(zc$cov))
-      z <- data.frame(effect = "fixed", group = NA_character_, term = names(zc$coef),
-                      estimate = unname(zc$coef), std.error = unname(zse),
-                      statistic = unname(zc$coef / zse),
-                      p.value = unname(2 * stats::pnorm(-abs(zc$coef / zse))),
+    zi.coefs <- pglmm_zi_coefs(x)
+    if (!is.null(zi.coefs)) {
+      zi.se <- sqrt(diag(zi.coefs$cov))
+      z <- data.frame(effect = "fixed", group = NA_character_, term = names(zi.coefs$coef),
+                      estimate = unname(zi.coefs$coef), std.error = unname(zi.se),
+                      statistic = unname(zi.coefs$coef / zi.se),
+                      p.value = unname(2 * stats::pnorm(-abs(zi.coefs$coef / zi.se))),
                       stringsAsFactors = FALSE)
       if (conf.int) {
-        zci <- confint(x, parm = "zi", level = conf.level)
-        z$conf.low <- unname(zci[, 1])
-        z$conf.high <- unname(zci[, 2])
+        zi.ci <- confint(x, parm = "zi", level = conf.level)
+        z$conf.low <- unname(zi.ci[, 1])
+        z$conf.high <- unname(zi.ci[, 2])
       }
       out$zi <- z
     }
@@ -429,8 +429,8 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
       lhs <- vapply(rownames(vc), function(k) {
         if (k == "residual") return("Observation")
         info <- pglmm_term_info(x, k)
-        l <- if (is.null(info)) sub("\\|.*$", "", k) else info$lhs
-        if (l == "1") "(Intercept)" else l
+        lhs.k <- if (is.null(info)) sub("\\|.*$", "", k) else info$lhs
+        if (lhs.k == "1") "(Intercept)" else lhs.k
       }, "")
       r$group <- ifelse(res, "Residual", sub("^[^|]*\\|", "", rownames(vc)))
       r$term <- paste0("sd__", lhs)
@@ -895,8 +895,8 @@ as.data.frame.ranef.pglmm <- function(x, row.names = NULL, optional = FALSE, ...
     nm <- names(x)[i]
     n.lab <- match("estimate", names(d)) - 1L
     if (is.na(n.lab)) phyr_abort("ranef() output without estimates.")
-    lab <- d[, seq_len(n.lab), drop = FALSE]
-    grp <- if (n.lab == 1) as.character(lab[[1]]) else do.call(paste, c(lapply(lab, as.character), sep = ":"))
+    label.cols <- d[, seq_len(n.lab), drop = FALSE]
+    grp <- if (n.lab == 1) as.character(label.cols[[1]]) else do.call(paste, c(lapply(label.cols, as.character), sep = ":"))
     # (the names of the terms of the formula are "lhs|group"; those of
     # random.effects lists have no covariate)
     bar <- grepl("|", nm, fixed = TRUE)
@@ -935,9 +935,9 @@ re_term_names <- function(object) {
   }
   re.len <- vapply(re, length, 1L)
   out <- character(length(re))
-  nn <- re.len == 3
-  out[nn] <- paste("non-nested", seq_len(sum(nn)))
-  out[!nn] <- paste("nested", seq_len(sum(!nn)))
+  is.nonnested <- re.len == 3
+  out[is.nonnested] <- paste("non-nested", seq_len(sum(is.nonnested)))
+  out[!is.nonnested] <- paste("nested", seq_len(sum(!is.nonnested)))
   out
 }
 
@@ -949,18 +949,18 @@ re_term_names <- function(object) {
 # (fitted before phyr 1.5.0). NULL if unknown (e.g. random.effects given by the
 # user).
 pglmm_term_info <- function(object, term_name) {
-  t <- object$re_terms[[term_name]]
-  if (!is.null(t)) {
-    out <- t[c("group", "lhs", "phy", "nested")]
-    out$repulsion <- if (is.null(t$repulsion)) rep(FALSE, length(t$group)) else t$repulsion
+  term.info <- object$re_terms[[term_name]]
+  if (!is.null(term.info)) {
+    out <- term.info[c("group", "lhs", "phy", "nested")]
+    out$repulsion <- if (is.null(term.info$repulsion)) rep(FALSE, length(term.info$group)) else term.info$repulsion
     return(out)
   }
-  gv <- re_group_vars(term_name)
-  if (is.null(gv)) return(NULL)
-  g <- strsplit(sub("^[^|]*[|]", "", term_name), "@", fixed = TRUE)[[1]]
-  list(group = gv, lhs = trimws(sub("[|].*$", "", term_name)),
-       phy = grepl("__$", trimws(g)), nested = length(gv) == 2,
-       repulsion = rep(FALSE, length(gv)))
+  groups <- re_group_vars(term_name)
+  if (is.null(groups)) return(NULL)
+  group.parts <- strsplit(sub("^[^|]*[|]", "", term_name), "@", fixed = TRUE)[[1]]
+  list(group = groups, lhs = trimws(sub("[|].*$", "", term_name)),
+       phy = grepl("__$", trimws(group.parts)), nested = length(groups) == 2,
+       repulsion = rep(FALSE, length(groups)))
 }
 
 # Labels of the rows of a random term with one value per observation (nested
@@ -969,13 +969,13 @@ pglmm_term_info <- function(object, term_name) {
 # terms stored in the model; otherwise from the row names of its matrix
 # (labels, see re_obs_labels()). obs: the names of the observations.
 pglmm_obs_labels <- function(object, term_name, labels, obs) {
-  t <- object$re_terms[[term_name]]
+  term.info <- object$re_terms[[term_name]]
   keep <- pglmm_kept_rows(object)
-  if (!is.null(t) && !is.null(keep) && length(keep) == length(obs) && !anyDuplicated(t$group) &&
-      all(t$group %in% names(object$data))) {
-    d <- as.data.frame(lapply(t$group, function(g) as.character(object$data[[g]][keep])),
+  if (!is.null(term.info) && !is.null(keep) && length(keep) == length(obs) && !anyDuplicated(term.info$group) &&
+      all(term.info$group %in% names(object$data))) {
+    d <- as.data.frame(lapply(term.info$group, function(g) as.character(object$data[[g]][keep])),
                        stringsAsFactors = FALSE)
-    names(d) <- t$group
+    names(d) <- term.info$group
     return(d)
   }
   re_obs_labels(labels, term_name, obs)
@@ -987,23 +987,23 @@ re_group_vars <- function(term_name) {
   if (is.null(term_name) || is.na(term_name) || !grepl("|", term_name, fixed = TRUE)) {
     return(NULL)
   }
-  g <- sub("^[^|]*[|]", "", term_name)
-  g <- trimws(strsplit(g, "@", fixed = TRUE)[[1]])
-  gsub("__$", "", g)
+  group.parts <- sub("^[^|]*[|]", "", term_name)
+  group.parts <- trimws(strsplit(group.parts, "@", fixed = TRUE)[[1]])
+  gsub("__$", "", group.parts)
 }
 
 # data frame to identify the rows of a random term with one value per observation.
 # labels are the dimnames set by prep_dat_pglmm(), i.e. "B___A" for a term "1|A@B".
 re_obs_labels <- function(labels, term_name, obs) {
-  gv <- re_group_vars(term_name)
-  if (!is.null(labels) && length(gv) == 2 && gv[1] != gv[2]) {
+  groups <- re_group_vars(term_name)
+  if (!is.null(labels) && length(groups) == 2 && groups[1] != groups[2]) {
     parts <- strsplit(labels, "___", fixed = TRUE)
     if (all(lengths(parts) == 2)) {
       out <- data.frame(
         vapply(parts, `[`, "", 2), vapply(parts, `[`, "", 1),
         stringsAsFactors = FALSE
       )
-      names(out) <- gv
+      names(out) <- groups
       return(out)
     }
   }
@@ -1011,7 +1011,7 @@ re_obs_labels <- function(labels, term_name, obs) {
     out <- data.frame(level = labels, stringsAsFactors = FALSE)
     # a phylogenetic term without its non-phylogenetic partner (pglmm_compare()),
     # e.g. "1|sp__": the labels are the levels of sp
-    if (length(gv) == 1 && grepl("__$", term_name) && gv != "obs") names(out) <- gv
+    if (length(groups) == 1 && grepl("__$", term_name) && groups != "obs") names(out) <- groups
     return(out)
   }
   data.frame(obs = obs, stringsAsFactors = FALSE)
@@ -1021,8 +1021,8 @@ re_obs_labels <- function(labels, term_name, obs) {
 # predictors are dropped by get_design_matrix()); NULL if it cannot be determined.
 pglmm_kept_rows <- function(object) {
   n <- nrow(object$X)
-  nd <- nrow(object$data)
-  if (is.null(nd) || nd == n) {
+  n.data <- nrow(object$data)
+  if (is.null(n.data) || n.data == n) {
     return(seq_len(n))
   }
   keep <- match(rownames(object$X), rownames(object$data))
@@ -1073,8 +1073,8 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
   }
   term.names <- re_term_names(object)
   n <- length(object$H)
-  fac <- if (is.null(object$iV)) pglmm_iV_object_factors(object) else NULL
-  iVH <- as.vector(pglmm_iV_mult(object, as.vector(object$H), fac))
+  iV.factors <- if (is.null(object$iV)) pglmm_iV_object_factors(object) else NULL
+  iVH <- as.vector(pglmm_iV_mult(object, as.vector(object$H), iV.factors))
   ZiVZt <- NULL
   obs <- rownames(object$X)
   if (is.null(obs)) obs <- seq_len(n)
@@ -1087,18 +1087,18 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
     re.i <- re[[i]]
     rows <- which(as.vector(object$St[k, ]) != 0)
     # rows of Zt are chol(C_k) %*% t(Z_k), thus GZt is G_k %*% t(Z_k)
-    gv <- gsub("__$", "", names(re.i)[2])
-    if (!length(gv) || is.na(gv) || gv == "") gv <- "level"
+    groups <- gsub("__$", "", names(re.i)[2])
+    if (!length(groups) || is.na(groups) || groups == "") groups <- "level"
     d <- data.frame(levels(re.i[[2]]), stringsAsFactors = FALSE)
-    names(d) <- gv
+    names(d) <- groups
     d$estimate <- s2r[k] * as.vector(crossprod(
       chol(as.matrix(re.i[[3]])), as.vector(object$Zt[rows, , drop = FALSE] %*% iVH)
     ))
     if (condVar) {
       # diag(G Z' iV Z G), with G Z' = s2 R' Zt_k and R = chol(C_k)
-      if (is.null(ZiVZt)) ZiVZt <- pglmm_ZiVZt(object, fac)
-      tR <- t(chol(as.matrix(re.i[[3]])))
-      v <- s2r[k] * diag(as.matrix(re.i[[3]])) - s2r[k]^2 * rowSums((tR %*% ZiVZt[rows, rows, drop = FALSE]) * tR)
+      if (is.null(ZiVZt)) ZiVZt <- pglmm_ZiVZt(object, iV.factors)
+      chol.cov <- t(chol(as.matrix(re.i[[3]])))
+      v <- s2r[k] * diag(as.matrix(re.i[[3]])) - s2r[k]^2 * rowSums((chol.cov %*% ZiVZt[rows, rows, drop = FALSE]) * chol.cov)
       d$se <- sqrt(pmax(v, 0))
     }
     out[[i]] <- d
@@ -1110,16 +1110,16 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
     N <- object$nested[[j]]
     if (re.len[i] == 4) { # list(1, sp, covar, site)
       keep <- pglmm_kept_rows(object)
-      gv <- names(re.i)[c(2, 4)]
-      if (is.null(gv) || anyNA(gv) || any(gv == "")) gv <- re_group_vars(term.names[i])
-      if (length(gv) != 2 || gv[1] == gv[2]) gv <- c("group1", "group2")
+      groups <- names(re.i)[c(2, 4)]
+      if (is.null(groups) || anyNA(groups) || any(groups == "")) groups <- re_group_vars(term.names[i])
+      if (length(groups) != 2 || groups[1] == groups[2]) groups <- c("group1", "group2")
       if (is.null(keep) || length(re.i[[2]]) < max(keep)) {
         d <- data.frame(obs = obs, stringsAsFactors = FALSE)
       } else {
         d <- data.frame(as.character(re.i[[2]])[keep], as.character(re.i[[4]])[keep],
           stringsAsFactors = FALSE
         )
-        names(d) <- gsub("__$", "", gv)
+        names(d) <- gsub("__$", "", groups)
       }
     } else {
       d <- pglmm_obs_labels(object, term.names[i], rownames(N), obs)
@@ -1127,8 +1127,8 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
     n.lab <- ncol(d)
     d$estimate <- s2n[j] * as.vector(N %*% iVH)
     if (condVar) {
-      Nd <- as.matrix(N)
-      v <- s2n[j] * diag(Nd) - s2n[j]^2 * rowSums(t(pglmm_iV_mult(object, Nd, fac)) * Nd)
+      N.dense <- as.matrix(N)
+      v <- s2n[j] * diag(N.dense) - s2n[j]^2 * rowSums(t(pglmm_iV_mult(object, N.dense, iV.factors)) * N.dense)
       d$se <- sqrt(pmax(v, 0))
     }
     if (names(d)[1] != "obs") d <- re_drop_repeated(d, n.lab)
@@ -1280,11 +1280,11 @@ print.summary.communityPGLMM <- function(x, digits = x$digits, ...) {
 # The number of observations, and of the levels of the grouping variables of
 # the random terms (as lme4), for the printed summaries
 pglmm_print_nobs <- function(x, label = "Number of observations", groups = TRUE) {
-  g <- if (groups) unique(unlist(lapply(x$re_terms, `[[`, "group")))
-  g <- g[g %in% names(x$data)]
-  lv <- vapply(g, function(v) length(unique(x$data[[v]][!is.na(x$data[[v]])])), 1L)
+  group.parts <- if (groups) unique(unlist(lapply(x$re_terms, `[[`, "group")))
+  group.parts <- group.parts[group.parts %in% names(x$data)]
+  lv <- vapply(group.parts, function(v) length(unique(x$data[[v]][!is.na(x$data[[v]])])), 1L)
   cat("\n", label, ": ", nobs(x),
-      if (length(g)) paste0("; groups: ", paste(g, lv, sep = ", ", collapse = "; ")),
+      if (length(group.parts)) paste0("; groups: ", paste(group.parts, lv, sep = ", ", collapse = "; ")),
       "\n", sep = "")
 }
 
@@ -1326,8 +1326,8 @@ pglmm_print_summary <- function(x, digits) {
   print(w, digits = digits)
   # (I2 of the terms and test of residual heterogeneity, with known sampling variances)
   if (!is.null(x$samp_var)) {
-    h <- tryCatch(pglmm_heterogeneity(x), error = function(e) NULL)
-    if (!is.null(h)) pglmm_print_heterogeneity(h, digits)
+    het <- tryCatch(pglmm_heterogeneity(x), error = function(e) NULL)
+    if (!is.null(het)) pglmm_print_heterogeneity(het, digits)
   }
   pglmm_print_nobs(x)
 
@@ -1461,7 +1461,7 @@ pglmm_is_singular <- function(x, tol = 1e-4) {
 }
 
 # Names of the random terms whose standard deviation is below tol (for
-# gaussian models, ss is already relative to the residual standard deviation;
+# gaussian models, sd.terms is already relative to the residual standard deviation;
 # with known sampling variances, it is divided by their root mean square),
 # for an average level: multiplied by the square root of the mean variance of
 # the levels of the term (the scale factor), which is far from one for
@@ -1469,16 +1469,16 @@ pglmm_is_singular <- function(x, tol = 1e-4) {
 # standardized to a determinant of one
 pglmm_boundary_terms <- function(x, tol = 1e-4) {
   if (pglmm_is_bayes(x) || is.null(x$ss)) return(character(0))
-  ss <- abs(x$ss)
-  ss <- ss[names(ss) != "residual"]
-  if (!is.null(x$samp_var)) ss <- ss / sqrt(mean(x$samp_var))
-  sf <- rep(1, length(ss))
-  if (!is.null(names(ss)) && !is.null(names(x$scale_factors))) {
-    m <- x$scale_factors[names(ss)]
-    ok <- is.finite(m) & m > 0
-    sf[ok] <- m[ok]
+  sd.terms <- abs(x$ss)
+  sd.terms <- sd.terms[names(sd.terms) != "residual"]
+  if (!is.null(x$samp_var)) sd.terms <- sd.terms / sqrt(mean(x$samp_var))
+  scale.factors <- rep(1, length(sd.terms))
+  if (!is.null(names(sd.terms)) && !is.null(names(x$scale_factors))) {
+    scale.terms <- x$scale_factors[names(sd.terms)]
+    ok <- is.finite(scale.terms) & scale.terms > 0
+    scale.factors[ok] <- scale.terms[ok]
   }
-  names(ss)[is.finite(ss) & ss * sqrt(sf) < tol]
+  names(sd.terms)[is.finite(sd.terms) & sd.terms * sqrt(scale.factors) < tol]
 }
 
 # Message of pglmm() and pglmm_compare() for a fit at the boundary

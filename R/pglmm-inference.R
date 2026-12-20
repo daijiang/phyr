@@ -42,11 +42,11 @@
 #'
 pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   if (pglmm_is_bayes(x)) phyr_abort("pglmm_profile_LRT only works with models fitted with `bayes = FALSE`")
-  nre <- sum(names(x$ss) != "residual")
+  n.re <- sum(names(x$ss) != "residual")
   if (missing(re.number) || !length(re.number) || anyNA(re.number) ||
-      any(!re.number %in% seq_len(nre))) {
-    phyr_abort("re.number must give the random term(s) to test, as positions in x$ss (1 to ", nre,
-               ", without the residual): ", paste0(seq_len(nre), " = ", names(x$ss)[seq_len(nre)],
+      any(!re.number %in% seq_len(n.re))) {
+    phyr_abort("re.number must give the random term(s) to test, as positions in x$ss (1 to ", n.re,
+               ", without the residual): ", paste0(seq_len(n.re), " = ", names(x$ss)[seq_len(n.re)],
                                                     collapse = ", "), ".")
   }
   n <- dim(x$X)[1]
@@ -70,7 +70,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   # parameters, which are not estimated again; with other random terms that
   # could take up the variance of the terms tested, the statistic is too large
   # (the residual variance of gaussian models is profiled out)
-  if (nre > df) {
+  if (n.re > df) {
     phyr_warn("The likelihood ratio test of this fit is conditional on the estimates of the other ",
               "variances (they are not estimated again), and is anticonservative with several ",
               "random terms: compare the models fitted with and without the term(s) with anova(), ",
@@ -87,9 +87,9 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   }
   if (!is.null(x$sparse)) {
     if (x$family == "gaussian") {
-      nt <- length(x$sparse$theta)
-      LR <- pglmm_sparse_LL(par[seq_len(nt)], x$sparse$pre, x$REML) -
-        pglmm_sparse_LL(x$ss[seq_len(nt)], x$sparse$pre, x$REML)
+      n.terms <- length(x$sparse$theta)
+      LR <- pglmm_sparse_LL(par[seq_len(n.terms)], x$sparse$pre, x$REML) -
+        pglmm_sparse_LL(x$ss[seq_len(n.terms)], x$sparse$pre, x$REML)
     } else {
       XH <- cbind(x$X, as.vector(x$H))
       LR <- pglmm_sparse_glmm_LL(par, x$sparse$pre, x$sparse$w, XH, x$REML, x$sparse$has.obs) -
@@ -267,21 +267,21 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   # simulated responses: the data of the fits (their rows, with the variables
   # of both models; see pglmm_refit()), or with random.effects lists, the
   # data of the call (all rows, also those dropped for missing values)
-  cl <- small$call
-  if (is.null(cl)) phyr_abort("The models have no call (fitted with an earlier version of phyr): refit them.")
+  call.small <- small$call
+  if (is.null(call.small)) phyr_abort("The models have no call (fitted with an earlier version of phyr): refit them.")
   if (pglmm_refit_stored(small) && pglmm_refit_stored(big)) {
-    d0 <- big$data
-    i <- match(rownames(d0), rownames(small$data))
-    if (anyNA(i) || nrow(small$data) != nrow(d0)) {
+    data.big <- big$data
+    i <- match(rownames(data.big), rownames(small$data))
+    if (anyNA(i) || nrow(small$data) != nrow(data.big)) {
       phyr_abort("The rows used to fit the models cannot be found in their data.")
     }
-    for (v in setdiff(names(small$data), names(d0))) d0[[v]] <- small$data[[v]][i]
+    for (v in setdiff(names(small$data), names(data.big))) data.big[[v]] <- small$data[[v]][i]
   } else {
     env <- environment(formula(small))
     if (is.null(env)) env <- parent.frame()
-    d0 <- as.data.frame(eval(cl$data, env))
+    data.big <- as.data.frame(eval(call.small$data, env))
   }
-  rows <- match(rownames(small$data), rownames(d0))
+  rows <- match(rownames(small$data), rownames(data.big))
   if (anyNA(rows) || nrow(small$X) != length(rows)) {
     phyr_abort("The rows used to fit the models cannot be found in their data.")
   }
@@ -323,24 +323,24 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
   if (!is.null(rf.small) && !is.null(rf.big)) {
     one <- function(k) {
       tryCatch({
-        l0 <- suppressWarnings(rf.small(Y[, k]))
-        l1 <- suppressWarnings(rf.big(Y[map, k]))
-        max(2 * (l1 - l0), 0)
+        ll.small <- suppressWarnings(rf.small(Y[, k]))
+        ll.big <- suppressWarnings(rf.big(Y[map, k]))
+        max(2 * (ll.big - ll.small), 0)
       }, error = function(e) conditionMessage(e))
     }
   } else one <- function(k) {
-    d <- d0
-    y <- rep(NA_real_, nrow(d))
+    data.sim <- data.big
+    y <- rep(NA_real_, nrow(data.sim))
     y[rows] <- if (binom && has.w) Y[, k] / size else Y[, k]
-    d$.pglmm_ysim <- y
+    data.sim$.pglmm_ysim <- y
     if (binom) {
-      d$.pglmm_size <- NA_real_
-      d$.pglmm_size[rows] <- size
+      data.sim$.pglmm_size <- NA_real_
+      data.sim$.pglmm_size[rows] <- size
     }
     tryCatch({
-      l0 <- logLik(suppressWarnings(pglmm_refit(small, formula = f.small, data = d)))
-      l1 <- logLik(suppressWarnings(pglmm_refit(big, formula = f.big, data = d)))
-      max(2 * (as.numeric(l1) - as.numeric(l0)), 0)
+      ll.small <- logLik(suppressWarnings(pglmm_refit(small, formula = f.small, data = data.sim)))
+      ll.big <- logLik(suppressWarnings(pglmm_refit(big, formula = f.big, data = data.sim)))
+      max(2 * (as.numeric(ll.big) - as.numeric(ll.small)), 0)
     }, error = function(e) conditionMessage(e))
   }
   ncores <- if (.Platform$OS.type == "windows") 1L else max(1L, as.integer(ncores))
@@ -473,15 +473,15 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
   if (!is.numeric(level) || length(level) != 1 || level <= 0 || level >= 1) {
     phyr_abort("level must be a number between 0 and 1.")
   }
-  bn <- rownames(object$B)
-  if (is.null(bn)) bn <- colnames(object$X)
-  B <- setNames(as.vector(object$B), bn)
-  vc <- VarCorr(object)
-  vnames <- rownames(vc)
+  fixed.names <- rownames(object$B)
+  if (is.null(fixed.names)) fixed.names <- colnames(object$X)
+  B <- setNames(as.vector(object$B), fixed.names)
+  var.corr <- VarCorr(object)
+  vnames <- rownames(var.corr)
   # the coefficients of zero inflation (bayes = FALSE)
-  zc <- pglmm_zi_coefs(object)
-  if (!is.null(zc)) names(zc$coef) <- paste0("zi~", names(zc$coef))
-  znames <- names(zc$coef)
+  zi.coefs <- pglmm_zi_coefs(object)
+  if (!is.null(zi.coefs)) names(zi.coefs$coef) <- paste0("zi~", names(zi.coefs$coef))
+  znames <- names(zi.coefs$coef)
   all <- c(names(B), vnames, znames)
   if (missing(parm)) {
     parm <- all
@@ -498,35 +498,35 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
                  paste(all, collapse = ", "), ".")
     }
   }
-  a <- (1 - level) / 2
-  pct <- paste(format(100 * c(a, 1 - a), trim = TRUE, scientific = FALSE, digits = 3), "%")
+  alpha <- (1 - level) / 2
+  pct <- paste(format(100 * c(alpha, 1 - alpha), trim = TRUE, scientific = FALSE, digits = 3), "%")
   out <- matrix(NA_real_, length(parm), 2, dimnames = list(parm, pct))
 
   if (pglmm_is_bayes(object)) {
     ci <- if (abs(level - 0.95) > 1e-8) {
-      pglmm_bayes_ci(object, names(B), vnames, a)
+      pglmm_bayes_ci(object, names(B), vnames, alpha)
     } else {
-      rbind(as.matrix(object$B.ci), as.matrix(vc[, c("lower.CI", "upper.CI")]))
+      rbind(as.matrix(object$B.ci), as.matrix(var.corr[, c("lower.CI", "upper.CI")]))
     }
     rownames(ci) <- all
     out[] <- ci[parm, , drop = FALSE]
     return(out)
   }
 
-  fx <- intersect(parm, names(B))
-  if (length(fx)) {
+  parm.fixed <- intersect(parm, names(B))
+  if (length(parm.fixed)) {
     se <- setNames(as.vector(object$B.se), names(B))
-    z <- qnorm(1 - a)
-    out[fx, ] <- cbind(B[fx] - z * se[fx], B[fx] + z * se[fx])
+    z <- qnorm(1 - alpha)
+    out[parm.fixed, ] <- cbind(B[parm.fixed] - z * se[parm.fixed], B[parm.fixed] + z * se[parm.fixed])
   }
-  zx <- intersect(parm, znames)
-  if (length(zx)) {
-    se <- setNames(sqrt(diag(zc$cov)), znames)
-    z <- qnorm(1 - a)
-    out[zx, ] <- cbind(zc$coef[zx] - z * se[zx], zc$coef[zx] + z * se[zx])
+  parm.zi <- intersect(parm, znames)
+  if (length(parm.zi)) {
+    se <- setNames(sqrt(diag(zi.coefs$cov)), znames)
+    z <- qnorm(1 - alpha)
+    out[parm.zi, ] <- cbind(zi.coefs$coef[parm.zi] - z * se[parm.zi], zi.coefs$coef[parm.zi] + z * se[parm.zi])
   }
-  rv <- intersect(parm, vnames)
-  if (!length(rv)) return(out)
+  parm.var <- intersect(parm, vnames)
+  if (!length(parm.var)) return(out)
   prof <- pglmm_profile_fun(object)
   if (is.null(prof)) {
     phyr_inform("Profile intervals of the variances are only available for models fitted with ",
@@ -535,7 +535,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
     return(out)
   }
   cut <- qchisq(level, 1) / 2
-  for (k in rv) out[k, ] <- pglmm_profile_ci(prof, k, cut)
+  for (k in parm.var) out[k, ] <- pglmm_profile_ci(prof, k, cut)
   if (prof$env$better > 1e-4) {
     phyr_warn("The profile found a log-likelihood larger than that of the fit by ",
               signif(prof$env$better, 2), ": the fit may not be at the optimum.")
@@ -545,212 +545,212 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
 
 # Profile likelihood of the variances of a model fitted with sparse = TRUE
 # (gaussian) or method = "Laplace": a list with the estimates v of the
-# variances (named as the rows of VarCorr()), the log-likelihood ll0 at the
+# variances (named as the rows of VarCorr()), the log-likelihood ll.hat at the
 # estimates, and the function prof(k, value), the log-likelihood maximized over
 # the other parameters with the variance(s) k at value (NULL if not available).
 # The other parameters are optimized with pglmm_laplace_optim(), on the scales
 # of the fits: variances multiplied by the scale factors of their terms, and
 # for ML Laplace fits, the fixed effects divided by their standard errors.
 pglmm_profile_fun <- function(object) {
-  sp <- object$sparse
-  if (is.null(sp) || is.null(sp$pre)) return(NULL)
-  pre <- sp$pre
-  vc <- VarCorr(object)
-  vnames <- rownames(vc)
-  sfa <- object$scale_factors
-  sf <- ifelse(vnames %in% names(sfa), sfa[vnames], 1)
-  sf[!is.finite(sf) | sf <= 0] <- 1
-  names(sf) <- vnames
-  v <- setNames(vc$Variance, vnames)
+  sparse.info <- object$sparse
+  if (is.null(sparse.info) || is.null(sparse.info$pre)) return(NULL)
+  setup <- sparse.info$pre
+  var.corr <- VarCorr(object)
+  vnames <- rownames(var.corr)
+  scale.factors.all <- object$scale_factors
+  scale.factors <- ifelse(vnames %in% names(scale.factors.all), scale.factors.all[vnames], 1)
+  scale.factors[!is.finite(scale.factors) | scale.factors <= 0] <- 1
+  names(scale.factors) <- vnames
+  v <- setNames(var.corr$Variance, vnames)
 
   if (pglmm_is_laplace(object)) {
     REML <- isTRUE(object$REML)
-    lp <- pglmm_laplace_prep(pre, object$X, object$Y, object$size, object$family, sp$has.obs,
+    lap <- pglmm_laplace_prep(setup, object$X, object$Y, object$size, object$family, sparse.info$has.obs,
                              object$offset, wt = pglmm_laplace_wt(object), Zz = object$sparse$Zz)
-    p <- lp$p
+    p <- lap$p
     tnames <- names(object$ss) # the terms in the order of the fit, then 1|obs
-    nt <- length(tnames) - sp$has.obs
-    st <- new.env(parent = emptyenv())
-    st$beta <- st$beta0 <- as.vector(object$B)
-    st$v <- rep(0, pre$q)
-    st$o <- rep(0, nrow(object$X))
-    phi0 <- if (lp$has.disp) pglmm_phi_of(object, lp)
+    n.terms <- length(tnames) - sparse.info$has.obs
+    state <- new.env(parent = emptyenv())
+    state$beta <- state$beta0 <- as.vector(object$B)
+    state$v <- rep(0, setup$q)
+    state$o <- rep(0, nrow(object$X))
+    phi0 <- if (lap$has.disp) pglmm_phi_of(object, lap)
     # all parameters y: (b for ML), the variances in the order of tnames, (phi)
-    y0 <- c(if (!REML) as.vector(object$B), v[tnames], phi0)
-    iv <- (if (REML) 0 else p) + seq_along(tnames)
-    sc <- c(if (!REML) as.vector(object$B.se), 1 / sf[tnames], rep(1, lp$ndisp))
-    sc[!is.finite(sc) | sc <= 0] <- 1
+    par.hat <- c(if (!REML) as.vector(object$B), v[tnames], phi0)
+    idx.var.par <- (if (REML) 0 else p) + seq_along(tnames)
+    par.scale <- c(if (!REML) as.vector(object$B.se), 1 / scale.factors[tnames], rep(1, lap$ndisp))
+    par.scale[!is.finite(par.scale) | par.scale <= 0] <- 1
     lower <- c(if (!REML) rep(-Inf, p), rep(pglmm_var_lb, length(tnames)),
-               if (lp$has.disp) lp$disp.lower)
-    at <- new.env(parent = emptyenv())
+               if (lap$has.disp) lap$disp.lower)
+    last.eval <- new.env(parent = emptyenv())
     ll <- function(y) {
       par <- y
-      par[iv] <- sqrt(pmax(y[iv], 0))
-      at$y <- y
-      pglmm_laplace_ll(par, lp, st, REML, fit.beta = REML, keep = at)
+      par[idx.var.par] <- sqrt(pmax(y[idx.var.par], 0))
+      last.eval$y <- y
+      pglmm_laplace_ll(par, lap, state, REML, fit.beta = REML, keep = last.eval)
     }
     grad <- function(y) {
-      if (!identical(at$y, y)) ll(y)
+      if (!identical(last.eval$y, y)) ll(y)
       out <- rep(NA_real_, length(y))
-      if (is.null(at$md)) return(out)
-      gr <- tryCatch(pglmm_laplace_grad(at$md, at$ss, lp, REML, REML, phi = at$phi),
+      if (is.null(last.eval$md)) return(out)
+      grad.list <- tryCatch(pglmm_laplace_grad(last.eval$md, last.eval$ss, lap, REML, REML, phi = last.eval$phi),
                      error = function(e) NULL)
-      if (is.null(gr)) return(out)
-      if (!REML) out[seq_len(p)] <- gr$beta
-      it <- seq_len(nt)
-      out[iv[it]] <- gr$theta / (2 * at$ss[it])
-      if (sp$has.obs) out[iv[nt + 1]] <- gr$s2
-      if (lp$has.disp && !is.null(gr$phi)) out[length(out) - lp$ndisp + seq_len(lp$ndisp)] <- gr$phi
+      if (is.null(grad.list)) return(out)
+      if (!REML) out[seq_len(p)] <- grad.list$beta
+      term.idx <- seq_len(n.terms)
+      out[idx.var.par[term.idx]] <- grad.list$theta / (2 * last.eval$ss[term.idx])
+      if (sparse.info$has.obs) out[idx.var.par[n.terms + 1]] <- grad.list$s2
+      if (lap$has.disp && !is.null(grad.list$phi)) out[length(out) - lap$ndisp + seq_len(lap$ndisp)] <- grad.list$phi
       out[!is.finite(out)] <- NA
       out
     }
-    ivar <- setNames(iv, tnames)
+    idx.var <- setNames(idx.var.par, tnames)
   } else if (!is.null(object$samp_var)) {
     # known sampling variances (communityPGLMM.gaussian.sparse.sv()): all
     # parameters y are the variances of the terms, then the residual variance
     # (if any), with the fixed effects profiled out (pglmm_sv_eval())
     REML <- isTRUE(object$REML)
-    n <- pre$n
-    p <- pre$p
-    tnames <- names(sp$theta)
-    nt <- length(tnames)
+    n <- setup$n
+    p <- setup$p
+    tnames <- names(sparse.info$theta)
+    n.terms <- length(tnames)
     has.resid <- isTRUE(object$samp_var.resid)
-    cx <- pglmm_x_cond(object$X)
+    x.scaling <- pglmm_x_cond(object$X)
     Y <- as.numeric(object$Y) - pglmm_offset(object)
-    yc <- if (!is.na(cx$int)) mean(Y) else 0
-    XY <- cbind(object$X %*% cx$A, Y - yc)
+    yc <- if (!is.na(x.scaling$int)) mean(Y) else 0
+    XY <- cbind(object$X %*% x.scaling$A, Y - yc)
     w <- 1 / object$samp_var
-    y0 <- c(v[tnames], if (has.resid) object$s2resid[[1]])
-    sc <- c(1 / sf[tnames], if (has.resid) mean(object$samp_var))
-    lower <- c(rep(pglmm_var_lb, nt), if (has.resid) 0)
-    const <- -0.5 * (if (REML) n - p else n) * log(2 * pi) + (if (REML) cx$logdetA else 0)
-    at <- new.env(parent = emptyenv())
+    par.hat <- c(v[tnames], if (has.resid) object$s2resid[[1]])
+    par.scale <- c(1 / scale.factors[tnames], if (has.resid) mean(object$samp_var))
+    lower <- c(rep(pglmm_var_lb, n.terms), if (has.resid) 0)
+    const <- -0.5 * (if (REML) n - p else n) * log(2 * pi) + (if (REML) x.scaling$logdetA else 0)
+    last.eval <- new.env(parent = emptyenv())
     ll <- function(y) {
-      at$y <- y
-      at$ev <- NULL
+      last.eval$y <- y
+      last.eval$ev <- NULL
       ss <- sqrt(pmax(y, 0))
-      ev <- tryCatch(suppressWarnings(pglmm_sv_eval(ss, pre, w, XY, has.resid)),
+      evaluation <- tryCatch(suppressWarnings(pglmm_sv_eval(ss, setup, w, XY, has.resid)),
                      error = function(e) NULL)
-      LL <- pglmm_sparse_glmm_LL_value(ev, REML)
-      if (is.null(ev) || LL >= 1e10) return(-Inf)
-      at$ev <- ev
+      LL <- pglmm_sparse_glmm_LL_value(evaluation, REML)
+      if (is.null(evaluation) || LL >= 1e10) return(-Inf)
+      last.eval$ev <- evaluation
       const - LL
     }
     grad <- function(y) {
-      if (!identical(at$y, y)) ll(y)
+      if (!identical(last.eval$y, y)) ll(y)
       out <- rep(NA_real_, length(y))
-      ev <- at$ev
-      if (is.null(ev)) return(out)
-      g <- tryCatch(-pglmm_sparse_glmm_LL_grad(ev, pre, ev$XH, REML, has.resid),
+      evaluation <- last.eval$ev
+      if (is.null(evaluation)) return(out)
+      grad.val <- tryCatch(-pglmm_sparse_glmm_LL_grad(evaluation, setup, evaluation$XH, REML, has.resid),
                     error = function(e) NULL)
-      if (is.null(g)) return(out)
-      it <- seq_len(nt)
-      out <- g
-      out[it] <- g[it] / (2 * ev$th)
+      if (is.null(grad.val)) return(out)
+      term.idx <- seq_len(n.terms)
+      out <- grad.val
+      out[term.idx] <- grad.val[term.idx] / (2 * evaluation$th)
       out[!is.finite(out)] <- NA
       out
     }
-    ivar <- setNames(seq_along(y0), c(tnames, if (has.resid) "residual"))
+    idx.var <- setNames(seq_along(par.hat), c(tnames, if (has.resid) "residual"))
   } else if (pglmm_engine(object) == "sparse_gaussian") {
     REML <- isTRUE(object$REML)
-    n <- pre$n
-    p <- pre$p
-    tnames <- names(sp$theta)
-    nt <- length(tnames)
-    s2e <- object$s2resid[[1]]
+    n <- setup$n
+    p <- setup$p
+    tnames <- names(sparse.info$theta)
+    n.terms <- length(tnames)
+    s2.resid <- object$s2resid[[1]]
     # all parameters y: the variances of the terms (as s2r, s2n), then the
     # residual variance
-    y0 <- c(v[tnames], s2e)
-    sc <- c(1 / sf[tnames], s2e)
-    lower <- c(rep(pglmm_var_lb, nt), 1e-8)
-    m <- if (REML) n - p else n
-    at <- new.env(parent = emptyenv())
+    par.hat <- c(v[tnames], s2.resid)
+    par.scale <- c(1 / scale.factors[tnames], s2.resid)
+    lower <- c(rep(pglmm_var_lb, n.terms), 1e-8)
+    n.eff <- if (REML) n - p else n
+    last.eval <- new.env(parent = emptyenv())
     ll <- function(y) {
-      s2 <- y[nt + 1]
-      at$y <- y
-      at$ev <- NULL
+      s2 <- y[n.terms + 1]
+      last.eval$y <- y
+      last.eval$ev <- NULL
       if (!(s2 > 0)) return(-Inf)
-      theta <- sqrt(pmax(y[seq_len(nt)], 0) / s2)
+      theta <- sqrt(pmax(y[seq_len(n.terms)], 0) / s2)
       # (CHOLMOD warns about matrices that are not positive definite, for
       # extreme values tried by the optimizer)
-      ev <- tryCatch(suppressWarnings(pglmm_sparse_eval(theta, pre)), error = function(e) NULL)
-      if (is.null(ev) || !is.finite(ev$rss)) return(-Inf)
-      at$ev <- ev
-      at$theta <- theta
-      -0.5 * (m * log(2 * pi * s2) + ev$logdetV + ev$rss / s2 +
-                (if (REML) ev$logdetXiVX else 0))
+      evaluation <- tryCatch(suppressWarnings(pglmm_sparse_eval(theta, setup)), error = function(e) NULL)
+      if (is.null(evaluation) || !is.finite(evaluation$rss)) return(-Inf)
+      last.eval$ev <- evaluation
+      last.eval$theta <- theta
+      -0.5 * (n.eff * log(2 * pi * s2) + evaluation$logdetV + evaluation$rss / s2 +
+                (if (REML) evaluation$logdetXiVX else 0))
     }
     # from the gradient over theta = sqrt(v / s2) (pglmm_sparse_LL_grad())
     grad <- function(y) {
-      if (!identical(at$y, y)) ll(y)
+      if (!identical(last.eval$y, y)) ll(y)
       out <- rep(NA_real_, length(y))
-      if (is.null(at$ev)) return(out)
-      s2 <- y[nt + 1]
-      th <- at$theta
-      gth <- tryCatch(-pglmm_sparse_LL_grad(th, pre, at$ev, REML, s2 = s2), error = function(e) NULL)
-      if (is.null(gth)) return(out)
-      out[seq_len(nt)] <- gth / (2 * th * s2)
-      out[nt + 1] <- -0.5 * (m / s2 - at$ev$rss / s2^2) - sum(gth * th) / (2 * s2)
+      if (is.null(last.eval$ev)) return(out)
+      s2 <- y[n.terms + 1]
+      theta.at <- last.eval$theta
+      grad.theta <- tryCatch(-pglmm_sparse_LL_grad(theta.at, setup, last.eval$ev, REML, s2 = s2), error = function(e) NULL)
+      if (is.null(grad.theta)) return(out)
+      out[seq_len(n.terms)] <- grad.theta / (2 * theta.at * s2)
+      out[n.terms + 1] <- -0.5 * (n.eff / s2 - last.eval$ev$rss / s2^2) - sum(grad.theta * theta.at) / (2 * s2)
       out[!is.finite(out)] <- NA
       out
     }
-    ivar <- setNames(c(seq_len(nt), nt + 1), c(tnames, "residual"))
+    idx.var <- setNames(c(seq_len(n.terms), n.terms + 1), c(tnames, "residual"))
   } else {
     return(NULL)
   }
   # the factorization of the fit, for the updates of the factorizations
   # (pglmm_sparse_factor()); fitted models do not keep it
-  M <- pre$M
+  M <- setup$M
   M@factors <- list()
-  pre$L <- Matrix::Cholesky(M, perm = TRUE, LDL = isTRUE(pre$ldl), super = !isTRUE(pre$ldl))
-  if (pglmm_is_laplace(object)) lp$pre <- pre
+  setup$L <- Matrix::Cholesky(M, perm = TRUE, LDL = isTRUE(setup$ldl), super = !isTRUE(setup$ldl))
+  if (pglmm_is_laplace(object)) lap$pre <- setup
 
-  ll0 <- unname(ll(y0))
+  ll.hat <- unname(ll(par.hat))
   env <- new.env(parent = emptyenv())
   env$better <- 0
   env$start <- list()
   # k can be several variances (all at value), e.g. for pglmm_profile_LRT()
   prof <- function(k, value) {
-    j <- unname(ivar[k])
+    j <- unname(idx.var[k])
     key <- paste(k, collapse = "\r")
-    free <- setdiff(seq_along(y0), j)
-    y <- y0
+    free <- setdiff(seq_along(par.hat), j)
+    y <- par.hat
     y[j] <- value
     if (!length(free)) { # no other parameter (e.g. REML with one term)
       r <- unname(ll(y))
-      if (is.finite(r)) env$better <- max(env$better, r - ll0)
+      if (is.finite(r)) env$better <- max(env$better, r - ll.hat)
       return(r)
     }
     x0 <- env$start[[key]]
-    if (is.null(x0)) x0 <- y0[free] / sc[free]
+    if (is.null(x0)) x0 <- par.hat[free] / par.scale[free]
     f <- function(x) {
-      y[free] <- x * sc[free]
+      y[free] <- x * par.scale[free]
       r <- ll(y)
       if (is.finite(r)) -r else Inf
     }
-    g <- if (!is.null(grad)) {
+    grad.val <- if (!is.null(grad)) {
       function(x) {
-        y[free] <- x * sc[free]
-        -grad(y)[free] * sc[free]
+        y[free] <- x * par.scale[free]
+        -grad(y)[free] * par.scale[free]
       }
     }
-    o <- pglmm_laplace_optim(f, pmax(x0, lower[free] / sc[free]), lower[free] / sc[free],
-                             list(rel.tol = 1e-10, eval.max = 500, iter.max = 500), grad = g)
-    env$start[[key]] <- o$par
-    r <- -unname(o$objective)
-    if (is.finite(r)) env$better <- max(env$better, r - ll0)
+    opt.fit <- pglmm_laplace_optim(f, pmax(x0, lower[free] / par.scale[free]), lower[free] / par.scale[free],
+                             list(rel.tol = 1e-10, eval.max = 500, iter.max = 500), grad = grad.val)
+    env$start[[key]] <- opt.fit$par
+    r <- -unname(opt.fit$objective)
+    if (is.finite(r)) env$better <- max(env$better, r - ll.hat)
     r
   }
   # the typical standard deviation of the terms, for the first steps of the
   # profiles of the variances estimated at zero; when all are at zero (it was
   # zero, and the intervals were [0, 0]), 1 on the scale of the link function
   # (Laplace fits) or the standard deviation of the response
-  scale <- sqrt(mean(v[names(ivar)] * sf[names(ivar)]))
+  scale <- sqrt(mean(v[names(idx.var)] * scale.factors[names(idx.var)]))
   if (!is.finite(scale) || scale <= 0) {
     scale <- if (pglmm_is_laplace(object)) 1 else stats::sd(as.vector(object$Y))
     if (!is.finite(scale) || scale <= 0) scale <- 1
   }
-  list(v = v[names(ivar)], ll0 = ll0, prof = prof, env = env, sf = sf[names(ivar)],
+  list(v = v[names(idx.var)], ll0 = ll.hat, prof = prof, env = env, sf = scale.factors[names(idx.var)],
        scale = scale)
 }
 
@@ -772,26 +772,26 @@ pglmm_profile_ci <- function(prof, k, cut) {
   step0 <- if (s.hat > 0) s.hat / 10 else 0.1 * prof$scale / sqrt(prof$sf[[k]])
   tol <- 1e-4 * max(s.hat, step0)
   limit <- function(dir) {
-    a <- s.hat
-    za <- -sqrt(cut)
+    alpha <- s.hat
+    zeta.a <- -sqrt(cut)
     step <- step0
     for (i in 1:60) {
-      b <- max(a + dir * step, 0)
-      zb <- zeta(b)
-      if (!is.finite(zb)) return(NA_real_)
-      if (zb > 0) {
-        r <- tryCatch(stats::uniroot(zeta, sort(c(a, b)), f.lower = if (dir > 0) za else zb,
-                                     f.upper = if (dir > 0) zb else za, tol = tol)$root,
+      b <- max(alpha + dir * step, 0)
+      zeta.b <- zeta(b)
+      if (!is.finite(zeta.b)) return(NA_real_)
+      if (zeta.b > 0) {
+        r <- tryCatch(stats::uniroot(zeta, sort(c(alpha, b)), f.lower = if (dir > 0) zeta.a else zeta.b,
+                                     f.upper = if (dir > 0) zeta.b else zeta.a, tol = tol)$root,
                       error = function(e) NA_real_)
         return(r)
       }
       if (b == 0) return(0)
       # the next step: 1.2 times the distance to the root extrapolated from
       # the slope of zeta, between 1 and 10 times the previous step
-      slope <- (zb - za) / abs(b - a)
-      step <- if (slope > 0) min(max(1.2 * -zb / slope, step), 10 * step) else 2 * step
-      a <- b
-      za <- zb
+      slope <- (zeta.b - zeta.a) / abs(b - alpha)
+      step <- if (slope > 0) min(max(1.2 * -zeta.b / slope, step), 10 * step) else 2 * step
+      alpha <- b
+      zeta.a <- zeta.b
     }
     NA_real_
   }
@@ -805,21 +805,21 @@ pglmm_profile_ci <- function(prof, k, cut) {
 # and of the log precisions, INLA's internal scale (the quantiles of a
 # variance are exp(-those of its log precision); the marginals of the
 # precisions are inaccurate in their tails near zero)
-pglmm_bayes_ci <- function(object, bnames, vnames, a) {
+pglmm_bayes_ci <- function(object, bnames, vnames, alpha) {
   fit <- object$inla.model
-  mh <- fit$internal.marginals.hyperpar
-  if (is.null(object$hyper.terms) || is.null(mh) ||
+  marg.hyper <- fit$internal.marginals.hyperpar
+  if (is.null(object$hyper.terms) || is.null(marg.hyper) ||
       length(fit$marginals.fixed) != length(bnames)) {
     phyr_abort("This fit has 95% credible intervals only (fitted by phyr 1.9.7 or earlier); refit the ",
                "model for other levels.")
   }
-  fx <- t(vapply(fit$marginals.fixed, function(mg) INLA::inla.qmarginal(c(a, 1 - a), mg), c(0, 0)))
+  parm.fixed <- t(vapply(fit$marginals.fixed, function(mg) INLA::inla.qmarginal(c(alpha, 1 - alpha), mg), c(0, 0)))
   vr <- t(vapply(vnames, function(v) {
     k <- match(v, object$hyper.terms)
     if (is.na(k)) return(c(NA_real_, NA_real_))
-    exp(-INLA::inla.qmarginal(c(1 - a, a), mh[[k]]))
+    exp(-INLA::inla.qmarginal(c(1 - alpha, alpha), marg.hyper[[k]]))
   }, c(0, 0)))
-  rbind(fx, vr)
+  rbind(parm.fixed, vr)
 }
 
 # Refits of a model to new responses ----
@@ -840,7 +840,7 @@ pglmm_bayes_ci <- function(object, bnames, vnames, a) {
 #
 # Warm starts of the variances (start = "fit") save another 10-30% of the
 # time, but the likelihood can have several local optima (e.g. the variances
-# of 1|sp and 1|sp__, nearly confounded), and the fit then sometimes reaches
+# of 1|sparse.info and 1|sp__, nearly confounded), and the fit then sometimes reaches
 # another one than a refit from the call (1 of 100 simulated data sets of a
 # gaussian model of 300 species), so they are not the default.
 
@@ -854,15 +854,15 @@ pglmm_bayes_ci <- function(object, bnames, vnames, a) {
 # estimates ("fit", with variances at or near zero from the default).
 pglmm_refitter <- function(object, start = c("default", "fit")) {
   start <- match.arg(start)
-  sp <- object$sparse
-  if (pglmm_is_bayes(object) || is.null(sp$pre) || is.null(sp$sf) || is.null(sp$control)) {
+  sparse.info <- object$sparse
+  if (pglmm_is_bayes(object) || is.null(sparse.info$pre) || is.null(sparse.info$sf) || is.null(sparse.info$control)) {
     return(NULL)
   }
   # the symbolic factorization (and the positions of the entries of M^-1 of
   # the gradients), once
-  pre <- pglmm_sparse_with_L(sp$pre)
+  setup <- pglmm_sparse_with_L(sparse.info$pre)
   REML <- isTRUE(object$REML)
-  ctl <- sp$control
+  control.fit <- sparse.info$control
   X <- object$X
   n <- nrow(X)
   p <- ncol(X)
@@ -870,62 +870,62 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     # known sampling variances (pglmm_sv_optim())
     has.resid <- isTRUE(object$samp_var.resid)
     # (with start = "fit", variances at or near zero start from their mean)
-    v <- c(unname(sp$theta)^2, if (has.resid) as.numeric(object$s2resid))
+    v <- c(unname(sparse.info$theta)^2, if (has.resid) as.numeric(object$s2resid))
     s2.init <- if (start == "fit") ifelse(v < 1e-4 * max(v), mean(v), v) else object$s2.init
-    off <- pglmm_offset(object)
+    offset.values <- pglmm_offset(object)
     return(function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
-      pglmm_sv_optim(pre, X, y - off, object$samp_var, sp$sf, sp$pairs, REML, has.resid, s2.init,
-                     ctl$reltol, ctl$maxit)$logLik
+      pglmm_sv_optim(setup, X, y - offset.values, object$samp_var, sparse.info$sf, sparse.info$pairs, REML, has.resid, s2.init,
+                     control.fit$reltol, control.fit$maxit)$logLik
     })
   }
   if (pglmm_engine(object) %in% c("sparse_gaussian", "sparse_sv")) {
-    if (!ctl$optimizer %in% c("nlminb", "lbfgs")) return(NULL)
+    if (!control.fit$optimizer %in% c("nlminb", "lbfgs")) return(NULL)
     # (scaled) variances at or near zero start from the default (1) instead:
     # pglmm_optim_corners() checks for a better optimum inside only the
     # variances that do not start at zero
-    v0 <- unname(sp$theta)^2 * sp$sf
-    s2.init <- ifelse(v0 < 1e-4, 1, v0) / sp$sf
+    var.fit <- unname(sparse.info$theta)^2 * sparse.info$sf
+    s2.init <- ifelse(var.fit < 1e-4, 1, var.fit) / sparse.info$sf
     if (start == "default") s2.init <- object$s2.init # (NULL: the default of the fit)
     const <- -0.5 * (if (REML) n - p else n) * log(2 * pi)
-    off <- pglmm_offset(object) # (the model is fitted to y - offset)
+    offset.values <- pglmm_offset(object) # (the model is fitted to y - offset)
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
-      pr <- pglmm_sparse_set_y(pre, X, y - off)
-      op <- pglmm_sparse_gaussian_optim(pr, sp$sf, sp$pairs, REML, s2.init, ctl$reltol, ctl$maxit)
+      pr <- pglmm_sparse_set_y(setup, X, y - offset.values)
+      op <- pglmm_sparse_gaussian_optim(pr, sparse.info$sf, sparse.info$pairs, REML, s2.init, control.fit$reltol, control.fit$maxit)
       const - op$LL
     }
   } else if (pglmm_is_laplace(object)) {
     family <- object$family
     size <- object$size
-    has.obs <- isTRUE(sp$has.obs)
+    has.obs <- isTRUE(sparse.info$has.obs)
     wt <- pglmm_laplace_wt(object)
     B.init <- matrix(as.numeric(object$B), ncol = 1)
-    lp0 <- pglmm_laplace_prep(pre, X, object$Y, size, family, has.obs, object$offset, wt = wt,
+    lap0 <- pglmm_laplace_prep(setup, X, object$Y, size, family, has.obs, object$offset, wt = wt,
                               Zz = object$sparse$Zz)
-    q <- lp0$nt + has.obs
-    if (length(sp$sf) != q || length(object$ss) != q) return(NULL)
-    lower <- c(rep(pglmm_var_lb, q), if (lp0$has.disp) lp0$disp.lower)
+    q <- lap0$nt + has.obs
+    if (length(sparse.info$sf) != q || length(object$ss) != q) return(NULL)
+    lower <- c(rep(pglmm_var_lb, q), if (lap0$has.disp) lap0$disp.lower)
     # variances at or near zero start from the default (0.25) instead (see above)
-    v0 <- unname(object$ss)^2 * sp$sf
-    s20 <- c(ifelse(v0 < 1e-4 * 0.25, 0.25, v0), sp$phi)
+    var.fit <- unname(object$ss)^2 * sparse.info$sf
+    var.init <- c(ifelse(var.fit < 1e-4 * 0.25, 0.25, var.fit), sparse.info$phi)
     if (start == "default") {
       # the starting values of the fit (s2.init: on the scale of the
       # standardized matrices)
-      s0 <- if (length(object$s2.init) == q) object$s2.init * sp$sf else rep(0.25, q)
-      s20 <- c(s0, sp$phi)
+      s0 <- if (length(object$s2.init) == q) object$s2.init * sparse.info$sf else rep(0.25, q)
+      var.init <- c(s0, sparse.info$phi)
     }
-    if (length(s20) != length(lower)) return(NULL)
-    s20 <- pmax(s20, lower)
+    if (length(var.init) != length(lower)) return(NULL)
+    var.init <- pmax(var.init, lower)
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
-      lp <- pglmm_laplace_prep(pre, X, y, size, family, has.obs, object$offset, wt = wt,
+      lap <- pglmm_laplace_prep(setup, X, y, size, family, has.obs, object$offset, wt = wt,
                                Zz = object$sparse$Zz)
-      lp$spec$check(y, size)
-      fit <- pglmm_laplace_fit(lp, sp$sf, sp$pairs, s20, B.init, REML, ctl$reltol, ctl$maxit,
+      lap$spec$check(y, size)
+      fit <- pglmm_laplace_fit(lap, sparse.info$sf, sparse.info$pairs, var.init, B.init, REML, control.fit$reltol, control.fit$maxit,
                                cov = FALSE)
       fit$LL
     }
