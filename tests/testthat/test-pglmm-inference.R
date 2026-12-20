@@ -72,20 +72,7 @@ test_that("the boundary check does not depend on the scale of a gaussian respons
 # of the variances
 
 ci_data <- function(seed = 2, nsp = 40, nsite = 10) {
-  set.seed(seed)
-  phy <- ape::rcoal(nsp, tip.label = paste0("sp", seq_len(nsp)))
-  d <- expand.grid(sp = phy$tip.label, site = paste0("s", seq_len(nsite)), stringsAsFactors = FALSE)
-  d$x <- rnorm(nrow(d))
-  i <- match(d$sp, phy$tip.label)
-  j <- match(d$site, unique(d$site))
-  Cs <- ape::vcv(phy)
-  Cs <- Cs / max(diag(Cs))
-  eta <- 0.3 * d$x + 0.5 * as.vector(t(chol(Cs)) %*% rnorm(nsp))[i] +
-    rnorm(nsp, sd = 0.4)[i] + rnorm(nsite, sd = 0.5)[j]
-  d$y <- eta + rnorm(nrow(d))
-  d$pa <- rbinom(nrow(d), 1, plogis(eta))
-  d$cnt <- rpois(nrow(d), exp(eta))
-  list(d = d, phy = phy)
+  sim_pglmm_data(nsp, nsite, seed, b = 0.3, sd_phy = 0.5, sd_sp = 0.4)
 }
 
 test_that("profile intervals of gaussian ML fits are those of lme4", {
@@ -189,17 +176,7 @@ test_that("profile intervals of variances when all are estimated at zero", {
 # Parametric bootstrap likelihood ratio test: pglmm_boot_LRT()
 
 boot_data <- function(seed = 1, nsp = 20, nsite = 5) {
-  set.seed(seed)
-  phy <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
-  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:nsite), stringsAsFactors = FALSE)
-  u <- as.numeric(t(chol(ape::vcv(phy))) %*% rnorm(nsp))
-  d$x <- rnorm(nrow(d))
-  eta <- u[match(d$sp, phy$tip.label)]
-  d$y <- eta + rnorm(nrow(d))
-  d$pa <- rbinom(nrow(d), 1, plogis(eta))
-  d$n <- sample(1:4, nrow(d), replace = TRUE)
-  d$succ <- rbinom(nrow(d), d$n, plogis(eta))
-  list(d = d, phy = phy)
+  sim_pglmm_data(nsp, nsite, seed, b = 0, sd_site = 0)
 }
 
 test_that("pglmm_boot_LRT() gives the statistic of anova() and a bootstrap p-value", {

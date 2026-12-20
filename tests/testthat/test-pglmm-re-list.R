@@ -2,17 +2,11 @@
 # the random terms of the formula, and as the dense code (sparse = FALSE)
 
 re_list_data <- function(seed = 3, nsp = 25, nsite = 6) {
-  set.seed(seed)
-  phy <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
-  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:nsite), stringsAsFactors = FALSE)
+  s <- sim_pglmm_data(nsp, nsite, seed, b = 0.3)
+  d <- s$d
+  phy <- s$phy
   d$sp <- factor(d$sp, phy$tip.label)
   d$site <- factor(d$site)
-  u <- as.numeric(t(chol(ape::vcv(phy))) %*% rnorm(nsp))
-  d$x <- rnorm(nrow(d))
-  eta <- 0.3 * d$x + u[as.integer(d$sp)] + rnorm(nsite, sd = 0.5)[as.integer(d$site)]
-  d$y <- eta + rnorm(nrow(d))
-  d$pa <- rbinom(nrow(d), 1, plogis(eta))
-  d$cnt <- rpois(nrow(d), exp(eta))
   # covariance matrix of the species, standardized as pglmm() does
   Vp <- ape::vcv(phy)[levels(d$sp), levels(d$sp)]
   Vp <- Vp / mean(diag(Vp))

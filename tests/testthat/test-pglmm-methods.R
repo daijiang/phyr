@@ -2,16 +2,7 @@
 # and pglmm_profile_LRT() as a likelihood ratio test
 
 methods_data <- function(seed = 3, nsp = 30, nsite = 10) {
-  set.seed(seed)
-  phy <- ape::rcoal(nsp, tip.label = paste0("sp", seq_len(nsp)))
-  d <- expand.grid(sp = phy$tip.label, site = paste0("s", seq_len(nsite)), stringsAsFactors = FALSE)
-  d$x <- rnorm(nrow(d))
-  i <- match(d$sp, phy$tip.label)
-  j <- match(d$site, unique(d$site))
-  eta <- 0.4 * d$x + rnorm(nsp, sd = 0.5)[i] + rnorm(nsite, sd = 0.5)[j]
-  d$y <- eta + rnorm(nrow(d))
-  d$pa <- rbinom(nrow(d), 1, plogis(eta))
-  list(d = d, phy = phy)
+  sim_pglmm_data(nsp, nsite, seed, sd_phy = 0, sd_sp = 0.5)
 }
 
 test_that("vcov(), coef(), df.residual() and formula() of pglmm fits", {

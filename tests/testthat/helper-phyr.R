@@ -32,3 +32,30 @@ skip_if_no_inla <- function() {
   testthat::skip_if_not_installed("INLA")
   if (!inla_works()) testthat::skip("INLA is installed but its inla binary does not run here")
 }
+
+# Simulated community data for tests: nsp species of a coalescent tree phy
+# (tips sp1, sp2, ...) at nsite sites (s1, s2, ...), with a covariate x and the
+# linear predictor eta = b0 + b * x + a phylogenetic effect (sd_phy; the
+# covariance matrix of the tree scaled to a maximum of one) + a species effect
+# (sd_sp) + a site effect (sd_site). Responses: y (gaussian), pa (binary), cnt
+# (poisson) and succ of n trials (1 to 4), with fail = n - succ.
+sim_pglmm_data <- function(nsp = 20, nsite = 5, seed = 1, b0 = 0, b = 0.4, sd_phy = 1,
+                           sd_sp = 0, sd_site = 0.5) {
+  set.seed(seed)
+  phy <- ape::rcoal(nsp, tip.label = paste0("sp", seq_len(nsp)))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", seq_len(nsite)), stringsAsFactors = FALSE)
+  i <- match(d$sp, phy$tip.label)
+  j <- match(d$site, unique(d$site))
+  V <- ape::vcv(phy)
+  V <- V / max(V)
+  d$x <- rnorm(nrow(d))
+  eta <- b0 + b * d$x + sd_phy * as.vector(t(chol(V)) %*% rnorm(nsp))[i] +
+    rnorm(nsp, sd = sd_sp)[i] + rnorm(nsite, sd = sd_site)[j]
+  d$y <- eta + rnorm(nrow(d))
+  d$pa <- rbinom(nrow(d), 1, plogis(eta))
+  d$cnt <- rpois(nrow(d), exp(eta))
+  d$n <- sample(1:4, nrow(d), replace = TRUE)
+  d$succ <- rbinom(nrow(d), d$n, plogis(eta))
+  d$fail <- d$n - d$succ
+  list(d = d, phy = phy)
+}
