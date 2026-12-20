@@ -37,3 +37,7 @@ most recent common ancestor, which gives exactly the same matrix without
 building the matrix of all tips: large phylogenies need no more memory than
 the species in the community data.
 }
+\examples{
+x <- align_comm_V(comm_a, phylotree)
+str(x, max.level = 1)
+}

@@ -31,4 +31,7 @@ Southern Ontario see Dinnage (2009) for details. Sites each had two plots which
 experienced a different treatment each; either they have been disturbed (plowed
 1 or 2 years previously), or they were a control plot (undisturbed in recent records).
 }
+\examples{
+str(oldfield, max.level = 1)
+}
 \keyword{datasets}

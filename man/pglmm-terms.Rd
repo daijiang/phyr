@@ -79,3 +79,18 @@ performance does not know these models: \code{performance::r2()} and
 \code{performance::icc()} do not give the values of mixed models. For R2 of these
 models, use \code{rr2::R2()}.
 }
+\examples{
+# community data: abundance of each species at each site
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+dat$shade <- envi$shade[match(dat$site, envi$site)]
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, cov_ranef = list(sp = phy)
+)
+terms(fit)
+head(model.matrix(fit))
+}

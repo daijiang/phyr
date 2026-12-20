@@ -22,6 +22,10 @@ utils::globalVariables(c("effect_type", "lower", "upper", "key",
 #' @author Daijiang Li
 #' @param df A data frame in wide form, i.e. site by species data frame, with site names as row name.
 #' @param warn Whether to warn when any species does not occur in at least one site? Default is `FALSE`.
+#' @examples
+#' comm <- comm_a
+#' comm[, 1] <- 0
+#' dim(rm_sp_noobs(comm))
 #' @export
 #' @return  A site by species data frame.
 rm_sp_noobs = function(df, warn = FALSE) {
@@ -41,6 +45,10 @@ rm_sp_noobs = function(df, warn = FALSE) {
 #'
 #' @param df A data frame in wide form, i.e. site by species data frame, with site names as row name.
 #' @param warn Whether to warn when any site has no species? Default is `FALSE`.
+#' @examples
+#' comm <- comm_a
+#' comm[1, ] <- 0
+#' dim(rm_site_noobs(comm))
 #' @export
 #' @return  A site by species data frame.
 rm_site_noobs = function(df, warn = FALSE) {
@@ -60,6 +68,8 @@ rm_site_noobs = function(df, warn = FALSE) {
 #' @param y A vector.
 #' @return A vector.
 #' @rdname nin
+#' @examples
+#' c("a", "b", "z") %nin% letters[1:3]
 #' @export
 #'
 "%nin%" <- function(x, y) {
@@ -80,6 +90,10 @@ rm_site_noobs = function(df, warn = FALSE) {
 #'   of the tips: a species that is in only one of them gets a column of zeros in the
 #'   other, with a message.
 #' @return A list of the community data (`comm`, and `comm_2` if given) and the phylogeny.
+#' @examples
+#' x <- match_comm_tree(comm_a, phylotree)
+#' dim(x$comm)
+#' ape::Ntip(x$tree)
 #' @export
 #'
 match_comm_tree = function(comm, tree, comm_2 = NULL){
@@ -135,6 +149,10 @@ match_comm_tree = function(comm, tree, comm_2 = NULL){
 #' @param phy A phylogeny with "phylo" as class.
 #' @param corr Whether to return a correlation matrix instead of Var-cov matrix. Default is FALSE.
 #' @return A phylogenetic var-cov matrix.
+#' @examples
+#' V <- vcv2(phylotree)
+#' V[1:3, 1:3]
+#' vcv2(phylotree, corr = TRUE)[1:3, 1:3]
 #' @export
 #'
 vcv2 = function(phy, corr = FALSE){
@@ -171,6 +189,9 @@ vcv2 = function(phy, corr = FALSE){
 #' @param scale.vcv Whether to scale vcv to a correlation matrix. This also applies
 #'   when \code{tree} is a var-covar matrix.
 #' @return A list of the community data and the phylogenetic var-cov matrix.
+#' @examples
+#' x <- align_comm_V(comm_a, phylotree)
+#' str(x, max.level = 1)
 #' @export
 #'
 align_comm_V = function(comm, tree, prune.tree = FALSE, scale.vcv = TRUE){

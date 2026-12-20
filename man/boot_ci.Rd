@@ -17,3 +17,10 @@ A list of confidence intervals.
 \description{
 Implemented only for \code{cor_phylo} objects thus far.
 }
+\examples{
+set.seed(1)
+phy <- ape::rcoal(30, tip.label = paste0("t", 1:30))
+d <- data.frame(species = phy$tip.label, a = rnorm(30), b = rnorm(30))
+cp <- cor_phylo(~ a + b, ~ species, phy, data = d, boot = 20)
+boot_ci(cp)
+}

@@ -23,6 +23,9 @@ pglmm_coef_names <- function(object) {
 #'   only that of the fixed effects (with a warning).
 #' @param ... Ignored.
 #' @return A matrix, with the names of the fixed effects.
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' vcov(fit)
 #' @method vcov communityPGLMM
 #' @export
 vcov.communityPGLMM <- function(object, full = FALSE, ...) {
@@ -63,6 +66,10 @@ vcov.communityPGLMM <- function(object, full = FALSE, ...) {
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param ... Ignored.
 #' @return `coef()`: a named numeric vector; `df.residual()`: a number.
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' coef(fit)
+#' df.residual(fit)
 #' @method coef communityPGLMM
 #' @export
 coef.communityPGLMM <- function(object, ...) {
@@ -92,6 +99,9 @@ df.residual.communityPGLMM <- function(object, ...) {
 #' @param ... Ignored.
 #' @return The formula of the model, as given to [pglmm()] (or
 #'   [pglmm_compare()]).
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' formula(fit)
 #' @method formula communityPGLMM
 #' @export
 formula.communityPGLMM <- function(x, fixed.only = FALSE, ...) {
@@ -126,6 +136,10 @@ formula.communityPGLMM <- function(x, fixed.only = FALSE, ...) {
 #'   `AIC`, `BIC` (with `log(nobs)`), the log-likelihood, the deviance (minus
 #'   twice the log-likelihood), and the likelihood ratio statistic `Chisq`, its
 #'   degrees of freedom and p-value.
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' fit0 <- pglmm(freq ~ shade + (1 | sp) + (1 | site), data = dat)
+#' anova(fit0, fit)
 #' @method anova communityPGLMM
 #' @export
 anova.communityPGLMM <- function(object, ..., refit = TRUE) {
@@ -263,6 +277,10 @@ pglmm_refit_stored <- function(object) is.null(object$call$random.effects)
 #' @param ... Other arguments of [pglmm()] to change.
 #' @param evaluate If `FALSE`, the updated call is returned instead.
 #' @return The refitted model (or its call).
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' # without the phylogenetic term
+#' update(fit, . ~ . - (1 | sp__) + (1 | sp))
 #' @method update communityPGLMM
 #' @export
 update.communityPGLMM <- function(object, formula., ..., evaluate = TRUE) {
@@ -484,6 +502,9 @@ generics::glance
 #' @return An object of class `family` (see [stats::family()]), with the
 #'   estimated dispersion parameter of the families that have one (e.g. the
 #'   `theta` of negative binomial models).
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' family(fit)
 #' @method family communityPGLMM
 #'
 #' @export
@@ -565,6 +586,9 @@ deviance.communityPGLMM <- function(object, ...) {
 #'
 #' @inheritParams stats::nobs
 #' @return The number of observations used to fit the model (an integer).
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' nobs(fit)
 #' @method nobs communityPGLMM
 #' @export
 nobs.communityPGLMM <- function(object, use.fallback = FALSE, ...) {
@@ -592,6 +616,9 @@ nobs.communityPGLMM <- function(object, use.fallback = FALSE, ...) {
 #' @param object A fitted model with class communityPGLMM.
 #' @param ... Additional arguments, currently ignored.
 #' @return An object of class `logLik`.
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' logLik(fit)
 #' @method logLik communityPGLMM
 #' @export
 logLik.communityPGLMM <- function(object, ...) {
@@ -636,6 +663,12 @@ pglmm_logLik <- function(object) {
 #'   BIC).
 #' @param ... Not used.
 #' @return The number of parameters and the AIC (or the criterion of `k`).
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' # (by maximum likelihood: REML fits are an error)
+#' fit_ml <- update(fit, REML = FALSE)
+#' extractAIC(fit_ml)
+#' AIC(fit_ml)
 #' @method extractAIC communityPGLMM
 #' @export
 extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
@@ -670,6 +703,9 @@ extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param ... Not used.
 #' @return A numeric vector.
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' head(weights(fit))
 #' @method weights communityPGLMM
 #' @export
 weights.communityPGLMM <- function(object, ...) {
@@ -689,6 +725,9 @@ weights.communityPGLMM <- function(object, ...) {
 #'
 #' @inheritParams stats::model.frame
 #' @return A data frame with the variables of the fixed-effects formula.
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' head(model.frame(fit))
 #' @method model.frame communityPGLMM
 #'
 #' @export
@@ -730,6 +769,9 @@ pglmm_check_same_data <- function(mods) {
 #'   of [pglmm()]), `Std.Error` (posterior standard deviation), and `lower.CI`
 #'   and `upper.CI` (95% credible interval).
 #' @importFrom nlme fixef
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' fixef(fit)
 #' @export fixef
 #' @method fixef communityPGLMM
 #' @export
@@ -1247,6 +1289,9 @@ VarCorr.communityPGLMM <- function(x, sigma = 1, ...) {
 #' of other terms; with `"det"` or `"none"`, multiply them by `scale_factors` of
 #' the fitted model first (see the Details of [pglmm()]).
 #'
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' summary(fit)
 #' @method summary communityPGLMM
 #' @param object A fitted model with class communityPGLMM.
 #' @param digits Minimal number of significant digits for printing, as in \code{\link{print.default}}.
@@ -1343,6 +1388,9 @@ pglmm_print_summary <- function(x, digits) {
 
 #' Print summary information of fitted model
 #'
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' print(fit, digits = 3)
 #' @method print communityPGLMM
 #' @param x A fitted communityPGLMM model.
 #' @param digits Minimal number of significant digits for printing, as in \code{\link{print.default}}.

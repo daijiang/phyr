@@ -5,6 +5,9 @@
 #'
 #' @docType data
 #' @keywords datasets
+#' @examples
+#' dim(comm_a)
+#' comm_a[1:5, 1:5]
 #' @name comm_a
 #' @format A data frame with 15 sites and 15 species.
 "comm_a"
@@ -16,6 +19,8 @@
 #'
 #' @docType data
 #' @keywords datasets
+#' @examples
+#' dim(comm_b)
 #' @name comm_b
 #' @format A data frame with 15 sites and 9 species.
 "comm_b"
@@ -26,6 +31,8 @@
 #'
 #' @docType data
 #' @keywords datasets
+#' @examples
+#' phylotree
 #' @name phylotree
 #' @format A phylogeny of class "phylo".
 "phylotree"
@@ -36,6 +43,8 @@
 #'
 #' @docType data
 #' @keywords datasets
+#' @examples
+#' head(envi)
 #' @name envi
 #' @format A data frame with 15 rows (sites) and 5 columns: \code{site} (the
 #' site names, as the row names of \code{comm_a}), and 4 variables: \code{sand}
@@ -49,6 +58,8 @@
 #'
 #' @docType data
 #' @keywords datasets
+#' @examples
+#' head(traits)
 #' @name traits
 #' @format A data frame with 18 rows (species) and 4 columns: \code{sp} (the
 #' species names, as the tip labels of \code{phylotree} and the columns of
@@ -80,4 +91,6 @@
 #'   \item{\code{site}}{character. A unique site descriptor concatenating the site number with the disturbance treatment.}
 #'   \item{\code{pres}}{integer. Species presence or absence in plot. 0 or 1. 0 for absent, 1 for present}
 #' }
+#' @examples
+#' str(oldfield, max.level = 1)
 "oldfield"

@@ -16,4 +16,7 @@ envi
 \description{
 A data frame of site environmental variables.
 }
+\examples{
+head(envi)
+}
 \keyword{datasets}

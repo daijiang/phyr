@@ -1093,6 +1093,13 @@ cor_phylo <- function(variates,
 #' @return A `cp_refits` object, which is a list of `cor_phylo` objects
 #'     corresponding to each matrix in `<original cor_phylo object>$bootstrap$mats`.
 #'
+#' @examples
+#' set.seed(1)
+#' phy <- ape::rcoal(30, tip.label = paste0("t", 1:30))
+#' d <- data.frame(species = phy$tip.label, a = rnorm(30), b = rnorm(30))
+#' cp <- cor_phylo(~ a + b, ~ species, phy, data = d, boot = 5, keep_boots = "all")
+#' # refit replicates (e.g. those that did not converge) with other settings
+#' refit_boots(cp, inds = 1:2, method = "bobyqa")
 #' @export
 #'
 refit_boots <- function(cp_obj, inds = NULL, ...) {
@@ -1215,6 +1222,12 @@ print.cp_refits <- function(x, digits = max(3, getOption("digits") - 3), ...) {
 #'
 #' @param mod A `cor_phylo` object.
 #' @param ... Additional arguments.
+#' @examples
+#' set.seed(1)
+#' phy <- ape::rcoal(30, tip.label = paste0("t", 1:30))
+#' d <- data.frame(species = phy$tip.label, a = rnorm(30), b = rnorm(30))
+#' cp <- cor_phylo(~ a + b, ~ species, phy, data = d, boot = 20)
+#' boot_ci(cp)
 #' @export
 #' @return A list of confidence intervals.
 #'

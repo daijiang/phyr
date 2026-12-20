@@ -130,90 +130,11 @@ with \code{offset(log(area))} in the formula, the probability of presence is
 individuals with the rate \eqn{\lambda}{lambda} per unit of area.
 Binomial data can be either presence/absence, or a two-column array of 'successes' and 'failures'.
 For poisson data, and binomial data with more than one trial (\code{cbind(successes,
-  failures)}, or proportions with the numbers of trials as \code{weights}), we add an
+failures)}, or proportions with the numbers of trials as \code{weights}), we add an
 observation-level random term \code{1|obs} by default via \code{add.obs.re = TRUE} (not
 for binary data, where it cannot be estimated, nor for the other families, whose
 dispersion parameter accounts for overdispersion).
-
-"nbinomial" is the negative binomial distribution for overdispersed counts, with the log
-link and the variance \eqn{\mu + \mu^2 / \theta}{mu + mu^2 / theta} given the random
-effects (as \code{lme4::glmer.nb()}, \code{glmmTMB(family = nbinom2)} and
-\code{MASS::glm.nb()}). Its dispersion parameter \eqn{\theta}{theta} is estimated with the
-other parameters (element \code{theta} of the fitted model); \eqn{\theta = \infty}{theta = Inf}
-is the poisson distribution. As \eqn{\theta}{theta} accounts for overdispersion, no
-observation-level random term is added. With \code{bayes = FALSE}, negative binomial models
-are always fitted with \code{method = "Laplace"}, with starting values from
-\code{MASS::glm.nb()}; with \code{bayes = TRUE}, with the nbinomial likelihood of INLA,
-whose size parameter is \eqn{\theta}{theta} (with INLA's prior, a penalized complexity
-prior, \code{pc.mgamma(7)}, that shrinks towards the poisson model).
-
-"Gamma" (or "gamma") is the Gamma distribution for positive continuous responses (e.g.
-biomass, body size, durations), with the log link and the variance
-\eqn{\mu^2 / \nu}{mu^2 / shape} given the random effects (as \code{glm()},
-\code{lme4::glmer()} and \code{glmmTMB()} with \code{family = Gamma(link = "log")}). Its shape
-parameter \eqn{\nu}{shape} is estimated with the other parameters (element \code{shape} of the
-fitted model; \code{sigma()} of \code{glmmTMB} is \eqn{1/\sqrt{\nu}}{1 / sqrt(shape)}, the
-coefficient of variation). No observation-level random term is added. With
-\code{bayes = FALSE}, Gamma models are always fitted with \code{method = "Laplace"}, with
-starting values from \code{glm()} and \code{MASS::gamma.shape()}; with \code{bayes = TRUE},
-with the gamma likelihood of INLA, whose precision parameter is the shape (with INLA's prior,
-log-gamma(1, 0.01) on it).
-
-"betabinomial" is the beta-binomial distribution for overdispersed binomial data
-(successes out of trials, given as \code{cbind(successes, failures)} or as proportions with
-the numbers of trials as \code{weights}), with the logit link: the probability of success
-of each observation varies as a beta distribution with mean \eqn{p}{p} and precision
-\eqn{\phi}{phi}, so that the variance of the number of successes out of \eqn{n}{n} trials is
-\eqn{n p (1 - p) (n + \phi) / (1 + \phi)}{n p (1 - p) (n + phi) / (1 + phi)} (as
-\code{glmmTMB(family = betabinomial())}, whose \code{sigma()} is \eqn{\phi}{phi}).
-\eqn{\phi}{phi} is estimated with the other parameters (element \code{phi} of the fitted
-model); \eqn{\phi = \infty}{phi = Inf} is the binomial distribution. As \eqn{\phi}{phi}
-accounts for overdispersion, no observation-level random term is added; it is an alternative
-to the binomial distribution with \code{1|obs}. Its overdispersion cannot be estimated with
-0/1 data (one trial per observation). With \code{bayes = FALSE}, only with \code{method =
-  "Laplace"}; with \code{bayes = TRUE}, with the betabinomial likelihood of INLA, whose
-overdispersion is \eqn{\rho = 1 / (1 + \phi)}{rho = 1 / (1 + phi)} (with INLA's prior, normal
-with mean 0 and standard deviation 1.6 on the logit of \eqn{\rho}{rho}).
-
-"beta" is the beta distribution for proportions strictly between 0 and 1 (e.g. percent
-cover, relative abundance), with the logit link, mean \eqn{\mu}{mu} and precision
-\eqn{\phi}{phi}: \eqn{y \sim Beta(\mu \phi, (1 - \mu) \phi)}{y ~ Beta(mu phi, (1 - mu) phi)}
-and \eqn{Var(y) = \mu (1 - \mu) / (1 + \phi)}{Var(y) = mu (1 - mu) / (1 + phi)} (as
-\code{glmmTMB(family = beta_family())}, whose \code{sigma()} is \eqn{\phi}{phi}).
-\eqn{\phi}{phi} is estimated with the other parameters (element \code{phi} of the fitted
-model). Responses of exactly 0 or 1 are not allowed: transform them (e.g.
-\eqn{(y (n - 1) + 0.5) / n}{(y (n - 1) + 0.5) / n}, Smithson and Verkuilen 2006), or
-use "betabinomial" for counts. Prior weights multiply the log density. With
-\code{bayes = FALSE}, only with \code{method = "Laplace"}; with \code{bayes = TRUE}, with the
-beta likelihood of INLA, whose precision parameter is \eqn{\phi}{phi} (with INLA's prior,
-log-gamma(1, 0.1) on it).
-
-"zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and negative binomial
-distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from
-the count distribution with mean \eqn{\mu}{mu} (log link) otherwise, so that the mean of
-\eqn{y}{y} is \eqn{(1 - zi) \mu}{(1 - zi) mu}. With \code{bayes = FALSE}, \code{zi} is the same
-for all observations (as \code{glmmTMB(ziformula = ~1)}), or depends on covariates
-(\code{ziformula}), and is estimated with the other
-parameters (element \code{zi} of the fitted model, and \code{theta} for the negative
-binomial), with the Laplace approximation; \code{fitted()} and \code{predict(type =
-  "response")} give the mean of \eqn{y}{y}, \eqn{(1 - zi) \mu}{(1 - zi) mu}. No
-observation-level random term is added.
-
-"zeroinflated.binomial" is the binomial distribution (logit link) with zero inflation:
-\eqn{y = 0}{y = 0} with the probability \code{zi}, and from the binomial distribution with
-the probability \eqn{p}{p} otherwise, so that \eqn{P(y = 0) = zi + (1 - zi) (1 - p)^n}{P(y
-  = 0) = zi + (1 - zi) (1 - p)^n} for \eqn{n}{n} trials and the mean proportion of successes
-is \eqn{(1 - zi) p}{(1 - zi) p} (as \code{glmmTMB(family = binomial, ziformula = ~1)}). The
-response is given as for binomial models; with 0/1 data, the zero inflation is hardly
-distinguishable from a lower \eqn{p}{p}. As for the other zero-inflated families, with
-\code{bayes = FALSE}, \code{zi} is estimated with the other parameters with the Laplace
-approximation (element \code{zi} of the fitted model). No observation-level random term is
-added.
-
-With \code{bayes = TRUE}, the zero-inflated families are the "zeroinflated...1" likelihoods
-of INLA, with the same parameters (with INLA's prior on \code{zi}, normal with mean -1 and
-standard deviation 2.2 on its logit). With \code{repulsion = TRUE}, these fits are slow (see
-\code{ML.init}).}
+See \link{pglmm-families} for the parameters, links and likelihoods of each family.}
 
 \item{cov_ranef}{A named list of covariance matrices of random terms. The names should be the
 group variables that are used as random terms with specified covariance matrices
@@ -246,7 +167,7 @@ definite; in \code{list(V)}, rows of \code{V} that are identical (e.g. replicate
 observations of the same species at the same site) are merged into one level, and
 if \code{V} is still singular, the dense code is used (\code{sparse = NULL}, not with
 \code{method = "Laplace"}). Binomial and poisson models with \code{random.effects} are fitted
-with the Laplace approximation by default (PQL before phyr 1.9.0); no
+with the Laplace approximation by default; no
 observation-level term is added, as \code{random.effects} gives all the random terms.}
 
 \item{REML}{Whether REML or ML is used for model fitting the random effects. Ignored if
@@ -311,37 +232,11 @@ poisson):
 these models are fitted with R code, with the sparse Cholesky factorizations of the Matrix
 package (CHOLMOD).}
 
-\item{bayes}{Whether to fit a Bayesian version of the PGLMM with the package \code{INLA}
-(\code{TRUE}), or to estimate the parameters by (restricted) maximum likelihood
-(\code{FALSE}, the default). Both fit the same models, for all the families, and give
-similar estimates: in simulations of \code{y ~ x + (1|sp__) + (1|site) + (1|sp__@site)}
-(200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects
-agreed to about 0.02, the nested and dispersion parameters to a few percent, and the
-posterior means of the phylogenetic and site variances were up to about 15\\% larger
-(their posteriors are skewed to the right; with few sites, the site variance more). Choose
-by what you need from the fit, not by the size of the data:
-\itemize{
-\item \code{bayes = FALSE} is faster at all the sizes we tried: \code{bayes = TRUE} took
-2 to 5 times as long for most families (INLA also has a fixed cost of 1 to 2 seconds per
-fit), e.g. 8 to 45 s versus 35 to 136 s for 100,000 observations (2000 species, 50
-sites; see the vignette "Performance benchmark"), and the ratio did not decrease with the
-size of the data (beta models were the exception, at about the same time). Its estimates
-and log-likelihood are those of \code{lme4} and \code{glmmTMB}, and it gives REML
-estimates, likelihood ratio tests (\code{anova()}, \code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}},
-\code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}}), profile likelihood intervals of the variances (\code{confint()}),
-AIC and BIC, standard errors of predictions, and simulations for new data and for
-residual diagnostics (DHARMa).
-\item \code{bayes = TRUE} gives posterior distributions: credible intervals of all the
-parameters, including the variances and dispersion parameters, with priors (see
-\code{prior}) that keep the uncertainty of variances that the data hardly identify
-(where maximum likelihood can give a point estimate of zero), the marginal likelihood,
-DIC and WAIC, and posterior simulations. Use it when you want these.
-}
-Large data sets are not a reason to use \code{bayes = TRUE}: since the sparse code
-(phyr 1.5.0) and the Laplace approximation for all the families, the time of
-\code{bayes = FALSE} also grows about linearly with the number of species. Zero-inflated
-models with \code{repulsion = TRUE} are much slower with \code{bayes = TRUE} (e.g. 1 to 4
-minutes instead of a few seconds for 500 species at 30 sites; see \code{ML.init}).}
+\item{bayes}{Whether to fit the model with the package \code{INLA} (\code{TRUE}), or to
+estimate the parameters by (restricted) maximum likelihood (\code{FALSE}, the default).
+Both fit the same models, for all the families, and give similar estimates;
+\code{bayes = FALSE} is faster, and \code{bayes = TRUE} gives posterior distributions.
+See \link{pglmm-bayes} for when to use each, the priors and the other options.}
 
 \item{s2.init}{An array of initial estimates of s2 for each random
 effect that scales the variance. If \code{s2.init} is not provided, with
@@ -420,40 +315,12 @@ when doing a Bayesian PGLMM? Ignored if \code{bayes = FALSE}.}
 \item{calc.WAIC}{Should the WAIC be calculated and returned
 when doing a Bayesian PGLMM? Ignored if \code{bayes = FALSE}.}
 
-\item{prior}{The prior of the variances of the random terms. Only used if
-\code{bayes = TRUE}. There are currently four options:
-"pc.prior.auto" (the default since the version after phyr 1.9.7), a penalized complexity
-prior (\href{https://arxiv.org/abs/1403.4630v3}{Simpson et al. 2017}) on the standard
-deviation of each random term, with parameters chosen from the data: for gaussian models,
-\eqn{P(sd > 3 s) = 0.01}, with \eqn{s} the residual standard deviation of the linear model of
-the fixed effects (\code{lm()}); for the other families, \eqn{P(sd > 1) = 0.1} on the scale of
-the link function. The standard deviation is the square root of the variance of the term
-(\code{s2r} or \code{s2n}): with \code{standardize_cov = "diag"} (the default), that of a level
-of a term with a covariance matrix (whose mean diagonal is one); with \code{"det"} or
-\code{"none"}, that of a level is \code{sqrt(scale_factors)} times larger. For random slopes
-(e.g. \code{x|sp__}), whose standard deviation is per unit of the covariate, the bound
-(\eqn{3 s} or 1) is divided by the root mean square of the covariate, so that the prior does
-not depend on its units (as for intercepts, on the scale of the response). It is weakly
-informative: it shrinks the variances that the data do not support towards zero, but not onto
-it. It also shrinks large variances on the scale of the link function of the other families
-when the data say little about them: in simulations of binary data of 40 species at 10 sites
-with a phylogenetic variance of 3 (on the logit scale), its posterior means averaged 2.4,
-while the maximum likelihood estimates averaged 3.2; when such variances are expected, set
-the bound with \code{prior = "pc.prior"} and \code{prior_mu} (e.g. \code{prior_mu = 5}
-gave 3.7). "inla.default" uses the default priors of
-\code{INLA} (the default of \code{pglmm()} before), log-gamma(1, 5e-5) on the precisions, which
-puts most of its weight on variances near 1e-4: when the data do not tell a variance from
-zero (e.g. \code{1|sp} and \code{1|sp__} with few species, or nested terms with binary data),
-its posterior collapses onto it, and a warning says so. In simulations of
-\code{y ~ x + (1|sp__) + (1|site) + (1|sp__@site)}, "pc.prior.auto" avoided these
-collapses, and its 95\\% credible intervals of the variances covered the true values
-90-97\\% of the time (as the profile likelihood intervals of \code{bayes = FALSE}); with
-"inla.default", 30-90\\%. "pc.prior" sets the parameters of this prior with \code{prior_mu}
-and \code{prior_alpha}, \eqn{P(sd > mu) = alpha} (see \code{INLA::inla.doc("pc.prec")}), the
-same for all terms (for random slopes, the sd per unit of the covariate);
-"uninformative" sets a very flat one, \eqn{P(sd > 100) = 0.99} (generally not recommended,
-but it may give estimates closer to the maximum likelihood estimates). The residual variance
-of gaussian models keeps the default prior of INLA with all options.}
+\item{prior}{The prior of the variances of the random terms (\code{bayes = TRUE}):
+\code{"pc.prior.auto"} (the default), a weakly informative penalized complexity prior on
+the standard deviation of each term, with parameters chosen from the data;
+\code{"pc.prior"}, the same prior with the parameters \code{prior_mu} and
+\code{prior_alpha}; \code{"inla.default"}, the default priors of INLA; or
+\code{"uninformative"}, a very flat one. See \link{pglmm-bayes} for their details.}
 
 \item{prior_alpha}{Only used if \code{bayes = TRUE} and \code{prior = "pc.prior"}, in
 which case it sets the alpha parameter of \code{INLA}'s complexity penalizing prior for the
@@ -473,15 +340,11 @@ estimates are those of the fit with \code{bayes = FALSE} and the sparse code (wi
 Laplace approximation for the families other than gaussian), for all families; with
 \code{sparse = FALSE}, of the dense code for gaussian models, of PQL for binomial and
 poisson models, and of the sparse code for the other families (only with random terms in
-the formula). Zero-inflated models with
-\code{repulsion} use it unless \code{ML.init} is given, and INLA then uses a negative
-Hessian of the likelihood of at least zero (\code{control.inla = list(cmin = 0)}, unless
-given in \code{bayes_options}): from the default starting values, INLA could take minutes
-and end in a mode far from that of the posterior (e.g. a nested variance of 20 instead of
-0.2), and its posterior means varied, because the log density of a zero of these families
-is not concave and the contrasts of sister species have large variances under repulsion.}
+the formula).
+Zero-inflated models with \code{repulsion} use it unless \code{ML.init} is given (see
+\link{pglmm-bayes}).}
 
-\item{tree, tree_site}{Defunct (removed in phyr 1.9.0): give the phylogenies in
+\item{tree, tree_site}{Defunct: give the phylogenies in
 \code{cov_ranef}, e.g. \code{cov_ranef = list(sp = tree, site = tree_site)}.}
 
 \item{bayes_options}{Additional options to pass to INLA when \code{bayes = TRUE}. A named list where the
@@ -521,83 +384,14 @@ up fitting when simulation is not needed. If both \code{posterior.sample} and
 \code{return.fitted.marginals} are \code{FALSE}, INLA runs at maximum speed but \code{simulate()} will
 not work on the fitted model.}
 
-\item{sparse}{Whether to fit the model with the sparse precision matrix of the phylogeny
-(\code{TRUE}) or with the dense covariance matrices (\code{FALSE}). The default,
-\code{NULL}, is \code{TRUE} for all models with random terms (in the formula or in
+\item{sparse}{Whether to fit the model with the sparse precision matrices of the
+phylogenies (\code{TRUE}) or with the dense covariance matrices (\code{FALSE}). The
+default, \code{NULL}, is \code{TRUE} for all models with random terms (in the formula or in
 \code{random.effects}), except when a covariance matrix of the observations in
-\code{random.effects} is singular (see \code{random.effects}); \code{sparse = FALSE} is kept as a reference (it was the
-default before phyr 1.5.0, and the default for covariance matrices, \code{random.effects}
-and \code{ML.init} before phyr 1.9.0). Both give the same model; the estimates can differ
-slightly, as the optimizers differ (for binomial and poisson models fitted by PQL, the
-log-likelihood also depends on the path of the iterations). With \code{TRUE}, the model is
-fitted with the sparse
-precision matrix of the phylogeny (which includes its internal nodes) and a sparse Cholesky
-decomposition, instead of the dense phylogenetic covariance matrix. This gives the same
-likelihood, but the time and memory needed grow about linearly with the number of species,
-so that models with thousands of species can be fitted. Nested terms (e.g.
-\code{(1 | sp__@site)}, \code{(1 | sp@site__)}, \code{(1 | sp__@site__)}, \code{(1 | sp@site)})
-use the precision matrix of the Kronecker product of the two covariance matrices; their
-time grows about linearly with the number of species and somewhat faster than linearly
-with the number of sites. With \code{repulsion = TRUE}, the precision matrix of the
-phylogeny becomes its (dense) covariance matrix, which is written with the internal nodes as
-auxiliary variables, and a sparse \eqn{LDL'} decomposition of a larger (indefinite) matrix
-is used instead. INLA (\code{bayes = TRUE}) needs a positive definite precision matrix:
-there, the phylogeny is a field over its branches, with a precision proportional to the
-length of each branch, and a stiff penalty at each internal node that makes the value of
-its branch the sum of those of its children (as currents in an electrical network, the
-values of the tips being the sources). The precision matrix of the tips is then the
-covariance matrix of the phylogeny (to about \eqn{10^{-4}}, and their covariance matrix
-to about \eqn{10^{-6}}), and the matrix is sparse (the dense code, \code{sparse = FALSE},
-uses the dense inverse of the covariance matrix of all observations, whose time grows with
-their cube). Binomial and poisson models fitted with \code{method = "PQL"} use the same
-penalized quasi-likelihood (PQL) iterations as with \code{sparse = FALSE} (same updates and
-convergence rules, \code{tol.pql} and \code{maxit.pql}); at each iteration, the working
-weights change only the values of the sparse matrix, and the observation-level term
-\code{1|obs} is folded into the weights. A covariance matrix in \code{cov_ranef} (or in
-\code{random.effects}) that is the covariance matrix of a phylogeny (e.g. from
-\code{ape::vcv(tree)}, to numerical precision) is converted back to that phylogeny, whose
-precision matrix is sparse; other covariance matrices (e.g. spatial ones) are used through
-their inverse, which is dense, so their time grows with the cube of the number of levels
-(e.g. about 35 s versus 1 s with the phylogeny for 1000 species and 10 sites). Give the
-phylogeny itself when there is one. With \code{bayes = TRUE}, the model is given to INLA
-with one of the sparse representations of \code{sparse_method}; use \code{sparse = FALSE}
-for the dense INLA model of earlier versions (see \code{sparse_method}).
-
-With \code{bayes = FALSE}, the variances (for gaussian models, relative to the residual variance; for binomial and
-poisson models fitted with \code{method = "PQL"}, at each PQL iteration) are estimated with \code{nlminb()} and the analytic
-gradient of the likelihood, with a relative tolerance \code{reltol = 1e-10} by default.
-The gradient needs the entries of the inverse of the sparse matrix on its pattern (its
-selected inverse, from the Cholesky factor, in C++), which cost about as much as a
-factorization. As for \code{method = "Laplace"}, the variances are optimized multiplied by
-their \code{scale_factors}, with a lower bound of zero (in practice \eqn{10^{-12}},
-reported as zero). As a phylogenetic term such as \code{1|sp__} and its non-phylogenetic
-partner \code{1|sp} are nearly confounded, the likelihood can have a local optimum where both
-variances are positive, and a better one where one of them is zero; the optimization is thus
-also started from the two "corners" where one of these variances has their sum and the other
-is zero, and the best solution is kept (each corner is first tried with a few iterations, and
-the optimization goes on only if it is then already better). The derivative-free
-optimizers of earlier versions can still be used with \code{optimizer = "subplex"},
-\code{"nelder-mead-nlopt"} or \code{"bobyqa"} (with \code{reltol = 1e-8} by default);
-\code{"lbfgs"} also uses \code{nlminb()} and the gradient. \code{ranef(condVar = TRUE)}
-uses the selected inverse too.
-
-The sparse precision matrix exists because the trait evolves along the branches as a
-Markov process (the value at a node depends only on its parent). This is not limited to
-Brownian motion: any model that is Brownian motion on a tree with transformed branch
-lengths can be used by passing the transformed phylogeny in \code{cov_ranef}, e.g. an
-Ornstein-Uhlenbeck (OU) model with a fixed \eqn{\alpha}
-(\code{phylolm::transf.branch.lengths(tree, model = "OUfixedRoot", parameters = list(alpha = a))$tree}
-or \code{geiger::rescale(tree, "OU", alpha = a)}), Pagel's \eqn{\lambda}, \eqn{\kappa}, or
-\eqn{\delta}, or early burst. As with \code{sparse = FALSE}, the parameters of these models
-(e.g. \eqn{\alpha}) are not estimated by \code{pglmm()}; they can be chosen by fitting the
-model over a grid of values and comparing the log-likelihoods, which is fast with
-\code{sparse = TRUE}. With \code{standardize_cov = "diag"} or \code{"det"}, the overall scale of the
-transformed tree (e.g. \eqn{\sigma^2} of the OU model) has no effect. The OU transformation
-is exact for ultrametric trees; for non-ultrametric trees, check that it matches the
-assumption about the root. Covariance matrices that cannot be written as a tree with
-non-negative branch lengths (e.g. an arbitrary similarity matrix) are used through their
-(dense) inverse; give the transformed phylogeny itself, not its covariance matrix, if it
-has been rounded.}
+\code{random.effects} is singular (see \code{random.effects}). Both give the same model; the
+time and memory of the sparse code grow about linearly with the number of species, so that
+models with thousands of species can be fitted. \code{sparse = FALSE} is kept as a
+reference. See \link{pglmm-engines} for how the models are fitted.}
 
 \item{standardize_cov}{How the covariance matrices of \code{cov_ranef} (and those of
 phylogenies, \code{ape::vcv(tree)}) are standardized before fitting (see
@@ -606,129 +400,25 @@ phylogenies, \code{ape::vcv(tree)}) are standardized before fitting (see
 correlation matrix), so that the variances of the random terms are the variances of an
 average level, on the same scale as those of terms without covariance matrix (such as
 \code{1|sp}) and as those of other software; \code{"det"}, divided by the largest
-element and then to a determinant of one (the default before phyr 1.9.7, which reproduces
-earlier results, Ives and Helmus 2011 and \code{pez}); \code{"none"}, as given (a phylogeny on the scale of its branch lengths).
-\code{TRUE} and \code{FALSE}, the values of earlier versions, are \code{"det"} and
-\code{"none"}. The likelihood, the fixed effects, the random effects of \code{ranef()} and
+element and then to a determinant of one (as Ives and Helmus 2011 and the \code{pez}
+package); \code{"none"}, as given (a phylogeny on the scale of its branch lengths).
+\code{TRUE} and \code{FALSE} are \code{"det"} and \code{"none"}. The likelihood, the fixed effects, the random effects of \code{ranef()} and
 the predictions do not depend on this choice; only the scale of the variances of the terms
 with covariance matrices (and of their \code{s2.init} with \code{sparse = FALSE}) does.
 Not used when \code{random.effects} is given.}
 
 \item{method}{For binomial (logit link) and poisson models with \code{bayes = FALSE}, the
-approximation of the likelihood (the other families, and binomial models with the probit
-or cloglog link, are always fitted with \code{"Laplace"}):
-\code{"Laplace"} (default since phyr 1.5.0) for the Laplace approximation of the
-marginal likelihood, as in \code{lme4::glmer()} (with \code{nAGQ = 1}) and
-\code{glmmTMB}, or \code{"PQL"} for penalized quasi-likelihood (the default of earlier
-versions, and with \code{random.effects} before phyr 1.9.0). PQL is known to underestimate the variances of
-random terms, and to shrink the fixed effects towards zero, for binary data and counts
-with small means; the Laplace approximation is much less biased, and its
-log-likelihood approximates the marginal likelihood of the model, so that it can be
-used for likelihood ratio tests (\code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}}) and AIC (the log-likelihood
-of PQL is that of a gaussian model of the working response). Ignored for gaussian
-models (their likelihood is exact) and with \code{bayes = TRUE}.
-
-With \code{"Laplace"}, the model is always fitted with the precision matrices used by
-\code{sparse = TRUE}, whatever the value of \code{sparse}: a phylogeny gives the sparse
-precision matrix of all its nodes, and a covariance matrix in \code{cov_ranef} its (dense)
-inverse. The time to fit a model thus grows about linearly with the number of species,
-and nested terms, \code{repulsion} and \code{random.effects} are supported (except a
-singular covariance matrix of the observations, see \code{random.effects}). The mode of
-the random effects
-(including the observation-level term \code{1|obs}) is found by Newton iterations. The
-variances of the random terms are estimated first with the fixed effects at the mode
-(as \code{glmer(nAGQ = 0)}); this is the final fit with \code{REML = TRUE}, where the
-fixed effects are integrated out (as \code{glmmTMB(REML = TRUE)}) and their covariance
-matrix is conditional on the variances. With \code{REML = FALSE}, the fixed effects and
-the variances are then estimated jointly (as \code{glmer(nAGQ = 1)} and
-\code{glmmTMB}), and the covariance matrix of the fixed effects is from the inverse of
-the (numerical) Hessian of the log-likelihood over the fixed effects and the standard
-deviations of the random terms, as in these packages. The optimizer is
-\code{nlminb()}, on the scale of the variances multiplied by their \code{scale_factors}
-(the variances of an average level, with a lower bound of zero; the default starting
-values are 0.25 on this scale), and of the dispersion parameter of the families that have
-one, on a scale where zero is the simpler model when there is one (\eqn{1/\theta}{1/theta}
-of negative binomial models, 1/shape of Gamma models, \eqn{1/\phi}{1/phi} of beta and
-beta-binomial models, and the odds \eqn{zi / (1 - zi)}{zi / (1 - zi)} of zero inflation),
-with analytic gradients, restarted from the
-corners of the
-variances of phylogenetic terms and their partners (see \code{sparse});
-\code{optimizer}, \code{tol.pql} and
-\code{maxit.pql} are not used. \code{\link[=ranef]{ranef()}} gives the conditional modes of the random
-effects, and \code{condVar = TRUE} their conditional standard deviations from the
-Hessian of the Laplace approximation (conditional on the estimates of the parameters).
-\code{\link[=pglmm_iV]{pglmm_iV()}} gives the inverse of the covariance matrix of the working response at
-the mode.
-
-Choosing between them:
-\itemize{
-\item \code{"PQL"} (the default of earlier versions): often faster (about 1--3 times
-with \code{sparse = TRUE}), supports every model of binomial (logit link) and poisson
-data (including singular matrices in \code{random.effects}, with \code{sparse = FALSE}),
-but no other family, and gives the
-same estimates as earlier versions of phyr. But its
-estimates are biased for binary data: compared with \code{"Laplace"} (and
-\code{glmer()}/\code{glmmTMB}), the fixed effects were about 5--10\% closer to zero
-and the variances of random terms about 10--30\% smaller in our comparisons. For counts,
-the differences were small (variances a few percent smaller). Its log-likelihood is not that
-of the model, so AIC and likelihood ratio tests (including tests for phylogenetic
-signal with \code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}}) are only rough approximations.
-\item \code{"Laplace"} (default): gives the same estimates and log-likelihood as
-\code{lme4::glmer()} and \code{glmmTMB} (to optimizer tolerance), much less biased
-estimates (about unbiased fixed effects with \code{REML = FALSE}, and the least biased
-phylogenetic variance with \code{REML = TRUE}), and a log-likelihood that can be used
-for AIC and likelihood ratio tests. Still much faster than \code{glmmTMB} for large
-phylogenies (e.g. 1 s versus about 60 s for 2000 species). Use it when the variances
-of random terms, tests of phylogenetic signal, or model comparisons matter, especially
-for binary data. It is an approximation too: for binary data with few observations
-per species, the variances (especially the phylogenetic one) remain underestimated
-with \code{REML = FALSE}, as with any maximum likelihood fit; \code{REML = TRUE}
-reduces this bias.
-}}
+approximation of the likelihood: \code{"Laplace"} (default), the Laplace approximation, as
+\code{lme4::glmer()} and \code{glmmTMB}, or \code{"PQL"}, penalized quasi-likelihood, often
+faster but biased for binary data and small counts, and whose log-likelihood is not that of
+the model. The other families, and binomial models with the probit or cloglog link, are
+always fitted with \code{"Laplace"}. Ignored for gaussian models and with
+\code{bayes = TRUE}. See \link{pglmm-engines}.}
 
 \item{sparse_method}{With \code{sparse = TRUE} and \code{bayes = TRUE}, how the
-phylogenetic terms are given to INLA. \code{"precision"} (default): as a latent field
-over all nodes of the phylogeny (tips and internal nodes, without the root), with the
-sparse precision matrix of \code{sparse = TRUE}; the posterior of the internal nodes
-(ancestral states) comes with the fit. \code{"flow"}: in the phylogenetic flow
-representation of the phyf and fibre packages, as independent rates of evolution
-\eqn{r_b} on the branches, \eqn{u_i = \sum_b \ell_b r_b} for the branches \eqn{b} from
-the root to tip \eqn{i}, with \eqn{r_b \sim N(0, \sigma^2 / \ell_b)} and \eqn{\ell_b}
-the (standardized) branch lengths. The trait then changes by \eqn{\ell_b r_b} along
-each branch, with variance \eqn{\sigma^2 \ell_b}, so that the covariance matrix of the
-tips is the same as with \code{"precision"} (Brownian motion), and the two give the
-same model; \code{"flow"} gives the posterior of the rates, on the scale of the trait
-per unit of branch length of the phylogenies in \code{cov_ranef}. For nested terms with
-phylogenies (e.g. \code{(1 | sp__@site)}, \code{(1 | sp__@site__)}), the rates are those
-of the pairs of branches (or of a branch and a level), from the row-wise Kronecker
-product of the two flow matrices, with \eqn{r \sim N(0, \sigma^2 / (\ell_1 \ell_2))},
-which gives the covariance matrix of the Kronecker product of the two covariance
-matrices. Terms without phylogeny are the same with both methods. The estimates of the
-rates (\code{"flow"}) or of the nodes of non-nested phylogenetic terms
-(\code{"precision"}) are in \code{bayes_sparse$latent} of the fitted model. Both methods
-report the marginal log-likelihood of the model (\code{logLik}; with \code{"flow"}, INLA's
-value with the matrix \code{A} can differ from that of \code{"precision"} by about one
-unit); \code{"flow"} is only available with \code{bayes = TRUE} for now. Covariance
-matrices and the terms of \code{random.effects} are given to INLA with their precision
-matrices with both methods. \code{ranef()} gives the posterior summaries of the levels
-in the data (for phylogenies, the tips; the internal nodes are in
-\code{bayes_sparse$latent}); with \code{"flow"}, the value of a level is a sum of
-rates, whose posterior mean is exact and whose other summaries come from 1000 samples
-of the joint posterior (which needs \code{posterior.sample = TRUE}). With
-\code{repulsion = TRUE}, the terms with repulsion are given to INLA with their (sparse)
-precision matrix with both methods (see \code{sparse}): their covariance matrix, the
-inverse of that of the phylogeny, has no sparse flow representation. With \code{"flow"},
-the rates are linked to the observations by the matrix
-\code{A} of \code{control.predictor} of INLA (as in fibre), so \code{inla.model} has more
-fitted values than observations (the first ones are those of the observations).
-\code{"flow"} is slower: the matrix factorized by INLA links each branch to all
-the branches above and below it (instead of each node to its parent only with
-\code{"precision"}), so its size grows with the number of branches from the root to
-the tips. In our tests, the two took about the same time up to 1000 species, and
-\code{"flow"} was about 1.5 to 3.5 times slower for 5000 to 20000 species or for
-community models (species by sites), and 60 times slower for a very unbalanced
-(ladder-like) phylogeny of 1000 species. Use it when the posterior of the rates is of
-interest.}
+phylogenetic terms are given to INLA: \code{"precision"} (default), as a latent field over
+all the nodes of the phylogeny, or \code{"flow"}, as independent rates of evolution on the
+branches (the same model, with the posterior of the rates). See \link{pglmm-bayes}.}
 
 \item{weights}{Optional prior weights, as in \code{\link[=lm]{lm()}} and \code{\link[=glm]{glm()}}: a column of \code{data}
 (e.g. \code{weights = w}, or \code{"w"}) or a vector with one value per row of \code{data}, zero or
@@ -934,8 +624,7 @@ This is set to NULL if \code{bayes = FALSE}}
 \item{logLik}{the log-likelihood, restricted (\code{REML = TRUE}) or not (\code{REML = FALSE}).
 For gaussian models with \code{REML = TRUE}, it is the restricted log-likelihood of
 \code{lmer()}, \code{glmmTMB()} and \code{nlme::lme()} (the likelihood integrated over the
-fixed effects); versions of phyr before 1.5.0 added \eqn{\log|X'X|/2}{log|X'X| / 2}
-to it. For binomial and poisson models fitted with \code{method = "PQL"}, it is an approximation
+fixed effects). For binomial and poisson models fitted with \code{method = "PQL"}, it is an approximation
 from the gaussian model of the working response; with \code{method = "Laplace"}, it is the
 Laplace approximation of the (restricted) marginal log-likelihood, the same as that of
 \code{glmer()} and \code{glmmTMB()}. If \code{bayes = TRUE}, this is the marginal
@@ -1054,8 +743,7 @@ phylogeny, \eqn{V_{\rm std}}{V_std} is its correlation matrix,
 \code{brms} or \code{MCMCglmm}.}
 \item{\code{"det"}}{\eqn{V}{V} is divided by its largest element, then by
 \eqn{\det(V)^{1/n}}{det(V)^(1/n)}, so that \eqn{\det(V_{\rm std}) = 1}{det(V_std) = 1}
-(Ives and Helmus 2011, and the \code{pez} package; the default of phyr before 1.9.7,
-\code{standardize_cov = TRUE}). The first step removes the scale of the branch lengths;
+(Ives and Helmus 2011, and the \code{pez} package; \code{standardize_cov = TRUE}). The first step removes the scale of the branch lengths;
 the second makes the scale depend on the number of levels: the mean diagonal of
 \eqn{V_{\rm std}}{V_std} grows roughly in proportion to it (for random trees, about 4
 with 20 species and in the hundreds with a few thousand species).}

@@ -14,4 +14,8 @@ comm_a
 A data frame with site names as row names, species names as column names,
 cells are the abundance of each species at each site.
 }
+\examples{
+dim(comm_a)
+comm_a[1:5, 1:5]
+}
 \keyword{datasets}

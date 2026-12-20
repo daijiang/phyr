@@ -41,3 +41,8 @@ of a regional pool. The correlation matrix of the species is computed from
 the whole phylogeny (from its root), so that a phylogeny and its var-cov
 matrix give the same results.
 }
+\examples{
+# the expected PCD of random pairs of sites, used by pcd()
+pp <- pcd_pred(comm_a, tree = phylotree, reps = 100)
+str(pp)
+}

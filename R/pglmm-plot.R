@@ -15,6 +15,9 @@
 #'   for the families other than gaussian).
 #' @param ... Additional arguments for [`graphics::image`].
 #' @note The underlying plot grid object is returned but invisible. It can be saved for later uses.
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' plot_data(fit, predicted = TRUE)
 #' @export
 plot_data <- function(x, sp.var = "sp", site.var = "site",
                       show.sp.names = FALSE, show.site.names = FALSE,
@@ -195,6 +198,22 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
 #' @param ... Further arguments to pass to or from other methods.
 #'
 #' @return A ggplot object
+#' @examples
+#' \donttest{
+#' if (requireNamespace("INLA", quietly = TRUE) && requireNamespace("ggplot2", quietly = TRUE) &&
+#'     requireNamespace("ggridges", quietly = TRUE)) {
+#'   dat <- data.frame(
+#'     site = rep(rownames(comm_a), times = ncol(comm_a)),
+#'     sp = rep(colnames(comm_a), each = nrow(comm_a)),
+#'     freq = unlist(comm_a, use.names = FALSE)
+#'   )
+#'   dat$shade <- envi$shade[match(dat$site, envi$site)]
+#'   phy <- ape::keep.tip(phylotree, unique(dat$sp))
+#'   fit_b <- pglmm(freq ~ shade + (1 | sp__) + (1 | site), data = dat,
+#'     cov_ranef = list(sp = phy), bayes = TRUE)
+#'   plot_bayes(fit_b)
+#' }
+#' }
 #' @export
 plot_bayes <- function(x, ...) {
   UseMethod("plot_bayes", x)
@@ -238,6 +257,16 @@ plot_bayes <- function(x, ...) {
 #'  \code{plt_sim_all_in_one}) can be saved as external file using \code{ggplot2::ggsave} as 
 #'  it is a grid object.
 #' @aliases pglmm_plot_re
+#' @examples
+#' dat <- data.frame(
+#'   site = rep(rownames(comm_a), times = ncol(comm_a)),
+#'   sp = rep(colnames(comm_a), each = nrow(comm_a)),
+#'   freq = unlist(comm_a, use.names = FALSE)
+#' )
+#' phy <- ape::keep.tip(phylotree, unique(dat$sp))
+#' # the covariance matrices of the random terms, as images
+#' pglmm_plot_ranef(freq ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site),
+#'   data = dat, cov_ranef = list(sp = phy), show.image = TRUE, show.sim.image = FALSE)
 #' @export
 pglmm_plot_ranef <- function(
   formula = NULL, data = NULL, family = "gaussian", 

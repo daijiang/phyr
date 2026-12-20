@@ -52,3 +52,19 @@ log-likelihoods are the Laplace approximations of the (restricted) marginal
 log-likelihood (for \code{REML = FALSE}, with the fixed effects at their
 estimates; for \code{REML = TRUE}, integrated out).
 }
+\examples{
+# community data: abundance of each species at each site
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+dat$shade <- envi$shade[match(dat$site, envi$site)]
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, cov_ranef = list(sp = phy)
+)
+# test of the phylogenetic term 1|sp__ (the second random term)
+names(fit$ss)
+pglmm_profile_LRT(fit, re.number = 2)
+}

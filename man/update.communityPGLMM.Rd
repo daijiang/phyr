@@ -27,3 +27,18 @@ data) are found: the environment of its formula (so that models fitted
 inside functions can be updated), the global environment, and where
 \code{update()} is called.
 }
+\examples{
+# community data: abundance of each species at each site
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+dat$shade <- envi$shade[match(dat$site, envi$site)]
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, cov_ranef = list(sp = phy)
+)
+# without the phylogenetic term
+update(fit, . ~ . - (1 | sp__) + (1 | sp))
+}

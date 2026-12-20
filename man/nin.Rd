@@ -17,3 +17,6 @@ A vector.
 \description{
 This function will return elements of x not in y
 }
+\examples{
+c("a", "b", "z") \%nin\% letters[1:3]
+}

@@ -17,6 +17,11 @@ A site by species data frame.
 \description{
 This function will remove site that has no observations in a site by species data frame.
 }
+\examples{
+comm <- comm_a
+comm[1, ] <- 0
+dim(rm_site_noobs(comm))
+}
 \author{
 Daijiang Li
 }

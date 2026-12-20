@@ -17,4 +17,7 @@ traits
 \description{
 A data frame of species functional traits.
 }
+\examples{
+head(traits)
+}
 \keyword{datasets}

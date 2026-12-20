@@ -13,4 +13,7 @@ phylotree
 \description{
 A phylogeny with more species than the community data.
 }
+\examples{
+phylotree
+}
 \keyword{datasets}

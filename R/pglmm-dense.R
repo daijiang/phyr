@@ -418,6 +418,18 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
 #' @inheritParams pglmm
 #' @param prep.re.effects Whether to prepare random effects for users.
 #' @return A list with updated formula, random.effects, and updated cov_ranef.
+#' @examples
+#' dat <- data.frame(
+#'   site = rep(rownames(comm_a), times = ncol(comm_a)),
+#'   sp = rep(colnames(comm_a), each = nrow(comm_a)),
+#'   freq = unlist(comm_a, use.names = FALSE)
+#' )
+#' phy <- ape::keep.tip(phylotree, unique(dat$sp))
+#' re <- prep_dat_pglmm(freq ~ 1 + (1 | sp__) + (1 | site), dat, cov_ranef = list(sp = phy))
+#' names(re$random.effects)
+#' # the list can be extended, then given to pglmm(random.effects = )
+#' fit <- pglmm(freq ~ 1, data = dat, random.effects = re$random.effects)
+#' fit
 #' @export
 prep_dat_pglmm <- function(formula, data, cov_ranef = NULL, repulsion = FALSE,
                            prep.re.effects = TRUE, family = "gaussian",
@@ -586,6 +598,16 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
 #' @param na.action What to do with NAs?
 #' @inheritParams pglmm
 #' @return A list of design matrices.
+#' @examples
+#' dat <- data.frame(
+#'   site = rep(rownames(comm_a), times = ncol(comm_a)),
+#'   sp = rep(colnames(comm_a), each = nrow(comm_a)),
+#'   freq = unlist(comm_a, use.names = FALSE)
+#' )
+#' phy <- ape::keep.tip(phylotree, unique(dat$sp))
+#' re <- prep_dat_pglmm(freq ~ 1 + (1 | sp__) + (1 | site), dat, cov_ranef = list(sp = phy))
+#' dm <- get_design_matrix(freq ~ 1, dat, re$random.effects)
+#' str(dm, max.level = 1)
 #' @export
 get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
   mframe <- model.frame(formula = formula, data = data, na.action = na.action)
@@ -994,6 +1016,16 @@ pglmm_phylo_only_re <- function(random.effects, terms) {
 #' @param ss Which of the \code{random.effects} to produce.
 #' @rdname pglmm-matrix-structure
 #' @inheritParams pglmm
+#' @examples
+#' dat <- data.frame(
+#'   site = rep(rownames(comm_a)[1:5], times = 6),
+#'   sp = rep(colnames(comm_a)[1:6], each = 5),
+#'   freq = 1
+#' )
+#' phy <- ape::keep.tip(phylotree, unique(dat$sp))
+#' V <- pglmm_matrix_structure(freq ~ 1 + (1 | sp__) + (1 | site), data = dat,
+#'   cov_ranef = list(sp = phy))
+#' dim(V)
 #' @export
 #' @return A design matrix.
 #'

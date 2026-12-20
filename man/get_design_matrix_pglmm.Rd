@@ -83,7 +83,7 @@ definite; in \code{list(V)}, rows of \code{V} that are identical (e.g. replicate
 observations of the same species at the same site) are merged into one level, and
 if \code{V} is still singular, the dense code is used (\code{sparse = NULL}, not with
 \code{method = "Laplace"}). Binomial and poisson models with \code{random.effects} are fitted
-with the Laplace approximation by default (PQL before phyr 1.9.0); no
+with the Laplace approximation by default; no
 observation-level term is added, as \code{random.effects} gives all the random terms.}
 
 \item{na.action}{What to do with NAs?}
@@ -93,4 +93,15 @@ A list of design matrices.
 }
 \description{
 \code{get_design_matrix} gets design matrix for gaussian, binomial, and poisson models
+}
+\examples{
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+re <- prep_dat_pglmm(freq ~ 1 + (1 | sp__) + (1 | site), dat, cov_ranef = list(sp = phy))
+dm <- get_design_matrix(freq ~ 1, dat, re$random.effects)
+str(dm, max.level = 1)
 }

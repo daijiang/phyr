@@ -513,6 +513,12 @@ pglmm_compare_reorder <- function(object, x) {
 
 #' Summary information of fitted pglmm_compare model
 #' 
+#' @examples
+#' phy <- ape::rcoal(50, tip.label = paste0("t", 1:50))
+#' d <- data.frame(x = rnorm(50), row.names = phy$tip.label)
+#' d$y <- 0.5 * d$x + ape::rTraitCont(phy)
+#' fit <- pglmm_compare(y ~ x, data = d, phy = phy)
+#' summary(fit)
 #' @method summary pglmm_compare
 #' @param object A fitted model with class pglmm_compare.
 #' @param digits Minimal number of significant digits for printing, as in \code{\link{print.default}}.
@@ -602,6 +608,12 @@ pglmm_compare_print_summary <- function(x, digits) {
 
 #' Print summary information of fitted model
 #' 
+#' @examples
+#' phy <- ape::rcoal(50, tip.label = paste0("t", 1:50))
+#' d <- data.frame(x = rnorm(50), row.names = phy$tip.label)
+#' d$y <- 0.5 * d$x + ape::rTraitCont(phy)
+#' fit <- pglmm_compare(y ~ x, data = d, phy = phy)
+#' print(fit, digits = 3)
 #' @method print pglmm_compare
 #' @param x A fitted pglmm_compare.
 #' @param digits Minimal number of significant digits for printing, as in \code{\link{print.default}}.

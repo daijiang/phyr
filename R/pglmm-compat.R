@@ -77,6 +77,10 @@
 #' @return `terms()`: a terms object; `model.matrix()`: the design matrix of the
 #'   fixed effects, with one row per observation used in the fit.
 #' @rdname pglmm-terms
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' terms(fit)
+#' head(model.matrix(fit))
 #' @export
 terms.communityPGLMM <- function(x, fixed.only = TRUE, ...) {
   if (!isTRUE(fixed.only)) phyr_abort("only the terms of the fixed effects are available.")

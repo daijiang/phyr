@@ -39,3 +39,18 @@ variance of zero) is at the boundary of its range, and the p-value of the
 chi-square test is conservative: for one variance, it is about twice the
 correct one (see also \code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}}, which halves it).
 }
+\examples{
+# community data: abundance of each species at each site
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+dat$shade <- envi$shade[match(dat$site, envi$site)]
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, cov_ranef = list(sp = phy)
+)
+fit0 <- pglmm(freq ~ shade + (1 | sp) + (1 | site), data = dat)
+anova(fit0, fit)
+}

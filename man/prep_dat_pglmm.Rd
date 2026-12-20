@@ -129,90 +129,11 @@ with \code{offset(log(area))} in the formula, the probability of presence is
 individuals with the rate \eqn{\lambda}{lambda} per unit of area.
 Binomial data can be either presence/absence, or a two-column array of 'successes' and 'failures'.
 For poisson data, and binomial data with more than one trial (\code{cbind(successes,
-  failures)}, or proportions with the numbers of trials as \code{weights}), we add an
+failures)}, or proportions with the numbers of trials as \code{weights}), we add an
 observation-level random term \code{1|obs} by default via \code{add.obs.re = TRUE} (not
 for binary data, where it cannot be estimated, nor for the other families, whose
 dispersion parameter accounts for overdispersion).
-
-"nbinomial" is the negative binomial distribution for overdispersed counts, with the log
-link and the variance \eqn{\mu + \mu^2 / \theta}{mu + mu^2 / theta} given the random
-effects (as \code{lme4::glmer.nb()}, \code{glmmTMB(family = nbinom2)} and
-\code{MASS::glm.nb()}). Its dispersion parameter \eqn{\theta}{theta} is estimated with the
-other parameters (element \code{theta} of the fitted model); \eqn{\theta = \infty}{theta = Inf}
-is the poisson distribution. As \eqn{\theta}{theta} accounts for overdispersion, no
-observation-level random term is added. With \code{bayes = FALSE}, negative binomial models
-are always fitted with \code{method = "Laplace"}, with starting values from
-\code{MASS::glm.nb()}; with \code{bayes = TRUE}, with the nbinomial likelihood of INLA,
-whose size parameter is \eqn{\theta}{theta} (with INLA's prior, a penalized complexity
-prior, \code{pc.mgamma(7)}, that shrinks towards the poisson model).
-
-"Gamma" (or "gamma") is the Gamma distribution for positive continuous responses (e.g.
-biomass, body size, durations), with the log link and the variance
-\eqn{\mu^2 / \nu}{mu^2 / shape} given the random effects (as \code{glm()},
-\code{lme4::glmer()} and \code{glmmTMB()} with \code{family = Gamma(link = "log")}). Its shape
-parameter \eqn{\nu}{shape} is estimated with the other parameters (element \code{shape} of the
-fitted model; \code{sigma()} of \code{glmmTMB} is \eqn{1/\sqrt{\nu}}{1 / sqrt(shape)}, the
-coefficient of variation). No observation-level random term is added. With
-\code{bayes = FALSE}, Gamma models are always fitted with \code{method = "Laplace"}, with
-starting values from \code{glm()} and \code{MASS::gamma.shape()}; with \code{bayes = TRUE},
-with the gamma likelihood of INLA, whose precision parameter is the shape (with INLA's prior,
-log-gamma(1, 0.01) on it).
-
-"betabinomial" is the beta-binomial distribution for overdispersed binomial data
-(successes out of trials, given as \code{cbind(successes, failures)} or as proportions with
-the numbers of trials as \code{weights}), with the logit link: the probability of success
-of each observation varies as a beta distribution with mean \eqn{p}{p} and precision
-\eqn{\phi}{phi}, so that the variance of the number of successes out of \eqn{n}{n} trials is
-\eqn{n p (1 - p) (n + \phi) / (1 + \phi)}{n p (1 - p) (n + phi) / (1 + phi)} (as
-\code{glmmTMB(family = betabinomial())}, whose \code{sigma()} is \eqn{\phi}{phi}).
-\eqn{\phi}{phi} is estimated with the other parameters (element \code{phi} of the fitted
-model); \eqn{\phi = \infty}{phi = Inf} is the binomial distribution. As \eqn{\phi}{phi}
-accounts for overdispersion, no observation-level random term is added; it is an alternative
-to the binomial distribution with \code{1|obs}. Its overdispersion cannot be estimated with
-0/1 data (one trial per observation). With \code{bayes = FALSE}, only with \code{method =
-  "Laplace"}; with \code{bayes = TRUE}, with the betabinomial likelihood of INLA, whose
-overdispersion is \eqn{\rho = 1 / (1 + \phi)}{rho = 1 / (1 + phi)} (with INLA's prior, normal
-with mean 0 and standard deviation 1.6 on the logit of \eqn{\rho}{rho}).
-
-"beta" is the beta distribution for proportions strictly between 0 and 1 (e.g. percent
-cover, relative abundance), with the logit link, mean \eqn{\mu}{mu} and precision
-\eqn{\phi}{phi}: \eqn{y \sim Beta(\mu \phi, (1 - \mu) \phi)}{y ~ Beta(mu phi, (1 - mu) phi)}
-and \eqn{Var(y) = \mu (1 - \mu) / (1 + \phi)}{Var(y) = mu (1 - mu) / (1 + phi)} (as
-\code{glmmTMB(family = beta_family())}, whose \code{sigma()} is \eqn{\phi}{phi}).
-\eqn{\phi}{phi} is estimated with the other parameters (element \code{phi} of the fitted
-model). Responses of exactly 0 or 1 are not allowed: transform them (e.g.
-\eqn{(y (n - 1) + 0.5) / n}{(y (n - 1) + 0.5) / n}, Smithson and Verkuilen 2006), or
-use "betabinomial" for counts. Prior weights multiply the log density. With
-\code{bayes = FALSE}, only with \code{method = "Laplace"}; with \code{bayes = TRUE}, with the
-beta likelihood of INLA, whose precision parameter is \eqn{\phi}{phi} (with INLA's prior,
-log-gamma(1, 0.1) on it).
-
-"zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and negative binomial
-distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from
-the count distribution with mean \eqn{\mu}{mu} (log link) otherwise, so that the mean of
-\eqn{y}{y} is \eqn{(1 - zi) \mu}{(1 - zi) mu}. With \code{bayes = FALSE}, \code{zi} is the same
-for all observations (as \code{glmmTMB(ziformula = ~1)}), or depends on covariates
-(\code{ziformula}), and is estimated with the other
-parameters (element \code{zi} of the fitted model, and \code{theta} for the negative
-binomial), with the Laplace approximation; \code{fitted()} and \code{predict(type =
-  "response")} give the mean of \eqn{y}{y}, \eqn{(1 - zi) \mu}{(1 - zi) mu}. No
-observation-level random term is added.
-
-"zeroinflated.binomial" is the binomial distribution (logit link) with zero inflation:
-\eqn{y = 0}{y = 0} with the probability \code{zi}, and from the binomial distribution with
-the probability \eqn{p}{p} otherwise, so that \eqn{P(y = 0) = zi + (1 - zi) (1 - p)^n}{P(y
-  = 0) = zi + (1 - zi) (1 - p)^n} for \eqn{n}{n} trials and the mean proportion of successes
-is \eqn{(1 - zi) p}{(1 - zi) p} (as \code{glmmTMB(family = binomial, ziformula = ~1)}). The
-response is given as for binomial models; with 0/1 data, the zero inflation is hardly
-distinguishable from a lower \eqn{p}{p}. As for the other zero-inflated families, with
-\code{bayes = FALSE}, \code{zi} is estimated with the other parameters with the Laplace
-approximation (element \code{zi} of the fitted model). No observation-level random term is
-added.
-
-With \code{bayes = TRUE}, the zero-inflated families are the "zeroinflated...1" likelihoods
-of INLA, with the same parameters (with INLA's prior on \code{zi}, normal with mean -1 and
-standard deviation 2.2 on its logit). With \code{repulsion = TRUE}, these fits are slow (see
-\code{ML.init}).}
+See \link{pglmm-families} for the parameters, links and likelihoods of each family.}
 
 \item{add.obs.re}{Whether to add an observation-level random term \code{1|obs} for poisson
 models and binomial models with more than one trial (not for binary data, nor for the
@@ -228,37 +149,11 @@ gaussian data (it is confounded with the residual variance) and binary data: wit
 families with a dispersion parameter (e.g. negative binomial, Gamma, beta), it overlaps
 that parameter, with a warning.}
 
-\item{bayes}{Whether to fit a Bayesian version of the PGLMM with the package \code{INLA}
-(\code{TRUE}), or to estimate the parameters by (restricted) maximum likelihood
-(\code{FALSE}, the default). Both fit the same models, for all the families, and give
-similar estimates: in simulations of \code{y ~ x + (1|sp__) + (1|site) + (1|sp__@site)}
-(200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects
-agreed to about 0.02, the nested and dispersion parameters to a few percent, and the
-posterior means of the phylogenetic and site variances were up to about 15\\% larger
-(their posteriors are skewed to the right; with few sites, the site variance more). Choose
-by what you need from the fit, not by the size of the data:
-\itemize{
-\item \code{bayes = FALSE} is faster at all the sizes we tried: \code{bayes = TRUE} took
-2 to 5 times as long for most families (INLA also has a fixed cost of 1 to 2 seconds per
-fit), e.g. 8 to 45 s versus 35 to 136 s for 100,000 observations (2000 species, 50
-sites; see the vignette "Performance benchmark"), and the ratio did not decrease with the
-size of the data (beta models were the exception, at about the same time). Its estimates
-and log-likelihood are those of \code{lme4} and \code{glmmTMB}, and it gives REML
-estimates, likelihood ratio tests (\code{anova()}, \code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}},
-\code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}}), profile likelihood intervals of the variances (\code{confint()}),
-AIC and BIC, standard errors of predictions, and simulations for new data and for
-residual diagnostics (DHARMa).
-\item \code{bayes = TRUE} gives posterior distributions: credible intervals of all the
-parameters, including the variances and dispersion parameters, with priors (see
-\code{prior}) that keep the uncertainty of variances that the data hardly identify
-(where maximum likelihood can give a point estimate of zero), the marginal likelihood,
-DIC and WAIC, and posterior simulations. Use it when you want these.
-}
-Large data sets are not a reason to use \code{bayes = TRUE}: since the sparse code
-(phyr 1.5.0) and the Laplace approximation for all the families, the time of
-\code{bayes = FALSE} also grows about linearly with the number of species. Zero-inflated
-models with \code{repulsion = TRUE} are much slower with \code{bayes = TRUE} (e.g. 1 to 4
-minutes instead of a few seconds for 500 species at 30 sites; see \code{ML.init}).}
+\item{bayes}{Whether to fit the model with the package \code{INLA} (\code{TRUE}), or to
+estimate the parameters by (restricted) maximum likelihood (\code{FALSE}, the default).
+Both fit the same models, for all the families, and give similar estimates;
+\code{bayes = FALSE} is faster, and \code{bayes = TRUE} gives posterior distributions.
+See \link{pglmm-bayes} for when to use each, the priors and the other options.}
 
 \item{bayes_nested_matrix_as_list}{For \code{bayes = TRUE} and \code{sparse = FALSE}, prepare the
 nested terms as a list of length 4 as the old way? Ignored with the sparse code (the default);
@@ -271,10 +166,9 @@ phylogenies, \code{ape::vcv(tree)}) are standardized before fitting (see
 correlation matrix), so that the variances of the random terms are the variances of an
 average level, on the same scale as those of terms without covariance matrix (such as
 \code{1|sp}) and as those of other software; \code{"det"}, divided by the largest
-element and then to a determinant of one (the default before phyr 1.9.7, which reproduces
-earlier results, Ives and Helmus 2011 and \code{pez}); \code{"none"}, as given (a phylogeny on the scale of its branch lengths).
-\code{TRUE} and \code{FALSE}, the values of earlier versions, are \code{"det"} and
-\code{"none"}. The likelihood, the fixed effects, the random effects of \code{ranef()} and
+element and then to a determinant of one (as Ives and Helmus 2011 and the \code{pez}
+package); \code{"none"}, as given (a phylogeny on the scale of its branch lengths).
+\code{TRUE} and \code{FALSE} are \code{"det"} and \code{"none"}. The likelihood, the fixed effects, the random effects of \code{ranef()} and
 the predictions do not depend on this choice; only the scale of the variances of the terms
 with covariance matrices (and of their \code{s2.init} with \code{sparse = FALSE}) does.
 Not used when \code{random.effects} is given.}
@@ -285,4 +179,17 @@ A list with updated formula, random.effects, and updated cov_ranef.
 \description{
 This function is mainly used within \code{pglmm} but can also be used independently to
 prepare a list of random effects, which then can be updated by users for more complex models.
+}
+\examples{
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+re <- prep_dat_pglmm(freq ~ 1 + (1 | sp__) + (1 | site), dat, cov_ranef = list(sp = phy))
+names(re$random.effects)
+# the list can be extended, then given to pglmm(random.effects = )
+fit <- pglmm(freq ~ 1, data = dat, random.effects = re$random.effects)
+fit
 }

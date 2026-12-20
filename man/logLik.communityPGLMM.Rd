@@ -31,3 +31,17 @@ For models fitted with \code{bayes = TRUE} it is an error: the marginal
 log-likelihood of INLA is \code{x$logLik}, and the DIC and WAIC are \code{x$DIC} and
 \code{x$WAIC}.
 }
+\examples{
+# community data: abundance of each species at each site
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+dat$shade <- envi$shade[match(dat$site, envi$site)]
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, cov_ranef = list(sp = phy)
+)
+logLik(fit)
+}

@@ -26,3 +26,10 @@ effects (\code{coefficients}) and \code{digits}.
 \description{
 Summary information of fitted pglmm_compare model
 }
+\examples{
+phy <- ape::rcoal(50, tip.label = paste0("t", 1:50))
+d <- data.frame(x = rnorm(50), row.names = phy$tip.label)
+d$y <- 0.5 * d$x + ape::rTraitCont(phy)
+fit <- pglmm_compare(y ~ x, data = d, phy = phy)
+summary(fit)
+}

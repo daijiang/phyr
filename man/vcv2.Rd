@@ -17,3 +17,8 @@ A phylogenetic var-cov matrix.
 \description{
 This function will convert a phylogeny to a Var-cov matrix.
 }
+\examples{
+V <- vcv2(phylotree)
+V[1:3, 1:3]
+vcv2(phylotree, corr = TRUE)[1:3, 1:3]
+}

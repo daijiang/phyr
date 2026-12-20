@@ -27,6 +27,10 @@
 #'   PSV of the pool (`psv_pool`), the unique numbers of species richness across sites
 #'   (`nsr`), and the species of the pool (`sp_pool`, used by [pcd()] to check its
 #'   communities).
+#' @examples
+#' # the expected PCD of random pairs of sites, used by pcd()
+#' pp <- pcd_pred(comm_a, tree = phylotree, reps = 100)
+#' str(pp)
 #' @export
 #'
 pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {

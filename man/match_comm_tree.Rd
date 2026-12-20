@@ -25,3 +25,8 @@ Removes the species of the community data that are not in the phylogeny, and
 the tips of the phylogeny that are not in the community data; the columns of
 the community data are then in the order of the tips.
 }
+\examples{
+x <- match_comm_tree(comm_a, phylotree)
+dim(x$comm)
+ape::Ntip(x$tree)
+}

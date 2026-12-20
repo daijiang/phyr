@@ -38,6 +38,11 @@
 #' @return A list with the likelihood ratio statistic `LR` (twice the difference of the
 #'   log-likelihoods), its degrees of freedom `df`, the p-value `Pr`, and `method`:
 #'   `"profile"` (the other parameters estimated again) or `"conditional"`.
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' # test of the phylogenetic term 1|sp__ (the second random term)
+#' names(fit$ss)
+#' pglmm_profile_LRT(fit, re.number = 2)
 #' @export
 #'
 pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
