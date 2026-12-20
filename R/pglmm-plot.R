@@ -17,7 +17,7 @@
 #' @note The underlying plot grid object is returned but invisible. It can be saved for later uses.
 #' @example inst/examples/pglmm-fit.R
 #' @examples
-#' plot_data(fit, predicted = TRUE)
+#' if (requireNamespace("gridExtra", quietly = TRUE)) plot_data(fit, predicted = TRUE)
 #' @export
 plot_data <- function(x, sp.var = "sp", site.var = "site",
                       show.sp.names = FALSE, show.site.names = FALSE,
@@ -265,8 +265,10 @@ plot_bayes <- function(x, ...) {
 #' )
 #' phy <- ape::keep.tip(phylotree, unique(dat$sp))
 #' # the covariance matrices of the random terms, as images
-#' pglmm_plot_ranef(freq ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site),
-#'   data = dat, cov_ranef = list(sp = phy), show.image = TRUE, show.sim.image = FALSE)
+#' if (requireNamespace("gridExtra", quietly = TRUE)) {
+#'   pglmm_plot_ranef(freq ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site),
+#'     data = dat, cov_ranef = list(sp = phy), show.image = TRUE, show.sim.image = FALSE)
+#' }
 #' @export
 pglmm_plot_ranef <- function(
   formula = NULL, data = NULL, family = "gaussian", 

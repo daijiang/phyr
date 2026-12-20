@@ -68,5 +68,5 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-plot_data(fit, predicted = TRUE)
+if (requireNamespace("gridExtra", quietly = TRUE)) plot_data(fit, predicted = TRUE)
 }

@@ -449,7 +449,7 @@ test_that("cor_phylo restarts the optimizer from its solution", {
 test_that("cor_phylo bootstrap replicates do not depend on how they are run", {
   skip_on_cran()
   # (the R sessions of macOS and Windows load the installed phyr)
-  skip_if(!phyr_can_fork() && requireNamespace("pkgload", quietly = TRUE) && pkgload::is_dev_package("phyr"))
+  skip_if(!phyr_can_fork() && exists(".__DEVTOOLS__", envir = asNamespace("phyr"), inherits = FALSE))
   set.seed(3)
   phy <- ape::rcoal(30, tip.label = paste0("t", 1:30))
   d <- data.frame(species = phy$tip.label, a = rnorm(30), b = rnorm(30))

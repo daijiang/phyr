@@ -23,7 +23,8 @@ cor_phylo(variates, species, phy,
           verbose = FALSE,
           rcond_threshold = 1e-10,
           boot = 0,
-          keep_boots = c("fail", "none", "all"))
+          keep_boots = c("fail", "none", "all"),
+          ncores = getOption("phyr.ncores", 1L))
 
 \method{boot_ci}{cor_phylo}(mod, refits = NULL, alpha = 0.05, ...)
 

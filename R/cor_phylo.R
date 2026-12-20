@@ -883,7 +883,8 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'           verbose = FALSE,
 #'           rcond_threshold = 1e-10,
 #'           boot = 0,
-#'           keep_boots = c("fail", "none", "all"))
+#'           keep_boots = c("fail", "none", "all"),
+#'           ncores = getOption("phyr.ncores", 1L))
 #' 
 cor_phylo <- function(variates, 
                       species,
