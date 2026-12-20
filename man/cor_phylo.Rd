@@ -11,7 +11,7 @@ cor_phylo(variates, species, phy,
           meas_errors = NULL,
           data = sys.frame(sys.parent()),
           REML = TRUE, 
-          method = c("bobyqa", "nelder-mead-r",
+          method = c("lbfgs", "bobyqa", "nelder-mead-r",
               "subplex", "nelder-mead-nlopt", "sann"),
           no_corr = FALSE,
           constrain_d = FALSE,
@@ -79,13 +79,14 @@ from which \code{cor_phylo} was called.}
 Defaults to \code{TRUE}.}
 
 \item{method}{Method of optimization using \code{nlopt} or \code{\link[stats]{optim}}.
-Options include \code{"bobyqa"}, \code{"nelder-mead-nlopt"}, \code{"subplex"},
+Options include \code{"lbfgs"}, \code{"bobyqa"}, \code{"nelder-mead-nlopt"}, \code{"subplex"},
 \code{"nelder-mead-r"}, and \code{"sann"}.
-The first three are carried out by \code{nlopt}, and the latter two by
-\code{\link[stats]{optim}}.
+The first four are carried out by \code{nlopt}, and the latter two by
+\code{\link[stats]{optim}}. \code{"lbfgs"} uses the analytic gradient of the
+log-likelihood; the others are derivative-free.
 See \url{https://nlopt.readthedocs.io/en/latest/NLopt_Algorithms/} for information
 on the \code{nlopt} algorithms.
-Defaults to \code{"bobyqa"} (previously \code{"nelder-mead-r"}).}
+Defaults to \code{"lbfgs"} (previously \code{"bobyqa"}, and before that \code{"nelder-mead-r"}).}
 
 \item{no_corr}{A single logical for whether to make all correlations zero.
 Running \code{cor_phylo} with \code{no_corr = TRUE} is useful for comparing it to the same
@@ -114,9 +115,9 @@ in the optimization. Defaults to \code{1000}.}
 \item{restart}{Logical: after \code{method} converges, restart the optimizer from
 its solution, alternating between another method (\code{"nelder-mead-r"} for
 \code{"bobyqa"}, \code{"bobyqa"} for the others) and \code{method}, until the
-log-likelihood improves by less than \code{rel_tol} (relative). These
-derivative-free optimizers can stop far from the optimum, and a restart
-resets them: e.g. with 500 species, \code{"nelder-mead-r"} alone stopped at a
+log-likelihood improves by less than \code{rel_tol} (relative). The optimizers
+can stop far from the optimum on the ridges of this likelihood, and a
+restart resets them: e.g. with 500 species, \code{"nelder-mead-r"} alone stopped at a
 log-likelihood 56 units below the optimum in a simulation, and \code{"bobyqa"}
 alone with a correlation of 0.08 instead of 0.46 in another, while both
 reached it with restarts. Also used for bootstrap replicates.

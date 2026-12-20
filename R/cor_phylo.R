@@ -679,20 +679,21 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'   from which `cor_phylo` was called.
 #' @param REML Whether REML (versus ML) should be used for model fitting.
 #'   Defaults to `TRUE`.
-#' @param method Method of optimization using `nlopt` or \code{\link[stats]{optim}}. 
-#'   Options include `"bobyqa"`, `"nelder-mead-nlopt"`, `"subplex"`,
+#' @param method Method of optimization using `nlopt` or \code{\link[stats]{optim}}.
+#'   Options include `"lbfgs"`, `"bobyqa"`, `"nelder-mead-nlopt"`, `"subplex"`,
 #'   `"nelder-mead-r"`, and `"sann"`.
-#'   The first three are carried out by `nlopt`, and the latter two by
-#'   \code{\link[stats]{optim}}.
+#'   The first four are carried out by `nlopt`, and the latter two by
+#'   \code{\link[stats]{optim}}. `"lbfgs"` uses the analytic gradient of the
+#'   log-likelihood; the others are derivative-free.
 #'   See \url{https://nlopt.readthedocs.io/en/latest/NLopt_Algorithms/} for information
 #'   on the `nlopt` algorithms.
-#'   Defaults to `"bobyqa"` (previously `"nelder-mead-r"`).
+#'   Defaults to `"lbfgs"` (previously `"bobyqa"`, and before that `"nelder-mead-r"`).
 #' @param restart Logical: after `method` converges, restart the optimizer from
 #'   its solution, alternating between another method (`"nelder-mead-r"` for
 #'   `"bobyqa"`, `"bobyqa"` for the others) and `method`, until the
-#'   log-likelihood improves by less than `rel_tol` (relative). These
-#'   derivative-free optimizers can stop far from the optimum, and a restart
-#'   resets them: e.g. with 500 species, `"nelder-mead-r"` alone stopped at a
+#'   log-likelihood improves by less than `rel_tol` (relative). The optimizers
+#'   can stop far from the optimum on the ridges of this likelihood, and a
+#'   restart resets them: e.g. with 500 species, `"nelder-mead-r"` alone stopped at a
 #'   log-likelihood 56 units below the optimum in a simulation, and `"bobyqa"`
 #'   alone with a correlation of 0.08 instead of 0.46 in another, while both
 #'   reached it with restarts. Also used for bootstrap replicates.
@@ -870,7 +871,7 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'           meas_errors = NULL,
 #'           data = sys.frame(sys.parent()),
 #'           REML = TRUE, 
-#'           method = c("bobyqa", "nelder-mead-r",
+#'           method = c("lbfgs", "bobyqa", "nelder-mead-r",
 #'               "subplex", "nelder-mead-nlopt", "sann"),
 #'           no_corr = FALSE,
 #'           constrain_d = FALSE,
@@ -891,7 +892,7 @@ cor_phylo <- function(variates,
                       meas_errors = NULL,
                       data = sys.frame(sys.parent()),
                       REML = TRUE, 
-                      method = c("bobyqa", "nelder-mead-r", "subplex",
+                      method = c("lbfgs", "bobyqa", "nelder-mead-r", "subplex",
                                  "nelder-mead-nlopt", "sann"),
                       no_corr = FALSE,
                       constrain_d = FALSE,
@@ -925,7 +926,7 @@ cor_phylo <- function(variates,
 
   keep_boots <- match.arg(keep_boots, c("fail", "none", "all"))
   
-  method <- match.arg(method, c("bobyqa", "nelder-mead-r", "subplex",
+  method <- match.arg(method, c("lbfgs", "bobyqa", "nelder-mead-r", "subplex",
                                 "nelder-mead-nlopt", "sann"))
 
   for (log_par in c("REML", "no_corr", "constrain_d", "verbose", "restart")) {

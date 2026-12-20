@@ -9,6 +9,10 @@ cor_phylo_LL <- function(par, XX, UU, MM, Vphy, tau, REML, constrain_d, lower_d,
     .Call(`_phyr_cor_phylo_LL`, par, XX, UU, MM, Vphy, tau, REML, constrain_d, lower_d, verbose, rcond_threshold)
 }
 
+cor_phylo_LL_grad <- function(par, XX, UU, MM, Vphy, tau, REML, constrain_d, lower_d, verbose, rcond_threshold) {
+    .Call(`_phyr_cor_phylo_LL_grad`, par, XX, UU, MM, Vphy, tau, REML, constrain_d, lower_d, verbose, rcond_threshold)
+}
+
 #' Inner function to create necessary matrices and do model fitting.
 #' 
 #' @param X a n x p matrix with p columns containing the values for the n taxa.

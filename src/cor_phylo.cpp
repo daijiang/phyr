@@ -120,6 +120,128 @@ double cor_phylo_LL(NumericVector par,
 
 
 
+
+/*
+ Gradient of cor_phylo_LL() in par (the same arguments). With V = C + diag(MM),
+ the fixed effects B0 profiled out and P = V^-1 (ML), or V^-1 minus its
+ projection on UU (REML: P = V^-1 - V^-1 UU (UU' V^-1 UU)^-1 UU' V^-1), the
+ derivative of the log-likelihood (as returned: 0.5 [log|V| (+ log|UU' V^-1 UU|)
+ + quad]) in a parameter t is
+   0.5 [tr(P dV/dt) - a' dV/dt a],   a = V^-1 (XX - UU B0)
+ (the terms of B0 vanish at its optimum). Block (i, j) of C is R(i, j) H_ij,
+ with H_ij the OU transform of make_C(), so that with
+   K(i, j) = sum(P_ij % H_ij) - a_i' H_ij a_j
+ the derivative in R(i, j) (each block counted once) is 0.5 K(i, j), and with
+ R = L'L that in L is L K (lower triangle, in the order of par). The
+ derivative of H_ij in d_i is, elementwise (x = d_i^tau, y = d_j^tau,
+ w = (d_i d_j)^Vphy, den = 1 - d_i d_j),
+   x % y' % [tau / d_i (1 - w) / den - Vphy % w / (d_i den) + (1 - w) d_j / den^2]
+ (without a division by 1 - w, which is 0 for tips without shared history),
+ and that in d_j the same with tau', d_j and d_i swapped. The derivatives in
+ d are multiplied by dd/dpar (make_d()). Where cor_phylo_LL() returns its
+ huge value, the gradient is zero.
+ */
+//[[Rcpp::export]]
+NumericVector cor_phylo_LL_grad(NumericVector par,
+                                const arma::mat& XX,
+                                const arma::mat& UU,
+                                const arma::mat& MM,
+                                const arma::mat& Vphy,
+                                const arma::mat& tau,
+                                const bool& REML,
+                                const bool& constrain_d,
+                                const double& lower_d,
+                                const bool& verbose,
+                                const double& rcond_threshold) {
+  NumericVector out(par.size(), 0.0);
+  bool return_max = false;
+  uint_t n = Vphy.n_rows;
+  uint_t p = XX.n_rows / n;
+  const arma::vec parv(par.begin(), par.size(), false, true);
+  arma::mat L = make_L(parv, p);
+  arma::mat R = L.t() * L;
+  arma::vec d = make_d(parv, p, constrain_d, lower_d, &return_max);
+  if (return_max) return out;
+  arma::mat V = make_C(n, p, tau, d, Vphy, R);
+  V.diag() += arma::vectorise(MM);
+  if (V.has_nan() || V.has_inf()) return out;
+  arma::mat Lc = V;
+  double rcond_dbl = 0;
+  if (!chol_rcond(Lc, rcond_dbl)) return out;
+  if (!std::isfinite(rcond_dbl) || rcond_dbl < rcond_threshold) return out;
+  arma::mat Lt = arma::trimatl(Lc);
+  arma::mat W = arma::solve(Lt, UU);
+  arma::mat z = arma::solve(Lt, XX);
+  arma::mat denom = W.t() * W;
+  rcond_dbl = arma::rcond(denom);
+  if (!std::isfinite(rcond_dbl) || rcond_dbl < rcond_threshold) return out;
+  arma::vec B0 = arma::solve(denom, W.t() * z);
+  arma::vec r = z - W * B0;
+  // Linv = Lc^-1, V^-1 = Linv' Linv, a = Linv' r
+  arma::mat Linv = arma::solve(Lt, arma::eye<arma::mat>(n * p, n * p));
+  arma::mat P = Linv.t() * Linv;
+  if (REML) {
+    arma::mat Y = Linv.t() * W;
+    P -= Y * arma::solve(denom, Y.t());
+  }
+  arma::vec a = Linv.t() * r;
+
+  std::vector<arma::mat> dtau(p);
+  for (uint_t i = 0; i < p; i++) dtau[i] = pow_mat(d(i), tau);
+  arma::mat K(p, p, arma::fill::zeros);
+  arma::vec gd(p, arma::fill::zeros);
+  for (uint_t i = 0; i < p; i++) {
+    for (uint_t j = i; j < p; j++) {
+      const arma::mat& x = dtau[i];
+      const arma::mat yt = dtau[j].t();
+      const double dd = d(i) * d(j);
+      const double den = 1 - dd;
+      const arma::mat w = pow_mat(dd, Vphy);
+      const arma::mat xy = x % yt;
+      const arma::mat H = xy % (1 - w) / den;
+      const arma::mat Pij = P.submat(n * i, n * j, n * i + n - 1, n * j + n - 1);
+      const arma::vec ai = a.subvec(n * i, n * i + n - 1);
+      const arma::vec aj = a.subvec(n * j, n * j + n - 1);
+      const double kij = arma::accu(Pij % H) - arma::as_scalar(ai.t() * H * aj);
+      K(i, j) = kij;
+      K(j, i) = kij;
+      // derivatives of H in d_i and d_j
+      const arma::mat common = - Vphy % w / den;
+      arma::mat Di = xy % (tau % (1 - w) / (d(i) * den) + common / d(i) + (1 - w) * d(j) / (den * den));
+      arma::mat Dj = xy % (tau.t() % (1 - w) / (d(j) * den) + common / d(j) + (1 - w) * d(i) / (den * den));
+      const double r_ij = R(i, j);
+      if (i == j) {
+        arma::mat D = Di + Dj;
+        gd(i) += 0.5 * r_ij * (arma::accu(Pij % D) - arma::as_scalar(ai.t() * D * aj));
+      } else {
+        gd(i) += r_ij * (arma::accu(Pij % Di) - arma::as_scalar(ai.t() * Di * aj));
+        gd(j) += r_ij * (arma::accu(Pij % Dj) - arma::as_scalar(ai.t() * Dj * aj));
+      }
+    }
+  }
+  arma::mat GL = L * K;
+  if (par.size() == 2 * static_cast<int>(p)) {
+    for (uint_t i = 0; i < p; i++) out[i] = GL(i, i);
+  } else {
+    for (uint_t i = 0, k = 0; i < p; i++) {
+      for (uint_t row = i; row < p; row++) out[k++] = GL(row, i);
+    }
+  }
+  const arma::vec x = parv.tail(p);
+  for (uint_t i = 0; i < p; i++) {
+    double dd_dx;
+    if (constrain_d) {
+      const double sg = 1 / (1 + std::exp(-x(i)));
+      dd_dx = (1 - lower_d) * sg * (1 - sg);
+    } else {
+      dd_dx = std::exp(x(i));
+    }
+    out[par.size() - p + i] = gd(i) * dd_dx;
+  }
+  return out;
+}
+
+
 /*
  Return reciprocal condition numbers for matrices in the log likelihood function.
  
@@ -215,6 +337,7 @@ void fit_cor_phylo_nlopt(LogLikInfo& ll_info,
   if (method == "nelder-mead-nlopt") nlopt_algor = "NLOPT_LN_NELDERMEAD";
   if (method == "bobyqa") nlopt_algor = "NLOPT_LN_BOBYQA";
   if (method == "subplex") nlopt_algor = "NLOPT_LN_SBPLX";
+  if (method == "lbfgs") nlopt_algor = "NLOPT_LD_LBFGS";
   
   List options = List::create(_["algorithm"] = nlopt_algor,
                               _["ftol_rel"] = rel_tol,
@@ -224,8 +347,12 @@ void fit_cor_phylo_nlopt(LogLikInfo& ll_info,
   
   NumericVector par0(ll_info.par0.begin(), ll_info.par0.end());
   
+  // (L-BFGS: with the analytic gradient, cor_phylo_LL_grad())
+  SEXP grad_fxn = R_NilValue;
+  if (method == "lbfgs") grad_fxn = phyr_pkg["cor_phylo_LL_grad"];
   List opt = nloptr(_["x0"] = par0,
                    _["eval_f"] = cor_phylo_LL_fxn,
+                   _["eval_grad_f"] = grad_fxn,
                    _["opts"] = options,
                    _["XX"] = ll_info.XX,
                    _["UU"] = ll_info.UU,

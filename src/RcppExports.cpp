@@ -44,6 +44,27 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// cor_phylo_LL_grad
+NumericVector cor_phylo_LL_grad(NumericVector par, const arma::mat& XX, const arma::mat& UU, const arma::mat& MM, const arma::mat& Vphy, const arma::mat& tau, const bool& REML, const bool& constrain_d, const double& lower_d, const bool& verbose, const double& rcond_threshold);
+RcppExport SEXP _phyr_cor_phylo_LL_grad(SEXP parSEXP, SEXP XXSEXP, SEXP UUSEXP, SEXP MMSEXP, SEXP VphySEXP, SEXP tauSEXP, SEXP REMLSEXP, SEXP constrain_dSEXP, SEXP lower_dSEXP, SEXP verboseSEXP, SEXP rcond_thresholdSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< NumericVector >::type par(parSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type XX(XXSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type UU(UUSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type MM(MMSEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type Vphy(VphySEXP);
+    Rcpp::traits::input_parameter< const arma::mat& >::type tau(tauSEXP);
+    Rcpp::traits::input_parameter< const bool& >::type REML(REMLSEXP);
+    Rcpp::traits::input_parameter< const bool& >::type constrain_d(constrain_dSEXP);
+    Rcpp::traits::input_parameter< const double& >::type lower_d(lower_dSEXP);
+    Rcpp::traits::input_parameter< const bool& >::type verbose(verboseSEXP);
+    Rcpp::traits::input_parameter< const double& >::type rcond_threshold(rcond_thresholdSEXP);
+    rcpp_result_gen = Rcpp::wrap(cor_phylo_LL_grad(par, XX, UU, MM, Vphy, tau, REML, constrain_d, lower_d, verbose, rcond_threshold));
+    return rcpp_result_gen;
+END_RCPP
+}
 // cor_phylo_cpp
 List cor_phylo_cpp(const arma::mat& X, const std::vector<arma::mat>& U, const arma::mat& M, const arma::mat& Vphy, const bool& REML, const bool& constrain_d, const double& lower_d, const bool& verbose, const double& rcond_threshold, const double& rel_tol, const int& max_iter, const std::string& method, const bool& no_corr, const std::vector<double>& sann, const bool& restart);
 RcppExport SEXP _phyr_cor_phylo_cpp(SEXP XSEXP, SEXP USEXP, SEXP MSEXP, SEXP VphySEXP, SEXP REMLSEXP, SEXP constrain_dSEXP, SEXP lower_dSEXP, SEXP verboseSEXP, SEXP rcond_thresholdSEXP, SEXP rel_tolSEXP, SEXP max_iterSEXP, SEXP methodSEXP, SEXP no_corrSEXP, SEXP sannSEXP, SEXP restartSEXP) {
@@ -597,6 +618,7 @@ END_RCPP
 static const R_CallMethodDef CallEntries[] = {
     {"_phyr_pair_dist_stats_cpp", (DL_FUNC) &_phyr_pair_dist_stats_cpp, 2},
     {"_phyr_cor_phylo_LL", (DL_FUNC) &_phyr_cor_phylo_LL, 11},
+    {"_phyr_cor_phylo_LL_grad", (DL_FUNC) &_phyr_cor_phylo_LL_grad, 11},
     {"_phyr_cor_phylo_cpp", (DL_FUNC) &_phyr_cor_phylo_cpp, 15},
     {"_phyr_one_boot_cpp", (DL_FUNC) &_phyr_one_boot_cpp, 20},
     {"_phyr_organize_boots", (DL_FUNC) &_phyr_organize_boots, 1},
