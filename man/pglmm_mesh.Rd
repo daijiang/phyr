@@ -50,6 +50,37 @@ are estimated by \code{pglmm()} (with the sparse precision matrix of the SPDE
 approach of Lindgren et al. 2011). Each site has one location. This is a
 prototype: only gaussian models with \code{bayes = FALSE} can use it for now.
 }
+\details{
+In the fitted model, \code{summary()} gives the range (the distance at which the
+correlation of the field is about 0.13), \code{ranef()} the values of the field
+at the sites (with \code{condVar = TRUE}, their conditional standard deviations),
+and \code{confint()} a profile interval of the range (row \code{"1|site__:range"})
+with those of the variances. \code{predict()} and \code{simulate()} with \code{newdata}
+give the field at new sites from their locations: the columns of the
+formula of \code{coords} (or named as the columns of \code{coords}) in \code{newdata}, or
+sites given to \code{pglmm_mesh()} without data. The non-spatial term of the
+sites, \code{(1 | site)}, has no value at new sites: use \code{allow.new.levels = TRUE}
+(its effect is then zero). Refits (e.g. \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}}) estimate the
+range again.
+}
+\examples{
+\donttest{
+if (requireNamespace("fmesher", quietly = TRUE)) {
+  set.seed(1)
+  xy <- data.frame(site = paste0("s", 1:60), X = runif(60, 0, 10), Y = runif(60, 0, 10))
+  d <- merge(expand.grid(sp = paste0("sp", 1:5), site = xy$site), xy)
+  d$x <- rnorm(nrow(d))
+  d$y <- 0.5 * d$x + sin(d$X / 2) + rnorm(5)[as.integer(factor(d$sp))] + rnorm(nrow(d))
+  mesh <- pglmm_mesh(~ X + Y, data = d, group = "site")
+  fit <- pglmm(y ~ x + (1 | sp) + (1 | site__), data = d, cov_ranef = list(site = mesh))
+  print(summary(fit))
+  print(head(ranef(fit)[["1|site__"]]))
+  # a new site, from its location
+  predict(fit, newdata = data.frame(sp = "sp1", site = "new", X = 5, Y = 5, x = 0),
+          allow.new.levels = TRUE)
+}
+}
+}
 \references{
 Lindgren F, Rue H, Lindstrom J (2011). An explicit link between
 Gaussian fields and Gaussian Markov random fields: the stochastic partial

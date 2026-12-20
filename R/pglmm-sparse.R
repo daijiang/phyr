@@ -698,14 +698,16 @@ pglmm_sparse_term_simple <- function(ctx, rt) {
   if (isTRUE(tree.info$is.field)) {
     # a spatial field: the value of each observation is that of its site, a
     # combination of the nodes of the mesh (rows of A), times the covariate;
-    # the estimates are reported for all the nodes (for now)
+    # the estimates are reported for the sites (A.levels: the rows of A of
+    # the levels, see pglmm_cond_modes_sparse())
     if (ctx$flow) pglmm_field_stop_term(group.name, "sparse_method = \"flow\"")
     A.obs <- tree.info$A[match(as.character(group.factor), tree.info$tip.label), , drop = FALSE]
     return(list(
       name = rt$name, group = group.name, lhs = lhs, phy = TRUE, nested = FALSE,
       Z = as(Matrix::Diagonal(x = covariate) %*% A.obs, "CsparseMatrix"),
       Q = tree.info$Q, logdetQ = tree.info$logdetQ, field = tree.info$field,
-      labels = tree.info$node.label, n.levels = n.nodes, level.order = seq_len(n.nodes), mean.diag = 1
+      labels = levels(group.factor), n.levels = nlevels(group.factor), mean.diag = 1,
+      A.levels = tree.info$A[levels(group.factor), , drop = FALSE]
     ))
   }
   term <- list(
@@ -1869,11 +1871,13 @@ pglmm_engine_sparse_gaussian <- function(model) {
       # for refits to new responses (pglmm_refitter())
       sf = scale.factors, pairs = pglmm_sparse_pairs(terms),
       control = list(reltol = reltol, maxit = model$maxit, optimizer = optimizer),
-      terms = pglmm_sparse_keep_terms(terms)
+      terms = pglmm_sparse_keep_terms(terms),
+      fields = if (length(fields)) pglmm_field_keep(fields)
     ),
     # spatial terms: their ranges (estimated or fixed), and the parameters
     # estimated (e.g. the log range)
     spatial = if (length(fields)) list(range = pglmm_field_ranges(fields), par = optim.result$field.par),
+    # (and in sparse, what refits and profiles need of them: pglmm_field_restore())
     cov_ranef_updated = model.terms$cov_ranef_updated
   )
   results <- new_communityPGLMM(results, "sparse_gaussian")
@@ -2069,11 +2073,21 @@ pglmm_sparse_iV_diag <- function(parsed.cov) {
 # Z'Z, and thus of the factor of M)
 pglmm_sparse_diag_ZMiZ <- function(setup, L, thc) {
   Zt.csc <- as(Matrix::t(setup$Z), "CsparseMatrix") # column i: row i of Z
-  n <- ncol(Zt.csc)
-  n.per.row <- diff(Zt.csc@p)
+  Zt.csc@x <- Zt.csc@x * thc[Zt.csc@i + 1L]
+  pglmm_sparse_quad_rows(Zt.csc, L)
+}
+
+# diag(E M^-1 E') for the rows of a sparse matrix E, given as its transpose Et
+# (a CsparseMatrix with q rows, column i: row i of E), whose pairs of nonzero
+# columns in each row are on the pattern of M: from the entries of M^-1 of the
+# selected inverse (factorization L of M)
+pglmm_sparse_quad_rows <- function(Et, L) {
+  n <- ncol(Et)
+  n.per.row <- diff(Et@p)
   row <- rep.int(seq_len(n), n.per.row)
-  col <- Zt.csc@i # 0-based
-  x <- Zt.csc@x * thc[col + 1L]
+  col <- Et@i # 0-based
+  x <- Et@x
+  if (!length(x)) return(numeric(n))
   nn <- length(x)
   a <- b <- vector("list", max(n.per.row))
   for (k in seq_len(max(n.per.row)) - 1L) { # pairs of the nonzeros k apart in the same row
@@ -2120,6 +2134,8 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
     n.cols.k <- sum(setup$term.of.col == k)
     if (isTRUE(z$nested)) {
       z$pick
+    } else if (!is.null(z$A.levels)) {
+      integer(0) # (spatial fields: their sites, from the nodes, see pglmm_field_cond_modes())
     } else if (z$phy) {
       c(z$level.order, if (nodes) setdiff(seq_len(n.cols.k), z$level.order))
     } else {
@@ -2156,6 +2172,7 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
   }
   out <- lapply(seq_along(sp$terms), function(k) {
     z <- sp$terms[[k]]
+    if (!is.null(z$A.levels)) return(pglmm_field_cond_modes(z, sp, setup, offset[k], evaluation, condVar, object))
     if (isTRUE(z$nested)) {
       d <- z$labels
     } else {
@@ -2259,7 +2276,7 @@ pglmm_sparse_scale_factors <- function(terms, model.terms, has.obs = FALSE) {
 # phylogeny, levels, ...), without its matrices
 pglmm_sparse_keep_terms <- function(terms) {
   lapply(terms, function(z) {
-    z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick"),
+    z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick", "A.levels"),
                 names(z))]
   })
 }

@@ -905,6 +905,25 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
       phyr_abort("newdata does not have the variables of the random term '", z$name, "'.")
     }
     x <- if (lhs == "1") rep(1, n) else as.numeric(newdata[[lhs]])
+    if (!is.null(z$A.levels)) {
+      # a spatial term: the rows of A of the sites (and of new locations)
+      field.new <- pglmm_field_newdata_A(object, z, newdata)
+      miss <- !field.new$known & !is.na(newdata[[groups]])
+      if (any(miss)) {
+        if (!allow.new.levels) {
+          phyr_abort(pglmm_field_new_sites_msg(z, as.character(newdata[[groups]][miss]),
+                                               pglmm_field_mesh(object, groups)))
+        }
+        # (the field at an unknown location: its marginal variance)
+        newvar[miss] <- newvar[miss] + iV.pieces$thc[offset[k] + 1L]^2 / iV.pieces$c * x[miss]^2
+      }
+      A.trip <- Matrix::summary(as(field.new$A, "generalMatrix"))
+      ok <- !is.na(x[A.trip$i])
+      ii[[k]] <- A.trip$i[ok]
+      jj[[k]] <- offset[k] + A.trip$j[ok]
+      xx[[k]] <- x[A.trip$i[ok]] * A.trip$x[ok] * iV.pieces$thc[offset[k] + A.trip$j[ok]]
+      next
+    }
     key.new <- do.call(paste, c(lapply(groups, function(g) as.character(newdata[[g]])), sep = "\r"))
     if (isTRUE(z$nested)) {
       lab <- z$labels
@@ -1123,6 +1142,22 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     # with new species)
     info <- pglmm_term_info(object, term)
     is.phy <- info$phy
+    field.term <- object$sparse$terms[[term]]
+    if (any(new.level) && !is.null(field.term$A.levels)) {
+      # new sites of a spatial term: the field at their locations, A u_nodes
+      if (!is.null(draws)) phyr_abort("Simulations at new sites of spatial terms are not available yet.")
+      field.new <- pglmm_field_newdata_A(object, field.term, newdata[new.level, , drop = FALSE])
+      if (any(field.new$known)) {
+        rows.new <- which(new.level)[field.new$known]
+        est[rows.new] <- as.vector(field.new$A[field.new$known, , drop = FALSE] %*%
+                                     pglmm_field_node_values(object, term))
+        new.level[rows.new] <- FALSE
+      }
+      if (any(new.level) && !allow.new.levels) {
+        phyr_abort(pglmm_field_new_sites_msg(field.term, as.character(newdata[[groups]][new.level]),
+                                             pglmm_field_mesh(object, groups)))
+      }
+    }
     if (any(new.level) && any(info$repulsion[is.phy]) && !allow.new.levels) {
       pglmm_stop_new_repulsion(term)
     }
@@ -1664,6 +1699,11 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
       phyr_abort("newdata does not have the variables of the random term '", t, "'.")
     }
     ok <- stats::complete.cases(newdata[groups])
+    if (!is.null(object$sparse$terms[[t]]$A.levels)) {
+      # a spatial term: new values of the field at the sites of newdata
+      out <- out + pglmm_field_sim_newdata(object, t, newdata, nsim, as.numeric(s2[[t]]))
+      next
+    }
     key <- do.call(paste, c(lapply(groups, function(g) as.character(newdata[[g]])), sep = "\r"))
     L <- unique(newdata[ok, groups, drop = FALSE])
     keyL <- do.call(paste, c(lapply(groups, function(g) as.character(L[[g]])), sep = "\r"))

@@ -196,14 +196,16 @@ pglmm_field_update <- function(setup, fields, par = NULL) {
 # U = M^-1 R (pglmm_sparse_eval()), dG = U' dQ U for G = [X Y]' V^-1 [X Y];
 # then as in pglmm_sparse_LL_grad().
 pglmm_field_LL_grad <- function(setup, fields, evaluation, REML,
-                                Minv.fields = pglmm_field_Minv(evaluation$L, setup, fields)$fields) {
+                                Minv.fields = pglmm_field_Minv(evaluation$L, setup, fields)$fields, s2 = NULL) {
   n <- setup$n
   p <- setup$p
   cols.X <- seq_len(p)
   col.Y <- p + 1L
   B <- evaluation$Bs
   XiVX.inv <- if (REML) solve(evaluation$XiVX)
-  inv.s2 <- (if (REML) n - p else n) / evaluation$rss
+  # (with s2: at the residual variance s2 instead of its estimate, as
+  # pglmm_sparse_LL_grad())
+  inv.s2 <- if (is.null(s2)) (if (REML) n - p else n) / evaluation$rss else 1 / s2
   unlist(lapply(which(vapply(fields, function(f) !f$field$fixed, TRUE)), function(i.field) {
     f <- fields[[i.field]]
     field <- f$field
@@ -234,12 +236,17 @@ pglmm_field_LL_grad <- function(setup, fields, evaluation, REML,
 # pglmm_sparse_gaussian_optim() at the best parameters, with the setup and
 # the fields for them.
 pglmm_field_gaussian_optim <- function(setup, fields, scale.factors, pairs, REML, s2.init = NULL,
-                                       reltol = 1e-10, maxit = 500, verbose = FALSE, optimizer = "nlminb") {
+                                       reltol = 1e-10, maxit = 500, verbose = FALSE, optimizer = "nlminb",
+                                       warn = TRUE) {
   field.par <- pglmm_field_par(fields)
-  setup <- pglmm_field_update(setup, fields)$setup
+  # setup and fields at the starting parameters (log|Q| of the setup is
+  # updated from that of the fields, so they are kept together)
+  updated <- pglmm_field_update(setup, fields)
+  setup <- updated$setup
+  fields <- updated$fields
   if (!length(field.par$par)) {
     result <- pglmm_sparse_gaussian_optim(setup, scale.factors, pairs, REML, s2.init, reltol, maxit, verbose, optimizer)
-    return(c(result, list(setup = setup, fields = pglmm_field_update(setup, fields)$fields, field.par = numeric(0))))
+    return(c(result, list(setup = setup, fields = fields, field.par = numeric(0))))
   }
   result <- if (optimizer %in% c("nlminb", "lbfgs")) {
     pglmm_field_optim_joint(setup, fields, field.par, scale.factors, pairs, REML, s2.init, reltol, maxit, verbose)
@@ -250,7 +257,7 @@ pglmm_field_gaussian_optim <- function(setup, fields, scale.factors, pairs, REML
   names(result$field.par) <- names(field.par$par)
   # a parameter at its bound: the range is not well estimated by the data
   at.bound <- abs(result$field.par - field.par$lower) < 1e-3 | abs(result$field.par - field.par$upper) < 1e-3
-  if (any(at.bound)) {
+  if (warn && any(at.bound)) {
     phyr_warn("The estimated ", paste(names(result$field.par)[at.bound], collapse = ", "),
               " is at its bound: the data do not estimate the range well (give a fixed range with ",
               "pglmm_mesh(range = ), or compare a few ranges by their log-likelihood).")
@@ -358,6 +365,18 @@ pglmm_field_ranges <- function(fields) {
 #' approach of Lindgren et al. 2011). Each site has one location. This is a
 #' prototype: only gaussian models with `bayes = FALSE` can use it for now.
 #'
+#' In the fitted model, `summary()` gives the range (the distance at which the
+#' correlation of the field is about 0.13), `ranef()` the values of the field
+#' at the sites (with `condVar = TRUE`, their conditional standard deviations),
+#' and `confint()` a profile interval of the range (row `"1|site__:range"`)
+#' with those of the variances. `predict()` and `simulate()` with `newdata`
+#' give the field at new sites from their locations: the columns of the
+#' formula of `coords` (or named as the columns of `coords`) in `newdata`, or
+#' sites given to `pglmm_mesh()` without data. The non-spatial term of the
+#' sites, `(1 | site)`, has no value at new sites: use `allow.new.levels = TRUE`
+#' (its effect is then zero). Refits (e.g. [pglmm_boot_LRT()]) estimate the
+#' range again.
+#'
 #' @param coords The locations of the sites: a matrix or data frame with two
 #'   numeric columns (e.g. x and y) and the names of the sites as row names; or
 #'   a one-sided formula such as `~ x + y`, with `data` and `group`.
@@ -376,6 +395,23 @@ pglmm_field_ranges <- function(fields) {
 #' @param range A fixed range of the field (the distance at which the
 #'   correlation is about 0.13), not estimated; `NULL` (default): estimated.
 #' @return An object of class `pglmm_mesh`.
+#' @examples
+#' \donttest{
+#' if (requireNamespace("fmesher", quietly = TRUE)) {
+#'   set.seed(1)
+#'   xy <- data.frame(site = paste0("s", 1:60), X = runif(60, 0, 10), Y = runif(60, 0, 10))
+#'   d <- merge(expand.grid(sp = paste0("sp", 1:5), site = xy$site), xy)
+#'   d$x <- rnorm(nrow(d))
+#'   d$y <- 0.5 * d$x + sin(d$X / 2) + rnorm(5)[as.integer(factor(d$sp))] + rnorm(nrow(d))
+#'   mesh <- pglmm_mesh(~ X + Y, data = d, group = "site")
+#'   fit <- pglmm(y ~ x + (1 | sp) + (1 | site__), data = d, cov_ranef = list(site = mesh))
+#'   print(summary(fit))
+#'   print(head(ranef(fit)[["1|site__"]]))
+#'   # a new site, from its location
+#'   predict(fit, newdata = data.frame(sp = "sp1", site = "new", X = 5, Y = 5, x = 0),
+#'           allow.new.levels = TRUE)
+#' }
+#' }
 #' @references Lindgren F, Rue H, Lindstrom J (2011). An explicit link between
 #'   Gaussian fields and Gaussian Markov random fields: the stochastic partial
 #'   differential equation approach. Journal of the Royal Statistical Society B
@@ -384,6 +420,7 @@ pglmm_field_ranges <- function(fields) {
 pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge = NULL, cutoff = NULL,
                        offset = NULL, range = NULL) {
   pglmm_need_pkgs("fmesher", "pglmm_mesh")
+  coord.vars <- if (inherits(coords, "formula")) all.vars(coords) else colnames(coords)
   coords <- pglmm_mesh_coords(coords, data, group)
   diameter <- sqrt(sum(apply(coords, 2, function(x) diff(range(x)))^2))
   if (!is.finite(diameter) || diameter <= 0) phyr_abort("The sites should have at least two different locations.")
@@ -407,7 +444,8 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
   tv <- mesh$graph$tv
   loc <- mesh$loc[, 1:2, drop = FALSE]
   edge.len <- sqrt(rowSums((loc[tv[, 1], ] - loc[tv[, 2], ])^2))
-  structure(list(mesh = mesh, coords = coords, fem = fem, A = A, range = range, diameter = diameter,
+  structure(list(mesh = mesh, coords = coords, coord.vars = coord.vars, fem = fem, A = A, range = range,
+                 diameter = diameter,
                  range.bounds = c(stats::median(edge.len) / 2, 10 * diameter), n.nodes = nrow(fem$c0)),
             class = "pglmm_mesh")
 }
@@ -485,4 +523,175 @@ pglmm_field_check_model <- function(cov_ranef, family, bayes, sparse, has.sv, pr
     phyr_abort("Spatial terms (a mesh in cov_ranef) are only available for gaussian models for now.")
   }
   invisible(TRUE)
+}
+
+# Values of spatial fields at sites ----
+
+# The estimates (and with condVar, the conditional standard deviations) of a
+# spatial term z of a fit (sp: object$sparse, setup: its setup, offset: the
+# position of the first column of the term in u, evaluation:
+# pglmm_sparse_eval() at the fit when condVar) at the sites of the data: the
+# values of the sites are A u_nodes (A: the rows of the projector matrix of the
+# sites, z$A.levels), with variances theta^2 s2 A M^-1 A' (diagonal, from the
+# selected inverse: the nodes of each row of A are those of a triangle of
+# the mesh, and thus on the pattern of M).
+pglmm_field_cond_modes <- function(z, sp, setup, offset, evaluation, condVar, object) {
+  A <- z$A.levels
+  n.nodes <- ncol(A)
+  d <- data.frame(rownames(A), stringsAsFactors = FALSE)
+  names(d) <- z$group
+  d$estimate <- as.vector(A %*% sp$u[offset + seq_len(n.nodes)])
+  if (condVar) {
+    s2 <- if (object$family != "gaussian") 1 else pglmm_gaussian_scale(object)
+    k <- setup$term.of.col[offset + 1L]
+    quad <- pglmm_sparse_quad_rows(pglmm_field_rows_t(A, offset, setup$q), evaluation$L)
+    d$se <- sp$theta[[k]] * sqrt(s2 * pmax(quad, 0))
+  }
+  d
+}
+
+# The transpose (q rows, a CsparseMatrix) of the rows A over the nodes of a
+# term whose first column in u is offset + 1
+pglmm_field_rows_t <- function(A, offset, q) {
+  At <- as(as(Matrix::t(A), "generalMatrix"), "CsparseMatrix")
+  Matrix::sparseMatrix(i = At@i + offset + 1L, p = At@p, x = At@x, dims = c(q, ncol(At)))
+}
+
+# The rows of the projector matrix of the mesh of a spatial term (term: the
+# term in object$sparse$terms) for the sites of newdata: those of the sites of
+# the mesh (its coords, e.g. sites given to pglmm_mesh() without data), and for
+# the other sites, from their locations in newdata (the columns of the
+# formula of pglmm_mesh(), or the columns named as those of its coords). A
+# matrix with one row per row of newdata, with zero rows (and known = FALSE)
+# for sites without location or with a missing site.
+pglmm_field_newdata_A <- function(object, term, newdata) {
+  mesh <- pglmm_field_mesh(object, term$group)
+  site <- as.character(newdata[[term$group]])
+  n.sites <- nrow(mesh$A)
+  # the row of each row of newdata in rbind(mesh$A, A.new, a zero row)
+  rows <- match(site, rownames(mesh$A))
+  rows[is.na(site)] <- NA
+  A.new <- NULL
+  new.site <- is.na(rows) & !is.na(site)
+  vars <- mesh$coord.vars
+  if (any(new.site) && !is.null(vars) && all(vars %in% names(newdata))) {
+    loc <- as.matrix(newdata[new.site, vars, drop = FALSE])
+    ok <- stats::complete.cases(loc)
+    if (any(ok)) {
+      A.new <- as(as(fmesher::fm_basis(mesh$mesh, loc = loc[ok, , drop = FALSE]), "generalMatrix"), "CsparseMatrix")
+      if (any(Matrix::rowSums(A.new) < 1 - 1e-8)) {
+        phyr_abort("Some locations of newdata are outside the mesh of ", term$group, ".")
+      }
+      rows[which(new.site)[ok]] <- n.sites + seq_len(sum(ok))
+    }
+  }
+  known <- !is.na(rows)
+  n.all <- n.sites + (if (is.null(A.new)) 0L else nrow(A.new))
+  rows[!known] <- n.all + 1L
+  A.all <- rbind(mesh$A, A.new, Matrix::sparseMatrix(i = integer(0), j = integer(0), x = numeric(0),
+                                                     dims = c(1L, ncol(mesh$A))))
+  A <- A.all[rows, , drop = FALSE]
+  rownames(A) <- NULL
+  list(A = A, known = known)
+}
+
+# The mesh (pglmm_mesh()) of the grouping variable g of a fit
+pglmm_field_mesh <- function(object, g) {
+  mesh <- if (is.list(object$cov_ranef)) object$cov_ranef[[g]]
+  if (!inherits(mesh, "pglmm_mesh")) phyr_abort("internal error: no mesh for ", g)
+  mesh
+}
+
+# The message for new sites of spatial terms without locations
+pglmm_field_new_sites_msg <- function(term, sites, mesh) {
+  vars <- mesh$coord.vars
+  paste0("newdata has sites of the spatial term '", term$name, "' that are not in its mesh: ",
+         paste(utils::head(unique(sites), 5), collapse = ", "), if (length(unique(sites)) > 5) ", ...",
+         ". Give their locations in newdata (columns ",
+         if (is.null(vars)) "named as those of the coords of pglmm_mesh()" else paste(vars, collapse = ", "),
+         "), or use allow.new.levels = TRUE to set their spatial effects to zero.")
+}
+
+# The estimates of the nodes of the mesh of the spatial term term_name of a fit
+pglmm_field_node_values <- function(object, term_name) {
+  sp <- object$sparse
+  k <- match(term_name, names(sp$terms))
+  offset <- match(k, sp$pre$term.of.col) - 1L
+  sp$u[offset + seq_len(ncol(sp$terms[[k]]$A.levels))]
+}
+
+# Refits and profiles ----
+
+# What fitted models keep of their fields (pglmm_field_terms()): the term, its
+# grouping variable, the positions of its entries in the values of M, log|Q|
+# and the parameters at the estimates; the field itself is built again from
+# the mesh (pglmm_field_restore())
+pglmm_field_keep <- function(fields) {
+  lapply(fields, function(f) {
+    list(k = f$k, name = f$name, pos = f$pos, logdetQ = f$logdetQ, mult = f$mult, par = f$field$par)
+  })
+}
+
+# The fields of a fit (object$sparse$fields, pglmm_field_keep()) for its setup
+# (at the estimates, with its factorization L, see pglmm_sparse_with_L()), as
+# pglmm_field_terms() gives them; with start = "default", the parameters start
+# from their starting values of the fit, with "fit" from the estimates
+pglmm_field_restore <- function(object, setup, start = c("default", "fit")) {
+  start <- match.arg(start)
+  lapply(object$sparse$fields, function(f) {
+    term <- object$sparse$terms[[f$name]]
+    field <- pglmm_field_spde(pglmm_field_mesh(object, term$group))
+    if (start == "fit" || field$fixed) field$par[] <- f$par
+    c(f[c("k", "name", "pos", "logdetQ", "mult")],
+      list(field = field, inv.pos = if (!is.null(setup$L)) {
+        pglmm_sparse_inv_pos(setup$L, setup$mi[f$pos], setup$mj[f$pos])
+      }))
+  })
+}
+
+# Names of the ranges of the spatial terms of a fit, as in confint()
+pglmm_field_range_names <- function(object) {
+  fields <- object$sparse$fields
+  if (is.null(fields) || !length(object$spatial$par)) return(character(0))
+  free <- Filter(function(f) length(f$par) && names(f$par)[1] %in% "log.range" &&
+                   paste0(f$name, ":log.range") %in% names(object$spatial$par), fields)
+  vapply(free, function(f) paste0(f$name, ":range"), "")
+}
+
+# The lower bounds of the ranges of pglmm_field_range_names()
+pglmm_field_range_lower <- function(object) {
+  free <- Filter(function(f) paste0(f$name, ":log.range") %in% names(object$spatial$par), object$sparse$fields)
+  vapply(free, function(f) pglmm_field_mesh(object, object$sparse$terms[[f$name]]$group)$range.bounds[1], 1)
+}
+
+# The field of the spatial term term_name of a fit, at its estimates
+pglmm_field_fitted <- function(object, term_name) {
+  f <- Filter(function(f) f$name == term_name, object$sparse$fields)[[1]]
+  field <- pglmm_field_spde(pglmm_field_mesh(object, object$sparse$terms[[term_name]]$group))
+  field$par[] <- f$par
+  field
+}
+
+# nsim draws (columns) of the spatial term term_name (of variance s2) at the
+# rows of newdata (zero for rows without site): the values v of the nodes are
+# drawn from N(0, Q^-1) with the Cholesky factorization Q = P' L L' P,
+# v = P' L'^-1 z, and those of the sites are A v (rows of A of newdata)
+pglmm_field_sim_newdata <- function(object, term_name, newdata, nsim, s2) {
+  term <- object$sparse$terms[[term_name]]
+  field.new <- pglmm_field_newdata_A(object, term, newdata)
+  site <- newdata[[term$group]]
+  if (any(!field.new$known & !is.na(site))) {
+    phyr_abort(sub("use allow.new.levels = TRUE to set their spatial effects to zero",
+                   "give pglmm_mesh() the locations of all sites", 
+                   pglmm_field_new_sites_msg(term, as.character(site[!field.new$known & !is.na(site)]),
+                                             pglmm_field_mesh(object, term$group)), fixed = TRUE))
+  }
+  field <- pglmm_field_fitted(object, term_name)
+  chol.Q <- Matrix::Cholesky(pglmm_field_Q(field), perm = TRUE, LDL = FALSE, super = FALSE)
+  z <- matrix(stats::rnorm(field$n * nsim), ncol = nsim)
+  v <- Matrix::solve(chol.Q, Matrix::solve(chol.Q, z, system = "Lt"), system = "Pt")
+  out <- sqrt(s2) * as.matrix(field.new$A %*% v)
+  lhs <- object$re_terms[[term_name]]$lhs
+  if (!is.null(lhs) && lhs != "1") out <- out * as.numeric(newdata[[lhs]])
+  out
 }

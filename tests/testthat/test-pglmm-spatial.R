@@ -40,6 +40,54 @@ test_that("a mesh term with a fixed range is the model with its covariance matri
   expect_length(fit$spatial$par, 0)
 })
 
+test_that("values and predictions at sites are those of the model with the covariance matrix", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_data(70, seed = 4)
+  new.sites <- paste0("s", 61:70)
+  d <- s$data[!s$data$site %in% new.sites, ]
+  nd <- s$data[s$data$site %in% new.sites, ]
+  # (cutoff: one node per site, so that the covariance matrix of the sites is not singular)
+  m <- pglmm_mesh(~ X + Y, data = d, group = "site", cutoff = 1e-4, range = 3)
+  fit <- pglmm(y ~ x + (1 | sp) + (1 | site__), data = d, cov_ranef = list(site = m))
+  field <- pglmm_field_spde(m)
+  A.all <- fmesher::fm_basis(m$mesh, loc = s$coords)
+  V.all <- as.matrix(A.all %*% Matrix::solve(pglmm_field_Q(field), Matrix::t(A.all)))
+  dimnames(V.all) <- list(rownames(s$coords), rownames(s$coords))
+  sites <- unique(d$site)
+  fit.V <- suppressMessages(pglmm(y ~ x + (1 | sp) + (1 | site__), data = d,
+                                  cov_ranef = list(site = V.all[sites, sites]), standardize_cov = "none"))
+  # the field at the sites of the data
+  r <- ranef(fit, condVar = TRUE)[["1|site__"]]
+  r.V <- ranef(fit.V, condVar = TRUE)[["1|site__"]]
+  r.V <- r.V[match(r$site, r.V$site), ]
+  expect_setequal(r$site, sites)
+  expect_equal(r$estimate, r.V$estimate, tolerance = 1e-5)
+  expect_equal(r$se, r.V$se, tolerance = 1e-5)
+  p <- predict(fit, newdata = d[1:20, ], se.fit = TRUE)
+  p.V <- predict(fit.V, newdata = d[1:20, ], se.fit = TRUE)
+  expect_equal(p$fit, p.V$fit, tolerance = 1e-5)
+  expect_equal(p$se.fit, p.V$se.fit, tolerance = 1e-5)
+  # new sites, from their locations in newdata: the conditional mean of the
+  # field (as the best linear unbiased predictions with the covariance matrix)
+  p.new <- predict(fit, newdata = nd, se.fit = TRUE, allow.new.levels = TRUE)
+  p.new.V <- predict(fit.V, newdata = nd, se.fit = TRUE, allow.new.levels = TRUE, cov_ranef = list(site = V.all))
+  expect_equal(p.new$fit, p.new.V$fit, tolerance = 1e-5)
+  expect_equal(p.new$se.fit, p.new.V$se.fit, tolerance = 1e-5)
+  # without locations, new sites are an error, or zero with allow.new.levels = TRUE
+  nd.noloc <- nd[c("sp", "site", "x")]
+  expect_error(predict(fit, newdata = nd.noloc, re.form = ~ (1 | site__)), "Give their locations")
+  expect_equal(predict(fit, newdata = nd.noloc, allow.new.levels = TRUE),
+               predict(fit, newdata = nd.noloc, re.form = ~ (1 | sp)), ignore_attr = TRUE)
+  # new values of the field at new sites (simulate with re.form = NA): their
+  # covariance matrix
+  set.seed(1)
+  nd5 <- nd[!duplicated(nd$site), ][1:5, ]
+  sims <- pglmm_field_sim_newdata(fit, "1|site__", nd5, 4000, fit$s2r[["1|site__"]])
+  V5 <- fit$s2r[["1|site__"]] * V.all[nd5$site, nd5$site]
+  expect_lt(max(abs(stats::cov(t(sims)) - V5)) / max(V5), 0.08)
+  expect_equal(nrow(simulate(fit, nsim = 2, newdata = nd, re.form = NA, allow.new.levels = TRUE)), nrow(nd))
+})
+
 test_that("the gradient over the log range is that of the likelihood", {
   skip_if_not_installed("fmesher")
   s <- spatial_data(40)
