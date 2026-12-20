@@ -1369,6 +1369,10 @@ pglmm_print_summary <- function(x, digits) {
   cat("\nRandom effects:\n")
   w <- VarCorr(x)
   print(w, digits = digits)
+  if (!is.null(x$spatial)) {
+    cat("\nRange of the spatial terms", if (length(x$spatial$par)) " (estimated)" else " (fixed)", ":\n", sep = "")
+    print(x$spatial$range, digits = digits)
+  }
   # (I2 of the terms and test of residual heterogeneity, with known sampling variances)
   if (!is.null(x$samp_var)) {
     het <- tryCatch(pglmm_heterogeneity(x), error = function(e) NULL)

@@ -48,6 +48,7 @@ Suggests:
     rmarkdown,
     picante,
     INLA,
+    fmesher,
     sn,
     logistf,
     phylolm,

@@ -455,6 +455,12 @@ pglmm_sparse_tree <- function(ctx, group.name, group.factor) {
   if (!is.null(ctx$trees[[group.name]])) return(ctx$trees[[group.name]])
   tree <- ctx$cov_ranef[[group.name]]
   if (is.null(tree)) pglmm_stop_no_cov(group.name, ctx$cov_ranef)
+  if (inherits(tree, "pglmm_mesh")) {
+    # a spatial field over a mesh (see pglmm_mesh_tree_info())
+    tree.info <- pglmm_mesh_tree_info(tree, group.name, levels(group.factor))
+    ctx$trees[[group.name]] <- tree.info
+    return(tree.info)
+  }
   # covariance matrices, and phylogenies with terminal branches of length
   # zero (whose precision matrix with internal nodes does not exist): the
   # (dense) inverse of their covariance matrix
@@ -516,6 +522,7 @@ pglmm_sparse_nested_var <- function(ctx, group.name, phy, repul) {
     return(list(A = I, H = I, logdetF = 0, col = as.integer(group.factor), var = rep(1, ctx$n)))
   }
   tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
+  if (isTRUE(tree.info$is.field)) pglmm_field_stop_term(group.name, "nested terms")
   i <- match(as.character(group.factor), tree.info$tip.label)
   if (repul && isTRUE(tree.info$is.matrix)) {
     # the covariance matrix of the term is V^-1: its precision matrix is V
@@ -648,6 +655,7 @@ pglmm_sparse_term_phylo_only <- function(ctx, rt) {
   if (lhs != "1") phyr_abort("Only intercepts of phylogenetic terms, e.g. (1 | sp__), are allowed here.")
   group.factor <- pglmm_sparse_group(ctx, group.name)
   tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
+  if (isTRUE(tree.info$is.field)) pglmm_field_stop_term(group.name, "pglmm_compare()")
   col <- match(as.character(group.factor), tree.info$tip.label)
   first <- !duplicated(col)
   labels <- data.frame(as.character(group.factor)[first], stringsAsFactors = FALSE)
@@ -687,6 +695,19 @@ pglmm_sparse_term_simple <- function(ctx, rt) {
   }
   tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
   n.nodes <- nrow(tree.info$Q)
+  if (isTRUE(tree.info$is.field)) {
+    # a spatial field: the value of each observation is that of its site, a
+    # combination of the nodes of the mesh (rows of A), times the covariate;
+    # the estimates are reported for all the nodes (for now)
+    if (ctx$flow) pglmm_field_stop_term(group.name, "sparse_method = \"flow\"")
+    A.obs <- tree.info$A[match(as.character(group.factor), tree.info$tip.label), , drop = FALSE]
+    return(list(
+      name = rt$name, group = group.name, lhs = lhs, phy = TRUE, nested = FALSE,
+      Z = as(Matrix::Diagonal(x = covariate) %*% A.obs, "CsparseMatrix"),
+      Q = tree.info$Q, logdetQ = tree.info$logdetQ, field = tree.info$field,
+      labels = tree.info$node.label, n.levels = n.nodes, level.order = seq_len(n.nodes), mean.diag = 1
+    ))
+  }
   term <- list(
     name = rt$name, group = group.name, lhs = lhs, phy = TRUE, nested = FALSE,
     Z = Matrix::sparseMatrix(i = seq_len(n), j = match(as.character(group.factor), tree.info$tip.label),
@@ -1770,8 +1791,19 @@ pglmm_engine_sparse_gaussian <- function(model) {
   setup <- pglmm_sparse_setup(X, Y, terms, prior.weights = prior.weights)
 
   scale.factors <- pglmm_sparse_sf(terms)
-  optim.result <- pglmm_sparse_gaussian_optim(setup, scale.factors, pglmm_sparse_pairs(terms), model$REML, model$s2.init,
-                                              reltol, model$maxit, model$verbose, optimizer)
+  # spatial terms (fields, see pglmm_field_terms()): their parameters (e.g.
+  # the range) are optimized with the variances, and setup has the values of
+  # their precision matrices at the estimates
+  fields <- pglmm_field_terms(setup, terms)
+  if (length(fields)) {
+    optim.result <- pglmm_field_gaussian_optim(setup, fields, scale.factors, pglmm_sparse_pairs(terms), model$REML,
+                                               model$s2.init, reltol, model$maxit, model$verbose, optimizer)
+    setup <- optim.result$setup
+    fields <- optim.result$fields
+  } else {
+    optim.result <- pglmm_sparse_gaussian_optim(setup, scale.factors, pglmm_sparse_pairs(terms), model$REML, model$s2.init,
+                                                reltol, model$maxit, model$verbose, optimizer)
+  }
   theta <- optim.result$theta
   LL <- optim.result$LL
   # (1e10: the value of pglmm_sparse_LL_value() where the likelihood cannot
@@ -1806,7 +1838,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
   names(s2resid) <- "residual"
   ss <- c(theta, sqrt(s2resid))
   B.zscore <- B / B.se
-  k <- p + n.terms + 1
+  k <- p + n.terms + 1 + length(optim.result$field.par)
   if (!is.null(conv.msg)) {
     phyr_warn("The optimizer did not converge (", conv.msg,
               "). Estimates may be unreliable. Consider increasing maxit.")
@@ -1839,6 +1871,9 @@ pglmm_engine_sparse_gaussian <- function(model) {
       control = list(reltol = reltol, maxit = model$maxit, optimizer = optimizer),
       terms = pglmm_sparse_keep_terms(terms)
     ),
+    # spatial terms: their ranges (estimated or fixed), and the parameters
+    # estimated (e.g. the log range)
+    spatial = if (length(fields)) list(range = pglmm_field_ranges(fields), par = optim.result$field.par),
     cov_ranef_updated = model.terms$cov_ranef_updated
   )
   results <- new_communityPGLMM(results, "sparse_gaussian")

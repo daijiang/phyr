@@ -823,6 +823,7 @@ pglmm_check_cov_ranef <- function(cov_ranef) {
       pglmm_check_dup_labels(x, g)
       next
     }
+    if (inherits(x, "pglmm_mesh")) next # (spatial terms, see pglmm_mesh())
     if (inherits(x, "multiPhylo")) {
       phyr_abort("cov_ranef$", g, " has several phylogenies (multiPhylo): give one; to fit a set of ",
                  "phylogenies, fit the model to each of them.")

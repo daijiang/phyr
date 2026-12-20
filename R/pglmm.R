@@ -1256,6 +1256,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   }
 
   prep_re <- is.null(random.effects)
+  pglmm_field_check_model(cov_ranef, family, bayes, sparse, has.sv, prep_re)
   if (prep_re) {
     terms.info <- pglmm_fit_terms(formula, data, phylo_only, zi.vars, na.action, has.sv, add.obs.re,
                           family, bayes)
