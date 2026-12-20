@@ -88,6 +88,27 @@ test_that("values and predictions at sites are those of the model with the covar
   expect_equal(nrow(simulate(fit, nsim = 2, newdata = nd, re.form = NA, allow.new.levels = TRUE)), nrow(nd))
 })
 
+test_that("refits and profiles estimate the range again", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_data(50, seed = 7)
+  d <- s$data
+  m <- pglmm_mesh(s$coords)
+  fit <- pglmm(y ~ x + (1 | sp) + (1 | site__), data = d, cov_ranef = list(site = m), REML = FALSE)
+  refit <- pglmm_refitter(fit)
+  expect_equal(refit(d$y), fit$logLik, tolerance = 1e-8)
+  d2 <- d
+  d2$y <- simulate(fit, seed = 2)[[1]]
+  fit2 <- pglmm(y ~ x + (1 | sp) + (1 | site__), data = d2, cov_ranef = list(site = m), REML = FALSE)
+  expect_equal(refit(d2$y), fit2$logLik, tolerance = 1e-8)
+  # the profile interval of the range: 1.92 log-likelihood units below the fit
+  ci <- confint(fit, parm = "1|site__:range")
+  expect_true(ci[1] < fit$spatial$range && fit$spatial$range < ci[2])
+  fit.lower <- pglmm(y ~ x + (1 | sp) + (1 | site__), data = d, REML = FALSE,
+                     cov_ranef = list(site = pglmm_mesh(s$coords, mesh = m$mesh, range = ci[1])))
+  expect_equal(fit$logLik - fit.lower$logLik, qchisq(0.95, 1) / 2, tolerance = 1e-3)
+  expect_true("1|site__:range" %in% rownames(confint(fit, parm = "random")))
+})
+
 test_that("the gradient over the log range is that of the likelihood", {
   skip_if_not_installed("fmesher")
   s <- spatial_data(40)
