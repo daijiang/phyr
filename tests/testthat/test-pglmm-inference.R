@@ -39,7 +39,8 @@ test_that("fits with a variance at zero are singular, with a message", {
   options(phyr.boundary.message = TRUE)
   mc <- suppressMessages(suppressWarnings(pglmm_compare(y ~ 1, data = dd, phy = b$phy)))
   if (pglmm_is_singular(mc)) {
-    expect_message(suppressWarnings(pglmm_compare(y ~ 1, data = dd, phy = b$phy)), "boundary")
+    expect_message(suppressWarnings(pglmm_compare(y ~ 1, data = dd, phy = b$phy)),
+                   class = "phyr_message_boundary")
   }
 })
 

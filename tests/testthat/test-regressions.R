@@ -290,7 +290,7 @@ test_that("the hint about sparse = TRUE is only for large models with phylogenie
   old <- options(phyr.sparse.hint = FALSE)
   expect_silent(phyr:::pglmm_sparse_hint(5000, list(big)))
   options(old)
-  expect_message(phyr:::pglmm_sparse_hint(100, list(big)), "sparse = TRUE")
+  expect_message(phyr:::pglmm_sparse_hint(100, list(big)), "sparse = TRUE", class = "phyr_message_hint")
   expect_silent(phyr:::pglmm_sparse_hint(5000, list(big)))           # once per session
 })
 

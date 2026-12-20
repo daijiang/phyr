@@ -565,6 +565,34 @@ test_that("conditions have phyr classes and name the function the user called", 
   d$cnt <- rpois(20, 2)
   expect_message(pglmm(cnt ~ 1 + (1 | sp), data = d, family = "poisson", method = "PQL",
                        add.obs.re = TRUE), class = "phyr_message_obs_term")
+  # species of the phylogeny without data
+  s <- err_data()
+  expect_warning(suppressMessages(pglmm(y ~ 1 + (1 | sp__), s$d[s$d$sp != "Genus_sp1", ],
+                                                    cov_ranef = list(sp = s$phy))),
+                 class = "phyr_warning_species_dropped")
+  # all the conditions of phyr have the base classes
+  expect_warning(suppressMessages(pglmm(y ~ 1 + (1 | sp__), s$d[s$d$sp != "Genus_sp1", ],
+                                        cov_ranef = list(sp = s$phy))),
+                 class = "phyr_warning")
+  expect_message(pglmm(y ~ 1 + (1 | sp), data = d), class = "phyr_message")
+})
+
+test_that("the messages of common mistakes, in full", {
+  s <- err_data()
+  d <- s$d
+  phy <- s$phy
+  # species written with spaces in the data, with underscores in the phylogeny
+  d2 <- d
+  d2$sp <- sub("_", " ", d2$sp)
+  expect_snapshot(pglmm(y ~ x + (1 | sp__), d2, cov_ranef = list(sp = phy)), error = TRUE)
+  # a phylogenetic term without its phylogeny
+  expect_snapshot(pglmm(y ~ x + (1 | sp__), d), error = TRUE)
+  # a covariance matrix without the names of the species
+  expect_snapshot(pglmm(y ~ x + (1 | sp__), d, cov_ranef = list(sp = unname(ape::vcv(phy)))), error = TRUE)
+  # a response that the family cannot fit
+  expect_snapshot(pglmm(x ~ 1 + (1 | sp__), d, family = "binomial", cov_ranef = list(sp = phy)), error = TRUE)
+  # data with no rows
+  expect_snapshot(pglmm(y ~ x + (1 | sp__), d[0, ], cov_ranef = list(sp = phy)), error = TRUE)
 })
 
 test_that("the data are checked first, with clear messages", {
