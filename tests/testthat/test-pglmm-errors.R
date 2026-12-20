@@ -607,3 +607,17 @@ test_that("conditions have phyr classes and name the function the user called", 
   expect_message(pglmm(cnt ~ 1 + (1 | sp), data = d, family = "poisson", method = "PQL",
                        add.obs.re = TRUE), class = "phyr_message_obs_term")
 })
+
+test_that("the results have the same form for all the code paths", {
+  set.seed(2)
+  d <- data.frame(sp = rep(paste0("sp", 1:8), 5), site = rep(paste0("s", 1:5), each = 8))
+  d$x <- rnorm(40)
+  d$y <- d$x + rnorm(40)
+  for (sp in c(TRUE, FALSE)) {
+    m <- qpglmm(y ~ x + (1 | sp) + (1 | site), d, sparse = sp, optimizer = "bobyqa")
+    expect_identical(m$convcode, 0)
+    expect_identical(m$s2n, numeric(0))
+    expect_identical(rownames(m$B.se), c("(Intercept)", "x"))
+    expect_identical(dimnames(m$B.cov), list(c("(Intercept)", "x"), c("(Intercept)", "x")))
+  }
+})

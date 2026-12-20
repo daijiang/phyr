@@ -1658,6 +1658,8 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
               if (use.grad) paste("nlminb:", S0$message) else paste("nloptr status =", convcode),
               "). Estimates may be unreliable. Consider increasing maxit.")
   }
+  # (convcode 0 for success with all optimizers: nloptr's 1-4)
+  if (!use.grad && convcode >= 1 && convcode <= 4) convcode <- 0
   if (iteration > maxit.pql) {
     phyr_warn("The PQL iterations did not converge (maxit.pql = ", maxit.pql, ").")
   }
@@ -1937,6 +1939,8 @@ pglmm_sparse_gaussian_optim <- function(pre, sf, pairs, REML, s2.init = NULL, re
     LL <- S0$objective
     convcode <- S0$status
     conv.msg <- if (convcode >= 5 || convcode < 0) paste0(optimizer, ", nloptr status = ", convcode)
+    # (convcode 0 for success with all optimizers: nloptr's 1-4)
+    if (convcode >= 1 && convcode <= 4) convcode <- 0
   }
   list(theta = theta, LL = LL, convcode = convcode, conv.msg = conv.msg, n.eval = n.eval)
 }

@@ -153,6 +153,14 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
     if (length(out$sn)) names(out$sn) <- names(out$s2n) <- names(random.effects)[re.len %in% c(1, 4)]
     names(out$s2resid) <- "residual"
   }
+  # variances that the optimizer (on the scale of the standard deviations,
+  # without a bound) left at a tiny value relative to the residual variance:
+  # zero, as reported by the sparse code
+  for (k in c("r", "n")) {
+    small <- out[[paste0("s2", k)]] <= 1e-12 * out$s2resid
+    out[[paste0("s2", k)]][small] <- 0
+    out[[paste0("s", k)]][small] <- 0
+  }
 
   ss <- c(out$sr, out$sn, out$s2resid^0.5)
   B.zscore <- out$B / out$B.se
@@ -176,6 +184,8 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
           "). Estimates may be unreliable. Consider increasing maxit."
         )
     }
+    # (convcode 0 for success with all optimizers: nloptr's 1-4)
+    if (convcode >= 1 && convcode <= 4) convcode <- 0
   }
 
   scale_factors <- compute_scale_factors(random.effects)
@@ -387,6 +397,9 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
   }
 
   # Extract parameters
+  # variances that the optimizer (on the scale of the standard deviations,
+  # without a bound) left at a tiny value: zero, as reported by the sparse code
+  ss[ss^2 <= 1e-12] <- 0
   q.nonNested <- dm$q.nonNested
   if (q.nonNested > 0) {
     sr <- ss[1:q.nonNested]
@@ -472,6 +485,8 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
           "). Estimates may be unreliable. Consider increasing maxit."
         )
     }
+    # (convcode 0 for success with all optimizers: nloptr's 1-4)
+    if (convcode >= 1 && convcode <= 4) convcode <- 0
   }
 
   scale_factors <- compute_scale_factors(random.effects)

@@ -20,6 +20,22 @@ pglmm_engines <- c("bayes", "laplace", "sparse_gaussian", "sparse_sv", "sparse_p
 new_communityPGLMM <- function(results, engine) {
   engine <- match.arg(engine, pglmm_engines)
   results$engine <- engine
+  # the same form of the results for all engines: the variances of the nested
+  # and non-nested terms as numeric(0) when there are none, and the standard
+  # errors and covariance matrix of the fixed effects named as B
+  for (k in c("s2n", "s2r")) if (is.null(results[[k]])) results[[k]] <- numeric(0)
+  bn <- if (is.matrix(results$B)) rownames(results$B) else names(results$B)
+  if (!is.null(bn)) {
+    if (is.matrix(results$B.se) && nrow(results$B.se) == length(bn) && is.null(rownames(results$B.se))) {
+      rownames(results$B.se) <- bn
+    } else if (!is.matrix(results$B.se) && length(results$B.se) == length(bn) &&
+               is.null(names(results$B.se))) {
+      names(results$B.se) <- bn
+    }
+    if (is.matrix(results$B.cov) && nrow(results$B.cov) == length(bn) && is.null(dimnames(results$B.cov))) {
+      dimnames(results$B.cov) <- list(bn, bn)
+    }
+  }
   class(results) <- c("communityPGLMM", "pglmm")
   results
 }

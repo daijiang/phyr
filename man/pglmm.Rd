@@ -985,8 +985,8 @@ matrices of the nested terms, the design matrix of the random effects, and the d
 matrix that maps the variances of the random effects onto it; empty or \code{NULL} with
 the sparse code and \code{method = "Laplace"}, and with \code{bayes = TRUE} (\code{nested}
 then says which random terms are nested)}
-\item{convcode}{the convergence code of the optimizer (\code{\link{optim}}, \code{nlminb()}
-or \code{nloptr}; 0 for success). This is set to NULL if \code{bayes = TRUE}}
+\item{convcode}{0 if the optimizer converged, otherwise its convergence code (\code{\link{optim}},
+\code{nlminb()} or the status of \code{nloptr}). This is set to NULL if \code{bayes = TRUE}}
 \item{niter}{the number of iterations or evaluations of the likelihood of the optimizer. This is set to NULL if \code{bayes = TRUE}}
 \item{sparse}{for the sparse code and \code{method = "Laplace"}, what the methods (e.g.
 \code{ranef()}, \code{confint()}, \code{predict()}) need of the fit: the factorization, the
