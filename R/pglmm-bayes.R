@@ -9,7 +9,7 @@ inla_logdet_cmatrix <- function(C, diagonal = NULL, n.rep = 1) {
   n.rep * as.numeric(Matrix::determinant(C, logarithm = TRUE)$modulus)
 }
 
-communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
+pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                                  sp = NULL, site = NULL, random.effects = list(),
                                  s2.init = NULL, B.init = NULL,
                                  verbose = FALSE,
@@ -237,7 +237,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   results
 }
 
-# The steps of communityPGLMM.bayes() ----
+# The steps of pglmm_engine_bayes() ----
 
 # The response given to INLA (Y), the numbers of trials of binomial data
 # (Ntrials, NULL if none) and the prior weights (NULL if none)
@@ -1458,7 +1458,7 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
     s2
   }
   if (family == "gaussian") {
-    ML.init.z <- try(communityPGLMM.gaussian(
+    ML.init.z <- try(pglmm_engine_dense_gaussian(
       formula = formula, data = data, random.effects = random.effects, REML = m$REML,
       s2.init = s2.init, B.init = B.init, reltol = m$reltol, maxit = m$maxit,
       verbose = m$verbose, cpp = m$cpp, optimizer = m$optimizer
@@ -1473,7 +1473,7 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
     }
   } else if (family %in% c("binomial", "poisson")) { # this may take too long if dataset is large...
     if (is.null(s2.init)) s2.init <- 0.25
-    ML.init.z <- try(communityPGLMM.glmm(
+    ML.init.z <- try(pglmm_engine_dense_pql(
       formula = formula, data = data, family = family, random.effects = random.effects,
       REML = m$REML, s2.init = s2.init, B.init = B.init, reltol = m$reltol, maxit = m$maxit,
       tol.pql = m$tol.pql, maxit.pql = m$maxit.pql, verbose = m$verbose, cpp = m$cpp,

@@ -7,7 +7,7 @@
 #   e ~ N(0, s2_e I) (the residual, unless add.obs.re = FALSE),
 # so that V = diag(v + s2_e) + Z Theta Q^-1 Theta Z'. The residual variance is
 # no longer a scale of V that can be profiled out (as in
-# communityPGLMM.gaussian.sparse()): the standard deviations Theta of the
+# pglmm_engine_sparse_gaussian()): the standard deviations Theta of the
 # terms are absolute ones, and s2_e is a parameter of its own, with a lower
 # bound of zero. This is the gaussian model of the variance step of PQL
 # (pglmm_sparse_weval(), with the working weights w = 1 / v and s2_e the
@@ -72,7 +72,7 @@ pglmm_sv_eval <- function(sd.terms, setup, w, XY, has.resid) {
 # data: B, B.cov, theta (standard deviations of the terms), s2e (residual
 # variance, 0 without residual), the conditional modes u, logLik, and the
 # convergence code and message (NULL if it converged), and the number of
-# evaluations. Used by communityPGLMM.gaussian.sparse.sv() and
+# evaluations. Used by pglmm_engine_sparse_sv() and
 # pglmm_refitter().
 pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, has.resid, s2.init = NULL,
                            reltol = 1e-10, maxit = 500, verbose = FALSE) {
@@ -164,13 +164,10 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
 # Fit a gaussian pglmm with known sampling variances (samp_var) with the
 # sparse code (see pglmm_sv_optim()). With add.obs.re = FALSE, the model has
 # no residual variance (as metafor::rma.mv() without a term ~ 1 | obs).
-communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, REML = TRUE,
-                                              s2.init = NULL, reltol = 10^-10, maxit = 500,
-                                              verbose = FALSE, standardize_cov = "diag",
-                                              repulsion = FALSE, add.obs.re = TRUE,
-                                              phylo_only = FALSE, re.terms = NULL,
-                                              re.parsed = NULL) {
-  model.data <- pglmm_gaussian_data(formula, data, re.parsed, phylo_only)
+pglmm_engine_sparse_sv <- function(model) {
+  data <- model$data
+  reltol <- pglmm_default_reltol("sparse_sv", model)
+  model.data <- pglmm_gaussian_data(model$formula, data, model$re.parsed, model$phylo_only)
   formula.nobars <- model.data$formula.nobars
   data <- model.data$data
   X <- model.data$X
@@ -180,10 +177,11 @@ communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, R
   samp.var <- pglmm_samp_var(data)
   n <- nrow(X)
   p <- ncol(X)
-  has.resid <- isTRUE(add.obs.re)
+  has.resid <- isTRUE(model$add.obs.re)
 
-  model.terms <- pglmm_sparse_model_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
-                                 re.terms, model.data$re)
+  model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
+                                          model$repulsion, model$phylo_only,
+                                 model$re.terms, model.data$re)
   terms <- model.terms$terms
   n.terms <- length(terms)
   nested <- model.terms$nested
@@ -191,7 +189,8 @@ communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, R
   setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
   scale.factors <- pglmm_sparse_sf(terms)
   pairs <- pglmm_sparse_pairs(terms)
-  fit <- pglmm_sv_optim(setup, X, Y, samp.var, scale.factors, pairs, REML, has.resid, s2.init, reltol, maxit, verbose)
+  fit <- pglmm_sv_optim(setup, X, Y, samp.var, scale.factors, pairs, model$REML, has.resid, model$s2.init, reltol,
+                        model$maxit, model$verbose)
   if (!is.null(fit$conv.msg)) {
     phyr_warn("The optimizer did not converge (", fit$conv.msg,
               "). Estimates may be unreliable. Consider increasing maxit.")
@@ -208,7 +207,7 @@ communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, R
   k <- p + n.terms + has.resid
   logLik <- fit$logLik
 
-  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, re.terms)
+  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, model$re.terms)
   results <- list(
     formula = formula.nobars, data = data, family = "gaussian",
     random.effects = random.effects,
@@ -222,7 +221,7 @@ communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, R
     s2resid = if (has.resid) c(residual = fit$s2e),
     scale_factors = pglmm_sparse_scale_factors(terms, model.terms),
     logLik = logLik, df = k, AIC = -2 * logLik + 2 * k, BIC = -2 * logLik + k * log(n),
-    REML = REML, bayes = FALSE, s2.init = s2.init, B.init = NULL, Y = Y0, X = X, offset = offset,
+    REML = model$REML, bayes = FALSE, s2.init = model$s2.init, B.init = NULL, Y = Y0, X = X, offset = offset,
     prior.weights = NULL,
     # the known sampling variances, and whether the model has a residual variance
     samp_var = samp.var, samp_var.resid = has.resid,
@@ -232,7 +231,7 @@ communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, R
       pre = pglmm_sparse_keep(setup), u = fit$u, theta = theta, formula.order = model.terms$formula.order,
       # for refits to new responses (pglmm_refitter())
       sf = scale.factors, pairs = pairs,
-      control = list(reltol = reltol, maxit = maxit, optimizer = "nlminb"),
+      control = list(reltol = reltol, maxit = model$maxit, optimizer = "nlminb"),
       terms = pglmm_sparse_keep_terms(terms)
     ),
     cov_ranef_updated = model.terms$cov_ranef_updated

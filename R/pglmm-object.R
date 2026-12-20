@@ -6,13 +6,13 @@
 # from which fields happen to be present.
 #
 # Engines:
-#   "bayes"           INLA (communityPGLMM.bayes())
-#   "laplace"         Laplace approximation, sparse or dense (communityPGLMM.glmm.laplace())
-#   "sparse_gaussian" sparse gaussian (communityPGLMM.gaussian.sparse())
-#   "sparse_sv"       sparse gaussian with known sampling variances (communityPGLMM.gaussian.sparse.sv())
-#   "sparse_pql"      sparse PQL (communityPGLMM.glmm.sparse())
-#   "dense_gaussian"  dense gaussian (communityPGLMM.gaussian())
-#   "dense_pql"       dense PQL (communityPGLMM.glmm())
+#   "bayes"           INLA (pglmm_engine_bayes())
+#   "laplace"         Laplace approximation, sparse or dense (pglmm_engine_laplace())
+#   "sparse_gaussian" sparse gaussian (pglmm_engine_sparse_gaussian())
+#   "sparse_sv"       sparse gaussian with known sampling variances (pglmm_engine_sparse_sv())
+#   "sparse_pql"      sparse PQL (pglmm_engine_sparse_pql())
+#   "dense_gaussian"  dense gaussian (pglmm_engine_dense_gaussian())
+#   "dense_pql"       dense PQL (pglmm_engine_dense_pql())
 
 pglmm_engines <- c("bayes", "laplace", "sparse_gaussian", "sparse_sv", "sparse_pql",
                    "dense_gaussian", "dense_pql")

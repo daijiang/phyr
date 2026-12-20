@@ -545,9 +545,9 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
   # the log-likelihood found by its profile
   jobs <- expand.grid(dir = c(-1, 1), k = parm.var, stringsAsFactors = FALSE)
   res <- phyr_lapply(seq_len(nrow(jobs)), function(i) {
-    # (each limit from the starting values of the fit, not from the last
-    # point of the previous one: the same limits however they are run)
-    prof$env$start <- list()
+    # (each limit from the state at the fit, not from the last point of the
+    # previous one: the same limits however they are run)
+    prof$reset()
     lim <- pglmm_profile_ci(prof, jobs$k[i], cut, jobs$dir[i])
     c(lim, prof$env$better)
   }, ncores = ncores)
@@ -580,6 +580,7 @@ pglmm_profile_fun <- function(object) {
   scale.factors[!is.finite(scale.factors) | scale.factors <= 0] <- 1
   names(scale.factors) <- vnames
   v <- setNames(var.corr$Variance, vnames)
+  state <- NULL
 
   if (pglmm_is_laplace(object)) {
     REML <- isTRUE(object$REML)
@@ -724,6 +725,10 @@ pglmm_profile_fun <- function(object) {
   if (pglmm_is_laplace(object)) lap$pre <- setup
 
   ll.hat <- unname(ll(par.hat))
+  # the mode of the Laplace approximation at the fit (the starting point of the
+  # Newton iterations, carried from one evaluation to the next), restored by
+  # reset()
+  state.hat <- if (!is.null(state)) as.list(state)
   env <- new.env(parent = emptyenv())
   env$better <- 0
   env$start <- list()
@@ -768,7 +773,17 @@ pglmm_profile_fun <- function(object) {
     scale <- if (pglmm_is_laplace(object)) 1 else stats::sd(as.vector(object$Y))
     if (!is.finite(scale) || scale <= 0) scale <- 1
   }
-  list(v = v[names(idx.var)], ll0 = ll.hat, prof = prof, env = env, sf = scale.factors[names(idx.var)],
+  # back to the state at the fit: the starting values of the optimizations of
+  # prof() and of the modes of the Laplace approximation, so that the values of
+  # prof() do not depend on the values computed before (e.g. the limits of the
+  # intervals, computed in parallel or not)
+  reset <- function() {
+    env$start <- list()
+    if (!is.null(state)) list2env(state.hat, envir = state)
+    last.eval$y <- NULL
+    invisible(NULL)
+  }
+  list(v = v[names(idx.var)], ll0 = ll.hat, prof = prof, env = env, reset = reset, sf = scale.factors[names(idx.var)],
        scale = scale)
 }
 

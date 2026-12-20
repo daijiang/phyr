@@ -1418,17 +1418,16 @@ pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = 
 }
 
 # Fit a binomial or poisson pglmm (PQL) with the sparse precision matrix of the
-# phylogeny. The PQL loop is the same as in communityPGLMM.glmm() (and
+# phylogeny. The PQL loop is the same as in pglmm_engine_dense_pql() (and
 # pglmm_internal_cpp()): the same updates, convergence rules and tolerances.
-communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_ranef = NULL,
-                                       REML = TRUE, s2.init = NULL, B.init = NULL,
-                                       reltol = 10^-10, maxit = 500, tol.pql = 10^-6,
-                                       maxit.pql = 200, verbose = FALSE, optimizer = "nlminb",
-                                       standardize_cov = "diag", repulsion = FALSE,
-                                       add.obs.re = TRUE, phylo_only = FALSE, re.terms = NULL,
-                                       re.parsed = NULL) {
-  model.data <- pglmm_glmm_data(formula, data, family, add.obs.re, re.list = !is.null(re.terms),
-                        re.parsed = re.parsed)
+pglmm_engine_sparse_pql <- function(model) {
+  data <- model$data
+  s2.init <- model$s2.init
+  B.init <- model$B.init
+  reltol <- pglmm_default_reltol("sparse", model)
+  optimizer <- pglmm_sparse_optimizer(model)
+  model.data <- pglmm_glmm_data(model$formula, data, model$family, model$add.obs.re, re.list = !is.null(model$re.terms),
+                        re.parsed = model$re.parsed)
   formula.nobars <- model.data$formula.nobars
   data <- model.data$data
   X.orig <- model.data$X
@@ -1444,8 +1443,9 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   X <- X.orig %*% x.scaling$A
   dimnames(X) <- dimnames(X.orig)
 
-  model.terms <- pglmm_sparse_model_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
-                                 re.terms, re.parsed)
+  model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
+                                          model$repulsion, model$phylo_only,
+                                 model$re.terms, model$re.parsed)
   terms <- model.terms$terms
   n.terms <- length(terms)
   nested <- model.terms$nested
@@ -1457,7 +1457,7 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
     B.init <- NULL
   }
   if (is.null(B.init)) {
-    B.init <- glm(formula = formula.nobars, data = data, family = family, na.action = na.omit)$coefficients
+    B.init <- glm(formula = formula.nobars, data = data, family = model$family, na.action = na.omit)$coefficients
   }
   B.init <- matrix(as.numeric(B.init), ncol = 1)
   B <- solve(x.scaling$A, B.init)
@@ -1474,10 +1474,10 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   }
   s2.init <- sd.terms^2
 
-  linkinv <- if (family == "binomial") stats::plogis else exp
-  workW <- function(mu) if (family == "binomial") size * mu * (1 - mu) else mu
+  linkinv <- if (model$family == "binomial") stats::plogis else exp
+  workW <- function(mu) if (model$family == "binomial") size * mu * (1 - mu) else mu
   workZ <- function(B, b, mu) {
-    if (family == "binomial") {
+    if (model$family == "binomial") {
       as.vector(X %*% B) + b + (Y / size - mu) / (mu * (1 - mu))
     } else {
       as.vector(X %*% B) + b + (Y - mu) / mu
@@ -1490,11 +1490,11 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   )
   lower.bound <- if (nlopt_algor == "NLOPT_LN_BOBYQA") rep(0, q)
   opts <- list(algorithm = nlopt_algor, ftol_rel = reltol, ftol_abs = reltol,
-               xtol_rel = 1e-6, maxeval = maxit)
+               xtol_rel = 1e-6, maxeval = model$maxit)
 
   b <- rep(0, n)
   mu <- linkinv(as.vector(X %*% B))
-  tol2 <- tol.pql^2
+  tol2 <- model$tol.pql^2
   est.ss <- sd.terms
   est.B <- B
   old.ss <- rep(1e6, q)
@@ -1504,14 +1504,14 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   LL <- NA
   convcode <- 0
   while ((sum((est.ss - old.ss)^2) > tol2 || sum((est.B - old.B)^2) > tol2) &&
-         iteration <= maxit.pql) {
+         iteration <= model$maxit.pql) {
     old.ss <- est.ss
     old.B <- est.B
     iteration.m <- 0
     est.B.m <- B
     old.B.m <- rep(1e6, p)
     # mean component: B and b for the current sd.terms
-    while (sum((est.B.m - old.B.m)^2) > tol2 && iteration.m <= maxit.pql) {
+    while (sum((est.B.m - old.B.m)^2) > tol2 && iteration.m <= model$maxit.pql) {
       old.B.m <- est.B.m
       w <- workW(mu)
       z <- workZ(B, b, mu)
@@ -1528,7 +1528,7 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
       B <- matrix(B, ncol = 1)
       est.B.m <- B
       iteration.m <- iteration.m + 1
-      if (verbose) show(c(iteration, B))
+      if (model$verbose) show(c(iteration, B))
       if (any(is.nan(B))) {
         phyr_abort("Estimation of B failed. Check for lack of variation in Y. You could try with a smaller s2.init, but this might not help.")
       }
@@ -1540,7 +1540,7 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
     if (use.grad) {
       # nlminb() with the analytic gradient (pglmm_sparse_glmm_LL_grad()), on
       # the scale of the variances multiplied by their scale factors, as for
-      # gaussian models (communityPGLMM.gaussian.sparse())
+      # gaussian models (pglmm_engine_sparse_gaussian())
       cache <- new.env(parent = emptyenv())
       fn <- function(v) {
         s <- sqrt(pmax(v, 0) / scale.factors)
@@ -1548,14 +1548,14 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
         evaluation <- tryCatch(pglmm_sparse_weval(s, setup, w, XH, has.obs, full = TRUE), error = function(e) NULL)
         cache$v <- v
         cache$ev <- evaluation
-        LL <- pglmm_sparse_glmm_LL_value(evaluation, REML)
-        if (verbose) show(c(LL, s))
+        LL <- pglmm_sparse_glmm_LL_value(evaluation, model$REML)
+        if (model$verbose) show(c(LL, s))
         LL
       }
       gradient <- function(v) {
         if (!identical(cache$v, v)) fn(v)
         if (is.null(cache$ev)) return(rep(NA_real_, q))
-        grad <- pglmm_sparse_glmm_LL_grad(cache$ev, setup, XH, REML, has.obs)
+        grad <- pglmm_sparse_glmm_LL_grad(cache$ev, setup, XH, model$REML, has.obs)
         term.idx <- seq_len(n.terms)
         # d / dv = d / d theta / (2 theta scale.factors) for the terms; d / d s2 for 1|obs
         grad[term.idx] <- grad[term.idx] / (2 * cache$ev$th * scale.factors[term.idx])
@@ -1565,9 +1565,9 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
       # lower bound: pglmm_var_lb for the terms, zero for 1|obs (its
       # derivative is defined at zero)
       lower <- c(rep(pglmm_var_lb, n.terms), if (has.obs) 0)
-      run <- function(x, iter.max = maxit) {
+      run <- function(x, iter.max = model$maxit) {
         pglmm_grad_optim(fn, gradient, pmax(x, lower), lower,
-                         list(rel.tol = reltol, eval.max = maxit, iter.max = iter.max))
+                         list(rel.tol = reltol, eval.max = model$maxit, iter.max = iter.max))
       }
       # the corners of phylogenetic terms and their partners (see
       # pglmm_optim_corners()) at the first iteration only: the next ones start
@@ -1581,14 +1581,14 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
     } else {
       corner.fit <- nloptr::nloptr(
         x0 = sd.terms, eval_f = pglmm_sparse_glmm_LL, lb = lower.bound, opts = opts, setup = setup, w = w, XH = XH,
-        REML = REML, has.obs = has.obs, verbose = verbose
+        REML = model$REML, has.obs = has.obs, verbose = model$verbose
       )
       n.eval <- n.eval + corner.fit$iterations
       sd.terms <- abs(corner.fit$solution)
       LL <- corner.fit$objective
       convcode <- corner.fit$status
     }
-    if (verbose) cat("var part:", iteration, LL, sd.terms, "\n")
+    if (model$verbose) cat("var part:", iteration, LL, sd.terms, "\n")
     est.ss <- sd.terms
     est.B <- B
     iteration <- iteration + 1
@@ -1621,11 +1621,11 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   s2n <- if (length(i.nested)) s2[i.nested] else NULL
   s2r <- if (any(!nested)) s2[which(!nested)] else NULL
 
-  # log-likelihood, as communityPGLMM.glmm()
+  # log-likelihood, as pglmm_engine_dense_pql()
   # (on the log scale: plogis(eta) is 0 or 1 for large |eta|, which gave
   # 0 * log(0) = NaN)
   eta_hat <- as.vector(X %*% B)
-  if (family == "binomial") {
+  if (model$family == "binomial") {
     logLik.glm <- sum(Y * plogis(eta_hat, log.p = TRUE) + (size - Y) * plogis(-eta_hat, log.p = TRUE) +
                         lchoose(size, Y))
   } else {
@@ -1633,7 +1633,7 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   }
   logdetV_null <- -sum(log(w))
   HiVH_null <- sum(H^2 * w)
-  if (REML) {
+  if (model$REML) {
     LL_null <- 0.5 * (logdetV_null + HiVH_null + as.numeric(determinant(crossprod(X * sqrt(w)))$modulus))
   } else {
     LL_null <- 0.5 * (logdetV_null + HiVH_null)
@@ -1649,21 +1649,21 @@ communityPGLMM.glmm.sparse <- function(formula, data, family = "binomial", cov_r
   }
   # (convcode 0 for success with all optimizers: nloptr's 1-4)
   if (!use.grad && convcode >= 1 && convcode <= 4) convcode <- 0
-  if (iteration > maxit.pql) {
-    phyr_warn("The PQL iterations did not converge (maxit.pql = ", maxit.pql, ").")
+  if (iteration > model$maxit.pql) {
+    phyr_warn("The PQL iterations did not converge (maxit.pql = ", model$maxit.pql, ").")
   }
 
   # (random.effects lists are stored as given, by pglmm_fit())
-  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, re.terms, has.obs)
+  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, model$re.terms, has.obs)
 
   results <- list(
-    formula = formula.nobars, data = data, family = family, random.effects = random.effects,
+    formula = formula.nobars, data = data, family = model$family, random.effects = random.effects,
     B = B.orig, B.se = B.se, B.cov = B.cov, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     ss = sd.terms, s2n = s2n, s2r = s2r, s2resid = NULL,
     scale_factors = pglmm_sparse_scale_factors(terms, model.terms, has.obs),
     logLik = logLik, df = k, AIC = -2 * logLik + 2 * k, BIC = -2 * logLik + k * log(n),
-    REML = REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X.orig,
+    REML = model$REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X.orig,
     H = matrix(H, ncol = 1), mu = matrix(mu, ncol = 1, dimnames = list(seq_len(n), NULL)),
     nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval, iterations.pql = iteration,
@@ -1701,13 +1701,11 @@ pglmm_sparse_random_effects <- function(terms, data) {
 }
 
 # Fit a gaussian pglmm with the sparse precision matrix of the phylogeny
-communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML = TRUE,
-                                           s2.init = NULL, reltol = 10^-8, maxit = 500,
-                                           verbose = FALSE, optimizer = "nlminb",
-                                           standardize_cov = "diag", repulsion = FALSE,
-                                           phylo_only = FALSE, re.terms = NULL,
-                                           re.parsed = NULL) {
-  model.data <- pglmm_gaussian_data(formula, data, re.parsed, phylo_only)
+pglmm_engine_sparse_gaussian <- function(model) {
+  data <- model$data
+  reltol <- pglmm_default_reltol("sparse", model)
+  optimizer <- pglmm_sparse_optimizer(model)
+  model.data <- pglmm_gaussian_data(model$formula, data, model$re.parsed, model$phylo_only)
   formula.nobars <- model.data$formula.nobars
   data <- model.data$data
   X <- model.data$X
@@ -1718,16 +1716,17 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
   p <- ncol(X)
   prior.weights <- pglmm_prior_weights(data) # weights of pglmm() (NULL if none)
 
-  model.terms <- pglmm_sparse_model_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
-                                 re.terms, model.data$re)
+  model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
+                                          model$repulsion, model$phylo_only,
+                                 model$re.terms, model.data$re)
   terms <- model.terms$terms
   n.terms <- length(terms)
   nested <- model.terms$nested
   setup <- pglmm_sparse_setup(X, Y, terms, prior.weights = prior.weights)
 
   scale.factors <- pglmm_sparse_sf(terms)
-  optim.result <- pglmm_sparse_gaussian_optim(setup, scale.factors, pglmm_sparse_pairs(terms), REML, s2.init, reltol, maxit,
-                                    verbose, optimizer)
+  optim.result <- pglmm_sparse_gaussian_optim(setup, scale.factors, pglmm_sparse_pairs(terms), model$REML, model$s2.init,
+                                              reltol, model$maxit, model$verbose, optimizer)
   theta <- optim.result$theta
   LL <- optim.result$LL
   # (1e10: the value of pglmm_sparse_LL_value() where the likelihood cannot
@@ -1741,7 +1740,7 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
   n.eval <- optim.result$n.eval
   evaluation <- pglmm_sparse_eval(theta, setup)
 
-  s2resid <- evaluation$rss / (if (REML) n - p else n)
+  s2resid <- evaluation$rss / (if (model$REML) n - p else n)
   B <- matrix(evaluation$B, ncol = 1, dimnames = list(colnames(X), NULL))
   B.cov <- pglmm_sparse_bcov(setup, evaluation, s2resid)
   dimnames(B.cov) <- NULL
@@ -1752,7 +1751,7 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
   u <- th.col * as.vector(pglmm_sparse_solve(evaluation$L, setup,
     th.col * as.vector(Matrix::crossprod(setup$Z, (if (is.null(prior.weights)) 1 else prior.weights) * H))))
 
-  if (REML) {
+  if (model$REML) {
     logLik <- -0.5 * (n - p) * log(2 * pi) - LL
   } else {
     logLik <- -0.5 * n * log(2 * pi) - LL
@@ -1772,7 +1771,7 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
   # the formula), without the (dense) covariance matrices; nested terms are
   # given as list(1, sp, covar, site)
   # (random.effects lists are stored as given, by pglmm_fit())
-  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, re.terms)
+  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, model$re.terms)
 
   results <- list(
     formula = formula.nobars, data = data, family = "gaussian",
@@ -1784,7 +1783,7 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
     scale_factors = pglmm_sparse_scale_factors(terms, model.terms),
     logLik = logLik, df = k, AIC = -2 * logLik + 2 * k,
     BIC = -2 * logLik + k * log(n),
-    REML = REML, bayes = FALSE, s2.init = s2.init, B.init = NULL, Y = Y0, X = X, offset = offset,
+    REML = model$REML, bayes = FALSE, s2.init = model$s2.init, B.init = NULL, Y = Y0, X = X, offset = offset,
     prior.weights = prior.weights,
     H = matrix(H, ncol = 1), mu = NULL, nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval,
@@ -1792,7 +1791,7 @@ communityPGLMM.gaussian.sparse <- function(formula, data, cov_ranef = NULL, REML
       pre = pglmm_sparse_keep(setup), u = u, theta = theta, formula.order = model.terms$formula.order,
       # for refits to new responses (pglmm_refitter())
       sf = scale.factors, pairs = pglmm_sparse_pairs(terms),
-      control = list(reltol = reltol, maxit = maxit, optimizer = optimizer),
+      control = list(reltol = reltol, maxit = model$maxit, optimizer = optimizer),
       terms = pglmm_sparse_keep_terms(terms)
     ),
     cov_ranef_updated = model.terms$cov_ranef_updated
@@ -1832,7 +1831,7 @@ pglmm_sparse_sf <- function(terms) {
 # (pglmm_sparse_pairs()). s2.init: the starting values of theta^2 (NULL: the
 # default). Returns theta, the minimized function LL, the convergence code and
 # message (NULL if it converged) and the number of evaluations. Used by
-# communityPGLMM.gaussian.sparse() and pglmm_refitter().
+# pglmm_engine_sparse_gaussian() and pglmm_refitter().
 pglmm_sparse_gaussian_optim <- function(setup, scale.factors, pairs, REML, s2.init = NULL, reltol = 1e-10,
                                         maxit = 500, verbose = FALSE, optimizer = "nlminb") {
   n.terms <- length(scale.factors)
@@ -2126,8 +2125,8 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
 
 
 # ---- steps shared by the engines of the sparse code ----
-# (communityPGLMM.gaussian.sparse(), communityPGLMM.gaussian.sparse.sv(),
-# communityPGLMM.glmm.sparse() and communityPGLMM.glmm.laplace())
+# (pglmm_engine_sparse_gaussian(), pglmm_engine_sparse_sv(),
+# pglmm_engine_sparse_pql() and pglmm_engine_laplace())
 
 # The data of the gaussian models: the rows with values of all the variables
 # (response, fixed effects, random terms), the model matrix X, the response

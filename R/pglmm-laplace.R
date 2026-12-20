@@ -687,14 +687,12 @@ pglmm_num_hessian <- function(f, x, h = 1e-4 * pmax(abs(x), 1)) {
 # (also for phi, if the family gives its derivatives in phi; finite
 # differences otherwise). The starting values are from glm() (for
 # negative binomial models, MASS::glm.nb()); see pglmm_family_spec().
-communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_ranef = NULL,
-                                        REML = TRUE, s2.init = NULL, B.init = NULL,
-                                        reltol = 10^-8, maxit = 500, verbose = FALSE,
-                                        standardize_cov = "diag", repulsion = FALSE,
-                                        add.obs.re = TRUE, phylo_only = FALSE, re.terms = NULL,
-                                        re.parsed = NULL, ziformula = NULL) {
-  model.data <- pglmm_glmm_data(formula, data, family, add.obs.re, re.list = !is.null(re.terms),
-                        re.parsed = re.parsed)
+pglmm_engine_laplace <- function(model) {
+  data <- model$data
+  B.init <- model$B.init
+  reltol <- pglmm_default_reltol("laplace", model)
+  model.data <- pglmm_glmm_data(model$formula, data, model$family, model$add.obs.re, re.list = !is.null(model$re.terms),
+                        re.parsed = model$re.parsed)
   formula.nobars <- model.data$formula.nobars
   data <- model.data$data
   X <- model.data$X
@@ -705,8 +703,9 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   p <- ncol(X)
   cols.X <- seq_len(p)
 
-  model.terms <- pglmm_sparse_model_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
-                                 re.terms, re.parsed)
+  model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
+                                          model$repulsion, model$phylo_only,
+                                 model$re.terms, model$re.parsed)
   terms <- model.terms$terms
   n.terms <- length(terms)
   nested <- model.terms$nested
@@ -715,7 +714,7 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   offset <- model.data$offset # offset() terms of the formula (NULL if none)
   # the model matrix of the zero inflation (ziformula with covariates; NULL for
   # a constant zi)
-  zi.design <- if (!is.null(ziformula)) pglmm_zi_design(ziformula, data)
+  zi.design <- if (!is.null(model$ziformula)) pglmm_zi_design(model$ziformula, data)
   # its coefficients are estimated for the model matrix centred and scaled (as
   # b, see pglmm_laplace_fit()), then transformed back: with covariates that
   # have a large mean (e.g. years), the numerical Hessian is otherwise too
@@ -723,7 +722,7 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   zi.scaling <- if (!is.null(zi.design)) pglmm_x_cond(zi.design$X)
   zi.X <- if (!is.null(zi.design)) zi.design$X %*% zi.scaling$A
   if (!is.null(zi.design) && any(zi.design$offset != 0)) attr(zi.X, "zi.offset") <- zi.design$offset
-  lap <- pglmm_laplace_prep(setup, X, Y, size, family, has.obs, offset, wt = model.data$wt, Zz = zi.X)
+  lap <- pglmm_laplace_prep(setup, X, Y, size, model$family, has.obs, offset, wt = model.data$wt, Zz = zi.X)
   spec <- lap$spec
   spec$check(Y, size)
   has.disp <- lap$has.disp # e.g. the dispersion of negative binomial models
@@ -757,19 +756,20 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   scale.factors <- c(vapply(terms, function(z) z$mean.diag, 1), if (has.obs) 1)
   scale.factors[!is.finite(scale.factors) | scale.factors <= 0] <- 1
   # the scaled variances, then the dispersion phi (if any)
-  var.init <- c(if (is.null(s2.init)) rep(0.25, q) else pglmm_s2_init(s2.init, q) * scale.factors, phi.init)
+  var.init <- c(if (is.null(model$s2.init)) rep(0.25, q) else pglmm_s2_init(model$s2.init, q) * scale.factors, phi.init)
   # lower bounds: pglmm_var_lb for the variances (d/dv is computed analytically
   # down to it), and that of the family for the dispersion (zero for negative
   # binomial models: the poisson model)
   lower <- c(rep(pglmm_var_lb, q), if (has.disp) lap$disp.lower)
   var.init <- pmax(var.init, lower)
   fit <- tryCatch(
-    pglmm_laplace_fit(lap, scale.factors, pglmm_sparse_pairs(terms), var.init, B.init, REML, reltol, maxit, verbose),
+    pglmm_laplace_fit(lap, scale.factors, pglmm_sparse_pairs(terms), var.init, B.init, model$REML, reltol,
+                      model$maxit, model$verbose),
     error = function(e) {
       if (!grepl("NA/NaN|singular", conditionMessage(e))) stop(e)
       phyr_abort("The model could not be fitted: the log-likelihood or the fixed effects could not be computed near the ",
                  "estimates (", conditionMessage(e), "). ",
-                 if (pglmm_trials_family(family)) {
+                 if (pglmm_trials_family(model$family)) {
                    paste0("With binomial data, this can happen with complete separation: a predictor ",
                           "(or a combination of them) predicts the response perfectly (glm() then ",
                           "warns that fitted probabilities are numerically 0 or 1). ")
@@ -827,16 +827,17 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   k <- p + q + n.disp
 
   # (random.effects lists are stored as given, by pglmm_fit())
-  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, re.terms, has.obs)
+  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, model$re.terms, has.obs)
 
   results <- list(
-    formula = formula.nobars, data = data, family = family, random.effects = random.effects,
+    formula = formula.nobars, data = data, family = model$family, random.effects = random.effects,
     B = B, B.se = B.se, B.cov = B.cov, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     ss = sd.terms, s2n = s2n, s2r = s2r, s2resid = NULL,
     scale_factors = pglmm_sparse_scale_factors(terms, model.terms, has.obs),
     logLik = LL, df = k, AIC = -2 * LL + 2 * k, BIC = -2 * LL + k * log(n),
-    REML = REML, bayes = FALSE, method = "Laplace", s2.init = unname(var.init[idx.var] / scale.factors), B.init = B.init,
+    REML = model$REML, bayes = FALSE, method = "Laplace",
+    s2.init = unname(var.init[idx.var] / scale.factors), B.init = B.init,
     Y = Y, size = size, X = X, offset = offset, prior.weights = model.data$prior.weights,
     H = matrix(H, ncol = 1), mu = matrix(mu, ncol = 1, dimnames = list(seq_len(n), NULL)),
     nested = list(), Zt = NULL, St = NULL,
@@ -846,7 +847,7 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
       formula.order = model.terms$formula.order,
       # for refits to new responses (pglmm_refitter())
       sf = scale.factors, pairs = pglmm_sparse_pairs(terms), phi = if (has.disp) phi,
-      control = list(reltol = reltol, maxit = maxit),
+      control = list(reltol = reltol, maxit = model$maxit),
       terms = pglmm_sparse_keep_terms(terms)
     ),
     cov_ranef_updated = model.terms$cov_ranef_updated
@@ -866,7 +867,7 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
     dimnames(zi.cov) <- list(names(zi.coef), names(zi.coef))
     zi <- list(
       zi = unname(stats::plogis(as.vector(zi.design$X %*% zi.coef) + zi.design$offset)), zi.coef = zi.coef,
-      zi.cov = zi.cov, zi.se = sqrt(diag(zi.cov)), ziformula = ziformula,
+      zi.cov = zi.cov, zi.se = sqrt(diag(zi.cov)), ziformula = model$ziformula,
       zi.terms = zi.design$terms, zi.xlevels = zi.design$xlevels, zi.contrasts = zi.design$contrasts
     )
     # (for refits and profiles: the model matrix of the estimated coefficients,
@@ -897,7 +898,7 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
 # values var.init (the scaled variances, then the dispersion phi, if any, within
 # their lower bounds) and B.init (the fixed effects). With cov = FALSE, the
 # covariance matrix of b (numerical Hessian of ML fits) is not computed
-# (B.cov = NULL). Used by communityPGLMM.glmm.laplace() and pglmm_refitter().
+# (B.cov = NULL). Used by pglmm_engine_laplace() and pglmm_refitter().
 pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML = TRUE, reltol = 1e-10, maxit = 500,
                               verbose = FALSE, cov = TRUE) {
   setup <- lap$pre

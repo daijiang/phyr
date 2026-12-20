@@ -32,7 +32,7 @@ compute_scale_factors <- function(random.effects) {
   }, numeric(1))
 }
 
-communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
+pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussian",
                                     sp = NULL, site = NULL, random.effects = list(),
                                     REML = TRUE, s2.init = NULL, B.init = NULL,
                                     reltol = 10^-8, maxit = 500, verbose = FALSE,
@@ -157,7 +157,7 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
   results
 }
 
-communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
+pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
                                 sp = NULL, site = NULL, random.effects = list(),
                                 REML = TRUE, s2.init = 0.05, B.init = NULL,
                                 reltol = 10^-5, maxit = 40, tol.pql = 10^-6,
@@ -174,7 +174,7 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
   n <- nrow(X.orig)
   q <- length(random.effects)
   # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
-  # and transformed back (as communityPGLMM.gaussian())
+  # and transformed back (as pglmm_engine_dense_gaussian())
   x.scaling <- pglmm_x_cond(X.orig)
   X <- X.orig %*% x.scaling$A
   dimnames(X) <- dimnames(X.orig)
