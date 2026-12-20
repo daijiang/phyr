@@ -1222,9 +1222,9 @@ pglmm_same_groups <- function(Z1, Z2) {
 # nlminb() from the starting value can land in it (gaussian ML fits of
 # pglmm_compare(sparse = TRUE): 6 of 80 simulated data sets of 100 and 300
 # species, with log-likelihoods lower by 0.5 to 25 than those of
-# phylolm::phylolm()). The function is evaluated (run(x, 0), one evaluation)
-# with the variance at x0 / 10, ..., x0 / 10^4, and the optimization is
-# restarted from the best of them if it is better than the solution.
+# phylolm::phylolm()). The optimization is run for 3 iterations (run(x, 3))
+# from the variance at x0 / 10, ..., x0 / 10^4, and restarted from the best of
+# them if it is better than the solution.
 #
 # The best solution is returned, with the total number of evaluations of the
 # function.
@@ -1233,12 +1233,20 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
   best <- run(x0)
   n.eval <- best$evaluations[["function"]]
   for (pair.entries in pairs) {
-    for (side in 1:2) {
+    # When one variance of the pair is at zero or small (under 10% of their
+    # sum), the corners are also tried with 4 and 16 times the sum: the other
+    # optimum can be far beyond it (in the simulations of Williams et al. 2025,
+    # 25 species with 30 observations each, a phylogenetic variance of 1.38 for
+    # a sum of 0.27, 1.1 log-likelihood units better), and a run from the sum
+    # goes back to the solution.
+    pair.par <- best$par[pair.entries[1:2]]
+    scales <- if (min(pair.par) <= 0.1 * sum(pair.par)) c(1, 4, 16) else 1
+    for (side in 1:2) for (scale in scales) {
       x <- best$par
       s <- x[pair.entries[1]] + x[pair.entries[2]]
       zero <- pair.entries[3 - side]
       if (s <= 1e-8 || x[zero] <= lower * (1 + 1e-8)) next
-      x[pair.entries[side]] <- s
+      x[pair.entries[side]] <- s * scale
       x[zero] <- lower
       trial <- run(x, screen)
       n.eval <- n.eval + trial$evaluations[["function"]]
@@ -1258,7 +1266,9 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
         x[k] <- v
         x
       })
-      cand.fits <- lapply(cand, run, iter.max = 0)
+      # (3 iterations from each candidate: one evaluation missed optima just
+      # inside the boundary, 0.2 log-likelihood units better, in those simulations)
+      cand.fits <- lapply(cand, run, iter.max = 3)
       n.eval <- n.eval + sum(vapply(cand.fits, function(trial) trial$evaluations[["function"]], 1))
       obj <- vapply(cand.fits, function(trial) trial$objective, 1)
       j <- which.min(obj)

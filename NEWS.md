@@ -1,7 +1,8 @@
-# phyr (development version)
+# phyr 1.9.8
 
 ## Changes in results
 
+* `pglmm()`: the restarts for the local optima of a phylogenetic term and its non-phylogenetic partner (e.g. `1|sp__` and `1|sp`) could miss a better optimum when one of the two variances was at or near zero (in a re-run of the simulations of Williams et al. 2025, 12 of 14,580 data sets, with log-likelihoods lower than those of glmmTMB by up to 1.5). These restarts now also start from larger variances, and a variance at zero is checked with a few iterations instead of one evaluation. Estimates can change in such data sets (always to a higher likelihood); fits are up to 20% slower for small data sets.
 * `bayes = TRUE`: the default prior of the variances is now `prior = "pc.prior.auto"`, a weakly informative penalized complexity prior on their standard deviations, for all families (for random slopes, per unit of the covariate). INLA's default prior, which made the posteriors of poorly identified variances collapse onto about 1e-4, is `prior = "inla.default"`; use it to reproduce earlier results.
 * `bayes = TRUE`: the fixed effects no longer have shrinking priors: the intercept has a flat prior, and the other coefficients a normal prior with a standard deviation of `100 s / sd(x)`. `bayes_options = list(control.fixed = list(prec = 0.001, prec.intercept = 1e-4))` gives the former priors.
 * `bayes = TRUE`, non-gaussian families: the variational Bayes correction of INLA applies to the same random variables with all code paths (the levels of the terms with at most 30 levels), so the random effects of these models can change slightly.
