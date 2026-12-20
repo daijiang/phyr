@@ -88,40 +88,9 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
     convcode <- out_res$convcode
     niter <- out_res$niter[, 1]
   } else { # R version
-    if (optimizer == "Nelder-Mead") {
-      if (q > 1) {
-        opt <- optim(
-          fn = pglmm_gaussian_LL_calc, par = s, X = X, Y = Y, Zt = Zt, St = St,
-          nested = nested, REML = REML, verbose = verbose,
-          method = "Nelder-Mead", control = list(maxit = maxit, reltol = reltol)
-        )
-      } else {
-        opt <- optim(
-          fn = pglmm_gaussian_LL_calc, par = s, X = X, Y = Y, Zt = Zt, St = St,
-          nested = nested, REML = REML, verbose = verbose,
-          method = "L-BFGS-B", control = list(maxit = maxit)
-        )
-      }
-    } else {
-      # opts for nloptr
-      if (optimizer == "bobyqa") nlopt_algor <- "NLOPT_LN_BOBYQA"
-      if (optimizer == "nelder-mead-nlopt") nlopt_algor <- "NLOPT_LN_NELDERMEAD"
-      if (optimizer == "subplex") nlopt_algor <- "NLOPT_LN_SBPLX"
-      if (optimizer == "lbfgs") nlopt_algor <- "NLOPT_LN_SBPLX" # lbfgs needs cpp=TRUE; use subplex
-      opts <- list(
-        "algorithm" = nlopt_algor, "ftol_rel" = reltol, "ftol_abs" = reltol,
-        "xtol_rel" = 0.0001, "maxeval" = maxit
-      )
-      S0 <- nloptr::nloptr(
-        x0 = s, eval_f = pglmm_gaussian_LL_calc, opts = opts,
-        X = X, Y = Y, Zt = Zt, St = St, nested = nested,
-        REML = REML, verbose = verbose, optim_ll = TRUE
-      )
-      opt <- list(
-        par = S0$solution, value = S0$objective, counts = S0$iterations,
-        convergence = S0$status, message = S0$message
-      )
-    }
+    opt <- pglmm_dense_optim(pglmm_gaussian_LL_calc, s, optimizer, reltol, maxit,
+                             X = X, Y = Y, Zt = Zt, St = St, nested = nested, REML = REML,
+                             verbose = verbose, optim_ll = TRUE)
 
     convcode <- opt$convergence
     niter <- opt$counts
@@ -169,24 +138,7 @@ communityPGLMM.gaussian <- function(formula, data = list(), family = "gaussian",
   AIC <- -2 * logLik + 2 * k
   BIC <- -2 * logLik + k * log(n)
 
-  # Convergence check: nloptr success = 1-4; optim success = 0
-  if (optimizer == "Nelder-Mead") {
-    if (convcode != 0) {
-      phyr_warn(
-          "Optimizer (Nelder-Mead) did not converge (convcode = ", convcode,
-          "). Estimates may be unreliable. Consider increasing maxit."
-        )
-    }
-  } else {
-    if (convcode >= 5 || convcode < 0) {
-      phyr_warn(
-          "Optimizer (", optimizer, ") did not converge (nloptr status = ", convcode,
-          "). Estimates may be unreliable. Consider increasing maxit."
-        )
-    }
-    # (convcode 0 for success with all optimizers: nloptr's 1-4)
-    if (convcode >= 1 && convcode <= 4) convcode <- 0
-  }
+  convcode <- pglmm_dense_convcode(convcode, optimizer)
 
   scale_factors <- compute_scale_factors(random.effects)
 
@@ -348,39 +300,9 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
       if (family == "poisson") Z <- X %*% B + b + (Y - mu) / mu
       H <- matrix(Z - X %*% B)
 
-      if (optimizer == "Nelder-Mead") {
-        if (q > 1) {
-          opt <- optim(
-            fn = pglmm.LL, par = ss, H = H, X = X, Zt = Zt, St = St,
-            mu = mu, nested = nested, family = family, size = size, REML = REML, verbose = verbose,
-            method = "Nelder-Mead", control = list(maxit = maxit, reltol = reltol)
-          )
-        } else {
-          opt <- optim(
-            fn = pglmm.LL, par = ss, H = H, X = X, Zt = Zt, St = St,
-            mu = mu, nested = nested, family = family, size = size, REML = REML, verbose = verbose,
-            method = "L-BFGS-B", control = list(maxit = maxit)
-          )
-        }
-      } else {
-        if (optimizer == "bobyqa") nlopt_algor <- "NLOPT_LN_BOBYQA"
-        if (optimizer == "nelder-mead-nlopt") nlopt_algor <- "NLOPT_LN_NELDERMEAD"
-        if (optimizer == "subplex") nlopt_algor <- "NLOPT_LN_SBPLX"
-        if (optimizer == "lbfgs") nlopt_algor <- "NLOPT_LN_SBPLX" # lbfgs needs cpp=TRUE; use subplex
-        opts <- list(
-          "algorithm" = nlopt_algor, "ftol_rel" = reltol, "ftol_abs" = reltol,
-          "xtol_rel" = 0.0001, "maxeval" = maxit
-        )
-        S0 <- nloptr::nloptr(
-          x0 = ss, eval_f = pglmm.LL, opts = opts,
-          H = H, X = X, Zt = Zt, St = St, mu = mu,
-          nested = nested, family = family, size = size, REML = REML, verbose = verbose
-        )
-        opt <- list(
-          par = S0$solution, value = S0$objective, counts = S0$iterations,
-          convergence = S0$status, message = S0$message
-        )
-      }
+      opt <- pglmm_dense_optim(pglmm.LL, ss, optimizer, reltol, maxit,
+                               H = H, X = X, Zt = Zt, St = St, mu = mu, nested = nested,
+                               family = family, size = size, REML = REML, verbose = verbose)
       ss <- abs(opt$par)
       LL <- opt$value
       convcode <- opt$convergence
@@ -470,24 +392,7 @@ communityPGLMM.glmm <- function(formula, data = list(), family = "binomial",
   B.zscore <- B / B.se
   B.pvalue <- 2 * pnorm(abs(B / B.se), lower.tail = FALSE)
 
-  # Convergence check: nloptr success = 1-4; optim success = 0
-  if (optimizer == "Nelder-Mead") {
-    if (convcode != 0) {
-      phyr_warn(
-          "Optimizer (Nelder-Mead) did not converge (convcode = ", convcode,
-          "). Estimates may be unreliable. Consider increasing maxit."
-        )
-    }
-  } else {
-    if (convcode >= 5 || convcode < 0) {
-      phyr_warn(
-          "Optimizer (", optimizer, ") did not converge (nloptr status = ", convcode,
-          "). Estimates may be unreliable. Consider increasing maxit."
-        )
-    }
-    # (convcode 0 for success with all optimizers: nloptr's 1-4)
-    if (convcode >= 1 && convcode <= 4) convcode <- 0
-  }
+  convcode <- pglmm_dense_convcode(convcode, optimizer)
 
   scale_factors <- compute_scale_factors(random.effects)
 
@@ -826,25 +731,13 @@ pglmm_gaussian_LL_calc <- function(par, X, Y, Zt, St, nested = NULL,
   n <- dim(X)[1]
   p <- dim(X)[2]
 
-  if (!is.null(St)) {
-    q.nonNested <- dim(St)[1]
-    sr <- Re(par[1:q.nonNested])
-    iC <- as.vector(matrix(sr, nrow = 1) %*% St)
-    iC <- Matrix::Diagonal(x = iC)
-    Ut <- iC %*% Zt
-    U <- t(Ut)
-  } else {
-    q.nonNested <- 0
-    sr <- NULL
-  }
-
-  q.Nested <- length(nested)
-
-  if (q.Nested == 0) {
-    sn <- NULL
-  } else {
-    sn <- Re(par[(q.nonNested + 1):(q.nonNested + q.Nested)])
-  }
+  pp <- pglmm_dense_par(par, Zt, St, nested)
+  sr <- pp$sr
+  sn <- pp$sn
+  U <- pp$U
+  Ut <- pp$Ut
+  q.nonNested <- pp$q.nonNested
+  q.Nested <- pp$q.Nested
 
   if (q.Nested == 0) {
     iA <- Matrix::Diagonal(n)
@@ -979,24 +872,13 @@ pglmm.LL <- function(par, H, X, Zt, St, mu, nested, REML = TRUE,
 
 # utilis function for binomial and poisson models
 pglmm.iV.logdetV <- function(par, Zt, St, mu, nested, logdet = TRUE, family, size) {
-  if (!is.null(St)) {
-    q.nonNested <- dim(St)[1]
-    sr <- Re(par[1:q.nonNested])
-    iC <- as.vector(matrix(sr, nrow = 1) %*% St)
-    iC <- Matrix::Diagonal(x = iC)
-    Ut <- iC %*% Zt
-    U <- t(Ut)
-  } else {
-    q.nonNested <- 0
-    sr <- NULL
-  }
-  q.Nested <- length(nested)
-
-  if (q.Nested == 0) {
-    sn <- NULL
-  } else {
-    sn <- Re(par[(q.nonNested + 1):(q.nonNested + q.Nested)])
-  }
+  pp <- pglmm_dense_par(par, Zt, St, nested)
+  sr <- pp$sr
+  sn <- pp$sn
+  U <- pp$U
+  Ut <- pp$Ut
+  q.nonNested <- pp$q.nonNested
+  q.Nested <- pp$q.Nested
 
   if (q.Nested == 0) {
     if (family == "binomial") iA <- Matrix::Diagonal(x = as.vector(size * mu * (1 - mu)))
@@ -1049,25 +931,13 @@ pglmm.iV.logdetV <- function(par, Zt, St, mu, nested, logdet = TRUE, family, siz
 
 # utilis function for binomial and poisson models
 pglmm.V <- function(par, Zt, St, mu, nested, family, size) {
-  if (!is.null(St)) {
-    q.nonNested <- dim(St)[1]
-    sr <- Re(par[1:q.nonNested])
-    iC <- as.vector(matrix(sr, nrow = 1) %*% St)
-    iC <- Matrix::Diagonal(x = iC)
-    Ut <- iC %*% Zt
-    U <- t(Ut)
-  } else {
-    q.nonNested <- 0
-    sr <- NULL
-  }
-
-  q.Nested <- length(nested)
-
-  if (q.Nested == 0) {
-    sn <- NULL
-  } else {
-    sn <- Re(par[(q.nonNested + 1):(q.nonNested + q.Nested)])
-  }
+  pp <- pglmm_dense_par(par, Zt, St, nested)
+  sr <- pp$sr
+  sn <- pp$sn
+  U <- pp$U
+  Ut <- pp$Ut
+  q.nonNested <- pp$q.nonNested
+  q.Nested <- pp$q.Nested
 
   if (missing(mu)) {
     iW <- 0 * diag(ncol(Zt))
@@ -1156,4 +1026,65 @@ pglmm_matrix_structure <- function(formula, data = list(), family = "binomial",
   }
 
   return(V)
+}
+
+
+# ---- steps shared by the dense code ----
+
+# The optimizer of the variances (fn of the standard deviations par; the other
+# arguments of fn in ...): optim() for "Nelder-Mead" (L-BFGS-B with one random
+# term, q = 1: optim()'s Nelder-Mead is unreliable in one dimension), the
+# derivative-free algorithms of nloptr for the others ("lbfgs" needs the C++
+# code: subplex here). Returns the results as those of optim().
+pglmm_dense_optim <- function(fn, par, optimizer, reltol, maxit, ...) {
+  if (optimizer == "Nelder-Mead") {
+    if (length(par) > 1) {
+      return(optim(fn = fn, par = par, ..., method = "Nelder-Mead",
+                   control = list(maxit = maxit, reltol = reltol)))
+    }
+    return(optim(fn = fn, par = par, ..., method = "L-BFGS-B", control = list(maxit = maxit)))
+  }
+  nlopt_algor <- switch(optimizer, bobyqa = "NLOPT_LN_BOBYQA", "nelder-mead-nlopt" = "NLOPT_LN_NELDERMEAD",
+                        subplex = "NLOPT_LN_SBPLX", lbfgs = "NLOPT_LN_SBPLX")
+  opts <- list("algorithm" = nlopt_algor, "ftol_rel" = reltol, "ftol_abs" = reltol,
+               "xtol_rel" = 0.0001, "maxeval" = maxit)
+  S0 <- nloptr::nloptr(x0 = par, eval_f = fn, opts = opts, ...)
+  list(par = S0$solution, value = S0$objective, counts = S0$iterations,
+       convergence = S0$status, message = S0$message)
+}
+
+# The convergence code of the optimizer (optim(): 0 for success; nloptr: 1-4),
+# with a warning if it did not converge: 0 for success with all optimizers
+pglmm_dense_convcode <- function(convcode, optimizer) {
+  if (optimizer == "Nelder-Mead") {
+    if (convcode != 0) {
+      phyr_warn("Optimizer (Nelder-Mead) did not converge (convcode = ", convcode,
+                "). Estimates may be unreliable. Consider increasing maxit.")
+    }
+    return(convcode)
+  }
+  if (convcode >= 5 || convcode < 0) {
+    phyr_warn("Optimizer (", optimizer, ") did not converge (nloptr status = ", convcode,
+              "). Estimates may be unreliable. Consider increasing maxit.")
+  }
+  if (convcode >= 1 && convcode <= 4) 0 else convcode
+}
+
+# The standard deviations of the non-nested (sr) and nested (sn) random terms
+# in par, and for the non-nested terms, U = Z diag(sr per column) (Ut its
+# transpose; NULL without non-nested terms)
+pglmm_dense_par <- function(par, Zt, St, nested) {
+  U <- Ut <- sr <- NULL
+  q.nonNested <- 0
+  if (!is.null(St)) {
+    q.nonNested <- dim(St)[1]
+    sr <- Re(par[1:q.nonNested])
+    iC <- as.vector(matrix(sr, nrow = 1) %*% St)
+    iC <- Matrix::Diagonal(x = iC)
+    Ut <- iC %*% Zt
+    U <- t(Ut)
+  }
+  q.Nested <- length(nested)
+  sn <- if (q.Nested > 0) Re(par[(q.nonNested + 1):(q.nonNested + q.Nested)])
+  list(sr = sr, sn = sn, U = U, Ut = Ut, q.nonNested = q.nonNested, q.Nested = q.Nested)
 }
