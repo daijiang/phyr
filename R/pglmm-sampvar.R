@@ -170,29 +170,23 @@ communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, R
                                               repulsion = FALSE, add.obs.re = TRUE,
                                               phylo_only = FALSE, re.terms = NULL,
                                               re.parsed = NULL) {
-  formula.nobars <- reformulas::nobars(formula)
-  re <- if (is.null(re.parsed)) pglmm_parse_re(formula, data, phylo_only = phylo_only) else re.parsed
-  data <- data[pglmm_complete_rows(formula, data, re$vars), , drop = FALSE]
-  mf <- model.frame(formula.nobars, data = data, na.action = NULL)
-  X <- model.matrix(attr(mf, "terms"), data = mf)
-  Y0 <- as.numeric(model.response(mf))
-  offset <- model.offset(mf)
-  if (!is.null(offset)) offset <- as.numeric(offset)
-  Y <- if (is.null(offset)) Y0 else Y0 - offset
+  dd <- pglmm_gaussian_data(formula, data, re.parsed, phylo_only)
+  formula.nobars <- dd$formula.nobars
+  data <- dd$data
+  X <- dd$X
+  Y0 <- dd$Y0
+  offset <- dd$offset
+  Y <- dd$Y
   sv <- pglmm_samp_var(data)
   n <- nrow(X)
   p <- ncol(X)
   has.resid <- isTRUE(add.obs.re)
 
-  tm <- if (is.null(re.terms)) {
-    pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
-                       re.parsed = re)
-  } else {
-    re.terms
-  }
+  tm <- pglmm_sparse_model_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
+                                 re.terms, dd$re)
   terms <- tm$terms
   nt <- length(terms)
-  nested <- vapply(terms, function(z) z$nested, TRUE)
+  nested <- tm$nested
   # (the values of Z' W Z change with the residual variance: weights = TRUE)
   pre <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
   sf <- pglmm_sparse_sf(terms)
@@ -214,7 +208,7 @@ communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, R
   k <- p + nt + has.resid
   logLik <- fit$logLik
 
-  random.effects <- if (is.null(re.terms)) pglmm_sparse_random_effects(terms, data)[tm$formula.order]
+  random.effects <- pglmm_sparse_re_store(terms, data, tm, re.terms)
   results <- list(
     formula = formula.nobars, data = data, family = "gaussian",
     random.effects = random.effects,
@@ -226,7 +220,7 @@ communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, R
     s2r = if (any(!nested)) s2[!nested] else numeric(0),
     # (NULL without residual, add.obs.re = FALSE)
     s2resid = if (has.resid) c(residual = fit$s2e),
-    scale_factors = vapply(terms, function(z) z$mean.diag, 1)[tm$formula.order],
+    scale_factors = pglmm_sparse_scale_factors(terms, tm),
     logLik = logLik, df = k, AIC = -2 * logLik + 2 * k, BIC = -2 * logLik + k * log(n),
     REML = REML, bayes = FALSE, s2.init = s2.init, B.init = NULL, Y = Y0, X = X, offset = offset,
     prior.weights = NULL,
@@ -239,10 +233,7 @@ communityPGLMM.gaussian.sparse.sv <- function(formula, data, cov_ranef = NULL, R
       # for refits to new responses (pglmm_refitter())
       sf = sf, pairs = pairs,
       control = list(reltol = reltol, maxit = maxit, optimizer = "nlminb"),
-      terms = lapply(terms, function(z) {
-        z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick"),
-                    names(z))]
-      })
+      terms = pglmm_sparse_keep_terms(terms)
     ),
     cov_ranef_updated = tm$cov_ranef_updated
   )

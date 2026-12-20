@@ -705,16 +705,11 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   p <- ncol(X)
   ip <- seq_len(p)
 
-  # the terms of random.effects lists (pglmm_sparse_terms_re()), if given
-  tm <- if (is.null(re.terms)) {
-    pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
-                       re.parsed = re.parsed)
-  } else {
-    re.terms
-  }
+  tm <- pglmm_sparse_model_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
+                                 re.terms, re.parsed)
   terms <- tm$terms
   nt <- length(terms)
-  nested <- vapply(terms, function(z) z$nested, TRUE)
+  nested <- tm$nested
   pre <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
   q <- nt + has.obs
   offset <- dd$offset # offset() terms of the formula (NULL if none)
@@ -832,16 +827,14 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
   k <- p + q + nd
 
   # (random.effects lists are stored as given, by pglmm_fit())
-  random.effects <- if (is.null(re.terms)) pglmm_sparse_random_effects(terms, data)[tm$formula.order]
-  if (has.obs) random.effects[["1|obs"]] <- list(Matrix::Diagonal(n))
+  random.effects <- pglmm_sparse_re_store(terms, data, tm, re.terms, has.obs)
 
   results <- list(
     formula = formula.nobars, data = data, family = family, random.effects = random.effects,
     B = B, B.se = B.se, B.cov = B.cov, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     ss = ss, s2n = s2n, s2r = s2r, s2resid = NULL,
-    scale_factors = c(vapply(terms, function(z) z$mean.diag, 1)[tm$formula.order],
-                      if (has.obs) c("1|obs" = 1)),
+    scale_factors = pglmm_sparse_scale_factors(terms, tm, has.obs),
     logLik = LL, df = k, AIC = -2 * LL + 2 * k, BIC = -2 * LL + k * log(n),
     REML = REML, bayes = FALSE, method = "Laplace", s2.init = unname(s20[iq] / sf), B.init = B.init,
     Y = Y, size = size, X = X, offset = offset, prior.weights = dd$prior.weights,
@@ -854,10 +847,7 @@ communityPGLMM.glmm.laplace <- function(formula, data, family = "binomial", cov_
       # for refits to new responses (pglmm_refitter())
       sf = sf, pairs = pglmm_sparse_pairs(terms), phi = if (has.disp) phi,
       control = list(reltol = reltol, maxit = maxit),
-      terms = lapply(terms, function(z) {
-        z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick"),
-                    names(z))]
-      })
+      terms = pglmm_sparse_keep_terms(terms)
     ),
     cov_ranef_updated = tm$cov_ranef_updated
   )
