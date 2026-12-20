@@ -4,7 +4,7 @@
 \alias{confint.communityPGLMM}
 \title{Confidence intervals for the parameters of a fitted pglmm}
 \usage{
-\method{confint}{communityPGLMM}(object, parm, level = 0.95, ...)
+\method{confint}{communityPGLMM}(object, parm, level = 0.95, ncores = getOption("phyr.ncores", 1L), ...)
 }
 \arguments{
 \item{object}{A model fitted by \code{\link[=pglmm]{pglmm()}} or \code{\link[=pglmm_compare]{pglmm_compare()}}.}
@@ -16,6 +16,12 @@ effects, \code{"random"} for all the variances, \code{"zi"} for the coefficients
 zero inflation. Default: all.}
 
 \item{level}{The confidence level.}
+
+\item{ncores}{Number of cores to compute the limits of the profile intervals
+with: forked processes on Linux, R sessions started for the call on macOS
+and Windows. With one core, a plan of the future package is used if one is
+set (e.g. \code{future::plan("multisession")}, with future.apply installed). The
+default is \code{getOption("phyr.ncores", 1)}. The intervals are the same.}
 
 \item{...}{Ignored.}
 }

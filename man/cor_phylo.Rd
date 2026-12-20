@@ -143,11 +143,7 @@ Increasing this threshold makes the optimization process more strongly
 and with estimates that are nonsensical.
 Defaults to \code{1e-10}.}
 
-\item{boot}{Number of parametric bootstrap replicates.
-Bootstrapping can be run in parallel if \code{future.apply} is
-installed and if \code{future::plan(...)} is run before the call
-to \code{cor_phylo}. See the documentation for \code{future::plan}
-for the various options. Defaults to \code{0}.}
+\item{boot}{Number of parametric bootstrap replicates. Defaults to \code{0}.}
 
 \item{keep_boots}{Character specifying when to output data (convergence codes
 and simulated variate data) from bootstrap replicates.
@@ -157,6 +153,14 @@ Setting this to \code{"all"} keeps all \code{boot} parameter sets,
 \code{"fail"} keeps sets from replicates that failed to converge,
 and \code{"none"} keeps no sets.
 Defaults to \code{"fail"}.}
+
+\item{ncores}{Number of cores to fit the bootstrap replicates with: forked
+processes on Linux, R sessions started for the call on macOS and Windows.
+With one core, a plan of the future package is used if one is set (e.g.
+\code{future::plan("multisession")}, with future.apply installed). The default
+is \code{getOption("phyr.ncores", 1)}. The simulated data are drawn before the
+replicates are fitted, so that the results are the same however they are
+run.}
 
 \item{mod}{\code{cor_phylo} object that was run with the \code{boot} argument > 0.}
 

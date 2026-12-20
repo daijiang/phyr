@@ -734,11 +734,7 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'   "bounce away" from badly conditioned matrices and can help with convergence
 #'   and with estimates that are nonsensical.
 #'   Defaults to `1e-10`.
-#' @param boot Number of parametric bootstrap replicates. 
-#'     Bootstrapping can be run in parallel if `future.apply` is
-#'     installed and if `future::plan(...)` is run before the call
-#'     to `cor_phylo`. See the documentation for `future::plan`
-#'     for the various options. Defaults to `0`.
+#' @param boot Number of parametric bootstrap replicates. Defaults to `0`.
 #' @param keep_boots Character specifying when to output data (convergence codes
 #'   and simulated variate data) from bootstrap replicates.
 #'   This is useful for troubleshooting when one or more bootstrap replicates
@@ -747,7 +743,13 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'   `"fail"` keeps sets from replicates that failed to converge,
 #'   and `"none"` keeps no sets.
 #'   Defaults to `"fail"`.
-#' 
+#' @param ncores Number of cores to fit the bootstrap replicates with: forked
+#'   processes on Linux, R sessions started for the call on macOS and Windows.
+#'   With one core, a plan of the future package is used if one is set (e.g.
+#'   `future::plan("multisession")`, with future.apply installed). The default
+#'   is `getOption("phyr.ncores", 1)`. The simulated data are drawn before the
+#'   replicates are fitted, so that the results are the same however they are
+#'   run.
 #'
 #' @return `cor_phylo` returns an object of class `cor_phylo`:
 #'   \item{`call`}{The matched call.}
@@ -901,7 +903,8 @@ cor_phylo <- function(variates,
                       verbose = FALSE,
                       rcond_threshold = 1e-10,
                       boot = 0,
-                      keep_boots = c("fail", "none", "all")) {
+                      keep_boots = c("fail", "none", "all"),
+                      ncores = getOption("phyr.ncores", 1L)) {
   
   if (rel_tol <= 0) {
     phyr_abort("\nIn `cor_phylo`, the `rel_tol` argument must be > 0")
@@ -1002,8 +1005,11 @@ cor_phylo <- function(variates,
   colnames(output$B_cov) <- rownames(output$B_cov) <- cp_get_row_names(variate_names, U)
   
   if (boot > 0) {
+    # the normal deviates of all the replicates, drawn here (as by the
+    # replicates in turn) so that the replicates draw no random numbers
+    rnd <- matrix(rnorm(nrow(Vphy) * ncol(X) * boot), ncol = boot)
     .boot_fun <- function(i) {
-      .rnd_vec <- rnorm(nrow(Vphy) * ncol(X))
+      .rnd_vec <- rnd[, i]
       .bo <- one_boot_cpp(.rnd_vec,
                           output$min_par, output$B, output$d, keep_boots,
                           X, U, M, Vphy, REML, constrain_d, lower_d, verbose,
@@ -1011,11 +1017,10 @@ cor_phylo <- function(variates,
                           sann, restart)
       return(.bo)
     }
-    if (requireNamespace("future.apply", quietly = TRUE)) {
-      boot_list <- future.apply::future_lapply(1:boot, FUN = .boot_fun, 
-                                               future.seed = TRUE)
-    } else {
-      boot_list <- lapply(1:boot, FUN = .boot_fun)
+    boot_list <- phyr_lapply(seq_len(boot), .boot_fun, ncores = ncores)
+    failed <- vapply(boot_list, inherits, TRUE, what = "try-error")
+    if (any(failed)) {
+      phyr_abort("The fit of a bootstrap replicate failed: ", trimws(as.character(boot_list[[which(failed)[1]]])))
     }
     
     output$bootstrap <- organize_boots(boot_list)

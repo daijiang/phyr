@@ -219,8 +219,11 @@ pglmm_lrt_result <- function(lldiff, df, method) {
 #' @param nsim Number of simulated data sets.
 #' @param seed Optional seed of the random number generator, for reproducible
 #'   p-values.
-#' @param ncores Number of cores to refit the models with
-#'   ([parallel::mclapply()]; one on Windows).
+#' @param ncores Number of cores to refit the models with: forked processes on
+#'   Linux, R sessions started for the call on macOS and Windows. With one
+#'   core, a plan of the future package is used if one is set (e.g.
+#'   `future::plan("multisession")`, with future.apply installed). The default
+#'   is `getOption("phyr.ncores", 1)`. The p-values are the same.
 #' @return An object of class `pglmm_boot_LRT`, a list with the observed
 #'   likelihood ratio statistic (`stat`), its degrees of freedom (`df`), the
 #'   p-values of the chi-square test (`p.chisq`) and of the bootstrap
@@ -243,7 +246,7 @@ pglmm_lrt_result <- function(lldiff, df, method) {
 #'             cov_ranef = list(sp = phy), REML = FALSE)
 #' pglmm_boot_LRT(m1, m0, nsim = 50, seed = 2)
 #' }
-pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
+pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getOption("phyr.ncores", 1L)) {
   mods <- list(full, reduced)
   for (m in mods) {
     if (!inherits(m, "communityPGLMM")) phyr_abort("full and reduced must be models fitted by pglmm().")
@@ -343,14 +346,11 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = 1) {
       max(2 * (as.numeric(ll.big) - as.numeric(ll.small)), 0)
     }, error = function(e) conditionMessage(e))
   }
-  ncores <- if (.Platform$OS.type == "windows") 1L else max(1L, as.integer(ncores))
-  # (the statistics, or the messages of the errors of the refits)
-  res <- if (ncores > 1) {
-    parallel::mclapply(seq_len(nsim), one, mc.cores = ncores, mc.set.seed = FALSE)
-  } else {
-    lapply(seq_len(nsim), one)
-  }
-  # (mclapply() gives an object of class try-error for a failed job)
+  # (the statistics, or the messages of the errors of the refits; the
+  # simulated responses are drawn above, so that the jobs draw no random
+  # numbers)
+  res <- phyr_lapply(seq_len(nsim), one, ncores = ncores)
+  # (an object of class try-error for a failed job)
   failed <- !vapply(res, function(z) is.numeric(z) && length(z) == 1, TRUE)
   stat.sim <- rep(NA_real_, nsim)
   stat.sim[!failed] <- unlist(res[!failed])
@@ -443,6 +443,11 @@ print.pglmm_boot_LRT <- function(x, digits = 4, ...) {
 #'   effects, `"random"` for all the variances, `"zi"` for the coefficients of
 #'   zero inflation. Default: all.
 #' @param level The confidence level.
+#' @param ncores Number of cores to compute the limits of the profile intervals
+#'   with: forked processes on Linux, R sessions started for the call on macOS
+#'   and Windows. With one core, a plan of the future package is used if one is
+#'   set (e.g. `future::plan("multisession")`, with future.apply installed). The
+#'   default is `getOption("phyr.ncores", 1)`. The intervals are the same.
 #' @param ... Ignored.
 #' @return A matrix with one row for each parameter (fixed effects, then the
 #'   variances of the random terms, then the coefficients of zero inflation)
@@ -464,7 +469,7 @@ print.pglmm_boot_LRT <- function(x, digits = 4, ...) {
 #' @importFrom stats confint
 #' @method confint communityPGLMM
 #' @export
-confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
+confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOption("phyr.ncores", 1L), ...) {
   if (!is.null(list(...)$method)) {
     phyr_warn("method is not used: the intervals are Wald intervals for the fixed effects (and ",
               "the coefficients of zero inflation) and profile intervals for the variances (see ",
@@ -535,10 +540,23 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ...) {
     return(out)
   }
   cut <- qchisq(level, 1) / 2
-  for (k in parm.var) out[k, ] <- pglmm_profile_ci(prof, k, cut)
-  if (prof$env$better > 1e-4) {
+  # the limits are independent: computed in parallel with ncores (or a plan of
+  # the future package; see phyr_lapply()), each with the largest increase of
+  # the log-likelihood found by its profile
+  jobs <- expand.grid(dir = c(-1, 1), k = parm.var, stringsAsFactors = FALSE)
+  res <- phyr_lapply(seq_len(nrow(jobs)), function(i) {
+    # (each limit from the starting values of the fit, not from the last
+    # point of the previous one: the same limits however they are run)
+    prof$env$start <- list()
+    lim <- pglmm_profile_ci(prof, jobs$k[i], cut, jobs$dir[i])
+    c(lim, prof$env$better)
+  }, ncores = ncores)
+  res <- vapply(res, function(r) if (is.numeric(r) && length(r) == 2) r else c(NA_real_, 0), c(0, 0))
+  out[cbind(match(jobs$k, parm), ifelse(jobs$dir < 0, 1L, 2L))] <- res[1, ]
+  better <- max(res[2, ])
+  if (better > 1e-4) {
     phyr_warn("The profile found a log-likelihood larger than that of the fit by ",
-              signif(prof$env$better, 2), ": the fit may not be at the optimum.")
+              signif(better, 2), ": the fit may not be at the optimum.")
   }
   out
 }
@@ -606,7 +624,7 @@ pglmm_profile_fun <- function(object) {
     }
     idx.var <- setNames(idx.var.par, tnames)
   } else if (!is.null(object$samp_var)) {
-    # known sampling variances (communityPGLMM.gaussian.sparse.sv()): all
+    # known sampling variances (pglmm_engine_sparse_sv()): all
     # parameters y are the variances of the terms, then the residual variance
     # (if any), with the fixed effects profiled out (pglmm_sv_eval())
     REML <- isTRUE(object$REML)
@@ -735,7 +753,7 @@ pglmm_profile_fun <- function(object) {
       }
     }
     opt.fit <- pglmm_laplace_optim(f, pmax(x0, lower[free] / par.scale[free]), lower[free] / par.scale[free],
-                             list(rel.tol = 1e-10, eval.max = 500, iter.max = 500), grad = grad.val)
+                             list(rel.tol = 1e-8, eval.max = 500, iter.max = 500), grad = grad.val)
     env$start[[key]] <- opt.fit$par
     r <- -unname(opt.fit$objective)
     if (is.finite(r)) env$better <- max(env$better, r - ll.hat)
@@ -754,8 +772,9 @@ pglmm_profile_fun <- function(object) {
        scale = scale)
 }
 
-# Profile likelihood interval of the variance k: the values where the profile
-# log-likelihood is cut below the maximum. They are searched on the scale of
+# A limit of the profile likelihood interval of the variance k (dir = -1: the
+# lower one, 1: the upper one): the value where the profile log-likelihood is
+# cut below the maximum. They are searched on the scale of
 # standard deviations, as the roots of zeta = sqrt(drop) - sqrt(cut) (drop:
 # the decrease of the profile log-likelihood), which is nearly linear in the
 # standard deviation (as the profiles of lme4): from the estimate, steps
@@ -763,7 +782,7 @@ pglmm_profile_fun <- function(object) {
 # or for an estimate of zero, a tenth of the typical standard deviation of the
 # term) until zeta > 0, then uniroot(). The lower limit is zero when the
 # profile at zero is above the cut.
-pglmm_profile_ci <- function(prof, k, cut) {
+pglmm_profile_ci <- function(prof, k, cut, dir) {
   s.hat <- sqrt(max(prof$v[[k]], 0))
   zeta <- function(s) {
     val <- if (s <= 0) pglmm_var_lb else s^2
@@ -795,8 +814,8 @@ pglmm_profile_ci <- function(prof, k, cut) {
     }
     NA_real_
   }
-  lo <- if (s.hat > 0) limit(-1) else 0
-  c(lo, limit(1))^2
+  if (dir < 0 && s.hat <= 0) return(0)
+  limit(dir)^2
 }
 
 # Equal-tailed credible intervals (probability a in each tail) of the fixed

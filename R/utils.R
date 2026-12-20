@@ -367,3 +367,34 @@ name_list = function(x, max = 5) {
                       control = list(maxeval = 10))
   invisible()
 }
+
+# lapply(X, FUN) in parallel, the same way for all the functions of phyr:
+# with ncores > 1, on that many forked processes on Linux
+# (parallel::mclapply()), or R sessions started for the call on macOS and
+# Windows (parallel::makePSOCKcluster(); forked processes crash on macOS when
+# the main process has used Apple's Accelerate BLAS with several threads);
+# otherwise with the plan of the future package when future.apply is
+# installed and a plan other than sequential is set (future::plan(), e.g.
+# future::plan("multisession")); otherwise sequentially. FUN must not draw
+# random numbers (draw them before, in the main process), so that the results
+# do not depend on how they are run. The errors of FUN are returned as objects
+# of class try-error.
+phyr_lapply <- function(X, FUN, ncores = 1L) {
+  ncores <- min(max(1L, as.integer(ncores)), length(X))
+  safe <- function(x) try(FUN(x), silent = TRUE)
+  if (ncores > 1L) {
+    if (phyr_can_fork()) {
+      return(parallel::mclapply(X, safe, mc.cores = ncores, mc.set.seed = FALSE))
+    }
+    cl <- parallel::makePSOCKcluster(ncores)
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+    return(parallel::parLapply(cl, X, safe))
+  }
+  if (length(X) > 1L && requireNamespace("future.apply", quietly = TRUE) &&
+      !inherits(future::plan(), "sequential")) {
+    return(future.apply::future_lapply(X, safe, future.seed = FALSE))
+  }
+  lapply(X, safe)
+}
+
+phyr_can_fork <- function() .Platform$OS.type == "unix" && Sys.info()[["sysname"]] != "Darwin"

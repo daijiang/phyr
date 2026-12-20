@@ -4,7 +4,13 @@
 \alias{pglmm_boot_LRT}
 \title{Parametric bootstrap likelihood ratio test of nested models}
 \usage{
-pglmm_boot_LRT(full, reduced, nsim = 500, seed = NULL, ncores = 1)
+pglmm_boot_LRT(
+  full,
+  reduced,
+  nsim = 500,
+  seed = NULL,
+  ncores = getOption("phyr.ncores", 1L)
+)
 }
 \arguments{
 \item{full, reduced}{Two nested models (in either order), fitted by \code{\link[=pglmm]{pglmm()}}
@@ -15,8 +21,11 @@ or \code{\link[=pglmm_compare]{pglmm_compare()}} to the same data.}
 \item{seed}{Optional seed of the random number generator, for reproducible
 p-values.}
 
-\item{ncores}{Number of cores to refit the models with
-(\code{\link[parallel:mclapply]{parallel::mclapply()}}; one on Windows).}
+\item{ncores}{Number of cores to refit the models with: forked processes on
+Linux, R sessions started for the call on macOS and Windows. With one
+core, a plan of the future package is used if one is set (e.g.
+\code{future::plan("multisession")}, with future.apply installed). The default
+is \code{getOption("phyr.ncores", 1)}. The p-values are the same.}
 }
 \value{
 An object of class \code{pglmm_boot_LRT}, a list with the observed

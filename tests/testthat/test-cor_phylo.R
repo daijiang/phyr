@@ -446,6 +446,21 @@ test_that("cor_phylo restarts the optimizer from its solution", {
 })
 
 
+test_that("cor_phylo bootstrap replicates do not depend on how they are run", {
+  skip_on_cran()
+  # (the R sessions of macOS and Windows load the installed phyr)
+  skip_if(!phyr_can_fork() && requireNamespace("pkgload", quietly = TRUE) && pkgload::is_dev_package("phyr"))
+  set.seed(3)
+  phy <- ape::rcoal(30, tip.label = paste0("t", 1:30))
+  d <- data.frame(species = phy$tip.label, a = rnorm(30), b = rnorm(30))
+  set.seed(1)
+  b1 <- cor_phylo(~ a + b, ~ species, phy, data = d, boot = 4, ncores = 1)
+  set.seed(1)
+  b2 <- cor_phylo(~ a + b, ~ species, phy, data = d, boot = 4, ncores = 2)
+  expect_equal(b1$bootstrap$corrs, b2$bootstrap$corrs)
+  expect_equal(b1$bootstrap$d, b2$bootstrap$d)
+})
+
 test_that("cor_phylo coefficients are on the scale of the data, in the order of their names", {
   skip_slow()
   skip_on_cran()

@@ -54,6 +54,7 @@ Suggests:
     ggplot2,
     ggridges,
     DHARMa,
+    future,
     future.apply,
     glmmTMB,
     lme4,

@@ -152,6 +152,15 @@ test_that("confint() handles parm, and gives NA for the variances it cannot prof
   expect_true(all(is.na(quiet(confint(pql, parm = "random")))))
 })
 
+test_that("confint() gives the same intervals with several cores", {
+  skip_on_cran()
+  # (the R sessions of macOS and Windows load the installed phyr)
+  skip_if(!phyr_can_fork() && requireNamespace("pkgload", quietly = TRUE) && pkgload::is_dev_package("phyr"))
+  dd <- ci_data(nsp = 20, nsite = 8)
+  m <- qpglmm(y ~ x + (1 | sp__) + (1 | site), dd$d, cov_ranef = list(sp = dd$phy))
+  expect_equal(confint(m, ncores = 2), confint(m, ncores = 1), tolerance = 1e-12)
+})
+
 test_that("profile intervals of variances when all are estimated at zero", {
   # (the first step was a tenth of the typical standard deviation of the
   # terms, zero here: the intervals were [0, 0])
