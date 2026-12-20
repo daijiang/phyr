@@ -27,6 +27,7 @@ fit_bayes <- function(formula, s, ..., bayes_options = list(num.threads = "1:1")
 }
 
 test_that("binomial responses given as expressions, factors or logicals are those of glm()", {
+  skip_slow()
   skip_if_no_inla()
   s <- sim_bayes_data()
   ref <- fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "binomial")
@@ -83,6 +84,7 @@ test_that("the priors of the fixed effects do not shrink them, whatever the unit
 })
 
 test_that("columns of the data named as objects of the INLA model do not change the fit", {
+  skip_slow()
   skip_if_no_inla()
   s <- sim_bayes_data()
   s2 <- s
@@ -106,6 +108,7 @@ test_that("columns of the data named as objects of the INLA model do not change 
 })
 
 test_that("bayes = TRUE: the priors of the fixed effects are used for all the columns of X", {
+  skip_slow()
   skip_if_no_inla()
   s <- sim_bayes_data()
   set.seed(15)
@@ -214,6 +217,7 @@ test_that("prior, marginal.summ and s2.init are checked before INLA runs", {
 })
 
 test_that("simulate() works for unnamed random.effects, fits without marginals and flow fits", {
+  skip_slow()
   skip_if_no_inla()
   s <- sim_bayes_data()
   n <- nrow(s$d)
@@ -257,6 +261,7 @@ test_that("simulate() works for unnamed random.effects, fits without marginals a
 })
 
 test_that("the samples of the joint posterior follow the seed of R", {
+  skip_slow()
   skip_if_no_inla()
   s <- sim_bayes_data()
   m <- fit_bayes(count ~ x + (1 | sp__), s, family = "poisson", sparse_method = "flow")
@@ -274,6 +279,7 @@ test_that("the samples of the joint posterior follow the seed of R", {
 })
 
 test_that("predict(newdata) of flow fits uses the posterior means, without samples", {
+  skip_slow()
   skip_if_no_inla()
   s <- sim_bayes_data()
   f <- y ~ x + (1 | sp__) + (1 | sp__@site)
@@ -374,6 +380,7 @@ test_that("H of zero-inflated models is the response minus the fitted values", {
 })
 
 test_that("simulate(re.form = NA) draws the fixed effects with their posterior correlations", {
+  skip_slow()
   skip_if_no_inla()
   s <- sim_bayes_data()
   s$d$x10 <- s$d$x + 10 # (an uncentred covariate: correlation of -0.85 with the intercept)
@@ -464,6 +471,7 @@ test_that("zero-inflated fits store the family given, and unnamed random.effects
 })
 
 test_that("Gamma, beta and beta-binomial models give the estimates of bayes = FALSE", {
+  skip_slow()
   skip_if_no_inla()
   set.seed(5)
   nsp <- 30
@@ -536,6 +544,7 @@ test_that("binomial models with the probit and cloglog links", {
 })
 
 test_that("ML.init and weights for the families other than gaussian, binomial and poisson", {
+  skip_slow()
   skip_if_no_inla()
   s <- sim_bayes_data(nsp = 30, nsite = 6)
   set.seed(2)
@@ -773,6 +782,7 @@ test_that("the precision matrices of repulsion for INLA give the covariance matr
 })
 
 test_that("dense, sparse precision and flow bayesian fits agree", {
+  skip_slow()
   testthat::skip_on_cran()
   skip_if_no_inla()
   testthat::skip_if_not_installed("sn")
@@ -896,6 +906,7 @@ test_that("pglmm_bayes_sparse_terms() builds the INLA terms", {
 })
 
 test_that("bayes = TRUE: covariance matrices, random.effects lists and ML.init with the sparse code", {
+  skip_slow()
   testthat::skip_on_cran()
   skip_if_no_inla()
   testthat::skip_if_not_installed("sn")
@@ -931,6 +942,7 @@ test_that("bayes = TRUE: covariance matrices, random.effects lists and ML.init w
 })
 
 test_that("bayesian sparse fits with repulsion agree with the dense INLA model", {
+  skip_slow()
   testthat::skip_on_cran()
   skip_if_no_inla()
   testthat::skip_if_not_installed("sn")
@@ -993,6 +1005,7 @@ test_that("bayesian sparse fits with repulsion agree with the dense INLA model",
 })
 
 test_that("zero-inflated models with repulsion start from the ML fit, with cmin = 0", {
+  skip_slow()
   testthat::skip_on_cran()
   skip_if_no_inla()
   set.seed(31)
@@ -1041,6 +1054,7 @@ test_that("zero-inflated models with repulsion start from the ML fit, with cmin 
 })
 
 test_that("bayesian sparse fits agree for site phylogenies and poisson models", {
+  skip_slow()
   testthat::skip_on_cran()
   skip_if_no_inla()
   testthat::skip_if_not_installed("sn")
@@ -1078,6 +1092,7 @@ test_that("bayesian sparse fits agree for site phylogenies and poisson models", 
 })
 
 test_that("rows with a missing response are dropped, and the latent estimates are labelled", {
+  skip_slow()
   testthat::skip_on_cran()
   skip_if_no_inla()
   testthat::skip_if_not_installed("sn")
@@ -1104,6 +1119,7 @@ test_that("rows with a missing response are dropped, and the latent estimates ar
 })
 
 test_that("ranef(), predict(newdata) and simulate(re.form = NA) of sparse fits match the dense INLA model", {
+  skip_slow()
   testthat::skip_on_cran()
   skip_if_no_inla()
   testthat::skip_if_not_installed("sn")
@@ -1147,6 +1163,7 @@ test_that("ranef(), predict(newdata) and simulate(re.form = NA) of sparse fits m
 })
 
 test_that("the bayesian variances summarise the posteriors of 1 / precision", {
+  skip_slow()
   testthat::skip_on_cran()
   skip_if_no_inla()
   s <- sim_bayes_sparse_data()

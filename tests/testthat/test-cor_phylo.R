@@ -1,6 +1,7 @@
 #context("test cor_phylo output")
 
 test_that("cor_phylo produces proper output", {
+  skip_slow()
   
   skip_on_cran()
   
@@ -402,6 +403,7 @@ test_that("cor_phylo measurement errors do not depend on the order of rows", {
 
 
 test_that("cor_phylo restarts the optimizer from its solution", {
+  skip_slow()
   skip_on_cran()
   sim <- function(n, p, seed = 1) {
     set.seed(seed)
@@ -445,6 +447,7 @@ test_that("cor_phylo restarts the optimizer from its solution", {
 
 
 test_that("cor_phylo coefficients are on the scale of the data, in the order of their names", {
+  skip_slow()
   skip_on_cran()
   set.seed(2)
   n <- 80

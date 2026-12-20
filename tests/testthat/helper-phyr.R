@@ -28,6 +28,15 @@ inla_works <- local({
   }
 })
 
+# Tests that take 10 seconds or more run only with the environment variable
+# PHYR_TEST_SLOW=true (set in the GitHub workflows), so that the suite is quick
+# to run while developing: Sys.setenv(PHYR_TEST_SLOW = "true") runs them all.
+skip_slow <- function() {
+  if (!identical(tolower(Sys.getenv("PHYR_TEST_SLOW")), "true")) {
+    testthat::skip("slow test (set PHYR_TEST_SLOW=true to run it)")
+  }
+}
+
 skip_if_no_inla <- function() {
   testthat::skip_if_not_installed("INLA")
   if (!inla_works()) testthat::skip("INLA is installed but its inla binary does not run here")

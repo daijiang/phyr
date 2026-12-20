@@ -121,6 +121,7 @@ test_that("nested terms work without cov_ranef", {
 })
 
 test_that("predicted values, residuals and simulations of bayesian models", {
+  skip_slow()
   skip_on_cran()
   skip_if_no_inla()
   bb <- quiet(pglmm(cbind(succ, fail) ~ x + (1 | sp) + (1 | site),
@@ -272,6 +273,7 @@ test_that("predict() with newdata works with bayesian models", {
 
 
 test_that("predict(se.fit, interval) of bayesian models: posterior standard deviations and credible intervals", {
+  skip_slow()
   skip_on_cran()
   skip_if_no_inla()
   # (empirical Bayes: one configuration of the hyperparameters, so that the

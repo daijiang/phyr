@@ -28,6 +28,7 @@ expect_same_dense_fit <- function(m1, m2, aic = TRUE) {
 }
 
 test_that("the C++ and R versions of the dense code give the same fits", {
+  skip_slow()
   skip_on_cran()
   d <- dense_data()
   f <- ~ 1 + shade + (1 | sp__) + (1 | site) + (1 | sp__@site)

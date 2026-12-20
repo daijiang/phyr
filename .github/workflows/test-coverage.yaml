@@ -17,6 +17,8 @@ jobs:
       # no dependency comes from Bioconductor; skipping its indexes avoids
       # intermittent 'Invalid line 1 in PACKAGES file' failures in pak
       PKG_USE_BIOCONDUCTOR: false
+      # run the slow tests too (skip_slow() in tests/testthat/helper-phyr.R)
+      PHYR_TEST_SLOW: true
 
     steps:
       - uses: actions/checkout@v4
