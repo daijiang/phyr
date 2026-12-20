@@ -75,109 +75,7 @@
 </div>
 <!-- badges: start -->
 
-</div>
-<div class="section level1">
-<h1 id="whats-new-in-the-development-version">What’s new in the development version<a class="anchor" aria-label="anchor" href="#whats-new-in-the-development-version"></a>
-</h1>
-<ul>
-<li>
-<strong>Zero inflation that depends on covariates</strong> (<code>ziformula = ~ z + hab</code>, as in <code>glmmTMB()</code>), for poisson, negative binomial and binomial models fitted by maximum likelihood, with the estimates of glmmTMB.</li>
-<li>
-<strong>Phylogenetic meta-analysis</strong>: known sampling variances of effect sizes (<code>samp_var = vi</code>) in gaussian models, with the estimates of <code><a href="https://wviechtb.github.io/metafor/reference/rma.mv.html" class="external-link">metafor::rma.mv()</a></code> (and much faster with large phylogenies), and the heterogeneity statistics (I2 of each term, the phylogenetic heritability, the test of residual heterogeneity) in <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> and <code><a href="reference/pglmm_heterogeneity.html">pglmm_heterogeneity()</a></code>.</li>
-<li>
-<strong>Credible intervals of predictions</strong> with <code>bayes = TRUE</code> (<code>predict(interval = "credible")</code>, also in <code><a href="https://strengejacke.github.io/ggeffects/reference/ggpredict.html" class="external-link">ggeffects::ggpredict()</a></code>).</li>
-<li>
-<strong><code>subset</code>, <code>na.action</code> and <code>contrasts</code></strong> arguments, as in <code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm()</a></code> and <code>lme4</code>; glmmTMB family objects (e.g. <code>nbinom2()</code>); <code>as.data.frame(ranef())</code>.</li>
-<li>
-<strong>REML standard errors</strong> of the fixed effects of non-gaussian models include the uncertainty of the variances (as glmmTMB); they were 3 to 4% too small for zero-inflated models.</li>
-<li>
-<strong>All families with <code>bayes = TRUE</code></strong>: Gamma, beta and beta-binomial models, and the probit and complementary log-log links of binomial models, with prior <code>weights</code> and <code>ML.init = TRUE</code> for all families; models with repulsion use the sparse code.</li>
-<li>
-<strong><code>family = "zeroinflated.binomial"</code> with <code>bayes = FALSE</code></strong> (Laplace approximation), with the estimates of <code>glmmTMB(family = binomial, ziformula = ~1)</code>.</li>
-<li>
-<strong>When to use <code>bayes = TRUE</code></strong>: both fits give similar estimates, and maximum likelihood (<code>bayes = FALSE</code>) is faster at all sizes (2 to 5 times for most families); use INLA for posterior distributions, not for large data (see <code><a href="reference/pglmm.html">?pglmm</a></code> and the vignette <a href="https://daijiang.github.io/phyr/articles/pglmm.html">“Usage of pglmm()”</a>).</li>
-<li>
-<strong>A weakly informative default prior</strong> for the variances with <code>bayes = TRUE</code> (<code>prior = "pc.prior.auto"</code>); <code>prior = "inla.default"</code> gives the earlier results. See the <a href="https://daijiang.github.io/phyr/news/index.html">NEWS</a>.</li>
-</ul>
-</div>
-<div class="section level1">
-<h1 id="whats-new-in-phyr-197">What’s new in phyr 1.9.7<a class="anchor" aria-label="anchor" href="#whats-new-in-phyr-197"></a>
-</h1>
-<p>phyr 1.9.7 is the first release on CRAN since phyr 1.1.3, and includes the changes of phyr 1.5.0 to 1.9.3 below.</p>
-<ul>
-<li>
-<strong>Variances on the scale of an average species.</strong> Covariance matrices are standardized to a mean diagonal of one (<code>standardize_cov = "diag"</code>, the new default), so that the variance of <code>1|sp__</code> is comparable with that of <code>1|sp</code>, and with glmmTMB, brms and MCMCglmm. <code>standardize_cov = "det"</code> gives the earlier results.</li>
-<li>
-<strong>Predictions for new species</strong> from the phylogeny (<code>predict(newdata = , cov_ranef = )</code>), <code>re.form</code> formulas with some of the random terms, and <code>simulate(newdata = )</code>.</li>
-<li>Offsets in gaussian models, <code><a href="https://rdrr.io/r/stats/sigma.html" class="external-link">sigma()</a></code> and <code><a href="https://rdrr.io/r/stats/deviance.html" class="external-link">deviance()</a></code> methods, and <code>tidy(labels = "broom.mixed")</code>.</li>
-</ul>
-</div>
-<div class="section level1">
-<h1 id="whats-new-in-phyr-193">What’s new in phyr 1.9.3<a class="anchor" aria-label="anchor" href="#whats-new-in-phyr-193"></a>
-</h1>
-<ul>
-<li>
-<strong>Phylogenetic diversity in one call.</strong> <code><a href="reference/phylo_alpha.html">phylo_alpha()</a></code> gives PD, phylogenetic endemism, MPD, MNTD, VPD, PSV, PSR, PSE and PSC of each site, with standardized effect sizes that are exact for PD, MPD, PSV and PSR (no randomizations) and from randomizations for the others. <code><a href="reference/phylo_beta.html">phylo_beta()</a></code> gives PhyloSor, UniFrac (unweighted or weighted) and PCD, with their turnover and nestedness parts, between pairs of sites or among all sites. Both are much faster than picante and betapart (e.g. thousands of times for standardized PD and for PhyloSor); see the article <em>Phylogenetic diversity: alpha and beta</em>.</li>
-<li>
-<strong>New <code><a href="reference/pd.html">pd()</a></code> and <code><a href="reference/mpd.html">mpd()</a></code></strong>, with exact null means and standard deviations, and <strong>correct expected variances of PSV and PSR</strong>, which were wrong in earlier versions (and in picante).</li>
-<li>
-<strong><code><a href="reference/cor_phylo.html">cor_phylo()</a></code> is faster and more reliable</strong>: 4 to 20 times faster, and by default it restarts the optimizer from its solution, which reaches the optimum where one run could stop far from it. Fits can change; see the <a href="https://daijiang.github.io/phyr/news/index.html">NEWS</a>.</li>
-</ul>
-</div>
-<div class="section level1">
-<h1 id="whats-new-in-phyr-191">What’s new in phyr 1.9.1<a class="anchor" aria-label="anchor" href="#whats-new-in-phyr-191"></a>
-</h1>
-<ul>
-<li>
-<strong>More families.</strong> <code>"beta"</code> for proportions (e.g. percent cover), <code>"betabinomial"</code> for overdispersed binomial data, zero-inflated poisson and negative binomial models with <code>bayes = FALSE</code>, and the probit and complementary log-log links for binomial models (e.g. presence/absence from plots of different sizes, with <code>offset(log(area))</code>). The estimates are those of <code>glmmTMB()</code>.</li>
-<li>
-<strong>Uncertainty of predictions.</strong> <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> gives standard errors (<code>se.fit = TRUE</code>) and confidence intervals (<code>interval = "confidence"</code>).</li>
-<li>
-<strong>Other packages.</strong> <code><a href="https://rdrr.io/pkg/car/man/Anova.html" class="external-link">car::Anova()</a></code>, <code><a href="https://rdrr.io/pkg/multcomp/man/glht.html" class="external-link">multcomp::glht()</a></code>, <code><a href="https://rdrr.io/pkg/lmtest/man/lrtest.html" class="external-link">lmtest::lrtest()</a></code>, MuMIn’s <code>dredge()</code>, emmeans, marginaleffects and ggeffects (<code>ggpredict()</code>, <code>predict_response()</code>, <code>ggemmeans()</code>) work with <code><a href="reference/pglmm.html">pglmm()</a></code> models (<code><a href="https://easystats.github.io/performance/reference/r2.html" class="external-link">performance::r2()</a></code> does not: use <code><a href="https://rdrr.io/pkg/rr2/man/R2.html" class="external-link">rr2::R2()</a></code>; see <code>?"pglmm-terms"</code>).</li>
-<li>
-<strong>Faster fits.</strong> Gaussian models are about 1.5 times faster and the Laplace approximation 1.2 to 1.4 times, with the same estimates, and <code><a href="reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> refits the simulated data sets without rebuilding the model.</li>
-<li>
-<strong>Clearer errors</strong> for common mistakes, such as species that are not in the phylogeny.</li>
-</ul>
-</div>
-<div class="section level1">
-<h1 id="whats-new-in-phyr-190">What’s new in phyr 1.9.0<a class="anchor" aria-label="anchor" href="#whats-new-in-phyr-190"></a>
-</h1>
-<ul>
-<li>
-<strong>One engine for all models.</strong> Covariance matrices in <code>cov_ranef</code>, lists in <code>random.effects</code> and Bayesian models (<code>bayes = TRUE</code>) are now also fitted with the sparse code; a covariance matrix that comes from a phylogeny is converted back to the phylogeny, so it is as fast.</li>
-<li>
-<strong>Prior weights</strong> (<code>weights</code>), for all families, also with <code>bayes = TRUE</code>.</li>
-<li>
-<strong>Better tests for binary data.</strong> <code><a href="reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> gives a parametric bootstrap test of nested models, which keeps its nominal error rate where Wald and chi-square tests reject a true null hypothesis too often.</li>
-<li>
-<strong>Other packages.</strong> Estimated marginal means and contrasts (emmeans), marginal effects (marginaleffects) and effect plots (effects) work with <code><a href="reference/pglmm.html">pglmm()</a></code> models.</li>
-<li>
-<strong>Fits at the boundary.</strong> A message when a variance is estimated at zero, and <code><a href="reference/pglmm_is_singular.html">pglmm_is_singular()</a></code>.</li>
-</ul>
-<p>Some names were removed or deprecated (e.g. the arguments <code>tree</code> and <code>tree_site</code>), and binomial and poisson models with <code>random.effects</code> are now fitted with the Laplace approximation: see the <a href="https://daijiang.github.io/phyr/news/index.html">NEWS</a>.</p>
-</div>
-<div class="section level1">
-<h1 id="whats-new-in-phyr-150">What’s new in phyr 1.5.0<a class="anchor" aria-label="anchor" href="#whats-new-in-phyr-150"></a>
-</h1>
-<p>phyr 1.5.0 is a major update of <code><a href="reference/pglmm.html">pglmm()</a></code>, and adds <code><a href="reference/phylo_signal.html">phylo_signal()</a></code>:</p>
-<ul>
-<li>
-<strong>Large phylogenies.</strong> Models are fitted with the sparse precision matrix of the phylogeny (<code>sparse = TRUE</code>, the default when possible), so time and memory grow about linearly with the number of species. A binomial model with 5000 species at 20 sites (80,000 observations) is fitted in about 6 seconds, versus about 11 minutes for <code>glmmTMB()</code>, with the same estimates (<a href="https://daijiang.github.io/phyr/articles/benchmarks.html">benchmarks</a>).</li>
-<li>
-<strong>Laplace approximation by default.</strong> Binomial and poisson models are fitted with the Laplace approximation instead of PQL, with the same estimates and log-likelihood as <code><a href="https://rdrr.io/pkg/lme4/man/glmer.html" class="external-link">lme4::glmer()</a></code> and <code>glmmTMB()</code>.</li>
-<li>
-<strong>More families.</strong> Negative binomial (<code>"nbinomial"</code>) for overdispersed counts and <code>"Gamma"</code> for positive continuous responses, and <code><a href="https://rdrr.io/r/stats/offset.html" class="external-link">offset()</a></code> terms in the formula.</li>
-<li>
-<strong>Inference.</strong> Profile likelihood confidence intervals of the variances (<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>), likelihood ratio tests of nested models (<code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code>), and a full profile likelihood ratio test of each random term (<code><a href="reference/pglmm-profile-LRT.html">pglmm_profile_LRT()</a></code>).</li>
-<li>
-<strong>Standard model methods.</strong> <code><a href="reference/VarCorr.html">VarCorr()</a></code>, <code><a href="reference/ranef.html">ranef()</a></code> (one estimate per level, as lme4), <code><a href="reference/fixef.html">fixef()</a></code>, <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>, <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code>/<code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC()</a></code>/<code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">BIC()</a></code>, <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> with <code>newdata</code>, <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> (residual diagnostics with DHARMa), <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code>, and <code><a href="https://generics.r-lib.org/reference/tidy.html" class="external-link">tidy()</a></code>/<code><a href="https://generics.r-lib.org/reference/glance.html" class="external-link">glance()</a></code> for broom.mixed and <code><a href="https://amices.org/mice/reference/pool.html" class="external-link">mice::pool()</a></code>, e.g. to combine fits with several candidate phylogenies.</li>
-<li>
-<strong>Sparse Bayesian models.</strong> <code>bayes = TRUE</code> also uses the sparse precision matrix, either as a latent field over all nodes of the phylogeny (giving the posterior of ancestral states) or as a phylogenetic flow (giving the posterior of the rate of each branch).</li>
-<li>
-<strong>Phylogenetic signal.</strong> <code><a href="reference/phylo_signal.html">phylo_signal()</a></code> estimates Pagel’s lambda and Blomberg’s K, optionally with known standard errors of the species means, in time linear in the number of species: with 1000 species and measurement error, lambda takes 0.03 seconds instead of about 2 minutes with <code><a href="https://rdrr.io/pkg/phytools/man/phylosig.html" class="external-link">phytools::phylosig()</a></code>, and it reaches the maximum likelihood where other packages can stop short (<a href="https://daijiang.github.io/phyr/articles/benchmarks.html">benchmarks</a>). The trait can be a column of a data frame.</li>
-</ul>
-<p>Some defaults and outputs changed (e.g. <code><a href="reference/ranef.html">ranef()</a></code> now returns per-level estimates; the variances are in <code><a href="reference/VarCorr.html">VarCorr()</a></code>). See the <a href="https://daijiang.github.io/phyr/news/index.html">NEWS</a> for the breaking changes, and the vignette <a href="https://daijiang.github.io/phyr/articles/pglmm.html">“Usage of pglmm()”</a> for examples.</p>
+<p>phyr fits phylogenetic generalized linear mixed models for communities and comparative data (<code><a href="reference/pglmm.html">pglmm()</a></code>, <code><a href="reference/pglmm_compare.html">pglmm_compare()</a></code>), estimates correlations among traits accounting for phylogeny (<code><a href="reference/cor_phylo.html">cor_phylo()</a></code>), measures phylogenetic signal (<code><a href="reference/phylo_signal.html">phylo_signal()</a></code>), and computes phylogenetic diversity metrics of communities (<code><a href="reference/phylo_alpha.html">phylo_alpha()</a></code>, <code><a href="reference/phylo_beta.html">phylo_beta()</a></code>). See the <a href="https://daijiang.github.io/phyr/articles/">articles</a> for examples, and the <a href="https://daijiang.github.io/phyr/news/index.html">NEWS</a> for the changes of each version.</p>
 </div>
 <div class="section level1">
 <h1 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
@@ -270,9 +168,9 @@
 <span><span class="co">## Number of observations: 225; groups: sp, 15; site, 15</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Fixed effects:</span></span>
-<span><span class="co">##                  Value  Std.Error  Zscore    Pvalue    </span></span>
-<span><span class="co">## (Intercept) -0.1910424  0.3923414 -0.4869 0.6263086    </span></span>
-<span><span class="co">## shade        0.0226918  0.0067252  3.3741 0.0007405 ***</span></span>
+<span><span class="co">##                 Value Std.Error Zscore  Pvalue    </span></span>
+<span><span class="co">## (Intercept) -0.191042  0.392341 -0.487 0.62631    </span></span>
+<span><span class="co">## shade        0.022692  0.006725  3.374 0.00074 ***</span></span>
 <span><span class="co">## ---</span></span>
 <span><span class="co">## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
 <span><span class="co"># confidence intervals: Wald for the fixed effects, profile likelihood for the variances</span></span>
@@ -308,9 +206,9 @@
 <span><span class="co">## Number of observations: 225; groups: sp, 15; site, 15</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Fixed effects:</span></span>
-<span><span class="co">##                  Value  Std.Error  Zscore    Pvalue    </span></span>
-<span><span class="co">## (Intercept) -2.2018860  0.6138137 -3.5872 0.0003342 ***</span></span>
-<span><span class="co">## shade        0.0173478  0.0089481  1.9387 0.0525362 .  </span></span>
+<span><span class="co">##                 Value Std.Error Zscore   Pvalue    </span></span>
+<span><span class="co">## (Intercept) -2.201886  0.613814 -3.587 0.000334 ***</span></span>
+<span><span class="co">## shade        0.017348  0.008948  1.939 0.052536 .  </span></span>
 <span><span class="co">## ---</span></span>
 <span><span class="co">## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
 <span><span class="co"># is the phylogenetic nested term needed? likelihood ratio test</span></span>
@@ -355,9 +253,9 @@
 <span><span class="co">## Number of observations: 225; groups: sp, 15; site, 15</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Fixed effects:</span></span>
-<span><span class="co">##                  Value  Std.Error  Zscore    Pvalue    </span></span>
-<span><span class="co">## (Intercept) -0.2721731  0.5674007 -0.4797 0.6314521    </span></span>
-<span><span class="co">## shade        0.0226918  0.0067309  3.3713 0.0007482 ***</span></span>
+<span><span class="co">##                 Value Std.Error Zscore   Pvalue    </span></span>
+<span><span class="co">## (Intercept) -0.272173  0.567401 -0.480 0.631452    </span></span>
+<span><span class="co">## shade        0.022692  0.006731  3.371 0.000748 ***</span></span>
 <span><span class="co">## ---</span></span>
 <span><span class="co">## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span></code></pre></div>
 </div>
@@ -373,6 +271,11 @@
 <span><span class="va">d</span><span class="op">$</span><span class="va">y</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span>, <span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="fl">0.3</span> <span class="op">*</span> <span class="va">d</span><span class="op">$</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"binomial"</span>,</span>
 <span>             cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span>, REML <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
+</div>
+<div class="section level1">
+<h1 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
+</h1>
+<p>Li, D., Dinnage, R., Nell, L. A., Helmus, M. R., &amp; Ives, A. R. (2020). phyr: An R package for phylogenetic species-distribution modelling in ecological communities. <em>Methods in Ecology and Evolution</em>, 11, 1455-1463. <a href="https://doi.org/10.1111/2041-210X.13471" class="external-link uri">https://doi.org/10.1111/2041-210X.13471</a> (<code>citation("phyr")</code>)</p>
 </div>
 <div class="section level1">
 <h1 id="licenses">Licenses<a class="anchor" aria-label="anchor" href="#licenses"></a>

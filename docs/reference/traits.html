@@ -57,10 +57,25 @@
 
     <div class="section level2">
     <h2 id="format">Format<a class="anchor" aria-label="anchor" href="#format"></a></h2>
-    <p>A data frame with 18 species and 3 variables: sla,
-height, and seed dispersal mode.</p>
+    <p>A data frame with 18 rows (species) and 4 columns: <code>sp</code> (the
+species names, as the tip labels of <code>phylotree</code> and the columns of
+<code>comm_a</code>, which has 15 of these species), and 3 traits: <code>sla</code> (specific leaf area),
+<code>veg.height</code> (vegetative height), and <code>disp.mode</code> (seed dispersal
+mode, a factor).</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">traits</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                          sp      sla veg.height  disp.mode</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               Acer_rubrum 294.0000  170.50000       Wind</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2      Achillea_millefolium 144.9583   58.73333       Wind</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 Apocynum_androsaemifolium 293.0000   71.67000       Wind</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4       Comptonia_peregrina 199.9000   65.48000 Unassisted</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5         Corylus_americana 308.0000  175.25000     Animal</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6      Aquilegia_canadensis 340.8963   65.12143 Unassisted</span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

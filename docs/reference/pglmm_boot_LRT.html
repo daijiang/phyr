@@ -56,7 +56,7 @@ likelihood ratio statistics that are at least as large as the observed one,
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Parametric bootstrap likelihood ratio test of nested models</h1>
-      <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/R/pglmm-tests.R" class="external-link"><code>R/pglmm-tests.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/R/pglmm-inference.R" class="external-link"><code>R/pglmm-inference.R</code></a></small>
       <div class="d-none name"><code>pglmm_boot_LRT.Rd</code></div>
     </div>
 
@@ -73,7 +73,13 @@ likelihood ratio statistics that are at least as large as the observed one,
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pglmm_boot_LRT</span><span class="op">(</span><span class="va">full</span>, <span class="va">reduced</span>, nsim <span class="op">=</span> <span class="fl">500</span>, seed <span class="op">=</span> <span class="cn">NULL</span>, ncores <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">pglmm_boot_LRT</span><span class="op">(</span></span>
+<span>  <span class="va">full</span>,</span>
+<span>  <span class="va">reduced</span>,</span>
+<span>  nsim <span class="op">=</span> <span class="fl">500</span>,</span>
+<span>  seed <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  ncores <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"phyr.ncores"</span>, <span class="fl">1L</span><span class="op">)</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -95,8 +101,11 @@ p-values.</p></dd>
 
 
 <dt id="arg-ncores">ncores<a class="anchor" aria-label="anchor" href="#arg-ncores"></a></dt>
-<dd><p>Number of cores to refit the models with
-(<code><a href="https://rdrr.io/r/parallel/mclapply.html" class="external-link">parallel::mclapply()</a></code>; one on Windows).</p></dd>
+<dd><p>Number of cores to refit the models with: forked processes on
+Linux, R sessions started for the call on macOS and Windows. With one
+core, a plan of the future package is used if one is set (e.g.
+<code>future::plan("multisession")</code>, with future.apply installed). The default
+is <code>getOption("phyr.ncores", 1)</code>. The p-values are the same.</p></dd>
 
 </dl></div>
     <div class="section level2">

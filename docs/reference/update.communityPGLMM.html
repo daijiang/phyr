@@ -8,14 +8,16 @@
 </script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Update and refit a pglmm model — update.communityPGLMM"><meta name="description" content="Refits a model fitted by pglmm() or pglmm_compare() with changed
 arguments, e.g. another formula (. ~ . + z), REML = FALSE, other data or
 another ziformula, as stats::update(). The call of the model is
-evaluated, as update() of lme4, in the environment of its formula (so
-that models fitted inside functions can be updated), then in the global
-environment, then where update() is called."><meta property="og:description" content="Refits a model fitted by pglmm() or pglmm_compare() with changed
+evaluated in the first of these environments where its variables (e.g. the
+data) are found: the environment of its formula (so that models fitted
+inside functions can be updated), the global environment, and where
+update() is called."><meta property="og:description" content="Refits a model fitted by pglmm() or pglmm_compare() with changed
 arguments, e.g. another formula (. ~ . + z), REML = FALSE, other data or
 another ziformula, as stats::update(). The call of the model is
-evaluated, as update() of lme4, in the environment of its formula (so
-that models fitted inside functions can be updated), then in the global
-environment, then where update() is called."><meta property="og:image" content="https://daijiang.github.io/phyr/logo.png"></head><body>
+evaluated in the first of these environments where its variables (e.g. the
+data) are found: the environment of its formula (so that models fitted
+inside functions can be updated), the global environment, and where
+update() is called."><meta property="og:image" content="https://daijiang.github.io/phyr/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -60,9 +62,10 @@ environment, then where update() is called."><meta property="og:image" content="
     <p>Refits a model fitted by <code><a href="pglmm.html">pglmm()</a></code> or <code><a href="pglmm_compare.html">pglmm_compare()</a></code> with changed
 arguments, e.g. another formula (<code>. ~ . + z</code>), <code>REML = FALSE</code>, other data or
 another <code>ziformula</code>, as <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">stats::update()</a></code>. The call of the model is
-evaluated, as <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code> of <code>lme4</code>, in the environment of its formula (so
-that models fitted inside functions can be updated), then in the global
-environment, then where <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code> is called.</p>
+evaluated in the first of these environments where its variables (e.g. the
+data) are found: the environment of its formula (so that models fitted
+inside functions can be updated), the global environment, and where
+<code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code> is called.</p>
     </div>
 
     <div class="section level2">
@@ -96,6 +99,47 @@ environment, then where <code><a href="https://rdrr.io/r/stats/update.html" clas
     <p>The refitted model (or its call).</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># community data: abundance of each species at each site</span></span></span>
+<span class="r-in"><span><span class="va">dat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span></span>
+<span class="r-in"><span>  site <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">comm_a</span><span class="op">)</span>, times <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">ncol</a></span><span class="op">(</span><span class="va">comm_a</span><span class="op">)</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  sp <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">comm_a</span><span class="op">)</span>, each <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">comm_a</span><span class="op">)</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  freq <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unlist.html" class="external-link">unlist</a></span><span class="op">(</span><span class="va">comm_a</span>, use.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">dat</span><span class="op">$</span><span class="va">shade</span> <span class="op">&lt;-</span> <span class="va">envi</span><span class="op">$</span><span class="va">shade</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">dat</span><span class="op">$</span><span class="va">site</span>, <span class="va">envi</span><span class="op">$</span><span class="va">site</span><span class="op">)</span><span class="op">]</span></span></span>
+<span class="r-in"><span><span class="va">phy</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/drop.tip.html" class="external-link">keep.tip</a></span><span class="op">(</span><span class="va">phylotree</span>, <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">dat</span><span class="op">$</span><span class="va">sp</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="va">shade</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  data <span class="op">=</span> <span class="va">dat</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-in"><span><span class="co"># without the phylogenetic term</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/update.html" class="external-link">update</a></span><span class="op">(</span><span class="va">fit</span>, <span class="va">.</span> <span class="op">~</span> <span class="va">.</span> <span class="op">-</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by restricted maximum likelihood</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Formula: freq ~ shade + (1 | site) + (1 | sp)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -467.8  945.7  962.8 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Random effects:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          Variance Std.Dev</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site     0.0000  0.0000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp       0.8062  0.8979</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual   3.2757  1.8099</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 225; groups: site, 15; sp, 15</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                 Value Std.Error Zscore   Pvalue    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.191042  0.398644 -0.479 0.631774    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> shade        0.022692  0.006741  3.366 0.000762 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

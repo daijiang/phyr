@@ -136,7 +136,7 @@ definite; in <code>list(V)</code>, rows of <code>V</code> that are identical (e.
 observations of the same species at the same site) are merged into one level, and
 if <code>V</code> is still singular, the dense code is used (<code>sparse = NULL</code>, not with
 <code>method = "Laplace"</code>). Binomial and poisson models with <code>random.effects</code> are fitted
-with the Laplace approximation by default (PQL before phyr 1.9.0); no
+with the Laplace approximation by default; no
 observation-level term is added, as <code>random.effects</code> gives all the random terms.</p></dd>
 
 
@@ -149,6 +149,32 @@ observation-level term is added, as <code>random.effects</code> gives all the ra
     <p>A list of design matrices.</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">dat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span></span>
+<span class="r-in"><span>  site <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">comm_a</span><span class="op">)</span>, times <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">ncol</a></span><span class="op">(</span><span class="va">comm_a</span><span class="op">)</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  sp <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">comm_a</span><span class="op">)</span>, each <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">comm_a</span><span class="op">)</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  freq <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/unlist.html" class="external-link">unlist</a></span><span class="op">(</span><span class="va">comm_a</span>, use.names <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">phy</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/drop.tip.html" class="external-link">keep.tip</a></span><span class="op">(</span><span class="va">phylotree</span>, <span class="fu"><a href="https://rdrr.io/r/base/unique.html" class="external-link">unique</a></span><span class="op">(</span><span class="va">dat</span><span class="op">$</span><span class="va">sp</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">re</span> <span class="op">&lt;-</span> <span class="fu"><a href="prep_dat_pglmm.html">prep_dat_pglmm</a></span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, <span class="va">dat</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">dm</span> <span class="op">&lt;-</span> <span class="fu">get_design_matrix</span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="fl">1</span>, <span class="va">dat</span>, <span class="va">re</span><span class="op">$</span><span class="va">random.effects</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="va">dm</span>, max.level <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> List of 9</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ St         :Formal class 'dgCMatrix' [package "Matrix"] with 6 slots</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ Zt         :Formal class 'dgCMatrix' [package "Matrix"] with 6 slots</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ X          : num [1:225, 1] 1 1 1 1 1 1 1 1 1 1 ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..- attr(*, "dimnames")=List of 2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..- attr(*, "assign")= int 0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ Y          : Named int [1:225] 0 3 8 0 0 15 14 0 2 0 ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..- attr(*, "names")= chr [1:225] "1" "2" "3" "4" ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ nested     : list()</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ q.nonNested: int 3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ q.Nested   : int 0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ size       : num [1:225] 1 1 1 1 1 1 1 1 1 1 ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ offset     : NULL</span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

@@ -34,3 +34,14 @@ match_comm_tree(comm, tree, comm_2 = NULL)
 
 A list of the community data (`comm`, and `comm_2` if given) and the
 phylogeny.
+
+## Examples
+
+``` r
+x <- match_comm_tree(comm_a, phylotree)
+#> Dropping tips from the phylogeny that are not in the community data
+dim(x$comm)
+#> [1] 15 15
+ape::Ntip(x$tree)
+#> [1] 15
+```

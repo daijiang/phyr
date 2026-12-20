@@ -141,17 +141,17 @@ fits <- lapply(trees, function(tr) {
 summary(mice::pool(mice::as.mira(fits)))
 }
 #> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
-#>          term   estimate   std.error  statistic       df      p.value
-#> 1 (Intercept) -0.1662367 0.457064523 -0.3637051 212.7365 0.7164394441
-#> 2       shade  0.0226918 0.006741282  3.3660960 217.0270 0.0009016197
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#>          term   estimate std.error  statistic      df      p.value
+#> 1 (Intercept) -0.1712420 0.7611673 -0.2249729 215.417 0.8222136068
+#> 2       shade  0.0226918 0.0067387  3.3673858 217.027 0.0008976233
 # }
 ```

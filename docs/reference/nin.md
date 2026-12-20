@@ -21,3 +21,10 @@ x %nin% y
 ## Value
 
 A vector.
+
+## Examples
+
+``` r
+c("a", "b", "z") %nin% letters[1:3]
+#> [1] FALSE FALSE  TRUE
+```

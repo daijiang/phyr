@@ -43,3 +43,27 @@ extractAIC(fit, scale = 0, k = 2, ...)
 ## Value
 
 The number of parameters and the AIC (or the criterion of `k`).
+
+## Examples
+
+``` r
+# community data: abundance of each species at each site
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+dat$shade <- envi$shade[match(dat$site, envi$site)]
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, cov_ranef = list(sp = phy)
+)
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+# (by maximum likelihood: REML fits are an error)
+fit_ml <- update(fit, REML = FALSE)
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+extractAIC(fit_ml)
+#> [1]   6.0000 938.6402
+AIC(fit_ml)
+#> [1] 938.6402
+```

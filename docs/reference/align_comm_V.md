@@ -48,3 +48,14 @@ computed from the phylogeny pruned to these species and shifted by the
 depth of their most recent common ancestor, which gives exactly the same
 matrix without building the matrix of all tips: large phylogenies need
 no more memory than the species in the community data.
+
+## Examples
+
+``` r
+x <- align_comm_V(comm_a, phylotree)
+str(x, max.level = 1)
+#> List of 2
+#>  $ Cmatrix: num [1:15, 1:15] 1 0.383 0.323 0.283 0.243 ...
+#>   ..- attr(*, "dimnames")=List of 2
+#>  $ comm   :'data.frame': 15 obs. of  15 variables:
+```

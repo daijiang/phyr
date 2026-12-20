@@ -140,9 +140,9 @@ model.frame(formula, ...)
   Optimizer to use. Options: `"lbfgs"` (L-BFGS with analytic gradient;
   default for Gaussian, also available for binomial/Poisson),
   `"nelder-mead-nlopt"` (default for binomial/Poisson), `"bobyqa"`,
-  `"Nelder-Mead"`, or `"subplex"`. `"Nelder-Mead"` is from the stats
-  package; all others are from the nloptr package. With `sparse = TRUE`,
-  the default (and `"lbfgs"`) is
+  `"Nelder-Mead"`, `"subplex"`, or `"nlminb"` (the same as `"lbfgs"`).
+  `"Nelder-Mead"` is from the stats package; all others are from the
+  nloptr package. With `sparse = TRUE`, the default (and `"lbfgs"`) is
   [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) with the analytic
   gradient of the likelihood (see `sparse`); `"subplex"`,
   `"nelder-mead-nlopt"`, `"Nelder-Mead"` (both the Nelder-Mead algorithm
@@ -191,9 +191,9 @@ model.frame(formula, ...)
   A control parameter dictating the relative tolerance for convergence
   in the optimization; see
   [`optim`](https://rdrr.io/r/stats/optim.html). By default `1e-10`
-  (`1e-8` with the derivative-free optimizers of `sparse = TRUE`;
-  `1e-6`, the value in the usage, with `sparse = FALSE`), for each run
-  of the optimizer, including each PQL iteration of binomial and poisson
+  (`1e-8` with the derivative-free optimizers of `sparse = TRUE`; the
+  value in the usage, `1e-6`, is not used unless given), for each run of
+  the optimizer, including each PQL iteration of binomial and poisson
   models; with `bayes = TRUE`, the maximum likelihood fit of `ML.init`
   uses the default of `bayes = FALSE`. With `method = "Laplace"`, the
   relative tolerance of
@@ -242,47 +242,14 @@ model.frame(formula, ...)
 
 - prior:
 
-  The prior of the variances of the random terms. Only used if
-  `bayes = TRUE`. There are currently four options: "pc.prior.auto" (the
-  default since the version after phyr 1.9.7), a penalized complexity
-  prior ([Simpson et al. 2017](https://arxiv.org/abs/1403.4630v3)) on
-  the standard deviation of each random term, with parameters chosen
-  from the data: for gaussian models, \\P(sd \> 3 s) = 0.01\\, with
-  \\s\\ the residual standard deviation of the linear model of the fixed
-  effects ([`lm()`](https://rdrr.io/r/stats/lm.html)); for the other
-  families, \\P(sd \> 1) = 0.1\\ on the scale of the link function. The
-  standard deviation is the square root of the variance of the term
-  (`s2r` or `s2n`): with `standardize_cov = "diag"` (the default), that
-  of a level of a term with a covariance matrix (whose mean diagonal is
-  one); with `"det"` or `"none"`, that of a level is
-  `sqrt(scale_factors)` times larger. For random slopes (e.g. `x|sp__`),
-  whose standard deviation is per unit of the covariate, the bound (\\3
-  s\\ or 1) is divided by the root mean square of the covariate, so that
-  the prior does not depend on its units (as for intercepts, on the
-  scale of the response). It is weakly informative: it shrinks the
-  variances that the data do not support towards zero, but not onto it.
-  It also shrinks large variances on the scale of the link function of
-  the other families when the data say little about them: in simulations
-  of binary data of 40 species at 10 sites with a phylogenetic variance
-  of 3 (on the logit scale), its posterior means averaged 2.4, while the
-  maximum likelihood estimates averaged 3.2; when such variances are
-  expected, set the bound with `prior = "pc.prior"` and `prior_mu` (e.g.
-  `prior_mu = 5` gave 3.7). "inla.default" uses the default priors of
-  `INLA` (the default of
-  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
-  before), log-gamma(1, 5e-5) on the precisions, which puts most of its
-  weight on variances near 1e-4: when the data do not tell a variance
-  from zero (e.g. `1|sp` and `1|sp__` with few species, or nested terms
-  with binary data), its posterior collapses onto it, and a warning says
-  so. In simulations of `y ~ x + (1|sp__) + (1|site) + (1|sp__@site)`,
-  "pc.prior.auto" avoided these collapses, and its 95\\ 90-97\\
-  "inla.default", 30-90\\ and `prior_alpha`, \\P(sd \> mu) = alpha\\
-  (see `INLA::inla.doc("pc.prec")`), the same for all terms (for random
-  slopes, the sd per unit of the covariate); "uninformative" sets a very
-  flat one, \\P(sd \> 100) = 0.99\\ (generally not recommended, but it
-  may give estimates closer to the maximum likelihood estimates). The
-  residual variance of gaussian models keeps the default prior of INLA
-  with all options.
+  The prior of the variances of the random terms (`bayes = TRUE`):
+  `"pc.prior.auto"` (the default), a weakly informative penalized
+  complexity prior on the standard deviation of each term, with
+  parameters chosen from the data; `"pc.prior"`, the same prior with the
+  parameters `prior_mu` and `prior_alpha`; `"inla.default"`, the default
+  priors of INLA; or `"uninformative"`, a very flat one. See
+  [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)
+  for their details.
 
 - prior_alpha:
 
@@ -312,14 +279,8 @@ model.frame(formula, ...)
   for gaussian models, of PQL for binomial and poisson models, and of
   the sparse code for the other families (only with random terms in the
   formula). Zero-inflated models with `repulsion` use it unless
-  `ML.init` is given, and INLA then uses a negative Hessian of the
-  likelihood of at least zero (`control.inla = list(cmin = 0)`, unless
-  given in `bayes_options`): from the default starting values, INLA
-  could take minutes and end in a mode far from that of the posterior
-  (e.g. a nested variance of 20 instead of 0.2), and its posterior means
-  varied, because the log density of a zero of these families is not
-  concave and the contrasts of sister species have large variances under
-  repulsion.
+  `ML.init` is given (see
+  [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)).
 
 - s2.init:
 
@@ -423,11 +384,10 @@ model.frame(formula, ...)
   terms are the variances of an average level, on the same scale as
   those of terms without covariance matrix (such as `1|sp`) and as those
   of other software; `"det"`, divided by the largest element and then to
-  a determinant of one (the default before phyr 1.9.7, which reproduces
-  earlier results, Ives and Helmus 2011 and `pez`); `"none"`, as given
-  (a phylogeny on the scale of its branch lengths). `TRUE` and `FALSE`,
-  the values of earlier versions, are `"det"` and `"none"`. The
-  likelihood, the fixed effects, the random effects of
+  a determinant of one (as Ives and Helmus 2011 and the `pez` package);
+  `"none"`, as given (a phylogeny on the scale of its branch lengths).
+  `TRUE` and `FALSE` are `"det"` and `"none"`. The likelihood, the fixed
+  effects, the random effects of
   [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) and
   the predictions do not depend on this choice; only the scale of the
   variances of the terms with covariance matrices (and of their
@@ -840,9 +800,9 @@ fit
 #> 1.220e+01 1.000e+00 2.387e-04 
 #> 
 #> Fixed effects:
-#>                Value Std.Error  Zscore Pvalue
-#> (Intercept) -0.55658   1.09242 -0.5095 0.6104
-#> X1           0.81631   0.52078  1.5675 0.1170
+#>               Value Std.Error Zscore Pvalue
+#> (Intercept) -0.5566    1.0924 -0.509  0.610
+#> X1           0.8163    0.5208  1.567  0.117
 #> 
 
 # test of phylogenetic signal (also printed above)
@@ -912,9 +872,9 @@ fit_ml
 #> 7.333359 1.000000 0.003384 
 #> 
 #> Fixed effects:
-#>                Value Std.Error  Zscore  Pvalue  
-#> (Intercept) -0.56419   0.89488 -0.6305 0.52839  
-#> X1           0.80547   0.48857  1.6486 0.09922 .
+#>               Value Std.Error Zscore Pvalue  
+#> (Intercept) -0.5642    0.8949 -0.630 0.5284  
+#> X1           0.8055    0.4886  1.649 0.0992 .
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
@@ -925,7 +885,7 @@ ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #> 
 #> 
 #> Call:Y ~ X1
-#> <environment: 0x793a6a1930>
+#> <environment: 0x759b0c8468>
 #> 
 #> Random effect (phylogenetic signal s2):
 #>     s2       Pr

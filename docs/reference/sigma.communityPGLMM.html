@@ -104,6 +104,8 @@ The probability of zero inflation <code>zi</code> is not part of <code><a href="
     <p><code><a href="https://rdrr.io/r/stats/deviance.html" class="external-link">deviance()</a></code> gives minus twice the log-likelihood (the restricted
 log-likelihood for <code>REML = TRUE</code>) of models fitted with <code>bayes = FALSE</code>, as
 <code><a href="https://rdrr.io/r/stats/deviance.html" class="external-link">deviance()</a></code> of <code>lme4</code> for maximum likelihood fits; <code>NA</code> for <code>bayes = TRUE</code>.
+For PQL fits it is that of the gaussian model of the working response, with
+the warning of <code><a href="logLik.communityPGLMM.html">logLik.communityPGLMM()</a></code>.
 The deviance residuals are given by <code><a href="residuals.communityPGLMM.html">residuals.communityPGLMM()</a></code>.</p>
     </div>
 

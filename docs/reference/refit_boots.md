@@ -36,9 +36,11 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 
 - ...:
 
-  Arguments that should be changed from the original call to
-  `cor_phylo`. The `boot` argument is always set to `0` for refits
-  because you don't want to bootstrap your bootstraps.
+  Arguments that should be changed from the original call to `cor_phylo`
+  (settings such as `method`, `max_iter` or `rel_tol`; not the data).
+  The other settings are those of the original fit. The `boot` argument
+  is always set to `0` for refits because you don't want to bootstrap
+  your bootstraps.
 
 - x:
 
@@ -57,3 +59,22 @@ corresponding to each matrix in
 ## Functions
 
 - `print(cp_refits)`: prints `cp_refits` objects
+
+## Examples
+
+``` r
+set.seed(1)
+phy <- ape::rcoal(30, tip.label = paste0("t", 1:30))
+d <- data.frame(species = phy$tip.label, a = rnorm(30), b = rnorm(30))
+cp <- cor_phylo(~ a + b, ~ species, phy, data = d, boot = 5, keep_boots = "all")
+# refit replicates (e.g. those that did not converge) with other settings
+refit_boots(cp, inds = 1:2, method = "bobyqa")
+#> < Refits to cor_phylo bootstraps >
+#> * Total bootstraps: 5
+#> * Attempted refits: 2
+#> * Converged refits: 2
+#> 
+#> New call:
+#> cor_phylo(variates = ~a + b, species = ~species, phy = phy, data = d, method = "bobyqa") 
+#> 
+```

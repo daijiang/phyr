@@ -129,3 +129,51 @@ and
 [`performance::icc()`](https://easystats.github.io/performance/reference/icc.html)
 do not give the values of mixed models. For R2 of these models, use
 [`rr2::R2()`](https://rdrr.io/pkg/rr2/man/R2.html).
+
+## Examples
+
+``` r
+# community data: abundance of each species at each site
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+dat$shade <- envi$shade[match(dat$site, envi$site)]
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, cov_ranef = list(sp = phy)
+)
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+terms(fit)
+#> freq ~ shade
+#> attr(,"variables")
+#> list(freq, shade)
+#> attr(,"factors")
+#>       shade
+#> freq      0
+#> shade     1
+#> attr(,"term.labels")
+#> [1] "shade"
+#> attr(,"order")
+#> [1] 1
+#> attr(,"intercept")
+#> [1] 1
+#> attr(,"response")
+#> [1] 1
+#> attr(,".Environment")
+#> <environment: 0x759ed2add0>
+#> attr(,"predvars")
+#> list(freq, shade)
+#> attr(,"dataClasses")
+#>      freq     shade 
+#> "numeric" "numeric" 
+head(model.matrix(fit))
+#>   (Intercept) shade
+#> 1           1  20.9
+#> 2           1  45.1
+#> 3           1  58.9
+#> 4           1  19.7
+#> 5           1  56.6
+#> 6           1  87.0
+```

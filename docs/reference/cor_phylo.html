@@ -87,7 +87,7 @@ independent variables affecting each variate.</p>
 <span>          meas_errors <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>          data <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/sys.parent.html" class="external-link">sys.frame</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/sys.parent.html" class="external-link">sys.parent</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>          REML <span class="op">=</span> <span class="cn">TRUE</span>, </span>
-<span>          method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"bobyqa"</span>, <span class="st">"nelder-mead-r"</span>,</span>
+<span>          method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"lbfgs"</span>, <span class="st">"bobyqa"</span>, <span class="st">"nelder-mead-r"</span>,</span>
 <span>              <span class="st">"subplex"</span>, <span class="st">"nelder-mead-nlopt"</span>, <span class="st">"sann"</span><span class="op">)</span>,</span>
 <span>          no_corr <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>          constrain_d <span class="op">=</span> <span class="cn">FALSE</span>,</span>
@@ -99,7 +99,8 @@ independent variables affecting each variate.</p>
 <span>          verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>          rcond_threshold <span class="op">=</span> <span class="fl">1e-10</span>,</span>
 <span>          boot <span class="op">=</span> <span class="fl">0</span>,</span>
-<span>          keep_boots <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fail"</span>, <span class="st">"none"</span>, <span class="st">"all"</span><span class="op">)</span><span class="op">)</span></span>
+<span>          keep_boots <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fail"</span>, <span class="st">"none"</span>, <span class="st">"all"</span><span class="op">)</span>,</span>
+<span>          ncores <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"phyr.ncores"</span>, <span class="fl">1L</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'cor_phylo'</span></span>
 <span><span class="fu"><a href="boot_ci.html">boot_ci</a></span><span class="op">(</span><span class="va">mod</span>, refits <span class="op">=</span> <span class="cn">NULL</span>, alpha <span class="op">=</span> <span class="fl">0.05</span>, <span class="va">...</span><span class="op">)</span></span>
@@ -133,7 +134,7 @@ coerced to a character vector like <code>phy</code>'s tip labels. All species mu
 
 <dt id="arg-phy">phy<a class="anchor" aria-label="anchor" href="#arg-phy"></a></dt>
 <dd><p>Either a phylogeny of class <code>phylo</code> or a prepared variance-covariance
-matrix.
+matrix (symmetric, with the species as row and column names).
 If it is a phylogeny, we will coerce tip labels to a character vector, and
 convert it to a variance-covariance matrix assuming brownian motion evolution.
 We will also standardize all var-cov matrices to have determinant of one.
@@ -176,13 +177,14 @@ Defaults to <code>TRUE</code>.</p></dd>
 
 <dt id="arg-method">method<a class="anchor" aria-label="anchor" href="#arg-method"></a></dt>
 <dd><p>Method of optimization using <code>nlopt</code> or <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">optim</a></code>.
-Options include <code>"bobyqa"</code>, <code>"nelder-mead-nlopt"</code>, <code>"subplex"</code>,
+Options include <code>"lbfgs"</code>, <code>"bobyqa"</code>, <code>"nelder-mead-nlopt"</code>, <code>"subplex"</code>,
 <code>"nelder-mead-r"</code>, and <code>"sann"</code>.
-The first three are carried out by <code>nlopt</code>, and the latter two by
-<code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">optim</a></code>.
+The first four are carried out by <code>nlopt</code>, and the latter two by
+<code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">optim</a></code>. <code>"lbfgs"</code> uses the analytic gradient of the
+log-likelihood; the others are derivative-free.
 See <a href="https://nlopt.readthedocs.io/en/latest/NLopt_Algorithms/" class="external-link">https://nlopt.readthedocs.io/en/latest/NLopt_Algorithms/</a> for information
 on the <code>nlopt</code> algorithms.
-Defaults to <code>"bobyqa"</code> (previously <code>"nelder-mead-r"</code>).</p></dd>
+Defaults to <code>"lbfgs"</code> (previously <code>"bobyqa"</code>, and before that <code>"nelder-mead-r"</code>).</p></dd>
 
 
 <dt id="arg-no-corr">no_corr<a class="anchor" aria-label="anchor" href="#arg-no-corr"></a></dt>
@@ -223,9 +225,9 @@ in the optimization. Defaults to <code>1000</code>.</p></dd>
 <dd><p>Logical: after <code>method</code> converges, restart the optimizer from
 its solution, alternating between another method (<code>"nelder-mead-r"</code> for
 <code>"bobyqa"</code>, <code>"bobyqa"</code> for the others) and <code>method</code>, until the
-log-likelihood improves by less than <code>rel_tol</code> (relative). These
-derivative-free optimizers can stop far from the optimum, and a restart
-resets them: e.g. with 500 species, <code>"nelder-mead-r"</code> alone stopped at a
+log-likelihood improves by less than <code>rel_tol</code> (relative). The optimizers
+can stop far from the optimum on the ridges of this likelihood, and a
+restart resets them: e.g. with 500 species, <code>"nelder-mead-r"</code> alone stopped at a
 log-likelihood 56 units below the optimum in a simulation, and <code>"bobyqa"</code>
 alone with a correlation of 0.08 instead of 0.46 in another, while both
 reached it with restarts. Also used for bootstrap replicates.
@@ -260,11 +262,7 @@ Defaults to <code>1e-10</code>.</p></dd>
 
 
 <dt id="arg-boot">boot<a class="anchor" aria-label="anchor" href="#arg-boot"></a></dt>
-<dd><p>Number of parametric bootstrap replicates.
-Bootstrapping can be run in parallel if <code>future.apply</code> is
-installed and if <code>future::plan(...)</code> is run before the call
-to <code>cor_phylo</code>. See the documentation for <code><a href="https://future.futureverse.org/reference/plan.html" class="external-link">future::plan</a></code>
-for the various options. Defaults to <code>0</code>.</p></dd>
+<dd><p>Number of parametric bootstrap replicates. Defaults to <code>0</code>.</p></dd>
 
 
 <dt id="arg-keep-boots">keep_boots<a class="anchor" aria-label="anchor" href="#arg-keep-boots"></a></dt>
@@ -276,6 +274,16 @@ Setting this to <code>"all"</code> keeps all <code>boot</code> parameter sets,
 <code>"fail"</code> keeps sets from replicates that failed to converge,
 and <code>"none"</code> keeps no sets.
 Defaults to <code>"fail"</code>.</p></dd>
+
+
+<dt id="arg-ncores">ncores<a class="anchor" aria-label="anchor" href="#arg-ncores"></a></dt>
+<dd><p>Number of cores to fit the bootstrap replicates with: forked
+processes on Linux, R sessions started for the call on macOS and Windows.
+With one core, a plan of the future package is used if one is set (e.g.
+<code>future::plan("multisession")</code>, with future.apply installed). The default
+is <code>getOption("phyr.ncores", 1)</code>. The simulated data are drawn before the
+replicates are fitted, so that the results are the same however they are
+run.</p></dd>
 
 
 <dt id="arg-mod">mod<a class="anchor" aria-label="anchor" href="#arg-mod"></a></dt>
@@ -399,11 +407,19 @@ a vector of convergence codes (<code>convcodes</code>).
 Depending on the value of <code>keep_boots</code>, this list may also contain a
 list of matrices containing the bootstrapped parameter sets (<code>mats</code>).
 If <code>keep_boots == "fail"</code>, then <code>mats</code> will contain a <code>&lt;0 x 0 matrix&gt;</code>
-for rep(s) that succeed.
+for rep(s) that succeed. With <code>mats</code>, it also contains the inputs of the fit
+(<code>inputs</code>), used by <code><a href="refit_boots.html">refit_boots()</a></code>.
 To view bootstrapped confidence intervals, use <code>boot_ci</code>.</p></dd>
 
+<dt><code>settings</code></dt>
+<dd><p>A list of the settings of the fit (<code>REML</code>, <code>method</code>, <code>no_corr</code>,
+<code>constrain_d</code>, <code>lower_d</code>, <code>rel_tol</code>, <code>max_iter</code>, <code>restart</code>, <code>sann_options</code>,
+<code>verbose</code>, <code>rcond_threshold</code>, <code>boot</code>, <code>keep_boots</code>).</p></dd>
 
-</dl><p><code>boot_ci</code> returns a list of confidence intervals with the following fields:</p><dl><dt><code>corrs</code></dt>
+
+</dl><p><code>boot_ci</code> returns confidence intervals from the bootstrap replicates
+that converged (in the original fit or in <code>refits</code>): a list of confidence
+intervals with the following fields:</p><dl><dt><code>corrs</code></dt>
 <dd><p>Estimates of correlations.
 This is a matrix the values above the diagonal being the
 upper limits and values below being the lower limits.</p></dd>

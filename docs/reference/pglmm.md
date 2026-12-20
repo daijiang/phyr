@@ -168,105 +168,9 @@ pglmm(
   observation-level random term `1|obs` by default via
   `add.obs.re = TRUE` (not for binary data, where it cannot be
   estimated, nor for the other families, whose dispersion parameter
-  accounts for overdispersion).
-
-  "nbinomial" is the negative binomial distribution for overdispersed
-  counts, with the log link and the variance \\\mu + \mu^2 / \theta\\
-  given the random effects (as
-  [`lme4::glmer.nb()`](https://rdrr.io/pkg/lme4/man/glmer.nb.html),
-  `glmmTMB(family = nbinom2)` and
-  [`MASS::glm.nb()`](https://rdrr.io/pkg/MASS/man/glm.nb.html)). Its
-  dispersion parameter \\\theta\\ is estimated with the other parameters
-  (element `theta` of the fitted model); \\\theta = \infty\\ is the
-  poisson distribution. As \\\theta\\ accounts for overdispersion, no
-  observation-level random term is added. With `bayes = FALSE`, negative
-  binomial models are always fitted with `method = "Laplace"`, with
-  starting values from
-  [`MASS::glm.nb()`](https://rdrr.io/pkg/MASS/man/glm.nb.html); with
-  `bayes = TRUE`, with the nbinomial likelihood of INLA, whose size
-  parameter is \\\theta\\ (with INLA's prior, a penalized complexity
-  prior, `pc.mgamma(7)`, that shrinks towards the poisson model).
-
-  "Gamma" (or "gamma") is the Gamma distribution for positive continuous
-  responses (e.g. biomass, body size, durations), with the log link and
-  the variance \\\mu^2 / \nu\\ given the random effects (as
-  [`glm()`](https://rdrr.io/r/stats/glm.html),
-  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html) and
-  `glmmTMB()` with `family = Gamma(link = "log")`). Its shape parameter
-  \\\nu\\ is estimated with the other parameters (element `shape` of the
-  fitted model; [`sigma()`](https://rdrr.io/r/stats/sigma.html) of
-  `glmmTMB` is \\1/\sqrt{\nu}\\, the coefficient of variation). No
-  observation-level random term is added. With `bayes = FALSE`, Gamma
-  models are always fitted with `method = "Laplace"`, with starting
-  values from [`glm()`](https://rdrr.io/r/stats/glm.html) and
-  [`MASS::gamma.shape()`](https://rdrr.io/pkg/MASS/man/gamma.shape.glm.html);
-  with `bayes = TRUE`, with the gamma likelihood of INLA, whose
-  precision parameter is the shape (with INLA's prior, log-gamma(1,
-  0.01) on it).
-
-  "betabinomial" is the beta-binomial distribution for overdispersed
-  binomial data (successes out of trials, given as
-  `cbind(successes, failures)` or as proportions with the numbers of
-  trials as `weights`), with the logit link: the probability of success
-  of each observation varies as a beta distribution with mean \\p\\ and
-  precision \\\phi\\, so that the variance of the number of successes
-  out of \\n\\ trials is \\n p (1 - p) (n + \phi) / (1 + \phi)\\ (as
-  `glmmTMB(family = betabinomial())`, whose
-  [`sigma()`](https://rdrr.io/r/stats/sigma.html) is \\\phi\\). \\\phi\\
-  is estimated with the other parameters (element `phi` of the fitted
-  model); \\\phi = \infty\\ is the binomial distribution. As \\\phi\\
-  accounts for overdispersion, no observation-level random term is
-  added; it is an alternative to the binomial distribution with `1|obs`.
-  Its overdispersion cannot be estimated with 0/1 data (one trial per
-  observation). With `bayes = FALSE`, only with `method = "Laplace"`;
-  with `bayes = TRUE`, with the betabinomial likelihood of INLA, whose
-  overdispersion is \\\rho = 1 / (1 + \phi)\\ (with INLA's prior, normal
-  with mean 0 and standard deviation 1.6 on the logit of \\\rho\\).
-
-  "beta" is the beta distribution for proportions strictly between 0 and
-  1 (e.g. percent cover, relative abundance), with the logit link, mean
-  \\\mu\\ and precision \\\phi\\: \\y \sim Beta(\mu \phi, (1 - \mu)
-  \phi)\\ and \\Var(y) = \mu (1 - \mu) / (1 + \phi)\\ (as
-  `glmmTMB(family = beta_family())`, whose
-  [`sigma()`](https://rdrr.io/r/stats/sigma.html) is \\\phi\\). \\\phi\\
-  is estimated with the other parameters (element `phi` of the fitted
-  model). Responses of exactly 0 or 1 are not allowed: transform them
-  (e.g. \\(y (n - 1) + 0.5) / n\\, Smithson and Verkuilen 2006), or use
-  "betabinomial" for counts. Prior weights multiply the log density.
-  With `bayes = FALSE`, only with `method = "Laplace"`; with
-  `bayes = TRUE`, with the beta likelihood of INLA, whose precision
-  parameter is \\\phi\\ (with INLA's prior, log-gamma(1, 0.1) on it).
-
-  "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson
-  and negative binomial distributions with zero inflation: \\y = 0\\
-  with the probability `zi`, and from the count distribution with mean
-  \\\mu\\ (log link) otherwise, so that the mean of \\y\\ is \\(1 - zi)
-  \mu\\. With `bayes = FALSE`, `zi` is the same for all observations (as
-  `glmmTMB(ziformula = ~1)`), or depends on covariates (`ziformula`),
-  and is estimated with the other parameters (element `zi` of the fitted
-  model, and `theta` for the negative binomial), with the Laplace
-  approximation;
-  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
-  `predict(type = "response")` give the mean of \\y\\, \\(1 - zi) \mu\\.
-  No observation-level random term is added.
-
-  "zeroinflated.binomial" is the binomial distribution (logit link) with
-  zero inflation: \\y = 0\\ with the probability `zi`, and from the
-  binomial distribution with the probability \\p\\ otherwise, so that
-  \\P(y = 0) = zi + (1 - zi) (1 - p)^n\\ for \\n\\ trials and the mean
-  proportion of successes is \\(1 - zi) p\\ (as
-  `glmmTMB(family = binomial, ziformula = ~1)`). The response is given
-  as for binomial models; with 0/1 data, the zero inflation is hardly
-  distinguishable from a lower \\p\\. As for the other zero-inflated
-  families, with `bayes = FALSE`, `zi` is estimated with the other
-  parameters with the Laplace approximation (element `zi` of the fitted
-  model). No observation-level random term is added.
-
-  With `bayes = TRUE`, the zero-inflated families are the
-  "zeroinflated...1" likelihoods of INLA, with the same parameters (with
-  INLA's prior on `zi`, normal with mean -1 and standard deviation 2.2
-  on its logit). With `repulsion = TRUE`, these fits are slow (see
-  `ML.init`).
+  accounts for overdispersion). See
+  [pglmm-families](https://daijiang.github.io/phyr/reference/pglmm-families.md)
+  for the parameters, links and likelihoods of each family.
 
 - cov_ranef:
 
@@ -312,8 +216,8 @@ pglmm(
   merged into one level, and if `V` is still singular, the dense code is
   used (`sparse = NULL`, not with `method = "Laplace"`). Binomial and
   poisson models with `random.effects` are fitted with the Laplace
-  approximation by default (PQL before phyr 1.9.0); no observation-level
-  term is added, as `random.effects` gives all the random terms.
+  approximation by default; no observation-level term is added, as
+  `random.effects` gives all the random terms.
 
 - REML:
 
@@ -331,9 +235,9 @@ pglmm(
   Optimizer to use. Options: `"lbfgs"` (L-BFGS with analytic gradient;
   default for Gaussian, also available for binomial/Poisson),
   `"nelder-mead-nlopt"` (default for binomial/Poisson), `"bobyqa"`,
-  `"Nelder-Mead"`, or `"subplex"`. `"Nelder-Mead"` is from the stats
-  package; all others are from the nloptr package. With `sparse = TRUE`,
-  the default (and `"lbfgs"`) is
+  `"Nelder-Mead"`, `"subplex"`, or `"nlminb"` (the same as `"lbfgs"`).
+  `"Nelder-Mead"` is from the stats package; all others are from the
+  nloptr package. With `sparse = TRUE`, the default (and `"lbfgs"`) is
   [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) with the analytic
   gradient of the likelihood (see `sparse`); `"subplex"`,
   `"nelder-mead-nlopt"`, `"Nelder-Mead"` (both the Nelder-Mead algorithm
@@ -400,47 +304,13 @@ pglmm(
 
 - bayes:
 
-  Whether to fit a Bayesian version of the PGLMM with the package `INLA`
-  (`TRUE`), or to estimate the parameters by (restricted) maximum
-  likelihood (`FALSE`, the default). Both fit the same models, for all
-  the families, and give similar estimates: in simulations of
-  `y ~ x + (1|sp__) + (1|site) + (1|sp__@site)` (200 species at 25 sites
-  to 2000 species at 50 sites, all the families), the fixed effects
-  agreed to about 0.02, the nested and dispersion parameters to a few
-  percent, and the posterior means of the phylogenetic and site
-  variances were up to about 15\\ (their posteriors are skewed to the
-  right; with few sites, the site variance more). Choose by what you
-  need from the fit, not by the size of the data:
-
-  - `bayes = FALSE` is faster at all the sizes we tried: `bayes = TRUE`
-    took 2 to 5 times as long for most families (INLA also has a fixed
-    cost of 1 to 2 seconds per fit), e.g. 8 to 45 s versus 35 to 136 s
-    for 100,000 observations (2000 species, 50 sites; see the vignette
-    "Performance benchmark"), and the ratio did not decrease with the
-    size of the data (beta models were the exception, at about the same
-    time). Its estimates and log-likelihood are those of `lme4` and
-    `glmmTMB`, and it gives REML estimates, likelihood ratio tests
-    ([`anova()`](https://rdrr.io/r/stats/anova.html),
-    [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md),
-    [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)),
-    profile likelihood intervals of the variances
-    ([`confint()`](https://rdrr.io/r/stats/confint.html)), AIC and BIC,
-    standard errors of predictions, and simulations for new data and for
-    residual diagnostics (DHARMa).
-
-  - `bayes = TRUE` gives posterior distributions: credible intervals of
-    all the parameters, including the variances and dispersion
-    parameters, with priors (see `prior`) that keep the uncertainty of
-    variances that the data hardly identify (where maximum likelihood
-    can give a point estimate of zero), the marginal likelihood, DIC and
-    WAIC, and posterior simulations. Use it when you want these.
-
-  Large data sets are not a reason to use `bayes = TRUE`: since the
-  sparse code (phyr 1.5.0) and the Laplace approximation for all the
-  families, the time of `bayes = FALSE` also grows about linearly with
-  the number of species. Zero-inflated models with `repulsion = TRUE`
-  are much slower with `bayes = TRUE` (e.g. 1 to 4 minutes instead of a
-  few seconds for 500 species at 30 sites; see `ML.init`).
+  Whether to fit the model with the package `INLA` (`TRUE`), or to
+  estimate the parameters by (restricted) maximum likelihood (`FALSE`,
+  the default). Both fit the same models, for all the families, and give
+  similar estimates; `bayes = FALSE` is faster, and `bayes = TRUE` gives
+  posterior distributions. See
+  [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)
+  for when to use each, the priors and the other options.
 
 - s2.init:
 
@@ -494,9 +364,9 @@ pglmm(
   A control parameter dictating the relative tolerance for convergence
   in the optimization; see
   [`optim`](https://rdrr.io/r/stats/optim.html). By default `1e-10`
-  (`1e-8` with the derivative-free optimizers of `sparse = TRUE`;
-  `1e-6`, the value in the usage, with `sparse = FALSE`), for each run
-  of the optimizer, including each PQL iteration of binomial and poisson
+  (`1e-8` with the derivative-free optimizers of `sparse = TRUE`; the
+  value in the usage, `1e-6`, is not used unless given), for each run of
+  the optimizer, including each PQL iteration of binomial and poisson
   models; with `bayes = TRUE`, the maximum likelihood fit of `ML.init`
   uses the default of `bayes = FALSE`. With `method = "Laplace"`, the
   relative tolerance of
@@ -550,46 +420,14 @@ pglmm(
 
 - prior:
 
-  The prior of the variances of the random terms. Only used if
-  `bayes = TRUE`. There are currently four options: "pc.prior.auto" (the
-  default since the version after phyr 1.9.7), a penalized complexity
-  prior ([Simpson et al. 2017](https://arxiv.org/abs/1403.4630v3)) on
-  the standard deviation of each random term, with parameters chosen
-  from the data: for gaussian models, \\P(sd \> 3 s) = 0.01\\, with
-  \\s\\ the residual standard deviation of the linear model of the fixed
-  effects ([`lm()`](https://rdrr.io/r/stats/lm.html)); for the other
-  families, \\P(sd \> 1) = 0.1\\ on the scale of the link function. The
-  standard deviation is the square root of the variance of the term
-  (`s2r` or `s2n`): with `standardize_cov = "diag"` (the default), that
-  of a level of a term with a covariance matrix (whose mean diagonal is
-  one); with `"det"` or `"none"`, that of a level is
-  `sqrt(scale_factors)` times larger. For random slopes (e.g. `x|sp__`),
-  whose standard deviation is per unit of the covariate, the bound (\\3
-  s\\ or 1) is divided by the root mean square of the covariate, so that
-  the prior does not depend on its units (as for intercepts, on the
-  scale of the response). It is weakly informative: it shrinks the
-  variances that the data do not support towards zero, but not onto it.
-  It also shrinks large variances on the scale of the link function of
-  the other families when the data say little about them: in simulations
-  of binary data of 40 species at 10 sites with a phylogenetic variance
-  of 3 (on the logit scale), its posterior means averaged 2.4, while the
-  maximum likelihood estimates averaged 3.2; when such variances are
-  expected, set the bound with `prior = "pc.prior"` and `prior_mu` (e.g.
-  `prior_mu = 5` gave 3.7). "inla.default" uses the default priors of
-  `INLA` (the default of `pglmm()` before), log-gamma(1, 5e-5) on the
-  precisions, which puts most of its weight on variances near 1e-4: when
-  the data do not tell a variance from zero (e.g. `1|sp` and `1|sp__`
-  with few species, or nested terms with binary data), its posterior
-  collapses onto it, and a warning says so. In simulations of
-  `y ~ x + (1|sp__) + (1|site) + (1|sp__@site)`, "pc.prior.auto" avoided
-  these collapses, and its 95\\ 90-97\\ "inla.default", 30-90\\ and
-  `prior_alpha`, \\P(sd \> mu) = alpha\\ (see
-  `INLA::inla.doc("pc.prec")`), the same for all terms (for random
-  slopes, the sd per unit of the covariate); "uninformative" sets a very
-  flat one, \\P(sd \> 100) = 0.99\\ (generally not recommended, but it
-  may give estimates closer to the maximum likelihood estimates). The
-  residual variance of gaussian models keeps the default prior of INLA
-  with all options.
+  The prior of the variances of the random terms (`bayes = TRUE`):
+  `"pc.prior.auto"` (the default), a weakly informative penalized
+  complexity prior on the standard deviation of each term, with
+  parameters chosen from the data; `"pc.prior"`, the same prior with the
+  parameters `prior_mu` and `prior_alpha`; `"inla.default"`, the default
+  priors of INLA; or `"uninformative"`, a very flat one. See
+  [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)
+  for their details.
 
 - prior_alpha:
 
@@ -619,19 +457,13 @@ pglmm(
   for gaussian models, of PQL for binomial and poisson models, and of
   the sparse code for the other families (only with random terms in the
   formula). Zero-inflated models with `repulsion` use it unless
-  `ML.init` is given, and INLA then uses a negative Hessian of the
-  likelihood of at least zero (`control.inla = list(cmin = 0)`, unless
-  given in `bayes_options`): from the default starting values, INLA
-  could take minutes and end in a mode far from that of the posterior
-  (e.g. a nested variance of 20 instead of 0.2), and its posterior means
-  varied, because the log density of a zero of these families is not
-  concave and the contrasts of sister species have large variances under
-  repulsion.
+  `ML.init` is given (see
+  [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)).
 
 - tree, tree_site:
 
-  Defunct (removed in phyr 1.9.0): give the phylogenies in `cov_ranef`,
-  e.g. `cov_ranef = list(sp = tree, site = tree_site)`.
+  Defunct: give the phylogenies in `cov_ranef`, e.g.
+  `cov_ranef = list(sp = tree, site = tree_site)`.
 
 - bayes_options:
 
@@ -693,102 +525,17 @@ pglmm(
 
 - sparse:
 
-  Whether to fit the model with the sparse precision matrix of the
-  phylogeny (`TRUE`) or with the dense covariance matrices (`FALSE`).
+  Whether to fit the model with the sparse precision matrices of the
+  phylogenies (`TRUE`) or with the dense covariance matrices (`FALSE`).
   The default, `NULL`, is `TRUE` for all models with random terms (in
   the formula or in `random.effects`), except when a covariance matrix
   of the observations in `random.effects` is singular (see
-  `random.effects`); `sparse = FALSE` is kept as a reference (it was the
-  default before phyr 1.5.0, and the default for covariance matrices,
-  `random.effects` and `ML.init` before phyr 1.9.0). Both give the same
-  model; the estimates can differ slightly, as the optimizers differ
-  (for binomial and poisson models fitted by PQL, the log-likelihood
-  also depends on the path of the iterations). With `TRUE`, the model is
-  fitted with the sparse precision matrix of the phylogeny (which
-  includes its internal nodes) and a sparse Cholesky decomposition,
-  instead of the dense phylogenetic covariance matrix. This gives the
-  same likelihood, but the time and memory needed grow about linearly
-  with the number of species, so that models with thousands of species
-  can be fitted. Nested terms (e.g. `(1 | sp__@site)`,
-  `(1 | sp@site__)`, `(1 | sp__@site__)`, `(1 | sp@site)`) use the
-  precision matrix of the Kronecker product of the two covariance
-  matrices; their time grows about linearly with the number of species
-  and somewhat faster than linearly with the number of sites. With
-  `repulsion = TRUE`, the precision matrix of the phylogeny becomes its
-  (dense) covariance matrix, which is written with the internal nodes as
-  auxiliary variables, and a sparse \\LDL'\\ decomposition of a larger
-  (indefinite) matrix is used instead. INLA (`bayes = TRUE`) needs a
-  positive definite precision matrix: there, the phylogeny is a field
-  over its branches, with a precision proportional to the length of each
-  branch, and a stiff penalty at each internal node that makes the value
-  of its branch the sum of those of its children (as currents in an
-  electrical network, the values of the tips being the sources). The
-  precision matrix of the tips is then the covariance matrix of the
-  phylogeny (to about \\10^{-4}\\, and their covariance matrix to about
-  \\10^{-6}\\), and the matrix is sparse (the dense code,
-  `sparse = FALSE`, uses the dense inverse of the covariance matrix of
-  all observations, whose time grows with their cube). Binomial and
-  poisson models fitted with `method = "PQL"` use the same penalized
-  quasi-likelihood (PQL) iterations as with `sparse = FALSE` (same
-  updates and convergence rules, `tol.pql` and `maxit.pql`); at each
-  iteration, the working weights change only the values of the sparse
-  matrix, and the observation-level term `1|obs` is folded into the
-  weights. A covariance matrix in `cov_ranef` (or in `random.effects`)
-  that is the covariance matrix of a phylogeny (e.g. from
-  `ape::vcv(tree)`, to numerical precision) is converted back to that
-  phylogeny, whose precision matrix is sparse; other covariance matrices
-  (e.g. spatial ones) are used through their inverse, which is dense, so
-  their time grows with the cube of the number of levels (e.g. about 35
-  s versus 1 s with the phylogeny for 1000 species and 10 sites). Give
-  the phylogeny itself when there is one. With `bayes = TRUE`, the model
-  is given to INLA with one of the sparse representations of
-  `sparse_method`; use `sparse = FALSE` for the dense INLA model of
-  earlier versions (see `sparse_method`).
-
-  With `bayes = FALSE`, the variances (for gaussian models, relative to
-  the residual variance; for binomial and poisson models fitted with
-  `method = "PQL"`, at each PQL iteration) are estimated with
-  [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) and the analytic
-  gradient of the likelihood, with a relative tolerance `reltol = 1e-10`
-  by default. The gradient needs the entries of the inverse of the
-  sparse matrix on its pattern (its selected inverse, from the Cholesky
-  factor, in C++), which cost about as much as a factorization. As for
-  `method = "Laplace"`, the variances are optimized multiplied by their
-  `scale_factors`, with a lower bound of zero (in practice \\10^{-12}\\,
-  reported as zero). As a phylogenetic term such as `1|sp__` and its
-  non-phylogenetic partner `1|sp` are nearly confounded, the likelihood
-  can have a local optimum where both variances are positive, and a
-  better one where one of them is zero; the optimization is thus also
-  started from the two "corners" where one of these variances has their
-  sum and the other is zero, and the best solution is kept (each corner
-  is first tried with a few iterations, and the optimization goes on
-  only if it is then already better). The derivative-free optimizers of
-  earlier versions can still be used with `optimizer = "subplex"`,
-  `"nelder-mead-nlopt"` or `"bobyqa"` (with `reltol = 1e-8` by default);
-  `"lbfgs"` also uses [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)
-  and the gradient. `ranef(condVar = TRUE)` uses the selected inverse
-  too.
-
-  The sparse precision matrix exists because the trait evolves along the
-  branches as a Markov process (the value at a node depends only on its
-  parent). This is not limited to Brownian motion: any model that is
-  Brownian motion on a tree with transformed branch lengths can be used
-  by passing the transformed phylogeny in `cov_ranef`, e.g. an
-  Ornstein-Uhlenbeck (OU) model with a fixed \\\alpha\\
-  (`phylolm::transf.branch.lengths(tree, model = "OUfixedRoot", parameters = list(alpha = a))$tree`
-  or `geiger::rescale(tree, "OU", alpha = a)`), Pagel's \\\lambda\\,
-  \\\kappa\\, or \\\delta\\, or early burst. As with `sparse = FALSE`,
-  the parameters of these models (e.g. \\\alpha\\) are not estimated by
-  `pglmm()`; they can be chosen by fitting the model over a grid of
-  values and comparing the log-likelihoods, which is fast with
-  `sparse = TRUE`. With `standardize_cov = "diag"` or `"det"`, the
-  overall scale of the transformed tree (e.g. \\\sigma^2\\ of the OU
-  model) has no effect. The OU transformation is exact for ultrametric
-  trees; for non-ultrametric trees, check that it matches the assumption
-  about the root. Covariance matrices that cannot be written as a tree
-  with non-negative branch lengths (e.g. an arbitrary similarity matrix)
-  are used through their (dense) inverse; give the transformed phylogeny
-  itself, not its covariance matrix, if it has been rounded.
+  `random.effects`). Both give the same model; the time and memory of
+  the sparse code grow about linearly with the number of species, so
+  that models with thousands of species can be fitted. `sparse = FALSE`
+  is kept as a reference. See
+  [pglmm-engines](https://daijiang.github.io/phyr/reference/pglmm-engines.md)
+  for how the models are fitted.
 
 - standardize_cov:
 
@@ -800,10 +547,9 @@ pglmm(
   the random terms are the variances of an average level, on the same
   scale as those of terms without covariance matrix (such as `1|sp`) and
   as those of other software; `"det"`, divided by the largest element
-  and then to a determinant of one (the default before phyr 1.9.7, which
-  reproduces earlier results, Ives and Helmus 2011 and `pez`); `"none"`,
-  as given (a phylogeny on the scale of its branch lengths). `TRUE` and
-  `FALSE`, the values of earlier versions, are `"det"` and `"none"`. The
+  and then to a determinant of one (as Ives and Helmus 2011 and the
+  `pez` package); `"none"`, as given (a phylogeny on the scale of its
+  branch lengths). `TRUE` and `FALSE` are `"det"` and `"none"`. The
   likelihood, the fixed effects, the random effects of
   [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) and
   the predictions do not depend on this choice; only the scale of the
@@ -814,144 +560,24 @@ pglmm(
 - method:
 
   For binomial (logit link) and poisson models with `bayes = FALSE`, the
-  approximation of the likelihood (the other families, and binomial
-  models with the probit or cloglog link, are always fitted with
-  `"Laplace"`): `"Laplace"` (default since phyr 1.5.0) for the Laplace
-  approximation of the marginal likelihood, as in
-  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html) (with
-  `nAGQ = 1`) and `glmmTMB`, or `"PQL"` for penalized quasi-likelihood
-  (the default of earlier versions, and with `random.effects` before
-  phyr 1.9.0). PQL is known to underestimate the variances of random
-  terms, and to shrink the fixed effects towards zero, for binary data
-  and counts with small means; the Laplace approximation is much less
-  biased, and its log-likelihood approximates the marginal likelihood of
-  the model, so that it can be used for likelihood ratio tests
-  ([`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md))
-  and AIC (the log-likelihood of PQL is that of a gaussian model of the
-  working response). Ignored for gaussian models (their likelihood is
-  exact) and with `bayes = TRUE`.
-
-  With `"Laplace"`, the model is always fitted with the precision
-  matrices used by `sparse = TRUE`, whatever the value of `sparse`: a
-  phylogeny gives the sparse precision matrix of all its nodes, and a
-  covariance matrix in `cov_ranef` its (dense) inverse. The time to fit
-  a model thus grows about linearly with the number of species, and
-  nested terms, `repulsion` and `random.effects` are supported (except a
-  singular covariance matrix of the observations, see `random.effects`).
-  The mode of the random effects (including the observation-level term
-  `1|obs`) is found by Newton iterations. The variances of the random
-  terms are estimated first with the fixed effects at the mode (as
-  `glmer(nAGQ = 0)`); this is the final fit with `REML = TRUE`, where
-  the fixed effects are integrated out (as `glmmTMB(REML = TRUE)`) and
-  their covariance matrix is conditional on the variances. With
-  `REML = FALSE`, the fixed effects and the variances are then estimated
-  jointly (as `glmer(nAGQ = 1)` and `glmmTMB`), and the covariance
-  matrix of the fixed effects is from the inverse of the (numerical)
-  Hessian of the log-likelihood over the fixed effects and the standard
-  deviations of the random terms, as in these packages. The optimizer is
-  [`nlminb()`](https://rdrr.io/r/stats/nlminb.html), on the scale of the
-  variances multiplied by their `scale_factors` (the variances of an
-  average level, with a lower bound of zero; the default starting values
-  are 0.25 on this scale), and of the dispersion parameter of the
-  families that have one, on a scale where zero is the simpler model
-  when there is one (\\1/\theta\\ of negative binomial models, 1/shape
-  of Gamma models, \\1/\phi\\ of beta and beta-binomial models, and the
-  odds \\zi / (1 - zi)\\ of zero inflation), with analytic gradients,
-  restarted from the corners of the variances of phylogenetic terms and
-  their partners (see `sparse`); `optimizer`, `tol.pql` and `maxit.pql`
-  are not used.
-  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) gives
-  the conditional modes of the random effects, and `condVar = TRUE`
-  their conditional standard deviations from the Hessian of the Laplace
-  approximation (conditional on the estimates of the parameters).
-  [`pglmm_iV()`](https://daijiang.github.io/phyr/reference/pglmm_iV.md)
-  gives the inverse of the covariance matrix of the working response at
-  the mode.
-
-  Choosing between them:
-
-  - `"PQL"` (the default of earlier versions): often faster (about 1–3
-    times with `sparse = TRUE`), supports every model of binomial (logit
-    link) and poisson data (including singular matrices in
-    `random.effects`, with `sparse = FALSE`), but no other family, and
-    gives the same estimates as earlier versions of phyr. But its
-    estimates are biased for binary data: compared with `"Laplace"` (and
-    `glmer()`/`glmmTMB`), the fixed effects were about 5–10% closer to
-    zero and the variances of random terms about 10–30% smaller in our
-    comparisons. For counts, the differences were small (variances a few
-    percent smaller). Its log-likelihood is not that of the model, so
-    AIC and likelihood ratio tests (including tests for phylogenetic
-    signal with
-    [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md))
-    are only rough approximations.
-
-  - `"Laplace"` (default): gives the same estimates and log-likelihood
-    as [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html) and
-    `glmmTMB` (to optimizer tolerance), much less biased estimates
-    (about unbiased fixed effects with `REML = FALSE`, and the least
-    biased phylogenetic variance with `REML = TRUE`), and a
-    log-likelihood that can be used for AIC and likelihood ratio tests.
-    Still much faster than `glmmTMB` for large phylogenies (e.g. 1 s
-    versus about 60 s for 2000 species). Use it when the variances of
-    random terms, tests of phylogenetic signal, or model comparisons
-    matter, especially for binary data. It is an approximation too: for
-    binary data with few observations per species, the variances
-    (especially the phylogenetic one) remain underestimated with
-    `REML = FALSE`, as with any maximum likelihood fit; `REML = TRUE`
-    reduces this bias.
+  approximation of the likelihood: `"Laplace"` (default), the Laplace
+  approximation, as
+  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html) and
+  `glmmTMB`, or `"PQL"`, penalized quasi-likelihood, often faster but
+  biased for binary data and small counts, and whose log-likelihood is
+  not that of the model. The other families, and binomial models with
+  the probit or cloglog link, are always fitted with `"Laplace"`.
+  Ignored for gaussian models and with `bayes = TRUE`. See
+  [pglmm-engines](https://daijiang.github.io/phyr/reference/pglmm-engines.md).
 
 - sparse_method:
 
   With `sparse = TRUE` and `bayes = TRUE`, how the phylogenetic terms
-  are given to INLA. `"precision"` (default): as a latent field over all
-  nodes of the phylogeny (tips and internal nodes, without the root),
-  with the sparse precision matrix of `sparse = TRUE`; the posterior of
-  the internal nodes (ancestral states) comes with the fit. `"flow"`: in
-  the phylogenetic flow representation of the phyf and fibre packages,
-  as independent rates of evolution \\r_b\\ on the branches, \\u_i =
-  \sum_b \ell_b r_b\\ for the branches \\b\\ from the root to tip \\i\\,
-  with \\r_b \sim N(0, \sigma^2 / \ell_b)\\ and \\\ell_b\\ the
-  (standardized) branch lengths. The trait then changes by \\\ell_b
-  r_b\\ along each branch, with variance \\\sigma^2 \ell_b\\, so that
-  the covariance matrix of the tips is the same as with `"precision"`
-  (Brownian motion), and the two give the same model; `"flow"` gives the
-  posterior of the rates, on the scale of the trait per unit of branch
-  length of the phylogenies in `cov_ranef`. For nested terms with
-  phylogenies (e.g. `(1 | sp__@site)`, `(1 | sp__@site__)`), the rates
-  are those of the pairs of branches (or of a branch and a level), from
-  the row-wise Kronecker product of the two flow matrices, with \\r \sim
-  N(0, \sigma^2 / (\ell_1 \ell_2))\\, which gives the covariance matrix
-  of the Kronecker product of the two covariance matrices. Terms without
-  phylogeny are the same with both methods. The estimates of the rates
-  (`"flow"`) or of the nodes of non-nested phylogenetic terms
-  (`"precision"`) are in `bayes_sparse$latent` of the fitted model. Both
-  methods report the marginal log-likelihood of the model (`logLik`;
-  with `"flow"`, INLA's value with the matrix `A` can differ from that
-  of `"precision"` by about one unit); `"flow"` is only available with
-  `bayes = TRUE` for now. Covariance matrices and the terms of
-  `random.effects` are given to INLA with their precision matrices with
-  both methods.
-  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) gives
-  the posterior summaries of the levels in the data (for phylogenies,
-  the tips; the internal nodes are in `bayes_sparse$latent`); with
-  `"flow"`, the value of a level is a sum of rates, whose posterior mean
-  is exact and whose other summaries come from 1000 samples of the joint
-  posterior (which needs `posterior.sample = TRUE`). With
-  `repulsion = TRUE`, the terms with repulsion are given to INLA with
-  their (sparse) precision matrix with both methods (see `sparse`):
-  their covariance matrix, the inverse of that of the phylogeny, has no
-  sparse flow representation. With `"flow"`, the rates are linked to the
-  observations by the matrix `A` of `control.predictor` of INLA (as in
-  fibre), so `inla.model` has more fitted values than observations (the
-  first ones are those of the observations). `"flow"` is slower: the
-  matrix factorized by INLA links each branch to all the branches above
-  and below it (instead of each node to its parent only with
-  `"precision"`), so its size grows with the number of branches from the
-  root to the tips. In our tests, the two took about the same time up to
-  1000 species, and `"flow"` was about 1.5 to 3.5 times slower for 5000
-  to 20000 species or for community models (species by sites), and 60
-  times slower for a very unbalanced (ladder-like) phylogeny of 1000
-  species. Use it when the posterior of the rates is of interest.
+  are given to INLA: `"precision"` (default), as a latent field over all
+  the nodes of the phylogeny, or `"flow"`, as independent rates of
+  evolution on the branches (the same model, with the posterior of the
+  rates). See
+  [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md).
 
 - weights:
 
@@ -1330,13 +956,12 @@ An object (list) of class `communityPGLMM` with the following elements:
   (`REML = FALSE`). For gaussian models with `REML = TRUE`, it is the
   restricted log-likelihood of `lmer()`, `glmmTMB()` and
   [`nlme::lme()`](https://rdrr.io/pkg/nlme/man/lme.html) (the likelihood
-  integrated over the fixed effects); versions of phyr before 1.5.0
-  added \\\log\|X'X\|/2\\ to it. For binomial and poisson models fitted
-  with `method = "PQL"`, it is an approximation from the gaussian model
-  of the working response; with `method = "Laplace"`, it is the Laplace
-  approximation of the (restricted) marginal log-likelihood, the same as
-  that of `glmer()` and `glmmTMB()`. If `bayes = TRUE`, this is the
-  marginal log-likelihood of INLA
+  integrated over the fixed effects). For binomial and poisson models
+  fitted with `method = "PQL"`, it is an approximation from the gaussian
+  model of the working response; with `method = "Laplace"`, it is the
+  Laplace approximation of the (restricted) marginal log-likelihood, the
+  same as that of `glmer()` and `glmmTMB()`. If `bayes = TRUE`, this is
+  the marginal log-likelihood of INLA
 
 - AIC:
 
@@ -1455,10 +1080,10 @@ An object (list) of class `communityPGLMM` with the following elements:
 
 - convcode:
 
-  the convergence code of the optimizer
+  0 if the optimizer converged, otherwise its convergence code
   ([`optim`](https://rdrr.io/r/stats/optim.html),
-  [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) or `nloptr`; 0 for
-  success). This is set to NULL if `bayes = TRUE`
+  [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) or the status of
+  `nloptr`). This is set to NULL if `bayes = TRUE`
 
 - niter:
 
@@ -1534,12 +1159,11 @@ before fitting, as set by `standardize_cov`:
 
   \\V\\ is divided by its largest element, then by \\\det(V)^{1/n}\\, so
   that \\\det(V\_{\rm std}) = 1\\ (Ives and Helmus 2011, and the `pez`
-  package; the default of phyr before 1.9.7, `standardize_cov = TRUE`).
-  The first step removes the scale of the branch lengths; the second
-  makes the scale depend on the number of levels: the mean diagonal of
-  \\V\_{\rm std}\\ grows roughly in proportion to it (for random trees,
-  about 4 with 20 species and in the hundreds with a few thousand
-  species).
+  package; `standardize_cov = TRUE`). The first step removes the scale
+  of the branch lengths; the second makes the scale depend on the number
+  of levels: the mean diagonal of \\V\_{\rm std}\\ grows roughly in
+  proportion to it (for random trees, about 4 with 20 species and in the
+  hundreds with a few thousand species).
 
 - `"none"`:
 
@@ -1836,27 +1460,27 @@ d$Y <- Y.sp + Y.site + Y.attract + Y.e
 
 # Analyze the model
 pglmm(Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d, cov_ranef = list(sp = phy))
-#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variance of 1|sp__ is (close to) zero; see ?pglmm_is_singular
 #> Linear mixed model fit by restricted maximum likelihood
 #> 
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site)
 #> 
 #> logLik    AIC    BIC 
-#> -47.12 106.25 113.31 
+#> -40.45  92.91  99.98 
 #> 
 #> Random effects:
 #>             Variance Std.Dev
-#> 1|sp          0.1487  0.3856
+#> 1|sp          1.4223  1.1926
 #> 1|sp__        0.0000  0.0000
-#> 1|site        0.0000  0.0000
-#> 1|sp__@site   3.4002  1.8440
-#> residual      0.8657  0.9305
+#> 1|site        0.5594  0.7479
+#> 1|sp__@site   1.2414  1.1142
+#> residual      0.1612  0.4015
 #> 
 #> Number of observations: 24; groups: sp, 6; site, 4
 #> 
 #> Fixed effects:
-#>                Value Std.Error Zscore Pvalue
-#> (Intercept) -0.17353   0.63569 -0.273 0.7849
+#>               Value Std.Error Zscore Pvalue
+#> (Intercept) -0.7202    0.7148 -1.008  0.314
 #> 
 
 # Display random effects: the function `pglmm_plot_ranef()` does what
@@ -1956,31 +1580,30 @@ mod.r <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__),
 mod.f <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
                (1|sp__@site__),
                data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
-#> boundary (singular) fit: the variance of 1|sp is (close to) zero; see ?pglmm_is_singular
 mod.f
 #> Linear mixed model fit by restricted maximum likelihood
 #> 
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
 #> 
 #> logLik    AIC    BIC 
-#> -702.1 1422.3 1455.6 
+#> -660.5 1338.9 1372.3 
 #> 
 #> Random effects:
 #>               Variance Std.Dev
-#> 1|sp           0.00000  0.0000
-#> 1|sp__        14.11690  3.7572
-#> 1|site         0.73528  0.8575
-#> 1|site__       6.29296  2.5086
-#> 1|sp__@site    7.86762  2.8049
-#> 1|sp@site__    5.16314  2.2723
-#> 1|sp__@site__ 26.88733  5.1853
-#> residual       0.03877  0.1969
+#> 1|sp             0.883  0.9397
+#> 1|sp__           1.702  1.3046
+#> 1|site           0.638  0.7987
+#> 1|site__        12.114  3.4806
+#> 1|sp__@site      5.022  2.2409
+#> 1|sp@site__      2.692  1.6408
+#> 1|sp__@site__   37.744  6.1436
+#> residual         0.270  0.5196
 #> 
 #> Number of observations: 300; groups: sp, 20; site, 15
 #> 
 #> Fixed effects:
-#>               Value Std.Error Zscore Pvalue
-#> (Intercept) 0.14844   3.03855 0.0489  0.961
+#>             Value Std.Error Zscore Pvalue
+#> (Intercept) 3.024     3.234  0.935   0.35
 #> 
 
 # anova() compares the two fits (REML fits with the same fixed effects). Its
@@ -1990,9 +1613,9 @@ anova(mod.r, mod.f)
 #> mod.r: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__)
 #> mod.f: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
 #> 
-#>       npar    AIC    BIC  logLik deviance Chisq Df Pr(>Chisq)    
-#> mod.r    8 1465.3 1494.9 -724.63   1449.3                        
-#> mod.f    9 1422.3 1455.6 -702.13   1404.3    45  1  1.971e-11 ***
+#>       npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)    
+#> mod.r    8 1362.7 1392.3 -673.33   1346.7                         
+#> mod.f    9 1338.9 1372.3 -660.47   1320.9 25.722  1  3.944e-07 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 
@@ -2002,13 +1625,13 @@ anova(mod.r, mod.f)
 # gives a parametric bootstrap p-value instead.
 pglmm_profile_LRT(mod.f, re.number = which(names(mod.f$ss) == "1|sp__@site__"))
 #> $LR
-#> [1] 43.30076
+#> [1] 24.36777
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 2.347004e-11
+#> [1] 3.979463e-07
 #> 
 #> $method
 #> [1] "profile"
@@ -2023,8 +1646,8 @@ mod.f.ml <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) 
                   (1|sp__@site__),
                   data = d, cov_ranef = list(sp = phy.sp, site = phy.site),
                   REML = FALSE, s2.init = mod.f$ss^2)
-#> boundary (singular) fit: the variance of 1|sp is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variance of 1|sp__ is (close to) zero; see ?pglmm_is_singular
 mod.f.ml$logLik
-#> [1] -704.1306
+#> [1] -662.4922
 # }
 ```

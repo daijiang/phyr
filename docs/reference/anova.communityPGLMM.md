@@ -55,3 +55,29 @@ the chi-square test is conservative: for one variance, it is about twice
 the correct one (see also
 [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md),
 which halves it).
+
+## Examples
+
+``` r
+# community data: abundance of each species at each site
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+dat$shade <- envi$shade[match(dat$site, envi$site)]
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, cov_ranef = list(sp = phy)
+)
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+fit0 <- pglmm(freq ~ shade + (1 | sp) + (1 | site), data = dat)
+#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
+anova(fit0, fit)
+#> fit0: freq ~ shade + (1 | sp) + (1 | site)
+#> fit: freq ~ shade + (1 | sp__) + (1 | site)
+#> 
+#>      npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)
+#> fit0    5 945.68 962.77 -467.84   935.68                     
+#> fit     6 946.82 967.32 -467.41   934.82 0.8658  1     0.3521
+```

@@ -42,7 +42,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Predicted PCD with species pool</h1>
-      <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/R/pcd.R" class="external-link"><code>R/pcd.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/R/diversity-beta.R" class="external-link"><code>R/diversity-beta.R</code></a></small>
       <div class="d-none name"><code>pcd_pred.Rd</code></div>
     </div>
 
@@ -82,7 +82,8 @@ var-cov matrix of a phylogeny is).</p></dd>
 
 <dt id="arg-cpp">cpp<a class="anchor" aria-label="anchor" href="#arg-cpp"></a></dt>
 <dd><p>Whether to use loops written with c++, default is TRUE. If you came across with errors, try to
-set cpp = FALSE. This normally will run without errors, but slower.</p></dd>
+set cpp = FALSE. This normally will run without errors, but slower. The random draws of the
+two differ, so that the same seed gives different (equally valid) estimates of <code>psv_bar</code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -102,6 +103,20 @@ the whole phylogeny (from its root), so that a phylogeny and its var-cov
 matrix give the same results.</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># the expected PCD of random pairs of sites, used by pcd()</span></span></span>
+<span class="r-in"><span><span class="va">pp</span> <span class="op">&lt;-</span> <span class="fu">pcd_pred</span><span class="op">(</span><span class="va">comm_a</span>, tree <span class="op">=</span> <span class="va">phylotree</span>, reps <span class="op">=</span> <span class="fl">100</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="va">pp</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> List of 5</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ nsp_pool: int 15</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ psv_bar : Named num [1:6] 0.767 0.507 0.405 0.57 0.716 ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ..- attr(*, "names")= chr [1:6] "1" "5" "6" "4" ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ psv_pool: num 0.835</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ nsr     : num [1:6] 1 5 6 4 2 3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ sp_pool : chr [1:15] "Achillea_millefolium" "Aralia_nudicaulis" "Apocynum_androsaemifolium" "Chimaphila_umbellata" ...</span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

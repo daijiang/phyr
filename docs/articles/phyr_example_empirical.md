@@ -1,7 +1,5 @@
 # pglmm example with empirical data
 
-## communityPGLMM Example on Simple Empirical Dataset
-
 This vignette will show a complete analysis example for `pglmm` on a
 simple empirical dataset. The dataset is taken from [Dinnage
 (2009)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0007071).
@@ -135,9 +133,9 @@ summary(mod)
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
-#>                Value Std.Error  Zscore    Pvalue    
-#> (Intercept) -2.85914   0.44982 -6.3562 2.068e-10 ***
-#> disturbance  0.83034   0.34282  2.4221   0.01543 *  
+#>               Value Std.Error Zscore   Pvalue    
+#> (Intercept) -2.8591    0.4498 -6.356 2.07e-10 ***
+#> disturbance  0.8303    0.3428  2.422   0.0154 *  
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -160,11 +158,11 @@ confint(mod)
 #>                       2.5 %     97.5 %
 #> (Intercept)      -3.7407752 -1.9775079
 #> disturbance       0.1584316  1.5022566
-#> 1|sp              1.1975320  5.4520904
-#> 1|sp__            0.0000000  5.1120932
+#> 1|sp              1.1975321  5.4520904
+#> 1|sp__            0.0000000  5.1120931
 #> 1|site            0.0000000  0.1601013
-#> disturbance|sp    0.9380265  6.0951272
-#> disturbance|sp__  0.0000000  5.8164802
+#> disturbance|sp    0.9380268  6.0951270
+#> disturbance|sp__  0.0000000  5.8164774
 #> 1|sp__@site       0.1533505  1.1051691
 ```
 
@@ -221,7 +219,7 @@ colnames(LRTs) <- names(mod$ss)
 t(LRTs)
 #>                  LR           df Pr           method   
 #> 1|sp             29.1596      1  3.332738e-08 "profile"
-#> 1|sp__           0.3435193    1  0.2789024    "profile"
+#> 1|sp__           0.3435194    1  0.2789024    "profile"
 #> 1|site           2.546585e-11 1  1            "profile"
 #> disturbance|sp   8.051238     1  0.002273628  "profile"
 #> disturbance|sp__ 2.546585e-11 1  1            "profile"
@@ -278,22 +276,21 @@ cat("Undisturbed phylogenetic clustering test:\n")
 #> Undisturbed phylogenetic clustering test:
 phyr::pglmm_profile_LRT(mod_undisturbed, re.number = 4)
 #> $LR
-#> [1] 0.06368177
+#> [1] 0.06369078
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 0.4003843
+#> [1] 0.4003774
 #> 
 #> $method
 #> [1] "profile"
 ```
 
-Indeed! The original results hold up to this model-based test of the
-same question. Whew! (╹◡╹)凸 We can also get an idea of how well the
-model fits the data by plotting the observed and predicted values of the
-model side-by-side.
+The original results hold up to this model-based test of the same
+question. We can also get an idea of how well the model fits the data by
+plotting the observed and predicted values of the model side-by-side.
 
 ``` r
 
@@ -330,23 +327,23 @@ summary(mod_bayes)
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -611.7          1122.0          1101.1 
+#>          -611.8          1122.0          1101.2 
 #> 
 #> Random effects:
 #>                  Variance Std.Dev lower.CI upper.CI
-#> 1|sp              2.68424  1.6384 1.383892   4.8088
-#> 1|sp__            0.63898  0.7994 0.007085   3.7100
-#> 1|site            0.03239  0.1800 0.000566   0.1591
-#> disturbance|sp    2.48435  1.5762 1.064119   4.9078
-#> disturbance|sp__  0.63123  0.7945 0.004975   4.0661
-#> 1|sp__@site       0.45219  0.6725 0.148202   1.0034
+#> 1|sp              2.67824  1.6365 1.382393    4.790
+#> 1|sp__            0.64188  0.8012 0.007823    3.696
+#> 1|site            0.04152  0.2038 0.000745    0.221
+#> disturbance|sp    2.49029  1.5781 1.065235    4.938
+#> disturbance|sp__  0.59076  0.7686 0.003154    3.991
+#> 1|sp__@site       0.45208  0.6724 0.147899    1.004
 #> 
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -3.27994   0.46893 -4.30867 -2.44073
-#> disturbance  0.94590   0.43813  0.09341  1.83682
+#> (Intercept) -3.28896   0.47536 -4.32683 -2.43900
+#> disturbance  0.95454   0.45175  0.07845  1.88777
 ```
 
 “pc.prior.auto” is the default prior of
@@ -382,7 +379,7 @@ density). For the random effects these aren’t too meaningful, but they
 can help distinguish genuine effects in the fixed effects. If these
 credible intervals overlap zero in the fixed effects, the density will
 be plotted with a lighter color to suggest it is not a strong effect.
-Here, the credible interval of `disturbance` (0.09 to 1.84) is wider
+Here, the credible interval of `disturbance` (0.08 to 1.89) is wider
 than its Wald interval from the maximum likelihood fit, and the evidence
 for an effect of disturbance is weaker than that for the species
 effects.
@@ -468,7 +465,7 @@ flavors of R², and supports `phyr`’s `pglmm` model object. Let’s try it!
 #> Models of class pglmm do not have a R2_resid method.
 #> Models of class pglmm with bayes = TRUE do not have a R2_lik method.
 #>   R2_pred 
-#> 0.4539718
+#> 0.4533075
 ```
 
 There we go! R²_(pred) = 0.47 for `mod` and 0.45 for `mod_bayes`! We can
@@ -527,13 +524,13 @@ obs_mod_bayes = mod_bayes$data$pres
 roc_mod_bayes <- pROC::roc(obs_mod_bayes, pred_mod_bayes, percent = T,
                            direction = "<", levels = c(0,1))
 (AUC_bayes = pROC::auc(roc_mod_bayes))
-#> Area under the curve: 93.24%
+#> Area under the curve: 93.22%
 (roc_mod_bayes2 <- pROC::coords(roc_mod_bayes, "best", ret = c("sens", "spec"),
                            transpose = F) / 100)
 #>   sensitivity specificity
-#> 1   0.8807018    0.835443
+#> 1   0.8877193   0.8267821
 (TSS_bayes = roc_mod_bayes2[1, "sensitivity"] + roc_mod_bayes2[1, "specificity"] - 1)
-#> [1] 0.7161448
+#> [1] 0.7145014
 plot(ROCR::performance(ROCR::prediction(pred_mod_bayes, obs_mod_bayes), measure = "tpr", 
                         x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
@@ -556,7 +553,7 @@ obs_mod_bayes_no_phy = mod_bayes_no_phy$data$pres
 roc_mod_bayes_no_phy <- pROC::roc(obs_mod_bayes_no_phy, pred_mod_bayes_no_phy,
                                   percent = T, direction = "<", levels = c(0,1))
 (AUC_bayes_no_phy = pROC::auc(roc_mod_bayes_no_phy))
-#> Area under the curve: 90.34%
+#> Area under the curve: 90.33%
 (roc_mod_bayes_no_phy2 <- pROC::coords(roc_mod_bayes_no_phy, "best", 
                                        ret = c("sens", "spec"), transpose = F) / 100)
 #>   sensitivity specificity
@@ -572,5 +569,5 @@ plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_
 
 Including species’ phylogenetic relationships in the model indeed
 improved the model performance. After dropping the phylogenetic random
-terms from the model, `AUC` decreased from 0.9324 to 0.9034 and `TSS`
-decreased from 0.7161 to 0.6648.
+terms from the model, `AUC` decreased from 0.9322 to 0.9033 and `TSS`
+decreased from 0.7145 to 0.6648.

@@ -12,3 +12,10 @@ comm_b
 ## Format
 
 A data frame with 15 sites and 9 species.
+
+## Examples
+
+``` r
+dim(comm_b)
+#> [1] 15  9
+```

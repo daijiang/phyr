@@ -63,3 +63,36 @@ For the families other than gaussian, fitted with `method = "Laplace"`
 (the default), the log-likelihoods are the Laplace approximations of the
 (restricted) marginal log-likelihood (for `REML = FALSE`, with the fixed
 effects at their estimates; for `REML = TRUE`, integrated out).
+
+## Examples
+
+``` r
+# community data: abundance of each species at each site
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+dat$shade <- envi$shade[match(dat$site, envi$site)]
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, cov_ranef = list(sp = phy)
+)
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+# test of the phylogenetic term 1|sp__ (the second random term)
+names(fit$ss)
+#> [1] "1|sp"     "1|sp__"   "1|site"   "residual"
+pglmm_profile_LRT(fit, re.number = 2)
+#> $LR
+#> [1] 0.8657666
+#> 
+#> $df
+#> [1] 1
+#> 
+#> $Pr
+#> [1] 0.176065
+#> 
+#> $method
+#> [1] "profile"
+#> 
+```

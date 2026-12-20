@@ -62,7 +62,7 @@ will be helpful."><meta property="og:image" content="https://daijiang.github.io/
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Phylogenetic Generalized Linear Mixed Model for Comparative Data</h1>
-      <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/R/pglmm_compare.R" class="external-link"><code>R/pglmm_compare.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/R/pglmm-compare.R" class="external-link"><code>R/pglmm-compare.R</code></a></small>
       <div class="d-none name"><code>pglmm_compare.Rd</code></div>
     </div>
 
@@ -190,7 +190,8 @@ likelihood estimates, comparable with <code><a href="https://rdrr.io/pkg/lme4/ma
 <dt id="arg-optimizer">optimizer<a class="anchor" aria-label="anchor" href="#arg-optimizer"></a></dt>
 <dd><p>Optimizer to use. Options: <code>"lbfgs"</code> (L-BFGS with analytic gradient;
 default for Gaussian, also available for binomial/Poisson), <code>"nelder-mead-nlopt"</code>
-(default for binomial/Poisson), <code>"bobyqa"</code>, <code>"Nelder-Mead"</code>, or <code>"subplex"</code>.
+(default for binomial/Poisson), <code>"bobyqa"</code>, <code>"Nelder-Mead"</code>, <code>"subplex"</code>,
+or <code>"nlminb"</code> (the same as <code>"lbfgs"</code>).
 <code>"Nelder-Mead"</code> is from the stats package; all others are from the nloptr package.
 With <code>sparse = TRUE</code>, the default (and <code>"lbfgs"</code>) is <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> with the
 analytic gradient of the likelihood (see <code>sparse</code>); <code>"subplex"</code>,
@@ -236,8 +237,8 @@ argument <code>bayes</code> of <code><a href="pglmm.html">pglmm()</a></code> for
 <dt id="arg-reltol">reltol<a class="anchor" aria-label="anchor" href="#arg-reltol"></a></dt>
 <dd><p>A control parameter dictating the relative tolerance
 for convergence in the optimization; see <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">optim</a></code>. By default <code>1e-10</code>
-(<code>1e-8</code> with the derivative-free optimizers of <code>sparse = TRUE</code>; <code>1e-6</code>,
-the value in the usage, with <code>sparse = FALSE</code>), for each run of the optimizer,
+(<code>1e-8</code> with the derivative-free optimizers of <code>sparse = TRUE</code>; the value in the
+usage, <code>1e-6</code>, is not used unless given), for each run of the optimizer,
 including each PQL iteration of binomial and poisson models; with <code>bayes = TRUE</code>, the
 maximum likelihood fit of <code>ML.init</code> uses the default of <code>bayes = FALSE</code>. With <code>method = "Laplace"</code>, the relative tolerance
 of <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> (default <code>1e-10</code>); <code>maxit</code> is then its maximum number of
@@ -283,40 +284,12 @@ when doing a Bayesian PGLMM? Ignored if <code>bayes = FALSE</code>.</p></dd>
 
 
 <dt id="arg-prior">prior<a class="anchor" aria-label="anchor" href="#arg-prior"></a></dt>
-<dd><p>The prior of the variances of the random terms. Only used if
-<code>bayes = TRUE</code>. There are currently four options:
-"pc.prior.auto" (the default since the version after phyr 1.9.7), a penalized complexity
-prior (<a href="https://arxiv.org/abs/1403.4630v3" class="external-link">Simpson et al. 2017</a>) on the standard
-deviation of each random term, with parameters chosen from the data: for gaussian models,
-\(P(sd &gt; 3 s) = 0.01\), with \(s\) the residual standard deviation of the linear model of
-the fixed effects (<code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm()</a></code>); for the other families, \(P(sd &gt; 1) = 0.1\) on the scale of
-the link function. The standard deviation is the square root of the variance of the term
-(<code>s2r</code> or <code>s2n</code>): with <code>standardize_cov = "diag"</code> (the default), that of a level
-of a term with a covariance matrix (whose mean diagonal is one); with <code>"det"</code> or
-<code>"none"</code>, that of a level is <code>sqrt(scale_factors)</code> times larger. For random slopes
-(e.g. <code>x|sp__</code>), whose standard deviation is per unit of the covariate, the bound
-(\(3 s\) or 1) is divided by the root mean square of the covariate, so that the prior does
-not depend on its units (as for intercepts, on the scale of the response). It is weakly
-informative: it shrinks the variances that the data do not support towards zero, but not onto
-it. It also shrinks large variances on the scale of the link function of the other families
-when the data say little about them: in simulations of binary data of 40 species at 10 sites
-with a phylogenetic variance of 3 (on the logit scale), its posterior means averaged 2.4,
-while the maximum likelihood estimates averaged 3.2; when such variances are expected, set
-the bound with <code>prior = "pc.prior"</code> and <code>prior_mu</code> (e.g. <code>prior_mu = 5</code>
-gave 3.7). "inla.default" uses the default priors of
-<code>INLA</code> (the default of <code><a href="pglmm.html">pglmm()</a></code> before), log-gamma(1, 5e-5) on the precisions, which
-puts most of its weight on variances near 1e-4: when the data do not tell a variance from
-zero (e.g. <code>1|sp</code> and <code>1|sp__</code> with few species, or nested terms with binary data),
-its posterior collapses onto it, and a warning says so. In simulations of
-<code>y ~ x + (1|sp__) + (1|site) + (1|sp__@site)</code>, "pc.prior.auto" avoided these
-collapses, and its 95\<!-- % credible intervals of the variances covered the true values -->
-90-97\<!-- % of the time (as the profile likelihood intervals of \code{bayes = FALSE}); with -->
-"inla.default", 30-90\<!-- %. "pc.prior" sets the parameters of this prior with \code{prior_mu} -->
-and <code>prior_alpha</code>, \(P(sd &gt; mu) = alpha\) (see <code>INLA::inla.doc("pc.prec")</code>), the
-same for all terms (for random slopes, the sd per unit of the covariate);
-"uninformative" sets a very flat one, \(P(sd &gt; 100) = 0.99\) (generally not recommended,
-but it may give estimates closer to the maximum likelihood estimates). The residual variance
-of gaussian models keeps the default prior of INLA with all options.</p></dd>
+<dd><p>The prior of the variances of the random terms (<code>bayes = TRUE</code>):
+<code>"pc.prior.auto"</code> (the default), a weakly informative penalized complexity prior on
+the standard deviation of each term, with parameters chosen from the data;
+<code>"pc.prior"</code>, the same prior with the parameters <code>prior_mu</code> and
+<code>prior_alpha</code>; <code>"inla.default"</code>, the default priors of INLA; or
+<code>"uninformative"</code>, a very flat one. See <a href="pglmm-bayes.html">pglmm-bayes</a> for their details.</p></dd>
 
 
 <dt id="arg-prior-alpha">prior_alpha<a class="anchor" aria-label="anchor" href="#arg-prior-alpha"></a></dt>
@@ -342,13 +315,9 @@ estimates are those of the fit with <code>bayes = FALSE</code> and the sparse co
 Laplace approximation for the families other than gaussian), for all families; with
 <code>sparse = FALSE</code>, of the dense code for gaussian models, of PQL for binomial and
 poisson models, and of the sparse code for the other families (only with random terms in
-the formula). Zero-inflated models with
-<code>repulsion</code> use it unless <code>ML.init</code> is given, and INLA then uses a negative
-Hessian of the likelihood of at least zero (<code>control.inla = list(cmin = 0)</code>, unless
-given in <code>bayes_options</code>): from the default starting values, INLA could take minutes
-and end in a mode far from that of the posterior (e.g. a nested variance of 20 instead of
-0.2), and its posterior means varied, because the log density of a zero of these families
-is not concave and the contrasts of sister species have large variances under repulsion.</p></dd>
+the formula).
+Zero-inflated models with <code>repulsion</code> use it unless <code>ML.init</code> is given (see
+<a href="pglmm-bayes.html">pglmm-bayes</a>).</p></dd>
 
 
 <dt id="arg-s-init">s2.init<a class="anchor" aria-label="anchor" href="#arg-s-init"></a></dt>
@@ -434,10 +403,9 @@ phylogenies, <code>ape::vcv(tree)</code>) are standardized before fitting (see
 correlation matrix), so that the variances of the random terms are the variances of an
 average level, on the same scale as those of terms without covariance matrix (such as
 <code>1|sp</code>) and as those of other software; <code>"det"</code>, divided by the largest
-element and then to a determinant of one (the default before phyr 1.9.7, which reproduces
-earlier results, Ives and Helmus 2011 and <code>pez</code>); <code>"none"</code>, as given (a phylogeny on the scale of its branch lengths).
-<code>TRUE</code> and <code>FALSE</code>, the values of earlier versions, are <code>"det"</code> and
-<code>"none"</code>. The likelihood, the fixed effects, the random effects of <code><a href="ranef.html">ranef()</a></code> and
+element and then to a determinant of one (as Ives and Helmus 2011 and the <code>pez</code>
+package); <code>"none"</code>, as given (a phylogeny on the scale of its branch lengths).
+<code>TRUE</code> and <code>FALSE</code> are <code>"det"</code> and <code>"none"</code>. The likelihood, the fixed effects, the random effects of <code><a href="ranef.html">ranef()</a></code> and
 the predictions do not depend on this choice; only the scale of the variances of the terms
 with covariance matrices (and of their <code>s2.init</code> with <code>sparse = FALSE</code>) does.
 Not used when <code>random.effects</code> is given.</p></dd>
@@ -752,9 +720,9 @@ package <span class="pkg">phylolm</span> and its function <code>phyloglm</code>;
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1.220e+01 1.000e+00 2.387e-04 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                Value Std.Error  Zscore Pvalue</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.55658   1.09242 -0.5095 0.6104</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X1           0.81631   0.52078  1.5675 0.1170</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               Value Std.Error Zscore Pvalue</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.5566    1.0924 -0.509  0.610</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X1           0.8163    0.5208  1.567  0.117</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># test of phylogenetic signal (also printed above)</span></span></span>
@@ -824,9 +792,9 @@ package <span class="pkg">phylolm</span> and its function <code>phyloglm</code>;
 <span class="r-out co"><span class="r-pr">#&gt;</span> 7.333359 1.000000 0.003384 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                Value Std.Error  Zscore  Pvalue  </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.56419   0.89488 -0.6305 0.52839  </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X1           0.80547   0.48857  1.6486 0.09922 .</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               Value Std.Error Zscore Pvalue  </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.5642    0.8949 -0.630 0.5284  </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X1           0.8055    0.4886  1.649 0.0992 .</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -837,7 +805,7 @@ package <span class="pkg">phylolm</span> and its function <code>phyloglm</code>;
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Call:Y ~ X1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x793a6a1930&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x759b0c8468&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effect (phylogenetic signal s2):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     s2       Pr</span>

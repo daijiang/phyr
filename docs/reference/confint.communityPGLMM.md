@@ -9,7 +9,7 @@ random terms of a model fitted by
 
 ``` r
 # S3 method for class 'communityPGLMM'
-confint(object, parm, level = 0.95, ...)
+confint(object, parm, level = 0.95, ncores = getOption("phyr.ncores", 1L), ...)
 ```
 
 ## Arguments
@@ -33,6 +33,15 @@ confint(object, parm, level = 0.95, ...)
 - level:
 
   The confidence level.
+
+- ncores:
+
+  Number of cores to compute the limits of the profile intervals with:
+  forked processes on Linux, R sessions started for the call on macOS
+  and Windows. With one core, a plan of the future package is used if
+  one is set (e.g. `future::plan("multisession")`, with future.apply
+  installed). The default is `getOption("phyr.ncores", 1)`. The
+  intervals are the same.
 
 - ...:
 
@@ -113,7 +122,7 @@ confint(fit)
 #> (Intercept) -1.384258059 0.83991193
 #> shade        0.009499427 0.03588418
 #> 1|sp         0.000000000 1.91066115
-#> 1|sp__       0.000000000 3.24934716
+#> 1|sp__       0.000000000 3.24934714
 #> 1|site       0.000000000 0.25996778
-#> residual     2.710426523 3.97896486
+#> residual     2.710426595 3.97896486
 ```

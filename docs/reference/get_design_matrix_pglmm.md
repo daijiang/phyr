@@ -113,8 +113,8 @@ get_design_matrix(formula, data, random.effects, na.action = NULL)
   merged into one level, and if `V` is still singular, the dense code is
   used (`sparse = NULL`, not with `method = "Laplace"`). Binomial and
   poisson models with `random.effects` are fitted with the Laplace
-  approximation by default (PQL before phyr 1.9.0); no observation-level
-  term is added, as `random.effects` gives all the random terms.
+  approximation by default; no observation-level term is added, as
+  `random.effects` gives all the random terms.
 
 - na.action:
 
@@ -123,3 +123,30 @@ get_design_matrix(formula, data, random.effects, na.action = NULL)
 ## Value
 
 A list of design matrices.
+
+## Examples
+
+``` r
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+re <- prep_dat_pglmm(freq ~ 1 + (1 | sp__) + (1 | site), dat, cov_ranef = list(sp = phy))
+dm <- get_design_matrix(freq ~ 1, dat, re$random.effects)
+str(dm, max.level = 1)
+#> List of 9
+#>  $ St         :Formal class 'dgCMatrix' [package "Matrix"] with 6 slots
+#>  $ Zt         :Formal class 'dgCMatrix' [package "Matrix"] with 6 slots
+#>  $ X          : num [1:225, 1] 1 1 1 1 1 1 1 1 1 1 ...
+#>   ..- attr(*, "dimnames")=List of 2
+#>   ..- attr(*, "assign")= int 0
+#>  $ Y          : Named int [1:225] 0 3 8 0 0 15 14 0 2 0 ...
+#>   ..- attr(*, "names")= chr [1:225] "1" "2" "3" "4" ...
+#>  $ nested     : list()
+#>  $ q.nonNested: int 3
+#>  $ q.Nested   : int 0
+#>  $ size       : num [1:225] 1 1 1 1 1 1 1 1 1 1 ...
+#>  $ offset     : NULL
+```

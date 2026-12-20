@@ -16,7 +16,13 @@ LR\_{obs}\\) / (n\_{sim} + 1)\\.
 ## Usage
 
 ``` r
-pglmm_boot_LRT(full, reduced, nsim = 500, seed = NULL, ncores = 1)
+pglmm_boot_LRT(
+  full,
+  reduced,
+  nsim = 500,
+  seed = NULL,
+  ncores = getOption("phyr.ncores", 1L)
+)
 ```
 
 ## Arguments
@@ -39,9 +45,11 @@ pglmm_boot_LRT(full, reduced, nsim = 500, seed = NULL, ncores = 1)
 
 - ncores:
 
-  Number of cores to refit the models with
-  ([`parallel::mclapply()`](https://rdrr.io/r/parallel/mclapply.html);
-  one on Windows).
+  Number of cores to refit the models with: forked processes on Linux, R
+  sessions started for the call on macOS and Windows. With one core, a
+  plan of the future package is used if one is set (e.g.
+  `future::plan("multisession")`, with future.apply installed). The
+  default is `getOption("phyr.ncores", 1)`. The p-values are the same.
 
 ## Value
 

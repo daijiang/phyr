@@ -44,7 +44,7 @@ terms of a model fitted by pglmm() or pglmm_compare()."><meta property="og:image
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Confidence intervals for the parameters of a fitted pglmm</h1>
-      <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/R/pglmm-confint.R" class="external-link"><code>R/pglmm-confint.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/R/pglmm-inference.R" class="external-link"><code>R/pglmm-inference.R</code></a></small>
       <div class="d-none name"><code>confint.communityPGLMM.Rd</code></div>
     </div>
 
@@ -56,7 +56,7 @@ terms of a model fitted by <code><a href="pglmm.html">pglmm()</a></code> or <cod
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="co"># S3 method for class 'communityPGLMM'</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">object</span>, <span class="va">parm</span>, level <span class="op">=</span> <span class="fl">0.95</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">object</span>, <span class="va">parm</span>, level <span class="op">=</span> <span class="fl">0.95</span>, ncores <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"phyr.ncores"</span>, <span class="fl">1L</span><span class="op">)</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -77,6 +77,14 @@ zero inflation. Default: all.</p></dd>
 
 <dt id="arg-level">level<a class="anchor" aria-label="anchor" href="#arg-level"></a></dt>
 <dd><p>The confidence level.</p></dd>
+
+
+<dt id="arg-ncores">ncores<a class="anchor" aria-label="anchor" href="#arg-ncores"></a></dt>
+<dd><p>Number of cores to compute the limits of the profile intervals
+with: forked processes on Linux, R sessions started for the call on macOS
+and Windows. With one core, a plan of the future package is used if one is
+set (e.g. <code>future::plan("multisession")</code>, with future.apply installed). The
+default is <code>getOption("phyr.ncores", 1)</code>. The intervals are the same.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -149,9 +157,9 @@ the posterior marginals of the fixed effects and of the precisions of INLA.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -1.384258059 0.83991193</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> shade        0.009499427 0.03588418</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp         0.000000000 1.91066115</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__       0.000000000 3.24934716</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__       0.000000000 3.24934714</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1|site       0.000000000 0.25996778</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual     2.710426523 3.97896486</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual     2.710426595 3.97896486</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

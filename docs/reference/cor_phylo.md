@@ -21,7 +21,7 @@ cor_phylo(variates, species, phy,
           meas_errors = NULL,
           data = sys.frame(sys.parent()),
           REML = TRUE, 
-          method = c("bobyqa", "nelder-mead-r",
+          method = c("lbfgs", "bobyqa", "nelder-mead-r",
               "subplex", "nelder-mead-nlopt", "sann"),
           no_corr = FALSE,
           constrain_d = FALSE,
@@ -33,7 +33,8 @@ cor_phylo(variates, species, phy,
           verbose = FALSE,
           rcond_threshold = 1e-10,
           boot = 0,
-          keep_boots = c("fail", "none", "all"))
+          keep_boots = c("fail", "none", "all"),
+          ncores = getOption("phyr.ncores", 1L))
 
 # S3 method for class 'cor_phylo'
 boot_ci(mod, refits = NULL, alpha = 0.05, ...)
@@ -66,11 +67,12 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 - phy:
 
   Either a phylogeny of class `phylo` or a prepared variance-covariance
-  matrix. If it is a phylogeny, we will coerce tip labels to a character
-  vector, and convert it to a variance-covariance matrix assuming
-  brownian motion evolution. We will also standardize all var-cov
-  matrices to have determinant of one. Species of the phylogeny (or rows
-  and columns of the matrix) without data are dropped, with a message.
+  matrix (symmetric, with the species as row and column names). If it is
+  a phylogeny, we will coerce tip labels to a character vector, and
+  convert it to a variance-covariance matrix assuming brownian motion
+  evolution. We will also standardize all var-cov matrices to have
+  determinant of one. Species of the phylogeny (or rows and columns of
+  the matrix) without data are dropped, with a message.
 
 - covariates:
 
@@ -109,12 +111,15 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 
   Method of optimization using `nlopt` or
   [`optim`](https://rdrr.io/r/stats/optim.html). Options include
-  `"bobyqa"`, `"nelder-mead-nlopt"`, `"subplex"`, `"nelder-mead-r"`, and
-  `"sann"`. The first three are carried out by `nlopt`, and the latter
-  two by [`optim`](https://rdrr.io/r/stats/optim.html). See
+  `"lbfgs"`, `"bobyqa"`, `"nelder-mead-nlopt"`, `"subplex"`,
+  `"nelder-mead-r"`, and `"sann"`. The first four are carried out by
+  `nlopt`, and the latter two by
+  [`optim`](https://rdrr.io/r/stats/optim.html). `"lbfgs"` uses the
+  analytic gradient of the log-likelihood; the others are
+  derivative-free. See
   <https://nlopt.readthedocs.io/en/latest/NLopt_Algorithms/> for
-  information on the `nlopt` algorithms. Defaults to `"bobyqa"`
-  (previously `"nelder-mead-r"`).
+  information on the `nlopt` algorithms. Defaults to `"lbfgs"`
+  (previously `"bobyqa"`, and before that `"nelder-mead-r"`).
 
 - no_corr:
 
@@ -154,14 +159,14 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
   Logical: after `method` converges, restart the optimizer from its
   solution, alternating between another method (`"nelder-mead-r"` for
   `"bobyqa"`, `"bobyqa"` for the others) and `method`, until the
-  log-likelihood improves by less than `rel_tol` (relative). These
-  derivative-free optimizers can stop far from the optimum, and a
-  restart resets them: e.g. with 500 species, `"nelder-mead-r"` alone
-  stopped at a log-likelihood 56 units below the optimum in a
-  simulation, and `"bobyqa"` alone with a correlation of 0.08 instead of
-  0.46 in another, while both reached it with restarts. Also used for
-  bootstrap replicates. `FALSE` runs `method` once, as before. Defaults
-  to `TRUE`.
+  log-likelihood improves by less than `rel_tol` (relative). The
+  optimizers can stop far from the optimum on the ridges of this
+  likelihood, and a restart resets them: e.g. with 500 species,
+  `"nelder-mead-r"` alone stopped at a log-likelihood 56 units below the
+  optimum in a simulation, and `"bobyqa"` alone with a correlation of
+  0.08 instead of 0.46 in another, while both reached it with restarts.
+  Also used for bootstrap replicates. `FALSE` runs `method` once, as
+  before. Defaults to `TRUE`.
 
 - sann_options:
 
@@ -190,11 +195,7 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 
 - boot:
 
-  Number of parametric bootstrap replicates. Bootstrapping can be run in
-  parallel if `future.apply` is installed and if `future::plan(...)` is
-  run before the call to `cor_phylo`. See the documentation for
-  [`future::plan`](https://future.futureverse.org/reference/plan.html)
-  for the various options. Defaults to `0`.
+  Number of parametric bootstrap replicates. Defaults to `0`.
 
 - keep_boots:
 
@@ -204,6 +205,16 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
   converge or outputs ridiculous results. Setting this to `"all"` keeps
   all `boot` parameter sets, `"fail"` keeps sets from replicates that
   failed to converge, and `"none"` keeps no sets. Defaults to `"fail"`.
+
+- ncores:
+
+  Number of cores to fit the bootstrap replicates with: forked processes
+  on Linux, R sessions started for the call on macOS and Windows. With
+  one core, a plan of the future package is used if one is set (e.g.
+  `future::plan("multisession")`, with future.apply installed). The
+  default is `getOption("phyr.ncores", 1)`. The simulated data are drawn
+  before the replicates are fitted, so that the results are the same
+  however they are run.
 
 - mod:
 
@@ -353,10 +364,20 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
   `keep_boots`, this list may also contain a list of matrices containing
   the bootstrapped parameter sets (`mats`). If `keep_boots == "fail"`,
   then `mats` will contain a `<0 x 0 matrix>` for rep(s) that succeed.
+  With `mats`, it also contains the inputs of the fit (`inputs`), used
+  by
+  [`refit_boots()`](https://daijiang.github.io/phyr/reference/refit_boots.md).
   To view bootstrapped confidence intervals, use `boot_ci`.
 
-`boot_ci` returns a list of confidence intervals with the following
-fields:
+- `settings`:
+
+  A list of the settings of the fit (`REML`, `method`, `no_corr`,
+  `constrain_d`, `lower_d`, `rel_tol`, `max_iter`, `restart`,
+  `sann_options`, `verbose`, `rcond_threshold`, `boot`, `keep_boots`).
+
+`boot_ci` returns confidence intervals from the bootstrap replicates
+that converged (in the original fit or in `refits`): a list of
+confidence intervals with the following fields:
 
 - `corrs`:
 

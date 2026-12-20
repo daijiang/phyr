@@ -59,3 +59,14 @@ columns:
 
   integer. Species presence or absence in plot. 0 or 1. 0 for absent, 1
   for present
+
+## Examples
+
+``` r
+str(oldfield, max.level = 1)
+#> List of 2
+#>  $ phy :List of 5
+#>   ..- attr(*, "class")= chr "phylo"
+#>   ..- attr(*, "order")= chr "cladewise"
+#>  $ data: tibble [1,786 × 7] (S3: tbl_df/tbl/data.frame)
+```

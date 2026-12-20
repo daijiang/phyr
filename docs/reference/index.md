@@ -38,8 +38,7 @@ relationships.
   : Correlations among multiple variates with phylogenetic signal
 
 - [`boot_ci()`](https://daijiang.github.io/phyr/reference/boot_ci.md) :
-  Generic method to output bootstrap confidence intervals from an
-  object.
+  Generic method to output bootstrap confidence intervals from an object
 
 - [`refit_boots()`](https://daijiang.github.io/phyr/reference/refit_boots.md)
   [`print(`*`<cp_refits>`*`)`](https://daijiang.github.io/phyr/reference/refit_boots.md)
@@ -52,11 +51,17 @@ relationships.
 
 Functions to fit PGLMMs.
 
-- [`pglmm_matrix_structure()`](https://daijiang.github.io/phyr/reference/pglmm-matrix-structure.md)
-  :
+- [`pglmm-bayes`](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)
+  : Bayesian fits of pglmm() with INLA
 
-  `pglmm_matrix_structure` produces the entire covariance matrix
-  structure (V) when you specify random effects.
+- [`pglmm-engines`](https://daijiang.github.io/phyr/reference/pglmm-engines.md)
+  : How pglmm() fits models by maximum likelihood
+
+- [`pglmm-families`](https://daijiang.github.io/phyr/reference/pglmm-families.md)
+  : Families of pglmm()
+
+- [`pglmm_matrix_structure()`](https://daijiang.github.io/phyr/reference/pglmm-matrix-structure.md)
+  : Covariance matrix of the observations given by random terms
 
 - [`pglmm_plot_ranef()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md)
   [`pglmm_plot_re()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md)

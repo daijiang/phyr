@@ -134,9 +134,9 @@ summary(mod_1)
 ## Number of observations: 35; groups: sp, 7; site, 5
 ## 
 ## Fixed effects:
-##               Value Std.Error Zscore Pvalue
-## (Intercept) 0.65681   0.66691 0.9849 0.3247
-## env         0.73335   0.66749 1.0987 0.2719
+##              Value Std.Error Zscore Pvalue
+## (Intercept) 0.6568    0.6669  0.985  0.325
+## env         0.7334    0.6675  1.099  0.272
 ```
 
 ## Var-cov matrices of random terms

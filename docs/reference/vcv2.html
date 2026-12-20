@@ -72,6 +72,21 @@
     <p>A phylogenetic var-cov matrix.</p>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">V</span> <span class="op">&lt;-</span> <span class="fu">vcv2</span><span class="op">(</span><span class="va">phylotree</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">V</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">3</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">3</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                      Achillea_millefolium Antennaria_spp Aralia_nudicaulis</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Achillea_millefolium            154.62962      138.86006          59.21297</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Antennaria_spp                  138.86006      154.62962          59.21297</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Aralia_nudicaulis                59.21297       59.21297         154.62962</span>
+<span class="r-in"><span><span class="fu">vcv2</span><span class="op">(</span><span class="va">phylotree</span>, corr <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">3</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">3</span><span class="op">]</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                      Achillea_millefolium Antennaria_spp Aralia_nudicaulis</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Achillea_millefolium            1.0000000      0.8980172         0.3829342</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Antennaria_spp                  0.8980172      1.0000000         0.3829342</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Aralia_nudicaulis               0.3829342      0.3829342         1.0000000</span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

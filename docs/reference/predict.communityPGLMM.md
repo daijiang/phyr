@@ -266,13 +266,13 @@ fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
 
 # predictions for the data used to fit the model
 head(predict(fit))
-#>         Y_hat
-#> [1,] 2.884917
-#> [2,] 3.434059
-#> [3,] 3.747206
-#> [4,] 2.857687
-#> [5,] 3.695014
-#> [6,] 4.384845
+#>      Y_hat
+#> 1 2.884917
+#> 2 3.434059
+#> 3 3.747206
+#> 4 2.857687
+#> 5 3.695014
+#> 6 4.384845
 
 # predictions for new data: the response is not needed
 newdat <- data.frame(

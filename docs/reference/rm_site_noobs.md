@@ -27,3 +27,12 @@ A site by species data frame.
 ## Author
 
 Daijiang Li
+
+## Examples
+
+``` r
+comm <- comm_a
+comm[1, ] <- 0
+dim(rm_site_noobs(comm))
+#> [1] 14 15
+```

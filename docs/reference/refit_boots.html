@@ -97,7 +97,9 @@ Defaults to <code>NULL</code>.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Arguments that should be changed from the original call to <code>cor_phylo</code>.
+<dd><p>Arguments that should be changed from the original call to <code>cor_phylo</code>
+(settings such as <code>method</code>, <code>max_iter</code> or <code>rel_tol</code>; not the data).
+The other settings are those of the original fit.
 The <code>boot</code> argument is always set to <code>0</code> for refits because you don't want
 to bootstrap your bootstraps.</p></dd>
 
@@ -121,6 +123,24 @@ corresponding to each matrix in <code>&lt;original cor_phylo object&gt;$bootstra
 <ul><li><p><code>print(cp_refits)</code>: prints <code>cp_refits</code> objects</p></li>
 </ul></div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">phy</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/rtree.html" class="external-link">rcoal</a></span><span class="op">(</span><span class="fl">30</span>, tip.label <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"t"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">30</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>species <span class="op">=</span> <span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span>, a <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">30</span><span class="op">)</span>, b <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">30</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">cp</span> <span class="op">&lt;-</span> <span class="fu"><a href="cor_phylo.html">cor_phylo</a></span><span class="op">(</span><span class="op">~</span> <span class="va">a</span> <span class="op">+</span> <span class="va">b</span>, <span class="op">~</span> <span class="va">species</span>, <span class="va">phy</span>, data <span class="op">=</span> <span class="va">d</span>, boot <span class="op">=</span> <span class="fl">5</span>, keep_boots <span class="op">=</span> <span class="st">"all"</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># refit replicates (e.g. those that did not converge) with other settings</span></span></span>
+<span class="r-in"><span><span class="fu">refit_boots</span><span class="op">(</span><span class="va">cp</span>, inds <span class="op">=</span> <span class="fl">1</span><span class="op">:</span><span class="fl">2</span>, method <span class="op">=</span> <span class="st">"bobyqa"</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt; Refits to cor_phylo bootstraps &gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> * Total bootstraps: 5</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> * Attempted refits: 2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> * Converged refits: 2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> New call:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> cor_phylo(variates = ~a + b, species = ~species, phy = phy, data = d, method = "bobyqa") </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

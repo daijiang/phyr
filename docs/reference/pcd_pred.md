@@ -38,7 +38,9 @@ pcd_pred(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE)
 
   Whether to use loops written with c++, default is TRUE. If you came
   across with errors, try to set cpp = FALSE. This normally will run
-  without errors, but slower.
+  without errors, but slower. The random draws of the two differ, so
+  that the same seed gives different (equally valid) estimates of
+  `psv_bar`.
 
 ## Value
 
@@ -56,3 +58,18 @@ that are in `tree`, also those that are absent from all sites, as for
 of zeros to include species of a regional pool. The correlation matrix
 of the species is computed from the whole phylogeny (from its root), so
 that a phylogeny and its var-cov matrix give the same results.
+
+## Examples
+
+``` r
+# the expected PCD of random pairs of sites, used by pcd()
+pp <- pcd_pred(comm_a, tree = phylotree, reps = 100)
+str(pp)
+#> List of 5
+#>  $ nsp_pool: int 15
+#>  $ psv_bar : Named num [1:6] 0.767 0.507 0.405 0.57 0.716 ...
+#>   ..- attr(*, "names")= chr [1:6] "1" "5" "6" "4" ...
+#>  $ psv_pool: num 0.835
+#>  $ nsr     : num [1:6] 1 5 6 4 2 3
+#>  $ sp_pool : chr [1:15] "Achillea_millefolium" "Aralia_nudicaulis" "Apocynum_androsaemifolium" "Chimaphila_umbellata" ...
+```

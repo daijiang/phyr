@@ -6,11 +6,11 @@ Refits a model fitted by
 with changed arguments, e.g. another formula (`. ~ . + z`),
 `REML = FALSE`, other data or another `ziformula`, as
 [`stats::update()`](https://rdrr.io/r/stats/update.html). The call of
-the model is evaluated, as
-[`update()`](https://rdrr.io/r/stats/update.html) of `lme4`, in the
-environment of its formula (so that models fitted inside functions can
-be updated), then in the global environment, then where
-[`update()`](https://rdrr.io/r/stats/update.html) is called.
+the model is evaluated in the first of these environments where its
+variables (e.g. the data) are found: the environment of its formula (so
+that models fitted inside functions can be updated), the global
+environment, and where [`update()`](https://rdrr.io/r/stats/update.html)
+is called.
 
 ## Usage
 
@@ -45,3 +45,45 @@ update(object, formula., ..., evaluate = TRUE)
 ## Value
 
 The refitted model (or its call).
+
+## Examples
+
+``` r
+# community data: abundance of each species at each site
+dat <- data.frame(
+  site = rep(rownames(comm_a), times = ncol(comm_a)),
+  sp = rep(colnames(comm_a), each = nrow(comm_a)),
+  freq = unlist(comm_a, use.names = FALSE)
+)
+dat$shade <- envi$shade[match(dat$site, envi$site)]
+phy <- ape::keep.tip(phylotree, unique(dat$sp))
+fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
+  data = dat, cov_ranef = list(sp = phy)
+)
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+# without the phylogenetic term
+update(fit, . ~ . - (1 | sp__) + (1 | sp))
+#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
+#> Linear mixed model fit by restricted maximum likelihood
+#> 
+#> Formula: freq ~ shade + (1 | site) + (1 | sp)
+#> 
+#> logLik    AIC    BIC 
+#> -467.8  945.7  962.8 
+#> 
+#> Random effects:
+#>          Variance Std.Dev
+#> 1|site     0.0000  0.0000
+#> 1|sp       0.8062  0.8979
+#> residual   3.2757  1.8099
+#> 
+#> Number of observations: 225; groups: site, 15; sp, 15
+#> 
+#> Fixed effects:
+#>                 Value Std.Error Zscore   Pvalue    
+#> (Intercept) -0.191042  0.398644 -0.479 0.631774    
+#> shade        0.022692  0.006741  3.366 0.000762 ***
+#> ---
+#> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+#> 
+```

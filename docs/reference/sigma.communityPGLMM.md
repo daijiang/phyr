@@ -47,8 +47,10 @@ A number.
 the log-likelihood (the restricted log-likelihood for `REML = TRUE`) of
 models fitted with `bayes = FALSE`, as
 [`deviance()`](https://rdrr.io/r/stats/deviance.html) of `lme4` for
-maximum likelihood fits; `NA` for `bayes = TRUE`. The deviance residuals
-are given by
+maximum likelihood fits; `NA` for `bayes = TRUE`. For PQL fits it is
+that of the gaussian model of the working response, with the warning of
+[`logLik.communityPGLMM()`](https://daijiang.github.io/phyr/reference/logLik.communityPGLMM.md).
+The deviance residuals are given by
 [`residuals.communityPGLMM()`](https://daijiang.github.io/phyr/reference/residuals.communityPGLMM.md).
 
 ## Examples
