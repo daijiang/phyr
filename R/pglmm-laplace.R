@@ -483,7 +483,7 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
 # is always a stationary point, where a gradient-based optimizer can stop.)
 # With grad (a function of x), the gradient is analytic, except for its NA
 # values (computed by finite differences).
-pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL) {
+pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf) {
   last.x <- NULL
   last.f <- NULL
   obj.fun <- function(x) {
@@ -513,7 +513,7 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL) {
     }, 1)
     grad.x
   }
-  opt.fit <- stats::nlminb(x0, obj.fun, gradient, lower = lower, control = control)
+  opt.fit <- stats::nlminb(x0, obj.fun, gradient, lower = lower, upper = upper, control = control)
   if (opt.fit$convergence != 0 && !grepl("limit", opt.fit$message)) {
     # singular or false convergence, which happens on flat or badly
     # conditioned likelihoods (e.g. with variances at zero), where the
@@ -521,7 +521,7 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL) {
     # improvement: restart once, then accept the solution if no step along
     # the projected gradient (steps of 1e-7 to 0.1 for its largest element)
     # decreases the function by more than 1e-9 (relative)
-    nlminb.fit <- stats::nlminb(opt.fit$par, obj.fun, gradient, lower = lower, control = control)
+    nlminb.fit <- stats::nlminb(opt.fit$par, obj.fun, gradient, lower = lower, upper = upper, control = control)
     nlminb.fit$evaluations <- opt.fit$evaluations + nlminb.fit$evaluations
     nlminb.fit$iterations <- opt.fit$iterations + nlminb.fit$iterations
     if (nlminb.fit$objective <= opt.fit$objective) {
@@ -532,12 +532,13 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL) {
     if (opt.fit$convergence != 0 && !grepl("limit", opt.fit$message)) {
       grad.x <- tryCatch(gradient(opt.fit$par), error = function(e) NA)
       at.lower <- opt.fit$par <= lower * (1 + 1e-8) + 1e-12 * (lower == 0)
-      proj.grad <- ifelse(at.lower, pmin(grad.x, 0), grad.x)
+      at.upper <- opt.fit$par >= upper - 1e-8 * abs(upper)
+      proj.grad <- ifelse(at.lower, pmin(grad.x, 0), ifelse(at.upper, pmax(grad.x, 0), grad.x))
       if (all(is.finite(proj.grad))) {
         f0 <- opt.fit$objective
         better <- if (max(abs(proj.grad)) > 0) {
           vapply(10^-(1:7) / max(abs(proj.grad)), function(t) {
-            f(pmax(opt.fit$par - t * proj.grad, lower)) < f0 - 1e-9 * (abs(f0) + 1)
+            f(pmin(pmax(opt.fit$par - t * proj.grad, lower), upper)) < f0 - 1e-9 * (abs(f0) + 1)
           }, TRUE)
         } else {
           FALSE

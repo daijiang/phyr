@@ -1097,14 +1097,16 @@ pglmm_sum_by <- function(x, g, k) {
 # log|X' V^-1 X| (REML). With s2, the gradient of minus the log-likelihood
 # (up to a constant) at the residual variance s2 instead of its estimate
 # (with the residual variance profiled out), for confint().
-pglmm_sparse_LL_grad <- function(theta, setup, evaluation, REML, s2 = NULL) {
+pglmm_sparse_LL_grad <- function(theta, setup, evaluation, REML, s2 = NULL, Minv.ia = NULL) {
   n <- setup$n
   p <- setup$p
   n.terms <- length(theta)
   cols.X <- seq_len(p)
   col.Y <- p + 1L
   entry.terms <- pglmm_sparse_ia_terms(setup)
-  dlogdetM <- sparse_trace_terms_cpp(pglmm_sparse_inv_ia(evaluation$L, setup), entry.terms$wa, entry.terms$ti, entry.terms$tj,
+  # (Minv.ia: the entries of M^-1 on the pattern of A, when already computed)
+  if (is.null(Minv.ia)) Minv.ia <- pglmm_sparse_inv_ia(evaluation$L, setup)
+  dlogdetM <- sparse_trace_terms_cpp(Minv.ia, entry.terms$wa, entry.terms$ti, entry.terms$tj,
                                      as.numeric(theta))
   U <- evaluation$U
   A.theta.U <- as.matrix(setup$Asym %*% (theta[setup$term.of.col] * U))
