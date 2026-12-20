@@ -30,7 +30,218 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   q <- if (sparse) length(sparse_terms) else length(random.effects)
 
   base_family <- gsub("zeroinflated.", "", family, fixed = TRUE)
+  resp <- pglmm_bayes_response(model.response(mf), data, family, base_family)
+  Y <- resp$Y
+  Ntrials <- resp$Ntrials
+  prior.weights <- resp$prior.weights
+  fam <- pglmm_bayes_family(family)
+  family <- fam$family # (the family of INLA)
+  family.given <- fam$family.given
+  link <- fam$link
+  init <- pglmm_bayes_init(formula, data, family, base_family, link, prior.weights, s2.init, B.init,
+                           p, q, sparse, sparse_terms, random.effects)
+  B.init <- init$B.init
+  s2.init <- init$s2.init
+  resid.init <- init$resid.init
+  q <- init$q
+  pcprior <- pglmm_bayes_pcprior(prior, family, formula, data, prior.weights, prior_mu, prior_alpha)
 
+  if (!is.null(bayes_options$diagonal)) {
+    diagonal <- bayes_options$diagonal
+    bayes_options <- bayes_options[-which(names(bayes_options) == "diagonal")]
+    if (length(bayes_options) == 0) {
+      bayes_options <- NULL
+    }
+  } else {
+    diagonal <- NULL
+  }
+
+  # (the INLA formula refers to inla_effects and phyr_inla in this frame)
+  re <- pglmm_bayes_effects(sparse, sparse_terms, random.effects, data, n, bayes_options)
+  inla_effects <- re$effects
+  inla_weights <- re$weights
+  inla_Cmat <- re$Cmat
+  inla_values <- re$values
+  inla_reps <- re$reps
+  inla_vb <- re$vb
+  inla_A <- re$A
+  f_form <- re$f_form
+
+  # the prior of each term: with "pc.prior.auto", the sd of a random slope is
+  # that of the slope per unit of its covariate, so that its parameter U
+  # (P(sd > U) = alpha) is divided by the root mean square of the covariate:
+  # the prior of the sd of the term on the scale of the response (or of the
+  # link function) is then that of the intercepts, whatever the units of the
+  # covariate (with a covariate in units 1000 times smaller, the variance of
+  # the slope collapsed onto zero)
+  hyper <- NULL
+  if (prior != "inla.default") {
+    term.rms <- if (sparse) {
+      vapply(sparse_terms, function(z) if (is.null(z$cov.rms)) 1 else z$cov.rms, 1)
+    } else {
+      vapply(seq_along(f_form), function(i) {
+        if (grepl("phyr_inla$weights", f_form[i], fixed = TRUE)) pglmm_rms(inla_weights[[i]]) else 1
+      }, 1)
+    }
+    hyper <- lapply(term.rms, function(r) {
+      h <- pcprior
+      if (prior == "pc.prior.auto") h$prec$param[1] <- h$prec$param[1] / r
+      h
+    })
+    f_form <- vapply(seq_along(f_form), function(i) {
+      sub("[)]$", paste0(", hyper = phyr_inla$hyper[[", i, "]])"), f_form[i])
+    }, "")
+  }
+
+  f_form <- paste(f_form, collapse = " + ")
+
+  # the objects of the f() terms, in one object with a reserved name: INLA
+  # evaluates the arguments of f() in its data first, so that columns of the
+  # data with the names of these objects (e.g. diagonal) replaced them; its
+  # data are only the columns of X, the response and the offset (see below)
+  phyr_inla <- list(weights = inla_weights, Cmat = inla_Cmat,
+                    values = if (sparse) inla_values, reps = if (!sparse) inla_reps,
+                    vb = inla_vb,
+                    s2 = s2.init, diagonal = diagonal,
+                    hyper = hyper)
+  argus <- pglmm_bayes_inla_args(environment(), family, base_family, X, Y, mf, n, p, f_form, sparse,
+                                 inla_A, resid.init, Ntrials, link, prior.weights, verbose,
+                                 bayes_options, calc.DIC, calc.WAIC, posterior.sample,
+                                 return.fitted.marginals)
+  out <- do.call(INLA::inla, argus)
+  # the hyperparameters of the likelihood (residual precision, dispersion,
+  # zero inflation) are the first rows of summary.hyperpar, read by position
+  # below: one fixed in bayes_options$control.family is not in it, and the
+  # others were taken for it (e.g. zi = 156, a precision of a random term)
+  n.lik <- (family == "gaussian") + (base_family %in% c("nbinomial", "Gamma", "beta", "betabinomial")) +
+    grepl("zeroinflated", family)
+  n.re <- sum(grepl("inla_effects", rownames(out$summary.hyperpar), fixed = TRUE))
+  if (nrow(out$summary.hyperpar) - n.re != n.lik) {
+    phyr_abort("pglmm(bayes = TRUE) needs the hyperparameters of the likelihood (the residual precision, ",
+               "dispersion or zero inflation) to be estimated: do not fix them in ",
+               "bayes_options$control.family.")
+  }
+  # names of the fixed effects, as with the formula (out$names.fixed keeps
+  # those of INLA, for inla.posterior.sample())
+  rownames(out$summary.fixed) <- colnames(X)
+  names(out$marginals.fixed) <- colnames(X)
+
+  if (calc.DIC) {
+    DIC <- out$dic$dic
+  } else {
+    DIC <- NULL
+  }
+
+  if (calc.WAIC) {
+    WAIC <- out$waic$waic
+  } else {
+    WAIC <- NULL
+  }
+
+  if (marginal.summ == "median") marginal.summ <- "0.5quant"
+
+  if (sparse) {
+    nested <- vapply(sparse_terms, function(z) z$nested, TRUE)
+    random.effects <- stats::setNames(vector("list", length(sparse_terms)), names(sparse_terms)) # names only
+  } else {
+    nested <- sapply(random.effects, length) %in% c(1, 2, 4)
+  }
+
+  hpar <- pglmm_bayes_hyperpar(out, family, base_family, marginal.summ, prior, random.effects)
+  variances <- hpar$variances
+  variances.ci <- hpar$variances.ci
+  resid_var <- hpar$resid_var
+  resid_var.ci <- hpar$resid_var.ci
+  disp.name <- hpar$disp.name
+  disp <- hpar$disp
+  disp.ci <- hpar$disp.ci
+  zeroinlated_param <- hpar$zi
+  zeroinflated_param.ci <- hpar$zi.ci
+  hyper.terms <- hpar$hyper.terms
+
+  std.vars <- variances^0.5
+  ss <- c(std.vars[!nested], std.vars[nested], if (!is.null(resid_var)) sqrt(resid_var))
+
+  if (marginal.summ == "median") marginal.summ <- "0.5quant"
+
+  # (named, as with bayes = FALSE)
+  B <- stats::setNames(out$summary.fixed[, marginal.summ], colnames(X))
+  # the posterior standard deviations of the fixed effects, and their
+  # covariance matrix (the posterior correlations of INLA's Gaussian
+  # approximation, scaled by these standard deviations), by name
+  B.se <- stats::setNames(out$summary.fixed[, "sd"], colnames(X))
+  B.cor <- out$misc$lincomb.derived.correlation.matrix
+  B.cov <- if (!is.null(B.cor) && all(dim(B.cor) == p)) {
+    V <- as.matrix(B.cor) * outer(B.se, B.se)
+    dimnames(V) <- list(colnames(X), colnames(X))
+    V
+  }
+  # with the matrix A (sparse_method = "flow"), the first n fitted values are
+  # those of the observations
+  # (binomial data with numbers of trials: as proportions, as the fitted values)
+  # (zero-inflated families: the fitted values of INLA are the means of the
+  # count or binomial part, and the mean of the response is (1 - zi) times
+  # them, as fitted())
+  mu <- out$summary.fitted.values[seq_len(n), marginal.summ, drop = FALSE]
+  fit.disp <- list(family = family.given, zi = zeroinlated_param)
+  if (!is.null(disp.name)) fit.disp[[disp.name]] <- disp
+  mean.y <- pglmm_response_mean(fit.disp, mu[, 1])
+  H <- (if (!is.null(Ntrials)) Y / Ntrials else Y) - mean.y
+
+  if (sparse) {
+    scale_factors <- vapply(sparse_terms, function(z) z$mean.diag, 1)
+    # INLA leaves out log|Cmatrix| / 2 of 'generic0' models from the marginal
+    # likelihood (see pglmm_bayes_sparse_terms())
+    logLik <- out$mlik[1, 1] + sum(vapply(sparse_terms, function(z) {
+      if (is.null(diagonal)) z$logdetC / 2 else inla_logdet_cmatrix(z$C, diagonal) / 2
+    }, 1))
+  } else {
+    scale_factors <- compute_scale_factors(random.effects)
+    logLik <- out$mlik[1, 1] + sum(vapply(seq_along(inla_Cmat), function(i) {
+      n.rep <- if (is.null(inla_reps[[i]])) 1 else length(unique(inla_reps[[i]]))
+      inla_logdet_cmatrix(inla_Cmat[[i]], diagonal, n.rep) / 2
+    }, 1))
+  }
+
+  results <- list(
+    formula = formula, data = data, family = family.given, random.effects = random.effects,
+    B = B, B.se = B.se,
+    B.ci = out$summary.fixed[, c("0.025quant", "0.975quant")],
+    B.cov = B.cov, B.zscore = NULL,
+    B.pvalue = NULL, ss = ss, s2n = variances[nested], s2r = variances[!nested],
+    s2resid = resid_var, scale_factors = scale_factors,
+    zi = zeroinlated_param, s2n.ci = variances.ci[nested, ],
+    s2r.ci = variances.ci[!nested, ], s2resid.ci = resid_var.ci,
+    zi.ci = zeroinflated_param.ci,
+    hyper.terms = hyper.terms,
+    logLik = logLik, AIC = NULL, BIC = NULL, DIC = DIC, WAIC = WAIC,
+    REML = NULL, bayes = TRUE, marginal.summ = marginal.summ,
+    s2.init = s2.init, B.init = B.init, Y = Y, size = Ntrials, X = X, H = H,
+    prior.weights = prior.weights,
+    mu = mu, nested = nested, Zt = NULL, St = NULL,
+    convcode = NULL, niter = NULL, inla.model = out
+  )
+  if (!is.null(disp.name)) {
+    results[[disp.name]] <- disp
+    results[[paste0(disp.name, ".ci")]] <- disp.ci
+  }
+  if (sparse) {
+    results$bayes_sparse <- list(
+      method = if (any(vapply(sparse_terms, function(z) z$type == "flow", TRUE))) "flow" else "precision",
+      latent = pglmm_bayes_sparse_latent(out, sparse_terms, n),
+      # the levels reported by ranef() (see pglmm_ranef_bayes_sparse())
+      report = lapply(sparse_terms, function(z) z$report)
+    )
+  }
+  results <- new_communityPGLMM(results, "bayes")
+  results
+}
+
+# The steps of communityPGLMM.bayes() ----
+
+# The response given to INLA (Y), the numbers of trials of binomial data
+# (Ntrials, NULL if none) and the prior weights (NULL if none)
+pglmm_bayes_response <- function(Y, data, family, base_family) {
   # the response given to INLA is the column .pglmm_response of its data (the
   # response of the formula, evaluated): for binomial data given as
   # cbind(successes, failures), the numbers of successes (also when they are
@@ -83,6 +294,12 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }
   }
 
+  list(Y = Y, Ntrials = Ntrials, prior.weights = prior.weights)
+}
+
+# The family of INLA (family), the family given (family.given) and the link
+# of binomial models (NULL: logit)
+pglmm_bayes_family <- function(family) {
   # (the fit stores the name of the family given, e.g. zeroinflated.poisson,
   # as with bayes = FALSE; INLA gets its own, e.g. zeroinflatedpoisson1)
   family.given <- family
@@ -104,6 +321,28 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
   # the parameters of bayes = FALSE)
   if (family == "Gamma") family <- "gamma"
 
+  list(family = family, family.given = family.given, link = link)
+}
+
+# The fit of lm() or glm() (fun) without random terms that gives initial
+# values and the scale of the default prior, with the prior weights (the
+# column .pglmm_weights of data, as lm() and glm() look for weights in data):
+# the numbers of trials of proportions, which would otherwise be fitted as
+# unweighted proportions
+pglmm_bayes_init_fit <- function(fun, formula, data, prior.weights, ...) {
+  if (is.null(prior.weights)) {
+    fun(formula = formula, data = data, na.action = na.omit, ...)
+  } else {
+    suppressWarnings(fun(formula = formula, data = data, na.action = na.omit,
+                         weights = .pglmm_weights, ...))
+  }
+}
+
+# Initial values: B.init, and s2.init and resid.init (gaussian models) as log
+# precisions; q: the number of random terms (with the residual variance of
+# gaussian models)
+pglmm_bayes_init <- function(formula, data, family, base_family, link, prior.weights, s2.init, B.init,
+                             p, q, sparse, sparse_terms, random.effects) {
   if (family == "gaussian") q <- q + 1
   # s2.init: one value, or one per random term (and the residual variance)
   if (!is.null(s2.init)) {
@@ -117,31 +356,19 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }
   }
 
-  # Compute initial estimates assuming no phylogeny if not provided, with the
-  # prior weights (the column .pglmm_weights of data, as lm() and glm() look
-  # for weights in data): the numbers of trials of proportions, which would
-  # otherwise be fitted as unweighted proportions
-  init_fit <- function(fun, ...) {
-    if (is.null(prior.weights)) {
-      fun(formula = formula, data = data, na.action = na.omit, ...)
-    } else {
-      suppressWarnings(fun(formula = formula, data = data, na.action = na.omit,
-                           weights = .pglmm_weights, ...))
-    }
-  }
   if (family == "gaussian") {
     if (!is.null(B.init) & length(B.init) != p) {
       phyr_warn("B.init not correct length, so computed B.init using glm()")
     }
     if ((is.null(B.init) | (!is.null(B.init) & length(B.init) != p)) & !is.null(s2.init)) {
-      B.init <- init_fit(lm)$coefficients
+      B.init <- pglmm_bayes_init_fit(lm, formula, data, prior.weights)$coefficients
     }
     if (!is.null(B.init) & is.null(s2.init)) {
-      s2.init <- rep(var(init_fit(lm)$residuals) / q, q)
+      s2.init <- rep(var(pglmm_bayes_init_fit(lm, formula, data, prior.weights)$residuals) / q, q)
     }
     if ((is.null(B.init) | (!is.null(B.init) & length(B.init) != p)) & is.null(s2.init)) {
-      B.init <- init_fit(lm)$coefficients
-      s2.init <- rep(var(init_fit(lm)$residuals) / q, q)
+      B.init <- pglmm_bayes_init_fit(lm, formula, data, prior.weights)$coefficients
+      s2.init <- rep(var(pglmm_bayes_init_fit(lm, formula, data, prior.weights)$residuals) / q, q)
     }
   } else {
     if (!is.null(B.init) & length(B.init) != p) {
@@ -159,7 +386,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
       binomial = stats::binomial(link = glm_link),
       base_family
     )
-    glm_bayes <- init_fit(glm, family = glm_family)
+    glm_bayes <- pglmm_bayes_init_fit(glm, formula, data, prior.weights, family = glm_family)
     if ((is.null(B.init) | (!is.null(B.init) & length(B.init) != p))) {
       B.init <- t(matrix(glm_bayes$coefficients, ncol = p))
     } else {
@@ -177,11 +404,18 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     s2.init <- s2.init[-q]
   }
 
+  list(B.init = B.init, s2.init = s2.init, resid.init = if (family == "gaussian") resid.init, q = q)
+}
+
+# The penalized complexity prior of the standard deviations of the random
+# terms (NULL with prior = "inla.default")
+pglmm_bayes_pcprior <- function(prior, family, formula, data, prior.weights, prior_mu, prior_alpha) {
+  pcprior <- NULL
   if (prior == "pc.prior.auto") {
     if (family == "gaussian") {
       # (with prior weights, the residual standard deviation of an
       # observation of weight 1)
-      lmod <- init_fit(lm)
+      lmod <- pglmm_bayes_init_fit(lm, formula, data, prior.weights)
       sdres <- if (is.null(prior.weights)) sd(residuals(lmod)) else stats::sigma(lmod)
       pcprior <- list(prec = list(prior = "pc.prec", param = c(3 * sdres, 0.01)))
     } else {
@@ -199,16 +433,15 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     ## very flat prior, generally not recommended!
   }
 
-  if (!is.null(bayes_options$diagonal)) {
-    diagonal <- bayes_options$diagonal
-    bayes_options <- bayes_options[-which(names(bayes_options) == "diagonal")]
-    if (length(bayes_options) == 0) {
-      bayes_options <- NULL
-    }
-  } else {
-    diagonal <- NULL
-  }
+  pcprior
+}
 
+# The random terms of the INLA formula: their values (effects), weights,
+# precision matrices (Cmat), values of the levels (sparse: values) or
+# replicates (dense: reps), variational Bayes corrections (vb), the f() terms
+# (f_form, without their priors) and for the flow, the matrix A
+pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, bayes_options) {
+  inla_values <- inla_reps <- inla_A <- NULL
   # the random terms of the INLA formula
   if (sparse) {
     inla_effects <- lapply(sparse_terms, function(z) z$idx)
@@ -337,43 +570,17 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }, "")
   }
 
-  # the prior of each term: with "pc.prior.auto", the sd of a random slope is
-  # that of the slope per unit of its covariate, so that its parameter U
-  # (P(sd > U) = alpha) is divided by the root mean square of the covariate:
-  # the prior of the sd of the term on the scale of the response (or of the
-  # link function) is then that of the intercepts, whatever the units of the
-  # covariate (with a covariate in units 1000 times smaller, the variance of
-  # the slope collapsed onto zero)
-  hyper <- NULL
-  if (prior != "inla.default") {
-    term.rms <- if (sparse) {
-      vapply(sparse_terms, function(z) if (is.null(z$cov.rms)) 1 else z$cov.rms, 1)
-    } else {
-      vapply(seq_along(f_form), function(i) {
-        if (grepl("phyr_inla$weights", f_form[i], fixed = TRUE)) pglmm_rms(inla_weights[[i]]) else 1
-      }, 1)
-    }
-    hyper <- lapply(term.rms, function(r) {
-      h <- pcprior
-      if (prior == "pc.prior.auto") h$prec$param[1] <- h$prec$param[1] / r
-      h
-    })
-    f_form <- vapply(seq_along(f_form), function(i) {
-      sub("[)]$", paste0(", hyper = phyr_inla$hyper[[", i, "]])"), f_form[i])
-    }, "")
-  }
+  list(effects = inla_effects, weights = inla_weights, Cmat = inla_Cmat, values = inla_values,
+       reps = inla_reps, vb = inla_vb, A = inla_A, f_form = f_form)
+}
 
-  f_form <- paste(f_form, collapse = " + ")
-
-  # the objects of the f() terms, in one object with a reserved name: INLA
-  # evaluates the arguments of f() in its data first, so that columns of the
-  # data with the names of these objects (e.g. diagonal) replaced them; its
-  # data are only the columns of X, the response and the offset (see below)
-  phyr_inla <- list(weights = inla_weights, Cmat = inla_Cmat,
-                    values = if (sparse) inla_values, reps = if (!sparse) inla_reps,
-                    vb = inla_vb,
-                    s2 = s2.init, diagonal = diagonal,
-                    hyper = hyper)
+# The arguments of INLA::inla(): the defaults of phyr for the control
+# arguments not given in bayes_options, the data (the columns of X, the
+# response and the offset) and the formula, whose f() terms (f_form) refer to
+# the objects inla_effects and phyr_inla of env
+pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mf, n, p, f_form, sparse, inla_A,
+                                  resid.init, Ntrials, link, prior.weights, verbose, bayes_options,
+                                  calc.DIC, calc.WAIC, posterior.sample, return.fitted.marginals) {
   argus <- c(
     list(
       verbose = verbose,
@@ -441,7 +648,7 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     data_A$.pglmm_response <- Y
     if (!is.null(offset)) data_A$inla_offset <- as.numeric(offset)
   }
-  argus$formula <- as.formula(paste(".pglmm_response ~ -1 +", paste(X.names, collapse = " + "),
+  argus$formula <- as.formula(env = env, paste(".pglmm_response ~ -1 +", paste(X.names, collapse = " + "),
                                     if (!is.null(offset)) "+ offset(inla_offset)",
                                     "+", f_form))
   argus$data <- data_A
@@ -469,45 +676,13 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     }
   }
 
-  out <- do.call(INLA::inla, argus)
-  # the hyperparameters of the likelihood (residual precision, dispersion,
-  # zero inflation) are the first rows of summary.hyperpar, read by position
-  # below: one fixed in bayes_options$control.family is not in it, and the
-  # others were taken for it (e.g. zi = 156, a precision of a random term)
-  n.lik <- (family == "gaussian") + (base_family %in% c("nbinomial", "Gamma", "beta", "betabinomial")) +
-    grepl("zeroinflated", family)
-  n.re <- sum(grepl("inla_effects", rownames(out$summary.hyperpar), fixed = TRUE))
-  if (nrow(out$summary.hyperpar) - n.re != n.lik) {
-    phyr_abort("pglmm(bayes = TRUE) needs the hyperparameters of the likelihood (the residual precision, ",
-               "dispersion or zero inflation) to be estimated: do not fix them in ",
-               "bayes_options$control.family.")
-  }
-  # names of the fixed effects, as with the formula (out$names.fixed keeps
-  # those of INLA, for inla.posterior.sample())
-  rownames(out$summary.fixed) <- colnames(X)
-  names(out$marginals.fixed) <- colnames(X)
+  argus
+}
 
-  if (calc.DIC) {
-    DIC <- out$dic$dic
-  } else {
-    DIC <- NULL
-  }
-
-  if (calc.WAIC) {
-    WAIC <- out$waic$waic
-  } else {
-    WAIC <- NULL
-  }
-
-  if (marginal.summ == "median") marginal.summ <- "0.5quant"
-
-  if (sparse) {
-    nested <- vapply(sparse_terms, function(z) z$nested, TRUE)
-    random.effects <- stats::setNames(vector("list", length(sparse_terms)), names(sparse_terms)) # names only
-  } else {
-    nested <- sapply(random.effects, length) %in% c(1, 2, 4)
-  }
-
+# The summaries of the hyperparameters: the variances of the random terms,
+# the residual variance, the dispersion parameter and the zero inflation, with
+# their credible intervals and the name of each hyperparameter (hyper.terms)
+pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior, random.effects) {
   # the variances are summaries of the posteriors of 1 / precision: their
   # quantiles are those of the precisions inverted, but not their means and
   # modes (1 / E[precision] is not E[1 / precision])
@@ -586,82 +761,9 @@ communityPGLMM.bayes <- function(formula, data = list(), family = "gaussian",
     row.names(variances.ci) <- re_term_names(list(random.effects = random.effects))
   }
 
-  std.vars <- variances^0.5
-  ss <- c(std.vars[!nested], std.vars[nested], if (!is.null(resid_var)) sqrt(resid_var))
-
-  if (marginal.summ == "median") marginal.summ <- "0.5quant"
-
-  # (named, as with bayes = FALSE)
-  B <- stats::setNames(out$summary.fixed[, marginal.summ], colnames(X))
-  # the posterior standard deviations of the fixed effects, and their
-  # covariance matrix (the posterior correlations of INLA's Gaussian
-  # approximation, scaled by these standard deviations), by name
-  B.se <- stats::setNames(out$summary.fixed[, "sd"], colnames(X))
-  B.cor <- out$misc$lincomb.derived.correlation.matrix
-  B.cov <- if (!is.null(B.cor) && all(dim(B.cor) == p)) {
-    V <- as.matrix(B.cor) * outer(B.se, B.se)
-    dimnames(V) <- list(colnames(X), colnames(X))
-    V
-  }
-  # with the matrix A (sparse_method = "flow"), the first n fitted values are
-  # those of the observations
-  # (binomial data with numbers of trials: as proportions, as the fitted values)
-  # (zero-inflated families: the fitted values of INLA are the means of the
-  # count or binomial part, and the mean of the response is (1 - zi) times
-  # them, as fitted())
-  mu <- out$summary.fitted.values[seq_len(n), marginal.summ, drop = FALSE]
-  fit.disp <- list(family = family.given, zi = zeroinlated_param)
-  if (!is.null(disp.name)) fit.disp[[disp.name]] <- disp
-  mean.y <- pglmm_response_mean(fit.disp, mu[, 1])
-  H <- (if (!is.null(Ntrials)) Y / Ntrials else Y) - mean.y
-
-  if (sparse) {
-    scale_factors <- vapply(sparse_terms, function(z) z$mean.diag, 1)
-    # INLA leaves out log|Cmatrix| / 2 of 'generic0' models from the marginal
-    # likelihood (see pglmm_bayes_sparse_terms())
-    logLik <- out$mlik[1, 1] + sum(vapply(sparse_terms, function(z) {
-      if (is.null(diagonal)) z$logdetC / 2 else inla_logdet_cmatrix(z$C, diagonal) / 2
-    }, 1))
-  } else {
-    scale_factors <- compute_scale_factors(random.effects)
-    logLik <- out$mlik[1, 1] + sum(vapply(seq_along(inla_Cmat), function(i) {
-      n.rep <- if (is.null(inla_reps[[i]])) 1 else length(unique(inla_reps[[i]]))
-      inla_logdet_cmatrix(inla_Cmat[[i]], diagonal, n.rep) / 2
-    }, 1))
-  }
-
-  results <- list(
-    formula = formula, data = data, family = family.given, random.effects = random.effects,
-    B = B, B.se = B.se,
-    B.ci = out$summary.fixed[, c("0.025quant", "0.975quant")],
-    B.cov = B.cov, B.zscore = NULL,
-    B.pvalue = NULL, ss = ss, s2n = variances[nested], s2r = variances[!nested],
-    s2resid = resid_var, scale_factors = scale_factors,
-    zi = zeroinlated_param, s2n.ci = variances.ci[nested, ],
-    s2r.ci = variances.ci[!nested, ], s2resid.ci = resid_var.ci,
-    zi.ci = zeroinflated_param.ci,
-    hyper.terms = hyper.terms,
-    logLik = logLik, AIC = NULL, BIC = NULL, DIC = DIC, WAIC = WAIC,
-    REML = NULL, bayes = TRUE, marginal.summ = marginal.summ,
-    s2.init = s2.init, B.init = B.init, Y = Y, size = Ntrials, X = X, H = H,
-    prior.weights = prior.weights,
-    mu = mu, nested = nested, Zt = NULL, St = NULL,
-    convcode = NULL, niter = NULL, inla.model = out
-  )
-  if (!is.null(disp.name)) {
-    results[[disp.name]] <- disp
-    results[[paste0(disp.name, ".ci")]] <- disp.ci
-  }
-  if (sparse) {
-    results$bayes_sparse <- list(
-      method = if (any(vapply(sparse_terms, function(z) z$type == "flow", TRUE))) "flow" else "precision",
-      latent = pglmm_bayes_sparse_latent(out, sparse_terms, n),
-      # the levels reported by ranef() (see pglmm_ranef_bayes_sparse())
-      report = lapply(sparse_terms, function(z) z$report)
-    )
-  }
-  results <- new_communityPGLMM(results, "bayes")
-  results
+  list(variances = variances, variances.ci = variances.ci, resid_var = resid_var,
+       resid_var.ci = resid_var.ci, disp.name = disp.name, disp = disp, disp.ci = disp.ci,
+       zi = zeroinlated_param, zi.ci = zeroinflated_param.ci, hyper.terms = hyper.terms)
 }
 
 
