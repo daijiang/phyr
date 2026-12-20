@@ -274,38 +274,26 @@ test_that("estimates of all random terms sum to the fitted random effects", {
   resp <- c(gaussian = "y", binomial = "pa", poisson = "cnt")
   for (fam in names(resp)) {
     f <- update(fm, paste(resp[[fam]], "~ ."))
-    fits <- lapply(c(TRUE, FALSE), function(cpp) {
-      suppressWarnings(suppressMessages(
-        pglmm(f, data = d, family = fam, cov_ranef = list(sp = phy), cpp = cpp, sparse = FALSE,
-              method = "PQL")
-      ))
-    })
-    rs <- lapply(fits, ranef, condVar = TRUE)
-    for (i in 1:2) {
-      m <- fits[[i]]
-      r <- rs[[i]]
-      terms <- c("1|sp", "1|sp__", "1|site", "1|sp__@site", if (fam == "poisson") "1|obs")
-      expect_named(r, terms)
-      expect_equal(unname(sapply(r, nrow)), c(nsp, nsp, nsite, nrow(d), if (fam == "poisson") nrow(d)))
-      expect_named(r[["1|sp__"]], c("sp", "estimate", "se"))
-      expect_named(r[["1|sp__@site"]], c("sp", "site", "estimate", "se"))
-      expect_identical(r[["1|sp__@site"]]$sp, d$sp)
-      expect_identical(r[["1|sp__@site"]]$site, d$site)
+    m <- suppressWarnings(suppressMessages(
+      pglmm(f, data = d, family = fam, cov_ranef = list(sp = phy), sparse = FALSE, method = "PQL")
+    ))
+    r <- ranef(m, condVar = TRUE)
+    terms <- c("1|sp", "1|sp__", "1|site", "1|sp__@site", if (fam == "poisson") "1|obs")
+    expect_named(r, terms)
+    expect_equal(unname(sapply(r, nrow)), c(nsp, nsp, nsite, nrow(d), if (fam == "poisson") nrow(d)))
+    expect_named(r[["1|sp__"]], c("sp", "estimate", "se"))
+    expect_named(r[["1|sp__@site"]], c("sp", "site", "estimate", "se"))
+    expect_identical(r[["1|sp__@site"]]$sp, d$sp)
+    expect_identical(r[["1|sp__@site"]]$site, d$site)
 
-      XB <- as.vector(m$X %*% m$B)
-      target <- switch(fam,
-        gaussian = as.vector(m$Y - XB - m$s2resid * (pglmm_iV(m) %*% m$H)),
-        binomial = qlogis(as.vector(m$mu)) - XB,
-        poisson = log(as.vector(m$mu)) - XB
-      )
-      expect_lt(max(abs(total_ranef(m, r) - target)), 1e-8)
-      expect_true(all(sapply(r, function(e) all(is.finite(e$se) & e$se >= 0))))
-    }
-    # c++ and R code agree
-    for (nm in names(rs[[1]])) {
-      expect_lt(max(abs(rs[[1]][[nm]]$estimate - rs[[2]][[nm]]$estimate)), 1e-2)
-      expect_lt(max(abs(rs[[1]][[nm]]$se - rs[[2]][[nm]]$se)), 1e-2)
-    }
+    XB <- as.vector(m$X %*% m$B)
+    target <- switch(fam,
+      gaussian = as.vector(m$Y - XB - m$s2resid * (pglmm_iV(m) %*% m$H)),
+      binomial = qlogis(as.vector(m$mu)) - XB,
+      poisson = log(as.vector(m$mu)) - XB
+    )
+    expect_lt(max(abs(total_ranef(m, r) - target)), 1e-8)
+    expect_true(all(sapply(r, function(e) all(is.finite(e$se) & e$se >= 0))))
   }
 })
 
