@@ -907,13 +907,10 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
     x <- if (lhs == "1") rep(1, n) else as.numeric(newdata[[lhs]])
     if (!is.null(z$A.levels)) {
       # a spatial term: the rows of A of the sites (and of new locations)
-      field.new <- pglmm_field_newdata_A(object, z, newdata)
-      miss <- !field.new$known & !is.na(newdata[[groups]])
+      field.new <- pglmm_field_term_rows(object, z, newdata)
+      miss <- !field.new$known & stats::complete.cases(newdata[groups])
       if (any(miss)) {
-        if (!allow.new.levels) {
-          phyr_abort(pglmm_field_new_sites_msg(z, as.character(newdata[[groups]][miss]),
-                                               pglmm_field_mesh(object, groups)))
-        }
+        if (!allow.new.levels) phyr_abort(pglmm_field_rows_msg(object, z, newdata, miss))
         # (the field at an unknown location: its marginal variance)
         newvar[miss] <- newvar[miss] + iV.pieces$thc[offset[k] + 1L]^2 / iV.pieces$c * x[miss]^2
       }
@@ -1143,19 +1140,15 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     info <- pglmm_term_info(object, term)
     is.phy <- info$phy
     field.term <- object$sparse$terms[[term]]
-    if (any(new.level) && !is.null(field.term$A.levels)) {
-      # new sites of a spatial term: the field at their locations, A u_nodes
-      if (!is.null(draws)) phyr_abort("Simulations at new sites of spatial terms are not available yet.")
-      field.new <- pglmm_field_newdata_A(object, field.term, newdata[new.level, , drop = FALSE])
-      if (any(field.new$known)) {
-        rows.new <- which(new.level)[field.new$known]
-        est[rows.new] <- as.vector(field.new$A[field.new$known, , drop = FALSE] %*%
-                                     pglmm_field_node_values(object, term))
-        new.level[rows.new] <- FALSE
-      }
+    if (!is.null(field.term$A.levels)) {
+      # a spatial term: the field at the sites (and new locations) of
+      # newdata, from the estimates of the columns of the term (e.g. A u_nodes)
+      if (!is.null(draws)) phyr_abort("Draws of spatial terms at new rows are not available yet.")
+      field.new <- pglmm_field_term_rows(object, field.term, newdata)
+      est <- as.vector(field.new$A %*% pglmm_field_term_values(object, term))
+      new.level <- !field.new$known & !na.group
       if (any(new.level) && !allow.new.levels) {
-        phyr_abort(pglmm_field_new_sites_msg(field.term, as.character(newdata[[groups]][new.level]),
-                                             pglmm_field_mesh(object, groups)))
+        phyr_abort(pglmm_field_rows_msg(object, field.term, newdata, new.level))
       }
     }
     if (any(new.level) && any(info$repulsion[is.phy]) && !allow.new.levels) {

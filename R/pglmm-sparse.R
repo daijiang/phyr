@@ -519,10 +519,18 @@ pglmm_sparse_nested_var <- function(ctx, group.name, phy, repul) {
   group.factor <- pglmm_sparse_group(ctx, group.name)
   if (!phy) {
     I <- Matrix::Diagonal(nlevels(group.factor))
-    return(list(A = I, H = I, logdetF = 0, col = as.integer(group.factor), var = rep(1, ctx$n)))
+    return(list(A = I, H = I, logdetF = 0, col = as.integer(group.factor), var = rep(1, ctx$n),
+                col.labels = levels(group.factor)))
   }
   tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
-  if (isTRUE(tree.info$is.field)) pglmm_field_stop_term(group.name, "nested terms")
+  if (isTRUE(tree.info$is.field)) {
+    # a mesh: its field, and the rows of its projector matrix for the
+    # observations (see pglmm_sparse_term_nested())
+    if (repul) pglmm_field_stop_term(group.name, "repulsion")
+    return(list(A = tree.info$Q, field = tree.info$field, logdetF = tree.info$logdetQ,
+                rows = tree.info$A[match(as.character(group.factor), tree.info$tip.label), , drop = FALSE],
+                var = rep(1, ctx$n), col.labels = NULL))
+  }
   i <- match(as.character(group.factor), tree.info$tip.label)
   if (repul && isTRUE(tree.info$is.matrix)) {
     # the covariance matrix of the term is V^-1: its precision matrix is V
@@ -552,7 +560,9 @@ pglmm_sparse_nested_var <- function(ctx, group.name, phy, repul) {
   # H from the Cholesky factor of Q (a tree: no fill), only needed with
   # repulsion on the other variable
   list(A = tree.info$Q, H = function() chol_H(tree.info$Q), logdetF = tree.info$logdetQ, col = i,
-       var = tree.info$tip.var[i])
+       var = tree.info$tip.var[i],
+       # (the labels of the columns: the tips, then the internal nodes)
+       col.labels = c(tree.info$tip.label, rep(NA_character_, nrow(tree.info$Q) - length(tree.info$tip.label))))
 }
 
 # A nested term (e.g. 1|sp__@site), from its two variables
@@ -570,6 +580,11 @@ pglmm_sparse_term_nested <- function(ctx, rt) {
   repul <- rt$repulsion
   term1 <- pglmm_sparse_nested_var(ctx, group.name[1], phy[1], repul[1])
   term2 <- pglmm_sparse_nested_var(ctx, group.name[2], phy[2], repul[2])
+  if (!is.null(term1$field) || !is.null(term2$field)) {
+    if (any(repul)) pglmm_field_stop_term(group.name[!is.null(term1$field) + 1L], "repulsion")
+    if (ctx$flow) pglmm_field_stop_term(group.name[1], "sparse_method = \"flow\"")
+    return(pglmm_field_term_nested(ctx, rt, term1, term2))
+  }
   n.levels1 <- nrow(term1$A)
   n.levels2 <- nrow(term2$A)
   # column of each observation: the pair (term2, term1), as in kronecker(F2, F1)
@@ -2276,7 +2291,7 @@ pglmm_sparse_scale_factors <- function(terms, model.terms, has.obs = FALSE) {
 # phylogeny, levels, ...), without its matrices
 pglmm_sparse_keep_terms <- function(terms) {
   lapply(terms, function(z) {
-    z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick", "A.levels"),
-                names(z))]
+    z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick", "A.levels",
+                  "col.labels"), names(z))]
   })
 }

@@ -75,7 +75,7 @@ test_that("values and predictions at sites are those of the model with the covar
   expect_equal(p.new$se.fit, p.new.V$se.fit, tolerance = 1e-5)
   # without locations, new sites are an error, or zero with allow.new.levels = TRUE
   nd.noloc <- nd[c("sp", "site", "x")]
-  expect_error(predict(fit, newdata = nd.noloc, re.form = ~ (1 | site__)), "Give their locations")
+  expect_error(predict(fit, newdata = nd.noloc, re.form = ~ (1 | site__)), "Give the locations")
   expect_equal(predict(fit, newdata = nd.noloc, allow.new.levels = TRUE),
                predict(fit, newdata = nd.noloc, re.form = ~ (1 | sp)), ignore_attr = TRUE)
   # new values of the field at new sites (simulate with re.form = NA): their
@@ -181,7 +181,105 @@ test_that("models without spatial terms yet give clear errors", {
                "only available for gaussian")
   expect_error(pglmm(y ~ x + (1 | site__), data = d, cov_ranef = list(site = m), sparse = FALSE),
                "need sparse = TRUE")
-  expect_error(pglmm(y ~ x + (1 | sp@site__), data = d, cov_ranef = list(site = m)), "nested terms")
+  expect_error(pglmm(y ~ x + (1 | sp__@site__), data = d, cov_ranef = list(site = m, sp = ape::rcoal(8, paste0("sp", 1:8))),
+                     repulsion = TRUE), "repulsion")
   d$site[1] <- "elsewhere"
   expect_error(pglmm(y ~ x + (1 | site__), data = d, cov_ranef = list(site = m)), "not in the mesh")
+})
+
+# the dense model with the covariance matrix A Q^-1 A' of a mesh with a fixed
+# range (one node per site, so that the matrix is not singular)
+spatial_dense_pair <- function(s, d, range = 3, max.edge = 3) {
+  m <- pglmm_mesh(~ X + Y, data = d, group = "site", cutoff = 1e-4, max.edge = max.edge, range = range)
+  A.all <- fmesher::fm_basis(m$mesh, loc = s$coords)
+  V.all <- as.matrix(A.all %*% Matrix::solve(pglmm_field_Q(pglmm_field_spde(m)), Matrix::t(A.all)))
+  dimnames(V.all) <- list(rownames(s$coords), rownames(s$coords))
+  list(mesh = m, V.all = V.all)
+}
+
+test_that("nested terms with a mesh are the models with the Kronecker products of covariance matrices", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_data(30, n.sp = 6, seed = 12)
+  d <- s$data
+  tree <- ape::rcoal(6, tip.label = paste0("sp", 1:6))
+  pair <- spatial_dense_pair(s, d)
+  sites <- unique(d$site)
+  V <- pair$V.all[sites, sites]
+  for (form in c("y ~ x + (1 | sp) + (1 | site__) + (1 | sp@site__)",
+                 "y ~ x + (1 | sp__) + (1 | site__) + (1 | sp__@site__)",
+                 "y ~ x + (1 | site__@sp)")) {
+    fm <- as.formula(form)
+    fit <- pglmm(fm, data = d, cov_ranef = list(sp = tree, site = pair$mesh))
+    fit.V <- suppressMessages(pglmm(fm, data = d, cov_ranef = list(sp = tree, site = V), standardize_cov = "none"))
+    expect_equal(fit$logLik, fit.V$logLik, tolerance = 1e-6, info = form)
+    expect_equal(fit$B, fit.V$B, tolerance = 1e-5, info = form)
+    nested <- names(fit$s2n)
+    r <- ranef(fit, condVar = TRUE)[[nested]]
+    r.V <- ranef(fit.V, condVar = TRUE)[[nested]]
+    r.V <- r.V[match(paste(r$sp, r$site), paste(r.V$sp, r.V$site)), ]
+    expect_equal(r$estimate, r.V$estimate, tolerance = 1e-5, info = form)
+    expect_equal(r$se, r.V$se, tolerance = 1e-5, info = form)
+    p <- predict(fit, newdata = d[1:25, ], se.fit = TRUE)
+    p.V <- predict(fit.V, newdata = d[1:25, ], se.fit = TRUE)
+    expect_equal(p$fit, p.V$fit, tolerance = 1e-5, info = form)
+    expect_equal(p$se.fit, p.V$se.fit, tolerance = 1e-5, info = form)
+  }
+})
+
+test_that("nested terms with a mesh: estimated range, gradient, new sites and simulations", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_data(40, n.sp = 5, seed = 13)
+  new.sites <- paste0("s", 36:40)
+  d <- s$data[!s$data$site %in% new.sites, ]
+  nd <- s$data[s$data$site %in% new.sites, ]
+  m <- pglmm_mesh(~ X + Y, data = d, group = "site", max.edge = 3)
+  fm <- y ~ x + (1 | sp) + (1 | site__) + (1 | sp@site__)
+  # the gradient over the log range of the nested term
+  terms <- pglmm_sparse_terms(fm, d, list(site = m))$terms
+  setup <- pglmm_sparse_setup(model.matrix(~ x, d), d$y, terms)
+  fields <- pglmm_field_terms(setup, terms)
+  expect_length(fields, 2)
+  theta <- c(0.5, 0.4, 0.8, 0.6)
+  par <- log(c(3, 2))
+  f <- function(par) pglmm_sparse_LL(theta, pglmm_field_update(setup, fields, par)$setup, TRUE)
+  updated <- pglmm_field_update(setup, fields, par)
+  grad <- pglmm_field_LL_grad(updated$setup, updated$fields, pglmm_sparse_eval(theta, updated$setup), TRUE)
+  h <- 1e-5
+  expect_equal(grad, c((f(par + c(h, 0)) - f(par - c(h, 0))) / (2 * h), (f(par + c(0, h)) - f(par - c(0, h))) / (2 * h)),
+               tolerance = 1e-6)
+  # one range per spatial term (at their bounds with these data: no warning here)
+  fit <- suppressWarnings(pglmm(fm, data = d, cov_ranef = list(site = m)))
+  expect_named(fit$spatial$range, c("1|site__", "1|sp@site__"))
+  expect_equal(pglmm_refitter(fit)(d$y), fit$logLik, tolerance = 1e-8)
+  # new sites from their locations: the conditional means from the nodes
+  p <- predict(fit, newdata = nd, allow.new.levels = TRUE)
+  expect_true(all(is.finite(p)))
+  expect_error(predict(fit, newdata = nd[c("sp", "site", "x")], re.form = ~ (1 | sp@site__)),
+               "not in the fit or in its mesh")
+  # new values of the nested field at the sites of newdata: their covariance
+  # matrix s2 kronecker(V_site, I)
+  set.seed(3)
+  nd2 <- nd[nd$site %in% new.sites[1:2] & nd$sp %in% c("sp1", "sp2"), ]
+  sims <- pglmm_field_sim_newdata(fit, "1|sp@site__", nd2, 4000, 1)
+  field <- pglmm_field_spde(m)
+  field$par[] <- log(fit$spatial$range[["1|sp@site__"]])
+  A <- fmesher::fm_basis(m$mesh, loc = as.matrix(nd2[c("X", "Y")]))
+  V2 <- as.matrix(A %*% Matrix::solve(pglmm_field_Q(field), Matrix::t(A))) * outer(nd2$sp, nd2$sp, "==")
+  expect_lt(max(abs(stats::cov(t(sims)) - V2)), 0.08)
+})
+
+test_that("slopes of spatial terms (x | site__) are the model with the covariance matrix", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_data(30, n.sp = 5, seed = 14)
+  d <- s$data
+  pair <- spatial_dense_pair(s, d)
+  sites <- unique(d$site)
+  fit <- pglmm(y ~ x + (x | site__), data = d, cov_ranef = list(site = pair$mesh))
+  fit.V <- suppressMessages(pglmm(y ~ x + (x | site__), data = d, cov_ranef = list(site = pair$V.all[sites, sites]),
+                                  standardize_cov = "none"))
+  expect_equal(fit$logLik, fit.V$logLik, tolerance = 1e-6)
+  r <- ranef(fit)[["x|site__"]]
+  r.V <- ranef(fit.V)[["x|site__"]]
+  expect_equal(r$estimate, r.V$estimate[match(r$site, r.V$site)], tolerance = 1e-5)
+  expect_equal(predict(fit, newdata = d[1:20, ]), predict(fit.V, newdata = d[1:20, ]), tolerance = 1e-5)
 })

@@ -48,7 +48,8 @@ random term of \code{\link[=pglmm]{pglmm()}} such as \code{(1 | site__)}, given 
 with a Matern covariance (smoothness 1) over space, whose variance and range
 are estimated by \code{pglmm()} (with the sparse precision matrix of the SPDE
 approach of Lindgren et al. 2011). Each site has one location. This is a
-prototype: only gaussian models with \code{bayes = FALSE} can use it for now.
+prototype: only gaussian models with \code{bayes = FALSE} (and without
+repulsion for nested terms with the mesh) can use it for now.
 }
 \details{
 In the fitted model, \code{summary()} gives the range (the distance at which the
@@ -62,6 +63,17 @@ sites given to \code{pglmm_mesh()} without data. The non-spatial term of the
 sites, \code{(1 | site)}, has no value at new sites: use \code{allow.new.levels = TRUE}
 (its effect is then zero). Refits (e.g. \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}}) estimate the
 range again.
+
+The mesh can also be one of the variables of a nested term: \code{(1 | sp@site__)}
+gives each species its own spatial field (independent, with the same
+variance and range), and \code{(1 | sp__@site__)} fields that are correlated
+among species by their phylogeny (the covariance matrix is the Kronecker
+product of those of the phylogeny and of the field; a tree for \code{site__} in
+\code{cov_ranef} gives the same term with a phylogeny of the sites). Each
+spatial term has its own range. Slopes such as \code{(x | site__)} give a
+spatially varying effect of \code{x}. The time to fit a nested term grows with
+the number of species (or of nodes of the phylogeny) times the number of
+nodes of the mesh: a coarser mesh (larger \code{max.edge}) makes it much faster.
 }
 \examples{
 \donttest{

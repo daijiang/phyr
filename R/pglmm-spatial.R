@@ -22,86 +22,184 @@
 # Precision models with parameters ("fields") ----
 #
 # A field is the precision matrix of a random term that depends on parameters
-# (e.g. the log range of a spatial field; later the correlation of an AR1
-# model of time, and their Kronecker product for space-time terms such as
-# 1|site__@year__). It is a list with:
+# (the log range of a spatial field; later e.g. the correlation of an AR1
+# model of time). It is a list with:
 #   n: the number of rows of Q;
-#   i, j: the entries of the upper triangle of the pattern of Q (0-based);
-#   comps: the values of the components of Q on this pattern (a matrix with
-#     one column per component), so that the values of Q are
-#     comps %*% coef(par): a few vectors of the size of the pattern, whatever
-#     the number of parameter values tried;
-#   coef(par), dcoef(par): the coefficients of the components, and their
-#     derivatives (a matrix with one column per parameter);
-#   factor(par): the sparse Cholesky factorization of Q (its symbolic part
-#     done once), for log|Q| and the selected inverse of Q;
+#   i, j: the entries of the upper triangle of the pattern of Q (0-based),
+#     which is the same for all parameters;
 #   par: the starting values of the parameters (named), with lower and upper
-#     bounds, and fixed = TRUE when they are not estimated.
+#     bounds, and fixed = TRUE when they are not estimated;
+# and the functions
+#   values(par): the values of Q on the pattern;
+#   dvalues(par): their derivatives (a matrix with one column per parameter);
+#   factor(par): what logdet() and dlogdet() need (e.g. the sparse Cholesky
+#     factorization of Q, whose symbolic part is done once);
+#   logdet(state), dlogdet(par, state): log|Q| and its derivatives, from
+#     state = factor(par);
+#   sample(par, nsim): nsim draws (columns) from N(0, Q^-1).
 # The values of Q for par are put in place in the values of M of the setup of
-# the sparse code (pglmm_field_update()). A new kind of field (e.g. AR1)
-# needs only these elements; a Kronecker product of two fields has the
-# Kronecker products of their components, with the products of their
-# coefficients.
+# the sparse code (pglmm_field_update()). Fields of single variables:
+# pglmm_field_spde() (a mesh) and pglmm_field_fixed() (a precision matrix
+# without parameters, e.g. that of a phylogeny); nested terms such as
+# 1|sp__@site__ have the Kronecker product of the fields of their two
+# variables (pglmm_field_kron()), which a space-time term 1|site__@year__
+# with an AR1 field of time will also use.
 
 # The precision matrix (symmetric, sparse) of field for the parameters par
 pglmm_field_Q <- function(field, par = field$par) {
-  Matrix::sparseMatrix(i = field$i, j = field$j, x = as.vector(field$comps %*% field$coef(par)),
+  Matrix::sparseMatrix(i = field$i, j = field$j, x = field$values(par),
                        dims = c(field$n, field$n), symmetric = TRUE, index1 = FALSE)
 }
 
+# The upper triangle (0-based i <= j) of a symmetric sparse matrix Q
+pglmm_field_upper <- function(Q) {
+  Q <- as(as(Matrix::forceSymmetric(as(Q, "CsparseMatrix"), "U"), "generalMatrix"), "TsparseMatrix")
+  keep <- Q@i <= Q@j
+  list(i = Q@i[keep], j = Q@j[keep], x = Q@x[keep])
+}
+
+# Draws (columns) from N(0, Q^-1) with a sparse Cholesky factorization of Q:
+# Q = P' L L' P (Matrix convention), v = P' L'^-1 z
+pglmm_sample_precision <- function(chol.Q, n, nsim) {
+  z <- matrix(stats::rnorm(n * nsim), ncol = nsim)
+  as.matrix(Matrix::solve(chol.Q, Matrix::solve(chol.Q, z, system = "Lt"), system = "Pt"))
+}
+
+# The Cholesky factorization of a field (Q for its parameters par), with the
+# symbolic factorization done once, and the positions in it of the entries of
+# its pattern (for its selected inverse, in dlogdet())
+pglmm_field_cholesky <- function(field) {
+  chol.Q <- Matrix::Cholesky(pglmm_field_Q(field), perm = TRUE, LDL = FALSE, super = TRUE)
+  inv.pos <- pglmm_sparse_inv_pos(chol.Q, field$i, field$j)
+  mult <- ifelse(field$i == field$j, 1, 2)
+  field$factor <- function(par) Matrix::update(chol.Q, pglmm_field_Q(field, par))
+  field$logdet <- function(state) as.numeric(Matrix::determinant(state, sqrt = FALSE)$modulus)
+  # d log|Q| = tr(Q^-1 dQ), from the selected inverse of Q on its pattern
+  field$dlogdet <- function(par, state) {
+    if (!length(par)) return(numeric(0))
+    Qinv <- if (!is.null(inv.pos) && methods::is(state, "dCHMsuper")) {
+      sparse_inv_super_pos(state@super, state@pi, state@px, state@s, state@x, inv.pos)
+    } else {
+      pglmm_sparse_inv_at(state, field$i, field$j)
+    }
+    as.vector(crossprod(mult * Qinv, field$dvalues(par)))
+  }
+  field$sample <- function(par, nsim) pglmm_sample_precision(field$factor(par), field$n, nsim)
+  field
+}
+
 # The SPDE field of a mesh of pglmm_mesh() (the starting value or fixed value
-# of the range: mesh$range, or a fifth of the diameter of the sites)
+# of the range: mesh$range, or a fifth of the diameter of the sites): with the
+# finite element matrices C, G1 and G2 of the mesh,
+#   Q = (kappa^2 C + 2 G1 + G2 / kappa^2) / (4 pi), kappa^2 = 8 / range^2,
+# a combination of three fixed components on one pattern; par = log(range),
+# with d kappa^2 / d par = -2 kappa^2
 pglmm_field_spde <- function(mesh) {
   fem <- mesh$fem
-  pattern <- Matrix::forceSymmetric(abs(fem$c0) + abs(fem$g1) + abs(fem$g2), "U")
-  pattern <- as(as(pattern, "generalMatrix"), "TsparseMatrix")
-  upper <- pattern@i <= pattern@j
-  i <- pattern@i[upper]
-  j <- pattern@j[upper]
-  # values of the components on the pattern
-  at <- function(A) {
-    A <- as(as(A, "generalMatrix"), "CsparseMatrix")
-    A[cbind(i + 1L, j + 1L)]
-  }
+  pattern <- pglmm_field_upper(abs(fem$c0) + abs(fem$g1) + abs(fem$g2))
+  i <- pattern$i
+  j <- pattern$j
+  at <- function(A) as(as(A, "generalMatrix"), "CsparseMatrix")[cbind(i + 1L, j + 1L)]
   comps <- cbind(at(fem$c0), at(fem$g1), at(fem$g2))
-  # Q = (kappa^2 C + 2 G1 + G2 / kappa^2) / (4 pi), kappa^2 = 8 / range^2,
-  # with par = log(range): d kappa^2 / d par = -2 kappa^2
-  coef <- function(par) {
-    kappa2 <- 8 / exp(2 * par[["log.range"]])
-    c(kappa2, 2, 1 / kappa2) / (4 * pi)
-  }
-  dcoef <- function(par) {
-    kappa2 <- 8 / exp(2 * par[["log.range"]])
-    matrix(c(-2 * kappa2, 0, 2 / kappa2) / (4 * pi), ncol = 1)
-  }
+  kappa2 <- function(par) 8 / exp(2 * par[["log.range"]])
   range.init <- if (is.null(mesh$range)) mesh$diameter / 5 else mesh$range
   field <- list(
-    type = "spde", n = nrow(fem$c0), i = i, j = j, comps = comps, coef = coef, dcoef = dcoef,
+    type = "spde", n = nrow(fem$c0), i = i, j = j,
+    values = function(par) as.vector(comps %*% (c(kappa2(par), 2, 1 / kappa2(par)) / (4 * pi))),
+    dvalues = function(par) comps %*% matrix(c(-2 * kappa2(par), 0, 2 / kappa2(par)) / (4 * pi), ncol = 1),
     par = c(log.range = log(range.init)),
     lower = c(log.range = log(mesh$range.bounds[1])), upper = c(log.range = log(mesh$range.bounds[2])),
     fixed = !is.null(mesh$range)
   )
-  pglmm_field_add_factor(field)
+  pglmm_field_cholesky(field)
 }
 
-# field with factor(par) (see above), and the positions in the factorization
-# of the entries of the pattern of Q (inv.pos), for its selected inverse
-# (pglmm_field_Qinv()): the symbolic factorization, and thus these positions,
-# are the same for all parameters
-pglmm_field_add_factor <- function(field) {
-  chol.Q <- Matrix::Cholesky(pglmm_field_Q(field), perm = TRUE, LDL = FALSE, super = TRUE)
-  field$factor <- function(par) Matrix::update(chol.Q, pglmm_field_Q(field, par))
-  field$inv.pos <- pglmm_sparse_inv_pos(chol.Q, field$i, field$j)
+# A field without parameters: the (fixed) precision matrix Q, e.g. that of a
+# phylogeny or the identity, with its log determinant logdetQ, as a factor of
+# the Kronecker products of nested terms
+pglmm_field_fixed <- function(Q, logdetQ) {
+  upper <- pglmm_field_upper(Q)
+  n <- nrow(Q)
+  values <- upper$x
+  field <- list(
+    type = "fixed", n = n, i = upper$i, j = upper$j, values = function(par) values,
+    dvalues = function(par) matrix(0, length(values), 0), par = numeric(0), lower = numeric(0),
+    upper = numeric(0), fixed = TRUE
+  )
+  chol.Q <- NULL # (for sample(), computed once if needed)
+  field$factor <- function(par) NULL
+  field$logdet <- function(state) logdetQ
+  field$dlogdet <- function(par, state) numeric(0)
+  field$sample <- function(par, nsim) {
+    if (is.null(chol.Q)) chol.Q <<- Matrix::Cholesky(pglmm_field_Q(field), perm = TRUE, LDL = FALSE, super = FALSE)
+    pglmm_sample_precision(chol.Q, n, nsim)
+  }
   field
 }
 
-# Entries of Q^-1 on the pattern of Q of a field, from its factorization chol.Q
-pglmm_field_Qinv <- function(field, chol.Q) {
-  if (!is.null(field$inv.pos) && methods::is(chol.Q, "dCHMsuper")) {
-    sparse_inv_super_pos(chol.Q@super, chol.Q@pi, chol.Q@px, chol.Q@s, chol.Q@x, field$inv.pos)
-  } else {
-    pglmm_sparse_inv_at(chol.Q, field$i, field$j)
+# The Kronecker product kronecker(Q2, Q1) of the fields f2 and f1 of the two
+# variables of a nested term (the order of the columns of nested terms, see
+# pglmm_sparse_term_nested()), with the parameters of both. Its upper triangle
+# is (entries of the upper triangle of Q2 off the diagonal) x (all entries of
+# Q1), and (the diagonal of Q2) x (the upper triangle of Q1); each of its
+# values is the product of a value of Q2 and one of Q1, so only the positions
+# of these two values (e2, e1) are kept: the values of the product are
+# computed from those of the factors for each value of the parameters.
+#   log|kronecker(Q2, Q1)| = n1 log|Q2| + n2 log|Q1|.
+# Draws: v = vec(R1 E R2'), with R R' = Q^-1 of each factor and E standard
+# normal (n1 x n2).
+pglmm_field_kron <- function(f2, f1) {
+  if (length(f1$par) && length(f2$par)) {
+    phyr_abort("Nested terms of two variables with parameters (e.g. two meshes) are not available yet.")
   }
+  n1 <- f1$n
+  n2 <- f2$n
+  # all entries of Q1 (both triangles), as positions in its upper triangle
+  off1 <- f1$i != f1$j
+  full1 <- list(i = c(f1$i, f1$j[off1]), j = c(f1$j, f1$i[off1]), e = c(seq_along(f1$i), which(off1)))
+  diag2 <- which(f2$i == f2$j)
+  off2 <- which(f2$i != f2$j)
+  diag1.upper <- seq_along(f1$i) # (the upper triangle of Q1)
+  e2 <- c(rep(off2, each = length(full1$e)), rep(diag2, each = length(diag1.upper)))
+  e1 <- c(rep(full1$e, times = length(off2)), rep(diag1.upper, times = length(diag2)))
+  i1 <- c(rep(full1$i, times = length(off2)), rep(f1$i, times = length(diag2)))
+  j1 <- c(rep(full1$j, times = length(off2)), rep(f1$j, times = length(diag2)))
+  i <- f2$i[e2] * n1 + i1
+  j <- f2$j[e2] * n1 + j1
+  rm(i1, j1)
+  which.par <- if (length(f2$par)) 2L else 1L
+  field <- list(
+    type = "kron", n = n1 * n2, i = as.integer(i), j = as.integer(j), factors = list(f1, f2),
+    values = function(par) {
+      f2$values(if (which.par == 2L) par else f2$par)[e2] * f1$values(if (which.par == 1L) par else f1$par)[e1]
+    },
+    dvalues = function(par) {
+      if (which.par == 2L) f2$dvalues(par)[e2, , drop = FALSE] * f1$values(f1$par)[e1]
+      else f1$dvalues(par)[e1, , drop = FALSE] * f2$values(f2$par)[e2]
+    },
+    par = if (which.par == 2L) f2$par else f1$par,
+    lower = if (which.par == 2L) f2$lower else f1$lower,
+    upper = if (which.par == 2L) f2$upper else f1$upper,
+    fixed = f1$fixed && f2$fixed
+  )
+  field$factor <- function(par) {
+    list(f1$factor(if (which.par == 1L) par else f1$par), f2$factor(if (which.par == 2L) par else f2$par))
+  }
+  field$logdet <- function(state) n1 * f2$logdet(state[[2]]) + n2 * f1$logdet(state[[1]])
+  field$dlogdet <- function(par, state) {
+    if (which.par == 2L) n1 * f2$dlogdet(par, state[[2]]) else n2 * f1$dlogdet(par, state[[1]])
+  }
+  field$sample <- function(par, nsim) {
+    par1 <- if (which.par == 1L) par else f1$par
+    par2 <- if (which.par == 2L) par else f2$par
+    # V = R1 E R2' (n1 x n2): R2 E' from n1 draws of the second factor, then R1 W
+    chol.Q1 <- Matrix::Cholesky(pglmm_field_Q(f1, par1), perm = TRUE, LDL = FALSE, super = FALSE)
+    vapply(seq_len(nsim), function(s) {
+      W <- t(f2$sample(par2, n1))
+      as.vector(as.matrix(Matrix::solve(chol.Q1, Matrix::solve(chol.Q1, W, system = "Lt"), system = "Pt")))
+    }, numeric(n1 * n2))
+  }
+  field
 }
 
 # Entries of M^-1 on the pattern of A (as pglmm_sparse_inv_ia()) and on the
@@ -123,35 +221,32 @@ pglmm_field_Minv <- function(L, setup, fields) {
        fields = lapply(fields, function(f) pglmm_sparse_inv_at(L, setup$mi[f$pos], setup$mj[f$pos])))
 }
 
-# log|Q| from the factorization chol.Q of a field
-pglmm_field_logdet <- function(chol.Q) as.numeric(Matrix::determinant(chol.Q, sqrt = FALSE)$modulus)
-
 # The fields of the terms of setup (pglmm_sparse_setup()): for each term k
 # with a field, the positions of the entries of its precision matrix in the
-# values of M (setup$qx), the factorization of Q and log|Q| at the starting
-# parameters. Returns a list (one element per term with a field, empty if
-# none).
+# values of M (setup$qx), and log|Q| at the starting parameters. Returns a
+# list (one element per term with a field, empty if none).
 pglmm_field_terms <- function(setup, terms) {
   fields <- list()
-  q.aux <- setup$qa
-  key.M <- setup$mi + as.numeric(setup$mj) * q.aux
   for (k in seq_along(terms)) {
     field <- terms[[k]]$field
     if (is.null(field)) next
-    offset <- setup$cols[[k]][1] - 1L
-    pos <- match((field$i + offset) + as.numeric(field$j + offset) * q.aux, key.M)
-    if (anyNA(pos)) phyr_abort("internal error: the pattern of the spatial term ", names(terms)[k],
-                               " is not in that of M")
-    fields[[length(fields) + 1]] <- list(k = k, name = names(terms)[k], field = field, pos = pos,
-                                         logdetQ = terms[[k]]$logdetQ,
-                                         # (positions in setup$L of the entries of M^-1 needed)
-                                         inv.pos = if (!is.null(setup$L)) {
-                                           pglmm_sparse_inv_pos(setup$L, setup$mi[pos], setup$mj[pos])
-                                         },
-                                         # (2 for the entries off the diagonal, in sums over all entries)
-                                         mult = ifelse(field$i == field$j, 1, 2))
+    fields[[length(fields) + 1]] <- pglmm_field_entry(setup, k, names(terms)[k], field, terms[[k]]$logdetQ)
   }
   fields
+}
+
+# One element of pglmm_field_terms()
+pglmm_field_entry <- function(setup, k, name, field, logdetQ) {
+  q.aux <- setup$qa
+  offset <- setup$cols[[k]][1] - 1L
+  key.M <- setup$mi + as.numeric(setup$mj) * q.aux
+  pos <- match((field$i + offset) + as.numeric(field$j + offset) * q.aux, key.M)
+  if (anyNA(pos)) phyr_abort("internal error: the pattern of the spatial term ", name, " is not in that of M")
+  list(k = k, name = name, field = field, pos = pos, logdetQ = logdetQ,
+       # (positions in setup$L of the entries of M^-1 needed)
+       inv.pos = if (!is.null(setup$L)) pglmm_sparse_inv_pos(setup$L, setup$mi[pos], setup$mj[pos]),
+       # (2 for the entries off the diagonal, in sums over all entries)
+       mult = ifelse(field$i == field$j, 1, 2))
 }
 
 # The parameters of all the fields (fields: pglmm_field_terms()) that are
@@ -176,12 +271,12 @@ pglmm_field_update <- function(setup, fields, par = NULL) {
       field$par[] <- par[offset + seq_len(n.par)]
       offset <- offset + n.par
     }
-    setup$qx[fields[[f]]$pos] <- as.vector(field$comps %*% field$coef(field$par))
-    chol.Q <- field$factor(field$par)
-    logdetQ <- pglmm_field_logdet(chol.Q)
+    setup$qx[fields[[f]]$pos] <- field$values(field$par)
+    state <- field$factor(field$par)
+    logdetQ <- field$logdet(state)
     setup$logdetQ <- setup$logdetQ - fields[[f]]$logdetQ + logdetQ
     fields[[f]]$logdetQ <- logdetQ
-    fields[[f]]$chol <- chol.Q
+    fields[[f]]$state <- state
     fields[[f]]$field <- field
   }
   list(setup = setup, fields = fields)
@@ -191,10 +286,10 @@ pglmm_field_update <- function(setup, fields, par = NULL) {
 # (in the order of pglmm_field_par()), from evaluation = pglmm_sparse_eval()
 # with setup and fields of pglmm_field_update(). Only Q depends on them, so
 # with dQ = d Q / d par (on the block of the term),
-#   d log|V| = tr(M^-1 dQ) - tr(Q^-1 dQ),
-# from the selected inverses of M (on the pattern of Q) and of Q, and with
-# U = M^-1 R (pglmm_sparse_eval()), dG = U' dQ U for G = [X Y]' V^-1 [X Y];
-# then as in pglmm_sparse_LL_grad().
+#   d log|V| = tr(M^-1 dQ) - d log|Q|,
+# from the selected inverse of M (on the pattern of Q) and the field's own
+# dlogdet(), and with U = M^-1 R (pglmm_sparse_eval()), dG = U' dQ U for
+# G = [X Y]' V^-1 [X Y]; then as in pglmm_sparse_LL_grad().
 pglmm_field_LL_grad <- function(setup, fields, evaluation, REML,
                                 Minv.fields = pglmm_field_Minv(evaluation$L, setup, fields)$fields, s2 = NULL) {
   n <- setup$n
@@ -209,18 +304,17 @@ pglmm_field_LL_grad <- function(setup, fields, evaluation, REML,
   unlist(lapply(which(vapply(fields, function(f) !f$field$fixed, TRUE)), function(i.field) {
     f <- fields[[i.field]]
     field <- f$field
-    dQ.values <- field$comps %*% field$dcoef(field$par) # one column per parameter
-    Minv <- Minv.fields[[i.field]]
-    Qinv <- pglmm_field_Qinv(field, f$chol)
+    dQ.values <- field$dvalues(field$par) # one column per parameter
+    dlogdetQ <- field$dlogdet(field$par, f$state)
+    tr.Minv.dQ <- as.vector(crossprod(f$mult * Minv.fields[[i.field]], dQ.values))
     U.k <- evaluation$U[setup$cols[[f$k]], , drop = FALSE]
     vapply(seq_len(ncol(dQ.values)), function(l) {
       dQ <- Matrix::sparseMatrix(i = field$i, j = field$j, x = dQ.values[, l], dims = c(field$n, field$n),
                                  symmetric = TRUE, index1 = FALSE)
-      dlogdetV <- sum(f$mult * (Minv - Qinv) * dQ.values[, l])
       dG <- as.matrix(Matrix::crossprod(U.k, dQ %*% U.k))
       dG.X <- dG[cols.X, cols.X, drop = FALSE]
       d.rss <- dG[col.Y, col.Y] - 2 * sum(dG[col.Y, cols.X] * B) + sum(B * (dG.X %*% B))
-      0.5 * (inv.s2 * d.rss + dlogdetV + if (REML) sum(XiVX.inv * dG.X) else 0)
+      0.5 * (inv.s2 * d.rss + tr.Minv.dQ[l] - dlogdetQ[l] + if (REML) sum(XiVX.inv * dG.X) else 0)
     }, 1)
   }))
 }
@@ -363,7 +457,8 @@ pglmm_field_ranges <- function(fields) {
 #' with a Matern covariance (smoothness 1) over space, whose variance and range
 #' are estimated by `pglmm()` (with the sparse precision matrix of the SPDE
 #' approach of Lindgren et al. 2011). Each site has one location. This is a
-#' prototype: only gaussian models with `bayes = FALSE` can use it for now.
+#' prototype: only gaussian models with `bayes = FALSE` (and without
+#' repulsion for nested terms with the mesh) can use it for now.
 #'
 #' In the fitted model, `summary()` gives the range (the distance at which the
 #' correlation of the field is about 0.13), `ranef()` the values of the field
@@ -376,6 +471,17 @@ pglmm_field_ranges <- function(fields) {
 #' sites, `(1 | site)`, has no value at new sites: use `allow.new.levels = TRUE`
 #' (its effect is then zero). Refits (e.g. [pglmm_boot_LRT()]) estimate the
 #' range again.
+#'
+#' The mesh can also be one of the variables of a nested term: `(1 | sp@site__)`
+#' gives each species its own spatial field (independent, with the same
+#' variance and range), and `(1 | sp__@site__)` fields that are correlated
+#' among species by their phylogeny (the covariance matrix is the Kronecker
+#' product of those of the phylogeny and of the field; a tree for `site__` in
+#' `cov_ranef` gives the same term with a phylogeny of the sites). Each
+#' spatial term has its own range. Slopes such as `(x | site__)` give a
+#' spatially varying effect of `x`. The time to fit a nested term grows with
+#' the number of species (or of nodes of the phylogeny) times the number of
+#' nodes of the mesh: a coarser mesh (larger `max.edge`) makes it much faster.
 #'
 #' @param coords The locations of the sites: a matrix or data frame with two
 #'   numeric columns (e.g. x and y) and the names of the sites as row names; or
@@ -501,7 +607,7 @@ pglmm_mesh_tree_info <- function(mesh, group.name, levels) {
   miss <- setdiff(levels, rownames(mesh$A))
   if (length(miss)) pglmm_stop_missing_levels(group.name, levels, rownames(mesh$A), what = "mesh")
   field <- pglmm_field_spde(mesh)
-  list(Q = pglmm_field_Q(field), logdetQ = pglmm_field_logdet(field$factor(field$par)), field = field, A = mesh$A, tip.label = rownames(mesh$A),
+  list(Q = pglmm_field_Q(field), logdetQ = field$logdet(field$factor(field$par)), field = field, A = mesh$A, tip.label = rownames(mesh$A),
        node.label = paste0("node", seq_len(field$n)), tip.var = rep(1, nrow(mesh$A)), mean.diag = 1,
        tree = mesh, is.field = TRUE)
 }
@@ -538,8 +644,12 @@ pglmm_field_check_model <- function(cov_ranef, family, bayes, sparse, has.sv, pr
 pglmm_field_cond_modes <- function(z, sp, setup, offset, evaluation, condVar, object) {
   A <- z$A.levels
   n.nodes <- ncol(A)
-  d <- data.frame(rownames(A), stringsAsFactors = FALSE)
-  names(d) <- z$group
+  if (isTRUE(z$nested)) {
+    d <- z$labels # (the combinations of levels in the data)
+  } else {
+    d <- data.frame(rownames(A), stringsAsFactors = FALSE)
+    names(d) <- z$group
+  }
   d$estimate <- as.vector(A %*% sp$u[offset + seq_len(n.nodes)])
   if (condVar) {
     s2 <- if (object$family != "gaussian") 1 else pglmm_gaussian_scale(object)
@@ -602,18 +712,9 @@ pglmm_field_mesh <- function(object, g) {
   mesh
 }
 
-# The message for new sites of spatial terms without locations
-pglmm_field_new_sites_msg <- function(term, sites, mesh) {
-  vars <- mesh$coord.vars
-  paste0("newdata has sites of the spatial term '", term$name, "' that are not in its mesh: ",
-         paste(utils::head(unique(sites), 5), collapse = ", "), if (length(unique(sites)) > 5) ", ...",
-         ". Give their locations in newdata (columns ",
-         if (is.null(vars)) "named as those of the coords of pglmm_mesh()" else paste(vars, collapse = ", "),
-         "), or use allow.new.levels = TRUE to set their spatial effects to zero.")
-}
-
-# The estimates of the nodes of the mesh of the spatial term term_name of a fit
-pglmm_field_node_values <- function(object, term_name) {
+# The estimates of the columns (e.g. the nodes of the mesh) of the spatial
+# term term_name of a fit
+pglmm_field_term_values <- function(object, term_name) {
   sp <- object$sparse
   k <- match(term_name, names(sp$terms))
   offset <- match(k, sp$pre$term.of.col) - 1L
@@ -622,25 +723,37 @@ pglmm_field_node_values <- function(object, term_name) {
 
 # Refits and profiles ----
 
-# What fitted models keep of their fields (pglmm_field_terms()): the term, its
-# grouping variable, the positions of its entries in the values of M, log|Q|
-# and the parameters at the estimates; the field itself is built again from
-# the mesh (pglmm_field_restore())
+# What fitted models keep of their fields (pglmm_field_terms()): the term,
+# the positions of its entries in the values of M, log|Q|, and the parameters
+# at the estimates with their lower bounds; the field itself is built again
+# from the random terms (pglmm_field_restore())
 pglmm_field_keep <- function(fields) {
   lapply(fields, function(f) {
-    list(k = f$k, name = f$name, pos = f$pos, logdetQ = f$logdetQ, mult = f$mult, par = f$field$par)
+    list(k = f$k, name = f$name, pos = f$pos, logdetQ = f$logdetQ, mult = f$mult, par = f$field$par,
+         lower = f$field$lower)
   })
 }
 
+# The random terms of a fit built again (pglmm_sparse_terms(), from its
+# formula, data and cov_ranef), for their fields
+pglmm_field_fit_terms <- function(object) {
+  rt <- Filter(function(t) isTRUE(t$nested), object$re_terms)
+  repul <- unlist(lapply(rt, function(t) t$repulsion[t$phy]))
+  pglmm_sparse_terms(object$formula_original, object$data, object$cov_ranef,
+                     standardize_cov = object$standardize_cov,
+                     repulsion = if (length(repul)) repul else FALSE)$terms
+}
+
 # The fields of a fit (object$sparse$fields, pglmm_field_keep()) for its setup
-# (at the estimates, with its factorization L, see pglmm_sparse_with_L()), as
+# (at the estimates; with its factorization L, see pglmm_sparse_with_L(), the
+# positions in L of the entries of M^-1 of the gradients), as
 # pglmm_field_terms() gives them; with start = "default", the parameters start
 # from their starting values of the fit, with "fit" from the estimates
 pglmm_field_restore <- function(object, setup, start = c("default", "fit")) {
   start <- match.arg(start)
+  terms <- pglmm_field_fit_terms(object)
   lapply(object$sparse$fields, function(f) {
-    term <- object$sparse$terms[[f$name]]
-    field <- pglmm_field_spde(pglmm_field_mesh(object, term$group))
+    field <- terms[[f$name]]$field
     if (start == "fit" || field$fixed) field$par[] <- f$par
     c(f[c("k", "name", "pos", "logdetQ", "mult")],
       list(field = field, inv.pos = if (!is.null(setup$L)) {
@@ -653,45 +766,105 @@ pglmm_field_restore <- function(object, setup, start = c("default", "fit")) {
 pglmm_field_range_names <- function(object) {
   fields <- object$sparse$fields
   if (is.null(fields) || !length(object$spatial$par)) return(character(0))
-  free <- Filter(function(f) length(f$par) && names(f$par)[1] %in% "log.range" &&
-                   paste0(f$name, ":log.range") %in% names(object$spatial$par), fields)
+  free <- Filter(function(f) paste0(f$name, ":log.range") %in% names(object$spatial$par), fields)
   vapply(free, function(f) paste0(f$name, ":range"), "")
 }
 
 # The lower bounds of the ranges of pglmm_field_range_names()
 pglmm_field_range_lower <- function(object) {
   free <- Filter(function(f) paste0(f$name, ":log.range") %in% names(object$spatial$par), object$sparse$fields)
-  vapply(free, function(f) pglmm_field_mesh(object, object$sparse$terms[[f$name]]$group)$range.bounds[1], 1)
-}
-
-# The field of the spatial term term_name of a fit, at its estimates
-pglmm_field_fitted <- function(object, term_name) {
-  f <- Filter(function(f) f$name == term_name, object$sparse$fields)[[1]]
-  field <- pglmm_field_spde(pglmm_field_mesh(object, object$sparse$terms[[term_name]]$group))
-  field$par[] <- f$par
-  field
+  vapply(free, function(f) exp(f$lower[["log.range"]]), 1)
 }
 
 # nsim draws (columns) of the spatial term term_name (of variance s2) at the
-# rows of newdata (zero for rows without site): the values v of the nodes are
-# drawn from N(0, Q^-1) with the Cholesky factorization Q = P' L L' P,
-# v = P' L'^-1 z, and those of the sites are A v (rows of A of newdata)
+# rows of newdata: the values of the columns of the term (e.g. the nodes of
+# the mesh) are drawn from N(0, Q^-1) at the estimates (the field's sample()),
+# and those of the rows of newdata are their combinations
+# (pglmm_field_term_rows())
 pglmm_field_sim_newdata <- function(object, term_name, newdata, nsim, s2) {
   term <- object$sparse$terms[[term_name]]
-  field.new <- pglmm_field_newdata_A(object, term, newdata)
-  site <- newdata[[term$group]]
-  if (any(!field.new$known & !is.na(site))) {
-    phyr_abort(sub("use allow.new.levels = TRUE to set their spatial effects to zero",
-                   "give pglmm_mesh() the locations of all sites", 
-                   pglmm_field_new_sites_msg(term, as.character(site[!field.new$known & !is.na(site)]),
-                                             pglmm_field_mesh(object, term$group)), fixed = TRUE))
+  rows <- pglmm_field_term_rows(object, term, newdata)
+  miss <- !rows$known & stats::complete.cases(newdata[term$group])
+  if (any(miss)) {
+    phyr_abort(sub("or use allow.new.levels = TRUE to set these effects to zero",
+                   "or give pglmm_mesh() the locations of all sites",
+                   pglmm_field_rows_msg(object, term, newdata, miss), fixed = TRUE))
   }
-  field <- pglmm_field_fitted(object, term_name)
-  chol.Q <- Matrix::Cholesky(pglmm_field_Q(field), perm = TRUE, LDL = FALSE, super = FALSE)
-  z <- matrix(stats::rnorm(field$n * nsim), ncol = nsim)
-  v <- Matrix::solve(chol.Q, Matrix::solve(chol.Q, z, system = "Lt"), system = "Pt")
-  out <- sqrt(s2) * as.matrix(field.new$A %*% v)
+  f <- Filter(function(f) f$name == term_name, object$sparse$fields)[[1]]
+  field <- pglmm_field_fit_terms(object)[[term_name]]$field
+  out <- sqrt(s2) * as.matrix(rows$A %*% field$sample(f$par, nsim))
   lhs <- object$re_terms[[term_name]]$lhs
   if (!is.null(lhs) && lhs != "1") out <- out * as.numeric(newdata[[lhs]])
   out
+}
+
+# Nested terms with a mesh ----
+
+# A nested term (e.g. 1|sp@site__, 1|sp__@site__) with a mesh for one of its
+# variables (term1, term2: pglmm_sparse_nested_var()): the field is the
+# Kronecker product of those of the two variables (pglmm_field_kron(); a
+# phylogeny or the identity matrix is a field without parameters), and each
+# observation is the row-wise Kronecker product of its rows of the two
+# variables (one column of a level or tip; the rows of A of its site). The
+# estimates are reported for the combinations of levels in the data
+# (A.levels: their rows, see pglmm_field_cond_modes()).
+pglmm_field_term_nested <- function(ctx, rt, term1, term2) {
+  n <- ctx$n
+  data <- ctx$data
+  group.name <- rt$group
+  field.of <- function(v) if (!is.null(v$field)) v$field else pglmm_field_fixed(v$A, v$logdetF)
+  f1 <- field.of(term1)
+  f2 <- field.of(term2)
+  field <- pglmm_field_kron(f2, f1)
+  rows.of <- function(v, n.cols) {
+    if (!is.null(v$rows)) return(v$rows)
+    Matrix::sparseMatrix(i = seq_len(n), j = v$col, x = 1, dims = c(n, n.cols))
+  }
+  Z <- as(row_kronecker(rows.of(term1, f1$n), rows.of(term2, f2$n)), "CsparseMatrix")
+  key <- paste(as.character(data[[group.name[1]]]), as.character(data[[group.name[2]]]), sep = "\r")
+  first <- !duplicated(key)
+  labels <- data.frame(as.character(data[[group.name[1]]])[first], as.character(data[[group.name[2]]])[first],
+                       stringsAsFactors = FALSE)
+  names(labels) <- group.name
+  list(
+    name = rt$name, group = group.name, lhs = rt$lhs, phy = rt$phy, nested = TRUE, repulsion = rt$repulsion,
+    Z = Z, Q = pglmm_field_Q(field), logdetQ = field$logdet(field$factor(field$par)), aux = list(),
+    field = field, labels = labels, A.levels = Z[first, , drop = FALSE],
+    col.labels = list(term1$col.labels, term2$col.labels), mean.diag = mean(term1$var * term2$var)
+  )
+}
+
+# The rows (over the columns of the term) of the rows of newdata for a
+# spatial term z of a fit (object$sparse$terms): for non-nested terms, the
+# rows of A of their sites (pglmm_field_newdata_A()); for nested terms, the
+# row-wise Kronecker product of the rows of the two variables (the column of
+# a level or tip, or the rows of A of a site). known: FALSE for rows with a
+# site without location, a level not in the fit, or a missing value.
+pglmm_field_term_rows <- function(object, z, newdata) {
+  if (!isTRUE(z$nested)) return(pglmm_field_newdata_A(object, z, newdata))
+  n <- nrow(newdata)
+  rows <- lapply(1:2, function(v) {
+    g <- z$group[v]
+    labels <- z$col.labels[[v]]
+    if (is.null(labels)) return(pglmm_field_newdata_A(object, list(group = g, name = z$name), newdata))
+    col <- match(as.character(newdata[[g]]), labels)
+    known <- !is.na(col)
+    list(A = Matrix::sparseMatrix(i = which(known), j = col[known], x = 1, dims = c(n, length(labels))),
+         known = known)
+  })
+  list(A = as(row_kronecker(rows[[1]]$A, rows[[2]]$A), "CsparseMatrix"), known = rows[[1]]$known & rows[[2]]$known)
+}
+
+# The message for rows of newdata whose effects of the spatial term z are
+# unknown (miss): new sites without location, or levels not in the fit
+pglmm_field_rows_msg <- function(object, z, newdata, miss) {
+  mesh.group <- z$group[vapply(z$group, function(g) inherits(object$cov_ranef[[g]], "pglmm_mesh"), TRUE)][1]
+  vars <- object$cov_ranef[[mesh.group]]$coord.vars
+  values <- do.call(paste, c(lapply(z$group, function(g) as.character(newdata[[g]][miss])), sep = ":"))
+  paste0("newdata has ", if (length(z$group) > 1) paste0("combinations of ", paste(z$group, collapse = " and "))
+         else "sites", " of the spatial term '", z$name, "' that are not in the fit or in its mesh: ",
+         paste(utils::head(unique(values), 5), collapse = ", "), if (length(unique(values)) > 5) ", ...",
+         ". Give the locations of new sites in newdata (columns ",
+         if (is.null(vars)) "named as those of the coords of pglmm_mesh()" else paste(vars, collapse = ", "),
+         "), or use allow.new.levels = TRUE to set these effects to zero.")
 }
