@@ -625,12 +625,13 @@ pglmm_field_summary <- function(fields, par) {
 #'   mesh: the largest length of the edges of the triangles (inside the domain
 #'   of the sites, and in its extension), the smallest distance between nodes,
 #'   and the width of the extension. By default, `max.edge` is a fifteenth of the
-#'   diameter of the sites (and three times that in the extension), `cutoff` a
-#'   fifth of `max.edge`, and `offset` a tenth and a quarter of the diameter (the
-#'   fine inner and the coarse outer extension, against the inflated variance of
-#'   the field near the boundary of the mesh). The mesh should have edges shorter
-#'   than about a fifth of the range, and the extension should be about as wide
-#'   as the range. The time of the fits grows quickly with the number of nodes,
+#'   diameter of the sites (and in the extension, three times that or a third of
+#'   the diameter, whichever is larger), `cutoff` a fifth of `max.edge`, and
+#'   `offset` a tenth of the diameter and the whole diameter (the fine inner and
+#'   the coarse outer extension, against the inflated variance of the field near
+#'   the boundary of the mesh, which grows with the range). The mesh should have
+#'   edges shorter than about a fifth of the range, and the extension should be
+#'   at least as wide as the range. The time of the fits grows quickly with the number of nodes,
 #'   above all with nested terms (e.g. `(1 | sp__@site__)`, one field per node of
 #'   the phylogeny): a coarser mesh is much faster, as long as its edges stay
 #'   short relative to the estimated range.
@@ -681,12 +682,16 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
   if (!is.finite(diameter) || diameter <= 0) phyr_abort("The sites should have at least two different locations.")
   if (is.null(mesh)) {
     if (is.null(max.edge)) max.edge <- diameter / 15
-    if (length(max.edge) == 1) max.edge <- c(max.edge, 3 * max.edge)
+    # (coarse triangles in the outer extension: few nodes for a wide one)
+    if (length(max.edge) == 1) max.edge <- c(max.edge, max(3 * max.edge, diameter / 3))
     if (is.null(cutoff)) cutoff <- max.edge[1] / 5
-    # (a narrower extension than c(diameter / 5, diameter / 2), which had about
-    # two thirds of the nodes for 100 random sites in a square, with the same
-    # fits up to the error of the mesh: about half the time of nested terms)
-    if (is.null(offset)) offset <- c(diameter / 10, diameter / 4)
+    # the extension: fine triangles over a tenth of the diameter, then coarse
+    # ones to a whole diameter. Near the boundary of the mesh the variance of
+    # the field is inflated, the more so the longer its range: at the sites,
+    # with a range of one diameter, by about 1% with this extension, against
+    # 50% with c(diameter / 10, diameter / 4); for 15% more nodes, which
+    # c(diameter / 5, diameter / 2) needed 60% more of
+    if (is.null(offset)) offset <- c(diameter / 10, diameter)
     mesh <- fmesher::fm_mesh_2d(loc = coords, max.edge = max.edge, cutoff = cutoff, offset = offset)
   }
   if (!is.null(range) && (!is.numeric(range) || length(range) != 1 || !is.finite(range) || range <= 0)) {
@@ -703,14 +708,21 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
   A <- as(as(fmesher::fm_basis(mesh, loc = coords), "generalMatrix"), "CsparseMatrix")
   if (any(Matrix::rowSums(A) < 1 - 1e-8)) phyr_abort("Some sites are outside the mesh.")
   rownames(A) <- rownames(coords)
-  # bounds of the range: half the median length of the edges of the mesh,
-  # and ten times the diameter of the sites
+  # bounds of the range: twice the median length of the edges between the
+  # nodes of the sites (shorter ranges than that are not represented by the
+  # mesh: the variance of the field at the sites becomes uneven, and the term
+  # an uneven independent one), and three times the diameter of the sites
+  # (the field is then nearly a plane over the sites)
   tv <- mesh$graph$tv
   loc <- mesh$loc[, 1:2, drop = FALSE]
-  edge.len <- sqrt(rowSums((loc[tv[, 1], ] - loc[tv[, 2], ])^2))
+  edges <- rbind(tv[, 1:2], tv[, 2:3], tv[, c(3, 1)])
+  site.nodes <- which(Matrix::colSums(A != 0) > 0)
+  inner <- edges[, 1] %in% site.nodes & edges[, 2] %in% site.nodes
+  if (sum(inner) >= 3) edges <- edges[inner, , drop = FALSE]
+  edge.len <- sqrt(rowSums((loc[edges[, 1], , drop = FALSE] - loc[edges[, 2], , drop = FALSE])^2))
   structure(list(mesh = mesh, coords = coords, coord.vars = coord.vars, fem = fem, A = A, range = range,
                  diameter = diameter, prior.range = prior.range, share_range = share_range,
-                 range.bounds = c(stats::median(edge.len) / 2, 10 * diameter), n.nodes = nrow(fem$c0)),
+                 range.bounds = c(2 * stats::median(edge.len), 3 * diameter), n.nodes = nrow(fem$c0)),
             class = c("pglmm_mesh", "pglmm_field_spec"))
 }
 

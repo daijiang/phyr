@@ -376,12 +376,15 @@ test_that("Laplace fits with a mesh term with a fixed range are the models with 
     fit.V <- suppressMessages(do.call(pglmm, c(args, list(data = d, cov_ranef = list(site = V), standardize_cov = "none"))))
     info <- paste(args$family, args$REML)
     expect_equal(fit$logLik, fit.V$logLik, tolerance = 1e-6, info = info)
-    expect_equal(fit$B, fit.V$B, tolerance = 1e-5, info = info)
+    # (the intercept and the field at the sites trade off along a nearly flat
+    # direction of the likelihood: with ML, the same log-likelihood to 1e-8
+    # and intercepts 4e-5 apart)
+    expect_equal(fit$B, fit.V$B, tolerance = 1e-4, info = info)
     expect_equal(fit$B.se, fit.V$B.se, tolerance = 1e-4, info = info)
     r <- ranef(fit, condVar = TRUE)[["1|site__"]]
     r.V <- ranef(fit.V, condVar = TRUE)[["1|site__"]]
     r.V <- r.V[match(r$site, r.V$site), ]
-    expect_equal(r$estimate, r.V$estimate, tolerance = 1e-5, info = info)
+    expect_equal(r$estimate, r.V$estimate, tolerance = 1e-4, info = info)
     expect_equal(r$se, r.V$se, tolerance = 1e-5, info = info)
     p <- predict(fit, newdata = d[1:30, ], se.fit = TRUE)
     p.V <- predict(fit.V, newdata = d[1:30, ], se.fit = TRUE)
@@ -438,7 +441,11 @@ test_that("Laplace fits: refits and profiles estimate the range again", {
   ci <- confint(fit, parm = "1|site__:range")
   prof <- pglmm_profile_fun(fit)
   drops <- prof$ll0 - c(prof$prof("1|site__:range", ci[1]^2), prof$prof("1|site__:range", ci[2]^2))
-  expect_equal(drops, rep(stats::qchisq(0.95, 1) / 2, 2), tolerance = 1e-3)
+  # (a limit at a bound of the range: the profile there is above the cut)
+  at.bound <- abs(log(ci) - log(m$range.bounds)) < 1e-6
+  cut <- stats::qchisq(0.95, 1) / 2
+  expect_equal(drops[!at.bound], rep(cut, sum(!at.bound)), tolerance = 1e-3)
+  expect_true(all(drops[at.bound] < cut))
 })
 
 test_that("Laplace fits with nested spatial terms are the models with the Kronecker products", {
@@ -593,4 +600,40 @@ test_that("bayes = TRUE: nested, slopes, fixed ranges, offsets and sparse_method
                            cov_ranef = list(site = m, sp = phy), bayes = TRUE)), "not available with bayes = TRUE")
   expect_error(pglmm(z ~ x + (1 | site__), data = d, family = "poisson", cov_ranef = list(site = m), bayes = TRUE,
                      sparse = FALSE), "need sparse = TRUE")
+})
+
+test_that("the default mesh: field variance at the sites, bounds of the range, sites at new locations", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_data(80, seed = 31)
+  m <- pglmm_mesh(s$coords)
+  # the mean variance of the field at the sites, A Q^-1 A', with a range of
+  # one diameter: about one (the extension of the mesh is wide enough)
+  field <- pglmm_field_spde(m)
+  field$par[] <- log(m$diameter)
+  v <- Matrix::diag(m$A %*% Matrix::solve(pglmm_field_Q(field), Matrix::t(m$A)))
+  expect_lt(abs(mean(v) - 1), 0.05)
+  # bounds: twice the median edge between sites, three times the diameter
+  expect_equal(m$range.bounds[2], 3 * m$diameter)
+  expect_gt(m$range.bounds[1], m$diameter / 15)
+  # a site of the fit at another location in newdata: an error
+  d <- s$data
+  fit <- pglmm(y ~ x + (1 | sp) + (1 | site__), data = d, cov_ranef = list(site = m))
+  nd <- d[1:3, ]
+  nd$X <- nd$X + 1
+  expect_error(predict(fit, newdata = nd), "other locations in newdata")
+  expect_true(all(is.finite(predict(fit, newdata = d[1:3, ]))))
+})
+
+test_that("profiles keep the range within its bounds", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_data(range = NULL) # a large-scale trend: the range at its upper bound
+  m <- pglmm_mesh(s$coords)
+  fit <- suppressWarnings(pglmm(y ~ x + (1 | sp) + (1 | site__), data = s$data, cov_ranef = list(site = m)))
+  prof <- pglmm_profile_fun(fit)
+  v <- prof$v[["1|site__"]]
+  prof$prof("1|site__", 4 * v)
+  start <- prof$env$start[["1|site__"]]
+  # (the last parameter: the square of the range, on the scale of the fit)
+  range.at <- sqrt(start[length(start)] * fit$spatial$range[[1]]^2)
+  expect_lte(range.at, m$range.bounds[2] * (1 + 1e-6))
 })
