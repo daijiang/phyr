@@ -835,29 +835,11 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
   prior.w <- if (is.null(prior.weights)) 1 else prior.weights
   A <- if (is.null(prior.weights)) Matrix::crossprod(Z) else Matrix::crossprod(Z, prior.w * Z)
   if (weights) {
-    # column (in Z) and value of each observation for each term
-    off <- cumsum(c(0L, n.cols))
-    col.values <- lapply(seq_along(terms), function(k) {
-      Zt <- as(as(as(terms[[k]]$Z, "generalMatrix"), "CsparseMatrix"), "TsparseMatrix")
-      if (anyDuplicated(Zt@i)) phyr_abort("internal error: more than one value per row in a random term")
-      col <- rep(NA_integer_, n)
-      x <- numeric(n)
-      col[Zt@i + 1L] <- off[k] + Zt@j # 0-based
-      x[Zt@i + 1L] <- Zt@x
-      list(col = col, x = x)
-    })
-    pair.entries <- list()
-    for (k in seq_along(terms)) {
-      for (l in k:length(terms)) {
-        ok <- which(!is.na(col.values[[k]]$col) & !is.na(col.values[[l]]$col))
-        a <- col.values[[k]]$col[ok]
-        b <- col.values[[l]]$col[ok]
-        pair.entries[[length(pair.entries) + 1]] <- list(i = pmin(a, b), j = pmax(a, b), row = ok,
-                                     x = col.values[[k]]$x[ok] * col.values[[l]]$x[ok])
-      }
-    }
-    pair.entries <- list(i = unlist(lapply(pair.entries, `[[`, "i")), j = unlist(lapply(pair.entries, `[[`, "j")),
-               row = unlist(lapply(pair.entries, `[[`, "row")), x = unlist(lapply(pair.entries, `[[`, "x")))
+    # the products of the values of Z of each pair of its nonzeros in the same
+    # row (an observation), on the upper triangle of Z'Z: one value per row
+    # for most terms, several for spatial terms (the nodes of the triangle of
+    # the mesh of a site)
+    pair.entries <- pglmm_sparse_row_pairs(Z)
   }
   logdetB <- 0
   term.of.col.all <- term.of.col # term of all columns, including auxiliary ones
@@ -2311,6 +2293,27 @@ pglmm_sparse_keep_terms <- function(terms) {
     z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick", "A.levels",
                   "col.labels"), names(z))]
   })
+}
+
+# The pairs (i <= j, 0-based columns) of the nonzeros of each row of Z, with
+# their row and the product of their values: the entries of the upper
+# triangle of Z' W Z = sum over the rows of w times these products (each
+# unordered pair once)
+pglmm_sparse_row_pairs <- function(Z) {
+  Zt <- Matrix::t(as(as(Z, "generalMatrix"), "CsparseMatrix")) # (columns: the rows of Z)
+  n.per.row <- diff(Zt@p)
+  row <- rep.int(seq_along(n.per.row), n.per.row)
+  col <- Zt@i
+  x <- Zt@x
+  nn <- length(x)
+  pairs <- lapply(seq_len(max(c(0L, n.per.row))) - 1L, function(k) { # nonzeros k apart in the same row
+    first <- seq_len(nn - k)
+    first <- first[row[first] == row[first + k]]
+    list(a = first, b = first + k)
+  })
+  a <- unlist(lapply(pairs, `[[`, "a"))
+  b <- unlist(lapply(pairs, `[[`, "b"))
+  list(i = pmin(col[a], col[b]), j = pmax(col[a], col[b]), row = row[a], x = x[a] * x[b])
 }
 
 # Dense factorizations ----
