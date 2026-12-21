@@ -930,7 +930,7 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
   # (K is indefinite)
   L <- Matrix::Cholesky(M, perm = TRUE, LDL = use.ldl, super = !use.ldl)
   M@factors <- list() # Cholesky() caches the factorization in M
-  list(
+  setup <- list(
     n = n, p = p, q = q, qa = q.aux, Z = Z, term.of.col = term.of.col,
     M = M, qx = Q.values, ax = A.values, wmap = wmap, ti = as.integer(term.of.col.all[rows.M + 1L]), tj = as.integer(term.of.col.all[cols.M + 1L]),
     ldl = use.ldl,
@@ -947,6 +947,8 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
     prior.w = prior.weights, wconst = if (is.null(prior.weights)) 0 else 0.5 * sum(log(prior.weights)),
     xA = x.scaling$A, xint = x.scaling$int, logdetA = if (is.null(x.scaling)) 0 else x.scaling$logdetA, yc = Y.center
   )
+  # dense factorizations when they are faster (pglmm_dense_choose())
+  pglmm_dense_choose(setup)
 }
 
 # Entries of M^-1 (or of K^-1 with auxiliary variables) at the positions
@@ -955,6 +957,7 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
 # src/sparse_inverse.cpp), which includes the pattern of M. It costs about as
 # much as the factorization.
 pglmm_sparse_inv_at <- function(L, i, j) {
+  if (inherits(L, "pglmm_dense_factor")) return(pglmm_dense_inv_at(L, i, j))
   inv.perm <- integer(length(L@perm))
   inv.perm[L@perm + 1L] <- seq_along(L@perm) - 1L # position of each row of M in the factor
   if (methods::is(L, "dCHMsuper")) {
@@ -1025,6 +1028,7 @@ pglmm_sparse_inv_ia <- function(L, setup) {
 # Factorization of M (with the values of setup$M replaced), from the symbolic
 # factorization setup$L, which fitted models do not keep (pglmm_sparse_keep())
 pglmm_sparse_factor <- function(setup, M) {
+  if (isTRUE(setup$dense)) return(pglmm_dense_factor(setup, M))
   if (is.null(setup$L)) {
     use.ldl <- isTRUE(setup$ldl)
     # not the factorization cached in M for other values of M@x
@@ -1057,6 +1061,7 @@ pglmm_sparse_with_L <- function(setup) {
 # M^-1 R, with the factorization L of M (or of K, with auxiliary variables)
 pglmm_sparse_solve <- function(L, setup, R) {
   R <- as.matrix(R)
+  if (inherits(L, "pglmm_dense_factor")) return(pglmm_dense_solve(L, R))
   if (setup$qa > setup$q) R <- rbind(R, matrix(0, setup$qa - setup$q, ncol(R)))
   as.matrix(Matrix::solve(L, R, system = "A"))[seq_len(setup$q), , drop = FALSE]
 }
@@ -1080,7 +1085,7 @@ pglmm_sparse_eval <- function(theta, setup) {
   logdetM <- if (isTRUE(setup$ldl)) {
     sum(log(abs(Matrix::diag(L))))
   } else {
-    as.numeric(Matrix::determinant(L, sqrt = FALSE)$modulus)
+    pglmm_factor_logdet(L)
   }
   # (XiVX and B.scaled: for the centred and scaled Xs and Y of pglmm_sparse_setup();
   # B and logdetXiVX: for X and Y)
@@ -1368,7 +1373,7 @@ pglmm_sparse_weval <- function(sd.terms, setup, w, XR, has.obs, full = FALSE) {
   logdetM <- if (isTRUE(setup$ldl)) {
     sum(log(abs(Matrix::diag(L))))
   } else {
-    as.numeric(Matrix::determinant(L, sqrt = FALSE)$modulus)
+    pglmm_factor_logdet(L)
   }
   # (the weights of the Laplace approximation, used for the conditional
   # variances, can be negative where the log density is not concave: V is then
@@ -2174,6 +2179,7 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
   # LL' factorization; M is the top block of K with auxiliary variables),
   # x' M^-1 x = v' D^-1 v with v = L^-1 P x
   quad_Mi <- function(E) {
+    if (inherits(evaluation$L, "pglmm_dense_factor")) return(pglmm_dense_quad(evaluation$L, E))
     W <- Matrix::solve(evaluation$L, Matrix::solve(evaluation$L, E, system = "P"), system = "L")
     Matrix::colSums(W * Matrix::solve(evaluation$L, W, system = "D"))
   }
@@ -2305,4 +2311,113 @@ pglmm_sparse_keep_terms <- function(terms) {
     z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick", "A.levels",
                   "col.labels"), names(z))]
   })
+}
+
+# Dense factorizations ----
+#
+# When the Cholesky factor of M is nearly dense (e.g. with species crossed
+# with sites: every species at every site couples all their columns), dense
+# factorizations (LAPACK, with the BLAS of R) are much faster than CHOLMOD's
+# supernodal ones, and the full inverse than the selected one (crossed model
+# of 200 species and 1000 sites, 1598 columns: 0.012 vs 0.17 s for the
+# factorization, 0.035 vs 0.35 s with the inverse). pglmm_sparse_setup() then
+# sets dense = TRUE and keeps the positions of the values of M in a dense
+# matrix (dense.idx) instead of the symbolic factorization; the factorization
+# (pglmm_sparse_factor()) is an object of class "pglmm_dense_factor", which
+# pglmm_sparse_solve(), pglmm_sparse_inv_at() and pglmm_factor_logdet() take.
+# Not for models with auxiliary variables (LDL' factorizations of indefinite
+# matrices).
+
+# setup of pglmm_sparse_setup() with dense factorizations (dense = TRUE, the
+# positions dense.idx of the values of M in a dense matrix, no symbolic
+# factorization) when they are faster. The time of CHOLMOD's factorization and
+# selected inverse depends on the structure of the factor as well as on its
+# number of operations (in our benchmarks of species crossed with sites, at
+# the same number of operations relative to a dense factorization, the times
+# differed 100-fold with the sizes of the supernodes), so both are timed once
+# (the factorization and the entries of M^-1 of one evaluation), for the
+# candidates: matrices of at most getOption("phyr.dense.max", 4000) columns
+# (three dense matrices of 128 MB) whose factor needs at least 4.5% of the
+# operations of a dense one (dense ones were never faster below 5.4% in
+# those benchmarks, and timing them costs about two evaluations), and whose sparse evaluation takes at least 5 ms.
+# Dense ones are used when they take less than 80% of the time (in those
+# benchmarks: crossed models with every species at every site, e.g. 3.5 times
+# faster with 100 species and 500 sites, 6.8 times with 200 and 1000; never
+# with 10% or 30% of the species at each site). options(phyr.dense = TRUE)
+# uses them for every candidate of at most phyr.dense.max columns,
+# phyr.dense = FALSE never. Not for models with auxiliary variables (LDL'
+# factorizations of indefinite matrices).
+pglmm_dense_choose <- function(setup) {
+  setup$dense <- FALSE
+  choice <- getOption("phyr.dense", NA)
+  L <- setup$L
+  q <- setup$qa
+  if (isFALSE(choice) || isTRUE(setup$ldl) || q < 2 || q > getOption("phyr.dense.max", 4000) ||
+      !methods::is(L, "dCHMsuper")) {
+    return(setup)
+  }
+  use <- isTRUE(choice)
+  if (!use) {
+    n.cols <- diff(L@super)
+    n.rows <- diff(L@pi)
+    ops <- sum(vapply(seq_along(n.cols), function(k) sum((n.rows[k] - seq_len(n.cols[k]) + 1)^2), 1))
+    if (ops < 0.045 * q^3 / 3) return(setup)
+    M <- setup$M
+    time.sparse <- system.time(pglmm_sparse_inv_ia(Matrix::update(L, M), setup))[["elapsed"]]
+    if (time.sparse < 0.005) return(setup)
+    dense.idx <- pglmm_dense_index(M)
+    time.dense <- system.time(pglmm_dense_inverse(pglmm_dense_factor(list(dense.idx = dense.idx), M)))[["elapsed"]]
+    use <- time.dense < 0.8 * time.sparse
+  }
+  if (use) {
+    setup$dense <- TRUE
+    setup$dense.idx <- pglmm_dense_index(setup$M)
+    setup$L <- NULL
+    setup$inv.pos <- NULL
+  }
+  setup
+}
+
+# Positions of the values of M (upper triangle) in a dense q x q matrix
+pglmm_dense_index <- function(M) {
+  q <- nrow(M)
+  j <- rep.int(seq_len(q), diff(M@p))
+  i <- M@i + 1L
+  # (the upper triangle, which chol() reads)
+  as.numeric(pmin(i, j)) + (as.numeric(pmax(i, j)) - 1) * q
+}
+
+# The dense factorization M = R'R (an error when M is not positive definite),
+# with an environment for its inverse (computed once, pglmm_dense_inverse())
+pglmm_dense_factor <- function(setup, M) {
+  q <- nrow(M)
+  D <- matrix(0, q, q)
+  D[setup$dense.idx] <- M@x
+  structure(list(R = chol(D), cache = new.env(parent = emptyenv())), class = "pglmm_dense_factor")
+}
+
+pglmm_dense_inverse <- function(L) {
+  if (is.null(L$cache$inv)) L$cache$inv <- chol2inv(L$R)
+  L$cache$inv
+}
+
+# Entries (i, j) (0-based) of M^-1
+pglmm_dense_inv_at <- function(L, i, j) {
+  pglmm_dense_inverse(L)[as.numeric(i) + 1 + as.numeric(j) * nrow(L$R)]
+}
+
+# M^-1 B
+pglmm_dense_solve <- function(L, B) {
+  backsolve(L$R, backsolve(L$R, as.matrix(B), transpose = TRUE))
+}
+
+# x' M^-1 x for the columns x of E
+pglmm_dense_quad <- function(L, E) {
+  colSums(backsolve(L$R, as.matrix(E), transpose = TRUE)^2)
+}
+
+# log|M| from a factorization of M: CHOLMOD (LL') or dense
+pglmm_factor_logdet <- function(L) {
+  if (inherits(L, "pglmm_dense_factor")) return(2 * sum(log(diag(L$R))))
+  as.numeric(Matrix::determinant(L, sqrt = FALSE)$modulus)
 }

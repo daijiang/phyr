@@ -753,7 +753,10 @@ pglmm_profile_fun <- function(object) {
   # (pglmm_sparse_factor()); fitted models do not keep it
   M <- setup$M
   M@factors <- list()
-  setup$L <- Matrix::Cholesky(M, perm = TRUE, LDL = isTRUE(setup$ldl), super = !isTRUE(setup$ldl))
+  # (none for dense factorizations, see pglmm_dense_factor())
+  if (!isTRUE(setup$dense)) {
+    setup$L <- Matrix::Cholesky(M, perm = TRUE, LDL = isTRUE(setup$ldl), super = !isTRUE(setup$ldl))
+  }
   if (pglmm_is_laplace(object)) lap$pre <- setup
   if (!is.null(object$sparse$fields) && pglmm_engine(object) == "sparse_gaussian" && is.null(object$samp_var)) {
     fields <- pglmm_field_restore(object, setup, start = "fit")

@@ -231,7 +231,7 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
   logdetK <- if (isTRUE(setup$ldl)) {
     sum(log(abs(Matrix::diag(L))))
   } else {
-    as.numeric(Matrix::determinant(L, sqrt = FALSE)$modulus)
+    pglmm_factor_logdet(L)
   }
   ll <- current$pen + lap$const - 0.5 * (logdetK - setup$logdetQ) - 0.5 * sum(log1p(s2 * current$w))
   list(ll = ll, cur = current, L = L, G = G, conv = converged, iterations = entry.terms)
