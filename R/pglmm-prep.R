@@ -575,7 +575,14 @@ pglmm_has_trials <- function(resp, data) {
 # Whether a term has one level per observation, i.e. each combination of its
 # variables (one, or two for nested terms) appears once
 pglmm_one_obs_per_cell <- function(data, g) {
-  !anyDuplicated(data.frame(lapply(g, function(v) data[[v]])))
+  # (one number per combination of levels: much faster than duplicated rows of
+  # a data frame)
+  cell <- 0
+  for (v in g) {
+    level <- match(data[[v]], unique(data[[v]]))
+    cell <- cell * max(1L, level) + level - 1
+  }
+  !anyDuplicated(cell)
 }
 
 # Whether the random term t (of terms, from pglmm_parse_re()) is an
