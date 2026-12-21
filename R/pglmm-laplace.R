@@ -1165,14 +1165,20 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
     # of the likelihood of zero-inflated negative binomial models, below a
     # better one (by 0.4 to 0.7 in 2 of 20 simulated data sets); with the
     # fixed effects and the dispersion, the restarts are screened with 10
-    # iterations (2 did not reach the better optimum)
+    # iterations (2 did not reach the better optimum). With fields (spatial
+    # and temporal terms), whose evaluations are expensive, the corners of the
+    # pairs (screened in corner.fit) are tried again only for zero-inflated
+    # models (in 24 simulated binomial and poisson models with spatial terms,
+    # 8 of them with (1|sp__@site__), the same fits in half the time)
     lower.ml <- c(rep(-Inf, p), lower) / par.scale
+    zi <- lap$nzi > 0 || isTRUE(startsWith(as.character(lap$family)[1], "zeroinflated"))
+    pairs.ml <- if (n.field && !zi) list() else pairs
     upper.ml <- c(rep(Inf, p), upper) / par.scale
     nlminb.fit <- pglmm_optim_corners(function(x, iter.max = maxit) {
       pglmm_laplace_optim(function(par) objective(par * par.scale, FALSE, FALSE), pmin(pmax(x, lower.ml), upper.ml),
                           lower.ml, modifyList(nlminb.control, list(iter.max = iter.max)),
                           grad = function(par) gradient(par * par.scale, FALSE, FALSE) * par.scale, upper = upper.ml)
-    }, c(state$beta, corner.fit$par) / par.scale, lapply(pairs, function(pr) pr + p), var.idx = p + idx.var, screen = 10,
+    }, c(state$beta, corner.fit$par) / par.scale, lapply(pairs.ml, function(pr) pr + p), var.idx = p + idx.var, screen = 10,
     zero.screen = zero.screen.of(function(par) objective(par * par.scale, FALSE, FALSE), lower.ml, upper.ml))
     nlminb.fit$par <- nlminb.fit$par * par.scale
     if (n.field) {
