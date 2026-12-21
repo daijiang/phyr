@@ -626,8 +626,8 @@ pglmm_field_summary <- function(fields, par) {
 #'   mesh: the largest length of the edges of the triangles (inside the domain
 #'   of the sites, and in its extension), the smallest distance between nodes,
 #'   and the width of the extension. By default, `max.edge` is a fifteenth of the
-#'   diameter of the sites (and in the extension, three times that or a third of
-#'   the diameter, whichever is larger), `cutoff` a fifth of `max.edge`, and
+#'   diameter of the sites (and in the extension, three times that or half the
+#'   diameter, whichever is larger), `cutoff` a fifth of `max.edge`, and
 #'   `offset` a tenth of the diameter and the whole diameter (the fine inner and
 #'   the coarse outer extension, against the inflated variance of the field near
 #'   the boundary of the mesh, which grows with the range). The mesh should have
@@ -686,14 +686,16 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
   if (is.null(mesh)) {
     if (is.null(max.edge)) max.edge <- diameter / 15
     # (coarse triangles in the outer extension: few nodes for a wide one)
-    if (length(max.edge) == 1) max.edge <- c(max.edge, max(3 * max.edge, diameter / 3))
+    if (length(max.edge) == 1) max.edge <- c(max.edge, max(3 * max.edge, diameter / 2))
     if (is.null(cutoff)) cutoff <- max.edge[1] / 5
     # the extension: fine triangles over a tenth of the diameter, then coarse
-    # ones to a whole diameter. Near the boundary of the mesh the variance of
-    # the field is inflated, the more so the longer its range: at the sites,
-    # with a range of one diameter, by about 1% with this extension, against
-    # 50% with c(diameter / 10, diameter / 4); for 15% more nodes, which
-    # c(diameter / 5, diameter / 2) needed 60% more of
+    # ones (edges of half the diameter) to a whole diameter. Near the boundary
+    # of the mesh the variance of the field is inflated, the more so the
+    # longer its range: at the sites, with a range of one diameter, by about
+    # 1% with this extension, against 50% with c(diameter / 10, diameter / 4)
+    # and edges of three times max.edge outside; for 8% more nodes (a nested
+    # term (1 | sp__@site__) of 30 species at 100 sites: 22% more time, 15%
+    # per evaluation and 9% more evaluations)
     if (is.null(offset)) offset <- c(diameter / 10, diameter)
     mesh <- fmesher::fm_mesh_2d(loc = coords, max.edge = max.edge, cutoff = cutoff, offset = offset)
   }
