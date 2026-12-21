@@ -436,15 +436,20 @@ test_that("bayes = TRUE: a mesh term is the SPDE model of INLA, with its summari
                              f(site, model = "iid", hyper = pc) + f(idx, model = spde),
                            data = dat, control.fixed = fit$inla.model$.args$control.fixed,
                            control.predictor = list(A = cbind(Matrix::Diagonal(n), A), compute = TRUE),
-                           control.inla = ci, control.mode = list(theta = fit$inla.model$mode$theta, restart = FALSE),
+                           control.inla = ci, control.mode = list(theta = fit$inla.model$mode$theta, fixed = TRUE),
                            num.threads = "1:1"))
   expect_equal(fit$inla.model$summary.fixed$mean, hand$summary.fixed$mean, tolerance = 1e-8)
   expect_equal(fit$inla.model$summary.random[[3]]$mean, hand$summary.random$idx$mean, tolerance = 1e-8)
   expect_equal(fit$inla.model$summary.random[[3]]$sd, hand$summary.random$idx$sd, tolerance = 1e-8)
-  # the variance is the posterior mean of Stdev^2, the range that of Range
+  # the variance is the posterior mean of Stdev^2 (from the marginal of
+  # log(Stdev), INLA's internal scale), the range that of Range
   hyper <- fit$inla.model$marginals.hyperpar
-  expect_equal(fit$s2r[["1|site__"]], INLA::inla.emarginal(function(x) x^2, hyper[[grep("^Stdev", names(hyper))]]),
+  hyper.int <- fit$inla.model$internal.marginals.hyperpar
+  expect_equal(fit$s2r[["1|site__"]],
+               INLA::inla.emarginal(function(t) exp(2 * t), hyper.int[[grep("^log\\(Stdev\\)", names(hyper.int))]]),
                tolerance = 1e-8)
+  expect_equal(fit$s2r[["1|site__"]], INLA::inla.emarginal(function(x) x^2, hyper[[grep("^Stdev", names(hyper))]]),
+               tolerance = 1e-3)
   expect_equal(fit$spatial$range[["1|site__"]], INLA::inla.emarginal(identity, hyper[[grep("^Range", names(hyper))]]),
                tolerance = 1e-8)
   # credible intervals: 95% from the summaries of INLA, others from the

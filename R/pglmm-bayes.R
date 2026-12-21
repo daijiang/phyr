@@ -768,7 +768,10 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
     spatial <- pglmm_bayes_field_par(out, which(is.range), names(estimated),
                                      vapply(estimated, function(z) z$what, ""), marginal.summ, sparse_terms)
     out <- list(summary.hyperpar = out$summary.hyperpar[!is.range, , drop = FALSE],
-                marginals.hyperpar = if (!is.null(out$marginals.hyperpar)) out$marginals.hyperpar[!is.range])
+                marginals.hyperpar = if (!is.null(out$marginals.hyperpar)) out$marginals.hyperpar[!is.range],
+                internal.marginals.hyperpar = if (!is.null(out$internal.marginals.hyperpar)) {
+                  out$internal.marginals.hyperpar[!is.range]
+                })
   }
   is.sd <- startsWith(rownames(out$summary.hyperpar), "Stdev for ")
   # the variances are summaries of the posteriors of 1 / precision: their
@@ -1525,10 +1528,25 @@ pglmm_bayes_inv_summary <- function(out, marginal.summ) {
   if (marginal.summ == "0.5quant" || is.null(marg) || length(marg) != length(hyper.ci)) {
     return(ifelse(is.sd, hyper.ci^2, 1 / hyper.ci))
   }
+  # (the means of the variances from the marginals on INLA's internal scale,
+  # the log precision (or the log standard deviation), over which the
+  # densities are smooth: the marginals of the precisions have long grids
+  # whose tails near zero, inaccurate, made E[1 / precision] too large for
+  # poorly identified variances, by a factor of 3 for an independent term
+  # partnered with a spatial one, and up to 1e6 in rare fits)
+  marg.int <- out$internal.marginals.hyperpar
+  internal.of <- function(i) {
+    nm <- names(marg.int)[i]
+    if (is.null(marg.int) || length(marg.int) != length(hyper.ci) || is.null(nm)) return(NULL)
+    if (startsWith(nm, "Log precision for ") && !is.sd[i]) return(function(t) exp(-t))
+    if (startsWith(nm, "log(Stdev) for ") && is.sd[i]) return(function(t) exp(2 * t))
+    NULL
+  }
   vapply(seq_along(hyper.ci), function(i) {
     v <- tryCatch({
       if (marginal.summ == "mean") {
-        INLA::inla.emarginal(to.var(i), marg[[i]])
+        f.int <- internal.of(i)
+        if (!is.null(f.int)) INLA::inla.emarginal(f.int, marg.int[[i]]) else INLA::inla.emarginal(to.var(i), marg[[i]])
       } else {
         INLA::inla.mmarginal(INLA::inla.tmarginal(to.var(i), marg[[i]]))
       }
