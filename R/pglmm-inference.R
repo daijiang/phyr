@@ -631,6 +631,8 @@ pglmm_profile_fun <- function(object) {
     par.scale[!is.finite(par.scale) | par.scale <= 0] <- 1
     lower <- c(if (!REML) rep(-Inf, p), rep(pglmm_var_lb, length(tnames)),
                if (lap$has.disp) lap$disp.lower, field.info$s.lower^2)
+    # (the parameters of the fields stay within the bounds of the fit)
+    upper <- c(rep(Inf, length(lower) - length(range.names)), field.info$s.upper^2)
     v <- c(v, setNames(range.hat^2, range.names))
     scale.factors <- c(scale.factors, setNames(rep(1, length(range.names)), range.names))
     last.eval <- new.env(parent = emptyenv())
@@ -738,6 +740,7 @@ pglmm_profile_fun <- function(object) {
     par.scale <- c(1 / scale.factors[tnames], s2.resid, range.hat^2)
     lower <- c(rep(pglmm_var_lb, n.terms), 1e-8,
                field.info$s.lower^2)
+    upper <- c(rep(Inf, n.terms + 1), field.info$s.upper^2)
     idx.range <- n.terms + 1 + seq_along(range.names)
     v <- c(v, setNames(range.hat^2, range.names))
     scale.factors <- c(scale.factors, setNames(rep(1, length(range.names)), range.names))
@@ -836,8 +839,11 @@ pglmm_profile_fun <- function(object) {
         -grad(y)[free] * par.scale[free]
       }
     }
-    opt.fit <- pglmm_laplace_optim(f, pmax(x0, lower[free] / par.scale[free]), lower[free] / par.scale[free],
-                             list(rel.tol = 1e-8, eval.max = 500, iter.max = 500), grad = grad.val)
+    x.lower <- lower[free] / par.scale[free]
+    x.upper <- upper[free] / par.scale[free]
+    opt.fit <- pglmm_laplace_optim(f, pmin(pmax(x0, x.lower), x.upper), x.lower,
+                                   list(rel.tol = 1e-8, eval.max = 500, iter.max = 500), grad = grad.val,
+                                   upper = x.upper)
     env$start[[key]] <- opt.fit$par
     r <- -unname(opt.fit$objective)
     if (is.finite(r)) env$better <- max(env$better, r - ll.hat)
