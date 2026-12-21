@@ -209,7 +209,7 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
     for (k in seq_len(n - 1)) out[k + 1, ] <- s$phi[k] * out[k, ] + sqrt(s$d[k + 1]) * stats::rnorm(nsim)
     out
   }
-  field
+  pglmm_field_pattern(field)
 }
 
 # rho per unit of the times from rho_h, the correlation over the unit h of

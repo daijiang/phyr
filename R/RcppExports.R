@@ -161,6 +161,10 @@ csc_tmv_cpp <- function(p, i, x, nrow, v) {
     .Call(`_phyr_csc_tmv_cpp`, p, i, x, nrow, v)
 }
 
+csc_tmm_cpp <- function(p, i, x, nrow, B) {
+    .Call(`_phyr_csc_tmm_cpp`, p, i, x, nrow, B)
+}
+
 .three_point <- function(parent, child, len, tip_extra, y, ntip, nnode) {
     .Call(`_phyr_three_point`, parent, child, len, tip_extra, y, ntip, nnode)
 }

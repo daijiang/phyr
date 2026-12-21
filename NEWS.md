@@ -2,6 +2,8 @@
 
 ## Changes in results
 
+* `pglmm()` with spatial (`pglmm_mesh()`) and temporal (`pglmm_ar1()`) terms: the restarts of the optimizer no longer start from an arbitrary range or `rho` when the variance of the term is at zero, and find better optima in some data sets (in 25 of 288 simulated small poisson and binomial data sets, by up to 2 log-likelihood units). The range or `rho` of a term with a variance of zero is left out of the covariance matrix of the fixed effects, whose standard errors could be too small.
+* `pglmm()`: no more false warnings that the optimizer did not converge when it is at the optimum but `nlminb()` reports a singular or false convergence.
 * `pglmm()`: the restarts for the local optima of a phylogenetic term and its non-phylogenetic partner (e.g. `1|sp__` and `1|sp`) could miss a better optimum when one of the two variances was at or near zero (in a re-run of the simulations of Williams et al. 2025, 12 of 14,580 data sets, with log-likelihoods lower than those of glmmTMB by up to 1.5). These restarts now also start from larger variances, and a variance at zero is checked with a few iterations instead of one evaluation. Estimates can change in such data sets (always to a higher likelihood); fits are up to 20% slower for small data sets.
 * `bayes = TRUE`: the default prior of the variances is now `prior = "pc.prior.auto"`, a weakly informative penalized complexity prior on their standard deviations, for all families (for random slopes, per unit of the covariate). INLA's default prior, which made the posteriors of poorly identified variances collapse onto about 1e-4, is `prior = "inla.default"`; use it to reproduce earlier results.
 * `bayes = TRUE`: the posterior means of the variances are computed from the marginals of the log precisions (INLA's internal scale) instead of those of the precisions, whose long grids had inaccurate tails near zero: for poorly identified variances (e.g. an independent term with a spatial or phylogenetic partner) the means were too large, by a factor of about 3, and in rare fits by up to 1e6. Well identified variances change by about 1e-4 relative.
@@ -35,6 +37,7 @@
 
 ## Faster
 
+* `pglmm()`: faster fits, with the same estimates: 2 to 4 times for non-gaussian families (Laplace approximation), and up to 4 times for gaussian ones. The optimizer now uses the average information matrix of the variances (and of the range and `rho` of spatial and temporal terms) as its Hessian, which needs a single solve; the search for the mode of the random effects starts from its predicted value, and uses a factorization for several steps close to the mode.
 * Crossed models with many levels in both terms (e.g. `(1 | sp__) + (1 | site)` with hundreds of species and sites), whose sparse factorizations are nearly dense, are fitted with dense factorizations when a timing at the start shows them to be faster: 1.5 to 3.3 times faster for such models (e.g. 15.8 to 4.8 seconds with 200 species at 1000 sites). `options(phyr.dense = TRUE)` or `FALSE` forces the choice.
 * `confint()` is 1.2 to 1.6 times faster on one core, and about 2 to 3 times faster with 4 cores.
 * `cor_phylo()` is 3 to 9 times faster with the new default `method = "lbfgs"`.

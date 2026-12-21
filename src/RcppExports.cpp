@@ -597,6 +597,21 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// csc_tmm_cpp
+NumericMatrix csc_tmm_cpp(const IntegerVector& p, const IntegerVector& i, const NumericVector& x, int nrow, const NumericMatrix& B);
+RcppExport SEXP _phyr_csc_tmm_cpp(SEXP pSEXP, SEXP iSEXP, SEXP xSEXP, SEXP nrowSEXP, SEXP BSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type p(pSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type i(iSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< int >::type nrow(nrowSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type B(BSEXP);
+    rcpp_result_gen = Rcpp::wrap(csc_tmm_cpp(p, i, x, nrow, B));
+    return rcpp_result_gen;
+END_RCPP
+}
 // three_point
 NumericVector three_point(const IntegerVector& parent, const IntegerVector& child, const NumericVector& len, const NumericVector& tip_extra, const NumericVector& y, const int ntip, const int nnode);
 RcppExport SEXP _phyr_three_point(SEXP parentSEXP, SEXP childSEXP, SEXP lenSEXP, SEXP tip_extraSEXP, SEXP ySEXP, SEXP ntipSEXP, SEXP nnodeSEXP) {
@@ -650,6 +665,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_sparse_trace_terms_cpp", (DL_FUNC) &_phyr_sparse_trace_terms_cpp, 5},
     {"_phyr_csc_mv_cpp", (DL_FUNC) &_phyr_csc_mv_cpp, 5},
     {"_phyr_csc_tmv_cpp", (DL_FUNC) &_phyr_csc_tmv_cpp, 5},
+    {"_phyr_csc_tmm_cpp", (DL_FUNC) &_phyr_csc_tmm_cpp, 5},
     {"_phyr_three_point", (DL_FUNC) &_phyr_three_point, 7},
     {NULL, NULL, 0}
 };

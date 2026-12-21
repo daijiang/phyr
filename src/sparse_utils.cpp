@@ -105,3 +105,24 @@ NumericVector csc_tmv_cpp(const IntegerVector& p, const IntegerVector& i, const 
   }
   return out;
 }
+
+// A' B for a sparse matrix A (dgCMatrix slots) and a dense matrix B
+// [[Rcpp::export]]
+NumericMatrix csc_tmm_cpp(const IntegerVector& p, const IntegerVector& i, const NumericVector& x,
+                          int nrow, const NumericMatrix& B) {
+  const int ncol = p.size() - 1, k = B.ncol();
+  if (B.nrow() != nrow) stop("csc_tmm: non-conformable arguments");
+  NumericMatrix out(ncol, k);
+  const int *pp = INTEGER(p), *pi = INTEGER(i);
+  const double* px = REAL(x);
+  for (int c = 0; c < k; c++) {
+    const double* pb = REAL(B) + (R_xlen_t) c * nrow;
+    double* po = REAL(out) + (R_xlen_t) c * ncol;
+    for (int j = 0; j < ncol; j++) {
+      double s = 0;
+      for (int t = pp[j]; t < pp[j + 1]; t++) s += px[t] * pb[pi[t]];
+      po[j] = s;
+    }
+  }
+  return out;
+}

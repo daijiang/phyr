@@ -51,8 +51,29 @@
 
 # The precision matrix (symmetric, sparse) of field for the parameters par
 pglmm_field_Q <- function(field, par = field$par) {
-  Matrix::sparseMatrix(i = field$i, j = field$j, x = field$values(par),
-                       dims = c(field$n, field$n), symmetric = TRUE, index1 = FALSE)
+  pglmm_field_matrix(field, field$values(par))
+}
+
+# The symmetric sparse matrix with the values x on the pattern of field: from
+# field$pattern (pglmm_field_pattern()) if any, as building it from its
+# triplets takes longer than the products with it
+pglmm_field_matrix <- function(field, x) {
+  if (is.null(field$pattern)) {
+    return(Matrix::sparseMatrix(i = field$i, j = field$j, x = x, dims = c(field$n, field$n), symmetric = TRUE,
+                                index1 = FALSE))
+  }
+  out <- field$pattern$matrix
+  out@x <- x[field$pattern$order]
+  out
+}
+
+# field with its pattern as a symmetric sparse matrix, and the order of its
+# entries (i, j) in it
+pglmm_field_pattern <- function(field) {
+  field$pattern <- NULL
+  positions <- pglmm_field_matrix(field, as.numeric(seq_along(field$i)))
+  field$pattern <- list(matrix = positions, order = as.integer(positions@x))
+  field
 }
 
 # The upper triangle (0-based i <= j) of a symmetric sparse matrix Q
@@ -73,6 +94,7 @@ pglmm_sample_precision <- function(chol.Q, n, nsim) {
 # symbolic factorization done once, and the positions in it of the entries of
 # its pattern (for its selected inverse, in dlogdet())
 pglmm_field_cholesky <- function(field) {
+  field <- pglmm_field_pattern(field)
   chol.Q <- Matrix::Cholesky(pglmm_field_Q(field), perm = TRUE, LDL = FALSE, super = TRUE)
   inv.pos <- pglmm_sparse_inv_pos(chol.Q, field$i, field$j)
   mult <- ifelse(field$i == field$j, 1, 2)
@@ -216,7 +238,7 @@ pglmm_field_kron <- function(f2, f1) {
       as.vector(as.matrix(Matrix::solve(chol.Q1, Matrix::solve(chol.Q1, W, system = "Lt"), system = "Pt")))
     }, numeric(n1 * n2))
   }
-  field
+  pglmm_field_pattern(field)
 }
 
 # Entries of M^-1 on the pattern of A (as pglmm_sparse_inv_ia()) and on the
@@ -306,6 +328,50 @@ pglmm_field_par <- function(fields) {
   list(par = pick("par"), lower = pick("lower"), upper = pick("upper"), null.lower = null.lower)
 }
 
+# For each parameter of pglmm_field_par(), its position after n.before other
+# parameters (par), and the positions of the variances of the terms that have
+# it (vars: those of the terms, after var.before other parameters), with its
+# bounds, for pglmm_optim_corners()
+pglmm_field_vars <- function(fields, n.before, var.before = 0L) {
+  g <- pglmm_field_groups(fields)
+  n.par <- vapply(which(!is.na(g) & !duplicated(g)), function(i) length(fields[[i]]$field$par), 1L)
+  group.of.par <- rep(seq_along(n.par), n.par)
+  field.par <- pglmm_field_par(fields)
+  lapply(seq_along(group.of.par), function(j) {
+    list(par = n.before + j, bounds = c(field.par$lower[[j]], field.par$upper[[j]]), vars = var.before + vapply(fields[which(g == group.of.par[j])], function(f) f$k, 1L))
+  })
+}
+
+# For the changes of Q with the parameters of the fields (in the order of
+# pglmm_field_par()), at the random effects v (all terms): the columns dQ v and
+# Q^-1 dQ v, summed over the fields that share a parameter; NULL when they are
+# not available (pglmm_field_direction())
+pglmm_field_directions <- function(fields, setup, v) {
+  free <- which(vapply(fields, function(f) !f$field$fixed, TRUE))
+  group <- pglmm_field_groups(fields)[free]
+  n.group <- max(c(0L, group))
+  dQv <- Qi.dQv <- matrix(0, setup$q, n.group)
+  for (i in seq_along(free)) {
+    f <- fields[[free[i]]]
+    cols.k <- setup$cols[[f$k]]
+    direction <- pglmm_field_direction(f, v[cols.k])
+    if (is.null(direction)) return(NULL)
+    dQv[cols.k, group[i]] <- direction$dQv
+    Qi.dQv[cols.k, group[i]] <- direction$Qi.dQv
+  }
+  list(dQv = dQv, Qi.dQv = Qi.dQv)
+}
+
+# The approximate information matrix H with its last n.field parameters, those
+# of the fields, given an information of at least 0.1 (on the log scale of a
+# range, or the atanh scale of a correlation): a field whose variances are at
+# zero has none, and its parameter should then stay where it is
+pglmm_field_info_floor <- function(H, n.field) {
+  at.field <- nrow(H) - n.field + seq_len(n.field)
+  H[cbind(at.field, at.field)] <- pmax(H[cbind(at.field, at.field)], 0.1)
+  H
+}
+
 # The gradient over the parameters of pglmm_field_par() from those of each
 # estimated field (grads: a list, one element per estimated field, in the
 # order of fields): the sums over the fields of each group
@@ -366,8 +432,7 @@ pglmm_field_LL_grad <- function(setup, fields, evaluation, REML,
     tr.Minv.dQ <- as.vector(crossprod(f$mult * Minv.fields[[i.field]], dQ.values))
     U.k <- evaluation$U[setup$cols[[f$k]], , drop = FALSE]
     vapply(seq_len(ncol(dQ.values)), function(l) {
-      dQ <- Matrix::sparseMatrix(i = field$i, j = field$j, x = dQ.values[, l], dims = c(field$n, field$n),
-                                 symmetric = TRUE, index1 = FALSE)
+      dQ <- pglmm_field_matrix(field, dQ.values[, l])
       dG <- as.matrix(Matrix::crossprod(U.k, dQ %*% U.k))
       dG.X <- dG[cols.X, cols.X, drop = FALSE]
       d.rss <- dG[col.Y, col.Y] - 2 * sum(dG[col.Y, cols.X] * B) + sum(B * (dG.X %*% B))
@@ -468,17 +533,26 @@ pglmm_field_optim_joint <- function(setup, fields, field.par, scale.factors, pai
     grad[!is.finite(grad)] <- NA
     grad
   }
+  information <- function(x) {
+    if (!identical(cache$x, x)) fn(x)
+    if (is.null(cache$ev)) return(NULL)
+    H <- pglmm_sparse_LL_info(cache$theta, cache$updated$setup, cache$ev, REML, cache$updated$fields)
+    if (is.null(H)) return(NULL)
+    pglmm_field_info_floor(H * tcrossprod(c(1 / (2 * cache$theta * scale.factors), rep(1, length(x) - n.terms))),
+                           length(x) - n.terms)
+  }
   ctrl <- list(rel.tol = reltol, eval.max = maxit, iter.max = maxit)
   lower <- c(rep(pglmm_var_lb, n.terms), field.par$lower)
   upper <- c(rep(Inf, n.terms), field.par$upper)
   run <- function(x, iter.max = maxit) {
     pglmm_laplace_optim(fn, pmin(pmax(x, lower), upper), lower, modifyList(ctrl, list(iter.max = iter.max)),
-                        grad = gradient, upper = upper)
+                        grad = gradient, upper = upper, info = information)
   }
   # (each evaluation factors M for the fields too: the variances at zero are
   # checked with screened starting values, see pglmm_optim_corners())
   corner.fit <- pglmm_optim_corners(run, c(var.init, field.par$par), pairs, var.idx = var.idx,
-                                    zero.screen = function(x) fn(pmin(pmax(x, lower), upper)))
+                                    zero.screen = function(x) fn(pmin(pmax(x, lower), upper)),
+                                    field.vars = pglmm_field_vars(fields, n.terms))
   par <- corner.fit$par[-var.idx]
   updated <- pglmm_field_update(setup, fields, par)
   theta <- sqrt(pglmm_var_snap(corner.fit$par[var.idx]) / scale.factors)
@@ -830,6 +904,7 @@ pglmm_laplace_fields <- function(lap, fields, par = NULL) {
   updated <- pglmm_field_update(lap$pre, fields, par)
   lap$pre <- updated$setup
   lap$Qmult <- pglmm_laplace_qmult(updated$setup)
+  lap$field.par <- unname(pglmm_field_par(updated$fields)$par) # (for pglmm_laplace_start())
   list(lap = lap, fields = updated$fields)
 }
 

@@ -994,6 +994,15 @@ pglmm_sptmv <- function(A, v) {
   }
 }
 
+# A' B for a sparse matrix A and a dense matrix B (a base matrix), as above
+pglmm_sptmm <- function(A, B) {
+  if (inherits(A, "dgCMatrix")) {
+    csc_tmm_cpp(A@p, A@i, A@x, A@Dim[1], B)
+  } else {
+    as.matrix(Matrix::crossprod(A, B))
+  }
+}
+
 # Values of M = Q + Theta A Theta on its pattern, for the standard deviations
 # theta of the terms, with the values A.values of A (Z'Z, or Z' W Z)
 pglmm_sparse_mvals <- function(setup, theta, A.values = setup$ax) {
@@ -1049,7 +1058,9 @@ pglmm_sparse_solve <- function(L, setup, R) {
   R <- as.matrix(R)
   if (inherits(L, "pglmm_dense_factor")) return(pglmm_dense_solve(L, R))
   if (setup$qa > setup$q) R <- rbind(R, matrix(0, setup$qa - setup$q, ncol(R)))
-  as.matrix(Matrix::solve(L, R, system = "A"))[seq_len(setup$q), , drop = FALSE]
+  out <- Matrix::solve(L, R, system = "A")
+  out <- if (inherits(out, "dgeMatrix")) array(out@x, out@Dim) else as.matrix(out)
+  if (setup$qa > setup$q) out[seq_len(setup$q), , drop = FALSE] else out
 }
 
 # Pieces of the likelihood for a value of theta (standard deviations of the
@@ -1157,6 +1168,45 @@ pglmm_sparse_LL_grad <- function(theta, setup, evaluation, REML, s2 = NULL, Minv
   }, 1)
 }
 
+# Approximate Hessian of pglmm_sparse_LL() over theta and the parameters of the
+# fields (in the order of pglmm_field_par()), from evaluation =
+# pglmm_sparse_eval(): the average information (Gilmour, Thompson and Cullis
+# 1995; see also pglmm_laplace_curvature()) of the likelihood with the residual
+# variance profiled out, s2 = rss / m (m = n, or n - p with REML):
+#   I_kl = (q_k' P q_l / s2 - (q_k' P y) (q_l' P y) / (m s2^2)) / 2,
+# with q_k = dV_k P y = Z c_k: c_k = 2 D_k v for theta_k and - Theta Q^-1 dQ v
+# for the parameters of fields, v = M^-1 Theta Z' (y - X b). The products
+# with q_k only need those of setup (A = Z'Z and Z'[X Y]) and one solve with M.
+# NULL when it is not available for a field.
+pglmm_sparse_LL_info <- function(theta, setup, evaluation, REML, fields = list()) {
+  n.terms <- length(theta)
+  p <- setup$p
+  cols.X <- seq_len(p)
+  B <- evaluation$Bs
+  theta.col <- theta[setup$term.of.col]
+  v <- evaluation$U[, p + 1L] - as.vector(evaluation$U[, cols.X, drop = FALSE] %*% B)
+  c.terms <- vapply(seq_len(n.terms), function(k) {
+    out <- numeric(setup$q)
+    out[setup$cols[[k]]] <- 2 * v[setup$cols[[k]]]
+    out
+  }, numeric(setup$q))
+  c.fields <- pglmm_field_directions(fields, setup, v)
+  if (is.null(c.fields)) return(NULL)
+  C <- cbind(matrix(c.terms, ncol = n.terms), -theta.col * c.fields$Qi.dQv)
+  AC <- as.matrix(setup$Asym %*% C)
+  R <- theta.col * AC
+  XtC <- crossprod(setup$ZtXY, C) # [X Y]' q
+  # [X Y]' V^-1 q and q' V^-1 q
+  XVq <- XtC - crossprod(evaluation$U, R)
+  qVq <- crossprod(C, AC) - crossprod(R, pglmm_sparse_solve(evaluation$L, setup, R))
+  XVq.X <- XVq[cols.X, , drop = FALSE]
+  qPq <- qVq - crossprod(XVq.X, solve(evaluation$XiVX, XVq.X))
+  qPy <- XVq[p + 1L, ] - as.vector(crossprod(XVq.X, B))
+  m <- if (REML) setup$n - p else setup$n
+  s2 <- evaluation$rss / m
+  0.5 * (qPq / s2 - tcrossprod(qPy) / (m * s2^2))
+}
+
 # Lower bound of the scaled variances optimized with analytic gradients:
 # d/dv = d/dtheta / (2 theta) cannot be computed at theta = 0, but it is
 # accurate for tiny theta (the limit at zero, to 1e-7 relative or better in
@@ -1173,9 +1223,9 @@ pglmm_var_snap <- function(v) {
 # analytic gradient gradient(x) (pglmm_laplace_optim(); it gives NA for the
 # coordinates whose derivative is computed by finite differences). fn and gradient
 # share the evaluation at x through an environment, so that the gradient does
-# not refactorize.
-pglmm_grad_optim <- function(fn, gradient, x0, lower, control) {
-  pglmm_laplace_optim(fn, x0, lower, control, grad = gradient)
+# not refactorize. info: the approximate Hessian, if any.
+pglmm_grad_optim <- function(fn, gradient, x0, lower, control, info = NULL) {
+  pglmm_laplace_optim(fn, x0, lower, control, grad = gradient, info = info)
 }
 
 # Pairs of positions (in terms) of a phylogenetic term and its
@@ -1247,6 +1297,10 @@ pglmm_same_groups <- function(Z1, Z2) {
 # iterations gave the same fits as with 4, and one iteration missed an
 # optimum better by 0.38).
 #
+# A corner whose objective is then within 10 units of the best solution gets 4
+# more iterations (a gamma model of 60 species: 3.7 units worse after 2
+# iterations, but 0.7 better at its optimum).
+#
 # With zeros = TRUE, each variance at zero is then checked for a better
 # optimum inside: the likelihood can have a small local optimum at zero,
 # separated by a low barrier from the global one, and a long first step of
@@ -1261,12 +1315,45 @@ pglmm_same_groups <- function(Z1, Z2) {
 # evaluation each, and only the best one is run for 3 iterations (about 9
 # evaluations instead of 20 for each variance at zero).
 #
+# field.vars: for the models with spatial or temporal terms (fields), the
+# position in x of each of their parameters (par: e.g. the log range) and of
+# the variances of the terms that have it (vars). When these variances are at
+# zero, the likelihood does not depend on the parameter, whose value is then
+# arbitrary: the restarts take its starting value (an unlucky value kept the
+# variance at zero, up to 0.9 log-likelihood units below the optimum). A
+# solution with such a parameter at one of its bounds (bounds) is checked by a
+# run from its starting value.
+#
+# starts: other starting points, screened as the corners (those of a previous
+# optimization of nearly the same function).
+#
 # The best solution is returned, with the total number of evaluations of the
-# function.
+# function, and the results of the screening of the corners (trials).
 pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2, zeros = TRUE,
-                                var.idx = seq_along(x0), zero.screen = NULL) {
+                                var.idx = seq_along(x0), zero.screen = NULL, starts = list(),
+                                field.vars = list()) {
+  # x (from the best solution) with the starting values (+ shift) of the
+  # parameters of the fields whose variances are all at zero in it
+  free.fields <- function(x, shift = 0) {
+    for (f in field.vars) {
+      if (all(best$par[f$vars] <= lower * (1 + 1e-8))) x[f$par] <- x0[f$par] + shift
+    }
+    x
+  }
   best <- run(x0)
+  trials <- list()
   n.eval <- best$evaluations[["function"]]
+  # a parameter of a field at one of its bounds: again from its starting value
+  # (and those of its variances)
+  for (f in field.vars) {
+    if (min(abs(best$par[f$par] - f$bounds)) > 1e-3 || all(best$par[f$vars] <= lower * (1 + 1e-8))) next
+    x <- best$par
+    x[c(f$par, f$vars)] <- x0[c(f$par, f$vars)]
+    trial <- run(x, 5)
+    n.eval <- n.eval + trial$evaluations[["function"]]
+    if (trial$objective < best$objective + 0.5) trial <- run(trial$par)
+    if (trial$objective < best$objective) best <- trial
+  }
   for (pair.entries in pairs) {
     # When one variance of the pair is at zero or small (under 10% of their
     # sum), the corners are also tried with 4 and 16 times the sum: the other
@@ -1276,20 +1363,48 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
     # goes back to the solution.
     pair.par <- best$par[pair.entries[1:2]]
     scales <- if (min(pair.par) <= 0.1 * sum(pair.par)) c(1, 4, 16) else 1
-    for (side in 1:2) for (scale in scales) {
+    field.pair <- any(pair.entries %in% unlist(lapply(field.vars, `[[`, "vars")))
+    corner <- function(side, scale) {
       x <- best$par
-      s <- x[pair.entries[1]] + x[pair.entries[2]]
-      zero <- pair.entries[3 - side]
-      if (s <= 1e-8 || x[zero] <= lower * (1 + 1e-8)) next
-      x[pair.entries[side]] <- s * scale
-      x[zero] <- lower
-      trial <- run(x, screen)
+      x[pair.entries[side]] <- sum(x[pair.entries[1:2]]) * scale
+      x[pair.entries[3 - side]] <- lower
+      free.fields(x)
+    }
+    for (side in 1:2) for (scale in scales) {
+      if (sum(best$par[pair.entries[1:2]]) <= 1e-8 || best$par[pair.entries[3 - side]] <= lower * (1 + 1e-8)) next
+      if (field.pair && !is.null(zero.screen) && length(scales) > 1) {
+        # (spatial and temporal terms, whose evaluations are expensive: only
+        # the scale with the best objective)
+        if (scale != scales[1]) next
+        obj.screen <- vapply(scales, function(k) zero.screen(corner(side, k)), 1)
+        n.eval <- n.eval + length(scales)
+        obj.screen[!is.finite(obj.screen)] <- Inf
+        scale <- scales[which.min(obj.screen)]
+      }
+      trial <- run(corner(side, scale), screen)
       n.eval <- n.eval + trial$evaluations[["function"]]
+      # (not better yet, but close enough to become so: some more iterations)
+      # (not for the pairs of spatial and temporal terms, whose evaluations are
+      # expensive: it found no better optimum in our simulations)
+      if (!field.pair && trial$objective >= best$objective && trial$objective < best$objective + 10) {
+        trial <- run(trial$par, 4)
+        n.eval <- n.eval + trial$evaluations[["function"]]
+      }
+      trials <- c(trials, list(trial[c("par", "objective")]))
       if (trial$objective < best$objective) {
         trial <- run(trial$par)
         n.eval <- n.eval + trial$evaluations[["function"]]
         if (trial$objective < best$objective) best <- trial
       }
+    }
+  }
+  for (x in starts) {
+    trial <- run(x, screen)
+    n.eval <- n.eval + trial$evaluations[["function"]]
+    if (trial$objective < best$objective) {
+      trial <- run(trial$par)
+      n.eval <- n.eval + trial$evaluations[["function"]]
+      if (trial$objective < best$objective) best <- trial
     }
   }
   if (zeros) {
@@ -1299,8 +1414,13 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
       cand <- lapply(x0[k] * 10^-(1:4), function(v) {
         x <- best$par
         x[k] <- v
-        x
+        free.fields(x)
       })
+      # (a field with no other variance above zero: also with a longer range,
+      # or a larger correlation)
+      if (!identical(free.fields(x0, 1), x0) && any(vapply(field.vars, function(f) k %in% f$vars, TRUE))) {
+        cand <- c(cand, lapply(cand, function(x) free.fields(x, 0.7)))
+      }
       if (!is.null(zero.screen)) {
         # (the best candidate by one evaluation, then 3 iterations from it)
         obj.screen <- vapply(cand, zero.screen, 1)
@@ -1322,6 +1442,7 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
     }
   }
   best$evaluations[["function"]] <- n.eval
+  best$trials <- trials
   best
 }
 
@@ -1964,10 +2085,16 @@ pglmm_sparse_gaussian_optim <- function(setup, scale.factors, pairs, REML, s2.in
       grad[!is.finite(grad)] <- NA
       grad
     }
+    information <- function(v) {
+      if (!identical(cache$v, v)) fn(v)
+      if (is.null(cache$ev)) return(NULL)
+      pglmm_sparse_LL_info(cache$theta, setup, cache$ev, REML) * tcrossprod(1 / (2 * cache$theta * scale.factors))
+    }
     ctrl <- list(rel.tol = reltol, eval.max = maxit, iter.max = maxit)
     lower <- rep(pglmm_var_lb, n.terms)
     run <- function(x, iter.max = maxit) {
-      pglmm_grad_optim(fn, gradient, pmax(x, lower), lower, modifyList(ctrl, list(iter.max = iter.max)))
+      pglmm_grad_optim(fn, gradient, pmax(x, lower), lower, modifyList(ctrl, list(iter.max = iter.max)),
+                       info = information)
     }
     corner.fit <- pglmm_optim_corners(run, var.init, pairs)
     n.eval <- corner.fit$evaluations[["function"]]

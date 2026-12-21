@@ -822,3 +822,39 @@ test_that("three-point pass returns NA for a non-positive tip variance", {
   tp <- phyr:::.three_point(phy$edge[, 1], phy$edge[, 2], phy$edge.length, d, rnorm(10), 10, phy$Nnode)
   expect_true(all(is.na(tp)))
 })
+
+test_that("the information matrix of gaussian models is the average of the observed and expected ones", {
+  set.seed(4)
+  phy <- ape::rcoal(15, tip.label = paste0("sp", 1:15))
+  d <- expand.grid(sp = phy$tip.label, year = 1:6)
+  d$x <- rnorm(nrow(d))
+  d$y <- 0.4 * d$x + rnorm(15)[as.integer(d$sp)] + rnorm(6)[d$year] + rnorm(nrow(d))
+  terms <- pglmm_sparse_terms(y ~ x + (1 | sp__) + (1 | year__), d, list(sp = phy, year = pglmm_ar1()))$terms
+  setup <- pglmm_sparse_setup(model.matrix(~x, d), d$y, terms)
+  at <- pglmm_field_update(setup, pglmm_field_terms(setup, terms), 0.4)
+  theta <- c(0.6, 0.5, 0.7, 0.4)[seq_along(terms)]
+  psi <- c(theta, 0.4)
+  n <- nrow(d)
+  # dense: V (relative to the residual variance) and its derivatives
+  V.at <- function(psi) {
+    at <- pglmm_field_update(setup, pglmm_field_terms(setup, terms), psi[length(psi)])$setup
+    Q <- setup$M
+    Q@x <- at$qx
+    ZT <- as.matrix(setup$Z) %*% diag(psi[setup$term.of.col])
+    diag(n) + ZT %*% solve(as.matrix(Q), t(ZT))
+  }
+  dV <- lapply(seq_along(psi), function(k) {
+    (V.at(replace(psi, k, psi[k] + 1e-5)) - V.at(replace(psi, k, psi[k] - 1e-5))) / 2e-5
+  })
+  X <- model.matrix(~x, d)
+  Vi <- solve(V.at(psi))
+  P <- Vi - Vi %*% X %*% solve(t(X) %*% Vi %*% X, t(X) %*% Vi)
+  for (REML in c(TRUE, FALSE)) {
+    m <- if (REML) n - 2 else n
+    s2 <- sum(d$y * (P %*% d$y)) / m
+    q <- sapply(dV, function(z) z %*% P %*% d$y)
+    dense <- 0.5 * (t(q) %*% P %*% q / s2 - tcrossprod(as.vector(t(q) %*% P %*% d$y)) / (m * s2^2))
+    info <- pglmm_sparse_LL_info(theta, at$setup, pglmm_sparse_eval(theta, at$setup), REML, at$fields)
+    expect_equal(unname(info), unname(dense), tolerance = 1e-5)
+  }
+})

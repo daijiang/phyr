@@ -489,3 +489,92 @@ test_that("joint ML fits restart from the corners of pairs of terms (zero-inflat
                         data = d, family = glmmTMB::nbinom2)
   expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
 })
+
+test_that("the derivatives of the mode and the information matrix of the optimizer are right", {
+  set.seed(3)
+  phy <- ape::rcoal(25, tip.label = paste0("sp", 1:25))
+  d <- expand.grid(sp = phy$tip.label, year = 1:12)
+  d$x <- rnorm(nrow(d))
+  d$y <- rnbinom(nrow(d), mu = exp(0.5 + 0.4 * d$x + rnorm(25, 0, 0.6)[as.integer(d$sp)] +
+                                     rnorm(12, 0, 0.5)[d$year]), size = 3)
+  cases <- list(
+    list(family = "poisson", obs = TRUE, b = c(0.4, 0.3), sd = c(0.5, 0.4, 0.6, 0.3), phi = NULL),
+    list(family = "nbinomial", obs = FALSE, b = c(0.4, 0.3), sd = c(0.5, 0.4, 0.6, 0.3), phi = 0.3)
+  )
+  for (case in cases) {
+    terms <- pglmm_sparse_terms(y ~ x + (1 | sp__) + (1 | year__), d, list(sp = phy, year = pglmm_ar1()))$terms
+    X <- model.matrix(~x, d)
+    setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
+    lap <- pglmm_laplace_prep(setup, X, d$y, rep(1, nrow(d)), case$family, case$obs)
+    fields <- pglmm_field_terms(setup, terms)
+    sd.terms <- c(case$sd[seq_along(terms)], if (case$obs) 0.3)
+    n.terms <- length(terms)
+    new.state <- function() {
+      state <- new.env()
+      state$beta <- state$beta0 <- case$b
+      state$v <- rep(0, setup$q)
+      state$o <- rep(0, nrow(d))
+      state
+    }
+    for (fit.beta in c(TRUE, FALSE)) {
+      # the mode at the parameters psi: (b), standard deviations, variance of
+      # 1|obs, phi, atanh(rho)
+      mode.at <- function(psi, state = new.state()) {
+        n.b <- if (fit.beta) 0 else 2
+        sd.psi <- psi[n.b + seq_along(sd.terms)]
+        if (case$obs) sd.psi[length(sd.psi)] <- sqrt(sd.psi[length(sd.psi)])
+        phi <- if (is.null(case$phi)) 0 else psi[length(psi) - 1]
+        at <- pglmm_laplace_fields(lap, fields, psi[length(psi)])
+        list(mode = pglmm_laplace_mode(if (n.b) psi[1:2], sd.psi, at$lap, state, fit.beta, phi = phi), at = at,
+             sd = sd.psi, phi = phi)
+      }
+      psi <- c(if (!fit.beta) case$b, sd.terms, case$phi, 0.4)
+      if (case$obs) psi[(if (fit.beta) 0 else 2) + length(sd.terms)] <- 0.09
+      m <- mode.at(psi)
+      state <- new.state()
+      H <- pglmm_laplace_curvature(m$mode, m$sd, m$at$lap, state, fit.beta, phi = m$phi, fields = m$at$fields)
+      expect_equal(dim(H), rep(length(psi), 2))
+      expect_equal(H, t(H), tolerance = 1e-8)
+      expect_true(all(diag(H) > 0))
+      for (k in seq_along(psi)) {
+        up <- mode.at(replace(psi, k, psi[k] + 1e-4))$mode$cur
+        down <- mode.at(replace(psi, k, psi[k] - 1e-4))$mode$cur
+        expect_equal(unname(state$path$d.v[, k]), unname(up$v - down$v) / 2e-4, tolerance = 1e-5)
+        if (fit.beta) expect_equal(unname(state$path$d.beta[, k]), unname(up$beta - down$beta) / 2e-4, tolerance = 1e-5)
+        if (case$obs) expect_equal(unname(state$path$d.o[, k]), unname(up$o - down$o) / 2e-4, tolerance = 1e-5)
+      }
+      # the mode does not depend on the start: predicted, or from eta
+      psi2 <- psi * 1.05
+      expect_equal(mode.at(psi2, state)$mode$ll, mode.at(psi2)$mode$ll, tolerance = 1e-10)
+      state <- new.state()
+      mode.at(psi, state)
+      psi3 <- psi
+      psi3[(if (fit.beta) 0 else 2) + 1:2] <- c(1e-6, 2)
+      far <- mode.at(psi3, state)$mode
+      expect_true(far$conv)
+      expect_equal(far$ll, mode.at(psi3)$mode$ll, tolerance = 1e-10)
+    }
+  }
+})
+
+test_that("a better optimum behind a corner of a pair of terms is found (gamma model)", {
+  # (the restart from this corner is 3.7 units worse after 2 iterations, but its
+  # optimum is 0.67 better than that of the first run)
+  set.seed(160)
+  tr <- ape::rcoal(60)
+  V <- ape::vcv(tr)
+  R <- chol(V / max(V))
+  d <- expand.grid(sp = tr$tip.label, site = paste0("s", 1:10), stringsAsFactors = TRUE)
+  d$x <- rnorm(nrow(d))
+  k <- match(d$sp, tr$tip.label)
+  eta <- 0.4 + 0.5 * d$x + sqrt(0.5) * as.vector(crossprod(R, rnorm(60)))[k] + 0.5 * rnorm(60)[k] +
+    rnorm(10, 0, 0.4)[d$site]
+  d$y <- rgamma(nrow(d), 2, 2 / exp(eta))
+  fit <- function(...) {
+    suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, family = "Gamma", REML = FALSE,
+                           cov_ranef = list(sp = tr), ...))
+  }
+  m <- fit()
+  expect_gt(m$logLik, fit(s2.init = c(0.24, 1e-6, 0.09))$logLik - 1e-5)
+  expect_equal(m$ss[["1|sp__"]], 0)
+})

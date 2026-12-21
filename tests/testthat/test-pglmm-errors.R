@@ -270,8 +270,18 @@ test_that("clear errors and checks of inputs", {
                "not identifiable")
   # complete separation
   d$yb <- as.numeric(d$x > 0)
-  expect_error(qpglmm(yb ~ x + (1 | sp__) + (1 | site), d, family = "binomial", cov_ranef = cr),
-               "complete separation")
+  # (there is no finite estimate: an error, or a warning about the standard
+  # errors, depending on where the optimizer stops)
+  messages <- character(0)
+  tryCatch(
+    withCallingHandlers(suppressMessages(pglmm(yb ~ x + (1 | sp__) + (1 | site), d, family = "binomial", cov_ranef = cr)),
+                        warning = function(w) {
+                          messages <<- c(messages, conditionMessage(w))
+                          invokeRestart("muffleWarning")
+                        }),
+    error = function(e) messages <<- c(messages, conditionMessage(e))
+  )
+  expect_true(any(grepl("complete separation", messages)))
   # s2.init with one value per term
   expect_error(qpglmm(y ~ 1 + (1 | sp__) + (1 | site), d, cov_ranef = cr, s2.init = c(1, 2)),
                "one value per random term")
