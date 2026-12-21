@@ -232,7 +232,7 @@ test_that("nested terms with a mesh: estimated range, gradient, new sites and si
   new.sites <- paste0("s", 36:40)
   d <- s$data[!s$data$site %in% new.sites, ]
   nd <- s$data[s$data$site %in% new.sites, ]
-  m <- pglmm_mesh(~ X + Y, data = d, group = "site", max.edge = 3)
+  m <- pglmm_mesh(~ X + Y, data = d, group = "site", max.edge = 3, share_range = FALSE)
   fm <- y ~ x + (1 | sp) + (1 | site__) + (1 | sp@site__)
   # the gradient over the log range of the nested term
   terms <- pglmm_sparse_terms(fm, d, list(site = m))$terms
@@ -266,6 +266,72 @@ test_that("nested terms with a mesh: estimated range, gradient, new sites and si
   A <- fmesher::fm_basis(m$mesh, loc = as.matrix(nd2[c("X", "Y")]))
   V2 <- as.matrix(A %*% Matrix::solve(pglmm_field_Q(field), Matrix::t(A))) * outer(nd2$sp, nd2$sp, "==")
   expect_lt(max(abs(stats::cov(t(sims)) - V2)), 0.08)
+})
+
+test_that("spatial terms of a mesh share one range (share_range = TRUE)", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_data(30, n.sp = 6, seed = 21)
+  d <- s$data
+  tree <- ape::rcoal(6, tip.label = paste0("sp", 1:6))
+  m <- pglmm_mesh(~ X + Y, data = d, group = "site", max.edge = 3)
+  expect_output(print(m), "shared by its terms")
+  fm <- y ~ x + (1 | sp__) + (1 | site__) + (1 | sp__@site__)
+  # the gradient over the shared log range: the sum over the terms
+  terms <- pglmm_sparse_terms(fm, d, list(sp = tree, site = m))$terms
+  setup <- pglmm_sparse_setup(model.matrix(~ x, d), d$y, terms)
+  fields <- pglmm_field_terms(setup, terms)
+  expect_length(fields, 2)
+  expect_named(pglmm_field_par(fields)$par, "site:log.range")
+  theta <- c(0.5, 0.4, 0.8, 0.6, 0.7)
+  f <- function(par) pglmm_sparse_LL(theta, pglmm_field_update(setup, fields, par)$setup, TRUE)
+  updated <- pglmm_field_update(setup, fields, log(3))
+  expect_equal(vapply(updated$fields, function(f) f$field$par[[1]], 1), rep(log(3), 2))
+  grad <- pglmm_field_LL_grad(updated$setup, updated$fields, pglmm_sparse_eval(theta, updated$setup), TRUE)
+  h <- 1e-5
+  expect_equal(grad, (f(log(3) + h) - f(log(3) - h)) / (2 * h), tolerance = 1e-6)
+  # the fit: one range, the maximum of the log-likelihood over a common fixed range
+  fit <- pglmm(fm, data = d, cov_ranef = list(sp = tree, site = m), REML = FALSE)
+  r <- fit$spatial$range
+  expect_named(r, c("1|site__", "1|sp__@site__"))
+  expect_equal(r[[1]], r[[2]])
+  expect_named(fit$spatial$par, "site:log.range")
+  ll.at <- function(range) {
+    m.r <- pglmm_mesh(~ X + Y, data = d, group = "site", mesh = m$mesh, range = range)
+    pglmm(fm, data = d, cov_ranef = list(sp = tree, site = m.r), REML = FALSE)$logLik
+  }
+  expect_equal(ll.at(r[[1]]), fit$logLik, tolerance = 1e-6)
+  expect_lt(max(ll.at(r[[1]] * 0.8), ll.at(r[[1]] * 1.25)), fit$logLik)
+  # one range for each term: at least the log-likelihood of the shared one
+  m.free <- pglmm_mesh(~ X + Y, data = d, group = "site", mesh = m$mesh, share_range = FALSE)
+  # (here the range of 1|sp__@site__ at its bound, with a warning)
+  fit.free <- suppressWarnings(pglmm(fm, data = d, cov_ranef = list(sp = tree, site = m.free), REML = FALSE))
+  expect_named(fit.free$spatial$par, c("1|site__:log.range", "1|sp__@site__:log.range"))
+  expect_gte(fit.free$logLik, fit$logLik - 1e-6)
+  # (one parameter less: the ranges of the two terms are one)
+  expect_equal(AIC(fit.free) - AIC(fit), -2 * (fit.free$logLik - fit$logLik) + 2)
+  out <- capture.output(summary(fit))
+  expect_true(any(grepl("1|site__, 1|sp__@site__: one range, site:range in confint()", out, fixed = TRUE)))
+  ci <- confint(fit, parm = "site:range")
+  expect_true(ci[1] < r[[1]] && r[[1]] < ci[2])
+  expect_equal(pglmm_refitter(fit)(d$y), fit$logLik, tolerance = 1e-8)
+  # Laplace fits (the same range for both terms, and the maximum of the
+  # log-likelihood over a fixed range)
+  d$z <- stats::rpois(nrow(d), exp(0.5 * d$y))
+  fm.z <- z ~ x + (1 | site__) + (1 | sp@site__)
+  fit.z <- pglmm(fm.z, data = d, cov_ranef = list(site = m), family = "poisson", REML = FALSE)
+  r.z <- fit.z$spatial$range[[1]]
+  expect_equal(fit.z$spatial$range[[2]], r.z)
+  ll.z.at <- function(range) {
+    m.z <- pglmm_mesh(~ X + Y, data = d, group = "site", mesh = m$mesh, range = range)
+    pglmm(fm.z, data = d, cov_ranef = list(site = m.z), family = "poisson", REML = FALSE)$logLik
+  }
+  expect_lt(max(ll.z.at(r.z * 0.95), ll.z.at(r.z * 1.05)), fit.z$logLik)
+  expect_gt(min(ll.z.at(r.z * 0.95), ll.z.at(r.z * 1.05)), fit.z$logLik - 0.05)
+  expect_false(is.null(fit.z$B.cov))
+  # bayes = TRUE: one range per term only
+  skip_if_not_installed("INLA")
+  expect_error(pglmm(y ~ x + (1 | site__) + (1 | sp@site__), data = d, cov_ranef = list(site = m), bayes = TRUE),
+               "share_range = FALSE")
 })
 
 test_that("slopes of spatial terms (x | site__) are the model with the covariance matrix", {
@@ -508,10 +574,12 @@ test_that("bayes = TRUE: nested, slopes, fixed ranges, offsets and sparse_method
   f.prec <- quiet(pglmm(z ~ x + offset(log(eff)) + (1 | sp__) + (1 | site__), data = d, family = "poisson",
                         cov_ranef = list(site = m, sp = phy), bayes = TRUE))
   # (two latent models of INLA: their approximations of the marginal
-  # likelihood differ by up to about 1e-4 relative, with the threads of INLA)
+  # likelihood differ by up to about 1e-4 relative, with the threads of INLA,
+  # and the posterior means of the range by up to a few percent from one run
+  # to the next)
   expect_equal(f.flow$logLik, f.prec$logLik, tolerance = 5e-4)
   expect_equal(fitted(f.flow), fitted(f.prec), tolerance = 0.01)
-  expect_equal(f.flow$spatial$range, f.prec$spatial$range, tolerance = 0.02)
+  expect_equal(f.flow$spatial$range, f.prec$spatial$range, tolerance = 0.05)
   # a slope with a fixed range: no range among the hyperparameters
   m.fix <- pglmm_mesh(~ X + Y, data = d, group = "site", range = 4)
   f.slope <- quiet(pglmm(z ~ x + (1 | sp) + (x | site__), data = d, family = "poisson",

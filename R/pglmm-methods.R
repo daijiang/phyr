@@ -1551,6 +1551,8 @@ pglmm_print_fields <- function(x, digits) {
     if (!length(values)) next
     estimated <- if (pglmm_is_bayes(x)) {
       paste0(names(values), ":", what) %in% rownames(x$spatial$ci)
+    } else if (!is.null(x$spatial$estimated[[what]])) {
+      x$spatial$estimated[[what]][names(values)]
     } else {
       paste0(names(values), ":", if (what == "range") "log.range" else "atanh.rho") %in% names(x$spatial$par)
     }
@@ -1566,5 +1568,9 @@ pglmm_print_fields <- function(x, digits) {
       tab[estimated, c("lower.CI", "upper.CI")] <- as.matrix(x$spatial$ci[rows, , drop = FALSE])
     }
     print(tab, digits = digits)
+  }
+  # (the terms that share their range, pglmm_mesh(share_range = TRUE))
+  for (g in names(x$spatial$shared)) {
+    cat("(", paste(x$spatial$shared[[g]], collapse = ", "), ": one range, ", g, ":range in confint())\n", sep = "")
   }
 }

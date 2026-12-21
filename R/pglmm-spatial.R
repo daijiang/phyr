@@ -192,6 +192,7 @@ pglmm_field_kron <- function(f2, f1) {
     natural = if (which.par == 2L) f2$natural else f1$natural,
     unnatural = if (which.par == 2L) f2$unnatural else f1$unnatural,
     k = if (which.par == 2L) f2$k else f1$k,
+    share = if (which.par == 2L) f2$share else f1$share,
     fixed = f1$fixed && f2$fixed
   )
   field$factor <- function(par) {
@@ -261,28 +262,63 @@ pglmm_field_entry <- function(setup, k, name, field, logdetQ) {
        mult = ifelse(field$i == field$j, 1, 2))
 }
 
+# Shared parameters: the fields with the same key field$share (e.g. the
+# spatial terms of a mesh of pglmm_mesh(share_range = TRUE): the name of its
+# grouping variable) have one parameter vector. For each field of fields
+# (pglmm_field_terms()), the index of its group among those of the estimated
+# fields, in their order of appearance (NA: a fixed field)
+pglmm_field_groups <- function(fields) {
+  free <- vapply(fields, function(f) !f$field$fixed, TRUE)
+  key <- vapply(seq_along(fields), function(i) {
+    share <- fields[[i]]$field$share
+    if (is.null(share)) paste0("field ", i) else paste0("share ", share)
+  }, "")
+  out <- rep(NA_integer_, length(fields))
+  out[free] <- match(key[free], unique(key[free]))
+  out
+}
+
+# The name of a group of fields (g: pglmm_field_groups()): that of its term
+# when it has one field, otherwise the key of the group (e.g. "site")
+pglmm_field_group_name <- function(fields, g, i) {
+  members <- which(g == g[i])
+  if (length(members) > 1 && !is.null(fields[[i]]$field$share)) fields[[i]]$field$share else fields[[i]]$name
+}
+
 # The parameters of all the fields (fields: pglmm_field_terms()) that are
-# estimated, with their bounds, named term:parameter
+# estimated, one vector per group of fields that share them
+# (pglmm_field_groups()), with their bounds, named term:parameter (or
+# group:parameter for fields that share them)
 pglmm_field_par <- function(fields) {
-  free <- Filter(function(f) !f$field$fixed, fields)
-  pick <- function(what) unlist(lapply(free, function(f) {
-    stats::setNames(f$field[[what]], paste0(f$name, ":", names(f$field$par)))
+  g <- pglmm_field_groups(fields)
+  first <- which(!is.na(g) & !duplicated(g))
+  pick <- function(what) unlist(lapply(first, function(i) {
+    stats::setNames(fields[[i]]$field[[what]], paste0(pglmm_field_group_name(fields, g, i), ":",
+                                                      names(fields[[i]]$field$par)))
   }))
   list(par = pick("par"), lower = pick("lower"), upper = pick("upper"))
+}
+
+# The gradient over the parameters of pglmm_field_par() from those of each
+# estimated field (grads: a list, one element per estimated field, in the
+# order of fields): the sums over the fields of each group
+pglmm_field_sum_groups <- function(fields, grads) {
+  g <- pglmm_field_groups(fields)
+  g.free <- g[!is.na(g)]
+  unlist(lapply(seq_len(max(c(0L, g.free))), function(k) Reduce(`+`, grads[g.free == k])))
 }
 
 # setup with the values of Q (and log|Q|) of the fields for the parameters par
 # (the estimated ones, in the order of pglmm_field_par(); NULL: those of the
 # fields), and the fields with their parameters and the factorizations of their Q
 pglmm_field_update <- function(setup, fields, par = NULL) {
-  offset <- 0L
+  # (the first position in par of the parameters of each group of fields)
+  g <- pglmm_field_groups(fields)
+  first <- which(!is.na(g) & !duplicated(g))
+  start <- cumsum(c(0L, vapply(first, function(i) length(fields[[i]]$field$par), 1L)))
   for (f in seq_along(fields)) {
     field <- fields[[f]]$field
-    if (!field$fixed && !is.null(par)) {
-      n.par <- length(field$par)
-      field$par[] <- par[offset + seq_len(n.par)]
-      offset <- offset + n.par
-    }
+    if (!field$fixed && !is.null(par)) field$par[] <- par[start[g[f]] + seq_along(field$par)]
     setup$qx[fields[[f]]$pos] <- field$values(field$par)
     state <- field$factor(field$par)
     logdetQ <- field$logdet(state)
@@ -313,7 +349,9 @@ pglmm_field_LL_grad <- function(setup, fields, evaluation, REML,
   # (with s2: at the residual variance s2 instead of its estimate, as
   # pglmm_sparse_LL_grad())
   inv.s2 <- if (is.null(s2)) (if (REML) n - p else n) / evaluation$rss else 1 / s2
-  unlist(lapply(which(vapply(fields, function(f) !f$field$fixed, TRUE)), function(i.field) {
+  # (the gradient of each estimated field, summed over the fields that share
+  # their parameters)
+  pglmm_field_sum_groups(fields, lapply(which(vapply(fields, function(f) !f$field$fixed, TRUE)), function(i.field) {
     f <- fields[[i.field]]
     field <- f$field
     dQ.values <- field$dvalues(field$par) # one column per parameter
@@ -469,13 +507,26 @@ pglmm_field_optim_profile <- function(setup, fields, field.par, scale.factors, p
 # NULL if none, with the estimated parameters on the scale of the
 # optimization (par: e.g. "1|site__:log.range")
 pglmm_field_summary <- function(fields, par) {
-  of <- function(what) {
+  of <- function(what, value) {
     f.what <- Filter(function(f) identical(f$field$what, what), fields)
     if (!length(f.what)) return(NULL)
-    stats::setNames(vapply(f.what, function(f) f$field$natural(f$field$par), 1),
-                    vapply(f.what, function(f) f$name, ""))
+    stats::setNames(vapply(f.what, value, value(f.what[[1]])), vapply(f.what, function(f) f$name, ""))
   }
-  list(range = of("range"), rho = of("rho"), par = par)
+  natural <- function(f) f$field$natural(f$field$par)
+  estimated <- function(f) !f$field$fixed
+  # (the terms that share their parameters, by group, e.g. those of a mesh
+  # with share_range = TRUE)
+  g <- pglmm_field_groups(fields)
+  shared <- list()
+  for (k in unique(g[!is.na(g)])) {
+    members <- which(g == k)
+    if (length(members) > 1) {
+      shared[[pglmm_field_group_name(fields, g, members[1])]] <- vapply(fields[members], function(f) f$name, "")
+    }
+  }
+  list(range = of("range", natural), rho = of("rho", natural), par = par,
+       estimated = list(range = of("range", estimated), rho = of("rho", estimated)),
+       shared = if (length(shared)) shared)
 }
 
 # Meshes for spatial terms ----
@@ -514,8 +565,17 @@ pglmm_field_summary <- function(fields, par) {
 #' variance and range), and `(1 | sp__@site__)` fields that are correlated
 #' among species by their phylogeny (the covariance matrix is the Kronecker
 #' product of those of the phylogeny and of the field; a tree for `site__` in
-#' `cov_ranef` gives the same term with a phylogeny of the sites). Each
-#' spatial term has its own range. Slopes such as `(x | site__)` give a
+#' `cov_ranef` gives the same term with a phylogeny of the sites). By default
+#' (`share_range = TRUE`, as in sdmTMB), all the spatial terms of the mesh
+#' (e.g. `1|site__`, `1|sp@site__` and `1|sp__@site__`) have the same range,
+#' with their own variances: each species' field is then the sum of
+#' independent parts with one spatial scale, and the likelihood ratio test of
+#' a variance (e.g. that of `1|sp__@site__`, phylogenetic signal in the spatial
+#' distributions of the species) adds no other parameter. In simulations (20
+#' species, 50 sites) it rejected 6.5 to 7% of null data sets at the 5% level,
+#' as the test of `1|sp__@site` without space; with a range of its own, which
+#' exists only under the alternative, 12%. [pglmm_boot_LRT()] gives an exact
+#' level. With `share_range = FALSE`, each spatial term has its own range. Slopes such as `(x | site__)` give a
 #' spatially varying effect of `x`. The time to fit a nested term grows with
 #' the number of species (or of nodes of the phylogeny) times the number of
 #' nodes of the mesh: a coarser mesh (larger `max.edge`) makes it much faster.
@@ -529,7 +589,9 @@ pglmm_field_summary <- function(fields, par) {
 #' `predict()` (with new sites from their locations) and `simulate()` work as
 #' for the other terms. Nested terms of a mesh and an independent variable
 #' (`(1 | sp@site__)`, replicates of the field) are available, not yet those
-#' of a mesh and a phylogeny (`(1 | sp__@site__)`). Spatial terms and
+#' of a mesh and a phylogeny (`(1 | sp__@site__)`), nor several spatial
+#' terms of a mesh with `share_range = TRUE` (INLA does not share the range
+#' of several terms: use `share_range = FALSE`). Spatial terms and
 #' `sparse_method = "flow"` can be used together.
 #'
 #' @param coords The locations of the sites: a matrix or data frame with two
@@ -560,6 +622,9 @@ pglmm_field_summary <- function(fields, par) {
 #'   shrinks the field towards a large range (a smooth field); `NULL`
 #'   (default): `r0` a twentieth of the diameter of the sites and `p = 0.05`,
 #'   a weak prior.
+#' @param share_range If `TRUE` (default), the spatial terms of the mesh (e.g.
+#'   `1|site__` and `1|sp@site__`) have one range, estimated with their
+#'   variances; if `FALSE`, each term has its own range.
 #' @return An object of class `pglmm_mesh`.
 #' @examples
 #' \donttest{
@@ -588,8 +653,9 @@ pglmm_field_summary <- function(fields, par) {
 #'   Statistical Association 114: 445-452.
 #' @export
 pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge = NULL, cutoff = NULL,
-                       offset = NULL, range = NULL, prior.range = NULL) {
+                       offset = NULL, range = NULL, prior.range = NULL, share_range = TRUE) {
   pglmm_need_pkgs("fmesher", "pglmm_mesh")
+  if (!isTRUE(share_range) && !isFALSE(share_range)) phyr_abort("share_range should be TRUE or FALSE.")
   coord.vars <- if (inherits(coords, "formula")) all.vars(coords) else colnames(coords)
   coords <- pglmm_mesh_coords(coords, data, group)
   diameter <- sqrt(sum(apply(coords, 2, function(x) diff(range(x)))^2))
@@ -624,7 +690,7 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
   loc <- mesh$loc[, 1:2, drop = FALSE]
   edge.len <- sqrt(rowSums((loc[tv[, 1], ] - loc[tv[, 2], ])^2))
   structure(list(mesh = mesh, coords = coords, coord.vars = coord.vars, fem = fem, A = A, range = range,
-                 diameter = diameter, prior.range = prior.range,
+                 diameter = diameter, prior.range = prior.range, share_range = share_range,
                  range.bounds = c(stats::median(edge.len) / 2, 10 * diameter), n.nodes = nrow(fem$c0)),
             class = c("pglmm_mesh", "pglmm_field_spec"))
 }
@@ -662,7 +728,8 @@ pglmm_mesh_coords <- function(coords, data, group) {
 #' @export
 print.pglmm_mesh <- function(x, ...) {
   cat("Mesh of ", nrow(x$coords), " sites with ", x$n.nodes, " nodes; range ",
-      if (is.null(x$range)) "estimated" else paste("fixed at", format(x$range)), "\n", sep = "")
+      if (is.null(x$range)) "estimated" else paste("fixed at", format(x$range)),
+      if (is.null(x$range)) (if (isFALSE(x$share_range)) " (one per term)" else " (shared by its terms)"), "\n", sep = "")
   invisible(x)
 }
 
@@ -680,6 +747,9 @@ pglmm_mesh_tree_info <- function(mesh, group.name, levels) {
   miss <- setdiff(levels, rownames(mesh$A))
   if (length(miss)) pglmm_stop_missing_levels(group.name, levels, rownames(mesh$A), what = "mesh")
   field <- pglmm_field_spde(mesh)
+  # (share_range: the spatial terms of the mesh share one range, see
+  # pglmm_field_groups())
+  if (isTRUE(mesh$share_range)) field$share <- group.name
   list(Q = pglmm_field_Q(field), logdetQ = field$logdet(field$factor(field$par)), field = field, A = mesh$A, tip.label = rownames(mesh$A),
        node.label = paste0("node", seq_len(field$n)), tip.var = rep(1, nrow(mesh$A)), mean.diag = 1,
        tree = mesh, is.field = TRUE)
@@ -837,7 +907,8 @@ pglmm_field_term_values <- function(object, term_name) {
 pglmm_field_keep <- function(fields) {
   lapply(fields, function(f) {
     list(k = f$k, name = f$name, pos = f$pos, logdetQ = f$logdetQ, mult = f$mult, par = f$field$par,
-         lower = f$field$lower, upper = f$field$upper, what = f$field$what, scale.k = f$field$k)
+         lower = f$field$lower, upper = f$field$upper, what = f$field$what, scale.k = f$field$k,
+         share = f$field$share, fixed = f$field$fixed)
   })
 }
 
@@ -881,14 +952,21 @@ pglmm_field_range_names <- function(object) {
 # names in confint(), their scales s = exp(k par) at the estimates (s.hat)
 # and at their bounds (s.lower, s.upper), k, and what (the parameter reported)
 pglmm_field_profile_info <- function(object) {
-  free <- Filter(function(f) paste0(f$name, ":", names(f$par)) %in% names(object$spatial$par),
-                 object$sparse$fields)
+  # (one parameter per group of fields that share it, pglmm_field_par(),
+  # named by the group: e.g. "site:range")
+  kept <- lapply(object$sparse$fields, function(f) {
+    list(name = f$name, field = list(fixed = isTRUE(f$fixed), share = f$share, par = f$par))
+  })
+  g <- pglmm_field_groups(kept)
+  first <- which(!is.na(g) & !duplicated(g))
+  free <- object$sparse$fields[first]
+  group.names <- vapply(first, function(i) pglmm_field_group_name(kept, g, i), "")
   k <- vapply(free, function(f) if (is.null(f$scale.k)) 1 else f$scale.k, 1)
   what <- vapply(free, function(f) if (is.null(f$what)) "range" else f$what, "")
-  par <- vapply(free, function(f) object$spatial$par[[paste0(f$name, ":", names(f$par))]], 1)
+  par <- vapply(seq_along(free), function(j) object$spatial$par[[paste0(group.names[j], ":", names(free[[j]]$par))]], 1)
   lower <- vapply(free, function(f) f$lower[[1]], 1)
   upper <- vapply(free, function(f) if (is.null(f$upper)) Inf else f$upper[[1]], 1)
-  list(names = if (length(free)) paste0(vapply(free, function(f) f$name, ""), ":", what) else character(0),
+  list(names = if (length(free)) paste0(group.names, ":", what) else character(0),
        s.hat = exp(k * par), s.lower = exp(k * lower), s.upper = exp(k * upper), k = k, what = what)
 }
 

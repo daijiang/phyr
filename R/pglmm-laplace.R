@@ -468,7 +468,7 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
   #   dl/dpar = -v'dQv / 2 - lambda_v' dQ v - tr(M^-1 dQ) / 2 + d log|Q| / 2
   #             - REML tr(G^-1 S' dQ S) / 2,
   # as dM = dQ and, for REML, dG = S' dQ S (S = M^-1 Theta Z' Wt X)
-  grad.field <- unlist(lapply(seq_along(free), function(i.free) {
+  grad.field <- pglmm_field_sum_groups(fields, lapply(seq_along(free), function(i.free) {
     f <- fields[[free[i.free]]]
     field <- f$field
     cols.k <- setup$cols[[f$k]]

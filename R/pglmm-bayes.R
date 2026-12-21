@@ -1056,6 +1056,13 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
          # (the root mean square of the covariate of slopes, for the prior)
          cov.rms = pglmm_rms(z$Z))
   }
+  # (INLA does not share the range of several terms: see pglmm_mesh(share_range = ))
+  share <- unlist(lapply(tm$terms, function(z) if (!is.null(z$field) && !z$field$fixed) z$field$share))
+  if (anyDuplicated(share)) {
+    phyr_abort("The spatial terms of ", paste(unique(share[duplicated(share)]), collapse = ", "),
+               " share their range (pglmm_mesh(share_range = TRUE), the default), which is not available with ",
+               "bayes = TRUE yet: use pglmm_mesh(share_range = FALSE) for one range per term.")
+  }
   out <- lapply(tm$terms[tm$formula.order], function(z) {
     if (!is.null(z$field)) return(pglmm_bayes_field_term(z)) # (a spatial or temporal term)
     if (sparse_method == "flow" && !is.null(z$flow)) {
