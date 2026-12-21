@@ -398,7 +398,10 @@ pglmm_field_optim_joint <- function(setup, fields, field.par, scale.factors, pai
     pglmm_laplace_optim(fn, pmin(pmax(x, lower), upper), lower, modifyList(ctrl, list(iter.max = iter.max)),
                         grad = gradient, upper = upper)
   }
-  corner.fit <- pglmm_optim_corners(run, c(var.init, field.par$par), pairs, var.idx = var.idx)
+  # (each evaluation factors M for the fields too: the variances at zero are
+  # checked with screened starting values, see pglmm_optim_corners())
+  corner.fit <- pglmm_optim_corners(run, c(var.init, field.par$par), pairs, var.idx = var.idx,
+                                    zero.screen = function(x) fn(pmin(pmax(x, lower), upper)))
   par <- corner.fit$par[-var.idx]
   updated <- pglmm_field_update(setup, fields, par)
   theta <- sqrt(pglmm_var_snap(corner.fit$par[var.idx]) / scale.factors)

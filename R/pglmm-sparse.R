@@ -1264,12 +1264,16 @@ pglmm_same_groups <- function(Z1, Z2) {
 # species, with log-likelihoods lower by 0.5 to 25 than those of
 # phylolm::phylolm()). The optimization is run for 3 iterations (run(x, 3))
 # from the variance at x0 / 10, ..., x0 / 10^4, and restarted from the best of
-# them if it is better than the solution.
+# them if it is better than the solution. With zero.screen (a function giving
+# the objective at x, for fits whose evaluations are expensive, e.g. those
+# with spatial terms), the four starting values are first screened with one
+# evaluation each, and only the best one is run for 3 iterations (about 9
+# evaluations instead of 20 for each variance at zero).
 #
 # The best solution is returned, with the total number of evaluations of the
 # function.
 pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2, zeros = TRUE,
-                                var.idx = seq_along(x0)) {
+                                var.idx = seq_along(x0), zero.screen = NULL) {
   best <- run(x0)
   n.eval <- best$evaluations[["function"]]
   for (pair.entries in pairs) {
@@ -1306,6 +1310,13 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
         x[k] <- v
         x
       })
+      if (!is.null(zero.screen)) {
+        # (the best candidate by one evaluation, then 3 iterations from it)
+        obj.screen <- vapply(cand, zero.screen, 1)
+        n.eval <- n.eval + length(cand)
+        obj.screen[!is.finite(obj.screen)] <- Inf
+        cand <- cand[which.min(obj.screen)]
+      }
       # (3 iterations from each candidate: one evaluation missed optima just
       # inside the boundary, 0.2 log-likelihood units better, in those simulations)
       cand.fits <- lapply(cand, run, iter.max = 3)
