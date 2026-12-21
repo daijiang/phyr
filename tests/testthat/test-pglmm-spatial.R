@@ -329,10 +329,12 @@ test_that("spatial terms of a mesh share one range (share_range = TRUE)", {
   expect_lt(max(ll.z.at(r.z * 0.95), ll.z.at(r.z * 1.05)), fit.z$logLik)
   expect_gt(min(ll.z.at(r.z * 0.95), ll.z.at(r.z * 1.05)), fit.z$logLik - 0.05)
   expect_false(is.null(fit.z$B.cov))
-  # bayes = TRUE: one range per term only
-  skip_if_not_installed("INLA")
-  expect_error(pglmm(y ~ x + (1 | site__) + (1 | sp@site__), data = d, cov_ranef = list(site = m), bayes = TRUE),
-               "share_range = FALSE")
+  # bayes = TRUE: one range per term, with a message
+  skip_if_no_inla()
+  skip_slow()
+  expect_message(fit.b <- pglmm(y ~ x + (1 | site__) + (1 | sp@site__), data = d, cov_ranef = list(site = m), bayes = TRUE),
+                 "its own range")
+  expect_length(fit.b$spatial$range, 2)
 })
 
 test_that("slopes of spatial terms (x | site__) are the model with the covariance matrix", {
@@ -593,6 +595,12 @@ test_that("bayes = TRUE: nested, slopes, fixed ranges, offsets and sparse_method
   f.slope <- quiet(pglmm(z ~ x + (1 | sp) + (x | site__), data = d, family = "poisson",
                          cov_ranef = list(site = m.fix), bayes = TRUE))
   expect_equal(f.slope$spatial$range, c("x|site__" = 4))
+  # (the field of INLA at that range: theta1 of the SPDE model, fixed)
+  spde.hyper <- Filter(function(h) grepl("x|site__", h$hyperid, fixed = TRUE),
+                       f.slope$inla.model$all.hyper$random)
+  expect_length(spde.hyper, 1)
+  expect_equal(as.numeric(spde.hyper[[1]]$hyper$theta1$initial), log(4))
+  expect_true(spde.hyper[[1]]$hyper$theta1$fixed)
   expect_false(any(grepl("^Range", rownames(f.slope$inla.model$summary.hyperpar))))
   expect_false("x|site__:range" %in% rownames(confint(f.slope)))
   # nested terms of a phylogeny and a mesh are not models of INLA

@@ -585,8 +585,9 @@ pglmm_field_summary <- function(fields, par) {
 #' among species by their phylogeny (the covariance matrix is the Kronecker
 #' product of those of the phylogeny and of the field; a tree for `site__` in
 #' `cov_ranef` gives the same term with a phylogeny of the sites). By default
-#' (`share_range = TRUE`, as in sdmTMB), all the spatial terms of the mesh
-#' (e.g. `1|site__`, `1|sp@site__` and `1|sp__@site__`) have the same range,
+#' (`share_range = TRUE`, as in sdmTMB), all the spatial terms of the grouping
+#' variable of the mesh in `cov_ranef` (e.g. `1|site__`, `1|sp@site__` and
+#' `1|sp__@site__` with `cov_ranef = list(site = mesh)`) have the same range,
 #' with their own variances: each species' field is then the sum of
 #' independent parts with one spatial scale, and the likelihood ratio test of
 #' a variance (e.g. that of `1|sp__@site__`, phylogenetic signal in the spatial
@@ -608,9 +609,9 @@ pglmm_field_summary <- function(fields, par) {
 #' `predict()` (with new sites from their locations) and `simulate()` work as
 #' for the other terms. Nested terms of a mesh and an independent variable
 #' (`(1 | sp@site__)`, replicates of the field) are available, not yet those
-#' of a mesh and a phylogeny (`(1 | sp__@site__)`), nor several spatial
-#' terms of a mesh with `share_range = TRUE` (INLA does not share the range
-#' of several terms: use `share_range = FALSE`). Spatial terms and
+#' of a mesh and a phylogeny (`(1 | sp__@site__)`). INLA cannot share one
+#' range between terms: with `bayes = TRUE`, each spatial term has its own
+#' range (with a message when `share_range = TRUE`). Spatial terms and
 #' `sparse_method = "flow"` can be used together.
 #'
 #' @param coords The locations of the sites: a matrix or data frame with two
@@ -642,9 +643,11 @@ pglmm_field_summary <- function(fields, par) {
 #'   shrinks the field towards a large range (a smooth field); `NULL`
 #'   (default): `r0` a twentieth of the diameter of the sites and `p = 0.05`,
 #'   a weak prior.
-#' @param share_range If `TRUE` (default), the spatial terms of the mesh (e.g.
-#'   `1|site__` and `1|sp@site__`) have one range, estimated with their
-#'   variances; if `FALSE`, each term has its own range.
+#' @param share_range If `TRUE` (default), the spatial terms of the grouping
+#'   variable of the mesh (e.g. `1|site__` and `1|sp@site__`) have one range,
+#'   estimated with their variances; if `FALSE`, each term has its own range.
+#'   (Terms of two grouping variables have their own ranges, even with the
+#'   same mesh.)
 #' @return An object of class `pglmm_mesh`.
 #' @examples
 #' \donttest{
@@ -1187,12 +1190,25 @@ pglmm_bayes_field_term <- function(z) {
     out <- list(type = "spde", idx = rep(seq_len(n.nodes), n.rep), reps = if (n.rep > 1) rep(seq_len(n.rep), each = n.nodes),
                 n.cols = n.nodes * n.rep, mesh = spde$mesh, what = "range", fixed.value = spde$mesh$range)
   }
+  # the levels from the latent values (Dlev): when each level is one latent
+  # value (AR1 terms, and sites at nodes of the mesh, as with the default
+  # mesh), ranef() and predict() take them from the summaries of INLA (rows)
+  # instead of from posterior samples
+  Dlev <- as(as(z$A.levels %*% to.latent, "generalMatrix"), "CsparseMatrix")
+  T.lev <- as(Dlev, "TsparseMatrix")
+  single <- all(abs(T.lev@x - 1) < 1e-12) && !anyDuplicated(T.lev@i) && length(T.lev@i) == nrow(Dlev)
+  report <- if (single) {
+    list(rows = (T.lev@j + 1L)[order(T.lev@i)], labels = labels)
+  } else {
+    list(rows = seq_len(nrow(labels)), labels = labels, Dlev = Dlev)
+  }
   c(out, list(name = z$name, nested = z$nested, group = z$group,
               D = as(z$Z %*% to.latent, "CsparseMatrix"), to.latent = to.latent,
               logdetC = 0, phy = FALSE, labels = labels, mean.diag = z$mean.diag, cov.rms = pglmm_rms(z$Z),
-              col.labels = z$col.labels,
-              report = list(rows = seq_len(nrow(labels)), labels = labels,
-                            Dlev = as(z$A.levels %*% to.latent, "CsparseMatrix"))))
+              col.labels = z$col.labels, report = report,
+              # (the latent values in the support of the levels, for the
+              # variational Bayes correction of INLA)
+              vb.rows = sort(unique(T.lev@j + 1L))))
 }
 
 # The model of INLA of a spatial term (term: pglmm_bayes_field_term()), with
@@ -1207,9 +1223,10 @@ pglmm_bayes_spde <- function(term, sigma, sd.init = NULL, range.init = NULL) {
   if (!is.null(range.init) && is.finite(range.init) && is.null(mesh$range) && !is.null(hyper$theta1)) {
     spde$f$hyper.default$theta1$initial <- log(range.init)
   }
-  theta.sd <- if (is.null(mesh$range)) "theta2" else "theta1"
-  if (!is.null(sd.init) && is.finite(sd.init) && sd.init > 0 && !is.null(hyper[[theta.sd]])) {
-    spde$f$hyper.default[[theta.sd]]$initial <- log(sd.init)
+  # (theta1 is the log range, fixed or not, and theta2 the log standard
+  # deviation)
+  if (!is.null(sd.init) && is.finite(sd.init) && sd.init > 0 && !is.null(hyper$theta2)) {
+    spde$f$hyper.default$theta2$initial <- log(sd.init)
   }
   spde
 }

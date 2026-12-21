@@ -560,7 +560,10 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
     vb.limit <- pglmm_inla_vb_limit(bayes_options)
     inla_vb <- lapply(sparse_terms, function(z) {
       if (length(z$report$rows) > vb.limit) return(FALSE)
-      switch(z$type, flow = seq_len(nrow(z$C)), spde = , ar1 = seq_len(z$n.cols), z$report$rows)
+      # (spatial and temporal terms: the latent values in the support of
+      # their levels, not all the nodes of the mesh: as accurate (posterior
+      # sd within 3e-5) and about twice as fast)
+      switch(z$type, flow = seq_len(nrow(z$C)), spde = , ar1 = z$vb.rows, z$report$rows)
     })
   } else {
     inla_effects <- vector("list", length = length(random.effects))
@@ -1056,12 +1059,13 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
          # (the root mean square of the covariate of slopes, for the prior)
          cov.rms = pglmm_rms(z$Z))
   }
-  # (INLA does not share the range of several terms: see pglmm_mesh(share_range = ))
+  # (INLA does not share the range of several terms, see pglmm_mesh(share_range
+  # = ): each has its own; the terms are fitted separately anyway)
   share <- unlist(lapply(tm$terms, function(z) if (!is.null(z$field) && !z$field$fixed) z$field$share))
   if (anyDuplicated(share)) {
-    phyr_abort("The spatial terms of ", paste(unique(share[duplicated(share)]), collapse = ", "),
-               " share their range (pglmm_mesh(share_range = TRUE), the default), which is not available with ",
-               "bayes = TRUE yet: use pglmm_mesh(share_range = FALSE) for one range per term.")
+    phyr_inform("With bayes = TRUE, each spatial term of ", paste(unique(share[duplicated(share)]), collapse = ", "),
+                " has its own range (INLA cannot share one range between terms; pglmm_mesh(share_range = FALSE) ",
+                "gives the same model without this message).")
   }
   out <- lapply(tm$terms[tm$formula.order], function(z) {
     if (!is.null(z$field)) return(pglmm_bayes_field_term(z)) # (a spatial or temporal term)

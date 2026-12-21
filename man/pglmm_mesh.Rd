@@ -53,9 +53,11 @@ shrinks the field towards a large range (a smooth field); \code{NULL}
 (default): \code{r0} a twentieth of the diameter of the sites and \code{p = 0.05},
 a weak prior.}
 
-\item{share_range}{If \code{TRUE} (default), the spatial terms of the mesh (e.g.
-\code{1|site__} and \code{1|sp@site__}) have one range, estimated with their
-variances; if \code{FALSE}, each term has its own range.}
+\item{share_range}{If \code{TRUE} (default), the spatial terms of the grouping
+variable of the mesh (e.g. \code{1|site__} and \code{1|sp@site__}) have one range,
+estimated with their variances; if \code{FALSE}, each term has its own range.
+(Terms of two grouping variables have their own ranges, even with the
+same mesh.)}
 }
 \value{
 An object of class \code{pglmm_mesh}.
@@ -94,8 +96,9 @@ variance and range), and \code{(1 | sp__@site__)} fields that are correlated
 among species by their phylogeny (the covariance matrix is the Kronecker
 product of those of the phylogeny and of the field; a tree for \code{site__} in
 \code{cov_ranef} gives the same term with a phylogeny of the sites). By default
-(\code{share_range = TRUE}, as in sdmTMB), all the spatial terms of the mesh
-(e.g. \code{1|site__}, \code{1|sp@site__} and \code{1|sp__@site__}) have the same range,
+(\code{share_range = TRUE}, as in sdmTMB), all the spatial terms of the grouping
+variable of the mesh in \code{cov_ranef} (e.g. \code{1|site__}, \code{1|sp@site__} and
+\code{1|sp__@site__} with \code{cov_ranef = list(site = mesh)}) have the same range,
 with their own variances: each species' field is then the sum of
 independent parts with one spatial scale, and the likelihood ratio test of
 a variance (e.g. that of \code{1|sp__@site__}, phylogenetic signal in the spatial
@@ -117,9 +120,9 @@ priors: for its standard deviation, that of the other random terms (see
 \code{predict()} (with new sites from their locations) and \code{simulate()} work as
 for the other terms. Nested terms of a mesh and an independent variable
 (\code{(1 | sp@site__)}, replicates of the field) are available, not yet those
-of a mesh and a phylogeny (\code{(1 | sp__@site__)}), nor several spatial
-terms of a mesh with \code{share_range = TRUE} (INLA does not share the range
-of several terms: use \code{share_range = FALSE}). Spatial terms and
+of a mesh and a phylogeny (\code{(1 | sp__@site__)}). INLA cannot share one
+range between terms: with \code{bayes = TRUE}, each spatial term has its own
+range (with a message when \code{share_range = TRUE}). Spatial terms and
 \code{sparse_method = "flow"} can be used together.
 }
 \examples{
