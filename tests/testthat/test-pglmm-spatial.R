@@ -387,3 +387,25 @@ test_that("Laplace fits with nested spatial terms are the models with the Kronec
   expect_equal(fit$logLik, fit.V$logLik, tolerance = 1e-6)
   expect_equal(fit$B, fit.V$B, tolerance = 1e-5)
 })
+
+test_that("Laplace fits: the standard errors of the fixed effects include the uncertainty of the range", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_glmm_data(n.site = 60, n.sp = 5, seed = 24)
+  d <- s$data
+  d$xs <- d$X / 10 + stats::rnorm(nrow(d), 0, 0.05) # a spatially structured covariate
+  m <- pglmm_mesh(~ X + Y, data = d, group = "site", max.edge = 3)
+  for (REML in c(TRUE, FALSE)) {
+    fit <- suppressMessages(pglmm(z ~ x + xs + (1 | sp) + (1 | site__), data = d, family = "poisson",
+                                  cov_ranef = list(site = m), REML = REML, add.obs.re = FALSE))
+    # the same model with the range fixed at its estimate: the same fit, with
+    # the standard errors for that range
+    m.fixed <- pglmm_mesh(~ X + Y, data = d, group = "site", mesh = m$mesh, range = fit$spatial$range[[1]])
+    fit.fixed <- suppressMessages(pglmm(z ~ x + xs + (1 | sp) + (1 | site__), data = d, family = "poisson",
+                                        cov_ranef = list(site = m.fixed), REML = REML, add.obs.re = FALSE))
+    expect_equal(fit$logLik, fit.fixed$logLik, tolerance = 1e-6)
+    expect_equal(fit$B, fit.fixed$B, tolerance = 1e-4)
+    ratio <- fit$B.se[, 1] / fit.fixed$B.se[, 1]
+    expect_true(all(ratio > 1 - 1e-4), info = paste(REML))
+    expect_gt(ratio[["xs"]], 1.001)
+  }
+})

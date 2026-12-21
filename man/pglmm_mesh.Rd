@@ -53,7 +53,9 @@ approximation (\code{method = "Laplace"}, the default; e.g. poisson, binomial,
 negative binomial) can use it; not yet \code{bayes = TRUE}, \code{method = "PQL"},
 sampling variances (\code{samp_var}), or repulsion in nested terms with the
 mesh. For the Laplace approximation, the standard errors of the fixed
-effects are those for the estimated range (without its uncertainty).
+effects include the uncertainty of the range (as that of the variances);
+for gaussian models, they are those for the estimated variances and range
+(as usual for linear mixed models).
 }
 \details{
 In the fitted model, \code{summary()} gives the range (the distance at which the

@@ -470,7 +470,9 @@ pglmm_field_ranges <- function(fields) {
 #' negative binomial) can use it; not yet `bayes = TRUE`, `method = "PQL"`,
 #' sampling variances (`samp_var`), or repulsion in nested terms with the
 #' mesh. For the Laplace approximation, the standard errors of the fixed
-#' effects are those for the estimated range (without its uncertainty).
+#' effects include the uncertainty of the range (as that of the variances);
+#' for gaussian models, they are those for the estimated variances and range
+#' (as usual for linear mixed models).
 #'
 #' In the fitted model, `summary()` gives the range (the distance at which the
 #' correlation of the field is about 0.13), `ranef()` the values of the field
