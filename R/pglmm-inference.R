@@ -694,6 +694,7 @@ pglmm_profile_fun <- function(object) {
     par.hat <- c(v[tnames], if (has.resid) object$s2resid[[1]])
     par.scale <- c(1 / scale.factors[tnames], if (has.resid) mean(object$samp_var))
     lower <- c(rep(pglmm_var_lb, n.terms), if (has.resid) 0)
+    upper <- rep(Inf, length(lower))
     const <- -0.5 * (if (REML) n - p else n) * log(2 * pi) + (if (REML) x.scaling$logdetA else 0)
     last.eval <- new.env(parent = emptyenv())
     ll <- function(y) {
