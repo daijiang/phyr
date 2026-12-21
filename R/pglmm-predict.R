@@ -1083,8 +1083,10 @@ pglmm_predict_X <- function(object, newdata) {
 # other new levels (of phylogenetic terms) are NA.
 pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_ranef = NULL,
                                 terms = NULL, draws = NULL) {
-  # (for sparse_method = "flow", the estimates without samples of the posterior)
-  r <- if (identical(object$bayes_sparse$method, "flow") && !is.null(object$bayes_sparse$report)) {
+  # (for sparse_method = "flow" and spatial terms, the estimates without
+  # samples of the posterior)
+  sparse.report <- object$bayes_sparse$report
+  r <- if (any(vapply(sparse.report, function(z) !is.null(z$Dlev), TRUE))) {
     pglmm_ranef_bayes_sparse(object, estimates.only = TRUE)
   } else {
     ranef(object)
@@ -1139,13 +1141,18 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     # with new species)
     info <- pglmm_term_info(object, term)
     is.phy <- info$phy
-    field.term <- object$sparse$terms[[term]]
-    if (!is.null(field.term$A.levels)) {
+    field.term <- pglmm_field_term(object, term)
+    if (!is.null(field.term)) {
       # a spatial term: the field at the sites (and new locations) of
-      # newdata, from the estimates of the columns of the term (e.g. A u_nodes)
-      if (!is.null(draws)) phyr_abort("Draws of spatial terms at new rows are not available yet.")
+      # newdata, from the estimates (or the draws) of the columns of the term
+      # (e.g. A u_nodes; bayes = TRUE: in the order of INLA, perm)
       field.new <- pglmm_field_term_rows(object, field.term, newdata)
-      est <- as.vector(field.new$A %*% pglmm_field_term_values(object, term))
+      A.new <- if (is.null(field.term$perm)) field.new$A else field.new$A[, field.term$perm, drop = FALSE]
+      est <- if (is.null(draws)) {
+        as.vector(A.new %*% pglmm_field_term_values(object, term))
+      } else {
+        as.matrix(A.new %*% draws$latent[[term]])
+      }
       new.level <- !field.new$known & !na.group
       if (any(new.level) && !allow.new.levels) {
         phyr_abort(pglmm_field_rows_msg(object, field.term, newdata, new.level))

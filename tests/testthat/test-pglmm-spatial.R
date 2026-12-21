@@ -409,3 +409,112 @@ test_that("Laplace fits: the standard errors of the fixed effects include the un
     expect_gt(ratio[["xs"]], 1.001)
   }
 })
+
+# Bayesian fits (INLA) ----
+
+test_that("bayes = TRUE: a mesh term is the SPDE model of INLA, with its summaries", {
+  skip_if_not_installed("fmesher")
+  skip_if_no_inla()
+  s <- spatial_data(40, n.sp = 4, seed = 5, range = NULL)
+  d <- s$data
+  m <- pglmm_mesh(~ X + Y, data = d, group = "site")
+  ci <- list(int.strategy = "eb", tolerance = 1e-8)
+  fit <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site__), data = d, cov_ranef = list(site = m), bayes = TRUE,
+                     bayes_options = list(control.inla = ci)))
+  # the same model written for INLA, with the same priors, started at the
+  # mode of the fit
+  n <- nrow(d)
+  A <- fmesher::fm_basis(m$mesh, loc = as.matrix(d[, c("X", "Y")]))
+  sdres <- sd(residuals(lm(y ~ x, d)))
+  pc <- list(prec = list(prior = "pc.prec", param = c(3 * sdres, 0.01)))
+  spde <- INLA::inla.spde2.pcmatern(m$mesh, prior.range = m$prior.range, prior.sigma = c(3 * sdres, 0.01))
+  pad <- rep(0, m$mesh$n)
+  dat <- list(y = d$y, inla_X1 = c(rep(1, n), pad), inla_X2 = c(d$x, pad),
+              sp = c(as.integer(factor(d$sp)), rep(NA, m$mesh$n)), site = c(as.integer(factor(d$site)), rep(NA, m$mesh$n)),
+              idx = c(rep(NA, n), seq_len(m$mesh$n)))
+  hand <- quiet(INLA::inla(y ~ -1 + inla_X1 + inla_X2 + f(sp, model = "iid", hyper = pc) +
+                             f(site, model = "iid", hyper = pc) + f(idx, model = spde),
+                           data = dat, control.fixed = fit$inla.model$.args$control.fixed,
+                           control.predictor = list(A = cbind(Matrix::Diagonal(n), A), compute = TRUE),
+                           control.inla = ci, control.mode = list(theta = fit$inla.model$mode$theta, restart = FALSE),
+                           num.threads = "1:1"))
+  expect_equal(fit$inla.model$summary.fixed$mean, hand$summary.fixed$mean, tolerance = 1e-8)
+  expect_equal(fit$inla.model$summary.random[[3]]$mean, hand$summary.random$idx$mean, tolerance = 1e-8)
+  expect_equal(fit$inla.model$summary.random[[3]]$sd, hand$summary.random$idx$sd, tolerance = 1e-8)
+  # the variance is the posterior mean of Stdev^2, the range that of Range
+  hyper <- fit$inla.model$marginals.hyperpar
+  expect_equal(fit$s2r[["1|site__"]], INLA::inla.emarginal(function(x) x^2, hyper[[grep("^Stdev", names(hyper))]]),
+               tolerance = 1e-8)
+  expect_equal(fit$spatial$range[["1|site__"]], INLA::inla.emarginal(identity, hyper[[grep("^Range", names(hyper))]]),
+               tolerance = 1e-8)
+  # credible intervals: 95% from the summaries of INLA, others from the
+  # internal marginals (that of the range and the variance at 95% agree)
+  ci95 <- confint(fit)
+  expect_true(all(c("1|site__", "1|site__:range") %in% rownames(ci95)))
+  expect_equal(unname(ci95["1|site__", ]), fit$inla.model$summary.hyperpar[grep("^Stdev", names(hyper)), c(3, 5)]^2 |>
+                 unlist() |> unname(), tolerance = 1e-8)
+  ci.marg <- pglmm_bayes_ci(fit, names(fit$B), c("1|site__", "1|site__:range"), 0.025)
+  expect_equal(unname(ci.marg[c("1|site__", "1|site__:range"), ]), unname(ci95[c("1|site__", "1|site__:range"), ]),
+               tolerance = 0.02)
+  ci90 <- confint(fit, level = 0.9)
+  expect_true(all(ci90[, 1] > ci95[, 1] & ci90[, 2] < ci95[, 2]))
+  expect_output(print(summary(fit)), "Range of the spatial terms \\(estimated\\)")
+  # ranef(): the field at the sites, A u_nodes
+  re <- ranef(fit)[["1|site__"]]
+  A.sites <- fmesher::fm_basis(m$mesh, loc = s$coords[re$site, ])
+  expect_equal(re$estimate, as.vector(A.sites %*% hand$summary.random$idx$mean), tolerance = 1e-6)
+  # predictions: at the sites of the data, the fitted values; at new
+  # locations, the field from the nodes
+  nd <- data.frame(sp = "sp1", site = c("s1", "new"), X = c(s$coords["s1", 1], 5), Y = c(s$coords["s1", 2], 5), x = 0)
+  p <- predict(fit, newdata = nd, re.form = ~ (1 | site__))
+  A.new <- fmesher::fm_basis(m$mesh, loc = as.matrix(nd[, c("X", "Y")]))
+  expect_equal(as.vector(p), as.vector(fit$B[1] + A.new %*% hand$summary.random$idx$mean), tolerance = 1e-6)
+  expect_error(predict(fit, newdata = nd[2, c("sp", "site", "x")], re.form = ~ (1 | site__)), "not in the fit or in its mesh")
+  set.seed(1)
+  p.se <- predict(fit, newdata = nd, allow.new.levels = TRUE, se.fit = TRUE)
+  expect_true(all(is.finite(p.se$se.fit) & p.se$se.fit > 0))
+  expect_equal(dim(simulate(fit, nsim = 2, re.form = NA)), c(n, 2L))
+})
+
+test_that("bayes = TRUE: nested, slopes, fixed ranges, offsets and sparse_method = \"flow\" with a mesh", {
+  skip_if_not_installed("fmesher")
+  skip_if_no_inla()
+  skip_slow()
+  s <- spatial_glmm_data(40, n.sp = 4, seed = 7)
+  d <- s$data
+  d$eff <- exp(rnorm(nrow(d), 0, 0.3))
+  m <- pglmm_mesh(~ X + Y, data = d, group = "site")
+  # the replicates of 1|sp@site__ are ordered as INLA's (site__@sp is the
+  # same model with the other order of the columns of the term)
+  a <- quiet(pglmm(z ~ x + (1 | sp@site__), data = d, family = "poisson", cov_ranef = list(site = m), bayes = TRUE))
+  b <- quiet(pglmm(z ~ x + (1 | site__@sp), data = d, family = "poisson", cov_ranef = list(site = m), bayes = TRUE))
+  expect_equal(a$logLik, b$logLik, tolerance = 1e-6)
+  ra <- ranef(a)[[1]]
+  rb <- ranef(b)[[1]]
+  expect_equal(ra$estimate, rb$estimate[match(paste(ra$sp, ra$site), paste(rb$sp, rb$site))], tolerance = 1e-4)
+  # ... and close to the Laplace fit
+  l <- quiet(pglmm(z ~ x + (1 | sp@site__), data = d, family = "poisson", cov_ranef = list(site = m)))
+  rl <- ranef(l)[[1]]
+  expect_gt(cor(ra$estimate, rl$estimate[match(paste(ra$sp, ra$site), paste(rl$sp, rl$site))]), 0.98)
+  # offsets with the matrix A, and the flow of a phylogeny with a mesh
+  phy <- ape::rcoal(4, tip.label = paste0("sp", 1:4))
+  f.flow <- quiet(pglmm(z ~ x + offset(log(eff)) + (1 | sp__) + (1 | site__), data = d, family = "poisson",
+                        cov_ranef = list(site = m, sp = phy), bayes = TRUE, sparse_method = "flow"))
+  f.prec <- quiet(pglmm(z ~ x + offset(log(eff)) + (1 | sp__) + (1 | site__), data = d, family = "poisson",
+                        cov_ranef = list(site = m, sp = phy), bayes = TRUE))
+  expect_equal(f.flow$logLik, f.prec$logLik, tolerance = 1e-4)
+  expect_equal(fitted(f.flow), fitted(f.prec), tolerance = 0.01)
+  expect_equal(f.flow$spatial$range, f.prec$spatial$range, tolerance = 0.02)
+  # a slope with a fixed range: no range among the hyperparameters
+  m.fix <- pglmm_mesh(~ X + Y, data = d, group = "site", range = 4)
+  f.slope <- quiet(pglmm(z ~ x + (1 | sp) + (x | site__), data = d, family = "poisson",
+                         cov_ranef = list(site = m.fix), bayes = TRUE))
+  expect_equal(f.slope$spatial$range, c("x|site__" = 4))
+  expect_false(any(grepl("^Range", rownames(f.slope$inla.model$summary.hyperpar))))
+  expect_false("x|site__:range" %in% rownames(confint(f.slope)))
+  # nested terms of a phylogeny and a mesh are not models of INLA
+  expect_error(quiet(pglmm(z ~ x + (1 | sp__@site__), data = d, family = "poisson",
+                           cov_ranef = list(site = m, sp = phy), bayes = TRUE)), "not available with bayes = TRUE")
+  expect_error(pglmm(z ~ x + (1 | site__), data = d, family = "poisson", cov_ranef = list(site = m), bayes = TRUE,
+                     sparse = FALSE), "need sparse = TRUE")
+})

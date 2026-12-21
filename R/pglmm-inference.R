@@ -493,7 +493,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
   if (!is.null(zi.coefs)) names(zi.coefs$coef) <- paste0("zi~", names(zi.coefs$coef))
   znames <- names(zi.coefs$coef)
   # the ranges of spatial terms (profile intervals)
-  rnames <- if (!pglmm_is_bayes(object)) pglmm_field_range_names(object) else character(0)
+  rnames <- pglmm_field_range_names(object)
   all <- c(names(B), vnames, rnames, znames)
   if (missing(parm)) {
     parm <- all
@@ -516,9 +516,10 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
 
   if (pglmm_is_bayes(object)) {
     ci <- if (abs(level - 0.95) > 1e-8) {
-      pglmm_bayes_ci(object, names(B), vnames, alpha)
+      pglmm_bayes_ci(object, names(B), c(vnames, rnames), alpha)
     } else {
-      rbind(as.matrix(object$B.ci), as.matrix(var.corr[, c("lower.CI", "upper.CI")]))
+      rbind(as.matrix(object$B.ci), as.matrix(var.corr[, c("lower.CI", "upper.CI")]),
+            if (length(rnames)) as.matrix(object$spatial$range.ci[rnames, , drop = FALSE]))
     }
     rownames(ci) <- all
     out[] <- ci[parm, , drop = FALSE]
@@ -911,9 +912,14 @@ pglmm_bayes_ci <- function(object, bnames, vnames, alpha) {
                "model for other levels.")
   }
   parm.fixed <- t(vapply(fit$marginals.fixed, function(mg) INLA::inla.qmarginal(c(alpha, 1 - alpha), mg), c(0, 0)))
+  # (internal scales of INLA: log precisions, and for spatial terms, the logs
+  # of the standard deviations and ranges)
   vr <- t(vapply(vnames, function(v) {
     k <- match(v, object$hyper.terms)
     if (is.na(k)) return(c(NA_real_, NA_real_))
+    internal <- names(marg.hyper)[k]
+    if (startsWith(internal, "log(Stdev)")) return(exp(2 * INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]])))
+    if (startsWith(internal, "log(Range)")) return(exp(INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]])))
     exp(-INLA::inla.qmarginal(c(1 - alpha, alpha), marg.hyper[[k]]))
   }, c(0, 0)))
   rbind(parm.fixed, vr)

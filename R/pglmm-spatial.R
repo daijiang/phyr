@@ -109,7 +109,8 @@ pglmm_field_spde <- function(mesh) {
     dvalues = function(par) comps %*% matrix(c(-2 * kappa2(par), 0, 2 / kappa2(par)) / (4 * pi), ncol = 1),
     par = c(log.range = log(range.init)),
     lower = c(log.range = log(mesh$range.bounds[1])), upper = c(log.range = log(mesh$range.bounds[2])),
-    fixed = !is.null(mesh$range)
+    fixed = !is.null(mesh$range),
+    mesh = mesh # (for bayes = TRUE: the model of INLA, see pglmm_bayes_spde())
   )
   pglmm_field_cholesky(field)
 }
@@ -467,9 +468,9 @@ pglmm_field_ranges <- function(fields) {
 #' approach of Lindgren et al. 2011). Each site has one location. Gaussian
 #' models (`sparse = TRUE`) and the other families fitted by the Laplace
 #' approximation (`method = "Laplace"`, the default; e.g. poisson, binomial,
-#' negative binomial) can use it; not yet `bayes = TRUE`, `method = "PQL"`,
-#' sampling variances (`samp_var`), or repulsion in nested terms with the
-#' mesh. For the Laplace approximation, the standard errors of the fixed
+#' negative binomial) can use it, and the Bayesian fits of INLA (`bayes =
+#' TRUE`, see below); not yet `method = "PQL"`, sampling variances
+#' (`samp_var`), or repulsion in nested terms with the mesh. For the Laplace approximation, the standard errors of the fixed
 #' effects include the uncertainty of the range (as that of the variances);
 #' for gaussian models, they are those for the estimated variances and range
 #' (as usual for linear mixed models).
@@ -497,6 +498,18 @@ pglmm_field_ranges <- function(fields) {
 #' the number of species (or of nodes of the phylogeny) times the number of
 #' nodes of the mesh: a coarser mesh (larger `max.edge`) makes it much faster.
 #'
+#' With `bayes = TRUE`, the spatial term is the SPDE model of INLA
+#' (`INLA::inla.spde2.pcmatern()`, the same field), with penalized complexity
+#' priors: for its standard deviation, that of the other random terms (see
+#' `prior` in [pglmm()]), and for its range, `prior.range` (Fuglstad et al.
+#' 2019). `summary()` and `confint()` then give the posterior mean (or
+#' `marginal.summ`) of the range and its credible interval, and `ranef()`,
+#' `predict()` (with new sites from their locations) and `simulate()` work as
+#' for the other terms. Nested terms of a mesh and an independent variable
+#' (`(1 | sp@site__)`, replicates of the field) are available, not yet those
+#' of a mesh and a phylogeny (`(1 | sp__@site__)`). Spatial terms and
+#' `sparse_method = "flow"` can be used together.
+#'
 #' @param coords The locations of the sites: a matrix or data frame with two
 #'   numeric columns (e.g. x and y) and the names of the sites as row names; or
 #'   a one-sided formula such as `~ x + y`, with `data` and `group`.
@@ -514,6 +527,11 @@ pglmm_field_ranges <- function(fields) {
 #'   mesh should have edges shorter than about a fifth of the range.
 #' @param range A fixed range of the field (the distance at which the
 #'   correlation is about 0.13), not estimated; `NULL` (default): estimated.
+#' @param prior.range For `bayes = TRUE`: the penalized complexity prior of the
+#'   range, `c(r0, p)` with P(range < r0) = p (Fuglstad et al. 2019), which
+#'   shrinks the field towards a large range (a smooth field); `NULL`
+#'   (default): `r0` a twentieth of the diameter of the sites and `p = 0.05`,
+#'   a weak prior.
 #' @return An object of class `pglmm_mesh`.
 #' @examples
 #' \donttest{
@@ -536,9 +554,13 @@ pglmm_field_ranges <- function(fields) {
 #'   Gaussian fields and Gaussian Markov random fields: the stochastic partial
 #'   differential equation approach. Journal of the Royal Statistical Society B
 #'   73: 423-498.
+#'
+#'   Fuglstad GA, Simpson D, Lindgren F, Rue H (2019). Constructing priors that
+#'   penalize the complexity of Gaussian random fields. Journal of the American
+#'   Statistical Association 114: 445-452.
 #' @export
 pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge = NULL, cutoff = NULL,
-                       offset = NULL, range = NULL) {
+                       offset = NULL, range = NULL, prior.range = NULL) {
   pglmm_need_pkgs("fmesher", "pglmm_mesh")
   coord.vars <- if (inherits(coords, "formula")) all.vars(coords) else colnames(coords)
   coords <- pglmm_mesh_coords(coords, data, group)
@@ -554,6 +576,12 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
   if (!is.null(range) && (!is.numeric(range) || length(range) != 1 || !is.finite(range) || range <= 0)) {
     phyr_abort("range should be a positive number (or NULL, to estimate it).")
   }
+  if (is.null(prior.range)) prior.range <- c(diameter / 20, 0.05)
+  if (!is.numeric(prior.range) || length(prior.range) != 2 || !all(is.finite(prior.range)) ||
+      prior.range[1] <= 0 || prior.range[2] <= 0 || prior.range[2] >= 1) {
+    phyr_abort("prior.range should be c(r0, p): a positive range r0 and a probability p (0 < p < 1) ",
+               "with P(range < r0) = p.")
+  }
   fem <- fmesher::fm_fem(mesh, order = 2)
   fem <- lapply(fem[c("c0", "g1", "g2")], function(x) as(as(x, "generalMatrix"), "CsparseMatrix"))
   A <- as(as(fmesher::fm_basis(mesh, loc = coords), "generalMatrix"), "CsparseMatrix")
@@ -565,7 +593,7 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
   loc <- mesh$loc[, 1:2, drop = FALSE]
   edge.len <- sqrt(rowSums((loc[tv[, 1], ] - loc[tv[, 2], ])^2))
   structure(list(mesh = mesh, coords = coords, coord.vars = coord.vars, fem = fem, A = A, range = range,
-                 diameter = diameter,
+                 diameter = diameter, prior.range = prior.range,
                  range.bounds = c(stats::median(edge.len) / 2, 10 * diameter), n.nodes = nrow(fem$c0)),
             class = "pglmm_mesh")
 }
@@ -633,18 +661,19 @@ pglmm_field_stop_term <- function(g, what) {
 }
 
 # Error for a mesh in cov_ranef with a model that is not fitted with it yet:
-# only gaussian models with the sparse code and the other families with the
-# Laplace approximation, with bayes = FALSE (no known sampling variances, no
+# only the sparse code (gaussian models, and bayes = TRUE) and the other
+# families with the Laplace approximation (no known sampling variances, no
 # random.effects lists)
 pglmm_field_check_model <- function(cov_ranef, family, bayes, sparse, has.sv, prep_re, laplace = FALSE) {
   if (!any(vapply(cov_ranef, inherits, TRUE, "pglmm_mesh"))) return(invisible(TRUE))
-  if (bayes) phyr_abort("Spatial terms (a mesh in cov_ranef) are not available with bayes = TRUE yet.")
-  if (family == "gaussian" && !isTRUE(sparse)) phyr_abort("Spatial terms (a mesh in cov_ranef) need sparse = TRUE.")
+  if ((family == "gaussian" || bayes) && !isTRUE(sparse)) {
+    phyr_abort("Spatial terms (a mesh in cov_ranef) need sparse = TRUE.")
+  }
   if (has.sv || !prep_re) {
     phyr_abort("Spatial terms (a mesh in cov_ranef) are not available with sampling variances (samp_var) ",
                "or random.effects lists yet.")
   }
-  if (family != "gaussian" && !laplace) {
+  if (family != "gaussian" && !bayes && !laplace) {
     phyr_abort("Spatial terms (a mesh in cov_ranef) need method = \"Laplace\" for families other than gaussian.")
   }
   invisible(TRUE)
@@ -744,9 +773,23 @@ pglmm_field_mesh <- function(object, g) {
   mesh
 }
 
+# The spatial term term_name of a fit (NULL if it is not spatial): that of
+# object$sparse$terms, or for bayes = TRUE, of object$bayes_sparse$fields
+# (see pglmm_bayes_spde_term())
+pglmm_field_term <- function(object, term_name) {
+  if (!is.null(object$bayes_sparse)) return(object$bayes_sparse$fields[[term_name]])
+  z <- object$sparse$terms[[term_name]]
+  if (!is.null(z$A.levels)) z
+}
+
 # The estimates of the columns (e.g. the nodes of the mesh) of the spatial
-# term term_name of a fit
+# term term_name of a fit (bayes = TRUE: the posterior means, in the order of
+# the latent field of INLA)
 pglmm_field_term_values <- function(object, term_name) {
+  if (!is.null(object$bayes_sparse)) {
+    k <- match(term_name, names(object$bayes_sparse$report))
+    return(object$inla.model$summary.random[[k]][["mean"]])
+  }
   sp <- object$sparse
   k <- match(term_name, names(sp$terms))
   offset <- match(k, sp$pre$term.of.col) - 1L
@@ -796,6 +839,8 @@ pglmm_field_restore <- function(object, setup, start = c("default", "fit")) {
 
 # Names of the ranges of the spatial terms of a fit, as in confint()
 pglmm_field_range_names <- function(object) {
+  # (bayes = TRUE: the ranges that are hyperparameters of INLA)
+  if (pglmm_is_bayes(object)) return(rownames(object$spatial$range.ci))
   fields <- object$sparse$fields
   if (is.null(fields) || !length(object$spatial$par)) return(character(0))
   free <- Filter(function(f) paste0(f$name, ":log.range") %in% names(object$spatial$par), fields)
@@ -899,4 +944,96 @@ pglmm_field_rows_msg <- function(object, z, newdata, miss) {
          ". Give the locations of new sites in newdata (columns ",
          if (is.null(vars)) "named as those of the coords of pglmm_mesh()" else paste(vars, collapse = ", "),
          "), or use allow.new.levels = TRUE to set these effects to zero.")
+}
+
+# Bayesian fits (INLA) ----
+#
+# With bayes = TRUE, a spatial term is a model 'spde2.pcmatern' of INLA over
+# the nodes of the mesh (the same field as pglmm_field_spde(): Matern of
+# smoothness 1, with variance s2 = Stdev^2 and range sqrt(8) / kappa, from the
+# same finite element matrices), linked to the observations by the matrix A
+# of control.predictor (A = [I, D_1, D_2, ...], as for sparse_method =
+# "flow"; D: the design matrix Z of the term, A u_nodes times the covariate
+# of slopes). Nested terms with an independent variable (1|sp@site__) are
+# replicates of the field, one per level; INLA orders their latent values with
+# the nodes varying fastest within each replicate (perm: the columns of Z in
+# that order). Nested terms with a phylogeny and a mesh (1|sp__@site__) are
+# not models of INLA. INLA's priors are penalized complexity ones: for the
+# standard deviation, that of the other random terms (prior.sigma, see
+# pglmm_bayes_spde()); for the range, prior.range of pglmm_mesh() (or the
+# range fixed at that of pglmm_mesh()). Unlike 'generic0' terms, the marginal
+# likelihood of INLA includes the log determinant of the precision matrix
+# (logdetC = 0).
+
+# The element of pglmm_bayes_sparse_terms() of a spatial term z of
+# pglmm_sparse_terms()
+pglmm_bayes_spde_term <- function(z) {
+  field <- z$field
+  n.rep <- 1L
+  if (field$type == "kron") {
+    is.spde <- vapply(field$factors, function(f) identical(f$type, "spde"), TRUE)
+    if (any(z$phy[!is.spde])) {
+      phyr_abort("The nested term ", z$name, " of a phylogeny and a mesh is not available with bayes = TRUE ",
+                 "yet; use bayes = FALSE, or a nested term with an independent variable (e.g. 1|sp@site__).")
+    }
+    spde <- field$factors[[which(is.spde)]]
+    n.rep <- field$factors[[which(!is.spde)]]$n
+  } else {
+    spde <- field
+  }
+  n.nodes <- spde$n
+  perm <- if (field$type == "kron" && !is.spde[1]) {
+    # (columns of kronecker(Q_site, I): node * n.rep + level)
+    rep(seq_len(n.nodes) - 1L, n.rep) * n.rep + rep(seq_len(n.rep), each = n.nodes)
+  } else {
+    seq_len(n.nodes * n.rep)
+  }
+  labels <- if (isTRUE(z$nested)) z$labels else stats::setNames(data.frame(z$labels, stringsAsFactors = FALSE), z$group)
+  list(name = z$name, nested = z$nested, type = "spde", group = z$group,
+       idx = rep(seq_len(n.nodes), n.rep), reps = if (n.rep > 1) rep(seq_len(n.rep), each = n.nodes),
+       D = as(z$Z[, perm, drop = FALSE], "CsparseMatrix"), n.cols = n.nodes * n.rep, perm = perm,
+       logdetC = 0, phy = FALSE, labels = labels, mean.diag = z$mean.diag, cov.rms = pglmm_rms(z$Z),
+       mesh = spde$mesh, col.labels = z$col.labels,
+       report = list(rows = seq_len(nrow(labels)), labels = labels,
+                     Dlev = as(z$A.levels[, perm, drop = FALSE], "CsparseMatrix")))
+}
+
+# The model of INLA of a spatial term (term: pglmm_bayes_spde_term()), with
+# the penalized complexity prior sigma = c(U, alpha) of its standard deviation
+# (P(sd > U) = alpha), and starting values of the standard deviation and
+# range (NULL: those of INLA)
+pglmm_bayes_spde <- function(term, sigma, sd.init = NULL, range.init = NULL) {
+  mesh <- term$mesh
+  prior.range <- if (is.null(mesh$range)) mesh$prior.range else c(mesh$range, NA)
+  spde <- INLA::inla.spde2.pcmatern(mesh$mesh, prior.range = prior.range, prior.sigma = sigma)
+  hyper <- spde$f$hyper.default
+  if (!is.null(range.init) && is.finite(range.init) && is.null(mesh$range) && !is.null(hyper$theta1)) {
+    spde$f$hyper.default$theta1$initial <- log(range.init)
+  }
+  theta.sd <- if (is.null(mesh$range)) "theta2" else "theta1"
+  if (!is.null(sd.init) && is.finite(sd.init) && sd.init > 0 && !is.null(hyper[[theta.sd]])) {
+    spde$f$hyper.default[[theta.sd]]$initial <- log(sd.init)
+  }
+  spde
+}
+
+# The posterior summaries (marginal.summ) of the ranges of the spatial terms,
+# with their credible intervals (range.ci), from the hyperparameters of INLA
+# ("Range for ..."; rows: their positions in summary.hyperpar, terms: the
+# names of the terms); fixed ranges (not hyperparameters) are given by
+# pglmm_mesh()
+pglmm_bayes_ranges <- function(out, rows, terms, marginal.summ, sparse_terms) {
+  spde <- Filter(function(z) z$type == "spde", sparse_terms)
+  range <- stats::setNames(numeric(length(spde)), names(spde))
+  for (nm in names(spde)) {
+    if (!is.null(spde[[nm]]$mesh$range)) range[[nm]] <- spde[[nm]]$mesh$range
+  }
+  range.ci <- NULL
+  if (length(rows)) {
+    range[terms] <- vapply(rows, function(i) pglmm_bayes_hyper_summary(out, i, identity, marginal.summ), 1)
+    range.ci <- out$summary.hyperpar[rows, c("0.025quant", "0.975quant"), drop = FALSE]
+    rownames(range.ci) <- paste0(terms, ":range")
+  }
+  list(range = range, range.ci = range.ci,
+       par = if (length(rows)) stats::setNames(log(range[terms]), paste0(terms, ":log.range")) else numeric(0))
 }

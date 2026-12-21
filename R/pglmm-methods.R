@@ -1371,7 +1371,18 @@ pglmm_print_summary <- function(x, digits) {
   print(w, digits = digits)
   if (!is.null(x$spatial)) {
     cat("\nRange of the spatial terms", if (length(x$spatial$par)) " (estimated)" else " (fixed)", ":\n", sep = "")
-    print(x$spatial$range, digits = digits)
+    if (pglmm_is_bayes(x)) {
+      # (posterior summaries, with the 95% credible intervals of the estimated ones)
+      range.tab <- data.frame(Range = x$spatial$range, lower.CI = NA_real_, upper.CI = NA_real_,
+                              row.names = names(x$spatial$range))
+      if (!is.null(x$spatial$range.ci)) {
+        est <- sub(":range$", "", rownames(x$spatial$range.ci))
+        range.tab[est, c("lower.CI", "upper.CI")] <- as.matrix(x$spatial$range.ci)
+      }
+      print(range.tab, digits = digits)
+    } else {
+      print(x$spatial$range, digits = digits)
+    }
   }
   # (I2 of the terms and test of residual heterogeneity, with known sampling variances)
   if (!is.null(x$samp_var)) {

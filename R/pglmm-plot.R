@@ -103,10 +103,12 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
   # the log precisions of the random terms and of the residuals (gaussian
   # models), by name: the other hyperparameters (e.g. the size of negative
   # binomial models, the probability of zero inflation) are not standard
-  # deviations
+  # deviations (spatial terms: the logs of their standard deviations, not
+  # their ranges)
   marg.hyper <- x$inla.model$internal.marginals.hyperpar
-  is.prec <- grepl("^Log precision for ", names(marg.hyper))
-  re.names <- sub("^Log precision for ", "", names(marg.hyper)[is.prec])
+  is.sd <- grepl("^log\\(Stdev\\) for ", names(marg.hyper))
+  is.prec <- grepl("^Log precision for ", names(marg.hyper)) | is.sd
+  re.names <- sub("^(Log precision|log\\(Stdev\\)) for ", "", names(marg.hyper)[is.prec])
   re.names[grepl("Gaussian observations", re.names)] <- "residual"
   inside <- grepl('inla_effects\\[\\["', re.names)
   re.names[inside] <- sub('^.*inla_effects\\[\\["(.*)"\\]\\].*$', "\\1", re.names[inside])
@@ -116,7 +118,10 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
   # standard deviations sampled from the marginals of the log precisions: the
   # marginals of the precisions can have long right tails, which
   # inla.tmarginal() interpolates to negative precisions (NaN standard deviations)
-  random_samps <- lapply(marg.hyper[is.prec], function(m) exp(-INLA::inla.rmarginal(n_samp, m) / 2)) |>
+  random_samps <- lapply(which(is.prec), function(k) {
+    draws <- INLA::inla.rmarginal(n_samp, marg.hyper[[k]])
+    if (is.sd[k]) exp(draws) else exp(-draws / 2)
+  }) |>
     setNames(re.names) |>
     dplyr::as_tibble() |>
     tidyr::pivot_longer(cols = dplyr::everything(),

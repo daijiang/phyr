@@ -582,7 +582,6 @@ pglmm_sparse_term_nested <- function(ctx, rt) {
   term2 <- pglmm_sparse_nested_var(ctx, group.name[2], phy[2], repul[2])
   if (!is.null(term1$field) || !is.null(term2$field)) {
     if (any(repul)) pglmm_field_stop_term(group.name[!is.null(term1$field) + 1L], "repulsion")
-    if (ctx$flow) pglmm_field_stop_term(group.name[1], "sparse_method = \"flow\"")
     return(pglmm_field_term_nested(ctx, rt, term1, term2))
   }
   n.levels1 <- nrow(term1$A)
@@ -715,7 +714,6 @@ pglmm_sparse_term_simple <- function(ctx, rt) {
     # combination of the nodes of the mesh (rows of A), times the covariate;
     # the estimates are reported for the sites (A.levels: the rows of A of
     # the levels, see pglmm_cond_modes_sparse())
-    if (ctx$flow) pglmm_field_stop_term(group.name, "sparse_method = \"flow\"")
     A.obs <- tree.info$A[match(as.character(group.factor), tree.info$tip.label), , drop = FALSE]
     return(list(
       name = rt$name, group = group.name, lhs = lhs, phy = TRUE, nested = FALSE,

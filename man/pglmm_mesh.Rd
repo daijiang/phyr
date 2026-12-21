@@ -12,7 +12,8 @@ pglmm_mesh(
   max.edge = NULL,
   cutoff = NULL,
   offset = NULL,
-  range = NULL
+  range = NULL,
+  prior.range = NULL
 )
 }
 \arguments{
@@ -37,6 +38,12 @@ mesh should have edges shorter than about a fifth of the range.}
 
 \item{range}{A fixed range of the field (the distance at which the
 correlation is about 0.13), not estimated; \code{NULL} (default): estimated.}
+
+\item{prior.range}{For \code{bayes = TRUE}: the penalized complexity prior of the
+range, \code{c(r0, p)} with P(range < r0) = p (Fuglstad et al. 2019), which
+shrinks the field towards a large range (a smooth field); \code{NULL}
+(default): \code{r0} a twentieth of the diameter of the sites and \code{p = 0.05},
+a weak prior.}
 }
 \value{
 An object of class \code{pglmm_mesh}.
@@ -50,9 +57,8 @@ are estimated by \code{pglmm()} (with the sparse precision matrix of the SPDE
 approach of Lindgren et al. 2011). Each site has one location. Gaussian
 models (\code{sparse = TRUE}) and the other families fitted by the Laplace
 approximation (\code{method = "Laplace"}, the default; e.g. poisson, binomial,
-negative binomial) can use it; not yet \code{bayes = TRUE}, \code{method = "PQL"},
-sampling variances (\code{samp_var}), or repulsion in nested terms with the
-mesh. For the Laplace approximation, the standard errors of the fixed
+negative binomial) can use it, and the Bayesian fits of INLA (\code{bayes = TRUE}, see below); not yet \code{method = "PQL"}, sampling variances
+(\code{samp_var}), or repulsion in nested terms with the mesh. For the Laplace approximation, the standard errors of the fixed
 effects include the uncertainty of the range (as that of the variances);
 for gaussian models, they are those for the estimated variances and range
 (as usual for linear mixed models).
@@ -80,6 +86,18 @@ spatial term has its own range. Slopes such as \code{(x | site__)} give a
 spatially varying effect of \code{x}. The time to fit a nested term grows with
 the number of species (or of nodes of the phylogeny) times the number of
 nodes of the mesh: a coarser mesh (larger \code{max.edge}) makes it much faster.
+
+With \code{bayes = TRUE}, the spatial term is the SPDE model of INLA
+(\code{INLA::inla.spde2.pcmatern()}, the same field), with penalized complexity
+priors: for its standard deviation, that of the other random terms (see
+\code{prior} in \code{\link[=pglmm]{pglmm()}}), and for its range, \code{prior.range} (Fuglstad et al.
+2019). \code{summary()} and \code{confint()} then give the posterior mean (or
+\code{marginal.summ}) of the range and its credible interval, and \code{ranef()},
+\code{predict()} (with new sites from their locations) and \code{simulate()} work as
+for the other terms. Nested terms of a mesh and an independent variable
+(\code{(1 | sp@site__)}, replicates of the field) are available, not yet those
+of a mesh and a phylogeny (\code{(1 | sp__@site__)}). Spatial terms and
+\code{sparse_method = "flow"} can be used together.
 }
 \examples{
 \donttest{
@@ -104,4 +122,8 @@ Lindgren F, Rue H, Lindstrom J (2011). An explicit link between
 Gaussian fields and Gaussian Markov random fields: the stochastic partial
 differential equation approach. Journal of the Royal Statistical Society B
 73: 423-498.
+
+Fuglstad GA, Simpson D, Lindgren F, Rue H (2019). Constructing priors that
+penalize the complexity of Gaussian random fields. Journal of the American
+Statistical Association 114: 445-452.
 }
