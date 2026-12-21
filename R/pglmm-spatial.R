@@ -545,8 +545,14 @@ pglmm_field_summary <- function(fields, par) {
 #'   of the sites, and in its extension), the smallest distance between nodes,
 #'   and the width of the extension. By default, `max.edge` is a fifteenth of the
 #'   diameter of the sites (and three times that in the extension), `cutoff` a
-#'   fifth of `max.edge`, and `offset` a fifth and a half of the diameter. The
-#'   mesh should have edges shorter than about a fifth of the range.
+#'   fifth of `max.edge`, and `offset` a tenth and a quarter of the diameter (the
+#'   fine inner and the coarse outer extension, against the inflated variance of
+#'   the field near the boundary of the mesh). The mesh should have edges shorter
+#'   than about a fifth of the range, and the extension should be about as wide
+#'   as the range. The time of the fits grows quickly with the number of nodes,
+#'   above all with nested terms (e.g. `(1 | sp__@site__)`, one field per node of
+#'   the phylogeny): a coarser mesh is much faster, as long as its edges stay
+#'   short relative to the estimated range.
 #' @param range A fixed range of the field (the distance at which the
 #'   correlation is about 0.13), not estimated; `NULL` (default): estimated.
 #' @param prior.range For `bayes = TRUE`: the penalized complexity prior of the
@@ -592,7 +598,10 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
     if (is.null(max.edge)) max.edge <- diameter / 15
     if (length(max.edge) == 1) max.edge <- c(max.edge, 3 * max.edge)
     if (is.null(cutoff)) cutoff <- max.edge[1] / 5
-    if (is.null(offset)) offset <- c(diameter / 5, diameter / 2)
+    # (a narrower extension than c(diameter / 5, diameter / 2), which had about
+    # two thirds of the nodes for 100 random sites in a square, with the same
+    # fits up to the error of the mesh: about half the time of nested terms)
+    if (is.null(offset)) offset <- c(diameter / 10, diameter / 4)
     mesh <- fmesher::fm_mesh_2d(loc = coords, max.edge = max.edge, cutoff = cutoff, offset = offset)
   }
   if (!is.null(range) && (!is.numeric(range) || length(range) != 1 || !is.finite(range) || range <= 0)) {

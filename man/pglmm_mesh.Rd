@@ -33,8 +33,14 @@ mesh: the largest length of the edges of the triangles (inside the domain
 of the sites, and in its extension), the smallest distance between nodes,
 and the width of the extension. By default, \code{max.edge} is a fifteenth of the
 diameter of the sites (and three times that in the extension), \code{cutoff} a
-fifth of \code{max.edge}, and \code{offset} a fifth and a half of the diameter. The
-mesh should have edges shorter than about a fifth of the range.}
+fifth of \code{max.edge}, and \code{offset} a tenth and a quarter of the diameter (the
+fine inner and the coarse outer extension, against the inflated variance of
+the field near the boundary of the mesh). The mesh should have edges shorter
+than about a fifth of the range, and the extension should be about as wide
+as the range. The time of the fits grows quickly with the number of nodes,
+above all with nested terms (e.g. \code{(1 | sp__@site__)}, one field per node of
+the phylogeny): a coarser mesh is much faster, as long as its edges stay
+short relative to the estimated range.}
 
 \item{range}{A fixed range of the field (the distance at which the
 correlation is about 0.13), not estimated; \code{NULL} (default): estimated.}
