@@ -1,0 +1,223 @@
+# Temporal random terms (AR1) ----
+#
+# A temporal term such as (1 | year__), with cov_ranef = list(year =
+# pglmm_ar1()), is a first-order autoregressive process over the times of
+# the levels: u(t) has variance s2 and correlation rho^|t - t'| between times
+# t and t' (in the units of the times: a continuous-time AR1, i.e. an
+# Ornstein-Uhlenbeck process, so that gaps and unequal steps are allowed;
+# for times one unit apart, the AR1 model of glmmTMB's ar1() and INLA's
+# "ar1"). Over the sorted distinct times t_1 < ... < t_n (the nodes), with
+# phi_i = rho^(t_(i+1) - t_i), the process is Markov:
+#   u_1 ~ N(0, 1),  u_(i+1) = phi_i u_i + e_i,  e_i ~ N(0, d_(i+1)),
+#   d_1 = 1,  d_(i+1) = 1 - phi_i^2,
+# so that its precision matrix (unit variance) is tridiagonal,
+#   Q_ii = 1 / d_i + phi_i^2 / d_(i+1)  (the last: 1 / d_n),
+#   Q_(i,i+1) = -phi_i / d_(i+1),
+# with log|Q| = -sum(log(d_i)), and draws from the recursion. It is a field
+# of pglmm-spatial.R (values, dvalues, factor, logdet, dlogdet, sample) with
+# one parameter, par = atanh(rho) (so that s = exp(2 par) = (1 + rho) / (1 -
+# rho), positive, is profiled by confint() as the range); rho can be
+# negative only when all the steps are whole numbers (rho^step is then
+# defined), otherwise rho >= 0. Levels at the same time share a node.
+
+#' Autocorrelation in time (AR1) for a random term of pglmm()
+#'
+#' Gives the times of the levels of a temporal random term of [pglmm()] such
+#' as `(1 | year__)`, given as `cov_ranef = list(year = pglmm_ar1())`. The term
+#' is then a first-order autoregressive process (AR1) over time, whose
+#' variance and correlation `rho` between consecutive times are estimated.
+#' As for phylogenetic and spatial terms (see [pglmm_mesh()]), `(1 | year__)`
+#' fits two terms: `1|year__`, the AR1 process, and `1|year`, independent
+#' among levels.
+#'
+#' The correlation between the values at times `t` and `t'` is
+#' `rho^|t - t'|`, in the units of the times (for consecutive years, `rho`
+#' is the correlation from one year to the next, the AR1 of `glmmTMB::ar1()`
+#' and of INLA). Gaps and unequal steps are allowed (a continuous-time AR1,
+#' or Ornstein-Uhlenbeck process); `rho` can be negative only when all the
+#' steps are whole numbers. The precision matrix of the process is
+#' tridiagonal, so that long series are fast.
+#'
+#' It works for gaussian models, the other families with the Laplace
+#' approximation, and `bayes = TRUE` (INLA's `"ar1"` model, for times that
+#' are whole numbers; the prior of `rho` is INLA's default). Not yet in
+#' nested terms (e.g. `(1 | sp@year__)` or space-time terms), with
+#' `method = "PQL"` or with sampling variances (`samp_var`). In the fitted
+#' model, `summary()` gives `rho`, `ranef()` the values of the process at
+#' the times of the levels, `confint()` a profile interval of `rho` (row
+#' `"1|year__:rho"`), and `predict()` and `simulate()` with `newdata` the
+#' values at the times of the fit and at the other times given to
+#' `pglmm_ar1(times = )`.
+#'
+#' @param times The time of each level of the grouping variable: `NULL`
+#'   (default) when the levels are numbers (e.g. years), which are then the
+#'   times; a named numeric vector (names: the levels); or a one-sided formula
+#'   such as `~ week`, with `data` and `group`. Times without data (e.g.
+#'   future years to predict) can be included.
+#' @param data,group With a formula as `times`: the data (e.g. those of
+#'   `pglmm()`) and the name of its column of the levels. Each level must
+#'   have a single time.
+#' @param rho A fixed correlation, not estimated; `NULL` (default):
+#'   estimated.
+#' @return An object of class `pglmm_ar1`.
+#' @examples
+#' \donttest{
+#' set.seed(1)
+#' d <- expand.grid(sp = paste0("sp", 1:10), year = 2001:2030)
+#' u <- as.vector(arima.sim(list(ar = 0.7), n = 30, sd = sqrt(1 - 0.7^2)))
+#' d$x <- rnorm(nrow(d))
+#' d$y <- 0.5 * d$x + u[d$year - 2000] + rnorm(10)[as.integer(d$sp)] + rnorm(nrow(d))
+#' fit <- pglmm(y ~ x + (1 | sp) + (1 | year__), data = d, cov_ranef = list(year = pglmm_ar1()))
+#' summary(fit)
+#' confint(fit, parm = "1|year__:rho")
+#' }
+#' @export
+pglmm_ar1 <- function(times = NULL, data = NULL, group = NULL, rho = NULL) {
+  if (inherits(times, "formula")) {
+    if (is.null(data) || is.null(group)) phyr_abort("With a formula, give data and group (the variable of the levels).")
+    vars <- all.vars(times)
+    if (length(vars) != 1) phyr_abort("The formula of times should have one variable (e.g. ~ week).")
+    if (!all(c(vars, group) %in% names(data))) phyr_abort("data does not have the columns ", vars, " and ", group, ".")
+    lev <- as.character(data[[group]])
+    t <- as.numeric(data[[vars]])
+    keep <- !is.na(lev) & !is.na(t)
+    per.level <- tapply(t[keep], lev[keep], function(z) length(unique(z)))
+    if (any(per.level > 1)) {
+      phyr_abort("Each level of ", group, " should have one time; these have several: ",
+                 paste(utils::head(names(per.level)[per.level > 1], 5), collapse = ", "), ".")
+    }
+    times <- t[keep][!duplicated(lev[keep])]
+    names(times) <- lev[keep][!duplicated(lev[keep])]
+  } else if (!is.null(times)) {
+    if (!is.numeric(times) || anyNA(times) || !all(is.finite(times))) {
+      phyr_abort("times should be numbers (the time of each level), without missing values.")
+    }
+    if (is.null(names(times))) names(times) <- as.character(times)
+    if (anyDuplicated(names(times))) phyr_abort("times has duplicated names (levels).")
+  }
+  if (!is.null(rho) && (!is.numeric(rho) || length(rho) != 1 || !is.finite(rho) || abs(rho) >= 1)) {
+    phyr_abort("rho should be a number between -1 and 1 (or NULL, to estimate it).")
+  }
+  structure(list(times = times, rho = rho), class = c("pglmm_ar1", "pglmm_field_spec"))
+}
+
+#' @export
+print.pglmm_ar1 <- function(x, ...) {
+  cat("AR1 process over time", if (!is.null(x$times)) paste0(" (", length(x$times), " levels)"),
+      "; rho ", if (is.null(x$rho)) "estimated" else paste("fixed at", format(x$rho)), "\n", sep = "")
+  invisible(x)
+}
+
+# The times of the levels of an AR1 term (spec: pglmm_ar1()): a named vector
+# (names: levels), from spec$times or from the levels themselves (numbers)
+pglmm_ar1_times <- function(spec, levels, group.name) {
+  if (is.null(spec$times)) {
+    t <- suppressWarnings(as.numeric(as.character(levels)))
+    if (anyNA(t)) {
+      phyr_abort("The levels of ", group.name, " are not numbers (e.g. ", levels[is.na(t)][1],
+                 "): give their times with pglmm_ar1(times = ).")
+    }
+    return(stats::setNames(t, levels))
+  }
+  miss <- setdiff(levels, names(spec$times))
+  if (length(miss)) pglmm_stop_missing_levels(group.name, levels, names(spec$times), what = "times of pglmm_ar1()")
+  spec$times
+}
+
+# The nodes of an AR1 term: the sorted distinct times of the levels of the
+# data and of spec$times
+pglmm_ar1_nodes <- function(spec, levels, group.name) {
+  sort(unique(c(pglmm_ar1_times(spec, levels, group.name), spec$times)))
+}
+
+# The AR1 field over the nodes (sorted distinct times; rho: fixed, or the
+# starting value 0.5)
+pglmm_field_ar1 <- function(nodes, rho = NULL) {
+  n <- length(nodes)
+  steps <- diff(nodes)
+  whole <- all(abs(steps - round(steps)) < 1e-8)
+  if (whole) steps <- round(steps)
+  # (0-based entries of the upper triangle: the diagonal, then the first
+  # superdiagonal)
+  i <- c(seq_len(n) - 1L, seq_len(n - 1) - 1L)
+  j <- c(seq_len(n) - 1L, seq_len(n - 1))
+  rho.of <- function(par) tanh(par[[1]])
+  # phi_i = rho^step_i and d (with d_1 = 1), and their derivatives over rho
+  parts <- function(par) {
+    rho <- rho.of(par)
+    phi <- if (whole) rho^steps else sign(rho) * abs(rho)^steps
+    dphi <- steps * (if (whole) rho^(steps - 1) else abs(rho)^(steps - 1))
+    d <- c(1, 1 - phi^2)
+    dd <- c(0, -2 * phi * dphi)
+    list(rho = rho, phi = phi, dphi = dphi, d = d, dd = dd)
+  }
+  values <- function(par) {
+    s <- parts(par)
+    diag.Q <- 1 / s$d + c(s$phi^2 / s$d[-1], 0)
+    c(diag.Q, -s$phi / s$d[-1])
+  }
+  field <- list(
+    type = "ar1", n = n, i = as.integer(i), j = as.integer(j), nodes = nodes, whole = whole,
+    values = values,
+    dvalues = function(par) {
+      s <- parts(par)
+      d2 <- s$d[-1]
+      dd2 <- s$dd[-1]
+      d.diag <- -s$dd / s$d^2 + c((2 * s$phi * s$dphi * d2 - s$phi^2 * dd2) / d2^2, 0)
+      d.off <- -(s$dphi * d2 - s$phi * dd2) / d2^2
+      # (d / d par = d / d rho (1 - rho^2))
+      matrix(c(d.diag, d.off) * (1 - s$rho^2), ncol = 1)
+    },
+    par = c(atanh.rho = atanh(if (is.null(rho)) 0.5 else rho)),
+    # (rho > 0 when the steps are not whole numbers: rho^dt; just above zero,
+    # where the derivative of rho^dt for dt < 1 is finite)
+    lower = c(atanh.rho = if (whole) atanh(-0.999) else atanh(1e-4)), upper = c(atanh.rho = atanh(0.999)),
+    fixed = !is.null(rho),
+    # the parameter reported (rho), and its profile scale s = exp(k par)
+    what = "rho", natural = function(par) tanh(par[[1]]), unnatural = function(x) c(atanh.rho = atanh(x)), k = 2
+  )
+  # (closed forms: no factorization)
+  field$factor <- function(par) parts(par)
+  field$logdet <- function(state) -sum(log(state$d))
+  field$dlogdet <- function(par, state) -sum(state$dd / state$d) * (1 - state$rho^2)
+  field$sample <- function(par, nsim) {
+    s <- parts(par)
+    out <- matrix(0, n, nsim)
+    out[1, ] <- stats::rnorm(nsim)
+    for (k in seq_len(n - 1)) out[k + 1, ] <- s$phi[k] * out[k, ] + sqrt(s$d[k + 1]) * stats::rnorm(nsim)
+    out
+  }
+  field
+}
+
+# The precision of an AR1 term of cov_ranef for the levels of a grouping
+# variable, in the format of pglmm_mesh_tree_info(): the field over the
+# nodes, and the rows A (one 1 per level, at the node of its time)
+pglmm_ar1_tree_info <- function(spec, group.name, levels) {
+  nodes <- pglmm_ar1_nodes(spec, levels, group.name)
+  times <- pglmm_ar1_times(spec, levels, group.name)
+  field <- pglmm_field_ar1(nodes, spec$rho)
+  A <- Matrix::sparseMatrix(i = seq_along(levels), j = match(times[levels], nodes), x = 1,
+                            dims = c(length(levels), length(nodes)), dimnames = list(levels, NULL))
+  list(Q = pglmm_field_Q(field), logdetQ = field$logdet(field$factor(field$par)), field = field, A = A,
+       tip.label = levels, node.label = paste0("t", format(nodes, trim = TRUE)), tip.var = rep(1, length(levels)),
+       mean.diag = 1, tree = spec, is.field = TRUE)
+}
+
+# The rows of an AR1 term (term: in object$sparse$terms, or the information
+# of a bayesian fit) for the levels of newdata, as pglmm_field_newdata_A():
+# the node of the time of each level (the levels of the fit, and those of
+# spec$times; known = FALSE for other levels and missing values)
+pglmm_ar1_newdata_A <- function(object, term, newdata) {
+  spec <- pglmm_field_spec(object, term$group)
+  g <- term$group
+  fit.levels <- unique(as.character(object$data[[g]]))
+  fit.levels <- fit.levels[!is.na(fit.levels)]
+  nodes <- pglmm_ar1_nodes(spec, fit.levels, g)
+  times <- if (is.null(spec$times)) pglmm_ar1_times(spec, fit.levels, g) else spec$times
+  lev <- as.character(newdata[[g]])
+  node <- match(times[lev], nodes)
+  known <- !is.na(node)
+  A <- Matrix::sparseMatrix(i = which(known), j = node[known], x = 1, dims = c(length(lev), length(nodes)))
+  list(A = A, known = known)
+}

@@ -519,7 +519,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
       pglmm_bayes_ci(object, names(B), c(vnames, rnames), alpha)
     } else {
       rbind(as.matrix(object$B.ci), as.matrix(var.corr[, c("lower.CI", "upper.CI")]),
-            if (length(rnames)) as.matrix(object$spatial$range.ci[rnames, , drop = FALSE]))
+            if (length(rnames)) as.matrix(object$spatial$ci[rnames, , drop = FALSE]))
     }
     rownames(ci) <- all
     out[] <- ci[parm, , drop = FALSE]
@@ -552,16 +552,28 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
   # the future package; see phyr_lapply()), each with the largest increase of
   # the log-likelihood found by its profile
   jobs <- expand.grid(dir = c(-1, 1), k = parm.var, stringsAsFactors = FALSE)
+  # (the parameters of the fields: their profiles stop at their bounds, on the
+  # scale s of pglmm_field_profile_info())
+  field.info <- if (length(rnames)) pglmm_field_profile_info(object)
   res <- phyr_lapply(seq_len(nrow(jobs)), function(i) {
     # (each limit from the state at the fit, not from the last point of the
     # previous one: the same limits however they are run)
     prof$reset()
-    lim <- pglmm_profile_ci(prof, jobs$k[i], cut, jobs$dir[i])
+    j <- match(jobs$k[i], field.info$names)
+    bounds <- if (is.na(j)) c(0, Inf) else c(field.info$s.lower[j], field.info$s.upper[j])
+    lim <- pglmm_profile_ci(prof, jobs$k[i], cut, jobs$dir[i], bounds)
     c(lim, prof$env$better)
   }, ncores = ncores)
   res <- vapply(res, function(r) if (is.numeric(r) && length(r) == 2) r else c(NA_real_, 0), c(0, 0))
-  # (the profiles of the ranges are on the scale of range^2, as variances)
-  out[cbind(match(jobs$k, parm), ifelse(jobs$dir < 0, 1L, 2L))] <- ifelse(jobs$k %in% rnames, sqrt(res[1, ]), res[1, ])
+  # (the profiles of the parameters of the fields are on the scale of s^2,
+  # as variances, with s = exp(k par): the range, or (1 + rho) / (1 - rho))
+  lim <- res[1, ]
+  is.field <- jobs$k %in% rnames
+  if (any(is.field)) {
+    what <- sub("^.*:", "", jobs$k[is.field])
+    lim[is.field] <- pglmm_field_natural_of_s(what, sqrt(lim[is.field]))
+  }
+  out[cbind(match(jobs$k, parm), ifelse(jobs$dir < 0, 1L, 2L))] <- lim
   better <- max(res[2, ])
   if (better > 1e-4) {
     phyr_warn("The profile found a log-likelihood larger than that of the fit by ",
@@ -608,15 +620,16 @@ pglmm_profile_fun <- function(object) {
     # all parameters y: (b for ML), the variances in the order of tnames,
     # (phi), then the squares of the ranges of the spatial terms (as for
     # gaussian fits)
-    range.names <- pglmm_field_range_names(object)
-    range.hat <- if (length(range.names)) exp(object$spatial$par)
+    field.info <- pglmm_field_profile_info(object)
+    range.names <- field.info$names
+    range.hat <- field.info$s.hat
     par.hat <- c(if (!REML) as.vector(object$B), v[tnames], phi0, range.hat^2)
     idx.var.par <- (if (REML) 0 else p) + seq_along(tnames)
     idx.range <- length(par.hat) - length(range.names) + seq_along(range.names)
     par.scale <- c(if (!REML) as.vector(object$B.se), 1 / scale.factors[tnames], rep(1, lap$ndisp), range.hat^2)
     par.scale[!is.finite(par.scale) | par.scale <= 0] <- 1
     lower <- c(if (!REML) rep(-Inf, p), rep(pglmm_var_lb, length(tnames)),
-               if (lap$has.disp) lap$disp.lower, pglmm_field_range_lower(object)^2)
+               if (lap$has.disp) lap$disp.lower, field.info$s.lower^2)
     v <- c(v, setNames(range.hat^2, range.names))
     scale.factors <- c(scale.factors, setNames(rep(1, length(range.names)), range.names))
     last.eval <- new.env(parent = emptyenv())
@@ -626,7 +639,8 @@ pglmm_profile_fun <- function(object) {
       if (length(idx.range)) {
         last.eval$md <- NULL
         if (any(y[idx.range] <= 0)) return(-Inf)
-        updated <- tryCatch(pglmm_laplace_fields(lap, fields, 0.5 * log(y[idx.range])), error = function(e) NULL)
+        updated <- tryCatch(pglmm_laplace_fields(lap, fields, 0.5 * log(y[idx.range]) / field.info$k),
+                            error = function(e) NULL)
         if (is.null(updated)) return(-Inf)
         lap.y <- updated$lap
         last.eval$fields <- updated$fields
@@ -653,8 +667,8 @@ pglmm_profile_fun <- function(object) {
       if (lap$has.disp && !is.null(grad.list$phi)) {
         out[length(out) - length(idx.range) - lap$ndisp + seq_len(lap$ndisp)] <- grad.list$phi
       }
-      # d / d range^2 = d / d log(range) / (2 range^2)
-      if (length(idx.range)) out[idx.range] <- grad.list$field / (2 * y[idx.range])
+      # d / d s^2 = d / d par / (2 k s^2), s = exp(k par) (e.g. the range)
+      if (length(idx.range)) out[idx.range] <- grad.list$field / (2 * field.info$k * y[idx.range])
       out[!is.finite(out)] <- NA
       out
     }
@@ -716,12 +730,13 @@ pglmm_profile_fun <- function(object) {
     # residual variance, then the squares of the ranges of the spatial terms
     # (whose profiles are then on the scale of the range, as those of the
     # variances on the scale of standard deviations)
-    range.names <- pglmm_field_range_names(object)
-    range.hat <- if (length(range.names)) exp(object$spatial$par)
+    field.info <- pglmm_field_profile_info(object)
+    range.names <- field.info$names
+    range.hat <- field.info$s.hat
     par.hat <- c(v[tnames], s2.resid, range.hat^2)
     par.scale <- c(1 / scale.factors[tnames], s2.resid, range.hat^2)
     lower <- c(rep(pglmm_var_lb, n.terms), 1e-8,
-               pglmm_field_range_lower(object)^2)
+               field.info$s.lower^2)
     idx.range <- n.terms + 1 + seq_along(range.names)
     v <- c(v, setNames(range.hat^2, range.names))
     scale.factors <- c(scale.factors, setNames(rep(1, length(range.names)), range.names))
@@ -735,7 +750,7 @@ pglmm_profile_fun <- function(object) {
       theta <- sqrt(pmax(y[seq_len(n.terms)], 0) / s2)
       setup.y <- setup
       if (length(idx.range)) {
-        updated <- pglmm_field_update(setup, fields, 0.5 * log(y[idx.range]))
+        updated <- pglmm_field_update(setup, fields, 0.5 * log(y[idx.range]) / field.info$k)
         setup.y <- updated$setup
         last.eval$fields <- updated$fields
       }
@@ -762,10 +777,10 @@ pglmm_profile_fun <- function(object) {
       out[seq_len(n.terms)] <- grad.theta / (2 * theta.at * s2)
       out[n.terms + 1] <- -0.5 * (n.eff / s2 - last.eval$ev$rss / s2^2) - sum(grad.theta * theta.at) / (2 * s2)
       if (length(idx.range)) {
-        # d / d range^2 = d / d log(range) / (2 range^2)
+        # d / d s^2 = d / d par / (2 k s^2), s = exp(k par) (e.g. the range)
         grad.range <- tryCatch(-pglmm_field_LL_grad(last.eval$setup, last.eval$fields, last.eval$ev, REML, s2 = s2),
                                error = function(e) NULL)
-        if (!is.null(grad.range)) out[idx.range] <- grad.range / (2 * y[idx.range])
+        if (!is.null(grad.range)) out[idx.range] <- grad.range / (2 * field.info$k * y[idx.range])
       }
       out[!is.finite(out)] <- NA
       out
@@ -860,8 +875,10 @@ pglmm_profile_fun <- function(object) {
 # extrapolated from the slope of zeta (the first one a tenth of the estimate,
 # or for an estimate of zero, a tenth of the typical standard deviation of the
 # term) until zeta > 0, then uniroot(). The lower limit is zero when the
-# profile at zero is above the cut.
-pglmm_profile_ci <- function(prof, k, cut, dir) {
+# profile at zero is above the cut; for the parameters of the fields (s of
+# pglmm_field_profile_info()), a limit is the bound (bounds) when the profile
+# there is above the cut (e.g. rho near one, which the data cannot exclude).
+pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
   s.hat <- sqrt(max(prof$v[[k]], 0))
   zeta <- function(s) {
     val <- if (s <= 0) pglmm_var_lb else s^2
@@ -874,7 +891,7 @@ pglmm_profile_ci <- function(prof, k, cut, dir) {
     zeta.a <- -sqrt(cut)
     step <- step0
     for (i in 1:60) {
-      b <- max(alpha + dir * step, 0)
+      b <- min(max(alpha + dir * step, bounds[1]), bounds[2])
       zeta.b <- zeta(b)
       if (!is.finite(zeta.b)) return(NA_real_)
       if (zeta.b > 0) {
@@ -883,7 +900,8 @@ pglmm_profile_ci <- function(prof, k, cut, dir) {
                       error = function(e) NA_real_)
         return(r)
       }
-      if (b == 0) return(0)
+      # (the profile at the bound is above the cut: the limit is the bound)
+      if (b == bounds[1] || b == bounds[2]) return(b)
       # the next step: 1.2 times the distance to the root extrapolated from
       # the slope of zeta, between 1 and 10 times the previous step
       slope <- (zeta.b - zeta.a) / abs(b - alpha)
@@ -912,14 +930,17 @@ pglmm_bayes_ci <- function(object, bnames, vnames, alpha) {
                "model for other levels.")
   }
   parm.fixed <- t(vapply(fit$marginals.fixed, function(mg) INLA::inla.qmarginal(c(alpha, 1 - alpha), mg), c(0, 0)))
-  # (internal scales of INLA: log precisions, and for spatial terms, the logs
-  # of the standard deviations and ranges)
+  # (internal scales of INLA: log precisions, and for spatial and temporal
+  # terms, the logs of the standard deviations and ranges, and of
+  # (1 + rho) / (1 - rho))
   vr <- t(vapply(vnames, function(v) {
     k <- match(v, object$hyper.terms)
     if (is.na(k)) return(c(NA_real_, NA_real_))
     internal <- names(marg.hyper)[k]
     if (startsWith(internal, "log(Stdev)")) return(exp(2 * INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]])))
     if (startsWith(internal, "log(Range)")) return(exp(INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]])))
+    # (AR1: log((1 + rho) / (1 - rho)))
+    if (startsWith(internal, "Rho_intern")) return(tanh(INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]]) / 2))
     exp(-INLA::inla.qmarginal(c(1 - alpha, alpha), marg.hyper[[k]]))
   }, c(0, 0)))
   rbind(parm.fixed, vr)

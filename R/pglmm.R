@@ -215,6 +215,9 @@
 #'   Details of [pglmm()]). Group variables
 #'   will be converted to factors and all covariance matrices will be rearranged so that rows and
 #'   columns are in the same order as the levels of their corresponding group variables.
+#'   An element can also be a mesh of the locations of the sites ([pglmm_mesh()]), for a spatial
+#'   term, or the times of the levels ([pglmm_ar1()]), for an AR1 temporal term, whose
+#'   parameters (range, rho) are estimated with the variance of the term.
 #' @param random.effects Optional pre-build list of random effects. If \code{NULL} (the default),
 #'   the function \code{\link{prep_dat_pglmm}} will prepare the random effects for you from the information
 #'   in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effect} allows a list of
@@ -1601,7 +1604,7 @@ pglmm_fit_bayes_sparse <- function(model) {
   sparse_terms <- pglmm_bayes_sparse_terms(model.terms, nrow(data), model$sparse_method, has.obs = glmm.data$has.obs)
   s2.init <- model$s2.init
   B.init <- model$B.init
-  range.init <- NULL
+  field.init <- NULL
   if (model$ML.init) {
     # initial values from the fit by (restricted) maximum likelihood with the
     # sparse code (the Laplace approximation for binomial and poisson models),
@@ -1615,7 +1618,7 @@ pglmm_fit_bayes_sparse <- function(model) {
     if (!is.null(init)) {
       s2.init <- init$s2
       B.init <- init$B
-      range.init <- init$range
+      field.init <- init$field
     }
   }
   z <- pglmm_engine_bayes(
@@ -1625,7 +1628,7 @@ pglmm_fit_bayes_sparse <- function(model) {
     prior = model$prior, prior_alpha = model$prior_alpha, prior_mu = model$prior_mu,
     bayes_options = model$bayes_options, posterior.sample = model$posterior.sample,
     return.fitted.marginals = model$return.fitted.marginals, sparse_terms = sparse_terms,
-    range.init = range.init
+    field.init = field.init
   )
   z$bayes_sparse$method <- model$sparse_method
   list(z = z, cov_ranef = model.terms$cov_ranef_updated, random.effects = if (!model$prep_re) model$random.effects)

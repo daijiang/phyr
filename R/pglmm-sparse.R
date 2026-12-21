@@ -455,9 +455,14 @@ pglmm_sparse_tree <- function(ctx, group.name, group.factor) {
   if (!is.null(ctx$trees[[group.name]])) return(ctx$trees[[group.name]])
   tree <- ctx$cov_ranef[[group.name]]
   if (is.null(tree)) pglmm_stop_no_cov(group.name, ctx$cov_ranef)
-  if (inherits(tree, "pglmm_mesh")) {
-    # a spatial field over a mesh (see pglmm_mesh_tree_info())
-    tree.info <- pglmm_mesh_tree_info(tree, group.name, levels(group.factor))
+  if (inherits(tree, "pglmm_field_spec")) {
+    # a spatial field over a mesh, or an AR1 process over time (see
+    # pglmm_mesh_tree_info(), pglmm_ar1_tree_info())
+    tree.info <- if (inherits(tree, "pglmm_ar1")) {
+      pglmm_ar1_tree_info(tree, group.name, levels(group.factor))
+    } else {
+      pglmm_mesh_tree_info(tree, group.name, levels(group.factor))
+    }
     ctx$trees[[group.name]] <- tree.info
     return(tree.info)
   }
@@ -526,6 +531,7 @@ pglmm_sparse_nested_var <- function(ctx, group.name, phy, repul) {
   if (isTRUE(tree.info$is.field)) {
     # a mesh: its field, and the rows of its projector matrix for the
     # observations (see pglmm_sparse_term_nested())
+    if (identical(tree.info$field$type, "ar1")) pglmm_field_stop_term(group.name, "nested terms")
     if (repul) pglmm_field_stop_term(group.name, "repulsion")
     return(list(A = tree.info$Q, field = tree.info$field, logdetF = tree.info$logdetQ,
                 rows = tree.info$A[match(as.character(group.factor), tree.info$tip.label), , drop = FALSE],
@@ -1887,7 +1893,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
     ),
     # spatial terms: their ranges (estimated or fixed), and the parameters
     # estimated (e.g. the log range)
-    spatial = if (length(fields)) list(range = pglmm_field_ranges(fields), par = optim.result$field.par),
+    spatial = if (length(fields)) pglmm_field_summary(fields, optim.result$field.par),
     # (and in sparse, what refits and profiles need of them: pglmm_field_restore())
     cov_ranef_updated = model.terms$cov_ranef_updated
   )

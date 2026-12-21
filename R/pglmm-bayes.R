@@ -18,7 +18,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                                  prior_alpha = 0.1, prior_mu = 1, bayes_options = NULL,
                                  posterior.sample = TRUE,
                                  return.fitted.marginals = TRUE,
-                                 sparse_terms = NULL, range.init = NULL) {
+                                 sparse_terms = NULL, field.init = NULL) {
   mframe <- model.frame(formula = formula, data = data, na.action = NULL)
   X <- model.matrix(attr(mframe, "terms"), data = mframe)
   Y <- model.response(mframe)
@@ -75,9 +75,13 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   # covariate (with a covariate in units 1000 times smaller, the variance of
   # the slope collapsed onto zero)
   hyper <- NULL
-  is.spde <- if (sparse) vapply(sparse_terms, function(z) z$type == "spde", TRUE) else logical(0)
+  # (spatial and temporal terms: see pglmm_bayes_field_term())
+  field.type <- if (sparse) vapply(sparse_terms, function(z) z$type, "") else character(0)
+  is.spde <- field.type == "spde"
+  is.ar1 <- field.type == "ar1"
+  is.field <- is.spde | is.ar1
   term.rms <- NULL
-  if (prior != "inla.default" || any(is.spde)) {
+  if (prior != "inla.default" || any(is.field)) {
     term.rms <- if (sparse) {
       vapply(sparse_terms, function(z) if (is.null(z$cov.rms)) 1 else z$cov.rms, 1)
     } else {
@@ -93,15 +97,21 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
       pc.hyper
     })
     f_form <- vapply(seq_along(f_form), function(i) {
-      if (isTRUE(is.spde[i])) return(f_form[i])
+      if (isTRUE(is.field[i])) return(f_form[i])
       sub("[)]$", paste0(", hyper = phyr_inla$hyper[[", i, "]])"), f_form[i])
     }, "")
   }
-  # spatial terms: the models of INLA (see pglmm_bayes_spde_term()), with the
+  # spatial terms: the models of INLA (see pglmm_bayes_field_term()), with the
   # prior of the standard deviation of the other terms (with prior =
   # "inla.default", whose log-gamma prior of the precision is not one of
-  # these models, that of "pc.prior.auto")
+  # these models, that of "pc.prior.auto"); temporal terms: the
+  # hyperparameters of 'ar1', with the prior of the precision of the other
+  # terms, starting from the maximum likelihood fit (field.init)
   inla_spde <- NULL
+  init.of <- function(what, i) {
+    v <- field.init[[what]]
+    if (!is.null(v) && names(sparse_terms)[i] %in% names(v)) v[[names(sparse_terms)[i]]]
+  }
   if (any(is.spde)) {
     sigma.prior <- if (prior == "inla.default") {
       pglmm_bayes_pcprior("pc.prior.auto", family, formula, data, prior.weights, prior_mu, prior_alpha)
@@ -112,9 +122,15 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
       if (!is.spde[i]) return(NULL)
       sigma <- sigma.prior$prec$param
       if (prior %in% c("pc.prior.auto", "inla.default")) sigma[1] <- sigma[1] / term.rms[i]
-      pglmm_bayes_spde(sparse_terms[[i]], sigma, sd.init = exp(-s2.init[i] / 2),
-                       range.init = if (!is.null(range.init)) range.init[names(sparse_terms)[i]])
+      pglmm_bayes_spde(sparse_terms[[i]], sigma, sd.init = exp(-s2.init[i] / 2), range.init = init.of("range", i))
     })
+  }
+  if (any(is.ar1)) {
+    if (is.null(hyper)) hyper <- vector("list", length(sparse_terms))
+    for (i in which(is.ar1)) {
+      hyper[[i]] <- pglmm_bayes_ar1_hyper(sparse_terms[[i]], hyper[[i]], log.prec.init = s2.init[i],
+                                          rho.init = init.of("rho", i))
+    }
   }
 
   f_form <- paste(f_form, collapse = " + ")
@@ -218,7 +234,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     # INLA leaves out log|Cmatrix| / 2 of 'generic0' models from the marginal
     # likelihood (see pglmm_bayes_sparse_terms())
     logLik <- out$mlik[1, 1] + sum(vapply(sparse_terms, function(z) {
-      if (is.null(diagonal) || z$type == "spde") z$logdetC / 2 else inla_logdet_cmatrix(z$C, diagonal) / 2
+      if (is.null(diagonal) || z$type %in% c("spde", "ar1")) z$logdetC / 2 else inla_logdet_cmatrix(z$C, diagonal) / 2
     }, 1))
   } else {
     scale_factors <- compute_scale_factors(random.effects)
@@ -250,7 +266,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     results[[disp.name]] <- disp
     results[[paste0(disp.name, ".ci")]] <- disp.ci
   }
-  if (any(is.spde)) results$spatial <- hyper.summ$spatial
+  if (any(is.field)) results$spatial <- hyper.summ$spatial
   if (sparse) {
     results$bayes_sparse <- list(
       method = if (any(vapply(sparse_terms, function(z) z$type == "flow", TRUE))) "flow" else "precision",
@@ -259,8 +275,8 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
       has.A = !is.null(inla_A),
       # spatial terms: what predictions at new sites need (see
       # pglmm_bayes_field_term())
-      fields = lapply(Filter(function(z) z$type == "spde", sparse_terms), function(z) {
-        z[c("name", "group", "nested", "perm", "n.cols", "col.labels")]
+      fields = lapply(Filter(function(z) z$type %in% c("spde", "ar1"), sparse_terms), function(z) {
+        z[c("name", "group", "nested", "to.latent", "n.cols", "col.labels")]
       }),
       latent = pglmm_bayes_sparse_latent(out, sparse_terms, n),
       # the levels reported by ranef() (see pglmm_ranef_bayes_sparse())
@@ -486,9 +502,9 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
     # phylogenetic flow and spatial terms: the rates of the branches (the
     # nodes of the mesh) are linked to the observations by the matrix A of
     # control.predictor, A = [I, D_1, D_2, ...] (see pglmm_bayes_sparse_terms()
-    # and pglmm_bayes_spde_term()); the other terms and the fixed effects are
+    # and pglmm_bayes_field_term()); the other terms and the fixed effects are
     # on the first n rows of the latent predictor
-    is.A <- vapply(sparse_terms, function(z) z$type %in% c("flow", "spde"), TRUE)
+    is.A <- vapply(sparse_terms, function(z) z$type %in% c("flow", "spde", "ar1"), TRUE)
     inla_A <- NULL
     if (any(is.A)) {
       n.A.cols <- vapply(sparse_terms[is.A], function(z) ncol(z$D), 1)
@@ -499,7 +515,7 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
           k <- which(which(is.A) == i)
           rows <- start[k] + seq_len(n.A.cols[k])
           inla_effects[[i]] <- rep(NA, n.A)
-          inla_effects[[i]][rows] <- if (sparse_terms[[i]]$type == "spde") sparse_terms[[i]]$idx else seq_len(n.A.cols[k])
+          inla_effects[[i]][rows] <- if (sparse_terms[[i]]$type == "flow") seq_len(n.A.cols[k]) else sparse_terms[[i]]$idx
           if (!is.null(sparse_terms[[i]]$reps)) {
             inla_reps[[i]] <- rep(NA, n.A)
             inla_reps[[i]][rows] <- sparse_terms[[i]]$reps
@@ -512,6 +528,10 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
       inla_A <- do.call(cbind, c(list(Matrix::Diagonal(n)), lapply(sparse_terms[is.A], function(z) z$D)))
     }
     f_form <- vapply(seq_along(sparse_terms), function(i) {
+      if (sparse_terms[[i]]$type == "ar1") {
+        return(paste0("f(inla_effects[['", names(sparse_terms)[i], "']], model = 'ar1', hyper = phyr_inla$hyper[[", i,
+                      "]], vb.correct = phyr_inla$vb[[", i, "]])"))
+      }
       if (sparse_terms[[i]]$type == "spde") {
         # (the model of INLA, with its priors, is made by pglmm_engine_bayes())
         return(paste0("f(inla_effects[['", names(sparse_terms)[i], "']], model = phyr_inla$spde[[", i, "]]",
@@ -540,7 +560,7 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
     vb.limit <- pglmm_inla_vb_limit(bayes_options)
     inla_vb <- lapply(sparse_terms, function(z) {
       if (length(z$report$rows) > vb.limit) return(FALSE)
-      switch(z$type, flow = seq_len(nrow(z$C)), spde = seq_len(z$n.cols), z$report$rows)
+      switch(z$type, flow = seq_len(nrow(z$C)), spde = , ar1 = seq_len(z$n.cols), z$report$rows)
     })
   } else {
     inla_effects <- vector("list", length = length(random.effects))
@@ -732,17 +752,21 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
 # their credible intervals and the name of each hyperparameter (hyper.terms)
 pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior, random.effects,
                                  sparse_terms = NULL) {
-  # spatial terms (see pglmm_bayes_spde_term()): their ranges ("Range for
-  # ...", in the order of the terms with an estimated range) are summarized
-  # apart (spatial), and their standard deviations ("Stdev for ...") are
-  # those of the other terms (their variances, the squares)
-  spde <- Filter(function(z) z$type == "spde", sparse_terms)
+  # spatial and temporal terms (see pglmm_bayes_field_term()): their ranges
+  # ("Range for ...") and AR1 correlations ("Rho for ..."), one row for each
+  # term with an estimated one, in the order of the terms, are summarized
+  # apart (spatial), and their standard deviations ("Stdev for ...", spatial
+  # terms) and precisions (temporal terms) are those of the other terms
+  # (their variances)
+  field.terms <- Filter(function(z) z$type %in% c("spde", "ar1"), sparse_terms)
   spatial <- NULL
   is.range <- rep(FALSE, nrow(out$summary.hyperpar))
-  if (length(spde)) {
-    is.range <- startsWith(rownames(out$summary.hyperpar), "Range for ")
-    range.terms <- names(Filter(function(z) is.null(z$mesh$range), spde))
-    spatial <- pglmm_bayes_ranges(out, which(is.range), range.terms, marginal.summ, sparse_terms)
+  if (length(field.terms)) {
+    hyper.names <- rownames(out$summary.hyperpar)
+    is.range <- startsWith(hyper.names, "Range for ") | startsWith(hyper.names, "Rho for ")
+    estimated <- Filter(function(z) is.null(z$fixed.value), field.terms)
+    spatial <- pglmm_bayes_field_par(out, which(is.range), names(estimated),
+                                     vapply(estimated, function(z) z$what, ""), marginal.summ, sparse_terms)
     out <- list(summary.hyperpar = out$summary.hyperpar[!is.range, , drop = FALSE],
                 marginals.hyperpar = if (!is.null(out$marginals.hyperpar)) out$marginals.hyperpar[!is.range])
   }
@@ -822,7 +846,7 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
     # (for all the hyperparameters of INLA, the ranges included)
     all.terms <- character(length(is.range))
     all.terms[!is.range] <- hyper.terms
-    all.terms[is.range] <- rownames(spatial$range.ci)
+    all.terms[is.range] <- rownames(spatial$ci)
     hyper.terms <- all.terms
   }
 
@@ -957,7 +981,7 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
   s2[is.na(s2)] <- 0.25
   s2 <- pmax(s2, 1e-4)
   # (spatial terms: the ranges, by term)
-  list(s2 = s2, B = ml$B[, 1, drop = TRUE], range = if (!is.null(ml$spatial)) ml$spatial$range)
+  list(s2 = s2, B = ml$B[, 1, drop = TRUE], field = ml$spatial)
 }
 
 
@@ -1030,7 +1054,7 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
          cov.rms = pglmm_rms(z$Z))
   }
   out <- lapply(tm$terms[tm$formula.order], function(z) {
-    if (!is.null(z$field)) return(pglmm_bayes_spde_term(z)) # (a spatial term)
+    if (!is.null(z$field)) return(pglmm_bayes_field_term(z)) # (a spatial or temporal term)
     if (sparse_method == "flow" && !is.null(z$flow)) {
       n.flow.cols <- length(z$flow$C)
       list(name = z$name, nested = z$nested, type = "flow", idx = seq_len(n.flow.cols),
@@ -1457,9 +1481,10 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
     if (length(z$aux)) {
       phyr_abort("simulate() with re.form = NA is not available yet for models with repulsion.")
     }
-    # (spatial terms: their precision matrix at the estimated range)
+    # (spatial and temporal terms: their precision matrix at the estimated
+    # range or rho)
     Q <- if (!is.null(z$field) && length(z$field$par)) {
-      pglmm_field_Q(z$field, c(log.range = log(object$spatial$range[[nm]])))
+      pglmm_field_Q(z$field, z$field$unnatural(object$spatial[[z$field$what]][[nm]]))
     } else {
       Matrix::forceSymmetric(z$Q)
     }

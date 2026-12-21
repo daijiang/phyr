@@ -208,7 +208,10 @@ to a mean diagonal of one), and the estimated variances of these terms are on th
 the standardized matrices (see "Standardization of the covariance matrices" in the
 Details of \code{\link[=pglmm]{pglmm()}}). Group variables
 will be converted to factors and all covariance matrices will be rearranged so that rows and
-columns are in the same order as the levels of their corresponding group variables.}
+columns are in the same order as the levels of their corresponding group variables.
+An element can also be a mesh of the locations of the sites (\code{\link[=pglmm_mesh]{pglmm_mesh()}}), for a spatial
+term, or the times of the levels (\code{\link[=pglmm_ar1]{pglmm_ar1()}}), for an AR1 temporal term, whose
+parameters (range, rho) are estimated with the variance of the term.}
 
 \item{tree.panel.space}{The number of lines between the phylogeny and
 the matrix plot, if add.tree is TRUE.}

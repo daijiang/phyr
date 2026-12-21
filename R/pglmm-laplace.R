@@ -924,7 +924,7 @@ pglmm_engine_laplace <- function(model) {
     ),
     # spatial terms: their ranges (estimated or fixed), and the parameters
     # estimated (see pglmm_engine_sparse_gaussian())
-    spatial = if (length(fields)) list(range = pglmm_field_ranges(fields), par = fit$field.par),
+    spatial = if (length(fields)) pglmm_field_summary(fields, fit$field.par),
     cov_ranef_updated = model.terms$cov_ranef_updated
   )
   # the dispersion parameter, as reported by the family (e.g. theta = 1 / phi

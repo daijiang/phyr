@@ -1145,9 +1145,9 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     if (!is.null(field.term)) {
       # a spatial term: the field at the sites (and new locations) of
       # newdata, from the estimates (or the draws) of the columns of the term
-      # (e.g. A u_nodes; bayes = TRUE: in the order of INLA, perm)
+      # (e.g. A u_nodes; bayes = TRUE: the latent values of INLA, to.latent)
       field.new <- pglmm_field_term_rows(object, field.term, newdata)
-      A.new <- if (is.null(field.term$perm)) field.new$A else field.new$A[, field.term$perm, drop = FALSE]
+      A.new <- if (is.null(field.term$to.latent)) field.new$A else field.new$A %*% field.term$to.latent
       est <- if (is.null(draws)) {
         as.vector(A.new %*% pglmm_field_term_values(object, term))
       } else {

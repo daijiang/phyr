@@ -1369,21 +1369,7 @@ pglmm_print_summary <- function(x, digits) {
   cat("\nRandom effects:\n")
   w <- VarCorr(x)
   print(w, digits = digits)
-  if (!is.null(x$spatial)) {
-    cat("\nRange of the spatial terms", if (length(x$spatial$par)) " (estimated)" else " (fixed)", ":\n", sep = "")
-    if (pglmm_is_bayes(x)) {
-      # (posterior summaries, with the 95% credible intervals of the estimated ones)
-      range.tab <- data.frame(Range = x$spatial$range, lower.CI = NA_real_, upper.CI = NA_real_,
-                              row.names = names(x$spatial$range))
-      if (!is.null(x$spatial$range.ci)) {
-        est <- sub(":range$", "", rownames(x$spatial$range.ci))
-        range.tab[est, c("lower.CI", "upper.CI")] <- as.matrix(x$spatial$range.ci)
-      }
-      print(range.tab, digits = digits)
-    } else {
-      print(x$spatial$range, digits = digits)
-    }
-  }
+  if (!is.null(x$spatial)) pglmm_print_fields(x, digits)
   # (I2 of the terms and test of residual heterogeneity, with known sampling variances)
   if (!is.null(x$samp_var)) {
     het <- tryCatch(pglmm_heterogeneity(x), error = function(e) NULL)
@@ -1554,4 +1540,31 @@ pglmm_boundary_message <- function(x) {
                 " (close to) zero; see ?pglmm_is_singular", class = "phyr_message_boundary")
   }
   invisible(NULL)
+}
+
+# The parameters of the spatial and temporal terms of a fit (x$spatial): the
+# ranges and the AR1 correlations (rho), estimated or fixed, with the 95%
+# credible intervals of the estimated ones for bayes = TRUE
+pglmm_print_fields <- function(x, digits) {
+  for (what in c("range", "rho")) {
+    values <- x$spatial[[what]]
+    if (!length(values)) next
+    estimated <- if (pglmm_is_bayes(x)) {
+      paste0(names(values), ":", what) %in% rownames(x$spatial$ci)
+    } else {
+      paste0(names(values), ":", if (what == "range") "log.range" else "atanh.rho") %in% names(x$spatial$par)
+    }
+    cat("\n", if (what == "range") "Range of the spatial terms" else "Correlation of the AR1 terms (rho)",
+        if (all(estimated)) " (estimated)" else if (!any(estimated)) " (fixed)", ":\n", sep = "")
+    tab <- data.frame(values, row.names = names(values))
+    names(tab) <- if (what == "range") "Range" else "rho"
+    if (!all(estimated) && any(estimated)) tab$estimated <- estimated
+    if (pglmm_is_bayes(x)) {
+      tab$lower.CI <- NA_real_
+      tab$upper.CI <- NA_real_
+      rows <- paste0(names(values), ":", what)[estimated]
+      tab[estimated, c("lower.CI", "upper.CI")] <- as.matrix(x$spatial$ci[rows, , drop = FALSE])
+    }
+    print(tab, digits = digits)
+  }
 }
