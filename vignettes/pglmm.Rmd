@@ -305,6 +305,26 @@ summary(fit_sp_b)
 confint(fit_sp_b, parm = c("1|site__", "1|site__:range"), level = 0.9)
 ```
 
+# Temporal random terms (`pglmm_ar1()`)
+
+Years (or other times) close to each other are often more alike too. `(1 | year__)` with `cov_ranef = list(year = pglmm_ar1())` fits `1|year__`, an AR1 (Ornstein-Uhlenbeck) process over time, with correlation `rho^|t - t'|` between the effects of two years, and `1|year`, independent among years; the variance and `rho` are estimated (or `rho` fixed, `pglmm_ar1(rho = )`). The times are those of the levels (numbers, e.g. years), or given to `pglmm_ar1()` (a named vector, or a column of the data); they can be unequally spaced, and `rho` can be negative when the steps are whole numbers. As for spatial terms, the precision matrix of the process is sparse, and the log-likelihoods are those of glmmTMB's `ar1()`.
+
+```{r temporal, eval = TRUE}
+set.seed(3)
+years <- 1991:2020
+d3 <- expand.grid(sp = paste0("sp", 1:10), year = years, stringsAsFactors = FALSE)
+v_year <- as.vector(arima.sim(list(ar = 0.7), n = length(years), sd = sqrt(1 - 0.7^2)))
+d3$x <- rnorm(nrow(d3))
+d3$y <- 0.3 * d3$x + v_year[d3$year - 1990] + rnorm(10, sd = 0.5)[match(d3$sp, paste0("sp", 1:10))] + rnorm(nrow(d3))
+fit_ar <- pglmm(y ~ x + (1 | sp) + (1 | year__), data = d3, cov_ranef = list(year = pglmm_ar1()))
+summary(fit_ar)
+confint(fit_ar, parm = c("1|year__", "1|year__:rho"))
+```
+
+With 30 years, `rho` and the variance are not well separated: the data cannot exclude a `rho` near one with a large variance (nearly a random walk), so that the profile intervals are wide.
+
+Times without data (gaps, or years after the data) can be given to `pglmm_ar1()`, e.g. `pglmm_ar1(times = setNames(1991:2025, 1991:2025))`: `ranef()` then gives the process at all of them, and `predict()` uses them for new years. Temporal terms work for the families of spatial terms (gaussian, and the others with the Laplace approximation), with phylogenetic and spatial terms in the same model (e.g. `(1 | sp__) + (1 | site__) + (1 | year__)`), and with `bayes = TRUE` (INLA's `ar1` model, for times in whole units); not yet in nested terms.
+
 # Maximum likelihood or Bayesian fit (`bayes`)
 
 `bayes = FALSE` (the default) estimates the parameters by (restricted) maximum likelihood; `bayes = TRUE` fits the same model with INLA. Both are available for all the families, random slopes, nested terms (with `repulsion`), covariance matrices in `cov_ranef`, `random.effects` lists, offsets and prior weights, and give similar estimates. In simulations of `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)` (200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects agreed to about 0.02, the nested variance and the dispersion parameters to a few percent, and the posterior means of the phylogenetic and site variances were up to about 15% larger than the REML estimates (their posteriors are skewed to the right).
