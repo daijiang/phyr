@@ -150,3 +150,21 @@ test_that("bayes = TRUE: an AR1 term is INLA's ar1 model", {
                                                                               d$year[!duplicated(d$year)]))),
                            bayes = TRUE)), "not whole numbers")
 })
+
+test_that("spatial and temporal terms in one model, with bayes = TRUE and FALSE", {
+  skip_if_not_installed("fmesher")
+  d <- temporal_data()
+  set.seed(2)
+  sites <- data.frame(sp = paste0("sp", 1:10), X = runif(10, 0, 10), Y = runif(10, 0, 10))
+  mesh <- pglmm_mesh(~ X + Y, data = sites, group = "sp")
+  cr <- list(sp = mesh, year = pglmm_ar1())
+  fit <- pglmm(y ~ x + (1 | sp__) + (1 | year__), data = d, cov_ranef = cr)
+  expect_named(fit$spatial$range, "1|sp__")
+  expect_named(fit$spatial$rho, "1|year__")
+  expect_output(print(summary(fit)), "Correlation of the AR1 terms")
+  skip_if_no_inla()
+  fit.b <- expect_no_warning(quiet(pglmm(y ~ x + (1 | sp__) + (1 | year__), data = d, cov_ranef = cr, bayes = TRUE)))
+  expect_named(fit.b$spatial$par, c("1|sp__:log.range", "1|year__:atanh.rho"))
+  expect_equal(fit.b$spatial$par[["1|year__:atanh.rho"]], atanh(fit.b$spatial$rho[["1|year__"]]))
+  expect_equal(rownames(fit.b$spatial$ci), c("1|sp__:range", "1|year__:rho"))
+})

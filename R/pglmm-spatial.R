@@ -1128,9 +1128,10 @@ pglmm_bayes_field_par <- function(out, rows, terms, what, marginal.summ, sparse_
     ci <- out$summary.hyperpar[rows, c("0.025quant", "0.975quant"), drop = FALSE]
     rownames(ci) <- paste0(terms, ":", what)
   }
+  # (the estimates on the scale of the optimization of bayes = FALSE)
+  par <- vapply(seq_along(terms), function(k) {
+    if (what[k] == "range") log(res$range[[terms[k]]]) else atanh(res$rho[[terms[k]]])
+  }, 1)
   list(range = res$range, rho = res$rho, ci = ci,
-       par = if (length(rows)) {
-         stats::setNames(ifelse(what == "range", log(c(res$range, res$rho)[terms]), atanh(c(res$range, res$rho)[terms])),
-                         paste0(terms, ifelse(what == "range", ":log.range", ":atanh.rho")))
-       } else numeric(0))
+       par = stats::setNames(par, paste0(terms, ifelse(what == "range", ":log.range", ":atanh.rho"))))
 }
