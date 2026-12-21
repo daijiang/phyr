@@ -414,14 +414,26 @@ pglmm_field_gaussian_optim <- function(setup, fields, scale.factors, pairs, REML
 # field.par, pglmm_field_par()): the range (or rho) is not well estimated by
 # the data
 pglmm_field_warn_bound <- function(par, field.par) {
-  at.bound <- abs(par - field.par$lower) < 1e-3 | abs(par - field.par$upper) < 1e-3
-  if (any(at.bound)) {
-    is.rho <- grepl(":atanh.rho$", names(par)[at.bound])
-    phyr_warn("The estimated ", paste(names(par)[at.bound], collapse = ", "),
-              " is at its bound: the data do not estimate it well (fix it with ",
-              if (any(!is.rho)) "pglmm_mesh(range = )", if (any(!is.rho) && any(is.rho)) " or ",
-              if (any(is.rho)) "pglmm_ar1(rho = )", ", or compare a few values by their log-likelihood).")
-  }
+  at.lower <- abs(par - field.par$lower) < 1e-3 & !(field.par$null.lower %in% TRUE)
+  at.upper <- abs(par - field.par$upper) < 1e-3
+  at.bound <- at.lower | at.upper
+  if (!any(at.bound)) return(invisible())
+  # (the names of the parameters reported: "the range of site", "rho of 1|year__")
+  name <- names(par)
+  is.rho <- grepl(":atanh.rho$", name)
+  label <- ifelse(is.rho, paste("rho of", sub(":atanh.rho$", "", name)), paste("the range of", sub(":log.range$", "", name)))
+  which.bound <- ifelse(at.lower, "lower", "upper")
+  bad <- at.bound
+  phyr_warn("The estimated ", paste0(label[bad], " is at its ", which.bound[bad], " bound", collapse = "; "),
+            ": the data do not estimate it well. ",
+            if (any(at.lower[bad] & !is.rho[bad])) {
+              "A range at its lower bound is shorter than the mesh can represent: use a finer mesh (smaller max.edge), or an independent term. "
+            },
+            if (any(at.upper[bad] & !is.rho[bad])) {
+              "A range at its upper bound makes the field nearly a plane over the sites (a fixed effect of the coordinates may do as well). "
+            },
+            "Fix it with ", if (any(!is.rho[bad])) "pglmm_mesh(range = )", if (any(!is.rho[bad]) && any(is.rho[bad])) " or ",
+            if (any(is.rho[bad])) "pglmm_ar1(rho = )", ", or compare a few values by their log-likelihood.")
 }
 
 # The joint optimization of pglmm_field_gaussian_optim()
@@ -853,6 +865,18 @@ pglmm_field_newdata_A <- function(object, term, newdata) {
   A.new <- NULL
   new.site <- is.na(rows) & !is.na(site)
   vars <- mesh$coord.vars
+  # (sites of the fit at other locations in newdata: an error, not the
+  # location of the fit)
+  if (!is.null(vars) && all(vars %in% names(newdata)) && any(!is.na(rows))) {
+    at <- which(!is.na(rows))
+    loc <- as.matrix(newdata[at, vars, drop = FALSE])
+    moved <- stats::complete.cases(loc) &
+      rowSums(abs(loc - mesh$coords[rows[at], , drop = FALSE])) > 1e-8 * mesh$diameter
+    if (any(moved, na.rm = TRUE)) {
+      phyr_abort("Sites of the fit have other locations in newdata (", paste(unique(site[at][which(moved)])[1:min(3, sum(moved))], collapse = ", "),
+                 "): give new sites new names.")
+    }
+  }
   if (any(new.site) && !is.null(vars) && all(vars %in% names(newdata))) {
     loc <- as.matrix(newdata[new.site, vars, drop = FALSE])
     ok <- stats::complete.cases(loc)
