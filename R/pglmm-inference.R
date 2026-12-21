@@ -571,7 +571,8 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
   is.field <- jobs$k %in% rnames
   if (any(is.field)) {
     what <- sub("^.*:", "", jobs$k[is.field])
-    lim[is.field] <- pglmm_field_natural_of_s(what, sqrt(lim[is.field]))
+    unit <- field.info$unit[match(jobs$k[is.field], field.info$names)]
+    lim[is.field] <- pglmm_field_natural_of_s(what, sqrt(lim[is.field]), unit)
   }
   out[cbind(match(jobs$k, parm), ifelse(jobs$dir < 0, 1L, 2L))] <- lim
   better <- max(res[2, ])

@@ -15,10 +15,13 @@
 #   Q_(i,i+1) = -phi_i / d_(i+1),
 # with log|Q| = -sum(log(d_i)), and draws from the recursion. It is a field
 # of pglmm-spatial.R (values, dvalues, factor, logdet, dlogdet, sample) with
-# one parameter, par = atanh(rho) (so that s = exp(2 par) = (1 + rho) / (1 -
-# rho), positive, is profiled by confint() as the range); rho can be
-# negative only when all the steps are whole numbers (rho^step is then
-# defined), otherwise rho >= 0. Levels at the same time share a node.
+# one parameter, par = atanh(rho_h), the correlation over the smallest step
+# h between the times (the unit of the parameter: rho_h = rho^h, so that its
+# start and bounds do not depend on the units of the times, e.g. days for
+# yearly surveys), and s = exp(2 par) = (1 + rho_h) / (1 - rho_h), positive,
+# is profiled by confint() as the range. rho can be negative only when all
+# the steps are whole numbers and the smallest is 1 (rho^step is then
+# defined), otherwise rho > 0. Levels at the same time share a node.
 
 #' Autocorrelation in time (AR1) for a random term of pglmm()
 #'
@@ -34,8 +37,12 @@
 #' `rho^|t - t'|`, in the units of the times (for consecutive years, `rho`
 #' is the correlation from one year to the next, the AR1 of `glmmTMB::ar1()`
 #' and of INLA). Gaps and unequal steps are allowed (a continuous-time AR1,
-#' or Ornstein-Uhlenbeck process); `rho` can be negative only when all the
-#' steps are whole numbers. The precision matrix of the process is
+#' or Ornstein-Uhlenbeck process); `rho` can be negative only when the
+#' smallest step is one unit and the others are whole numbers. Times can be
+#' in any unit (e.g. dates in days for yearly surveys): `rho` is then per
+#' unit (per day; `rho^365.25` per year), estimated as the correlation over
+#' the smallest step, so that its start and bounds do not depend on the
+#' units. The precision matrix of the process is
 #' tridiagonal, so that long series are fast.
 #'
 #' It works for gaussian models, the other families with the Laplace
@@ -135,8 +142,18 @@ pglmm_ar1_nodes <- function(spec, levels, group.name) {
 pglmm_field_ar1 <- function(nodes, rho = NULL) {
   n <- length(nodes)
   steps <- diff(nodes)
+  # (whole: steps in whole units of the times, for INLA's AR1)
   whole <- all(abs(steps - round(steps)) < 1e-8)
-  if (whole) steps <- round(steps)
+  # the unit of the parameter, the smallest step h: phi_i = rho_h^(step_i / h)
+  unit <- if (length(steps)) min(steps) else 1
+  steps <- steps / unit
+  # (negative rho_h only over whole multiples of a step of 1)
+  negative <- whole && abs(unit - 1) < 1e-8 && all(abs(steps - round(steps)) < 1e-8)
+  if (negative) steps <- round(steps)
+  if (!is.null(rho) && rho < 0 && !negative) {
+    phyr_abort("A negative rho needs times whose smallest step is one unit and whose other steps are whole ",
+               "numbers of units (rho^step is then defined); here the smallest step is ", format(unit), ".")
+  }
   # (0-based entries of the upper triangle: the diagonal, then the first
   # superdiagonal)
   i <- c(seq_len(n) - 1L, seq_len(n - 1) - 1L)
@@ -145,8 +162,8 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
   # phi_i = rho^step_i and d (with d_1 = 1), and their derivatives over rho
   parts <- function(par) {
     rho <- rho.of(par)
-    phi <- if (whole) rho^steps else sign(rho) * abs(rho)^steps
-    dphi <- steps * (if (whole) rho^(steps - 1) else abs(rho)^(steps - 1))
+    phi <- if (negative) rho^steps else sign(rho) * abs(rho)^steps
+    dphi <- steps * (if (negative) rho^(steps - 1) else abs(rho)^(steps - 1))
     d <- c(1, 1 - phi^2)
     dd <- c(0, -2 * phi * dphi)
     list(rho = rho, phi = phi, dphi = dphi, d = d, dd = dd)
@@ -157,7 +174,7 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
     c(diag.Q, -s$phi / s$d[-1])
   }
   field <- list(
-    type = "ar1", n = n, i = as.integer(i), j = as.integer(j), nodes = nodes, whole = whole,
+    type = "ar1", n = n, i = as.integer(i), j = as.integer(j), nodes = nodes, whole = whole, unit = unit,
     values = values,
     dvalues = function(par) {
       s <- parts(par)
@@ -168,13 +185,18 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
       # (d / d par = d / d rho (1 - rho^2))
       matrix(c(d.diag, d.off) * (1 - s$rho^2), ncol = 1)
     },
-    par = c(atanh.rho = atanh(if (is.null(rho)) 0.5 else rho)),
-    # (rho > 0 when the steps are not whole numbers: rho^dt; just above zero,
-    # where the derivative of rho^dt for dt < 1 is finite)
-    lower = c(atanh.rho = if (whole) atanh(-0.999) else atanh(1e-4)), upper = c(atanh.rho = atanh(0.999)),
+    par = c(atanh.rho = if (is.null(rho)) atanh(0.5) else atanh(sign(rho) * abs(rho)^unit)),
+    # (rho_h > 0 when it cannot be negative; just above zero, where the
+    # derivative of rho_h^step for step < 1 is finite: rho_h there is no
+    # autocorrelation, not a poorly estimated rho, see
+    # pglmm_field_warn_bound())
+    lower = c(atanh.rho = if (negative) atanh(-0.999) else atanh(1e-4)), upper = c(atanh.rho = atanh(0.999)),
+    lower.is.null = !negative,
     fixed = !is.null(rho),
-    # the parameter reported (rho), and its profile scale s = exp(k par)
-    what = "rho", natural = function(par) tanh(par[[1]]), unnatural = function(x) c(atanh.rho = atanh(x)), k = 2
+    # the parameter reported (rho, per unit of the times), and its profile
+    # scale s = exp(k par)
+    what = "rho", natural = function(par) pglmm_ar1_rho(tanh(par[[1]]), unit),
+    unnatural = function(x) c(atanh.rho = atanh(sign(x) * abs(x)^unit)), k = 2
   )
   # (closed forms: no factorization)
   field$factor <- function(par) parts(par)
@@ -189,6 +211,10 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
   }
   field
 }
+
+# rho per unit of the times from rho_h, the correlation over the unit h of
+# the parameter of pglmm_field_ar1() (rho_h is negative only for h = 1)
+pglmm_ar1_rho <- function(rho.h, unit) sign(rho.h) * abs(rho.h)^(1 / unit)
 
 # The precision of an AR1 term of cov_ranef for the levels of a grouping
 # variable, in the format of pglmm_mesh_tree_info(): the field over the

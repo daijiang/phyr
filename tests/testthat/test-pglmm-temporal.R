@@ -18,8 +18,10 @@ temporal_data <- function(nt = 30, nsp = 10, rho = 0.7, seed = 1, drop = NULL) {
 test_that("the AR1 field is the precision matrix of rho^|t - t'|, with its derivatives", {
   for (times in list(c(1, 2, 3, 5, 6, 10), c(0, 0.4, 1.7, 2, 3.25))) {
     f <- pglmm_field_ar1(times)
-    for (rho in c(0.3, 0.8, if (f$whole) -0.4)) {
-      par <- atanh(rho)
+    for (rho in c(0.3, 0.8, if (!f$lower.is.null) -0.4)) {
+      # (the parameter: atanh of the correlation over the smallest step)
+      par <- f$unnatural(rho)
+      expect_equal(f$natural(par), rho)
       Q <- as.matrix(pglmm_field_Q(f, par))
       expect_equal(solve(Q), rho^abs(outer(times, times, "-")), tolerance = 1e-10)
       expect_equal(f$logdet(f$factor(par)), as.numeric(determinant(Q)$modulus), tolerance = 1e-10)
@@ -167,4 +169,34 @@ test_that("spatial and temporal terms in one model, with bayes = TRUE and FALSE"
   expect_named(fit.b$spatial$par, c("1|sp__:log.range", "1|year__:atanh.rho"))
   expect_equal(fit.b$spatial$par[["1|year__:atanh.rho"]], atanh(fit.b$spatial$rho[["1|year__"]]))
   expect_equal(rownames(fit.b$spatial$ci), c("1|sp__:range", "1|year__:rho"))
+})
+
+test_that("AR1 terms: rho does not depend on the units of the times", {
+  set.seed(2)
+  nt <- 25
+  u <- as.vector(arima.sim(list(ar = 0.8), nt)) * sqrt(1 - 0.64)
+  d <- data.frame(year = rep(2001:(2000 + nt), each = 5), x = rnorm(5 * nt))
+  d$y <- 0.3 * d$x + u[d$year - 2000] + rnorm(nrow(d))
+  d$yr <- as.character(d$year)
+  fit.years <- pglmm(y ~ x + (1 | year__), data = d, cov_ranef = list(year = pglmm_ar1()), REML = FALSE)
+  # the same times in tenths of a year: the same fit, with rho per tenth
+  d$t10 <- 10 * d$year
+  fit.tenths <- pglmm(y ~ x + (1 | yr__), data = d, cov_ranef = list(yr = pglmm_ar1(~ t10, data = d, group = "yr")),
+                      REML = FALSE)
+  expect_equal(fit.tenths$logLik, fit.years$logLik, tolerance = 1e-6)
+  expect_equal(fit.tenths$spatial$rho[[1]]^10, fit.years$spatial$rho[[1]], tolerance = 1e-4)
+  ci.years <- confint(fit.years, parm = "1|year__:rho")
+  ci.tenths <- confint(fit.tenths, parm = "1|yr__:rho")
+  expect_equal(as.vector(ci.tenths)^10, as.vector(ci.years), tolerance = 1e-3)
+  # dates in days (steps of 365 and 366): about the same fit
+  d$date <- as.numeric(as.Date(paste0(d$year, "-06-01")))
+  fit.days <- pglmm(y ~ x + (1 | yr__), data = d, cov_ranef = list(yr = pglmm_ar1(~ date, data = d, group = "yr")),
+                    REML = FALSE)
+  expect_equal(fit.days$logLik, fit.years$logLik, tolerance = 1e-3)
+  expect_equal(fit.days$spatial$rho[[1]]^365.25, fit.years$spatial$rho[[1]], tolerance = 1e-3)
+  # a negative rho: only for times one unit apart (and whole numbers of units)
+  expect_error(pglmm(y ~ x + (1 | yr__), data = d, cov_ranef = list(yr = pglmm_ar1(~ t10, data = d, group = "yr",
+                                                                                     rho = -0.3))),
+               "smallest step is 10")
+  expect_error(pglmm_field_ar1(c(0, 0.5, 1.7), rho = -0.5), "negative rho")
 })

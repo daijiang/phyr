@@ -37,8 +37,12 @@ The correlation between the values at times \code{t} and \verb{t'} is
 \verb{rho^|t - t'|}, in the units of the times (for consecutive years, \code{rho}
 is the correlation from one year to the next, the AR1 of \code{glmmTMB::ar1()}
 and of INLA). Gaps and unequal steps are allowed (a continuous-time AR1,
-or Ornstein-Uhlenbeck process); \code{rho} can be negative only when all the
-steps are whole numbers. The precision matrix of the process is
+or Ornstein-Uhlenbeck process); \code{rho} can be negative only when the
+smallest step is one unit and the others are whole numbers. Times can be
+in any unit (e.g. dates in days for yearly surveys): \code{rho} is then per
+unit (per day; \code{rho^365.25} per year), estimated as the correlation over
+the smallest step, so that its start and bounds do not depend on the
+units. The precision matrix of the process is
 tridiagonal, so that long series are fast.
 
 It works for gaussian models, the other families with the Laplace

@@ -195,6 +195,10 @@ pglmm_field_kron <- function(f2, f1) {
     share = if (which.par == 2L) f2$share else f1$share,
     fixed = f1$fixed && f2$fixed
   )
+  # (the other elements of the factor with the parameter: the unit of AR1
+  # terms, ...)
+  with.par <- if (which.par == 2L) f2 else f1
+  for (el in c("unit", "lower.is.null")) field[el] <- list(with.par[[el]])
   field$factor <- function(par) {
     list(f1$factor(if (which.par == 1L) par else f1$par), f2$factor(if (which.par == 2L) par else f2$par))
   }
@@ -296,7 +300,10 @@ pglmm_field_par <- function(fields) {
     stats::setNames(fields[[i]]$field[[what]], paste0(pglmm_field_group_name(fields, g, i), ":",
                                                       names(fields[[i]]$field$par)))
   }))
-  list(par = pick("par"), lower = pick("lower"), upper = pick("upper"))
+  # (lower.is.null: the lower bound is no autocorrelation, as rho_h = 1e-4
+  # of an AR1 term that cannot be negative)
+  null.lower <- unlist(lapply(first, function(i) isTRUE(fields[[i]]$field$lower.is.null)))
+  list(par = pick("par"), lower = pick("lower"), upper = pick("upper"), null.lower = null.lower)
 }
 
 # The gradient over the parameters of pglmm_field_par() from those of each
@@ -908,6 +915,7 @@ pglmm_field_keep <- function(fields) {
   lapply(fields, function(f) {
     list(k = f$k, name = f$name, pos = f$pos, logdetQ = f$logdetQ, mult = f$mult, par = f$field$par,
          lower = f$field$lower, upper = f$field$upper, what = f$field$what, scale.k = f$field$k,
+         unit = f$field$unit, lower.is.null = f$field$lower.is.null,
          share = f$field$share, fixed = f$field$fixed)
   })
 }
@@ -950,7 +958,8 @@ pglmm_field_range_names <- function(object) {
 
 # The estimated parameters of the fields of a fit for their profiles: their
 # names in confint(), their scales s = exp(k par) at the estimates (s.hat)
-# and at their bounds (s.lower, s.upper), k, and what (the parameter reported)
+# and at their bounds (s.lower, s.upper), k, what (the parameter reported)
+# and unit (the unit of the time of AR1 terms, pglmm_field_ar1())
 pglmm_field_profile_info <- function(object) {
   # (one parameter per group of fields that share it, pglmm_field_par(),
   # named by the group: e.g. "site:range")
@@ -966,13 +975,17 @@ pglmm_field_profile_info <- function(object) {
   par <- vapply(seq_along(free), function(j) object$spatial$par[[paste0(group.names[j], ":", names(free[[j]]$par))]], 1)
   lower <- vapply(free, function(f) f$lower[[1]], 1)
   upper <- vapply(free, function(f) if (is.null(f$upper)) Inf else f$upper[[1]], 1)
+  # (the unit of the time of AR1 terms, see pglmm_field_ar1())
+  unit <- vapply(free, function(f) if (is.null(f$unit)) 1 else f$unit, 1)
   list(names = if (length(free)) paste0(group.names, ":", what) else character(0),
-       s.hat = exp(k * par), s.lower = exp(k * lower), s.upper = exp(k * upper), k = k, what = what)
+       s.hat = exp(k * par), s.lower = exp(k * lower), s.upper = exp(k * upper), k = k, what = what, unit = unit)
 }
 
 # The parameter reported (range, rho) for the profile scale s = exp(k par) of
 # pglmm_field_profile_info()
-pglmm_field_natural_of_s <- function(what, s) ifelse(what == "rho", (s - 1) / (s + 1), s)
+pglmm_field_natural_of_s <- function(what, s, unit = 1) {
+  ifelse(what == "rho", pglmm_ar1_rho((s - 1) / (s + 1), unit), s)
+}
 
 # nsim draws (columns) of the spatial term term_name (of variance s2) at the
 # rows of newdata: the values of the columns of the term (e.g. the nodes of
