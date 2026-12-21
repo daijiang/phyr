@@ -589,7 +589,8 @@ pglmm_profile_fun <- function(object) {
   names(scale.factors) <- vnames
   v <- setNames(var.corr$Variance, vnames)
   state <- NULL
-  range.names <- character(0) # (ranges of spatial terms, gaussian fits)
+  range.names <- character(0) # (ranges of spatial terms)
+  fields <- NULL # (spatial terms: restored with the factorization of the fit, below)
 
   if (pglmm_is_laplace(object)) {
     REML <- isTRUE(object$REML)
@@ -603,36 +604,60 @@ pglmm_profile_fun <- function(object) {
     state$v <- rep(0, setup$q)
     state$o <- rep(0, nrow(object$X))
     phi0 <- if (lap$has.disp) pglmm_phi_of(object, lap)
-    # all parameters y: (b for ML), the variances in the order of tnames, (phi)
-    par.hat <- c(if (!REML) as.vector(object$B), v[tnames], phi0)
+    # all parameters y: (b for ML), the variances in the order of tnames,
+    # (phi), then the squares of the ranges of the spatial terms (as for
+    # gaussian fits)
+    range.names <- pglmm_field_range_names(object)
+    range.hat <- if (length(range.names)) exp(object$spatial$par)
+    par.hat <- c(if (!REML) as.vector(object$B), v[tnames], phi0, range.hat^2)
     idx.var.par <- (if (REML) 0 else p) + seq_along(tnames)
-    par.scale <- c(if (!REML) as.vector(object$B.se), 1 / scale.factors[tnames], rep(1, lap$ndisp))
+    idx.range <- length(par.hat) - length(range.names) + seq_along(range.names)
+    par.scale <- c(if (!REML) as.vector(object$B.se), 1 / scale.factors[tnames], rep(1, lap$ndisp), range.hat^2)
     par.scale[!is.finite(par.scale) | par.scale <= 0] <- 1
     lower <- c(if (!REML) rep(-Inf, p), rep(pglmm_var_lb, length(tnames)),
-               if (lap$has.disp) lap$disp.lower)
+               if (lap$has.disp) lap$disp.lower, pglmm_field_range_lower(object)^2)
+    v <- c(v, setNames(range.hat^2, range.names))
+    scale.factors <- c(scale.factors, setNames(rep(1, length(range.names)), range.names))
     last.eval <- new.env(parent = emptyenv())
     ll <- function(y) {
+      last.eval$y <- y
+      lap.y <- lap
+      if (length(idx.range)) {
+        last.eval$md <- NULL
+        if (any(y[idx.range] <= 0)) return(-Inf)
+        updated <- tryCatch(pglmm_laplace_fields(lap, fields, 0.5 * log(y[idx.range])), error = function(e) NULL)
+        if (is.null(updated)) return(-Inf)
+        lap.y <- updated$lap
+        last.eval$fields <- updated$fields
+        last.eval$lap <- lap.y
+        y <- y[-idx.range]
+      }
       par <- y
       par[idx.var.par] <- sqrt(pmax(y[idx.var.par], 0))
-      last.eval$y <- y
-      pglmm_laplace_ll(par, lap, state, REML, fit.beta = REML, keep = last.eval)
+      pglmm_laplace_ll(par, lap.y, state, REML, fit.beta = REML, keep = last.eval)
     }
     grad <- function(y) {
       if (!identical(last.eval$y, y)) ll(y)
       out <- rep(NA_real_, length(y))
       if (is.null(last.eval$md)) return(out)
-      grad.list <- tryCatch(pglmm_laplace_grad(last.eval$md, last.eval$ss, lap, REML, REML, phi = last.eval$phi),
+      lap.y <- if (length(idx.range)) last.eval$lap else lap
+      grad.list <- tryCatch(pglmm_laplace_grad(last.eval$md, last.eval$ss, lap.y, REML, REML, phi = last.eval$phi,
+                                               fields = if (length(idx.range)) last.eval$fields),
                      error = function(e) NULL)
       if (is.null(grad.list)) return(out)
       if (!REML) out[seq_len(p)] <- grad.list$beta
       term.idx <- seq_len(n.terms)
       out[idx.var.par[term.idx]] <- grad.list$theta / (2 * last.eval$ss[term.idx])
       if (sparse.info$has.obs) out[idx.var.par[n.terms + 1]] <- grad.list$s2
-      if (lap$has.disp && !is.null(grad.list$phi)) out[length(out) - lap$ndisp + seq_len(lap$ndisp)] <- grad.list$phi
+      if (lap$has.disp && !is.null(grad.list$phi)) {
+        out[length(out) - length(idx.range) - lap$ndisp + seq_len(lap$ndisp)] <- grad.list$phi
+      }
+      # d / d range^2 = d / d log(range) / (2 range^2)
+      if (length(idx.range)) out[idx.range] <- grad.list$field / (2 * y[idx.range])
       out[!is.finite(out)] <- NA
       out
     }
-    idx.var <- setNames(idx.var.par, tnames)
+    idx.var <- setNames(c(idx.var.par, idx.range), c(tnames, range.names))
   } else if (!is.null(object$samp_var)) {
     # known sampling variances (pglmm_engine_sparse_sv()): all
     # parameters y are the variances of the terms, then the residual variance
@@ -694,7 +719,6 @@ pglmm_profile_fun <- function(object) {
     range.hat <- if (length(range.names)) exp(object$spatial$par)
     par.hat <- c(v[tnames], s2.resid, range.hat^2)
     par.scale <- c(1 / scale.factors[tnames], s2.resid, range.hat^2)
-    fields <- NULL # (with the factorization of the fit, below)
     lower <- c(rep(pglmm_var_lb, n.terms), 1e-8,
                pglmm_field_range_lower(object)^2)
     idx.range <- n.terms + 1 + seq_along(range.names)
@@ -758,7 +782,7 @@ pglmm_profile_fun <- function(object) {
     setup$L <- Matrix::Cholesky(M, perm = TRUE, LDL = isTRUE(setup$ldl), super = !isTRUE(setup$ldl))
   }
   if (pglmm_is_laplace(object)) lap$pre <- setup
-  if (!is.null(object$sparse$fields) && pglmm_engine(object) == "sparse_gaussian" && is.null(object$samp_var)) {
+  if (!is.null(object$sparse$fields) && is.null(object$samp_var)) {
     fields <- pglmm_field_restore(object, setup, start = "fit")
   }
 
@@ -1000,6 +1024,8 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     }
     if (length(var.init) != length(lower)) return(NULL)
     var.init <- pmax(var.init, lower)
+    # spatial terms: their ranges are estimated again (as for gaussian fits)
+    fields <- if (!is.null(sparse.info$fields)) pglmm_field_restore(object, setup, start) else list()
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
@@ -1007,7 +1033,7 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
                                Zz = object$sparse$Zz)
       lap$spec$check(y, size)
       fit <- pglmm_laplace_fit(lap, sparse.info$sf, sparse.info$pairs, var.init, B.init, REML, control.fit$reltol, control.fit$maxit,
-                               cov = FALSE)
+                               cov = FALSE, fields = fields)
       fit$LL
     }
   } else {

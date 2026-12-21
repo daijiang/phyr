@@ -47,9 +47,13 @@ random term of \code{\link[=pglmm]{pglmm()}} such as \code{(1 | site__)}, given 
 \code{cov_ranef = list(site = pglmm_mesh(...))}. The term is then a Gaussian field
 with a Matern covariance (smoothness 1) over space, whose variance and range
 are estimated by \code{pglmm()} (with the sparse precision matrix of the SPDE
-approach of Lindgren et al. 2011). Each site has one location. This is a
-prototype: only gaussian models with \code{bayes = FALSE} (and without
-repulsion for nested terms with the mesh) can use it for now.
+approach of Lindgren et al. 2011). Each site has one location. Gaussian
+models (\code{sparse = TRUE}) and the other families fitted by the Laplace
+approximation (\code{method = "Laplace"}, the default; e.g. poisson, binomial,
+negative binomial) can use it; not yet \code{bayes = TRUE}, \code{method = "PQL"},
+sampling variances (\code{samp_var}), or repulsion in nested terms with the
+mesh. For the Laplace approximation, the standard errors of the fixed
+effects are those for the estimated range (without its uncertainty).
 }
 \details{
 In the fitted model, \code{summary()} gives the range (the distance at which the

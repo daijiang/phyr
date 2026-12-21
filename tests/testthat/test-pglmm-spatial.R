@@ -177,8 +177,8 @@ test_that("models without spatial terms yet give clear errors", {
   m <- pglmm_mesh(s$coords)
   d <- s$data
   d$z <- rpois(nrow(d), 2)
-  expect_error(pglmm(z ~ x + (1 | site__), data = d, family = "poisson", cov_ranef = list(site = m)),
-               "only available for gaussian")
+  expect_error(pglmm(z ~ x + (1 | site__), data = d, family = "poisson", cov_ranef = list(site = m), method = "PQL"),
+               "need method = \"Laplace\"")
   expect_error(pglmm(y ~ x + (1 | site__), data = d, cov_ranef = list(site = m), sparse = FALSE),
                "need sparse = TRUE")
   expect_error(pglmm(y ~ x + (1 | sp__@site__), data = d, cov_ranef = list(site = m, sp = ape::rcoal(8, paste0("sp", 1:8))),
@@ -282,4 +282,108 @@ test_that("slopes of spatial terms (x | site__) are the model with the covarianc
   r.V <- ranef(fit.V)[["x|site__"]]
   expect_equal(r$estimate, r.V$estimate[match(r$site, r.V$site)], tolerance = 1e-5)
   expect_equal(predict(fit, newdata = d[1:20, ]), predict(fit.V, newdata = d[1:20, ]), tolerance = 1e-5)
+})
+
+# count and binary responses with a spatial field (and species effects)
+spatial_glmm_data <- function(n.site = 50, n.sp = 6, seed = 21) {
+  s <- spatial_data(n.site, n.sp = n.sp, seed = seed)
+  d <- s$data
+  eta <- d$y - mean(d$y)
+  set.seed(seed)
+  d$z <- rpois(nrow(d), exp(0.5 * eta))
+  d$b <- rbinom(nrow(d), 1, stats::plogis(eta))
+  list(data = d, coords = s$coords)
+}
+
+test_that("Laplace fits with a mesh term with a fixed range are the models with its covariance matrix", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_glmm_data()
+  d <- s$data
+  pair <- spatial_dense_pair(s, d)
+  sites <- unique(d$site)
+  V <- pair$V.all[sites, sites]
+  for (args in list(list(formula = z ~ x + (1 | sp) + (1 | site__), family = "poisson", REML = TRUE),
+                    list(formula = z ~ x + (1 | sp) + (1 | site__), family = "poisson", REML = FALSE),
+                    list(formula = b ~ x + (1 | sp) + (1 | site__), family = "binomial", REML = TRUE))) {
+    fit <- suppressMessages(do.call(pglmm, c(args, list(data = d, cov_ranef = list(site = pair$mesh)))))
+    fit.V <- suppressMessages(do.call(pglmm, c(args, list(data = d, cov_ranef = list(site = V), standardize_cov = "none"))))
+    info <- paste(args$family, args$REML)
+    expect_equal(fit$logLik, fit.V$logLik, tolerance = 1e-6, info = info)
+    expect_equal(fit$B, fit.V$B, tolerance = 1e-5, info = info)
+    expect_equal(fit$B.se, fit.V$B.se, tolerance = 1e-4, info = info)
+    r <- ranef(fit, condVar = TRUE)[["1|site__"]]
+    r.V <- ranef(fit.V, condVar = TRUE)[["1|site__"]]
+    r.V <- r.V[match(r$site, r.V$site), ]
+    expect_equal(r$estimate, r.V$estimate, tolerance = 1e-5, info = info)
+    expect_equal(r$se, r.V$se, tolerance = 1e-5, info = info)
+    p <- predict(fit, newdata = d[1:30, ], se.fit = TRUE)
+    p.V <- predict(fit.V, newdata = d[1:30, ], se.fit = TRUE)
+    expect_equal(p$fit, p.V$fit, tolerance = 1e-5, info = info)
+    expect_equal(p$se.fit, p.V$se.fit, tolerance = 1e-5, info = info)
+  }
+})
+
+test_that("Laplace fits: the gradient over the log range is that of the likelihood", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_glmm_data()
+  d <- s$data
+  m <- pglmm_mesh(~ X + Y, data = d, group = "site", max.edge = 3)
+  terms <- pglmm_sparse_terms(z ~ x + (1 | sp) + (1 | site__), d, list(site = m))$terms
+  X <- model.matrix(~ x, d)
+  setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
+  lap <- pglmm_laplace_prep(setup, X, d$z, NULL, "poisson", TRUE)
+  updated <- pglmm_laplace_fields(lap, pglmm_field_terms(setup, terms))
+  for (REML in c(TRUE, FALSE)) {
+    par <- c(if (!REML) c(0.1, 0.3), 0.6, 0.4, 0.8, 0.3)
+    ll <- function(log.range) {
+      u <- pglmm_laplace_fields(updated$lap, updated$fields, log.range)
+      state <- new.env()
+      state$beta <- state$beta0 <- c(0.1, 0.3)
+      state$v <- rep(0, setup$q)
+      state$o <- rep(0, nrow(d))
+      keep <- new.env()
+      list(ll = pglmm_laplace_ll(par, u$lap, state, REML, fit.beta = REML, keep = keep), keep = keep, u = u)
+    }
+    at <- ll(log(2.5))
+    grad <- pglmm_laplace_grad(at$keep$md, at$keep$ss, at$u$lap, REML, REML, fields = at$u$fields)$field
+    h <- 1e-4
+    expect_equal(grad, (ll(log(2.5) + h)$ll - ll(log(2.5) - h)$ll) / (2 * h), tolerance = 1e-6, info = paste(REML))
+  }
+})
+
+test_that("Laplace fits: refits and profiles estimate the range again", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_glmm_data(seed = 22)
+  d <- s$data
+  m <- pglmm_mesh(~ X + Y, data = d, group = "site", max.edge = 3)
+  for (REML in c(TRUE, FALSE)) {
+    fit <- suppressMessages(pglmm(z ~ x + (1 | sp) + (1 | site__), data = d, family = "poisson",
+                                  cov_ranef = list(site = m), REML = REML))
+    expect_named(fit$spatial$range, "1|site__")
+    set.seed(4)
+    y.sim <- simulate(fit, nsim = 1)[[1]]
+    d.sim <- d
+    d.sim$z <- y.sim
+    full <- suppressMessages(suppressWarnings(pglmm(z ~ x + (1 | sp) + (1 | site__), data = d.sim, family = "poisson",
+                                                    cov_ranef = list(site = m), REML = REML)))
+    expect_equal(pglmm_refitter(fit)(y.sim), full$logLik, tolerance = 1e-6)
+  }
+  ci <- confint(fit, parm = "1|site__:range")
+  prof <- pglmm_profile_fun(fit)
+  drops <- prof$ll0 - c(prof$prof("1|site__:range", ci[1]^2), prof$prof("1|site__:range", ci[2]^2))
+  expect_equal(drops, rep(stats::qchisq(0.95, 1) / 2, 2), tolerance = 1e-3)
+})
+
+test_that("Laplace fits with nested spatial terms are the models with the Kronecker products", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_glmm_data(n.site = 30, n.sp = 5, seed = 23)
+  d <- s$data
+  pair <- spatial_dense_pair(s, d)
+  sites <- unique(d$site)
+  fm <- b ~ x + (1 | sp) + (1 | site__) + (1 | sp@site__)
+  fit <- suppressMessages(pglmm(fm, data = d, family = "binomial", cov_ranef = list(site = pair$mesh)))
+  fit.V <- suppressMessages(pglmm(fm, data = d, family = "binomial", cov_ranef = list(site = pair$V.all[sites, sites]),
+                                  standardize_cov = "none"))
+  expect_equal(fit$logLik, fit.V$logLik, tolerance = 1e-6)
+  expect_equal(fit$B, fit.V$B, tolerance = 1e-5)
 })

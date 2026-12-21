@@ -349,14 +349,19 @@ pglmm_field_gaussian_optim <- function(setup, fields, scale.factors, pairs, REML
                               verbose, optimizer)
   }
   names(result$field.par) <- names(field.par$par)
-  # a parameter at its bound: the range is not well estimated by the data
-  at.bound <- abs(result$field.par - field.par$lower) < 1e-3 | abs(result$field.par - field.par$upper) < 1e-3
-  if (warn && any(at.bound)) {
-    phyr_warn("The estimated ", paste(names(result$field.par)[at.bound], collapse = ", "),
+  if (warn) pglmm_field_warn_bound(result$field.par, field.par)
+  result
+}
+
+# A warning for estimated parameters of fields (par) at their bounds (those of
+# field.par, pglmm_field_par()): the range is not well estimated by the data
+pglmm_field_warn_bound <- function(par, field.par) {
+  at.bound <- abs(par - field.par$lower) < 1e-3 | abs(par - field.par$upper) < 1e-3
+  if (any(at.bound)) {
+    phyr_warn("The estimated ", paste(names(par)[at.bound], collapse = ", "),
               " is at its bound: the data do not estimate the range well (give a fixed range with ",
               "pglmm_mesh(range = ), or compare a few ranges by their log-likelihood).")
   }
-  result
 }
 
 # The joint optimization of pglmm_field_gaussian_optim()
@@ -459,9 +464,13 @@ pglmm_field_ranges <- function(fields) {
 #' `cov_ranef = list(site = pglmm_mesh(...))`. The term is then a Gaussian field
 #' with a Matern covariance (smoothness 1) over space, whose variance and range
 #' are estimated by `pglmm()` (with the sparse precision matrix of the SPDE
-#' approach of Lindgren et al. 2011). Each site has one location. This is a
-#' prototype: only gaussian models with `bayes = FALSE` (and without
-#' repulsion for nested terms with the mesh) can use it for now.
+#' approach of Lindgren et al. 2011). Each site has one location. Gaussian
+#' models (`sparse = TRUE`) and the other families fitted by the Laplace
+#' approximation (`method = "Laplace"`, the default; e.g. poisson, binomial,
+#' negative binomial) can use it; not yet `bayes = TRUE`, `method = "PQL"`,
+#' sampling variances (`samp_var`), or repulsion in nested terms with the
+#' mesh. For the Laplace approximation, the standard errors of the fixed
+#' effects are those for the estimated range (without its uncertainty).
 #'
 #' In the fitted model, `summary()` gives the range (the distance at which the
 #' correlation of the field is about 0.13), `ranef()` the values of the field
@@ -621,17 +630,35 @@ pglmm_field_stop_term <- function(g, what) {
   phyr_abort("The spatial term of ", g, " (a mesh in cov_ranef) cannot be used with ", what, " yet.")
 }
 
-# Error for a mesh in cov_ranef with a model that the prototype does not fit
-# yet: only gaussian models with the sparse code and bayes = FALSE (no known
-# sampling variances, no random.effects lists)
-pglmm_field_check_model <- function(cov_ranef, family, bayes, sparse, has.sv, prep_re) {
+# Error for a mesh in cov_ranef with a model that is not fitted with it yet:
+# only gaussian models with the sparse code and the other families with the
+# Laplace approximation, with bayes = FALSE (no known sampling variances, no
+# random.effects lists)
+pglmm_field_check_model <- function(cov_ranef, family, bayes, sparse, has.sv, prep_re, laplace = FALSE) {
   if (!any(vapply(cov_ranef, inherits, TRUE, "pglmm_mesh"))) return(invisible(TRUE))
   if (bayes) phyr_abort("Spatial terms (a mesh in cov_ranef) are not available with bayes = TRUE yet.")
-  if (!isTRUE(sparse)) phyr_abort("Spatial terms (a mesh in cov_ranef) need sparse = TRUE.")
-  if (family != "gaussian" || has.sv || !prep_re) {
-    phyr_abort("Spatial terms (a mesh in cov_ranef) are only available for gaussian models for now.")
+  if (family == "gaussian" && !isTRUE(sparse)) phyr_abort("Spatial terms (a mesh in cov_ranef) need sparse = TRUE.")
+  if (has.sv || !prep_re) {
+    phyr_abort("Spatial terms (a mesh in cov_ranef) are not available with sampling variances (samp_var) ",
+               "or random.effects lists yet.")
+  }
+  if (family != "gaussian" && !laplace) {
+    phyr_abort("Spatial terms (a mesh in cov_ranef) need method = \"Laplace\" for families other than gaussian.")
   }
   invisible(TRUE)
+}
+
+# Laplace fits ----
+
+# lap of pglmm_laplace_prep() and the fields (pglmm_field_terms()) for the
+# parameters par of the fields (the estimated ones, in the order of
+# pglmm_field_par(); NULL: those of the fields): the values of Q and log|Q|
+# of the setup (lap$pre), and the products with Q (lap$Qmult)
+pglmm_laplace_fields <- function(lap, fields, par = NULL) {
+  updated <- pglmm_field_update(lap$pre, fields, par)
+  lap$pre <- updated$setup
+  lap$Qmult <- pglmm_laplace_qmult(updated$setup)
+  list(lap = lap, fields = updated$fields)
 }
 
 # Values of spatial fields at sites ----
