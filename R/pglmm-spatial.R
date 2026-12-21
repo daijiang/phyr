@@ -721,7 +721,12 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
   tv <- mesh$graph$tv
   loc <- mesh$loc[, 1:2, drop = FALSE]
   edges <- rbind(tv[, 1:2], tv[, 2:3], tv[, c(3, 1)])
-  site.nodes <- which(Matrix::colSums(A != 0) > 0)
+  # (fmesher stores rounding-sized weights, about 1e-16, next to the weight
+  # 1 of a site at a node: they are not nodes of the site. They stay in A:
+  # dropping them makes the factor of M sparser, but its supernodes narrower
+  # and the selected inverse slower, 0.89 s instead of 0.50 s for 30 species
+  # at 100 sites with (1 | sp__@site__))
+  site.nodes <- which(Matrix::colSums(A > 1e-10) > 0)
   inner <- edges[, 1] %in% site.nodes & edges[, 2] %in% site.nodes
   if (sum(inner) >= 3) edges <- edges[inner, , drop = FALSE]
   edge.len <- sqrt(rowSums((loc[edges[, 1], , drop = FALSE] - loc[edges[, 2], , drop = FALSE])^2))
@@ -1197,10 +1202,15 @@ pglmm_bayes_field_term <- function(z) {
   # mesh), ranef() and predict() take them from the summaries of INLA (rows)
   # instead of from posterior samples
   Dlev <- as(as(z$A.levels %*% to.latent, "generalMatrix"), "CsparseMatrix")
+  # (weights below 1e-10: the rounding-sized weights of fmesher next to the
+  # weight 1 of a site at a node, see pglmm_mesh())
   T.lev <- as(Dlev, "TsparseMatrix")
-  single <- all(abs(T.lev@x - 1) < 1e-12) && !anyDuplicated(T.lev@i) && length(T.lev@i) == nrow(Dlev)
+  real <- abs(T.lev@x) > 1e-10
+  T.i <- T.lev@i[real]
+  T.j <- T.lev@j[real]
+  single <- all(abs(T.lev@x[real] - 1) < 1e-8) && !anyDuplicated(T.i) && length(T.i) == nrow(Dlev)
   report <- if (single) {
-    list(rows = (T.lev@j + 1L)[order(T.lev@i)], labels = labels)
+    list(rows = (T.j + 1L)[order(T.i)], labels = labels)
   } else {
     list(rows = seq_len(nrow(labels)), labels = labels, Dlev = Dlev)
   }
@@ -1210,7 +1220,7 @@ pglmm_bayes_field_term <- function(z) {
               col.labels = z$col.labels, report = report,
               # (the latent values in the support of the levels, for the
               # variational Bayes correction of INLA)
-              vb.rows = sort(unique(T.lev@j + 1L))))
+              vb.rows = sort(unique(T.j + 1L))))
 }
 
 # The model of INLA of a spatial term (term: pglmm_bayes_field_term()), with

@@ -544,6 +544,15 @@ test_that("bayes = TRUE: a mesh term is the SPDE model of INLA, with its summari
   re <- ranef(fit)[["1|site__"]]
   A.sites <- fmesher::fm_basis(m$mesh, loc = s$coords[re$site, ])
   expect_equal(re$estimate, as.vector(A.sites %*% hand$summary.random$idx$mean), tolerance = 1e-6)
+  # (every site is at a node of the default mesh here, though fmesher's A
+  # has rounding-sized weights next to its ones: the summaries of the sites
+  # are those of their nodes, without posterior samples)
+  expect_true(any(m$A@x > 0 & m$A@x < 1e-10))
+  report <- fit$bayes_sparse$report[["1|site__"]]
+  expect_null(report$Dlev)
+  node <- apply(as.matrix(A.sites), 1, which.max)
+  expect_equal(re$sd, hand$summary.random$idx$sd[node], tolerance = 1e-6)
+  expect_equal(re$lower, hand$summary.random$idx[["0.025quant"]][node], tolerance = 1e-6)
   # predictions: at the sites of the data, the fitted values; at new
   # locations, the field from the nodes
   nd <- data.frame(sp = "sp1", site = c("s1", "new"), X = c(s$coords["s1", 1], 5), Y = c(s$coords["s1", 2], 5), x = 0)
