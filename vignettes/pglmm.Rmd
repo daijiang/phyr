@@ -241,6 +241,70 @@ fits <- lapply(trees, function(tr) {
 summary(mice::pool(mice::as.mira(fits)))
 ```
 
+# Spatial random terms (`pglmm_mesh()`)
+
+Sites close to each other are often more alike than distant ones, beyond what the covariates explain. A spatial term treats the sites as a phylogenetic term treats the species: `(1 | site__)` with `cov_ranef = list(site = pglmm_mesh(...))` fits `1|site__`, a Gaussian field over space with a Matern covariance (smoothness 1), and `1|site`, independent among sites. The variance and the range of the field (the distance at which the correlation is about 0.13) are estimated. The field is that of the SPDE approach ([Lindgren et al. 2011](https://doi.org/10.1111/j.1467-9868.2011.00777.x), the model of INLA and sdmTMB): `pglmm_mesh()` builds a triangular mesh over the locations of the sites (with the fmesher package), over which the precision matrix of the field is sparse, so that models with thousands of sites stay fast. Each site has one location.
+
+The data below have 20 species at 100 sites, with a spatial field of range about 3 in a 10 x 10 square:
+
+```{r spatial-data, eval = requireNamespace("fmesher", quietly = TRUE)}
+set.seed(2)
+nsp2 <- 20
+nsite2 <- 100
+phy2 <- ape::rcoal(nsp2, tip.label = paste0("sp", 1:nsp2))
+sites <- data.frame(site = paste0("s", 1:nsite2), X = runif(nsite2, 0, 10), Y = runif(nsite2, 0, 10))
+d2 <- merge(expand.grid(sp = phy2$tip.label, site = sites$site, stringsAsFactors = FALSE), sites)
+d2$x <- rnorm(nrow(d2))
+V_site <- exp(-as.matrix(dist(sites[, c("X", "Y")])) / 1.5)
+surface <- as.vector(t(chol(V_site)) %*% rnorm(nsite2))[match(d2$site, sites$site)]
+u_sp <- rnorm(nsp2, sd = 0.5)[match(d2$sp, phy2$tip.label)]
+d2$y <- 0.3 * d2$x + surface + u_sp + rnorm(nrow(d2))
+d2$count <- rpois(nrow(d2), exp(-0.5 + 0.3 * d2$x + surface + u_sp))
+```
+
+The mesh takes the locations from the data (`~ X + Y`, one location per level of `group`); `plot(mesh)` shows it. A model can have phylogenetic and spatial terms together:
+
+```{r spatial-fit, eval = requireNamespace("fmesher", quietly = TRUE)}
+mesh <- pglmm_mesh(~ X + Y, data = d2, group = "site")
+mesh
+fit_sp <- pglmm(y ~ x + (1 | sp__) + (1 | site__), data = d2, cov_ranef = list(sp = phy2, site = mesh))
+summary(fit_sp)
+```
+
+`ranef()` gives the values of the field at the sites, and `predict()` those at new sites from their locations (the columns of the formula of `pglmm_mesh()`; the non-spatial term `1|site` of a new site is zero with `allow.new.levels = TRUE`). `confint()` gives profile likelihood intervals of the variance and of the range:
+
+```{r spatial-methods, eval = requireNamespace("fmesher", quietly = TRUE)}
+head(ranef(fit_sp)[["1|site__"]])
+new_sites <- data.frame(sp = "sp1", site = c("a", "b"), X = c(2, 8), Y = c(2, 8), x = 0)
+predict(fit_sp, newdata = new_sites, allow.new.levels = TRUE)
+confint(fit_sp, parm = c("1|site__", "1|site__:range"))
+```
+
+The other families are fitted by the Laplace approximation (`method = "Laplace"`, the default), whose standard errors of the fixed effects include the uncertainty of the range (as those of sdmTMB):
+
+```{r spatial-poisson, eval = requireNamespace("fmesher", quietly = TRUE)}
+fit_sp_pois <- pglmm(count ~ x + (1 | sp__) + (1 | site__), data = d2, family = "poisson",
+                     cov_ranef = list(sp = phy2, site = mesh))
+summary(fit_sp_pois)
+```
+
+With the same mesh, the log-likelihoods are those of sdmTMB (gaussian, poisson and binomial models, ML and REML, to 1e-6 or better) and the estimates agree to 5 or 6 digits, with fits faster than those of sdmTMB. Some options:
+
+- The range can be fixed instead of estimated, with `pglmm_mesh(range = )`, e.g. when the data hardly estimate it (`pglmm()` warns when the estimate is at its bound) or to compare a few ranges by their log-likelihood.
+- The default mesh has edges of about a fifteenth of the diameter of the sites (the diagonal of the rectangle around them; `max.edge`); they should be shorter than about a fifth of the range. A coarser mesh is faster, a finer one more accurate for short ranges.
+- Nested terms give each species its own field: `(1 | sp@site__)` independent fields with the same variance and range, and `(1 | sp__@site__)` fields correlated among species by the phylogeny. Their time grows with the number of species times the number of nodes of the mesh. Random slopes such as `(x | site__)` give an effect of `x` that varies smoothly in space.
+- Each spatial term has its own range.
+- `method = "PQL"` and known sampling variances (`samp_var`) are not available with spatial terms yet.
+
+With `bayes = TRUE`, the spatial term is the SPDE model of INLA, with penalized complexity priors on its standard deviation (that of the other terms) and on its range (`prior.range` of `pglmm_mesh()`, by default P(range < a twentieth of the diameter of the sites) = 0.05, a weak prior towards smooth fields). `summary()` and `confint()` give the posterior of the range with the variances, and `ranef()`, `predict()` and `simulate()` work as with `bayes = FALSE`. Nested terms with a phylogeny (`(1 | sp__@site__)`) are not available with `bayes = TRUE` yet; `(1 | sp@site__)` is.
+
+```{r spatial-bayes}
+fit_sp_b <- pglmm(count ~ x + (1 | sp__) + (1 | site__), data = d2, family = "poisson",
+                  cov_ranef = list(sp = phy2, site = mesh), bayes = TRUE)
+summary(fit_sp_b)
+confint(fit_sp_b, parm = c("1|site__", "1|site__:range"), level = 0.9)
+```
+
 # Maximum likelihood or Bayesian fit (`bayes`)
 
 `bayes = FALSE` (the default) estimates the parameters by (restricted) maximum likelihood; `bayes = TRUE` fits the same model with INLA. Both are available for all the families, random slopes, nested terms (with `repulsion`), covariance matrices in `cov_ranef`, `random.effects` lists, offsets and prior weights, and give similar estimates. In simulations of `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)` (200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects agreed to about 0.02, the nested variance and the dispersion parameters to a few percent, and the posterior means of the phylogenetic and site variances were up to about 15% larger than the REML estimates (their posteriors are skewed to the right).

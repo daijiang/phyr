@@ -17,6 +17,8 @@
 
 ## New features
 
+* Spatial random terms: `pglmm_mesh()` builds a mesh over the locations of the sites, given in `cov_ranef` as a phylogeny (`cov_ranef = list(site = pglmm_mesh(~ X + Y, data = d, group = "site"))` with `(1 | site__)`). The term is a Gaussian field with a Matern covariance (the SPDE approach of INLA and sdmTMB, with a sparse precision matrix), whose variance and range are estimated (or the range fixed, `pglmm_mesh(range = )`). It works for gaussian models, the other families with the Laplace approximation (whose standard errors of the fixed effects include the uncertainty of the range), and `bayes = TRUE` (the SPDE model of INLA, with a penalized complexity prior on the range, `prior.range`); with nested terms (`(1 | sp@site__)`, species-specific fields; `(1 | sp__@site__)`, fields correlated by the phylogeny, not yet with `bayes = TRUE`) and slopes (`(x | site__)`). `summary()` shows the ranges; `ranef()` gives the field at the sites, `predict()` and `simulate()` at new sites from their locations, and `confint()` profile (or credible) intervals of the ranges. Log-likelihoods are those of sdmTMB with the same mesh, with faster fits. See the section "Spatial random terms" of `vignette("pglmm")`.
+* `bayes = TRUE` with `sparse_method = "flow"`: `offset()` is now available.
 * `pglmm(ziformula = )`: the probability of zero inflation can depend on covariates, as in `glmmTMB()`, for `poisson`, `nbinomial` and `binomial` (logit link) models and the zero-inflated families (`bayes = FALSE`). The coefficients are in `zi.coef`, with `zi.se` and `zi.cov`; `predict()`, `simulate()`, `confint()`, `tidy()`, `anova()`, the likelihood ratio tests, emmeans (`component = "zi"`) and ggeffects support them.
 * `family = "zeroinflated.binomial"` with `bayes = FALSE`.
 * `samp_var` argument: known sampling variances of gaussian observations, for phylogenetic meta-analyses (as `metafor::rma.mv()`, and much faster with large phylogenies), and `pglmm_heterogeneity()` (I2 of each term, phylogenetic heritability, test of residual heterogeneity), also shown by `summary()`.
@@ -31,6 +33,7 @@
 
 ## Faster
 
+* Crossed models with many levels in both terms (e.g. `(1 | sp__) + (1 | site)` with hundreds of species and sites), whose sparse factorizations are nearly dense, are fitted with dense factorizations when a timing at the start shows them to be faster: 1.5 to 3.3 times faster for such models (e.g. 15.8 to 4.8 seconds with 200 species at 1000 sites). `options(phyr.dense = TRUE)` or `FALSE` forces the choice.
 * `confint()` is 1.2 to 1.6 times faster on one core, and about 2 to 3 times faster with 4 cores.
 * `cor_phylo()` is 3 to 9 times faster with the new default `method = "lbfgs"`.
 
