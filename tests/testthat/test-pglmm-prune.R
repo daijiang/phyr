@@ -77,3 +77,68 @@ test_that("pruned terms: the same fits, profiles, refits and predictions", {
   check(g ~ x + (1 | site__) + (1 | sp__@site), cov_ranef = list(sp = s$phy, site = mesh))
   check(count ~ x + (1 | site__) + (1 | sp__@site), family = "poisson", cov_ranef = list(sp = s$phy, site = mesh))
 })
+
+test_that("nested terms with a mesh: only the values needed, with the same field, fits and refits", {
+  skip_if_not_installed("fmesher")
+  s <- prune_data(30, 40, 0.25)
+  set.seed(6)
+  coords <- data.frame(site = paste0("s", 1:40), X = runif(40, 0, 10), Y = runif(40, 0, 10))
+  coords[2, 2:3] <- coords[1, 2:3] # (two sites at the same location)
+  mesh <- pglmm_mesh(~ X + Y, data = coords, group = "site")
+
+  # the field: covariance matrix, derivatives, products and conditional means
+  basis <- pglmm_mesh_basis(mesh$A[coords$site, ])
+  reduced <- pglmm_field_reduced(pglmm_field_spde(mesh), basis$W)
+  r <- reduced$n
+  tree <- phylo_precision(s$phy)
+  n.nodes <- nrow(tree$Q)
+  par <- c(log.range = log(2))
+  set.seed(7)
+  observed <- matrix(FALSE, r, n.nodes)
+  observed[, 1:30] <- runif(r * 30) < 0.15
+  independent <- list(parent = integer(30), edge.len = rep(1, 30))
+  for (tr in list(tree, independent)) {
+    nodes <- length(tr$parent)
+    pruned <- pglmm_field_pruned(tr, reduced, observed[, seq_len(nodes)])
+    expect_lt(pruned$n, 0.9 * r * nodes)
+    C <- reduced$factor(par)$C
+    V <- if (nodes == 30) diag(30) else as.matrix(Matrix::solve(tree$Q))
+    whole <- kronecker(V, C)
+    keep <- pruned$columns
+    Q <- as.matrix(pglmm_field_Q(pruned, par))
+    in.data <- which(observed[, seq_len(nodes)][keep])
+    expect_equal(solve(Q)[in.data, in.data], whole[keep[in.data], keep[in.data]], tolerance = 1e-6, ignore_attr = TRUE)
+    state <- pruned$factor(par)
+    expect_equal(pruned$logdet(state), as.numeric(determinant(Q)$modulus), tolerance = 1e-8)
+    h <- 1e-5
+    expect_equal((pruned$values(par + h) - pruned$values(par - h)) / (2 * h), pruned$dvalues(par)[, 1], tolerance = 1e-5)
+    logdet <- function(p) pruned$logdet(pruned$factor(p))
+    expect_equal((logdet(par + h) - logdet(par - h)) / (2 * h), pruned$dlogdet(par, pruned$factor(par)), tolerance = 1e-6)
+    b <- rnorm(pruned$n)
+    expect_equal(pruned$solve(pruned$factor(par), b), solve(Q, b), tolerance = 1e-6)
+  }
+
+  results <- function(formula, family, REML, prune) {
+    if (!prune) local_mocked_bindings(pglmm_field_pruned = function(...) NULL, .package = "phyr")
+    m <- suppressWarnings(suppressMessages(pglmm(formula, data = s$d, family = family, cov_ranef = list(sp = s$phy, site = mesh),
+                                                 REML = REML, add.obs.re = FALSE)))
+    fields <- pglmm_field_restore_reduced(m)$fields
+    expect_identical(any(vapply(fields, function(f) f$field$type == "pruned", TRUE)), prune)
+    list(m = m, refit = pglmm_refitter(m)(m$Y), profile = pglmm_profile_fun(m)$prof(names(m$sparse$theta)[length(m$sparse$theta)], 0.4))
+  }
+  check <- function(formula, family = "gaussian", REML = FALSE) {
+    r1 <- results(formula, family, REML, TRUE)
+    r0 <- results(formula, family, REML, FALSE)
+    expect_equal(r1$m$logLik, r0$m$logLik, tolerance = 1e-7)
+    expect_equal(r1$m$B, r0$m$B, tolerance = 1e-4)
+    expect_equal(r1$m$B.se, r0$m$B.se, tolerance = 1e-3)
+    expect_equal(r1$m$spatial$range, r0$m$spatial$range, tolerance = 1e-2)
+    expect_equal(r1$m$sparse$u, r0$m$sparse$u, tolerance = 1e-2, ignore_attr = TRUE)
+    expect_equal(r1$refit, r0$refit, tolerance = 1e-6)
+    expect_equal(r1$profile, r0$profile, tolerance = 1e-6)
+  }
+  check(g ~ x + (1 | sp__) + (1 | sp__@site__))
+  check(g ~ x + (1 | site__) + (1 | site__@sp__), REML = TRUE)
+  check(count ~ x + (1 | sp) + (1 | sp__@site__), family = "poisson")
+  check(count ~ x + (1 | site__) + (1 | sp@site__), family = "poisson")
+})

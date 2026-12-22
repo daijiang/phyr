@@ -70,3 +70,126 @@ pglmm_prune_terms <- function(terms) {
   }
   if (pruned) terms
 }
+
+# Nested terms with a mesh, e.g. sp__@site__ ----------------------------------
+#
+# With the field reduced to the r values w of pglmm_field_reduced()
+# (covariance matrix C, e.g. the sites), the term has r values for each node v
+# of the phylogeny: x_v = x_parent(v) + e_v, e_v ~ N(0, len_v C). The data
+# depend on those of the observed combinations only, and those of x_v in a set
+# U_v depend on the values of its parent in the same set only, so that x_v is
+# only needed for the union U_v of the sets of its descendants. The prior of
+# these values is exact, x_v[U_v] ~ N(x_parent[U_v], len_v C[U_v, U_v]), with
+# the precision matrix
+#   sum_v (x_v - x_parent)[U_v]' (len_v C[U_v, U_v])^-1 (x_v - x_parent)[U_v]
+# (independent levels, e.g. sp@site__: no parents). The sets of the nodes that
+# need nearly all the values are complete, which avoids many inverses.
+
+# tree: parent and edge.len; reduced: the field of the mesh; observed: matrix
+# (r x nodes) of the values used by the data. NULL if there is little to gain
+pglmm_field_pruned <- function(tree, reduced, observed) {
+  r <- nrow(observed)
+  n.nodes <- ncol(observed)
+  parent <- as.integer(tree$parent)
+  len <- tree$edge.len
+  level <- integer(n.nodes)
+  up <- parent
+  while (any(up > 0)) {
+    level <- level + (up > 0)
+    up[up > 0] <- parent[up[up > 0]]
+  }
+  # needed: the sets U_v; ancestors: 1 for the ancestors (rows) of each node
+  # (columns), itself included
+  needed <- observed
+  for (v in order(-level)) if (parent[v] > 0) needed[, parent[v]] <- needed[, parent[v]] | needed[, v]
+  needed[, colSums(needed) > 0.8 * r] <- TRUE
+  if (sum(needed) > 0.9 * length(needed)) return(NULL)
+  ancestors <- diag(n.nodes)
+  for (v in order(level)) if (parent[v] > 0) ancestors[, v] <- ancestors[, v] + ancestors[, parent[v]]
+
+  # the different sets, whose inverses P = C[U, U]^-1 are computed once
+  key <- apply(needed, 2, function(z) paste(which(z), collapse = " "))
+  first <- which(!duplicated(key))
+  sets <- lapply(first, function(v) which(needed[, v]))
+  set.of <- match(key, key[first])
+  start <- cumsum(c(0, lengths(sets)^2))
+  id <- matrix(0L, r, n.nodes)
+  id[needed] <- seq_len(sum(needed))
+  n <- sum(needed)
+  # the entries of the upper triangle of Q (row, col), and the elements of
+  # the matrices P (from) that they are the sums of (times coef)
+  parts <- lapply(which(colSums(needed) > 0), function(v) {
+    set <- sets[[set.of[v]]]
+    size <- length(set)
+    own <- id[set, v]
+    a <- rep(seq_len(size), size)
+    b <- rep(seq_len(size), each = size)
+    from <- start[set.of[v]] + seq_len(size^2)
+    half <- a <= b
+    out <- list(row = own[a[half]], col = own[b[half]], from = from[half], coef = rep(1 / len[v], sum(half)))
+    if (parent[v] > 0) {
+      above <- id[set, parent[v]]
+      i <- c(above[a[half]], pmin(above[a], own[b]))
+      j <- c(above[b[half]], pmax(above[a], own[b]))
+      out <- list(row = c(out$row, i), col = c(out$col, j), from = c(out$from, from[half], from),
+                  coef = c(out$coef, out$coef, rep(-1 / len[v], size^2)))
+    }
+    out
+  })
+  bind <- function(what) unlist(lapply(parts, `[[`, what))
+  entry <- (bind("col") - 1) * n + bind("row")
+  entries <- sort(unique(entry))
+  map <- Matrix::sparseMatrix(i = match(entry, entries), j = bind("from"), x = bind("coef"),
+                              dims = c(length(entries), start[length(start)]))
+  rm(parts, entry)
+  counts <- tabulate(set.of, length(sets))
+
+  # the matrices P and log|C[U, U]| at the last parameters
+  cache <- new.env(parent = emptyenv())
+  at <- function(par) {
+    if (!identical(cache$par, unname(par))) {
+      cache$par <- NULL
+      state <- reduced$factor(par)
+      chol.C <- lapply(sets, function(set) chol(state$C[set, set, drop = FALSE]))
+      cache$state <- list(C = state$C, P = lapply(chol.C, chol2inv),
+                          logdet = vapply(chol.C, function(R) 2 * sum(log(diag(R))), 1))
+      cache$par <- unname(par)
+    }
+    cache$state
+  }
+  # covariance matrix of the values of all nodes times B (r x nodes)
+  times.cov <- function(C, B) ((C %*% (B %*% t(ancestors))) * rep(len, each = r)) %*% ancestors
+  embed <- function(b) {
+    out <- matrix(0, r, n.nodes)
+    out[needed] <- b
+    out
+  }
+  out <- reduced[intersect(c("par", "lower", "upper", "fixed", "what", "natural", "unnatural", "k", "share"), names(reduced))]
+  field <- pglmm_field_pattern(c(out, list(
+    type = "pruned", n = n, i = as.integer((entries - 1) %% n), j = as.integer((entries - 1) %/% n),
+    values = function(par) pglmm_spmv(map, unlist(at(par)$P)),
+    dvalues = function(par) {
+      # dP = -P dC P
+      minus.dC <- reduced$minus.dcov(par)
+      P <- at(par)$P
+      dP <- lapply(seq_along(sets), function(s) P[[s]] %*% minus.dC[sets[[s]], sets[[s]], drop = FALSE] %*% P[[s]])
+      matrix(pglmm_spmv(map, unlist(dP)), ncol = 1)
+    },
+    factor = function(par) at(par),
+    logdet = function(state) -sum(counts * state$logdet) - sum(colSums(needed) * log(len)),
+    dlogdet = function(par, state) {
+      if (!length(par)) return(numeric(0))
+      minus.dC <- reduced$minus.dcov(par)
+      sum(counts * vapply(seq_along(sets), function(s) sum(state$P[[s]] * minus.dC[sets[[s]], sets[[s]]]), 1))
+    },
+    # Q^-1 b
+    solve = function(state, b) times.cov(state$C, embed(b))[needed]
+  )))
+  # the values of all nodes (r x nodes) given those u of the term: their
+  # conditional means
+  field$expand <- function(par, u) {
+    reduced$expand(par, times.cov(at(par)$C, embed(as.vector(pglmm_field_Q(field, par) %*% u))))
+  }
+  field$columns <- which(needed)
+  field
+}

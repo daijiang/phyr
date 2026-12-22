@@ -37,6 +37,7 @@
 
 ## Faster
 
+* `pglmm()` with nested terms of a mesh (`(1 | sp__@site__)`, `(1 | sp@site__)`) in data without all the combinations: the parameters are estimated without the values of the field that no observation needs, with the same likelihood and estimates: fits are up to 2 times (`sp__@site__`) and 6 times (`sp@site__`) faster with 10% of the combinations, and bootstrap refits as much.
 * `pglmm()` with a nested term of a phylogeny (`(1 | sp__@site)`, `(1 | site@sp__)`), for all families, when many species are not observed at many sites: the parameters are estimated with the phylogeny pruned at each site to the species observed there, with the same likelihood and estimates: fits, `confint()` and bootstrap refits are about 2 times faster with 30% of the combinations, and up to 4 times with 10% (300 species at 200 sites: 2.5 s to 0.65 s).
 * Gaussian `pglmm()` with a nested term (`(1 | sp__@site)`, `(1 | sp@site__)` with a covariance matrix, ...) and complete data (all combinations of the two variables, with the same number of observations, and random intercepts of these variables only): the variances are estimated with the eigenvectors of the covariance matrix instead of sparse factorizations, with the same likelihood: fits are 4 to 9 times faster (300 species at 50 sites: 2.3 s to 0.25 s), and `confint()` and bootstrap refits more.
 * `pglmm()` with nested terms of a mesh: the matrix of all the nodes is not factorized any more; the random effects of the nodes are computed from those at the sites (40 species at 60 sites: 4.6 s to 2.9 s).

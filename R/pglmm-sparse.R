@@ -525,6 +525,8 @@ pglmm_sparse_nested_var <- function(ctx, group.name, phy, repul) {
   if (!phy) {
     I <- Matrix::Diagonal(nlevels(group.factor))
     return(list(A = I, H = I, logdetF = 0, col = as.integer(group.factor), var = rep(1, ctx$n),
+                # (no parents, see pglmm_field_pruned())
+                tree = list(parent = integer(nlevels(group.factor)), edge.len = rep(1, nlevels(group.factor))),
                 col.labels = levels(group.factor)))
   }
   tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)

@@ -1124,6 +1124,9 @@ pglmm_field_expand <- function(u, setup.reduced, setup, fields, terms) {
       field <- fields[[f]]$field
       if (identical(field$type, "reduced")) {
         u.k <- as.vector(field$expand(field$par, matrix(u.k)))
+      } else if (identical(field$type, "pruned")) {
+        U <- field$expand(field$par, u.k)
+        u.k <- as.vector(if (field$mesh.first) U else t(U))
       } else if (identical(field$type, "kron")) {
         # (the first factor varies the fastest)
         U <- matrix(u.k, field$factors[[1]]$n)
@@ -1274,8 +1277,25 @@ pglmm_field_term_nested <- function(ctx, rt, term1, term2) {
       if (any(vapply(parts, is.null, TRUE))) return(NULL)
       f1 <- field.of(parts[[1]])
       f2 <- field.of(parts[[2]])
-      list(Z = as(row_kronecker(rows.of(parts[[1]], f1$n), rows.of(parts[[2]], f2$n)), "CsparseMatrix"),
-           field = pglmm_field_kron(f2, f1))
+      Z <- as(row_kronecker(rows.of(parts[[1]], f1$n), rows.of(parts[[2]], f2$n)), "CsparseMatrix")
+      # data without all the combinations: without the values that they do not
+      # need (pglmm_field_pruned())
+      is.reduced <- c(identical(f1$type, "reduced"), identical(f2$type, "reduced"))
+      if (sum(is.reduced) == 1 && ncol(Z) >= 1000) {
+        tree <- parts[[which(!is.reduced)]]$tree
+        used <- matrix(Matrix::colSums(Z != 0) > 0, f1$n, f2$n)
+        order.columns <- matrix(seq_len(ncol(Z)), f1$n, f2$n)
+        if (is.reduced[2]) {
+          used <- t(used)
+          order.columns <- t(order.columns)
+        }
+        pruned <- if (!is.null(tree)) pglmm_field_pruned(tree, if (is.reduced[1]) f1 else f2, used)
+        if (!is.null(pruned)) {
+          pruned$mesh.first <- is.reduced[1]
+          return(list(Z = Z[, order.columns[pruned$columns], drop = FALSE], field = pruned))
+        }
+      }
+      list(Z = Z, field = pglmm_field_kron(f2, f1))
     }
   )
 }
@@ -1377,6 +1397,7 @@ pglmm_field_reduced <- function(field, W) {
     factor = function(par) at(par),
     logdet = function(state) state$logdet,
     dlogdet = function(par, state) if (length(par)) sum(state$Q * dSS(par)) else numeric(0),
+    minus.dcov = dSS, # (-dC, for pglmm_field_pruned())
     # the values of all nodes of the mesh given those of W w (the columns of
     # U): their conditional means Q^-1 W' (W Q^-1 W')^-1 U
     expand = function(par, U) at(par)$S %*% (at(par)$Q %*% U)

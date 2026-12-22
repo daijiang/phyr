@@ -741,7 +741,7 @@ pglmm_laplace_curvature <- function(mode, sd.terms, lap, state, fit.beta, phi = 
 # NULL when they are not available
 pglmm_field_direction <- function(f, v) {
   field <- f$field
-  if (length(field$par) != 1 || !field$type %in% c("spde", "ar1", "kron", "reduced")) return(NULL)
+  if (length(field$par) != 1 || !field$type %in% c("spde", "ar1", "kron", "reduced", "pruned")) return(NULL)
   dQv <- as.vector(pglmm_field_dQ_mult(field, v))
   list(dQv = dQv, Qi.dQv = as.vector(pglmm_field_solve(field, f$state, dQv)))
 }
@@ -761,6 +761,7 @@ pglmm_field_solve <- function(field, state, B) {
     return(t(as.matrix(pglmm_field_solve(factors[[2]], state[[2]], t(left)))))
   }
   if (identical(field$type, "reduced")) return(state$C %*% as.matrix(B))
+  if (identical(field$type, "pruned")) return(field$solve(state, as.vector(B)))
   chol.Q <- if (methods::is(state, "CHMfactor")) state else Matrix::Cholesky(pglmm_field_Q(field))
   Matrix::solve(chol.Q, B, system = "A")
 }
