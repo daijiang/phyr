@@ -14,7 +14,7 @@
 #   Q_ii = 1 / d_i + phi_i^2 / d_(i+1)  (the last: 1 / d_n),
 #   Q_(i,i+1) = -phi_i / d_(i+1),
 # with log|Q| = -sum(log(d_i)), and draws from the recursion. It is a field
-# of pglmm-spatial.R (values, dvalues, factor, logdet, dlogdet, sample) with
+# of pglmm-fields.R (values, dvalues, factor, logdet, dlogdet, sample) with
 # one parameter, par = atanh(rho_h), the correlation over the smallest step
 # h between the times (the unit of the parameter: rho_h = rho^h, so that its
 # start and bounds do not depend on the units of the times, e.g. days for
