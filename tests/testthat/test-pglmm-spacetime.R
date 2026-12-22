@@ -179,3 +179,25 @@ test_that("bayes = TRUE: 1|site__@year__ as the fields of INLA grouped by an AR1
   expect_equal(unname(fixed$spatial$rho), 0.5)
   expect_equal(nrow(fixed$spatial$ci), 1)
 })
+
+test_that("pglmm_plot_ranef() has the covariance matrices of spatial and temporal terms", {
+  skip_if_not_installed("fmesher")
+  set.seed(1)
+  xy <- data.frame(site = paste0("t", 1:12), X = runif(12, 0, 10), Y = runif(12, 0, 10))
+  d <- merge(expand.grid(sp = letters[1:6], site = xy$site, year = 1:4), xy)
+  d <- d[runif(nrow(d)) < 0.5, ]
+  d$y <- rnorm(nrow(d))
+  mesh <- pglmm_mesh(~ X + Y, data = d, group = "site", max.edge = c(2.5, 5), range = 4)
+  m <- suppressMessages(pglmm(y ~ 1 + (1 | site) + (1 | sp@year__) + (1 | site__@year__), data = d,
+                              cov_ranef = list(site = mesh, year = pglmm_ar1(rho = 0.5))))
+  vcv <- pglmm_plot_ranef(m, show.image = FALSE)$vcv
+  expect_named(vcv, names(m$random.effects))
+  same <- function(x) outer(as.character(x), as.character(x), "==")
+  rho.t <- 0.5^abs(outer(m$data$year, m$data$year, "-"))
+  expect_equal(vcv[["1|site"]], same(m$data$site) * 1, ignore_attr = TRUE)
+  expect_equal(vcv[["1|sp@year__"]], same(m$data$sp) * rho.t, ignore_attr = TRUE)
+  # (separable: the ratio of the covariance to that within a year is rho^|t - t'|)
+  v <- vcv[["1|site__@year__"]]
+  i <- which(m$data$site == m$data$site[1])
+  expect_equal(v[i, i] / v[i[1], i[1]], rho.t[i, i], ignore_attr = TRUE)
+})

@@ -438,7 +438,7 @@ prep_dat_pglmm <- function(formula, data, cov_ranef = NULL, repulsion = FALSE,
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   data <- as.data.frame(data) # in case of tibbles
   re <- pglmm_parse_re(formula, data)
-  formula.nobars <- reformulas::nobars(re$formula) # fixed terms
+  formula.nobars <- pglmm_nobars(re$formula) # fixed terms
   terms <- re$terms
 
   # grouping variables as factors, with the levels in the order of appearance
@@ -502,10 +502,23 @@ pglmm_dense_random_effects <- function(object) {
   if (!is.list(cov.ranef)) cov.ranef <- NULL # NA without covariance matrices
   # (fits of phyr < 1.9.7 have TRUE or FALSE, or nothing: TRUE)
   standardize <- if (is.null(object$standardize_cov)) "det" else object$standardize_cov
-  suppressMessages(prep_dat_pglmm(
+  field.vars <- names(cov.ranef)[vapply(cov.ranef, inherits, TRUE, what = "pglmm_field_spec")]
+  # (spatial and temporal variables: identity matrices, replaced below)
+  for (g in field.vars) {
+    lev <- unique(as.character(object$data[[g]]))
+    cov.ranef[[g]] <- diag(length(lev))
+    dimnames(cov.ranef[[g]]) <- list(lev, lev)
+  }
+  out <- suppressMessages(prep_dat_pglmm(
     object$formula_original, object$data, cov.ranef, repulsion = repul, family = object$family,
     add.obs.re = "1|obs" %in% names(object$random.effects), standardize_cov = standardize
   ))
+  if (length(field.vars)) {
+    field.cov <- pglmm_field_obs_cov(object)
+    out$random.effects[names(field.cov)] <- lapply(field.cov, list)
+    out$cov_ranef_updated <- out$cov_ranef_updated[setdiff(names(out$cov_ranef_updated), field.vars)]
+  }
+  out
 }
 
 # One term of pglmm_parse_re() (with the repulsion of pglmm_re_repulsion())

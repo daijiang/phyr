@@ -48,6 +48,7 @@
 
 ## Faster
 
+* `pglmm()`: fits of small data sets are up to 8 times faster (560 observations of 40 species, `(1 | sp) + (1 | site)`: 0.11 s to 0.013 s for a gaussian model, 0.13 s to 0.03 s for a poisson one): the choice between sparse and dense factorizations ran garbage collections that took most of their time.
 * Fits of `pglmm()` with nested terms of a mesh, or of a phylogeny in data without all the combinations, do not build nor keep the precision matrix of all the nodes any more: fits with a mesh are 1.2 to 1.6 times faster and 8 to 39 times smaller (100 species at 100 sites: 213 MB to 5.5 MB). `ranef(condVar = TRUE)` of fits with `sp__@site__` is about 10 times faster, and `simulate(re.form = NA)` takes hundredths of a second instead of up to 20 seconds. `predict(se.fit = TRUE)` of these fits does not need the matrix either, also for new sites and combinations, and is 7 to 10 times faster for fits with `sp__@site__`.
 * `pglmm()` with nested terms of a mesh (`(1 | sp__@site__)`, `(1 | sp@site__)`) in data without all the combinations: the parameters are estimated without the values of the field that no observation needs, with the same likelihood and estimates: fits are up to 2 times (`sp__@site__`) and 6 times (`sp@site__`) faster with 10% of the combinations, and bootstrap refits as much.
 * `pglmm()` with a nested term of a phylogeny (`(1 | sp__@site)`, `(1 | site@sp__)`), for all families, when many species are not observed at many sites: the parameters are estimated with the phylogeny pruned at each site to the species observed there, with the same likelihood and estimates: fits, `confint()` and bootstrap refits are about 2 times faster with 30% of the combinations, and up to 4 times with 10% (300 species at 200 sites: 2.5 s to 0.65 s).
@@ -65,6 +66,8 @@
 
 ## Bug fixes
 
+* `pglmm()`: models with a response that is a call and no fixed term, e.g. `log(y) ~ (1 | sp)` or `cbind(k, n - k) ~ (1 | sp)`, no longer stop with "object 'y' not found" (nor `update(fit, . ~ . - x)`, which gives such formulas).
+* `pglmm_plot_ranef()` (`pglmm_plot_re()`) works with spatial (`pglmm_mesh()`) and temporal (`pglmm_ar1()`) terms, whose covariance matrices are those at the estimated range and `rho` (it stopped with "object 'Vphy' not found").
 * `pglmm_boot_LRT(ncores > 1)` crashed on macOS with Apple's Accelerate BLAS (forked processes); it now uses R sessions there.
 * `cor_phylo(boot = )` gave different results depending on whether future.apply was installed.
 * `pglmm(method = "Laplace", repulsion = TRUE)`: the mode of the random effects could be a saddle point, giving wrong estimates without a warning.

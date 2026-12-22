@@ -1200,6 +1200,26 @@ pglmm_field_fit_terms <- function(object, lazy = FALSE) {
                      repulsion = if (length(repul)) repul else FALSE, lazy = lazy)$terms
 }
 
+# The covariance matrices of the observations of the spatial and temporal
+# terms of a fit (bayes = FALSE or TRUE), Z Q^-1 Z' at the estimated (or fixed)
+# ranges and correlations, relative to the variances of the terms; named by term
+pglmm_field_obs_cov <- function(object) {
+  terms <- Filter(function(z) !is.null(z$field), pglmm_field_fit_terms(object))
+  names(terms) <- vapply(terms, function(z) z$name, "")
+  lapply(terms, function(z) {
+    par <- z$field$par
+    what <- pglmm_field_pars(z$field)$what
+    if ("range" %in% what) par[what == "range"] <- log(object$spatial$range[[z$name]])
+    if ("rho" %in% what) par[what == "rho"] <- atanh(object$spatial$rho[[z$name]])
+    Q <- if (identical(z$field$type, "kron")) {
+      pglmm_kron_Q(lapply(1:2, function(side) pglmm_field_Q(z$field$factors[[side]], par[z$field$par.of[[side]]])))
+    } else {
+      pglmm_field_Q(z$field, par)
+    }
+    Matrix::forceSymmetric(z$Z %*% Matrix::solve(Q, Matrix::t(z$Z)))
+  })
+}
+
 # The fields of a fit (object$sparse$fields, pglmm_field_keep()) for its setup
 # (at the estimates; with its factorization L, see pglmm_sparse_with_L(), the
 # positions in L of the entries of M^-1 of the gradients), as

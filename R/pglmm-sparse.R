@@ -1623,7 +1623,7 @@ pglmm_sparse_glmm_LL_grad <- function(evaluation, setup, XH, REML, has.obs) {
 # in the response, predictors, or random terms are dropped.
 pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = FALSE,
                             re.parsed = NULL) {
-  formula.nobars <- reformulas::nobars(formula)
+  formula.nobars <- pglmm_nobars(formula)
   parsed.re <- if (is.null(re.parsed)) pglmm_parse_re(formula, data) else re.parsed
   # observation-level term (as prep_dat_pglmm()); not with random.effects
   # lists (re.list = TRUE), which give all the random terms
@@ -2472,7 +2472,7 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
 # Y0, the offset (NULL if none), and the response the model is fitted to,
 # Y = Y0 - offset; parsed.re: the parsed random terms
 pglmm_gaussian_data <- function(formula, data, re.parsed, phylo_only) {
-  formula.nobars <- reformulas::nobars(formula)
+  formula.nobars <- pglmm_nobars(formula)
   parsed.re <- if (is.null(re.parsed)) pglmm_parse_re(formula, data, phylo_only = phylo_only) else re.parsed
   data <- data[pglmm_complete_rows(formula, data, parsed.re$vars), , drop = FALSE]
   mframe <- model.frame(formula.nobars, data = data, na.action = NULL)
@@ -2559,6 +2559,16 @@ pglmm_sparse_row_pairs <- function(Z) {
 # Not for models with auxiliary variables (LDL' factorizations of indefinite
 # matrices).
 
+# The elapsed time of f(), without the garbage collection that system.time()
+# runs first (it took most of the time of the fits of small models: 0.05 s,
+# more with many packages loaded); the shortest of two for short times, in
+# which a garbage collection can happen
+pglmm_time_of <- function(f) {
+  elapsed <- system.time(f(), gcFirst = FALSE)[["elapsed"]]
+  if (elapsed >= 0.005 && elapsed < 0.1) elapsed <- min(elapsed, system.time(f(), gcFirst = FALSE)[["elapsed"]])
+  elapsed
+}
+
 # setup of pglmm_sparse_setup() with dense factorizations (dense = TRUE, the
 # positions dense.idx of the values of M in a dense matrix, no symbolic
 # factorization) when they are faster. The time of CHOLMOD's factorization and
@@ -2594,10 +2604,10 @@ pglmm_dense_choose <- function(setup) {
     ops <- sum(vapply(seq_along(n.cols), function(k) sum((n.rows[k] - seq_len(n.cols[k]) + 1)^2), 1))
     if (ops < 0.045 * q^3 / 3) return(setup)
     M <- setup$M
-    time.sparse <- system.time(pglmm_sparse_inv_ia(Matrix::update(L, M), setup))[["elapsed"]]
+    time.sparse <- pglmm_time_of(function() pglmm_sparse_inv_ia(Matrix::update(L, M), setup))
     if (time.sparse < 0.005) return(setup)
     dense.idx <- pglmm_dense_index(M)
-    time.dense <- system.time(pglmm_dense_inverse(pglmm_dense_factor(list(dense.idx = dense.idx), M)))[["elapsed"]]
+    time.dense <- pglmm_time_of(function() pglmm_dense_inverse(pglmm_dense_factor(list(dense.idx = dense.idx), M)))
     use <- time.dense < 0.8 * time.sparse
   }
   if (use) {

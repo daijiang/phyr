@@ -580,3 +580,14 @@ test_that("without data, the variables (grouping variables too) are found in the
   expect_equal(f()$logLik, pglmm(y ~ x + (1 | site), d)$logLik)
   expect_error(pglmm_compare(y[1:10] ~ x[1:10], phy = ph), "needs data")
 })
+
+test_that("responses that are calls work without fixed terms (y ~ (1 | g))", {
+  set.seed(1)
+  d <- data.frame(sp = paste0("s", 1:10), x = rnorm(100), k = rbinom(100, 5, 0.4), y = exp(rnorm(100)))
+  fit <- function(f, ...) suppressMessages(pglmm(f, data = d, ...))
+  expect_equal(fit(log(y) ~ (1 | sp))$logLik, fit(log(y) ~ 1 + (1 | sp))$logLik)
+  m <- fit(cbind(k, 5 - k) ~ x + (1 | sp), family = "binomial")
+  m0 <- fit(cbind(k, 5 - k) ~ 1 + (1 | sp), family = "binomial")
+  # (update() gives cbind(k, 5 - k) ~ (1 | sp))
+  expect_equal(suppressMessages(update(m, . ~ . - x))$logLik, m0$logLik)
+})

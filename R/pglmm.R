@@ -1541,7 +1541,7 @@ pglmm_fit_hints <- function(formula, data, cov_ranef, family, bayes, sparse, lap
   # offsets are used by the Laplace code, INLA and the gaussian code; stop
   # instead of silently fitting PQL models without them
   if (!bayes && !laplace && family != "gaussian" &&
-      !is.null(attr(terms(reformulas::nobars(formula)), "offset"))) {
+      !is.null(attr(terms(pglmm_nobars(formula)), "offset"))) {
     phyr_abort("offset() in the formula is only supported for gaussian models, with method = \"Laplace\" ",
                "(the default for the other families), or with bayes = TRUE: not with method = \"PQL\".")
   }
@@ -1664,7 +1664,7 @@ pglmm_fit_dense <- function(model, bayes) {
     cov_ranef_updated <- dat_prepared$cov_ranef_updated
   } else {
     # (random.effects checked and reordered by pglmm_re_list_prepare())
-    formula <- reformulas::nobars(formula)
+    formula <- pglmm_nobars(formula)
     cov_ranef_updated <- NULL
   }
   if (bayes) {

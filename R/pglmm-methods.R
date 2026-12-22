@@ -105,7 +105,7 @@ df.residual.communityPGLMM <- function(object, ...) {
 #' @method formula communityPGLMM
 #' @export
 formula.communityPGLMM <- function(x, fixed.only = FALSE, ...) {
-  if (fixed.only) return(reformulas::nobars(x$formula))
+  if (fixed.only) return(pglmm_nobars(x$formula))
   if (inherits(x, "pglmm_compare") || is.null(x$formula_original)) x$formula else x$formula_original
 }
 

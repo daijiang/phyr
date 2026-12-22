@@ -402,7 +402,7 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
   # the same term twice (e.g. 1|sp:site and 1|sp@site): kept once
   dup <- dup | duplicated(nm)
   if (any(dup) || rewritten) {
-    rhs <- reformulas::nobars(formula)
+    rhs <- pglmm_nobars(formula)
     rhs <- rhs[[length(rhs)]]
     for (b in bars[!dup]) rhs <- call("+", rhs, call("(", b))
     formula[[length(formula)]] <- rhs
@@ -435,7 +435,7 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
 # fits do not depend on them; see pglmm_zero_weight_rows())
 pglmm_complete_rows <- function(formula, data, vars) {
   vars <- c(vars, intersect(c(".pglmm_weights", ".pglmm_samp_var"), names(data)))
-  mframe <- tryCatch(model.frame(reformulas::nobars(formula), data, na.action = NULL),
+  mframe <- tryCatch(model.frame(pglmm_nobars(formula), data, na.action = NULL),
                  error = function(e) NULL)
   ok <- stats::complete.cases(data[, intersect(vars, names(data)), drop = FALSE])
   if (!is.null(mframe)) ok <- ok & stats::complete.cases(mframe)
@@ -487,7 +487,7 @@ pglmm_na_message <- function(ok, formula, data, vars = character(0), extra = NUL
   ok <- ok | zero.w | zero.trials
   if (all(ok) && !none) return(invisible(NULL))
   n <- if (none) length(ok) else sum(!ok)
-  v <- intersect(unique(c(all.vars(reformulas::nobars(formula)), vars, ".pglmm_weights",
+  v <- intersect(unique(c(all.vars(pglmm_nobars(formula)), vars, ".pglmm_weights",
                           ".pglmm_samp_var")),
                  names(data))
   v <- v[vapply(v, function(z) anyNA(data[[z]][!ok | none]), TRUE)]
@@ -605,7 +605,7 @@ pglmm_is_obs_term <- function(t, terms, data) {
 # intercept without phylogeny (e.g. 1|sp@site) already has one level per
 # observation. Shows the messages of earlier versions.
 pglmm_re_obs <- function(terms, data, formula, family, add.obs.re = TRUE) {
-  resp <- tryCatch(model.response(model.frame(reformulas::nobars(formula), data, na.action = NULL)),
+  resp <- tryCatch(model.response(model.frame(pglmm_nobars(formula), data, na.action = NULL)),
                    error = function(e) NULL)
   trials <- pglmm_has_trials(resp, data)
   if (!(family == "poisson" || (family == "binomial" && trials))) return(FALSE)
@@ -787,6 +787,16 @@ pglmm_match_levels <- function(g, lev, x) {
   x
 }
 
+# The formula without its random terms, y ~ 1 for y ~ (1|g). For a response
+# that is a call (log(y) ~ (1|g), cbind(k, n - k) ~ (1|g)),
+# reformulas::nobars() returns the call instead of a formula
+pglmm_nobars <- function(formula) {
+  out <- reformulas::nobars(formula)
+  if (inherits(out, "formula") || !inherits(formula, "formula") || length(formula) != 3) return(out)
+  formula[[3]] <- 1
+  formula
+}
+
 # A phylogenetic term (e.g. 1|sp__) without its phylogeny in cov_ranef
 pglmm_stop_no_cov <- function(g, cov_ranef) {
   nm <- names(cov_ranef)
@@ -892,7 +902,7 @@ pglmm_add_env_vars <- function(formula, data) {
   if (!inherits(formula, "formula") || is.null(data)) return(data)
   env <- environment(formula)
   if (is.null(env)) return(data)
-  for (v in setdiff(all.vars(reformulas::nobars(formula)), names(data))) {
+  for (v in setdiff(all.vars(pglmm_nobars(formula)), names(data))) {
     if (!exists(v, envir = env)) next
     x <- get(v, envir = env)
     if ((is.atomic(x) || is.factor(x)) && is.null(dim(x)) && length(x) == nrow(data) && nrow(data) > 1) {
@@ -929,7 +939,7 @@ pglmm_env_data <- function(formula, ziformula, env) {
 # The variables of the fixed effects that are neither in data nor in the
 # environment of the formula
 pglmm_check_vars <- function(formula, data) {
-  v <- all.vars(reformulas::nobars(formula))
+  v <- all.vars(pglmm_nobars(formula))
   if ("." %in% v) {
     phyr_abort("Formulas with . (all the other columns of data) are not supported: give the ",
                "covariates by name.")
@@ -973,7 +983,7 @@ pglmm_check_levels <- function(terms, data) {
 # dropped (the model would have none).
 pglmm_check_obs_terms <- function(terms, data, formula, family, stop.all = FALSE) {
   family <- as.character(family)
-  resp <- tryCatch(model.response(model.frame(reformulas::nobars(formula), data, na.action = NULL)),
+  resp <- tryCatch(model.response(model.frame(pglmm_nobars(formula), data, na.action = NULL)),
                    error = function(e) NULL)
   binary <- family == "binomial" && !pglmm_has_trials(resp, data)
   spec <- pglmm_family_spec(family)
@@ -1022,7 +1032,7 @@ pglmm_drop_terms <- function(formula, drop) {
   nm <- vapply(bars, function(b) paste0(deparse1(b[[2]]), "|", deparse1(b[[3]])), "")
   nm <- gsub(" ", "", nm)
   keep <- bars[!nm %in% gsub(" ", "", drop)]
-  fixed <- reformulas::nobars(formula)
+  fixed <- pglmm_nobars(formula)
   rhs <- c(deparse1(fixed[[length(fixed)]]), vapply(keep, function(b) paste0("(", deparse1(b), ")"), ""))
   f <- stats::as.formula(paste(deparse1(fixed[[2]]), "~", paste(rhs, collapse = " + ")))
   environment(f) <- environment(formula)
@@ -1036,7 +1046,7 @@ pglmm_drop_terms <- function(formula, drop) {
 # replaced by treatment contrasts; when levels are dropped, these contrasts
 # no longer fit, and a warning says so.
 pglmm_drop_unused_levels <- function(formula, data) {
-  v <- intersect(all.vars(reformulas::nobars(formula)), names(data))
+  v <- intersect(all.vars(pglmm_nobars(formula)), names(data))
   for (z in v) {
     f <- data[[z]]
     if (!is.factor(f) || all(levels(f) %in% as.character(f))) next
@@ -1054,7 +1064,7 @@ pglmm_drop_unused_levels <- function(formula, data) {
 # combinations of the others (the fitting code otherwise fails with errors
 # such as "exactly singular" or "NA/NaN gradient evaluation")
 pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
-  fixed.formula <- reformulas::nobars(formula)
+  fixed.formula <- pglmm_nobars(formula)
   mframe <- tryCatch(model.frame(fixed.formula, data = data, na.action = stats::na.omit), error = function(e) NULL)
   if (is.null(mframe) || !nrow(mframe)) return(invisible(NULL))
   # infinite values (e.g. log(0)) are kept by na.omit() and complete.cases():
@@ -1204,7 +1214,7 @@ pglmm_check_extreme_levels <- function(formula, data, family) {
   binom <- fam %in% c("binomial", "betabinomial")
   cnt <- fam %in% c("poisson", "nbinomial")
   if (!binom && !cnt) return(invisible(NULL))
-  fixed.formula <- reformulas::nobars(formula)
+  fixed.formula <- pglmm_nobars(formula)
   mframe <- tryCatch(model.frame(fixed.formula, data = data, na.action = stats::na.omit), error = function(e) NULL)
   if (is.null(mframe) || !nrow(mframe)) return(invisible(NULL))
   y <- model.response(mframe)
@@ -1392,7 +1402,7 @@ pglmm_set_contrasts <- function(data, contrasts, formula, ziformula = NULL) {
     phyr_abort("contrasts should be a named list, e.g. contrasts = list(f = \"contr.sum\"), as for lm().")
   }
   # (the fixed effects of the formula and of the ziformula, if any)
-  fixed <- c(all.vars(reformulas::nobars(formula)[[3]]), if (!is.null(ziformula)) all.vars(ziformula))
+  fixed <- c(all.vars(pglmm_nobars(formula)[[3]]), if (!is.null(ziformula)) all.vars(ziformula))
   for (v in names(contrasts)) {
     if (v %nin% fixed || v %nin% names(data)) {
       phyr_warn("The variable ", v, " of contrasts is not a variable of the fixed effects: its ",
