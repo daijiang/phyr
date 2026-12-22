@@ -1112,11 +1112,13 @@ pglmm_field_reducible <- function(terms) {
 # at the estimates): the data depend on the nodes only by their values at the
 # sites, given which the nodes have their conditional means (no factorization
 # of setup)
-pglmm_field_expand <- function(u, setup.reduced, setup, fields) {
+# (terms: the terms of setup.reduced, for those of pglmm_prune_terms())
+pglmm_field_expand <- function(u, setup.reduced, setup, fields, terms) {
   out <- numeric(setup$q)
   terms.of <- vapply(fields, function(f) f$k, 1)
   for (k in seq_along(setup$cols)) {
     u.k <- u[setup.reduced$cols[[k]]]
+    if (!is.null(terms[[k]]$expand)) u.k <- terms[[k]]$expand(u.k)
     f <- match(k, terms.of)
     if (!is.na(f)) {
       field <- fields[[f]]$field
@@ -1151,9 +1153,15 @@ pglmm_field_restore_reduced <- function(object, start = c("default", "fit")) {
   if (any(vapply(terms, function(z) is.null(z) || nrow(z$Z) != nrow(object$X), TRUE))) return(NULL)
   laplace <- pglmm_is_laplace(object)
   Y <- if (!laplace) as.numeric(object$Y) - pglmm_offset(object)
-  reduced <- pglmm_field_reduce(terms, NULL, function(z) {
+  make.setup <- function(z) {
     pglmm_sparse_setup(object$X, Y, z, weights = laplace, prior.weights = if (!laplace) object$prior.weights)
-  })
+  }
+  reduced <- if (pglmm_field_reducible(terms)) {
+    pglmm_field_reduce(terms, NULL, make.setup)
+  } else {
+    terms <- pglmm_prune_terms(terms)
+    if (!is.null(terms)) list(setup = make.setup(terms), terms = terms)
+  }
   if (is.null(reduced)) return(NULL)
   fields <- pglmm_field_terms(reduced$setup, reduced$terms)
   for (i in seq_along(fields)) {

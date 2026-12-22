@@ -145,3 +145,113 @@ NumericVector kron_values_cpp(const NumericVector& v2, const NumericVector& v1,
   }
   return out;
 }
+
+// Trees pruned to the tips observed at each level (site) of another variable:
+// see R/pglmm-prune.R. parent (1-based, 0: the root, which is not a node) and
+// len: of the branch that ends at each node; order: the nodes, parents before
+// their children.
+
+// For one site: the state of each node (0: no observed descendant, 1: between
+// two kept nodes, 2: kept), and for the nodes with state 1 or 2, the first
+// kept node below (itself if kept) and the distance to it from the parent
+static void prune_site(const IntegerVector& parent, const NumericVector& len,
+                       const IntegerVector& order, const std::vector<char>& observed,
+                       std::vector<int>& state, std::vector<int>& below,
+                       std::vector<double>& dist) {
+  const int n = parent.size();
+  std::vector<int> count(n, 0), child(n, -1);
+  for (int o = n - 1; o >= 0; o--) {
+    const int k = order[o] - 1;
+    if (observed[k] || count[k] >= 2) {
+      state[k] = 2; below[k] = k; dist[k] = len[k];
+    } else if (count[k] == 1) {
+      state[k] = 1; below[k] = below[child[k]]; dist[k] = len[k] + dist[child[k]];
+    } else {
+      state[k] = 0; below[k] = -1; dist[k] = 0;
+    }
+    if (state[k] > 0 && parent[k] > 0) {
+      count[parent[k] - 1]++;
+      child[parent[k] - 1] = k;
+    }
+  }
+}
+
+static void check_tree(const IntegerVector& parent, const NumericVector& len, const IntegerVector& order) {
+  const int n = parent.size();
+  if (len.size() != n || order.size() != n) stop("prune_tree: lengths differ");
+  for (int k = 0; k < n; k++) {
+    if (parent[k] < 0 || parent[k] > n || order[k] < 1 || order[k] > n) stop("prune_tree: node out of range");
+  }
+}
+
+// node, site: the nodes with observations. Returns the kept nodes (node, site;
+// by site), the position of the closest kept ancestor of each (0: the root),
+// and its distance
+// [[Rcpp::export]]
+List prune_tree_cpp(const IntegerVector& parent, const NumericVector& len, const IntegerVector& order,
+                    const IntegerVector& node, const IntegerVector& site, const int n_site) {
+  check_tree(parent, len, order);
+  const int n = parent.size();
+  if (node.size() != site.size()) stop("prune_tree: lengths differ");
+  std::vector<std::vector<int> > by_site(n_site);
+  for (R_xlen_t i = 0; i < node.size(); i++) {
+    if (node[i] < 1 || node[i] > n || site[i] < 1 || site[i] > n_site) stop("prune_tree: observation out of range");
+    by_site[site[i] - 1].push_back(node[i] - 1);
+  }
+  std::vector<int> out_node, out_site, out_anc, state(n), below(n), pos(n);
+  std::vector<double> out_len, dist(n);
+  for (int s = 0; s < n_site; s++) {
+    std::vector<char> observed(n, 0);
+    for (size_t i = 0; i < by_site[s].size(); i++) observed[by_site[s][i]] = 1;
+    prune_site(parent, len, order, observed, state, below, dist);
+    // pos: the position of the closest kept node at or above each node
+    for (int o = 0; o < n; o++) {
+      const int k = order[o] - 1;
+      const int up = parent[k] > 0 ? pos[parent[k] - 1] : 0;
+      pos[k] = up;
+      if (state[k] == 2) {
+        // the distance from the kept ancestor: that of the highest node of the path
+        int top = k;
+        while (parent[top] > 0 && state[parent[top] - 1] != 2) top = parent[top] - 1;
+        out_node.push_back(k + 1); out_site.push_back(s + 1);
+        out_anc.push_back(up); out_len.push_back(dist[top]);
+        pos[k] = out_node.size();
+      }
+    }
+  }
+  return List::create(_["node"] = out_node, _["site"] = out_site, _["ancestor"] = out_anc, _["len"] = out_len);
+}
+
+// The values of all nodes (rows) at each site (columns) from those u of the
+// kept nodes (node, site of prune_tree_cpp()): their conditional means, i.e.
+// linear along the branches between kept nodes, and those of the parents for
+// the nodes without observed descendants
+// [[Rcpp::export]]
+NumericMatrix unprune_tree_cpp(const IntegerVector& parent, const NumericVector& len, const IntegerVector& order,
+                               const IntegerVector& node, const IntegerVector& site, const NumericVector& u,
+                               const int n_site) {
+  check_tree(parent, len, order);
+  const int n = parent.size();
+  if (node.size() != site.size() || node.size() != u.size()) stop("unprune_tree: lengths differ");
+  NumericMatrix out(n, n_site);
+  std::vector<int> state(n), below(n);
+  std::vector<double> dist(n);
+  R_xlen_t i = 0;
+  for (int s = 0; s < n_site; s++) {
+    std::vector<char> kept(n, 0);
+    for (; i < node.size() && site[i] == s + 1; i++) {
+      if (node[i] < 1 || node[i] > n) stop("unprune_tree: node out of range");
+      kept[node[i] - 1] = 1;
+      out(node[i] - 1, s) = u[i];
+    }
+    prune_site(parent, len, order, kept, state, below, dist);
+    for (int o = 0; o < n; o++) {
+      const int k = order[o] - 1;
+      if (state[k] == 2) continue;
+      const double up = parent[k] > 0 ? out(parent[k] - 1, s) : 0.0;
+      out(k, s) = state[k] == 0 ? up : up + (out(below[k], s) - up) * len[k] / dist[k];
+    }
+  }
+  if (i != node.size()) stop("unprune_tree: the nodes are not sorted by site");
+  return out;
+}

@@ -193,6 +193,14 @@ kron_values_cpp <- function(v2, v1, e2, e1) {
     .Call(`_phyr_kron_values_cpp`, v2, v1, e2, e1)
 }
 
+prune_tree_cpp <- function(parent, len, order, node, site, n_site) {
+    .Call(`_phyr_prune_tree_cpp`, parent, len, order, node, site, n_site)
+}
+
+unprune_tree_cpp <- function(parent, len, order, node, site, u, n_site) {
+    .Call(`_phyr_unprune_tree_cpp`, parent, len, order, node, site, u, n_site)
+}
+
 .three_point <- function(parent, child, len, tip_extra, y, ntip, nnode) {
     .Call(`_phyr_three_point`, parent, child, len, tip_extra, y, ntip, nnode)
 }

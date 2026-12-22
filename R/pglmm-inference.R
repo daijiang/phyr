@@ -807,7 +807,7 @@ pglmm_profile_fun <- function(object) {
   if (pglmm_is_laplace(object)) lap$pre <- setup
   if (!is.null(object$sparse$fields) && is.null(object$samp_var)) {
     fields <- if (is.null(reduced)) pglmm_field_restore(object, setup, start = "fit") else reduced$fields
-  } else if (pglmm_engine(object) == "sparse_gaussian" && is.null(object$samp_var)) {
+  } else if (is.null(reduced) && pglmm_engine(object) == "sparse_gaussian" && is.null(object$samp_var)) {
     # (complete data with a nested term: without factorizations)
     setup <- pglmm_balanced(setup, pglmm_balanced_of_fit(object, setup), object$X, as.numeric(object$Y) - pglmm_offset(object))
   }
@@ -1033,7 +1033,8 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     # values of the fit, or its estimates with start = "fit")
     fields <- if (!is.null(reduced)) reduced$fields else if (!is.null(sparse.info$fields)) pglmm_field_restore(object, setup, start)
     # (complete data with a nested term: without factorizations)
-    structure <- if (is.null(fields)) pglmm_balanced_of_fit(object, setup)
+    if (!length(fields)) fields <- NULL
+    structure <- if (is.null(fields) && is.null(reduced)) pglmm_balanced_of_fit(object, setup)
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")

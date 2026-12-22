@@ -726,6 +726,39 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// prune_tree_cpp
+List prune_tree_cpp(const IntegerVector& parent, const NumericVector& len, const IntegerVector& order, const IntegerVector& node, const IntegerVector& site, const int n_site);
+RcppExport SEXP _phyr_prune_tree_cpp(SEXP parentSEXP, SEXP lenSEXP, SEXP orderSEXP, SEXP nodeSEXP, SEXP siteSEXP, SEXP n_siteSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type parent(parentSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type len(lenSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type order(orderSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type node(nodeSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type site(siteSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_site(n_siteSEXP);
+    rcpp_result_gen = Rcpp::wrap(prune_tree_cpp(parent, len, order, node, site, n_site));
+    return rcpp_result_gen;
+END_RCPP
+}
+// unprune_tree_cpp
+NumericMatrix unprune_tree_cpp(const IntegerVector& parent, const NumericVector& len, const IntegerVector& order, const IntegerVector& node, const IntegerVector& site, const NumericVector& u, const int n_site);
+RcppExport SEXP _phyr_unprune_tree_cpp(SEXP parentSEXP, SEXP lenSEXP, SEXP orderSEXP, SEXP nodeSEXP, SEXP siteSEXP, SEXP uSEXP, SEXP n_siteSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type parent(parentSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type len(lenSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type order(orderSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type node(nodeSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type site(siteSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type u(uSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_site(n_siteSEXP);
+    rcpp_result_gen = Rcpp::wrap(unprune_tree_cpp(parent, len, order, node, site, u, n_site));
+    return rcpp_result_gen;
+END_RCPP
+}
 // three_point
 NumericVector three_point(const IntegerVector& parent, const IntegerVector& child, const NumericVector& len, const NumericVector& tip_extra, const NumericVector& y, const int ntip, const int nnode);
 RcppExport SEXP _phyr_three_point(SEXP parentSEXP, SEXP childSEXP, SEXP lenSEXP, SEXP tip_extraSEXP, SEXP ySEXP, SEXP ntipSEXP, SEXP nnodeSEXP) {
@@ -787,6 +820,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_csc_tmv_cpp", (DL_FUNC) &_phyr_csc_tmv_cpp, 5},
     {"_phyr_csc_tmm_cpp", (DL_FUNC) &_phyr_csc_tmm_cpp, 5},
     {"_phyr_kron_values_cpp", (DL_FUNC) &_phyr_kron_values_cpp, 4},
+    {"_phyr_prune_tree_cpp", (DL_FUNC) &_phyr_prune_tree_cpp, 6},
+    {"_phyr_unprune_tree_cpp", (DL_FUNC) &_phyr_unprune_tree_cpp, 7},
     {"_phyr_three_point", (DL_FUNC) &_phyr_three_point, 7},
     {NULL, NULL, 0}
 };

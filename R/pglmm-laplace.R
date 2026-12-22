@@ -1064,7 +1064,10 @@ pglmm_engine_laplace <- function(model) {
   terms <- model.terms$terms
   n.terms <- length(terms)
   nested <- model.terms$nested
-  setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE, factor = !pglmm_field_reducible(terms))
+  # (terms estimated with less random effects, see pglmm_field_reduce() and
+  # pglmm_prune_terms())
+  terms.pruned <- if (!pglmm_field_reducible(terms)) pglmm_prune_terms(terms)
+  setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE, factor = !pglmm_field_reducible(terms) && is.null(terms.pruned))
   q <- n.terms + has.obs
   offset <- model.data$offset # offset() terms of the formula (NULL if none)
   # the model matrix of the zero inflation (ziformula with covariates; NULL for
@@ -1122,8 +1125,11 @@ pglmm_engine_laplace <- function(model) {
   fields <- pglmm_field_terms(setup, terms)
   # (nested terms with a mesh: estimated with its values at the sites)
   cache <- new.env(parent = emptyenv())
-  reduced <- if (length(fields)) {
-    pglmm_field_reduce(terms, setup, function(z) pglmm_sparse_setup(X, NULL, z, weights = TRUE), cache)
+  make.setup <- function(z) pglmm_sparse_setup(X, NULL, z, weights = TRUE)
+  reduced <- if (!is.null(terms.pruned)) {
+    list(setup = make.setup(terms.pruned), terms = terms.pruned)
+  } else if (length(fields)) {
+    pglmm_field_reduce(terms, setup, make.setup, cache)
   }
   if (length(fields) && is.null(reduced) && is.null(setup$L)) {
     setup <- lap$pre <- pglmm_field_not_reduced(setup, cache)
@@ -1157,7 +1163,7 @@ pglmm_engine_laplace <- function(model) {
     # the setup, the fields and the random effects of the mesh at the estimates
     # (the linear predictor is the same)
     updated <- pglmm_laplace_fields(lap, fields, unname(fit$field.par))
-    fit$md$cur$v <- pglmm_field_expand(fit$md$cur$v, fit$setup, updated$lap$pre, fit$fields)
+    fit$md$cur$v <- pglmm_field_expand(fit$md$cur$v, reduced$setup, updated$lap$pre, fit$fields, reduced$terms)
     fit[c("setup", "fields")] <- list(updated$lap$pre, updated$fields)
   }
   if (length(fields)) {

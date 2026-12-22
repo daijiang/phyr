@@ -572,6 +572,7 @@ pglmm_sparse_nested_var <- function(ctx, group.name, phy, repul) {
   # H from the Cholesky factor of Q (a tree: no fill), only needed with
   # repulsion on the other variable
   list(A = tree.info$Q, H = function() chol_H(tree.info$Q), logdetF = tree.info$logdetQ, col = i,
+       tree = if (!is.null(tree.info$parent)) tree.info[c("parent", "edge.len")], # (pglmm_prune_term())
        var = tree.info$tip.var[i],
        # (the labels of the columns: the tips, then the internal nodes)
        col.labels = c(tree.info$tip.label, rep(NA_character_, nrow(tree.info$Q) - length(tree.info$tip.label))))
@@ -652,6 +653,12 @@ pglmm_sparse_term_nested <- function(ctx, rt) {
     # the estimates are reported for the combinations in the data
     labels = labels, pick = col[first], mean.diag = mean(term1$var * term2$var)
   )
+  if (sum(phy) == 1 && !any(repul)) {
+    vars <- if (phy[1]) list(term1, term2) else list(term2, term1)
+    if (!is.null(vars[[1]]$tree)) {
+      term$prune <- pglmm_prune_term(vars[[1]]$tree, vars[[1]]$col, vars[[2]]$col, nrow(vars[[2]]$A), node.first = phy[1])
+    }
+  }
   # with repulsion: no flow (the covariance matrix V^-1 has no sparse flow
   # representation), INLA gets the precision matrix (kirchhoff = TRUE)
   if (ctx$flow && any(phy) && !any(repul)) {
@@ -1955,7 +1962,11 @@ pglmm_engine_sparse_gaussian <- function(model) {
   terms <- model.terms$terms
   n.terms <- length(terms)
   nested <- model.terms$nested
-  setup <- pglmm_sparse_setup(X, Y, terms, prior.weights = prior.weights, factor = !pglmm_field_reducible(terms))
+  # (terms estimated with less random effects, see pglmm_field_reduce() and
+  # pglmm_prune_terms())
+  terms.pruned <- if (!pglmm_field_reducible(terms)) pglmm_prune_terms(terms)
+  setup <- pglmm_sparse_setup(X, Y, terms, prior.weights = prior.weights,
+                              factor = !pglmm_field_reducible(terms) && is.null(terms.pruned))
 
   scale.factors <- pglmm_sparse_sf(terms)
   # spatial terms (fields, see pglmm_field_terms()): their parameters (e.g.
@@ -1963,10 +1974,16 @@ pglmm_engine_sparse_gaussian <- function(model) {
   # their precision matrices at the estimates
   fields <- pglmm_field_terms(setup, terms)
   fields.u <- NULL
-  if (length(fields)) {
+  reduced <- NULL
+  if (length(fields) || !is.null(terms.pruned)) {
     # (nested terms with a mesh: estimated with its values at the sites)
     cache <- new.env(parent = emptyenv())
-    reduced <- pglmm_field_reduce(terms, setup, function(z) pglmm_sparse_setup(X, Y, z, prior.weights = prior.weights), cache)
+    make.setup <- function(z) pglmm_sparse_setup(X, Y, z, prior.weights = prior.weights)
+    reduced <- if (is.null(terms.pruned)) {
+      pglmm_field_reduce(terms, setup, make.setup, cache)
+    } else {
+      list(setup = make.setup(terms.pruned), terms = terms.pruned)
+    }
     if (is.null(reduced) && is.null(setup$L)) {
       setup <- pglmm_field_not_reduced(setup, cache)
       fields <- pglmm_field_terms(setup, terms)
@@ -2028,7 +2045,8 @@ pglmm_engine_sparse_gaussian <- function(model) {
   th.col <- theta[setup.u$term.of.col]
   u <- th.col * as.vector(pglmm_sparse_solve(evaluation$L, setup.u,
     th.col * as.vector(Matrix::crossprod(setup.u$Z, (if (is.null(prior.weights)) 1 else prior.weights) * H))))
-  if (!is.null(fields.u)) u <- pglmm_field_expand(u, setup.u, setup, fields.u)
+  if (!is.null(fields.u)) u <- pglmm_field_expand(u, setup.u, setup, fields.u, reduced$terms)
+  names(u) <- names(terms)[setup$term.of.col]
 
   if (model$REML) {
     logLik <- -0.5 * (n - p) * log(2 * pi) - LL
@@ -2073,7 +2091,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
       control = list(reltol = reltol, maxit = model$maxit, optimizer = optimizer),
       terms = pglmm_sparse_keep_terms(terms),
       fields = if (length(fields)) pglmm_field_keep(fields),
-      reduced = length(fields) && !is.null(reduced) # (pglmm_field_restore_reduced())
+      reduced = !is.null(reduced) # (pglmm_field_restore_reduced())
     ),
     # spatial terms: their ranges (estimated or fixed), and the parameters
     # estimated (e.g. the log range)
