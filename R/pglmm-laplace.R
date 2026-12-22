@@ -775,7 +775,7 @@ pglmm_field_solve <- function(field, state, B) {
 # is always a stationary point, where a gradient-based optimizer can stop.)
 # With grad (a function of x), the gradient is analytic, except for its NA
 # values (computed by finite differences).
-pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf, info = NULL) {
+pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf, info = NULL, hessian = NULL) {
   last.x <- NULL
   last.f <- NULL
   obj.fun <- function(x) {
@@ -807,7 +807,11 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf,
   }
   # (without info, or when it is not available at the start: the quasi-Newton
   # updates of nlminb())
-  hess <- if (!is.null(info) && !is.null(info(x0))) pglmm_secant_hessian(info, gradient)
+  hess <- if (!is.null(hessian)) {
+    list(gradient = gradient, hessian = hessian) # (that of the profiles, pglmm_profile_fun())
+  } else if (!is.null(info) && !is.null(info(x0))) {
+    pglmm_secant_hessian(info, gradient)
+  }
   opt.fit <- stats::nlminb(x0, obj.fun, if (is.null(hess)) gradient else hess$gradient, hess$hessian, lower = lower,
                            upper = upper, control = control)
   if (opt.fit$convergence != 0 && !grepl("limit", opt.fit$message)) {

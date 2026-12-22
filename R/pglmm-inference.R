@@ -553,6 +553,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
   # the future package; see phyr_lapply()), each with the largest increase of
   # the log-likelihood found by its profile
   jobs <- expand.grid(dir = c(-1, 1), k = parm.var, stringsAsFactors = FALSE)
+  prof$curvature()
   # (the parameters of the fields: their profiles stop at their bounds, on the
   # scale s of pglmm_field_profile_info())
   field.info <- if (length(rnames)) pglmm_field_profile_info(object)
@@ -833,28 +834,70 @@ pglmm_profile_fun <- function(object) {
       if (is.finite(r)) env$better <- max(env$better, r - ll.hat)
       return(r)
     }
+    curve <- env$curve
     x0 <- env$start[[key]]
     if (is.null(x0)) x0 <- par.hat[free] / par.scale[free]
+    x.lower <- lower[free] / par.scale[free]
+    x.upper <- upper[free] / par.scale[free]
+    if (!is.null(curve)) {
+      # the start: the last point, moved along the tangent of the profile
+      start <- replace(curve$x, j, value / par.scale[j])
+      move <- tryCatch(-solve(curve$H[free, free, drop = FALSE], curve$H[free, j, drop = FALSE] %*% (start[j] - curve$x[j])),
+                       error = function(e) NULL)
+      # (not when it is far from the last point, e.g. an indefinite H)
+      if (!is.null(move) && all(is.finite(move)) && all(abs(move) <= 0.5 * pmax(abs(x0), 0.1))) x0 <- x0 + as.vector(move)
+    }
+    x0 <- pmin(pmax(x0, x.lower), x.upper)
     f <- function(x) {
       y[free] <- x * par.scale[free]
       r <- ll(y)
       if (is.finite(r)) -r else Inf
     }
-    grad.val <- if (!is.null(grad)) {
+    grad.all <- function(x) {
+      y[free] <- x * par.scale[free]
+      if (!identical(env$grad$y, y)) env$grad <- list(y = y, g = -grad(y) * par.scale)
+      env$grad$g
+    }
+    # the Hessian of all the parameters: symmetric rank-one updates with each
+    # change of the gradient, within and between the points of the profile
+    hessian <- if (!is.null(curve) && all(is.finite(grad.all(x0)[free]))) {
       function(x) {
-        y[free] <- x * par.scale[free]
-        -grad(y)[free] * par.scale[free]
+        g <- grad.all(x)
+        env$curve <- pglmm_curve_update(env$curve, replace(replace(par.hat / par.scale, free, x), j, value / par.scale[j]), g)
+        env$curve$H[free, free, drop = FALSE]
       }
     }
-    x.lower <- lower[free] / par.scale[free]
-    x.upper <- upper[free] / par.scale[free]
-    opt.fit <- pglmm_laplace_optim(f, pmin(pmax(x0, x.lower), x.upper), x.lower,
-                                   list(rel.tol = 1e-8, eval.max = 500, iter.max = 500), grad = grad.val,
-                                   upper = x.upper)
+    opt.fit <- pglmm_laplace_optim(f, x0, x.lower, list(rel.tol = 1e-8, eval.max = 500, iter.max = 500),
+                                   grad = function(x) grad.all(x)[free], upper = x.upper, hessian = hessian)
     env$start[[key]] <- opt.fit$par
     r <- -unname(opt.fit$objective)
     if (is.finite(r)) env$better <- max(env$better, r - ll.hat)
+    # the derivative of the profile over the value: that of the log-likelihood
+    # at the optimum of the other parameters
+    env$slope <- if (!is.null(curve) && length(j) == 1) -grad.all(opt.fit$par)[j] / par.scale[j]
     r
+  }
+  # the Hessian of minus the log-likelihood at the estimates (forward
+  # differences of the gradient; parameters divided by par.scale), with which
+  # prof() needs a few evaluations for each point only. For several points
+  # (confint()): it takes about as many evaluations as there are parameters.
+  # Without it (e.g. a gradient that is not available), the quasi-Newton
+  # updates of nlminb()
+  curvature <- function() {
+    x <- pmax(par.hat, lower) / par.scale # (variances of zero have no gradient)
+    grad.x <- function(x) {
+      ll(x * par.scale)
+      -grad(x * par.scale) * par.scale
+    }
+    g0 <- grad.x(x)
+    H <- vapply(seq_along(x), function(i) {
+      h <- 1e-3 * max(abs(x[i]), 0.1)
+      if (x[i] + h > upper[i] / par.scale[i]) h <- -h
+      (grad.x(replace(x, i, x[i] + h)) - g0) / h
+    }, x)
+    H <- matrix(H, length(x))
+    if (all(is.finite(H)) && all(is.finite(g0))) env$curve.hat <- list(x = x, g = g0, H = (H + t(H)) / 2)
+    invisible(NULL)
   }
   # the typical standard deviation of the terms, for the first steps of the
   # profiles of the variances estimated at zero; when all are at zero (it was
@@ -872,12 +915,34 @@ pglmm_profile_fun <- function(object) {
   # intervals, computed in parallel or not)
   reset <- function() {
     env$start <- list()
+    env$curve <- env$curve.hat
+    env$grad <- env$slope <- NULL
     if (!is.null(state)) list2env(state.hat, envir = state)
     last.eval$y <- NULL
     invisible(NULL)
   }
-  list(v = v[names(idx.var)], ll0 = ll.hat, prof = prof, env = env, reset = reset, sf = scale.factors[names(idx.var)],
+  # the standard error of sqrt(v[k]) from the Hessian (NA if not available)
+  se.sd <- function(k) {
+    j <- idx.var[[k]]
+    if (is.null(env$curve.hat) || par.hat[j] <= 0) return(NA_real_)
+    v.x <- tryCatch(solve(env$curve.hat$H)[j, j], error = function(e) NA_real_)
+    if (is.finite(v.x) && v.x > 0) sqrt(v.x) * par.scale[[j]] / (2 * sqrt(par.hat[[j]])) else NA_real_
+  }
+  list(v = v[names(idx.var)], ll0 = ll.hat, prof = prof, env = env, reset = reset, curvature = curvature, se.sd = se.sd, fields = length(range.names) > 0, sf = scale.factors[names(idx.var)],
        scale = scale)
+}
+
+# The Hessian of prof() (curve: the point x, its gradient g and the Hessian H)
+# at a new point: a symmetric rank-one update, so that the change of the
+# gradient is that of H
+pglmm_curve_update <- function(curve, x, g) {
+  if (any(!is.finite(g))) return(curve)
+  s <- x - curve$x
+  r <- g - curve$g - as.vector(curve$H %*% s)
+  rs <- sum(r * s)
+  H <- curve$H
+  if (is.finite(rs) && abs(rs) > 1e-8 * sqrt(sum(r^2) * sum(s^2))) H <- H + tcrossprod(r) / rs
+  list(x = x, g = g, H = H)
 }
 
 # A limit of the profile likelihood interval of the variance k (dir = -1: the
@@ -885,48 +950,118 @@ pglmm_profile_fun <- function(object) {
 # cut below the maximum. They are searched on the scale of
 # standard deviations, as the roots of zeta = sqrt(drop) - sqrt(cut) (drop:
 # the decrease of the profile log-likelihood), which is nearly linear in the
-# standard deviation (as the profiles of lme4): from the estimate, steps
-# extrapolated from the slope of zeta (the first one a tenth of the estimate,
-# or for an estimate of zero, a tenth of the typical standard deviation of the
-# term) until zeta > 0, then uniroot(). The lower limit is zero when the
-# profile at zero is above the cut; for the parameters of the fields (s of
+# standard deviation (as the profiles of lme4), with Newton steps: the slope of
+# zeta is that of the log-likelihood at the optimum of the other parameters
+# (prof$env$slope), or without it, that of the line between the last two
+# points. The first step is that of the standard error of the standard
+# deviation (or a tenth of the estimate; for an estimate of zero, a tenth of
+# the typical standard deviation of the term). The steps stay between the last
+# points with zeta < 0 and zeta > 0, and away from the estimate, are at most 10
+# times the previous one. The lower limit is zero when the
+# profile at zero is above the cut (checked first, unless the estimate is more
+# than 6 standard errors from zero: the profile can have a minimum in between,
+# e.g. of a term and an AR1 term of the same variable).
+# With spatial or temporal terms (prof$fields), the other parameters can have
+# several optima (e.g. of rho): a limit is checked with the optima
+# reached from values beyond it and directly from the estimate, and the search
+# goes on from there if one is higher. For the parameters of the fields (s of
 # pglmm_field_profile_info()), a limit is the bound (bounds) when the profile
 # there is above the cut (e.g. rho near one, which the data cannot exclude).
 pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
   s.hat <- sqrt(max(prof$v[[k]], 0))
+  if (dir < 0 && s.hat <= 0) return(0)
   zeta <- function(s) {
     val <- if (s <= 0) pglmm_var_lb else s^2
-    sqrt(max(prof$ll0 - prof$prof(k, val), 0)) - sqrt(cut)
+    prof$env$slope <- NULL
+    drop <- max(prof$ll0 - prof$prof(k, val), 0)
+    slope <- prof$env$slope
+    list(value = sqrt(drop) - sqrt(cut),
+         slope = if (!is.null(slope) && is.finite(slope) && drop > 0 && s > 0) -slope * s / sqrt(drop) else NA_real_)
   }
   step0 <- if (s.hat > 0) s.hat / 10 else 0.1 * prof$scale / sqrt(prof$sf[[k]])
   tol <- 1e-4 * max(s.hat, step0)
-  limit <- function(dir) {
-    alpha <- s.hat
-    zeta.a <- -sqrt(cut)
-    step <- step0
+  se <- prof$se.sd(k)
+  step <- if (is.finite(se)) min(max(sqrt(2 * cut) * se, step0 / 10), max(s.hat, step0)) else step0
+  bound <- if (dir > 0) bounds[2] else bounds[1]
+  # inside: the last point with zeta < 0, and its zeta (zeta.in); outside: the
+  # last one with zeta > 0 (NA: none yet)
+  search <- function(inside, zeta.in, outside = NA, zeta.out = NA) {
+    s <- inside + dir * step
+    if (!is.na(outside) && dir * (s - outside) >= 0) {
+      s <- inside + (outside - inside) * min(max(-zeta.in / (zeta.out - zeta.in), 0.05), 0.95)
+    }
+    if (dir * (s - bound) > 0) s <- bound
     for (i in 1:60) {
-      b <- min(max(alpha + dir * step, bounds[1]), bounds[2])
-      zeta.b <- zeta(b)
-      if (!is.finite(zeta.b)) return(NA_real_)
-      if (zeta.b > 0) {
-        r <- tryCatch(stats::uniroot(zeta, sort(c(alpha, b)), f.lower = if (dir > 0) zeta.a else zeta.b,
-                                     f.upper = if (dir > 0) zeta.b else zeta.a, tol = tol)$root,
-                      error = function(e) NA_real_)
-        return(r)
-      }
+      z <- zeta(s)
+      if (!is.finite(z$value)) return(NA_real_)
+      if (z$value == 0) return(s)
       # (the profile at the bound is above the cut: the limit is the bound)
-      if (b == bounds[1] || b == bounds[2]) return(b)
-      # the next step: 1.2 times the distance to the root extrapolated from
-      # the slope of zeta, between 1 and 10 times the previous step
-      slope <- (zeta.b - zeta.a) / abs(b - alpha)
-      step <- if (slope > 0) min(max(1.2 * -zeta.b / slope, step), 10 * step) else 2 * step
-      alpha <- b
-      zeta.a <- zeta.b
+      if (z$value < 0 && s == bound) return(s)
+      # the slope of zeta away from the estimate
+      slope <- dir * z$slope
+      if (!is.finite(slope) || slope <= 0) {
+        other <- if (z$value > 0 || s != inside) c(inside, zeta.in)
+        slope <- if (is.null(other)) NA_real_ else (z$value - other[2]) / abs(s - other[1])
+      }
+      last.step <- abs(s - inside)
+      if (z$value < 0) {
+        inside <- s
+        zeta.in <- z$value
+      } else {
+        outside <- s
+        zeta.out <- z$value
+      }
+      move <- if (is.finite(slope) && slope > 0) -z$value / slope else NA_real_
+      # (the error after a Newton step of this size is much smaller than tol)
+      if (is.finite(move) && abs(move) < tol) return(min(max(s + dir * move, bounds[1]), bounds[2]))
+      if (is.na(outside)) {
+        move <- if (is.finite(move)) min(move, 10 * last.step) else 2 * last.step
+        s <- s + dir * move
+        if (dir * (s - bound) > 0) s <- bound
+      } else {
+        width <- abs(outside - inside)
+        if (width < tol) return((inside + outside) / 2)
+        new <- if (is.finite(move)) s + dir * move else NA_real_
+        at <- dir * (new - inside) / width # (0 at inside, 1 at outside)
+        if (!is.finite(at) || at <= 0 || at >= 1) {
+          # not between them: the line between the two points, or for many
+          # steps, the middle
+          at <- if (i > 12) 0.5 else min(max(-zeta.in / (zeta.out - zeta.in), 0.05), 0.95)
+        }
+        s <- inside + dir * at * width
+      }
     }
     NA_real_
   }
-  if (dir < 0 && s.hat <= 0) return(0)
-  limit(dir)^2
+  if (dir < 0 && bounds[1] == 0 && (!isTRUE(s.hat > 6 * se) || (isTRUE(prof$fields) && k != "residual"))) {
+    at.zero <- zeta(0)$value
+    if (!is.finite(at.zero)) return(NA_real_)
+    if (at.zero <= 0) return(0)
+    prof$reset()
+    limit <- search(s.hat, -sqrt(cut), 0, at.zero)
+  } else {
+    limit <- search(s.hat, -sqrt(cut))
+  }
+  if (isTRUE(prof$fields)) {
+    from <- c("estimate", "beyond")
+    n.same <- 0 # checks without a higher optimum since the last change of the limit
+    for (i in 1:8) {
+      if (!is.finite(limit) || limit <= bounds[1] || limit >= bounds[2] || n.same == 2) break
+      if (from[(i - 1) %% 2 + 1] == "estimate") {
+        prof$reset()
+      } else {
+        for (times in c(3, 2.5, 2, 1.5)) prof$prof(k, min(max(limit * times^dir, bounds[1]), bounds[2])^2)
+      }
+      z <- zeta(limit)$value
+      if (is.finite(z) && z < -1e-3) {
+        limit <- search(limit, z)
+        n.same <- 0
+      } else {
+        n.same <- n.same + 1
+      }
+    }
+  }
+  limit^2
 }
 
 # Equal-tailed credible intervals (probability a in each tail) of the fixed

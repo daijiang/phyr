@@ -317,3 +317,67 @@ test_that("pglmm_boot_LRT() gives the first error of the refits that failed", {
                  "1 of the 9 simulated data sets.*The first error: only the first one fails")
   expect_equal(sum(is.na(t1$stat.sim)), 1)
 })
+
+test_that("confint(): the profile likelihood at the limits is cut below the maximum", {
+  set.seed(4)
+  tree <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  d <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:15), stringsAsFactors = FALSE)
+  is <- match(d$sp, tree$tip.label)
+  it <- match(d$site, paste0("s", 1:15))
+  d$x <- rnorm(300)
+  eta <- 0.4 * d$x + (t(chol(ape::vcv(tree, corr = TRUE))) %*% rnorm(20))[is] + rnorm(15, 0, 0.7)[it]
+  d$y <- eta + rnorm(300)
+  d$count <- rpois(300, exp(eta))
+  d <- d[runif(300) < 0.7, ]
+  for (args in list(list(y ~ x + (1 | sp__) + (1 | site), REML = FALSE), list(y ~ x + (1 | sp__) + (1 | sp__@site)),
+                    list(count ~ x + (1 | sp__) + (1 | site), family = "poisson", REML = FALSE))) {
+    m <- suppressWarnings(suppressMessages(do.call(pglmm, c(args, list(data = d, cov_ranef = list(sp = tree))))))
+    ci <- suppressWarnings(suppressMessages(confint(m)))
+    prof <- pglmm_profile_fun(m) # (without the Hessian: the quasi-Newton updates of nlminb())
+    for (k in names(prof$v)) for (j in 1:2) {
+      prof$reset()
+      drop <- prof$ll0 - prof$prof(k, max(ci[k, j], pglmm_var_lb))
+      if (ci[k, j] == 0) expect_lt(drop, qchisq(0.95, 1) / 2) else expect_equal(drop, qchisq(0.95, 1) / 2, tolerance = 2e-3)
+    }
+    # the profile with the Hessian: the same values, with less evaluations
+    k <- names(which.max(prof$v))
+    count_evals <- function(prof) {
+      n <- 0
+      optim_fun <- pglmm_laplace_optim
+      local_mocked_bindings(pglmm_laplace_optim = function(f, ...) optim_fun(function(x) {
+        n <<- n + 1
+        f(x)
+      }, ...))
+      prof$reset()
+      list(value = vapply(c(1.2, 1.5, 2) * prof$v[[k]], function(v) prof$prof(k, v), 1), n = n)
+    }
+    without <- count_evals(prof)
+    prof$curvature()
+    with.hessian <- count_evals(prof)
+    expect_equal(with.hessian$value, without$value, tolerance = 1e-7)
+    expect_lt(with.hessian$n, without$n)
+  }
+})
+
+test_that("confint(): the upper limits with several optima of the parameters of a temporal term", {
+  set.seed(57)
+  tree <- ape::rcoal(15, tip.label = paste0("sp", 1:15))
+  k <- "1|year__"
+  for (seed in c(3, 10)) {
+    set.seed(seed)
+    d <- expand.grid(sp = tree$tip.label, year = 1:12, stringsAsFactors = FALSE)
+    d$y <- rnorm(180) + as.vector(stats::filter(rnorm(12), 0.6, "recursive"))[d$year]
+    m <- suppressWarnings(suppressMessages(pglmm(y ~ 1 + (1 | sp__) + (1 | year__), data = d, REML = FALSE,
+                                                 cov_ranef = list(sp = tree, year = pglmm_ar1()))))
+    upper <- suppressWarnings(suppressMessages(confint(m, k)))[1, 2]
+    # no higher optimum at the limit, from the estimate or from larger values
+    # (the search from the estimate stopped at 2.01 and 3.73, on lower optima)
+    prof <- pglmm_profile_fun(m)
+    best <- max(vapply(c(prof$v[[k]], 9 * upper), function(from) {
+      prof$reset()
+      for (s in seq(sqrt(from), sqrt(upper), length.out = 12)[-1]) ll <- prof$prof(k, s^2)
+      ll
+    }, 1))
+    expect_gt(prof$ll0 - best, qchisq(0.95, 1) / 2 - 0.01)
+  }
+})
