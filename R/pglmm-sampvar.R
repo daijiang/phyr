@@ -228,7 +228,7 @@ pglmm_engine_sparse_sv <- function(model) {
     H = matrix(H, ncol = 1), mu = NULL, nested = list(), Zt = NULL, St = NULL,
     convcode = fit$convcode, niter = fit$n.eval,
     sparse = list(
-      pre = pglmm_sparse_keep(setup), u = fit$u, theta = theta, formula.order = model.terms$formula.order,
+      pre = pglmm_sparse_keep(setup, terms, X, weights = TRUE), u = fit$u, theta = theta, formula.order = model.terms$formula.order,
       # for refits to new responses (pglmm_refitter())
       sf = scale.factors, pairs = pairs,
       control = list(reltol = reltol, maxit = model$maxit, optimizer = "nlminb"),
@@ -244,7 +244,7 @@ pglmm_engine_sparse_sv <- function(model) {
 # variances: V = diag(v + s2_e) + Z Theta Q^-1 Theta Z' (weights 1 / v, the
 # residual as the observation-level variance), for the columns XR
 pglmm_sv_weval <- function(object, XR = object$X) {
-  pglmm_sparse_weval(object$ss, object$sparse$pre, 1 / object$samp_var, XR,
+  pglmm_sparse_weval(object$ss, pglmm_fit_setup(object), 1 / object$samp_var, XR,
                      isTRUE(object$samp_var.resid), full = TRUE)
 }
 

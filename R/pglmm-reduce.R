@@ -5,12 +5,13 @@
 # other variable. The parameters are estimated without those that the data do
 # not need, with the same likelihood, and the setup of the whole terms
 # (pglmm_sparse_setup()), whose matrices can have millions of entries, is not
-# needed for the fit. The fit keeps its parts only (pglmm_setup_parts()). The
+# needed for the fit. All fits keep the parts of the setup only
+# (pglmm_setup_parts(), pglmm_sparse_keep()). For those with reduced terms, the
 # methods that need the likelihood, the marginal covariance matrix, the random
 # effects of the data or the standard errors of predictions use the reduced
 # terms again (pglmm_field_restore_reduced(), pglmm_likelihood_setup(),
 # pglmm_reduced_rows()); pglmm_fit_setup() builds the setup of the whole terms
-# if the reduced terms are not available.
+# for the other fits, or if the reduced terms are not available.
 
 # How a model is estimated: reduced (setup and terms with reduced terms; NULL
 # if none is), and if NULL, the setup of the terms. terms: from
@@ -100,7 +101,12 @@ pglmm_fit_setup <- function(object) {
          logdetQ = z$logdetQ, aux = z$aux)
   })
   Y <- if (!setup$weights) as.numeric(object$Y) - pglmm_offset(object)
-  pglmm_sparse_setup(object$X, Y, terms, weights = setup$weights, prior.weights = setup$prior.w, factor = FALSE)
+  out <- pglmm_sparse_setup(object$X, Y, terms, weights = setup$weights, prior.weights = setup$prior.w, factor = FALSE)
+  if (isTRUE(setup$dense)) {
+    out$dense <- TRUE
+    out$dense.idx <- pglmm_dense_index(out$M)
+  }
+  out
 }
 
 # A setup with the likelihood of a fit at its estimates: that of its reduced

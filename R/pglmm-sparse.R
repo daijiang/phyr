@@ -1070,19 +1070,23 @@ pglmm_sparse_factor <- function(setup, M) {
   }
 }
 
-# setup (pglmm_sparse_setup()) as kept in fitted models: without the
-# factorization, as large as the rest of setup for large models
-pglmm_sparse_keep <- function(setup) {
-  setup$L <- NULL
-  setup$inv.pos <- NULL
-  setup
+# setup (pglmm_sparse_setup()) of the terms terms (with the fields fields) as
+# kept in fitted models: only the parts it can be built from again
+# (pglmm_setup_parts(), pglmm_fit_setup()), without the factorization, the
+# matrix M and the maps of its entries, most of the size of the fits. (Those
+# with reduced terms already have only the parts.)
+pglmm_sparse_keep <- function(setup, terms, X, fields = list(), weights = FALSE, prior.weights = NULL) {
+  if (!is.null(setup$parts)) return(setup)
+  out <- pglmm_setup_parts(X, terms, fields, weights = weights, prior.weights = prior.weights)
+  out$dense <- isTRUE(setup$dense) # (the choice of pglmm_dense_choose())
+  out
 }
 
 # setup with the symbolic factorization L (computed again when it was dropped
 # by pglmm_sparse_keep()), and the positions in L of the entries of M^-1
 # needed by the gradients (pglmm_sparse_inv_ia())
 pglmm_sparse_with_L <- function(setup) {
-  if (is.null(setup$L)) {
+  if (is.null(setup$L) && !isTRUE(setup$dense)) {
     setup$L <- pglmm_sparse_factor(setup, setup$M)
     setup$inv.pos <- pglmm_sparse_inv_pos(setup$L, setup$mi[setup$ia], setup$mj[setup$ia])
   }
@@ -1918,7 +1922,7 @@ pglmm_engine_sparse_pql <- function(model) {
     nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval, iterations.pql = iteration,
     sparse = list(
-      pre = pglmm_sparse_keep(setup), u = u, u.obs = u.obs, theta = evaluation$th, has.obs = has.obs, w = w,
+      pre = pglmm_sparse_keep(setup, terms, X, weights = TRUE), u = u, u.obs = u.obs, theta = evaluation$th, has.obs = has.obs, w = w,
       formula.order = model.terms$formula.order,
       terms = pglmm_sparse_keep_terms(terms)
     ),
@@ -2075,7 +2079,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
     H = matrix(H, ncol = 1), mu = NULL, nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval,
     sparse = list(
-      pre = pglmm_sparse_keep(setup), u = u, theta = theta, formula.order = model.terms$formula.order,
+      pre = pglmm_sparse_keep(setup, terms, X, fields, prior.weights = prior.weights), u = u, theta = theta, formula.order = model.terms$formula.order,
       # for refits to new responses (pglmm_refitter())
       sf = scale.factors, pairs = pglmm_sparse_pairs(terms),
       control = list(reltol = reltol, maxit = model$maxit, optimizer = optimizer),

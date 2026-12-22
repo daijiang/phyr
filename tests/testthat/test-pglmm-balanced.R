@@ -24,7 +24,7 @@ test_that("balanced data: the same likelihood, gradient and information as with 
     s <- balanced_data(n.rep)
     for (f in formulas[if (n.rep == 1) 1:3 else 1:4]) for (REML in c(TRUE, FALSE)) {
       m <- suppressWarnings(suppressMessages(pglmm(f, data = s$d, cov_ranef = list(sp = s$phy), REML = REML)))
-      setup <- pglmm_sparse_with_L(m$sparse$pre)
+      setup <- pglmm_sparse_with_L(pglmm_fit_setup(m))
       structure <- pglmm_balanced_structure(setup, m$sparse$terms, m$data)
       expect_false(is.null(structure))
       balanced <- pglmm_balanced(setup, structure, m$X, as.numeric(m$Y))
@@ -67,7 +67,7 @@ test_that("models and data that are not balanced use the factorizations", {
   s <- balanced_data()
   structure_of <- function(formula, data = s$d, ...) {
     m <- suppressWarnings(suppressMessages(pglmm(formula, data = data, cov_ranef = list(sp = s$phy), ...)))
-    pglmm_balanced_structure(m$sparse$pre, m$sparse$terms, m$data)
+    pglmm_balanced_structure(pglmm_fit_setup(m), m$sparse$terms, m$data)
   }
   f <- y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)
   expect_false(is.null(structure_of(f)))

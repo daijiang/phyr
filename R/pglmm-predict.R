@@ -1464,12 +1464,13 @@ pglmm_sim_ranef_sparse <- function(object, nsim) {
     phyr_abort("simulate() with re.form = NA is not available yet for models with repulsion ",
                "fitted with sparse = TRUE or method = \"Laplace\".")
   }
-  if (!is.null(setup$parts)) {
-    # (fits with the parts of the setup only, see pglmm_setup_parts())
+  if (!is.null(setup$parts) && isTRUE(sparse.info$reduced)) {
+    # (fits with reduced terms, see pglmm_setup_parts())
     v <- do.call(rbind, lapply(setup$parts, function(z) {
       if (is.null(z$kron.factors)) pglmm_draw_precision(z$Q, nsim) else pglmm_draw_kron(z$kron.factors, nsim)
     }))
   } else {
+    setup <- pglmm_fit_setup(object)
     Q <- setup$M
     Q@x <- setup$qx
     v <- pglmm_draw_precision(Q, nsim)

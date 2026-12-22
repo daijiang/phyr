@@ -1247,7 +1247,7 @@ pglmm_engine_laplace <- function(model) {
     nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval,
     sparse = list(
-      pre = pglmm_sparse_keep(setup), u = u, u.obs = u.obs, theta = theta, has.obs = has.obs, w = w,
+      pre = pglmm_sparse_keep(setup, terms, X, fields, weights = TRUE), u = u, u.obs = u.obs, theta = theta, has.obs = has.obs, w = w,
       formula.order = model.terms$formula.order,
       # for refits to new responses (pglmm_refitter())
       sf = scale.factors, pairs = pglmm_sparse_pairs(terms), phi = if (has.disp) phi,

@@ -131,7 +131,7 @@ test_that("methods work for models fitted with sparse = TRUE", {
   # at the estimates of the sparse fit
   iV2 <- pglmm_iV(m2)
   expect_equal(iV2, pglmm_iV(m1), tolerance = 1e-3)
-  pre <- m2$sparse$pre
+  pre <- pglmm_fit_setup(m2)
   Q <- pre$M
   Q@x <- pre$qx
   ZT <- as.matrix(pre$Z %*% Matrix::Diagonal(x = m2$sparse$theta[pre$term.of.col]))
@@ -881,5 +881,36 @@ test_that("random slopes do not depend on the units of their covariate", {
       expect_equal(m$B.se, ref$B.se, tolerance = 1e-4)
       expect_equal(attr(pglmm_is_singular(m), "terms"), attr(pglmm_is_singular(ref), "terms"))
     }
+  }
+})
+
+test_that("fits keep the parts of their setup only, and those of earlier versions work", {
+  set.seed(11)
+  tree <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  d <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:15), stringsAsFactors = FALSE)
+  d$x <- rnorm(300)
+  eta <- 0.3 * d$x + rnorm(20)[match(d$sp, tree$tip.label)] + rnorm(15, 0, 0.5)[match(d$site, paste0("s", 1:15))]
+  d$y <- eta + rnorm(300)
+  d$count <- rpois(300, exp(0.5 * eta))
+  d$v <- runif(300, 0.2, 1)
+  # (a random slope has auxiliary matrices only with repulsion)
+  for (args in list(list(y ~ x + (1 | sp__) + (x | site)), list(y ~ x + (1 | sp__) + (1 | site), weights = d$v),
+                    list(y ~ x + (1 | sp__) + (1 | site), samp_var = d$v),
+                    list(count ~ x + (1 | sp__) + (1 | site), family = "poisson"),
+                    list(y ~ x + (1 | sp) + (1 | sp__@site), repulsion = TRUE))) {
+    m <- suppressWarnings(suppressMessages(do.call(pglmm, c(args, list(data = d, cov_ranef = list(sp = tree))))))
+    expect_null(m$sparse$pre$M)
+    setup <- pglmm_fit_setup(m)
+    expect_lt(as.numeric(object.size(m$sparse$pre)), as.numeric(object.size(setup)))
+    # (as fitted before, with the setup)
+    old <- m
+    old$sparse$pre <- setup
+    results <- function(m) {
+      set.seed(1)
+      suppressWarnings(suppressMessages(list(
+        ranef(m, condVar = TRUE), predict(m, newdata = d[1:9, ], se.fit = TRUE), vcov(m), VarCorr(m),
+        if (is.null(m$samp_var)) pglmm_profile_LRT(m, 1), if (is.null(args$repulsion)) simulate(m, 2, re.form = NA))))
+    }
+    expect_equal(results(m), results(old), tolerance = 1e-8)
   }
 })
