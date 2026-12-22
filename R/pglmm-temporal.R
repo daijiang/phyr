@@ -64,8 +64,20 @@
 #' They are in addition to the terms of the variables themselves, e.g.
 #' `(1 | sp__) + (1 | year__) + (1 | sp__@year__)`. Combinations without data
 #' are no problem, and `predict()` gives the values of the levels of the fit
-#' at any time of `pglmm_ar1(times = )`. Nested terms of a mesh and time
-#' (`(1 | site__@year__)`) are not available yet.
+#' at any time of `pglmm_ar1(times = )`.
+#'
+#' With a mesh for the sites, `(1 | site__@year__)` is a space-time term: a
+#' spatial field that changes over time (the covariance of sites s and s' at
+#' times t and t' is that of their distance, see [pglmm_mesh()], times
+#' `rho^|t - t'|`), with its variance, range and `rho` estimated. It is the
+#' model of the AR1 spatiotemporal fields of sdmTMB (`spatiotemporal =
+#' "ar1"`), and the likelihood and the estimates are the same with the same
+#' mesh. The sites can be the same every year, some of them missing in some
+#' years, or new ones each year. Add `(1 | site__)` for the spatial pattern
+#' that all the years have in common, and `(1 | year__)` for the changes that
+#' all the sites have in common; the data need repeated years over many sites
+#' to separate them. `predict()` gives maps for any site and any time of
+#' `pglmm_ar1(times = )`.
 #'
 #' By default (`share_rho = TRUE`), all the temporal terms of the variable
 #' have one `rho`, as the spatial terms of a mesh have one range: a `rho` for
@@ -74,7 +86,8 @@
 #' without variance is not defined; in simulations of 15 species over 12
 #' years without a nested effect, 15% instead of 10% of the tests of
 #' `1|sp@year__` had P < 0.05, and 9% instead of 6% of those of
-#' `1|sp__@year__`). For small data sets, prefer [pglmm_boot_LRT()] to
+#' `1|sp__@year__`; with 20 sites over 10 years, 13% instead of 7% of those of
+#' `1|site__@year__`, for the range and `rho`). For small data sets, prefer [pglmm_boot_LRT()] to
 #' [pglmm_profile_LRT()], look at the profile interval of `rho`
 #' (`confint()`), and fix `rho` when the data say little about it. INLA cannot
 #' share `rho` between terms: with `bayes = TRUE`, each term has its own.
@@ -344,7 +357,7 @@ pglmm_ar1_tree_info <- function(spec, group.name, levels) {
   nodes <- pglmm_ar1_nodes(spec, levels, group.name)
   times <- pglmm_ar1_times(spec, levels, group.name)
   field <- pglmm_field_ar1(nodes, spec$rho)
-  # (the temporal terms of the variable share one rho, see pglmm_field_groups())
+  # (the temporal terms of the variable share one rho, see pglmm_field_index())
   if (isTRUE(spec$share_rho)) field$share <- group.name
   A <- Matrix::sparseMatrix(i = seq_along(levels), j = match(times[levels], nodes), x = 1,
                             dims = c(length(levels), length(nodes)), dimnames = list(levels, NULL))

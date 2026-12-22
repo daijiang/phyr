@@ -37,17 +37,17 @@
 #   logdet(state), dlogdet(par, state): log|Q| and its derivatives, from
 #     state = factor(par);
 #   sample(par, nsim): nsim draws (columns) from N(0, Q^-1);
-# and for the fields with one parameter, the parameter reported (what:
-# "range", "rho"), natural(par) and unnatural() between it and par, and k,
-# with s = exp(k par) > 0 the scale of its profiles in confint() (as a
-# standard deviation).
+# and for the parameters (one element for each, see pglmm_field_pars()): the
+# parameter reported (what: "range", "rho"), natural(par) and unnatural()
+# between it and par, and k, with s = exp(k par) > 0 the scale of its profiles
+# in confint() (as a standard deviation).
 # The values of Q for par are put in place in the values of M of the setup of
 # the sparse code (pglmm_field_update()). Fields of single variables:
 # pglmm_field_spde() (a mesh) and pglmm_field_fixed() (a precision matrix
 # without parameters, e.g. that of a phylogeny); nested terms such as
 # 1|sp__@site__ have the Kronecker product of the fields of their two
-# variables (pglmm_field_kron()), which a space-time term 1|site__@year__
-# with an AR1 field of time will also use.
+# variables (pglmm_field_kron()), with the parameters of both: a space-time
+# term 1|site__@year__, with a mesh and an AR1 field of time, has two.
 
 # The precision matrix (symmetric, sparse) of field for the parameters par
 pglmm_field_Q <- function(field, par = field$par) {
@@ -78,8 +78,11 @@ pglmm_field_dQ_mult <- function(field, V, l = 1L, dvalues = NULL) {
     if (is.null(dvalues)) dvalues <- field$dvalues(field$par)
     return(as.matrix(pglmm_field_matrix(field, dvalues[, l]) %*% V))
   }
-  Q <- lapply(field$factors, function(z) {
-    if (length(z$par)) pglmm_field_matrix(z, z$dvalues(field$par)[, l]) else pglmm_field_matrix(z, z$values(z$par))
+  Q <- lapply(1:2, function(side) {
+    z <- field$factors[[side]]
+    par <- field$par[field$par.of[[side]]]
+    l.side <- match(l, field$par.of[[side]]) # (the parameter l is that of one of the factors)
+    pglmm_field_matrix(z, if (is.na(l.side)) z$values(par) else z$dvalues(par)[, l.side])
   })
   n1 <- field$factors[[1]]$n
   matrix(vapply(seq_len(ncol(V)), function(col) {
@@ -200,9 +203,9 @@ pglmm_field_fixed <- function(Q, logdetQ) {
 # (entries = FALSE: without the entries of the product, which can be millions,
 # until pglmm_terms_complete())
 pglmm_field_kron <- function(f2, f1, entries = TRUE) {
-  if (length(f1$par) && length(f2$par)) {
-    phyr_abort("Nested terms of two spatial or temporal variables (pglmm_mesh() or pglmm_ar1() for both, e.g. ",
-               "space-time terms) are not available yet.")
+  if (length(intersect(names(f1$par), names(f2$par)))) {
+    phyr_abort("Nested terms of two spatial variables (pglmm_mesh() for both) or of two temporal ones (pglmm_ar1() ",
+               "for both) are not available; those of a spatial and a temporal variable are, e.g. (1 | site__@year__).")
   }
   n1 <- f1$n
   n2 <- f2$n
@@ -224,54 +227,55 @@ pglmm_field_kron <- function(f2, f1, entries = TRUE) {
     e1 <- as.integer(e1)
     e2 <- as.integer(e2)
   }
-  which.par <- if (length(f2$par)) 2L else 1L
+  # the parameters of the first factor, then those of the second one (par.of:
+  # their positions)
+  par.of <- list(seq_along(f1$par), length(f1$par) + seq_along(f2$par))
+  par1 <- function(par) par[par.of[[1]]]
+  par2 <- function(par) par[par.of[[2]]]
+  both <- function(what) c(pglmm_field_pars(f1)[[what]], pglmm_field_pars(f2)[[what]])
   field <- list(
     type = "kron", n = n1 * n2, i = if (entries) as.integer(i), j = if (entries) as.integer(j), factors = list(f1, f2),
-    values = function(par) {
-      kron_values_cpp(f2$values(if (which.par == 2L) par else f2$par),
-                      f1$values(if (which.par == 1L) par else f1$par), e2, e1)
-    },
+    par.of = par.of,
+    values = function(par) kron_values_cpp(f2$values(par2(par)), f1$values(par1(par)), e2, e1),
     dvalues = function(par) {
-      d <- if (which.par == 2L) f2$dvalues(par) else f1$dvalues(par)
-      fixed <- if (which.par == 2L) f1$values(f1$par) else f2$values(f2$par)
-      out <- vapply(seq_len(ncol(d)), function(l) {
-        if (which.par == 2L) kron_values_cpp(d[, l], fixed, e2, e1) else kron_values_cpp(fixed, d[, l], e2, e1)
-      }, numeric(length(e1)))
-      matrix(out, ncol = ncol(d))
+      d1 <- f1$dvalues(par1(par))
+      d2 <- f2$dvalues(par2(par))
+      out <- c(lapply(seq_len(ncol(d1)), function(l) kron_values_cpp(f2$values(par2(par)), d1[, l], e2, e1)),
+               lapply(seq_len(ncol(d2)), function(l) kron_values_cpp(d2[, l], f1$values(par1(par)), e2, e1)))
+      matrix(unlist(out), nrow = length(e1), ncol = length(out))
     },
-    par = if (which.par == 2L) f2$par else f1$par,
-    lower = if (which.par == 2L) f2$lower else f1$lower,
-    upper = if (which.par == 2L) f2$upper else f1$upper,
-    # (the parameter reported, from the factor with the parameter)
-    what = if (which.par == 2L) f2$what else f1$what,
-    natural = if (which.par == 2L) f2$natural else f1$natural,
-    unnatural = if (which.par == 2L) f2$unnatural else f1$unnatural,
-    k = if (which.par == 2L) f2$k else f1$k,
-    share = if (which.par == 2L) f2$share else f1$share,
-    fixed = f1$fixed && f2$fixed
+    par = c(f1$par, f2$par), lower = c(f1$lower, f2$lower), upper = c(f1$upper, f2$upper),
+    # (what is reported of each parameter, see pglmm_field_pars())
+    what = both("what"), k = both("k"), share = both("share"), unit = both("unit"),
+    lower.is.null = both("lower.is.null"), fixed.par = both("fixed"), fixed = f1$fixed && f2$fixed,
+    natural = function(par) c(if (length(f1$par)) f1$natural(par1(par)), if (length(f2$par)) f2$natural(par2(par))),
+    unnatural = function(x) c(if (length(f1$par)) f1$unnatural(par1(x)), if (length(f2$par)) f2$unnatural(par2(x))),
+    factor = function(par) list(f1$factor(par1(par)), f2$factor(par2(par))),
+    logdet = function(state) n1 * f2$logdet(state[[2]]) + n2 * f1$logdet(state[[1]]),
+    dlogdet = function(par, state) c(n2 * f1$dlogdet(par1(par), state[[1]]), n1 * f2$dlogdet(par2(par), state[[2]]))
   )
-  # (the other elements of the factor with the parameter: the unit of AR1
-  # terms, ...)
-  with.par <- if (which.par == 2L) f2 else f1
-  for (el in c("unit", "lower.is.null")) field[el] <- list(with.par[[el]])
-  field$factor <- function(par) {
-    list(f1$factor(if (which.par == 1L) par else f1$par), f2$factor(if (which.par == 2L) par else f2$par))
-  }
-  field$logdet <- function(state) n1 * f2$logdet(state[[2]]) + n2 * f1$logdet(state[[1]])
-  field$dlogdet <- function(par, state) {
-    if (which.par == 2L) n1 * f2$dlogdet(par, state[[2]]) else n2 * f1$dlogdet(par, state[[1]])
-  }
   field$sample <- function(par, nsim) {
-    par1 <- if (which.par == 1L) par else f1$par
-    par2 <- if (which.par == 2L) par else f2$par
     # V = R1 E R2' (n1 x n2): R2 E' from n1 draws of the second factor, then R1 W
-    chol.Q1 <- Matrix::Cholesky(pglmm_field_Q(f1, par1), perm = TRUE, LDL = FALSE, super = FALSE)
+    chol.Q1 <- Matrix::Cholesky(pglmm_field_Q(f1, par1(par)), perm = TRUE, LDL = FALSE, super = FALSE)
     vapply(seq_len(nsim), function(s) {
-      W <- t(f2$sample(par2, n1))
+      W <- t(f2$sample(par2(par), n1))
       as.vector(as.matrix(Matrix::solve(chol.Q1, Matrix::solve(chol.Q1, W, system = "Lt"), system = "Pt")))
     }, numeric(n1 * n2))
   }
   if (entries) pglmm_field_pattern(field) else field
+}
+
+# The description of each parameter of a field (or of one kept by a fit,
+# pglmm_field_keep()), one element for each: name, what is reported (what),
+# its scale k in the profiles, the key of the terms that share it (share; NA:
+# not shared), the unit of the times (AR1), lower.is.null (see
+# pglmm_field_par()) and whether it is fixed
+pglmm_field_pars <- function(field) {
+  n.par <- length(field$par)
+  of <- function(x, default) if (is.null(x)) rep(default, n.par) else rep_len(x, n.par)
+  list(name = names(field$par), what = of(field$what, "range"), k = of(field$k, 1), share = of(field$share, NA_character_),
+       unit = of(field$unit, 1), lower.is.null = of(field$lower.is.null, FALSE),
+       fixed = of(if (is.null(field$fixed.par)) isTRUE(field$fixed) else field$fixed.par, FALSE))
 }
 
 # Entries of M^-1 on the pattern of A (as pglmm_sparse_inv_ia()) and on the
@@ -321,43 +325,49 @@ pglmm_field_entry <- function(setup, k, name, field, logdetQ) {
        mult = ifelse(field$i == field$j, 1, 2))
 }
 
-# Shared parameters: the fields with the same key field$share (e.g. the
+# Shared parameters: those with the same key share (e.g. the range of the
 # spatial terms of a mesh of pglmm_mesh(share_range = TRUE): the name of its
-# grouping variable) have one parameter vector. For each field of fields
-# (pglmm_field_terms()), the index of its group among those of the estimated
-# fields, in their order of appearance (NA: a fixed field)
-pglmm_field_groups <- function(fields) {
-  free <- vapply(fields, function(f) !f$field$fixed, TRUE)
-  key <- vapply(seq_along(fields), function(i) {
-    share <- fields[[i]]$field$share
-    if (is.null(share)) paste0("field ", i) else paste0("share ", share)
-  }, "")
-  out <- rep(NA_integer_, length(fields))
-  out[free] <- match(key[free], unique(key[free]))
-  out
+# grouping variable) are one parameter. For each field of fields
+# (pglmm_field_terms()), the positions of its parameters among the estimated
+# ones, in their order of appearance (NA: a fixed parameter)
+pglmm_field_index <- function(fields) {
+  key <- lapply(seq_along(fields), function(i) {
+    pars <- pglmm_field_pars(fields[[i]]$field)
+    ifelse(pars$fixed, NA, paste(ifelse(is.na(pars$share), paste("field", i), paste("share", pars$share)), pars$name))
+  })
+  estimated <- unique(unlist(key))
+  estimated <- estimated[!is.na(estimated)]
+  lapply(key, function(x) match(x, estimated))
 }
 
-# The name of a group of fields (g: pglmm_field_groups()): that of its term
-# when it has one field, otherwise the key of the group (e.g. "site")
-pglmm_field_group_name <- function(fields, g, i) {
-  members <- which(g == g[i])
-  if (length(members) > 1 && !is.null(fields[[i]]$field$share)) fields[[i]]$field$share else fields[[i]]$name
+# The number of estimated parameters of pglmm_field_index()
+pglmm_field_n_par <- function(index) max(0L, unlist(index), na.rm = TRUE)
+
+# The fields (positions) that have the estimated parameter p of
+# pglmm_field_index(), and the name of its group: that of the term when one
+# field has it, otherwise the key of the group (e.g. "site")
+pglmm_field_members <- function(fields, index, p) {
+  members <- which(vapply(index, function(x) p %in% x, TRUE))
+  first <- members[1]
+  at <- match(p, index[[first]])
+  list(fields = members, at = at,
+       name = if (length(members) > 1) pglmm_field_pars(fields[[first]]$field)$share[at] else fields[[first]]$name)
 }
 
 # The parameters of all the fields (fields: pglmm_field_terms()) that are
-# estimated, one vector per group of fields that share them
-# (pglmm_field_groups()), with their bounds, named term:parameter (or
-# group:parameter for fields that share them)
+# estimated (once for those that several terms share, pglmm_field_index()),
+# with their bounds, named term:parameter (or group:parameter for those that
+# terms share)
 pglmm_field_par <- function(fields) {
-  g <- pglmm_field_groups(fields)
-  first <- which(!is.na(g) & !duplicated(g))
-  pick <- function(what) unlist(lapply(first, function(i) {
-    stats::setNames(fields[[i]]$field[[what]], paste0(pglmm_field_group_name(fields, g, i), ":",
-                                                      names(fields[[i]]$field$par)))
+  index <- pglmm_field_index(fields)
+  members <- lapply(seq_len(pglmm_field_n_par(index)), function(p) pglmm_field_members(fields, index, p))
+  pick <- function(what) unlist(lapply(members, function(m) {
+    field <- fields[[m$fields[1]]]$field
+    stats::setNames(field[[what]][m$at], paste0(m$name, ":", names(field$par)[m$at]))
   }))
   # (lower.is.null: the lower bound is no autocorrelation, as rho_h = 1e-4
   # of an AR1 term that cannot be negative)
-  null.lower <- unlist(lapply(first, function(i) isTRUE(fields[[i]]$field$lower.is.null)))
+  null.lower <- unlist(lapply(members, function(m) pglmm_field_pars(fields[[m$fields[1]]]$field)$lower.is.null[m$at]))
   list(par = pick("par"), lower = pick("lower"), upper = pick("upper"), null.lower = null.lower)
 }
 
@@ -366,12 +376,11 @@ pglmm_field_par <- function(fields) {
 # it (vars: those of the terms, after var.before other parameters), with its
 # bounds, for pglmm_optim_corners()
 pglmm_field_vars <- function(fields, n.before, var.before = 0L) {
-  g <- pglmm_field_groups(fields)
-  n.par <- vapply(which(!is.na(g) & !duplicated(g)), function(i) length(fields[[i]]$field$par), 1L)
-  group.of.par <- rep(seq_along(n.par), n.par)
+  index <- pglmm_field_index(fields)
   field.par <- pglmm_field_par(fields)
-  lapply(seq_along(group.of.par), function(j) {
-    list(par = n.before + j, bounds = c(field.par$lower[[j]], field.par$upper[[j]]), vars = var.before + vapply(fields[which(g == group.of.par[j])], function(f) f$k, 1L))
+  lapply(seq_len(pglmm_field_n_par(index)), function(p) {
+    list(par = n.before + p, bounds = c(field.par$lower[[p]], field.par$upper[[p]]),
+         vars = var.before + vapply(fields[pglmm_field_members(fields, index, p)$fields], function(f) f$k, 1L))
   })
 }
 
@@ -380,17 +389,17 @@ pglmm_field_vars <- function(fields, n.before, var.before = 0L) {
 # Q^-1 dQ v, summed over the fields that share a parameter; NULL when they are
 # not available (pglmm_field_direction())
 pglmm_field_directions <- function(fields, setup, v) {
-  free <- which(vapply(fields, function(f) !f$field$fixed, TRUE))
-  group <- pglmm_field_groups(fields)[free]
-  n.group <- max(c(0L, group))
-  dQv <- Qi.dQv <- matrix(0, setup$q, n.group)
-  for (i in seq_along(free)) {
-    f <- fields[[free[i]]]
+  index <- pglmm_field_index(fields)
+  dQv <- Qi.dQv <- matrix(0, setup$q, pglmm_field_n_par(index))
+  for (i in seq_along(fields)) {
+    f <- fields[[i]]
     cols.k <- setup$cols[[f$k]]
-    direction <- pglmm_field_direction(f, v[cols.k])
-    if (is.null(direction)) return(NULL)
-    dQv[cols.k, group[i]] <- direction$dQv
-    Qi.dQv[cols.k, group[i]] <- direction$Qi.dQv
+    for (l in which(!is.na(index[[i]]))) {
+      direction <- pglmm_field_direction(f, v[cols.k], l)
+      if (is.null(direction)) return(NULL)
+      dQv[cols.k, index[[i]][l]] <- direction$dQv
+      Qi.dQv[cols.k, index[[i]][l]] <- direction$Qi.dQv
+    }
   }
   list(dQv = dQv, Qi.dQv = Qi.dQv)
 }
@@ -406,25 +415,29 @@ pglmm_field_info_floor <- function(H, n.field) {
 }
 
 # The gradient over the parameters of pglmm_field_par() from those of each
-# estimated field (grads: a list, one element per estimated field, in the
-# order of fields): the sums over the fields of each group
+# field with estimated parameters (grads: a list, one element per such field,
+# in the order of fields, over all its parameters): the sums over the fields
+# that share a parameter
 pglmm_field_sum_groups <- function(fields, grads) {
-  g <- pglmm_field_groups(fields)
-  g.free <- g[!is.na(g)]
-  unlist(lapply(seq_len(max(c(0L, g.free))), function(k) Reduce(`+`, grads[g.free == k])))
+  index <- pglmm_field_index(fields)
+  out <- numeric(pglmm_field_n_par(index))
+  free <- Filter(function(x) any(!is.na(x)), index)
+  for (i in seq_along(free)) {
+    on <- !is.na(free[[i]])
+    out[free[[i]][on]] <- out[free[[i]][on]] + grads[[i]][on]
+  }
+  out
 }
 
 # setup with the values of Q (and log|Q|) of the fields for the parameters par
 # (the estimated ones, in the order of pglmm_field_par(); NULL: those of the
 # fields), and the fields with their parameters and the factorizations of their Q
 pglmm_field_update <- function(setup, fields, par = NULL) {
-  # (the first position in par of the parameters of each group of fields)
-  g <- pglmm_field_groups(fields)
-  first <- which(!is.na(g) & !duplicated(g))
-  start <- cumsum(c(0L, vapply(first, function(i) length(fields[[i]]$field$par), 1L)))
+  index <- pglmm_field_index(fields)
   for (f in seq_along(fields)) {
     field <- fields[[f]]$field
-    if (!field$fixed && !is.null(par)) field$par[] <- par[start[g[f]] + seq_along(field$par)]
+    free <- !is.na(index[[f]])
+    if (!is.null(par)) field$par[free] <- par[index[[f]][free]]
     setup$qx[fields[[f]]$pos] <- field$values(field$par)
     state <- field$factor(field$par)
     logdetQ <- field$logdet(state)
@@ -680,22 +693,22 @@ pglmm_field_optim_profile <- function(setup, fields, field.par, scale.factors, p
 # NULL if none, with the estimated parameters on the scale of the
 # optimization (par: e.g. "1|site__:log.range")
 pglmm_field_summary <- function(fields, par) {
+  pars <- lapply(fields, function(f) pglmm_field_pars(f$field))
   of <- function(what, value) {
-    f.what <- Filter(function(f) identical(f$field$what, what), fields)
-    if (!length(f.what)) return(NULL)
-    stats::setNames(vapply(f.what, value, value(f.what[[1]])), vapply(f.what, function(f) f$name, ""))
+    has <- which(vapply(pars, function(z) what %in% z$what, TRUE))
+    if (!length(has)) return(NULL)
+    stats::setNames(unlist(lapply(has, function(i) unname(value(i))[match(what, pars[[i]]$what)])),
+                    vapply(fields[has], function(f) f$name, ""))
   }
-  natural <- function(f) f$field$natural(f$field$par)
-  estimated <- function(f) !f$field$fixed
-  # (the terms that share their parameters, by group, e.g. those of a mesh
-  # with share_range = TRUE)
-  g <- pglmm_field_groups(fields)
+  natural <- function(i) fields[[i]]$field$natural(fields[[i]]$field$par)
+  estimated <- function(i) !pars[[i]]$fixed
+  # (the terms that share a parameter, by group, e.g. those of a mesh with
+  # share_range = TRUE)
+  index <- pglmm_field_index(fields)
   shared <- list()
-  for (k in unique(g[!is.na(g)])) {
-    members <- which(g == k)
-    if (length(members) > 1) {
-      shared[[pglmm_field_group_name(fields, g, members[1])]] <- vapply(fields[members], function(f) f$name, "")
-    }
+  for (p in seq_len(pglmm_field_n_par(index))) {
+    members <- pglmm_field_members(fields, index, p)
+    if (length(members$fields) > 1) shared[[members$name]] <- vapply(fields[members$fields], function(f) f$name, "")
   }
   list(range = of("range", natural), rho = of("rho", natural), par = par,
        estimated = list(range = of("range", estimated), rho = of("rho", estimated)),
@@ -738,7 +751,9 @@ pglmm_field_summary <- function(fields, par) {
 #' variance and range), and `(1 | sp__@site__)` fields that are correlated
 #' among species by their phylogeny (the covariance matrix is the Kronecker
 #' product of those of the phylogeny and of the field; a tree for `site__` in
-#' `cov_ranef` gives the same term with a phylogeny of the sites). By default
+#' `cov_ranef` gives the same term with a phylogeny of the sites). With the
+#' times of [pglmm_ar1()], `(1 | site__@year__)` is a field that changes over
+#' time (a space-time term). By default
 #' (`share_range = TRUE`, as in sdmTMB), all the spatial terms of the grouping
 #' variable of the mesh in `cov_ranef` (e.g. `1|site__`, `1|sp@site__` and
 #' `1|sp__@site__` with `cov_ranef = list(site = mesh)`) have the same range,
@@ -993,7 +1008,7 @@ pglmm_mesh_tree_info <- function(mesh, group.name, levels) {
   if (length(miss)) pglmm_stop_missing_levels(group.name, levels, rownames(mesh$A), what = "mesh")
   field <- pglmm_field_spde(mesh)
   # (share_range: the spatial terms of the mesh share one range, see
-  # pglmm_field_groups())
+  # pglmm_field_index())
   if (isTRUE(mesh$share_range)) field$share <- group.name
   list(Q = pglmm_field_Q(field), logdetQ = field$logdet(field$factor(field$par)), field = field, A = mesh$A, tip.label = rownames(mesh$A),
        node.label = paste0("node", seq_len(field$n)), tip.var = rep(1, nrow(mesh$A)), mean.diag = 1,
@@ -1170,7 +1185,7 @@ pglmm_field_keep <- function(fields, reduced = FALSE) {
     list(k = f$k, name = f$name, pos = f$pos, logdetQ = f$logdetQ, mult = f$mult, par = f$field$par,
          lower = f$field$lower, upper = f$field$upper, what = f$field$what, scale.k = f$field$k,
          unit = f$field$unit, lower.is.null = f$field$lower.is.null,
-         share = f$field$share, fixed = f$field$fixed)
+         share = f$field$share, fixed = f$field$fixed, fixed.par = f$field$fixed.par)
   })
 }
 
@@ -1245,7 +1260,7 @@ pglmm_field_expand <- function(u, setup.reduced, setup, fields, terms) {
         for (side in 1:2) {
           z <- field$factors[[side]]
           if (identical(z$type, "reduced")) {
-            par <- if (length(z$par)) field$par else z$par
+            par <- field$par[field$par.of[[side]]]
             U <- if (side == 1) z$expand(par, U) else t(z$expand(par, t(U)))
           }
         }
@@ -1303,24 +1318,25 @@ pglmm_field_range_names <- function(object) {
 # and at their bounds (s.lower, s.upper), k, what (the parameter reported)
 # and unit (the unit of the time of AR1 terms, pglmm_field_ar1())
 pglmm_field_profile_info <- function(object) {
-  # (one parameter per group of fields that share it, pglmm_field_par(),
-  # named by the group: e.g. "site:range")
+  # (each estimated parameter once, pglmm_field_par(), named by the term or
+  # by the group of the terms that share it: e.g. "site:range")
   kept <- lapply(object$sparse$fields, function(f) {
-    list(name = f$name, field = list(fixed = isTRUE(f$fixed), share = f$share, par = f$par))
+    list(name = f$name, field = c(f[setdiff(names(f), c("name", "k"))], list(k = f$scale.k)))
   })
-  g <- pglmm_field_groups(kept)
-  first <- which(!is.na(g) & !duplicated(g))
-  free <- object$sparse$fields[first]
-  group.names <- vapply(first, function(i) pglmm_field_group_name(kept, g, i), "")
-  k <- vapply(free, function(f) if (is.null(f$scale.k)) 1 else f$scale.k, 1)
-  what <- vapply(free, function(f) if (is.null(f$what)) "range" else f$what, "")
-  par <- vapply(seq_along(free), function(j) object$spatial$par[[paste0(group.names[j], ":", names(free[[j]]$par))]], 1)
-  lower <- vapply(free, function(f) f$lower[[1]], 1)
-  upper <- vapply(free, function(f) if (is.null(f$upper)) Inf else f$upper[[1]], 1)
-  # (the unit of the time of AR1 terms, see pglmm_field_ar1())
-  unit <- vapply(free, function(f) if (is.null(f$unit)) 1 else f$unit, 1)
-  list(names = if (length(free)) paste0(group.names, ":", what) else character(0),
-       s.hat = exp(k * par), s.lower = exp(k * lower), s.upper = exp(k * upper), k = k, what = what, unit = unit)
+  index <- pglmm_field_index(kept)
+  rows <- lapply(seq_len(pglmm_field_n_par(index)), function(p) {
+    members <- pglmm_field_members(kept, index, p)
+    field <- kept[[members$fields[1]]]$field
+    pars <- pglmm_field_pars(field)
+    at <- members$at
+    list(name = paste0(members$name, ":", pars$what[at]), par = object$spatial$par[[paste0(members$name, ":", pars$name[at])]],
+         lower = field$lower[[at]], upper = if (is.null(field$upper)) Inf else field$upper[[at]],
+         k = pars$k[at], what = pars$what[at], unit = pars$unit[at])
+  })
+  pick <- function(what, type) vapply(rows, function(z) z[[what]], type)
+  k <- pick("k", 1)
+  list(names = pick("name", ""), s.hat = exp(k * pick("par", 1)), s.lower = exp(k * pick("lower", 1)),
+       s.upper = exp(k * pick("upper", 1)), k = k, what = pick("what", ""), unit = pick("unit", 1))
 }
 
 # The parameter reported (range, rho) for the profile scale s = exp(k par) of
@@ -1389,13 +1405,23 @@ pglmm_field_term_nested <- function(ctx, rt, term1, term2) {
     # (Z and the field with the values of the mesh at the sites only, for
     # pglmm_field_reduce())
     reduce = function() {
-      parts <- lapply(list(term1, term2), function(v) if (!is.null(v$reduce)) v$reduce() else v)
+      # (space-time terms: the values of the mesh at the sites, for all the
+      # times; the precision matrix of a subset of the combinations is not
+      # sparse)
+      is.ar1 <- vapply(list(term1, term2), function(v) identical(v$field$type, "ar1"), TRUE)
+      space.time <- !is.null(term1$field) && !is.null(term2$field)
+      parts <- lapply(1:2, function(v) {
+        term <- list(term1, term2)[[v]]
+        if (!is.null(term$reduce) && !(space.time && is.ar1[v])) term$reduce() else term
+      })
       if (any(vapply(parts, is.null, TRUE))) return(NULL)
       # (the values of an AR1 process are not reduced, only pruned: list() when
       # there is little to gain)
       prune.only <- isTRUE(parts[[1]]$prune.only) || isTRUE(parts[[2]]$prune.only)
       f1 <- field.of(parts[[1]])
       f2 <- field.of(parts[[2]])
+      # (as many entries as pglmm_field_reduce() refuses)
+      if (space.time && 1.5 * as.numeric(f1$n) * f2$n * (if (is.ar1[1]) f2$n else f1$n) > 2e7) return(NULL)
       Z <- as(row_kronecker(rows.of(parts[[1]], f1$n), rows.of(parts[[2]], f2$n)), "CsparseMatrix")
       # data without all the combinations: without the values that they do not
       # need (pglmm_field_pruned())
@@ -1586,7 +1612,8 @@ pglmm_field_reduce <- function(terms, full, make.setup, cache = new.env(parent =
       is.mesh <- vapply(z$field$factors, function(f) identical(f$type, "spde"), TRUE)
       if (sum(is.mesh) != 1) return(0)
       other <- z$field$factors[[which(!is.mesh)]]
-      if (!any(other$i != other$j)) {
+      # (AR1 times: at least those of independent times)
+      if (!any(other$i != other$j) || identical(other$type, "ar1")) {
         mesh <- z$field$factors[[which(is.mesh)]]
         L <- Matrix::Cholesky(pglmm_field_Q(mesh), perm = TRUE, LDL = FALSE, super = TRUE)
         return(other$n * sum(as.numeric(L@colcount)^2))
@@ -1605,7 +1632,9 @@ pglmm_field_reduce <- function(terms, full, make.setup, cache = new.env(parent =
       if (is.null(z$field) || !identical(z$field$type, "kron")) return(0)
       sizes <- vapply(z$field$factors, function(f) as.numeric(f$n), 1)
       reduced <- vapply(z$field$factors, function(f) identical(f$type, "reduced"), TRUE)
-      prod(sizes[!reduced]) * sum(sizes[reduced]^3) / 3
+      # (AR1 times: each block with the next one)
+      is.ar1 <- vapply(z$field$factors, function(f) identical(f$type, "ar1"), TRUE)
+      prod(sizes[!reduced]) * sum(sizes[reduced]^3) / 3 * (if (any(is.ar1)) 7 else 1)
     }, 1)
     if (sum(blocks) > 0.5 * estimated) {
       estimated <- 0
@@ -1653,6 +1682,15 @@ pglmm_field_term_rows <- function(object, z, newdata) {
 # The message for rows of newdata whose effects of the spatial term z are
 # unknown (miss): new sites without location, or levels not in the fit
 pglmm_field_rows_msg <- function(object, z, newdata, miss) {
+  specs <- lapply(z$group, function(g) object$cov_ranef[[g]])
+  if (sum(vapply(specs, inherits, TRUE, "pglmm_field_spec")) > 1) {
+    values <- do.call(paste, c(lapply(z$group, function(g) as.character(newdata[[g]][miss])), sep = ":"))
+    return(paste0("newdata has combinations of ", paste(z$group, collapse = " and "), " of the space-time term '", z$name,
+                  "' at a site that is not in its mesh, or at a time that is not in the fit or in pglmm_ar1(times = ): ",
+                  paste(utils::head(unique(values), 5), collapse = ", "), if (length(unique(values)) > 5) ", ...",
+                  ". Give the locations of new sites in newdata, and the times with pglmm_ar1(times = ) when fitting the ",
+                  "model, or use allow.new.levels = TRUE to set these effects to zero."))
+  }
   mesh.group <- z$group[vapply(z$group, function(g) inherits(object$cov_ranef[[g]], "pglmm_field_spec"), TRUE)][1]
   vars <- object$cov_ranef[[mesh.group]]$coord.vars
   values <- do.call(paste, c(lapply(z$group, function(g) as.character(newdata[[g]][miss])), sep = ":"))
@@ -1697,7 +1735,9 @@ pglmm_field_rows_msg <- function(object, z, newdata, miss) {
 # independent variable (1|sp@year__), and for a phylogeny (1|sp__@year__), the
 # model 'generic0' of the phylogeny grouped by the steps of time, with the
 # model 'ar1' for the groups (the Kronecker product of the two precision
-# matrices; the latent values of the phylogeny vary the fastest). Priors: for the standard deviation (the precision of 'ar1'), that of
+# matrices; the latent values of the phylogeny vary the fastest). Space-time
+# terms (1|site__@year__) are the spatial field grouped by the steps of time
+# in the same way. Priors: for the standard deviation (the precision of 'ar1'), that of
 # the other random terms (penalized complexity); for the range, prior.range
 # of pglmm_mesh(); for rho, INLA's default. Fixed ranges and rho are fixed
 # hyperparameters. Unlike 'generic0' terms, the marginal likelihood of INLA
@@ -1709,20 +1749,25 @@ pglmm_bayes_field_term <- function(z) {
   field <- z$field
   labels <- if (isTRUE(z$nested)) z$labels else stats::setNames(data.frame(z$labels, stringsAsFactors = FALSE), z$group)
   is.ar1 <- if (field$type == "kron") vapply(field$factors, function(f) identical(f$type, "ar1"), TRUE) else field$type == "ar1"
-  if (any(is.ar1)) {
-    # (nested terms: ar1 is one of the two variables, other the other one)
-    nested <- field$type == "kron"
-    other <- if (nested) field$factors[[which(!is.ar1)]]
-    if (nested) field <- field$factors[[which(is.ar1)]]
-    if (!field$whole) {
+  # (space-time terms: below, as spatial fields grouped by the steps of time)
+  space.time <- field$type == "kron" && any(is.ar1) && !is.null(field$factors[[which(!is.ar1)]]$mesh)
+  steps.of <- function(time) {
+    if (!time$whole) {
       phyr_abort("The temporal term ", z$name, " has times whose steps are not whole numbers: not available with ",
                  "bayes = TRUE yet (INLA's AR1 is over equally spaced times); use bayes = FALSE, or times in ",
                  "whole units.")
     }
-    step <- round(field$nodes - field$nodes[1]) + 1
+    round(time$nodes - time$nodes[1]) + 1
+  }
+  if (any(is.ar1) && !space.time) {
+    # (nested terms: ar1 is one of the two variables, other the other one)
+    nested <- field$type == "kron"
+    other <- if (nested) field$factors[[which(!is.ar1)]]
+    if (nested) field <- field$factors[[which(is.ar1)]]
+    step <- steps.of(field)
     n.steps <- max(step)
     rho <- if (field$fixed) field$natural(field$par)
-    out <- list(type = "ar1", what = "rho", fixed.value = rho, rho = rho)
+    out <- list(type = "ar1", what = "rho", fixed.value = list(rho = rho))
     if (!nested) {
       to.latent <- Matrix::sparseMatrix(i = seq_along(step), j = step, x = 1, dims = c(length(step), n.steps))
       out <- c(out, list(idx = seq_len(n.steps), n.cols = n.steps))
@@ -1743,6 +1788,19 @@ pglmm_bayes_field_term <- function(z) {
         list(idx = rep(seq_len(n.steps), n.other), reps = rep(seq_len(n.other), each = n.steps))
       }, list(n.cols = n.steps * n.other))
     }
+  } else if (space.time) {
+    time <- field$factors[[which(is.ar1)]]
+    spde <- field$factors[[which(!is.ar1)]]
+    step <- steps.of(time)
+    n.steps <- max(step)
+    n.nodes <- spde$n
+    col <- expand.grid(first = seq_len(field$factors[[1]]$n), second = seq_len(field$factors[[2]]$n))
+    # (the nodes of the mesh vary the fastest)
+    latent <- (step[col[[which(is.ar1)]]] - 1) * n.nodes + col[[which(!is.ar1)]]
+    to.latent <- Matrix::sparseMatrix(i = seq_along(latent), j = latent, x = 1, dims = c(length(latent), n.steps * n.nodes))
+    out <- list(type = "spde", idx = rep(seq_len(n.nodes), n.steps), groups = rep(seq_len(n.steps), each = n.nodes),
+                n.cols = n.nodes * n.steps, mesh = spde$mesh, what = c("range", "rho"),
+                fixed.value = list(range = spde$mesh$range, rho = if (time$fixed) time$natural(time$par)))
   } else {
     n.rep <- 1L
     if (field$type == "kron") {
@@ -1766,7 +1824,7 @@ pglmm_bayes_field_term <- function(z) {
     # (latent value l of INLA is column perm[l] of the term)
     to.latent <- Matrix::sparseMatrix(i = perm, j = seq_along(perm), x = 1)
     out <- list(type = "spde", idx = rep(seq_len(n.nodes), n.rep), reps = if (n.rep > 1) rep(seq_len(n.rep), each = n.nodes),
-                n.cols = n.nodes * n.rep, mesh = spde$mesh, what = "range", fixed.value = spde$mesh$range)
+                n.cols = n.nodes * n.rep, mesh = spde$mesh, what = "range", fixed.value = list(range = spde$mesh$range))
   }
   # the levels from the latent values (Dlev): when each level is one latent
   # value (AR1 terms, and sites at nodes of the mesh, as with the default
@@ -1822,8 +1880,8 @@ pglmm_bayes_ar1_hyper <- function(term, prec.prior, log.prec.init = NULL, rho.in
   prec <- if (is.null(prec.prior)) list() else prec.prior$prec
   if (!is.null(log.prec.init) && is.finite(log.prec.init)) prec$initial <- log.prec.init
   # (INLA's internal scale of rho: log((1 + rho) / (1 - rho)))
-  rho <- if (!is.null(term$fixed.value)) {
-    list(initial = 2 * atanh(term$fixed.value), fixed = TRUE)
+  rho <- if (!is.null(term$fixed.value$rho)) {
+    list(initial = 2 * atanh(term$fixed.value$rho), fixed = TRUE)
   } else if (!is.null(rho.init) && is.finite(rho.init) && abs(rho.init) < 1) {
     list(initial = 2 * atanh(rho.init))
   } else {
@@ -1837,17 +1895,18 @@ pglmm_bayes_ar1_hyper <- function(term, prec.prior, log.prec.init = NULL, rho.in
 # The posterior summaries (marginal.summ) of the parameters of the spatial and
 # temporal terms (ranges, rho), with their credible intervals (ci, rows
 # "term:range", "term:rho"), from the hyperparameters of INLA ("Range for
-# ...", "Rho for ...", "GroupRho for ..."; rows: their positions in summary.hyperpar, terms: the
-# names of their terms, what: "range" or "rho"); fixed ones (not
+# ...", "Rho for ...", "GroupRho for ..."; rows: their positions in
+# summary.hyperpar, terms and what: the name of the term and the parameter,
+# "range" or "rho", of each one); fixed ones (not
 # hyperparameters) are those given to pglmm_mesh() or pglmm_ar1()
 pglmm_bayes_field_par <- function(out, rows, terms, what, marginal.summ, sparse_terms) {
   field.terms <- Filter(function(z) z$type %in% c("spde", "ar1"), sparse_terms)
   res <- list()
   for (w in c("range", "rho")) {
-    f.w <- Filter(function(z) z$what == w, field.terms)
+    f.w <- Filter(function(z) w %in% z$what, field.terms)
     if (!length(f.w)) next
     values <- stats::setNames(rep(NA_real_, length(f.w)), names(f.w))
-    for (nm in names(f.w)) if (!is.null(f.w[[nm]]$fixed.value)) values[[nm]] <- f.w[[nm]]$fixed.value
+    for (nm in names(f.w)) if (!is.null(f.w[[nm]]$fixed.value[[w]])) values[[nm]] <- f.w[[nm]]$fixed.value[[w]]
     k <- which(what == w)
     values[terms[k]] <- vapply(rows[k], function(i) pglmm_bayes_hyper_summary(out, i, identity, marginal.summ), 1)
     res[[w]] <- values

@@ -129,9 +129,11 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
       pglmm_bayes_spde(sparse_terms[[i]], sigma, sd.init = exp(-s2.init[i] / 2), range.init = init.of("range", i))
     })
   }
-  if (any(is.ar1)) {
+  # (space-time terms: rho is that of the groups of the spatial field)
+  has.rho <- is.ar1 | (is.spde & vapply(sparse_terms, function(z) !is.null(z$groups), TRUE))
+  if (any(has.rho)) {
     if (is.null(hyper)) hyper <- vector("list", length(sparse_terms))
-    for (i in which(is.ar1)) {
+    for (i in which(has.rho)) {
       hyper[[i]] <- pglmm_bayes_ar1_hyper(sparse_terms[[i]], hyper[[i]], log.prec.init = s2.init[i],
                                           rho.init = init.of("rho", i))
     }
@@ -702,6 +704,10 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
         # (the model of INLA, with its priors, is made by pglmm_engine_bayes())
         return(paste0("f(inla_effects[['", names(sparse_terms)[i], "']], model = phyr_inla$spde[[", i, "]]",
                       if (!is.null(sparse_terms[[i]]$reps)) paste0(", replicate = phyr_inla$reps[[", i, "]]"),
+                      if (!is.null(sparse_terms[[i]]$groups)) { # (a mesh and the steps of time)
+                        paste0(", group = phyr_inla$groups[[", i, "]], ngroup = ", max(sparse_terms[[i]]$groups),
+                               ", control.group = list(model = 'ar1', hyper = phyr_inla$hyper[[", i, "]]['rho'])")
+                      },
                       ", vb.correct = phyr_inla$vb[[", i, "]])"))
       }
       # all levels of the term (for phylogenies: all nodes but the root, or all
@@ -925,8 +931,8 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
                                  sparse_terms = NULL, y.scale = 1) {
   # spatial and temporal terms (see pglmm_bayes_field_term()): their ranges
   # ("Range for ...") and AR1 correlations ("Rho for ...", and "GroupRho for ..." for nested
-  # terms of a phylogeny), one row for each
-  # term with an estimated one, in the order of the terms, are summarized
+  # terms of a phylogeny or a mesh), in the order of the terms (the range
+  # before rho for space-time terms), are summarized
   # apart (spatial), and their standard deviations ("Stdev for ...", spatial
   # terms) and precisions (temporal terms) are those of the other terms
   # (their variances)
@@ -937,9 +943,9 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
     hyper.names <- rownames(out$summary.hyperpar)
     is.range <- startsWith(hyper.names, "Range for ") | startsWith(hyper.names, "Rho for ") |
       startsWith(hyper.names, "GroupRho for ")
-    estimated <- Filter(function(z) is.null(z$fixed.value), field.terms)
-    spatial <- pglmm_bayes_field_par(out, which(is.range), names(estimated),
-                                     vapply(estimated, function(z) z$what, ""), marginal.summ, sparse_terms)
+    estimated <- lapply(field.terms, function(z) z$what[vapply(z$what, function(w) is.null(z$fixed.value[[w]]), TRUE)])
+    spatial <- pglmm_bayes_field_par(out, which(is.range), rep(names(estimated), lengths(estimated)),
+                                     as.character(unlist(estimated)), marginal.summ, sparse_terms)
     out <- list(summary.hyperpar = out$summary.hyperpar[!is.range, , drop = FALSE],
                 marginals.hyperpar = if (!is.null(out$marginals.hyperpar)) out$marginals.hyperpar[!is.range],
                 internal.marginals.hyperpar = if (!is.null(out$internal.marginals.hyperpar)) {
@@ -1231,7 +1237,10 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
   }
   # (INLA does not share the range of several terms, see pglmm_mesh(share_range
   # = ): each has its own; the terms are fitted separately anyway)
-  share <- unlist(lapply(tm$terms, function(z) if (!is.null(z$field) && !z$field$fixed) z$field$share))
+  share <- unlist(lapply(tm$terms, function(z) if (!is.null(z$field)) {
+    pars <- pglmm_field_pars(z$field)
+    unique(pars$share[!pars$fixed & !is.na(pars$share)])
+  }))
   if (anyDuplicated(share)) {
     phyr_inform("With bayes = TRUE, each spatial or temporal term of ",
                 paste(unique(share[duplicated(share)]), collapse = ", "),
@@ -1669,7 +1678,7 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
     # (spatial and temporal terms: their precision matrix at the estimated
     # range or rho)
     Q <- if (!is.null(z$field) && length(z$field$par)) {
-      pglmm_field_Q(z$field, z$field$unnatural(object$spatial[[z$field$what]][[nm]]))
+      pglmm_field_Q(z$field, z$field$unnatural(vapply(z$field$what, function(w) object$spatial[[w]][[nm]], 1, USE.NAMES = FALSE)))
     } else {
       Matrix::forceSymmetric(z$Q)
     }

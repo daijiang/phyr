@@ -737,23 +737,23 @@ pglmm_laplace_curvature <- function(mode, sd.terms, lap, state, fit.beta, phi = 
 }
 
 # dQ v and Q^-1 dQ v for the precision matrix Q of a field (f: an element of
-# pglmm_field_terms(), with the factorization of its Q), with one parameter;
+# pglmm_field_terms(), with the factorization of its Q), for its parameter l;
 # NULL when they are not available
-pglmm_field_direction <- function(f, v) {
+pglmm_field_direction <- function(f, v, l = 1L) {
   field <- f$field
-  if (length(field$par) != 1 || !field$type %in% c("spde", "ar1", "kron", "reduced", "pruned")) return(NULL)
-  dQv <- as.vector(pglmm_field_dQ_mult(field, v))
+  if (!field$type %in% c("spde", "ar1", "kron", "reduced", "pruned")) return(NULL)
+  dQv <- as.vector(pglmm_field_dQ_mult(field, v, l))
   list(dQv = dQv, Qi.dQv = as.vector(pglmm_field_solve(field, f$state, dQv)))
 }
 
 # Q^-1 B for the precision matrix Q of a field at its parameters (state: its
 # factorization). For the Kronecker products of nested terms,
-# (Q2 x Q1)^-1 vec(B) = vec(Q1^-1 B Q2^-1), with the parameters of the
-# product in the factor that has them.
+# (Q2 x Q1)^-1 vec(B) = vec(Q1^-1 B Q2^-1).
 pglmm_field_solve <- function(field, state, B) {
   if (identical(field$type, "kron")) {
-    factors <- lapply(field$factors, function(z) {
-      if (length(z$par)) z$par <- field$par
+    factors <- lapply(1:2, function(side) {
+      z <- field$factors[[side]]
+      z$par <- field$par[field$par.of[[side]]]
       z
     })
     B <- matrix(B, factors[[1]]$n, factors[[2]]$n)

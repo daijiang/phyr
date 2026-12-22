@@ -309,13 +309,6 @@ test_that("nested temporal terms: shared rho, methods and predictions at other t
   expect_error(quiet(predict(fit, newdata = nd)), "combinations of sp and year")
   # a refit to the same response
   expect_equal(pglmm_refitter(fit)(fit$Y), fit$logLik, tolerance = 1e-6)
-  # space-time terms are not available yet
-  skip_if_not_installed("fmesher")
-  set.seed(1)
-  sites <- data.frame(site = unique(d$site), X = runif(4, 0, 10), Y = runif(4, 0, 10))
-  expect_error(pglmm(y ~ x + (1 | site__@year__), data = d,
-                     cov_ranef = list(site = pglmm_mesh(~ X + Y, data = sites, group = "site"), year = ar)),
-               "space-time terms")
 })
 
 test_that("the closed forms of the precision blocks of an AR1 process are those of its covariance matrix", {

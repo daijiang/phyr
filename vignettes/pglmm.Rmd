@@ -342,6 +342,25 @@ fit_ar2 <- pglmm(y ~ x + (1 | sp__) + (1 | sp__@year__), data = d4,
 summary(fit_ar2)
 ```
 
+With a mesh for the sites, `(1 | site__@year__)` is a space-time term: a spatial field that changes over the years, with its variance, range and `rho` (the AR1 spatiotemporal fields of sdmTMB, with the same likelihood). The sites can be visited every year, some years only, or once each.
+
+```{r space-time, eval = requireNamespace("fmesher", quietly = TRUE)}
+set.seed(5)
+sites5 <- data.frame(site = paste0("s", 1:60), X = runif(60, 0, 100), Y = runif(60, 0, 100))
+d5 <- merge(expand.grid(site = sites5$site, year = 2001:2010), sites5)
+field <- t(chol(exp(-as.matrix(dist(sites5[c("X", "Y")])) / 20))) %*% matrix(rnorm(600), 60) %*%
+  chol(0.7^abs(outer(1:10, 1:10, "-")))
+d5$x <- rnorm(nrow(d5))
+d5$y <- 0.3 * d5$x + field[cbind(match(d5$site, sites5$site), d5$year - 2000)] + rnorm(nrow(d5), sd = 0.5)
+d5 <- d5[runif(nrow(d5)) < 0.7, ] # sites are not visited every year
+fit_st <- pglmm(y ~ x + (1 | site__@year__), data = d5,
+                cov_ranef = list(site = pglmm_mesh(~ X + Y, data = d5, group = "site"),
+                                 year = pglmm_ar1(times = setNames(2001:2011, 2001:2011))))
+summary(fit_st)
+# the next year, at a new location
+predict(fit_st, newdata = data.frame(site = "new", X = 50, Y = 50, year = 2011, x = 0), se.fit = TRUE)
+```
+
 # Maximum likelihood or Bayesian fit (`bayes`)
 
 `bayes = FALSE` (the default) estimates the parameters by (restricted) maximum likelihood; `bayes = TRUE` fits the same model with INLA. Both are available for all the families, random slopes, nested terms (with `repulsion`), covariance matrices in `cov_ranef`, `random.effects` lists, offsets and prior weights, and give similar estimates. In simulations of `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)` (200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects agreed to about 0.02, the nested variance and the dispersion parameters to a few percent, and the posterior means of the phylogenetic and site variances were up to about 15% larger than the REML estimates (their posteriors are skewed to the right).

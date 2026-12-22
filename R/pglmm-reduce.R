@@ -75,7 +75,7 @@ pglmm_setup_parts <- function(X, terms, fields, weights = FALSE, prior.weights =
     par[] <- fields[[match(k, field.of)]]$field$par
     out <- list(logdetQ = z$field$logdet(z$field$factor(par)), aux = z$aux)
     if (identical(z$field$type, "kron")) {
-      out$kron.factors <- lapply(z$field$factors, function(f) pglmm_field_Q(f, if (length(f$par)) par else f$par))
+      out$kron.factors <- lapply(1:2, function(side) pglmm_field_Q(z$field$factors[[side]], par[z$field$par.of[[side]]]))
     } else {
       out$Q <- pglmm_field_Q(z$field, par)
     }
@@ -161,7 +161,7 @@ pglmm_reduced_rows <- function(field, parts, A) {
       return(list(K = K, var = var))
     } else {
       mesh <- field$factors[[if (mesh.first) 1 else 2]]
-      if (length(mesh$par)) mesh$par <- field$par
+      mesh$par <- field$par[field$par.of[[if (mesh.first) 1 else 2]]]
       new <- mesh$new.cov(mesh$par, A.mesh)
       weights <- pglmm_field_Q(mesh) %*% new$cov
       # the variances of the nodes of the other variable

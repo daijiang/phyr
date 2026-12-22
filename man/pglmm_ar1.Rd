@@ -74,8 +74,19 @@ at time t' is \verb{V[i, j] rho^|t - t'|}); and \code{(1 | site@year__)}, for si
 They are in addition to the terms of the variables themselves, e.g.
 \code{(1 | sp__) + (1 | year__) + (1 | sp__@year__)}. Combinations without data
 are no problem, and \code{predict()} gives the values of the levels of the fit
-at any time of \code{pglmm_ar1(times = )}. Nested terms of a mesh and time
-(\code{(1 | site__@year__)}) are not available yet.
+at any time of \code{pglmm_ar1(times = )}.
+
+With a mesh for the sites, \code{(1 | site__@year__)} is a space-time term: a
+spatial field that changes over time (the covariance of sites s and s' at
+times t and t' is that of their distance, see \code{\link[=pglmm_mesh]{pglmm_mesh()}}, times
+\verb{rho^|t - t'|}), with its variance, range and \code{rho} estimated. It is the
+model of the AR1 spatiotemporal fields of sdmTMB (\code{spatiotemporal = "ar1"}), and the likelihood and the estimates are the same with the same
+mesh. The sites can be the same every year, some of them missing in some
+years, or new ones each year. Add \code{(1 | site__)} for the spatial pattern
+that all the years have in common, and \code{(1 | year__)} for the changes that
+all the sites have in common; the data need repeated years over many sites
+to separate them. \code{predict()} gives maps for any site and any time of
+\code{pglmm_ar1(times = )}.
 
 By default (\code{share_rho = TRUE}), all the temporal terms of the variable
 have one \code{rho}, as the spatial terms of a mesh have one range: a \code{rho} for
@@ -84,7 +95,8 @@ each term is often poorly determined, and tests of a term with its own
 without variance is not defined; in simulations of 15 species over 12
 years without a nested effect, 15\% instead of 10\% of the tests of
 \code{1|sp@year__} had P < 0.05, and 9\% instead of 6\% of those of
-\code{1|sp__@year__}). For small data sets, prefer \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}} to
+\code{1|sp__@year__}; with 20 sites over 10 years, 13\% instead of 7\% of those of
+\code{1|site__@year__}, for the range and \code{rho}). For small data sets, prefer \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}} to
 \code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}}, look at the profile interval of \code{rho}
 (\code{confint()}), and fix \code{rho} when the data say little about it. INLA cannot
 share \code{rho} between terms: with \code{bayes = TRUE}, each term has its own.

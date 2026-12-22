@@ -98,7 +98,9 @@ gives each species its own spatial field (independent, with the same
 variance and range), and \code{(1 | sp__@site__)} fields that are correlated
 among species by their phylogeny (the covariance matrix is the Kronecker
 product of those of the phylogeny and of the field; a tree for \code{site__} in
-\code{cov_ranef} gives the same term with a phylogeny of the sites). By default
+\code{cov_ranef} gives the same term with a phylogeny of the sites). With the
+times of \code{\link[=pglmm_ar1]{pglmm_ar1()}}, \code{(1 | site__@year__)} is a field that changes over
+time (a space-time term). By default
 (\code{share_range = TRUE}, as in sdmTMB), all the spatial terms of the grouping
 variable of the mesh in \code{cov_ranef} (e.g. \code{1|site__}, \code{1|sp@site__} and
 \code{1|sp__@site__} with \code{cov_ranef = list(site = mesh)}) have the same range,
