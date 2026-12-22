@@ -207,6 +207,7 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
   }
   field <- list(
     type = "ar1", n = n, i = as.integer(i), j = as.integer(j), nodes = nodes, whole = whole, unit = unit,
+    negative = negative,
     values = values,
     dvalues = function(par) {
       s <- parts(par)
@@ -242,6 +243,94 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
     out
   }
   pglmm_field_pattern(field)
+}
+
+# An AR1 field (pglmm_field_ar1()) as the reduced field of a mesh
+# (pglmm_field_reduced()), for the nested terms of data without all the
+# combinations (pglmm_field_pruned()): its values are those of its nodes, with
+# the covariance matrix C
+pglmm_ar1_reduced <- function(field) {
+  C.of <- function(par) {
+    gaps <- abs(outer(field$nodes, field$nodes, "-")) / field$unit
+    if (field$negative) gaps <- round(gaps)
+    rho <- tanh(par[[1]])
+    if (field$negative) rho^gaps else sign(rho) * abs(rho)^gaps
+  }
+  out <- field[c("par", "lower", "upper", "fixed", "what", "natural", "unnatural", "k", "share", "unit", "lower.is.null",
+                 "nodes", "negative", "n")]
+  c(out[!vapply(out, is.null, TRUE)], list(
+    type = "reduced", C.of = C.of, blocks = pglmm_ar1_blocks,
+    new.cov = function(par, A.new) {
+      cov <- as.matrix(Matrix::tcrossprod(C.of(par), A.new))
+      list(cov = cov, var = as.vector(Matrix::colSums(Matrix::t(A.new) * cov)))
+    },
+    expand = function(par, U) U
+  ))
+}
+
+# pglmm_dense_blocks() for an AR1 process: the values at the times of each set
+# are an AR1 process with its own steps; the vectors have the elements of all
+# the sets, one after the other (phi = 0 and d = 1 for the first of each)
+pglmm_ar1_blocks <- function(reduced, sets) {
+  sizes <- lengths(sets)
+  end <- cumsum(sizes)
+  start <- end - sizes
+  n <- sum(sizes)
+  set <- rep(seq_along(sets), sizes)
+  first <- !duplicated(set)
+  time <- reduced$nodes[unlist(sets)]
+  steps <- c(0, diff(time)) / reduced$unit
+  steps[first] <- 1
+  if (reduced$negative) steps <- round(steps)
+  # x: one value per element, after that of the previous one of the same set
+  following <- function(x) c(x[-1], 0)
+  pieces <- function(par) {
+    rho <- tanh(par[[1]])
+    phi <- if (reduced$negative) rho^steps else sign(rho) * abs(rho)^steps
+    dphi <- steps * (if (reduced$negative) rho^(steps - 1) else abs(rho)^(steps - 1)) * (1 - rho^2)
+    phi[first] <- dphi[first] <- 0
+    list(phi = phi, dphi = dphi, d = 1 - phi^2, dd = -2 * phi * dphi)
+  }
+  list(
+    n = 2 * n,
+    # (values: the diagonals, then the elements between each one and the
+    # previous one)
+    entries = function(s) {
+      size <- sizes[s]
+      if (!size) return(list(a = integer(0), b = integer(0), from = integer(0)))
+      i <- seq_len(size)
+      later <- i[-1]
+      list(a = c(i, later - 1L, later), b = c(i, later, later - 1L), from = start[s] + c(i, n + later, n + later))
+    },
+    state = function(par) {
+      z <- pieces(par)
+      logdet <- numeric(length(sets))
+      logdet[unique(set)] <- rowsum(log(z$d), set)[, 1]
+      list(C = reduced$C.of(par), pieces = z, logdet = logdet)
+    },
+    values = function(state) {
+      z <- state$pieces
+      c(1 / z$d + following(z$phi^2 / z$d), -z$phi / z$d)
+    },
+    dvalues = function(par, state) {
+      z <- state$pieces
+      c(-z$dd / z$d^2 + following((2 * z$phi * z$dphi * z$d - z$phi^2 * z$dd) / z$d^2),
+        -(z$dphi * z$d - z$phi * z$dd) / z$d^2)
+    },
+    dlogdet = function(par, state) {
+      out <- numeric(length(sets))
+      out[unique(set)] <- rowsum(state$pieces$dd / state$pieces$d, set)[, 1]
+      out
+    },
+    P = function(state, s) {
+      z <- state$pieces
+      e <- start[s] + seq_len(sizes[s])
+      P <- diag((1 / z$d + following(z$phi^2 / z$d))[e], sizes[s])
+      later <- seq_len(sizes[s])[-1]
+      P[cbind(later, later - 1L)] <- P[cbind(later - 1L, later)] <- (-z$phi / z$d)[e][-1]
+      P
+    }
+  )
 }
 
 # rho per unit of the times from rho_h, the correlation over the unit h of

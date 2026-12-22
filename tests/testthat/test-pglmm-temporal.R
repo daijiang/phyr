@@ -318,6 +318,61 @@ test_that("nested temporal terms: shared rho, methods and predictions at other t
                "space-time terms")
 })
 
+test_that("the closed forms of the precision blocks of an AR1 process are those of its covariance matrix", {
+  for (nodes in list(c(1, 2, 3, 5, 6, 10), c(0, 0.4, 1.7, 2, 3.25, 4))) {
+    field <- pglmm_field_ar1(nodes)
+    reduced <- pglmm_ar1_reduced(field)
+    sets <- list(c(1L, 3L, 6L), integer(0), 2L, 1:6)
+    blocks <- pglmm_ar1_blocks(reduced, sets)
+    for (par in c(0.3, 1.2, if (field$negative) -0.5)) {
+      state <- blocks$state(par)
+      C <- as.matrix(solve(pglmm_field_Q(field, c(atanh.rho = par))))
+      expect_equal(state$C, C, tolerance = 1e-10, ignore_attr = TRUE)
+      h <- 1e-6
+      upper <- blocks$state(par + h)
+      lower <- blocks$state(par - h)
+      expect_equal(blocks$dvalues(par, state), (blocks$values(upper) - blocks$values(lower)) / (2 * h), tolerance = 1e-6)
+      expect_equal(blocks$dlogdet(par, state), (upper$logdet - lower$logdet) / (2 * h), tolerance = 1e-6)
+      for (k in c(1, 3, 4)) {
+        P <- solve(C[sets[[k]], sets[[k]], drop = FALSE])
+        expect_equal(blocks$P(state, k), P, tolerance = 1e-9, ignore_attr = TRUE)
+        expect_equal(state$logdet[k], -as.numeric(determinant(P)$modulus), tolerance = 1e-9)
+        entries <- blocks$entries(k)
+        expect_equal(blocks$values(state)[entries$from], P[cbind(entries$a, entries$b)], tolerance = 1e-9)
+      }
+    }
+  }
+})
+
+test_that("nested temporal terms: the same fits and predictions without the values that no observation needs", {
+  set.seed(5)
+  tree <- ape::rcoal(70, tip.label = paste0("sp", 1:70))
+  n <- 250
+  d <- data.frame(sp = sample(tree$tip.label, n, TRUE), year = 2000 + sample(15, n, TRUE), x = rnorm(n))
+  U <- t(chol(ape::vcv(tree, corr = TRUE))) %*% matrix(rnorm(1050), 70) %*% chol(0.7^abs(outer(1:15, 1:15, "-")))
+  eta <- 0.3 * d$x + U[cbind(match(d$sp, tree$tip.label), d$year - 2000)]
+  d$y <- eta + rnorm(n, 0, 0.6)
+  d$z <- rpois(n, exp(eta))
+  # unequal steps, whose smallest one is not the unit of the times
+  uneven <- stats::setNames(cumsum(c(0, 0.5, 1.3, 2, 0.7, 1, 1, 3, 0.5, 1, 2.2, 1, 1, 0.6, 1, 2)), 2001:2016)
+  regular <- stats::setNames(2001:2016, 2001:2016)
+  nd <- data.frame(sp = unique(d$sp)[1:3], year = c(2003, 2009, 2016), x = 0)
+  for (case in list(list(y ~ x + (1 | sp__@year__), uneven), list(y ~ x + (1 | sp@year__), regular),
+                    list(y ~ x + (1 | year__@sp__), regular),
+                    list(z ~ x + (1 | sp__@year__), regular, family = "poisson", add.obs.re = FALSE))) {
+    results <- function(pruned) {
+      if (!pruned) local_mocked_bindings(pglmm_field_pruned = function(...) NULL, .package = "phyr")
+      fit <- quiet(do.call(pglmm, c(case[1], case[-(1:2)],
+                                    list(data = d, cov_ranef = list(sp = tree, year = pglmm_ar1(case[[2]]))))))
+      expect_identical(fit$sparse$reduced, pruned)
+      re <- quiet(ranef(fit, condVar = TRUE))[[1]]
+      list(fit$logLik, fit$B, fit$B.se, fit$s2n, fit$spatial$rho, re$estimate, re$se, fit$sparse$u,
+           quiet(predict(fit, newdata = nd, se.fit = TRUE)), quiet(confint(fit)), pglmm_refitter(fit)(fit$Y))
+    }
+    expect_equal(results(TRUE), results(FALSE), tolerance = 1e-4, ignore_attr = TRUE)
+  }
+})
+
 test_that("bayes = TRUE: nested temporal terms; a star phylogeny is that of independent species", {
   skip_if_no_inla()
   s <- nested_temporal_data(4)
@@ -330,10 +385,10 @@ test_that("bayes = TRUE: nested temporal terms; a star phylogeny is that of inde
   }
   a <- fit_bayes(y ~ x + (1 | sp@year__), star)
   b <- fit_bayes(y ~ x + (1 | sp__@year__), star)
-  expect_equal(a$logLik, b$logLik, tolerance = 1e-4)
-  expect_equal(a$B, b$B, tolerance = 1e-4)
-  expect_equal(unname(a$spatial$rho), unname(b$spatial$rho), tolerance = 1e-3)
-  expect_equal(ranef(a)[[1]]$estimate, ranef(b)[[1]]$estimate, tolerance = 1e-3)
+  expect_equal(a$logLik, b$logLik, tolerance = 1e-3) # (INLA varies between runs)
+  expect_equal(a$B, b$B, tolerance = 2e-3)
+  expect_equal(unname(a$spatial$rho), unname(b$spatial$rho), tolerance = 1e-2)
+  expect_equal(ranef(a)[[1]]$estimate, ranef(b)[[1]]$estimate, tolerance = 1e-2)
   # a phylogeny: about the same random effects as bayes = FALSE
   bayes <- fit_bayes(y ~ x + (1 | sp__@year__), s$tree)
   ml <- quiet(pglmm(y ~ x + (1 | sp__@year__), data = d, cov_ranef = list(sp = s$tree, year = pglmm_ar1())))

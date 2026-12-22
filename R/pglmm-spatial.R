@@ -1391,6 +1391,9 @@ pglmm_field_term_nested <- function(ctx, rt, term1, term2) {
     reduce = function() {
       parts <- lapply(list(term1, term2), function(v) if (!is.null(v$reduce)) v$reduce() else v)
       if (any(vapply(parts, is.null, TRUE))) return(NULL)
+      # (the values of an AR1 process are not reduced, only pruned: list() when
+      # there is little to gain)
+      prune.only <- isTRUE(parts[[1]]$prune.only) || isTRUE(parts[[2]]$prune.only)
       f1 <- field.of(parts[[1]])
       f2 <- field.of(parts[[2]])
       Z <- as(row_kronecker(rows.of(parts[[1]], f1$n), rows.of(parts[[2]], f2$n)), "CsparseMatrix")
@@ -1409,9 +1412,10 @@ pglmm_field_term_nested <- function(ctx, rt, term1, term2) {
         if (!is.null(pruned)) {
           pruned$mesh.first <- is.reduced[1]
           Z <- Z[, order.columns[pruned$columns], drop = FALSE]
-          return(list(Z = Z, field = pruned, A.levels = Z[first, , drop = FALSE]))
+          return(list(Z = Z, field = pruned, A.levels = Z[first, , drop = FALSE], pruned = prune.only))
         }
       }
+      if (prune.only) return(list())
       list(Z = Z, field = pglmm_field_kron(f2, f1), A.levels = Z[first, , drop = FALSE])
     }
   )
@@ -1562,6 +1566,12 @@ pglmm_field_reduce <- function(terms, full, make.setup, cache = new.env(parent =
     z
   })
   if (any(vapply(terms.reduced, is.null, TRUE))) return(NULL)
+  # (changed: terms with less values than those of terms)
+  changed <- vapply(seq_along(terms), function(k) !is.null(terms[[k]]$reduce) && ncol(terms.reduced[[k]]$Z) < ncol(terms[[k]]$Z), TRUE)
+  if (!any(changed)) return(NULL)
+  # pruned temporal terms have a subset of the values of the whole terms, with
+  # the same kind of sparse matrix: always faster
+  if (all(vapply(terms.reduced[changed], function(z) isTRUE(z$pruned), TRUE))) full <- NULL
   if (sum(vapply(terms.reduced, function(z) if (is.null(z$field)) 0 else length(z$field$i), 1)) > 2e7) return(NULL)
   operations <- function(s) if (is.null(s$L)) s$qa^3 / 3 else sum(as.numeric(s$L@colcount)^2)
   # the setup of the meshes is not built unless it is needed to decide: for the
@@ -1604,7 +1614,7 @@ pglmm_field_reduce <- function(terms, full, make.setup, cache = new.env(parent =
   }
   for (k in seq_along(terms.reduced)) {
     field <- terms.reduced[[k]]$field
-    if (is.null(field) || is.null(terms[[k]]$reduce)) next
+    if (is.null(field) || !changed[k]) next
     logdetQ <- tryCatch(field$logdet(field$factor(field$par)), error = function(e) NULL)
     if (is.null(logdetQ)) return(NULL) # (a singular covariance matrix)
     terms.reduced[[k]]$Q <- pglmm_field_Q(field)
