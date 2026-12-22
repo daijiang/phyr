@@ -18,11 +18,17 @@ to calculate expected PCD.}
 with species names as column names (scaled to a correlation matrix, as the
 var-cov matrix of a phylogeny is).}
 
-\item{reps}{Number of random draws, default is 1000 times.}
+\item{reps}{Number of random draws, default is 1000 times. A draw is a random community of
+each species richness and a random pair of species of the pool, as in Ives & Helmus (2010).
+With \code{cpp = TRUE}, the average over all the pairs of species is computed for each random
+community, with the same expected value and much less variation, so that fewer
+communities (at least 30) give estimates at least as precise as \code{reps} draws.}
 
 \item{cpp}{Whether to use loops written with c++, default is TRUE. If you came across with errors, try to
 set cpp = FALSE. This normally will run without errors, but slower. The random draws of the
-two differ, so that the same seed gives different (equally valid) estimates of \code{psv_bar}.}
+two differ, so that the same seed gives different (equally valid) estimates of \code{psv_bar}.
+With \code{cpp = TRUE} and more than 500 species, so do a phylogeny (the fastest) and its
+var-cov matrix.}
 }
 \value{
 A list with species richness of the pool (\code{nsp_pool}), expected PSV (\code{psv_bar}),

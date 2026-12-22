@@ -786,3 +786,35 @@ test_that("numbers of randomizations are checked", {
   expect_error(pcd_pred(comm_a, tree = phylotree, reps = 0), "positive whole number")
   expect_error(pcd_pred(comm_a, tree = phylotree, reps = 2.5), "positive whole number")
 })
+
+test_that("pcd_pred(): the expected PSV is that of all the communities and pairs of species", {
+  set.seed(3)
+  tr <- ape::rtree(9)
+  tr$edge.length[c(2, 5)] <- 0
+  # (depth zero is an error: tips on zero-length branches below the root)
+  h <- ape::node.depth.edgelength(tr)[1:9]
+  tr$edge.length[match(which(h == 0), tr$edge[, 2])] <- 0.2
+  V <- ape::vcv(tr, corr = TRUE)
+  expected <- function(n2) {
+    mean(apply(utils::combn(9, n2), 2, function(p) {
+      e <- eigen(V[p, p, drop = FALSE], symmetric = TRUE)
+      keep <- e$values > 1e-10
+      W <- t(e$vectors[, keep, drop = FALSE]) / sqrt(e$values[keep])
+      S <- V - crossprod(W %*% V[p, , drop = FALSE])
+      mean(diag(S)) - mean(S[upper.tri(S)])
+    }))
+  }
+  cm <- t(vapply(c(2, 4, 8), function(k) as.numeric(seq_len(9) <= k), numeric(9)))
+  dimnames(cm) <- list(c("a", "b", "c"), tr$tip.label)
+  truth <- vapply(c(2, 4, 8), expected, 1)
+  set.seed(4)
+  from_tree <- quiet_c(pcd_pred(cm, tree = tr, reps = 20000))$psv_bar
+  set.seed(4)
+  from_V <- quiet_c(pcd_pred(cm, tree = ape::vcv(tr), reps = 20000))$psv_bar
+  expect_equal(from_tree, from_V, tolerance = 1e-10)
+  expect_equal(unname(from_tree), truth, tolerance = 0.03)
+  # no bias from choosing the number of communities (it was 5% with the
+  # communities that decide it in the estimate)
+  x <- rowMeans(replicate(400, quiet_c(pcd_pred(cm, tree = tr, reps = 300))$psv_bar))
+  expect_equal(unname(x), truth, tolerance = 0.03)
+})

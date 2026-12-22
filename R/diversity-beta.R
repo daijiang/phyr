@@ -19,10 +19,16 @@
 #' @param tree The phylogeny for all species, with "phylo" as class; or a var-cov matrix
 #'   with species names as column names (scaled to a correlation matrix, as the
 #'   var-cov matrix of a phylogeny is).
-#' @param reps Number of random draws, default is 1000 times.
+#' @param reps Number of random draws, default is 1000 times. A draw is a random community of
+#'   each species richness and a random pair of species of the pool, as in Ives & Helmus (2010).
+#'   With \code{cpp = TRUE}, the average over all the pairs of species is computed for each random
+#'   community, with the same expected value and much less variation, so that fewer
+#'   communities (at least 30) give estimates at least as precise as \code{reps} draws.
 #' @param cpp Whether to use loops written with c++, default is TRUE. If you came across with errors, try to
 #'   set cpp = FALSE. This normally will run without errors, but slower. The random draws of the
 #'   two differ, so that the same seed gives different (equally valid) estimates of \code{psv_bar}.
+#'   With \code{cpp = TRUE} and more than 500 species, so do a phylogeny (the fastest) and its
+#'   var-cov matrix.
 #' @return A list with species richness of the pool (`nsp_pool`), expected PSV (`psv_bar`),
 #'   PSV of the pool (`psv_pool`), the unique numbers of species richness across sites
 #'   (`nsr`), and the species of the pool (`sp_pool`, used by [pcd()] to check its
@@ -69,7 +75,15 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
   }
 
   if (cpp) {
-    SSii = predict_cpp(n = n, nsr, reps = reps, V = V)
+    SSii = if (inherits(tree, "phylo")) {
+      # (along the phylogeny: much faster than with V for large pools)
+      phy = ape::reorder.phylo(check_phylo(tree), "postorder")
+      tip = match(sp_pool, phy$tip.label)
+      predict_tree_cpp(nsr, reps, phy$edge[, 1], phy$edge[, 2], phy$edge.length, length(phy$tip.label) + phy$Nnode,
+                       tip, ape::node.depth.edgelength(phy)[tip])
+    } else {
+      predict_cpp(nsr, reps, V)
+    }
   } else {
     SSii = vector("numeric", length(nsr))
     n1 = 2  # the number of n1 does not matter

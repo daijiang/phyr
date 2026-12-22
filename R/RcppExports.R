@@ -73,8 +73,12 @@ family_zeros_dphi_cpp <- function(kind, eta, q, rows, size, lzi, l1zi, ldz, wt, 
     .Call(`_phyr_family_zeros_dphi_cpp`, kind, eta, q, rows, size, lzi, l1zi, ldz, wt, gq0, wq0)
 }
 
-predict_cpp <- function(n, nsr, reps, V) {
-    .Call(`_phyr_predict_cpp`, n, nsr, reps, V)
+predict_cpp <- function(nsr, reps, V, max_all = 500L) {
+    .Call(`_phyr_predict_cpp`, nsr, reps, V, max_all)
+}
+
+predict_tree_cpp <- function(nsr, reps, parent, child, len, n_nodes, tip, height) {
+    .Call(`_phyr_predict_tree_cpp`, nsr, reps, parent, child, len, n_nodes, tip, height)
 }
 
 pcd2_loop <- function(SSii, nsr, SCii, comm, V, nsp_pool, verbose) {

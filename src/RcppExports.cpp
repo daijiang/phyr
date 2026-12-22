@@ -232,16 +232,34 @@ BEGIN_RCPP
 END_RCPP
 }
 // predict_cpp
-NumericVector predict_cpp(int n, const arma::vec& nsr, int reps, const arma::mat& V);
-RcppExport SEXP _phyr_predict_cpp(SEXP nSEXP, SEXP nsrSEXP, SEXP repsSEXP, SEXP VSEXP) {
+NumericVector predict_cpp(const arma::vec& nsr, int reps, const arma::mat& V, int max_all);
+RcppExport SEXP _phyr_predict_cpp(SEXP nsrSEXP, SEXP repsSEXP, SEXP VSEXP, SEXP max_allSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< int >::type n(nSEXP);
     Rcpp::traits::input_parameter< const arma::vec& >::type nsr(nsrSEXP);
     Rcpp::traits::input_parameter< int >::type reps(repsSEXP);
     Rcpp::traits::input_parameter< const arma::mat& >::type V(VSEXP);
-    rcpp_result_gen = Rcpp::wrap(predict_cpp(n, nsr, reps, V));
+    Rcpp::traits::input_parameter< int >::type max_all(max_allSEXP);
+    rcpp_result_gen = Rcpp::wrap(predict_cpp(nsr, reps, V, max_all));
+    return rcpp_result_gen;
+END_RCPP
+}
+// predict_tree_cpp
+NumericVector predict_tree_cpp(const arma::vec& nsr, int reps, IntegerVector parent, IntegerVector child, NumericVector len, int n_nodes, IntegerVector tip, NumericVector height);
+RcppExport SEXP _phyr_predict_tree_cpp(SEXP nsrSEXP, SEXP repsSEXP, SEXP parentSEXP, SEXP childSEXP, SEXP lenSEXP, SEXP n_nodesSEXP, SEXP tipSEXP, SEXP heightSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const arma::vec& >::type nsr(nsrSEXP);
+    Rcpp::traits::input_parameter< int >::type reps(repsSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type parent(parentSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type child(childSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type len(lenSEXP);
+    Rcpp::traits::input_parameter< int >::type n_nodes(n_nodesSEXP);
+    Rcpp::traits::input_parameter< IntegerVector >::type tip(tipSEXP);
+    Rcpp::traits::input_parameter< NumericVector >::type height(heightSEXP);
+    rcpp_result_gen = Rcpp::wrap(predict_tree_cpp(nsr, reps, parent, child, len, n_nodes, tip, height));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -791,6 +809,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_family_zeros_cpp", (DL_FUNC) &_phyr_family_zeros_cpp, 11},
     {"_phyr_family_zeros_dphi_cpp", (DL_FUNC) &_phyr_family_zeros_dphi_cpp, 11},
     {"_phyr_predict_cpp", (DL_FUNC) &_phyr_predict_cpp, 4},
+    {"_phyr_predict_tree_cpp", (DL_FUNC) &_phyr_predict_tree_cpp, 8},
     {"_phyr_pcd2_loop", (DL_FUNC) &_phyr_pcd2_loop, 7},
     {"_phyr_pd_cpp", (DL_FUNC) &_phyr_pd_cpp, 9},
     {"_phyr_beta_pd_cpp", (DL_FUNC) &_phyr_beta_pd_cpp, 8},
