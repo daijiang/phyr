@@ -6,11 +6,11 @@
 # not need, with the same likelihood, and the setup of the whole terms
 # (pglmm_sparse_setup()), whose matrices can have millions of entries, is not
 # needed for the fit. The fit keeps its parts only (pglmm_setup_parts()). The
-# methods that need the likelihood, the marginal covariance matrix or the
-# random effects of the data use the reduced terms again
-# (pglmm_field_restore_reduced(), pglmm_likelihood_setup()), and
-# pglmm_fit_setup() builds the setup of the whole terms for the others (the
-# standard errors of predictions).
+# methods that need the likelihood, the marginal covariance matrix, the random
+# effects of the data or the standard errors of predictions use the reduced
+# terms again (pglmm_field_restore_reduced(), pglmm_likelihood_setup(),
+# pglmm_reduced_rows()); pglmm_fit_setup() builds the setup of the whole terms
+# if the reduced terms are not available.
 
 # How a model is estimated: reduced (setup and terms with reduced terms; NULL
 # if none is), and if NULL, the setup of the terms. terms: from
@@ -108,4 +108,70 @@ pglmm_fit_setup <- function(object) {
 pglmm_likelihood_setup <- function(object) {
   reduced <- if (!is.null(object$sparse$pre$parts)) pglmm_field_restore_reduced(object, start = "fit")
   if (is.null(reduced)) pglmm_fit_setup(object) else reduced$setup
+}
+
+# New values of a spatial term with the reduced terms of a fit: the values A v
+# (rows of A, over all the nodes of the term, each for one node of the other
+# variable of nested terms) are K x + e, with x the values of the reduced term
+# (its field, with the parameters of the fit) and e independent of x and of
+# the data, of variance var (relative to that of the term). parts: those of the
+# term in object$sparse$pre$parts. Returns K and var.
+pglmm_reduced_rows <- function(field, parts, A) {
+  n <- nrow(A)
+  A.trip <- Matrix::summary(as(as(A, "generalMatrix"), "CsparseMatrix"))
+  A.trip <- A.trip[A.trip$x != 0, ]
+  var <- numeric(n)
+  rows <- sort(unique(A.trip$i))
+  # (terms that are not reduced have all their nodes)
+  is.reduced <- field$type %in% c("reduced", "pruned") ||
+    (identical(field$type, "kron") && any(vapply(field$factors, function(f) identical(f$type, "reduced"), TRUE)))
+  if (!is.reduced) return(list(K = A, var = var))
+  if (!length(rows)) {
+    return(list(K = Matrix::sparseMatrix(i = integer(0), j = integer(0), x = numeric(0), dims = c(n, field$n)), var = var))
+  }
+  if (field$type == "reduced") {
+    new <- field$new.cov(field$par, A[rows, , drop = FALSE])
+    weights <- pglmm_field_Q(field) %*% new$cov
+    var[rows] <- new$var - colSums(as.matrix(weights) * new$cov)
+    n.values <- field$n
+    node <- NULL
+  } else {
+    n1 <- nrow(parts$kron.factors[[1]])
+    first <- (A.trip$j - 1L) %% n1 + 1L
+    second <- (A.trip$j - 1L) %/% n1 + 1L
+    mesh.first <- if (field$type == "pruned") field$mesh.first else identical(field$factors[[1]]$type, "reduced")
+    mesh.node <- if (mesh.first) first else second
+    other <- if (mesh.first) second else first
+    node <- other[match(rows, A.trip$i)]
+    stopifnot(other == node[match(A.trip$i, rows)])
+    A.mesh <- Matrix::sparseMatrix(i = match(A.trip$i, rows), j = mesh.node, x = A.trip$x,
+                                   dims = c(length(rows), nrow(parts$kron.factors[[if (mesh.first) 1 else 2]])))
+    if (field$type == "pruned") {
+      new <- field$new.cov(field$par, A.mesh)
+      result <- field$weights(field$par, node, new$cov, new$var)
+      var[rows] <- result$var
+      # (repeated entries are summed)
+      K <- Matrix::sparseMatrix(i = rows[result$row], j = result$col, x = result$x, dims = c(n, field$n))
+      return(list(K = K, var = var))
+    } else {
+      mesh <- field$factors[[if (mesh.first) 1 else 2]]
+      if (length(mesh$par)) mesh$par <- field$par
+      new <- mesh$new.cov(mesh$par, A.mesh)
+      weights <- pglmm_field_Q(mesh) %*% new$cov
+      # the variances of the nodes of the other variable
+      Q.other <- parts$kron.factors[[if (mesh.first) 2 else 1]]
+      nodes <- unique(node)
+      unit <- Matrix::sparseMatrix(i = nodes, j = seq_along(nodes), x = 1, dims = c(nrow(Q.other), length(nodes)))
+      var.node <- Matrix::colSums(unit * Matrix::solve(Q.other, unit))[match(node, nodes)]
+      var[rows] <- var.node * (new$var - colSums(as.matrix(weights) * new$cov))
+      n.values <- field$n
+    }
+  }
+  weights <- as.matrix(weights)
+  at <- which(abs(weights) > 1e-10, arr.ind = TRUE)
+  col <- at[, 1]
+  if (!is.null(node)) {
+    col <- if (mesh.first) (node[at[, 2]] - 1) * nrow(weights) + col else (col - 1) * field$factors[[1]]$n + node[at[, 2]]
+  }
+  list(K = Matrix::sparseMatrix(i = rows[at[, 2]], j = col, x = weights[at], dims = c(n, n.values)), var = pmax(var, 0))
 }

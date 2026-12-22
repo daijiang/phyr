@@ -168,7 +168,7 @@ pglmm_field_pruned <- function(tree, reduced, observed) {
   }
   out <- reduced[intersect(c("par", "lower", "upper", "fixed", "what", "natural", "unnatural", "k", "share"), names(reduced))]
   field <- pglmm_field_pattern(c(out, list(
-    type = "pruned", n = n, i = as.integer((entries - 1) %% n), j = as.integer((entries - 1) %/% n),
+    new.cov = reduced$new.cov, type = "pruned", n = n, i = as.integer((entries - 1) %% n), j = as.integer((entries - 1) %/% n),
     values = function(par) pglmm_spmv(map, unlist(at(par)$P)),
     dvalues = function(par) {
       # dP = -P dC P
@@ -193,5 +193,50 @@ pglmm_field_pruned <- function(tree, reduced, observed) {
     reduced$expand(par, times.cov(at(par)$C, embed(as.vector(pglmm_field_Q(field, par) %*% u))))
   }
   field$columns <- which(needed)
+  # for new values (columns of cov and elements of var: from new.cov() of the
+  # field of the mesh) at the nodes node: their weights on the values of the
+  # term (row: of the new value, col, x), and the variances of what these do
+  # not give. The new value f_v at node v is f_parent + (its change along the
+  # branch, whose conditional mean given that of the values in U_v,
+  # x_v - x_parent, has the weights h = C[U, U]^-1 cov[U]), and so on for
+  # f_parent, up to a node that has all the values f needs (or the root).
+  field$weights <- function(par, node, cov, var) {
+    state <- at(par)
+    all.weights <- chol2inv(chol(state$C)) %*% cov
+    all.weights[abs(all.weights) < 1e-10] <- 0
+    left <- pmax(var - colSums(all.weights * cov), 0)
+    V.node <- colSums(ancestors * len) # (the variance of each node)
+    rest <- numeric(length(node))
+    out <- list()
+    add <- function(set, v, cols, x) {
+      out[[length(out) + 1L]] <<- list(row = rep(cols, each = length(set)), col = rep(id[set, v], length(cols)), x = as.vector(x))
+    }
+    for (start.node in unique(node)) {
+      cols <- which(node == start.node)
+      v <- start.node
+      while (v > 0 && length(cols)) {
+        done <- colSums(all.weights[!needed[, v], cols, drop = FALSE] != 0) == 0
+        if (any(done)) {
+          set <- which(needed[, v])
+          add(set, v, cols[done], all.weights[set, cols[done], drop = FALSE])
+          rest[cols[done]] <- rest[cols[done]] + V.node[v] * left[cols[done]]
+          cols <- cols[!done]
+        }
+        if (!length(cols)) break
+        set <- sets[[set.of[v]]]
+        if (length(set)) {
+          h <- state$P[[set.of[v]]] %*% cov[set, cols, drop = FALSE]
+          add(set, v, cols, h)
+          if (parent[v] > 0) add(set, parent[v], cols, -h)
+          rest[cols] <- rest[cols] + len[v] * pmax(var[cols] - colSums(h * cov[set, cols, drop = FALSE]), 0)
+        } else {
+          rest[cols] <- rest[cols] + len[v] * var[cols]
+        }
+        v <- parent[v]
+      }
+    }
+    bind <- function(what) unlist(lapply(out, `[[`, what))
+    list(row = bind("row"), col = bind("col"), x = bind("x"), var = rest)
+  }
   field
 }

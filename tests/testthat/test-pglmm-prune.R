@@ -205,3 +205,66 @@ test_that("draws from the parts of the setup have the covariance matrix of the t
     expect_lt(max(abs(tcrossprod(v) / ncol(v) - V) / tcrossprod(d)), 0.035)
   }
 })
+
+test_that("standard errors of predictions from the reduced terms are those from all the nodes", {
+  check <- function(m, newdata, tolerance = 1e-7, ...) {
+    expect_false(is.null(m$sparse$pre$parts))
+    X <- pglmm_predict_X(m, newdata)$X
+    se <- function(whole) pglmm_predict_se_re(m, newdata, X, allow.new.levels = TRUE, whole = whole, ...)
+    # (not the matrix of all the nodes)
+    reduced <- local({
+      local_mocked_bindings(pglmm_fit_setup = function(...) stop("whole setup"), .package = "phyr")
+      se(FALSE)
+    })
+    expect_equal(reduced, se(TRUE), tolerance = tolerance)
+    invisible(reduced)
+  }
+  fit <- function(formula, family, cov_ranef, ...) {
+    suppressWarnings(suppressMessages(pglmm(formula, data = s$d, family = family, cov_ranef = cov_ranef, add.obs.re = FALSE, ...)))
+  }
+  s <- prune_data(30, 40, 0.3)
+  full <- expand.grid(sp = s$phy$tip.label, site = unique(s$d$site), stringsAsFactors = FALSE)
+  full$x <- seq(-1, 1, length.out = nrow(full))
+  # phylogeny pruned at each site; new species with the phylogeny
+  s$d <- s$d[!s$d$sp %in% s$phy$tip.label[c(4, 17)], ]
+  for (family in c("gaussian", "poisson")) {
+    y <- if (family == "gaussian") g ~ x + (1 | sp__) + (1 | sp__@site) else count ~ x + (1 | sp__) + (1 | sp__@site)
+    m <- fit(y, family, list(sp = s$phy))
+    check(m, s$d[1:20, ])
+    se <- check(m, full[1:90, ], cov_ranef = list(sp = s$phy))
+    expect_true(all(is.finite(se)))
+  }
+
+  skip_if_not_installed("fmesher")
+  s <- prune_data(8, 12, 0.6)
+  set.seed(6)
+  coords <- data.frame(site = paste0("s", 1:12), X = runif(12, 0, 10), Y = runif(12, 0, 10))
+  s$d <- merge(s$d, coords)
+  s$d$year <- 2001 + seq_len(nrow(s$d)) %% 6
+  mesh <- pglmm_mesh(~ X + Y, data = coords, group = "site", max.edge = c(3, 6))
+  new <- expand.grid(sp = unique(s$d$sp), site = c(coords$site, "new1", "new2", "nowhere"), stringsAsFactors = FALSE)
+  new <- merge(new, rbind(coords, data.frame(site = c("new1", "new2"), X = c(5, 2.2), Y = c(4, 7.1))), all.x = TRUE)
+  new$x <- seq(-1, 1, length.out = nrow(new))
+  new$year <- 2001 + seq_len(nrow(new)) %% 8
+  new$x[3] <- NA
+  new$site[5] <- NA
+  covs <- list(sp = s$phy, site = mesh, year = pglmm_ar1())
+  n.checked <- 0
+  for (formula in list(g ~ x + (1 | sp__) + (1 | site__) + (1 | sp__@site__), g ~ x + (1 | site__@sp__),
+                       g ~ x + (1 | sp@site__), g ~ x + (1 | site__@sp), g ~ x + (x | site__) + (1 | sp__@site__),
+                       g ~ x + (1 | year__) + (1 | sp__@site__), count ~ x + (1 | sp__) + (1 | sp__@site__))) {
+    vars <- all.vars(formula)
+    m <- fit(formula, if (vars[1] == "g") "gaussian" else "poisson", covs[intersect(names(covs), sub("__$", "", grep("__$", vars, value = TRUE)))])
+    if (is.null(m$sparse$pre$parts)) next # (not reduced)
+    n.checked <- n.checked + 1
+    check(m, new)
+    check(m, new[new$site %in% "nowhere", ])
+  }
+  expect_gte(n.checked, 6)
+  # all the combinations (the Kronecker product with the reduced mesh)
+  s$d <- merge(expand.grid(sp = s$phy$tip.label, site = coords$site, stringsAsFactors = FALSE), coords)
+  s$d$x <- rnorm(nrow(s$d))
+  s$d$count <- rpois(nrow(s$d), exp(0.3 * s$d$x + rnorm(12)[match(s$d$site, coords$site)]))
+  check(fit(count ~ x + (1 | sp__@site__), "poisson", covs[1:2]), new)
+  check(fit(count ~ x + (1 | site__@sp__), "poisson", covs[1:2]), new)
+})

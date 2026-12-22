@@ -2247,11 +2247,10 @@ pglmm_sparse_stop <- function(object, what) {
 # with the matrix M = Q + Theta Z' Dw Z Theta of the fit (c = 1 / s2resid and
 # Dw = I for gaussian models; c = 1 and Dw = diag(wt) otherwise). Returns the
 # pieces of pglmm_sparse_iV_mult() and pglmm_sparse_iV_diag().
-# (whole: with the setup of all the nodes of the terms, for new levels; V is
-# the same with that of the reduced terms, see pglmm_likelihood_setup())
-pglmm_sparse_iV_pieces <- function(object, whole = FALSE) {
+# (setup: that of all the nodes of the terms, or of the reduced terms, which
+# have the same V, see pglmm_likelihood_setup())
+pglmm_sparse_iV_pieces <- function(object, setup = pglmm_likelihood_setup(object)) {
   sp <- object$sparse
-  setup <- if (whole) pglmm_fit_setup(object) else pglmm_likelihood_setup(object)
   if (!is.null(object$samp_var)) {
     # known sampling variances: D = diag(v + s2_e), Theta absolute
     evaluation <- pglmm_sv_weval(object)

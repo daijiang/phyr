@@ -880,15 +880,21 @@ pglmm_mu_eta <- function(object, eta, newdata = NULL) {
 # given the variances) and k = 1 / s2resid for gaussian models (1 otherwise),
 # conditional on the estimated variances. New levels of terms without
 # phylogeny add the variance of the term; other new levels give NA.
-pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, cov_ranef = NULL) {
+# Fits estimated with reduced terms (R/pglmm-reduce.R) use these: new values of
+# their spatial terms are a combination of the values of the reduced terms and
+# an independent part (pglmm_reduced_rows()). whole: with all the nodes of the
+# terms instead (the same values, slower; for the tests).
+pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, cov_ranef = NULL, whole = FALSE) {
   if (is.null(object$sparse)) {
     phyr_abort("se.fit and interval with the random effects (re.form = NULL) are available for ",
                "models fitted with the sparse code (sparse = TRUE, the default) or method = ",
                "\"Laplace\"; use re.form = NA for the fixed effects only.")
   }
   sparse.info <- object$sparse
-  iV.pieces <- pglmm_sparse_iV_pieces(object, whole = TRUE)
+  reduced <- if (!whole && !is.null(sparse.info$pre$parts)) pglmm_field_restore_reduced(object, start = "fit")
+  iV.pieces <- pglmm_sparse_iV_pieces(object, if (is.null(reduced)) pglmm_fit_setup(object) else reduced$setup)
   setup <- iV.pieces$pre
+  field.of <- vapply(reduced$fields, function(f) f$k, 1)
   n <- nrow(newdata)
   q <- setup$q
   offset <- match(seq_along(sparse.info$terms), setup$term.of.col) - 1L
@@ -898,6 +904,7 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   bad <- rep(FALSE, n)
   for (k in seq_along(sparse.info$terms)) {
     z <- sparse.info$terms[[k]]
+    if (!is.null(reduced) && is.null(z$A.levels)) z$pick <- reduced$terms[[k]]$pick
     info <- pglmm_term_info(object, z$name)
     groups <- if (is.null(info)) z$group else info$group
     lhs <- if (is.null(info)) "1" else info$lhs
@@ -913,6 +920,12 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
         if (!allow.new.levels) phyr_abort(pglmm_field_rows_msg(object, z, newdata, miss))
         # (the field at an unknown location: its marginal variance)
         newvar[miss] <- newvar[miss] + iV.pieces$thc[offset[k] + 1L]^2 / iV.pieces$c * x[miss]^2
+      }
+      if (!is.null(reduced)) {
+        new <- pglmm_reduced_rows(reduced$fields[[match(k, field.of)]]$field, sparse.info$pre$parts[[k]], field.new$A)
+        field.new$A <- new$K
+        x.new <- ifelse(is.na(x), 0, x)
+        newvar <- newvar + iV.pieces$thc[offset[k] + 1L]^2 / iV.pieces$c * x.new^2 * new$var
       }
       A.trip <- Matrix::summary(as(field.new$A, "generalMatrix"))
       ok <- !is.na(x[A.trip$i])
@@ -983,6 +996,8 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   }
   C <- Matrix::sparseMatrix(i = c(unlist(ii), unlist(ii.extra)), j = c(unlist(jj), unlist(jj.extra)),
                             x = c(unlist(xx), unlist(xx.extra)), dims = c(n, q))
+  # rows with many columns: by solves
+  many <- Matrix::rowSums(C != 0) > 30
   # T = M^-1 Theta Z' D X and S
   DX <- iV.pieces$dw * object$X
   TZ <- iV.pieces$thc * as.matrix(Matrix::crossprod(setup$Z, DX))
@@ -1001,29 +1016,30 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   q.aux <- if (is.null(setup$qa)) q else setup$qa
   keys <- setup$mi + as.numeric(setup$mj) * q.aux
   a <- b <- list()
-  for (k in seq_len(max(c(n.per.row, 1L))) - 1L) {
+  for (k in seq_len(max(c(n.per.row[!many], 1L))) - 1L) {
     t1 <- seq_len(max(length(val) - k, 0))
-    t1 <- t1[row[t1] == row[t1 + k]]
+    t1 <- t1[row[t1] == row[t1 + k] & !many[row[t1]]]
     a[[k + 1L]] <- t1
     b[[k + 1L]] <- t1 + k
   }
   mult <- rep(c(1, rep(2, length(a) - 1L)), lengths(a))
   a <- unlist(a)
   b <- unlist(b)
+  off.rows <- which(many)
   if (length(a)) {
     lo <- pmin(col[a], col[b])
     hi <- pmax(col[a], col[b])
     on.pattern <- (lo + as.numeric(hi) * q.aux) %in% keys
-    off.rows <- unique(row[a][!on.pattern])
+    off.rows <- c(off.rows, unique(row[a][!on.pattern]))
     use <- on.pattern & !row[a] %in% off.rows
     if (any(use)) {
       z <- pglmm_sparse_inv_at(iV.pieces$L, lo[use], hi[use])
       quad <- quad + pglmm_sum_by(mult[use] * val[a][use] * val[b][use] * z, row[a][use], n)
     }
-    for (idx in split(off.rows, ceiling(seq_along(off.rows) / 200))) {
-      R <- as.matrix(Ct.csc[, idx, drop = FALSE])
-      quad[idx] <- colSums(R * pglmm_sparse_solve(iV.pieces$L, setup, R))
-    }
+  }
+  for (idx in split(off.rows, ceiling(seq_along(off.rows) / 200))) {
+    R <- as.matrix(Ct.csc[, idx, drop = FALSE])
+    quad[idx] <- colSums(R * pglmm_sparse_solve(iV.pieces$L, setup, R))
   }
   out <- sqrt(pmax((fixed.part + quad) / iV.pieces$c + newvar, 0))
   out[bad] <- NA

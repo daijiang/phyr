@@ -1416,6 +1416,13 @@ pglmm_field_reduced <- function(field, W) {
     logdet = function(state) state$logdet,
     dlogdet = function(par, state) if (length(par)) sum(state$Q * dSS(par)) else numeric(0),
     minus.dcov = dSS, # (-dC, for pglmm_field_pruned())
+    # the covariances of the values A.new w (rows of A.new) with W w, and the
+    # variances of A.new w, for pglmm_reduced_rows()
+    new.cov = function(par, A.new) {
+      At <- Matrix::t(A.new)
+      list(cov = as.matrix(Matrix::crossprod(at(par)$S, At)),
+           var = Matrix::colSums(At * Matrix::solve(field$factor(par), At, system = "A")))
+    },
     # the values of all nodes of the mesh given those of W w (the columns of
     # U): their conditional means Q^-1 W' (W Q^-1 W')^-1 U
     expand = function(par, U) at(par)$S %*% (at(par)$Q %*% U)
