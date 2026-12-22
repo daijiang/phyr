@@ -201,7 +201,8 @@ pglmm_field_fixed <- function(Q, logdetQ) {
 # until pglmm_terms_complete())
 pglmm_field_kron <- function(f2, f1, entries = TRUE) {
   if (length(f1$par) && length(f2$par)) {
-    phyr_abort("Nested terms of two variables with parameters (e.g. two meshes) are not available yet.")
+    phyr_abort("Nested terms of two spatial or temporal variables (pglmm_mesh() or pglmm_ar1() for both, e.g. ",
+               "space-time terms) are not available yet.")
   }
   n1 <- f1$n
   n2 <- f2$n
@@ -1646,6 +1647,13 @@ pglmm_field_rows_msg <- function(object, z, newdata, miss) {
   vars <- object$cov_ranef[[mesh.group]]$coord.vars
   values <- do.call(paste, c(lapply(z$group, function(g) as.character(newdata[[g]][miss])), sep = ":"))
   if (inherits(object$cov_ranef[[mesh.group]], "pglmm_ar1")) {
+    if (length(z$group) > 1) {
+      return(paste0("newdata has combinations of ", paste(z$group, collapse = " and "), " of the temporal term '", z$name,
+                    "' with a level that is not in the fit, or a time that is not in the fit or in pglmm_ar1(times = ): ",
+                    paste(utils::head(unique(values), 5), collapse = ", "), if (length(unique(values)) > 5) ", ...",
+                    ". Give the times with pglmm_ar1(times = ) when fitting the model, or use allow.new.levels = TRUE to ",
+                    "set these effects to zero."))
+    }
     return(paste0("newdata has levels of the temporal term '", z$name, "' that are not in the fit or in the ",
                   "times of its pglmm_ar1(): ", paste(utils::head(unique(values), 5), collapse = ", "),
                   if (length(unique(values)) > 5) ", ...", ". Give their times with pglmm_ar1(times = ) when ",
@@ -1675,7 +1683,11 @@ pglmm_field_rows_msg <- function(object, z, newdata, miss) {
 # replicates of the field, one per level; INLA orders their latent values with
 # the nodes varying fastest within each replicate (to.latent: a permutation).
 # Nested terms with a phylogeny and a mesh (1|sp__@site__) are not models of
-# INLA. Priors: for the standard deviation (the precision of 'ar1'), that of
+# INLA. Nested terms of an AR1 process are replicates of 'ar1' for an
+# independent variable (1|sp@year__), and for a phylogeny (1|sp__@year__), the
+# model 'generic0' of the phylogeny grouped by the steps of time, with the
+# model 'ar1' for the groups (the Kronecker product of the two precision
+# matrices; the latent values of the phylogeny vary the fastest). Priors: for the standard deviation (the precision of 'ar1'), that of
 # the other random terms (penalized complexity); for the range, prior.range
 # of pglmm_mesh(); for rho, INLA's default. Fixed ranges and rho are fixed
 # hyperparameters. Unlike 'generic0' terms, the marginal likelihood of INLA
@@ -1686,18 +1698,41 @@ pglmm_field_rows_msg <- function(object, z, newdata, miss) {
 pglmm_bayes_field_term <- function(z) {
   field <- z$field
   labels <- if (isTRUE(z$nested)) z$labels else stats::setNames(data.frame(z$labels, stringsAsFactors = FALSE), z$group)
-  if (field$type == "ar1") {
+  is.ar1 <- if (field$type == "kron") vapply(field$factors, function(f) identical(f$type, "ar1"), TRUE) else field$type == "ar1"
+  if (any(is.ar1)) {
+    # (nested terms: ar1 is one of the two variables, other the other one)
+    nested <- field$type == "kron"
+    other <- if (nested) field$factors[[which(!is.ar1)]]
+    if (nested) field <- field$factors[[which(is.ar1)]]
     if (!field$whole) {
       phyr_abort("The temporal term ", z$name, " has times whose steps are not whole numbers: not available with ",
                  "bayes = TRUE yet (INLA's AR1 is over equally spaced times); use bayes = FALSE, or times in ",
                  "whole units.")
     }
     step <- round(field$nodes - field$nodes[1]) + 1
-    n.latent <- max(step)
-    to.latent <- Matrix::sparseMatrix(i = seq_along(step), j = step, x = 1, dims = c(length(step), n.latent))
+    n.steps <- max(step)
     rho <- if (field$fixed) field$natural(field$par)
-    out <- list(type = "ar1", idx = seq_len(n.latent), reps = NULL, n.cols = n.latent, what = "rho",
-                fixed.value = rho, rho = rho)
+    out <- list(type = "ar1", what = "rho", fixed.value = rho, rho = rho)
+    if (!nested) {
+      to.latent <- Matrix::sparseMatrix(i = seq_along(step), j = step, x = 1, dims = c(length(step), n.steps))
+      out <- c(out, list(idx = seq_len(n.steps), n.cols = n.steps))
+    } else {
+      n.other <- other$n
+      # the time and the level (or node) of each column of the term, whose
+      # first variable varies the fastest
+      col <- expand.grid(first = seq_len(z$field$factors[[1]]$n), second = seq_len(z$field$factors[[2]]$n))
+      time <- step[col[[which(is.ar1)]]]
+      level <- col[[which(!is.ar1)]]
+      phy <- z$phy[!is.ar1]
+      latent <- if (phy) (time - 1) * n.other + level else (level - 1) * n.steps + time
+      to.latent <- Matrix::sparseMatrix(i = seq_along(latent), j = latent, x = 1, dims = c(length(latent), n.steps * n.other))
+      out <- c(out, if (phy) {
+        list(idx = rep(seq_len(n.other), n.steps), groups = rep(seq_len(n.steps), each = n.other),
+             C = pglmm_field_Q(other), values = seq_len(n.other), logdetC = n.steps * other$logdet(NULL))
+      } else {
+        list(idx = rep(seq_len(n.steps), n.other), reps = rep(seq_len(n.other), each = n.steps))
+      }, list(n.cols = n.steps * n.other))
+    }
   } else {
     n.rep <- 1L
     if (field$type == "kron") {
@@ -1740,9 +1775,9 @@ pglmm_bayes_field_term <- function(z) {
   } else {
     list(rows = seq_len(nrow(labels)), labels = labels, Dlev = Dlev)
   }
-  c(out, list(name = z$name, nested = z$nested, group = z$group,
+  c(out[names(out) != "logdetC"], list(name = z$name, nested = z$nested, group = z$group,
               D = as(z$Z %*% to.latent, "CsparseMatrix"), to.latent = to.latent,
-              logdetC = 0, phy = FALSE, labels = labels, mean.diag = z$mean.diag, cov.rms = pglmm_rms(z$Z),
+              logdetC = if (is.null(out$logdetC)) 0 else out$logdetC, phy = FALSE, labels = labels, mean.diag = z$mean.diag, cov.rms = pglmm_rms(z$Z),
               col.labels = z$col.labels, report = report,
               # (the latent values in the support of the levels, for the
               # variational Bayes correction of INLA)
@@ -1784,13 +1819,15 @@ pglmm_bayes_ar1_hyper <- function(term, prec.prior, log.prec.init = NULL, rho.in
   } else {
     list()
   }
+  # (the prior of rho of 'ar1', also for the groups of 'generic0')
+  if (!is.null(term$groups)) rho <- c(rho, list(prior = "normal", param = c(0, 0.15)))
   Filter(length, list(prec = prec, rho = rho))
 }
 
 # The posterior summaries (marginal.summ) of the parameters of the spatial and
 # temporal terms (ranges, rho), with their credible intervals (ci, rows
 # "term:range", "term:rho"), from the hyperparameters of INLA ("Range for
-# ...", "Rho for ..."; rows: their positions in summary.hyperpar, terms: the
+# ...", "Rho for ...", "GroupRho for ..."; rows: their positions in summary.hyperpar, terms: the
 # names of their terms, what: "range" or "rho"); fixed ones (not
 # hyperparameters) are those given to pglmm_mesh() or pglmm_ar1()
 pglmm_bayes_field_par <- function(out, rows, terms, what, marginal.summ, sparse_terms) {

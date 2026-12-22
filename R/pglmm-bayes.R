@@ -66,6 +66,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   inla_Cmat <- inla.terms$Cmat
   inla_values <- inla.terms$values
   inla_reps <- inla.terms$reps
+  inla_groups <- inla.terms$groups
   inla_vb <- inla.terms$vb
   inla_A <- inla.terms$A
   f_form <- inla.terms$f_form
@@ -143,7 +144,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   # data with the names of these objects (e.g. diagonal) replaced them; its
   # data are only the columns of X, the response and the offset (see below)
   phyr_inla <- list(weights = inla_weights, Cmat = inla_Cmat,
-                    values = if (sparse) inla_values, reps = inla_reps, spde = inla_spde,
+                    values = if (sparse) inla_values, reps = inla_reps, groups = inla_groups, spde = inla_spde,
                     vb = inla_vb,
                     s2 = s2.init, diagonal = diagonal,
                     hyper = hyper)
@@ -242,6 +243,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     # INLA leaves out log|Cmatrix| / 2 of 'generic0' models from the marginal
     # likelihood (see pglmm_bayes_sparse_terms())
     logLik <- out$mlik[1, 1] + sum(vapply(sparse_terms, function(z) {
+      if (!is.null(diagonal) && !is.null(z$groups)) return(inla_logdet_cmatrix(z$C, diagonal, max(z$groups)) / 2)
       if (is.null(diagonal) || z$type %in% c("spde", "ar1")) z$logdetC / 2 else inla_logdet_cmatrix(z$C, diagonal) / 2
     }, 1))
   } else {
@@ -641,14 +643,14 @@ pglmm_bayes_pcprior <- function(prior, family, formula, data, prior.weights, pri
 # replicates (dense: reps), variational Bayes corrections (vb), the f() terms
 # (f_form, without their priors) and for the flow, the matrix A
 pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, bayes_options) {
-  inla_values <- inla_reps <- inla_A <- NULL
+  inla_values <- inla_reps <- inla_groups <- inla_A <- NULL
   # the random terms of the INLA formula
   if (sparse) {
     inla_effects <- lapply(sparse_terms, function(z) z$idx)
     inla_weights <- lapply(sparse_terms, function(z) z$w)
     inla_Cmat <- lapply(sparse_terms, function(z) z$C)
     inla_values <- lapply(sparse_terms, function(z) z$values)
-    inla_reps <- lapply(sparse_terms, function(z) NULL)
+    inla_reps <- inla_groups <- lapply(sparse_terms, function(z) NULL)
     # phylogenetic flow and spatial terms: the rates of the branches (the
     # nodes of the mesh) are linked to the observations by the matrix A of
     # control.predictor, A = [I, D_1, D_2, ...] (see pglmm_bayes_sparse_terms()
@@ -670,6 +672,10 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
             inla_reps[[i]] <- rep(NA, n.A)
             inla_reps[[i]][rows] <- sparse_terms[[i]]$reps
           }
+          if (!is.null(sparse_terms[[i]]$groups)) {
+            inla_groups[[i]] <- rep(NA, n.A)
+            inla_groups[[i]][rows] <- sparse_terms[[i]]$groups
+          }
         } else {
           inla_effects[[i]] <- c(inla_effects[[i]], rep(NA, n.A - n))
           if (!is.null(inla_weights[[i]])) inla_weights[[i]] <- c(inla_weights[[i]], rep(0, n.A - n))
@@ -679,8 +685,18 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
     }
     f_form <- vapply(seq_along(sparse_terms), function(i) {
       if (sparse_terms[[i]]$type == "ar1") {
-        return(paste0("f(inla_effects[['", names(sparse_terms)[i], "']], model = 'ar1', hyper = phyr_inla$hyper[[", i,
-                      "]], vb.correct = phyr_inla$vb[[", i, "]])"))
+        effect <- paste0("f(inla_effects[['", names(sparse_terms)[i], "']]")
+        if (!is.null(sparse_terms[[i]]$groups)) {
+          # (a phylogeny and the steps of time)
+          return(paste0(effect, ", model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i,
+                        "]], values = phyr_inla$values[[", i, "]], hyper = Filter(length, phyr_inla$hyper[[", i,
+                        "]]['prec']), group = phyr_inla$groups[[", i, "]], ngroup = ", max(sparse_terms[[i]]$groups),
+                        ", control.group = list(model = 'ar1', hyper = phyr_inla$hyper[[", i,
+                        "]]['rho']), vb.correct = phyr_inla$vb[[", i, "]], diagonal = phyr_inla$diagonal)"))
+        }
+        return(paste0(effect, ", model = 'ar1', hyper = phyr_inla$hyper[[", i, "]]",
+                      if (!is.null(sparse_terms[[i]]$reps)) paste0(", replicate = phyr_inla$reps[[", i, "]]"),
+                      ", vb.correct = phyr_inla$vb[[", i, "]])"))
       }
       if (sparse_terms[[i]]$type == "spde") {
         # (the model of INLA, with its priors, is made by pglmm_engine_bayes())
@@ -792,7 +808,7 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
   }
 
   list(effects = inla_effects, weights = inla_weights, Cmat = inla_Cmat, values = inla_values,
-       reps = inla_reps, vb = inla_vb, A = inla_A, f_form = f_form)
+       reps = inla_reps, groups = inla_groups, vb = inla_vb, A = inla_A, f_form = f_form)
 }
 
 # The arguments of INLA::inla(): the defaults of phyr for the control
@@ -908,7 +924,8 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
 pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior, random.effects,
                                  sparse_terms = NULL, y.scale = 1) {
   # spatial and temporal terms (see pglmm_bayes_field_term()): their ranges
-  # ("Range for ...") and AR1 correlations ("Rho for ..."), one row for each
+  # ("Range for ...") and AR1 correlations ("Rho for ...", and "GroupRho for ..." for nested
+  # terms of a phylogeny), one row for each
   # term with an estimated one, in the order of the terms, are summarized
   # apart (spatial), and their standard deviations ("Stdev for ...", spatial
   # terms) and precisions (temporal terms) are those of the other terms
@@ -918,7 +935,8 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
   is.range <- rep(FALSE, nrow(out$summary.hyperpar))
   if (length(field.terms)) {
     hyper.names <- rownames(out$summary.hyperpar)
-    is.range <- startsWith(hyper.names, "Range for ") | startsWith(hyper.names, "Rho for ")
+    is.range <- startsWith(hyper.names, "Range for ") | startsWith(hyper.names, "Rho for ") |
+      startsWith(hyper.names, "GroupRho for ")
     estimated <- Filter(function(z) is.null(z$fixed.value), field.terms)
     spatial <- pglmm_bayes_field_par(out, which(is.range), names(estimated),
                                      vapply(estimated, function(z) z$what, ""), marginal.summ, sparse_terms)
@@ -1215,9 +1233,10 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
   # = ): each has its own; the terms are fitted separately anyway)
   share <- unlist(lapply(tm$terms, function(z) if (!is.null(z$field) && !z$field$fixed) z$field$share))
   if (anyDuplicated(share)) {
-    phyr_inform("With bayes = TRUE, each spatial term of ", paste(unique(share[duplicated(share)]), collapse = ", "),
-                " has its own range (INLA cannot share one range between terms; pglmm_mesh(share_range = FALSE) ",
-                "gives the same model without this message).")
+    phyr_inform("With bayes = TRUE, each spatial or temporal term of ",
+                paste(unique(share[duplicated(share)]), collapse = ", "),
+                " has its own range or rho (INLA cannot share one between terms; pglmm_mesh(share_range = FALSE) or ",
+                "pglmm_ar1(share_rho = FALSE) gives the same model without this message).")
   }
   out <- lapply(tm$terms[tm$formula.order], function(z) {
     if (!is.null(z$field)) return(pglmm_bayes_field_term(z)) # (a spatial or temporal term)

@@ -1089,7 +1089,7 @@ pglmm_bayes_ci <- function(object, bnames, vnames, alpha) {
     if (startsWith(internal, "log(Stdev)")) return(exp(2 * INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]])))
     if (startsWith(internal, "log(Range)")) return(exp(INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]])))
     # (AR1: log((1 + rho) / (1 - rho)))
-    if (startsWith(internal, "Rho_intern")) return(tanh(INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]]) / 2))
+    if (startsWith(internal, "Rho_intern") || startsWith(internal, "Group rho_intern")) return(tanh(INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]]) / 2))
     exp(-INLA::inla.qmarginal(c(1 - alpha, alpha), marg.hyper[[k]]))
   }, c(0, 0)))
   rbind(parm.fixed, vr)

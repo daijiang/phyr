@@ -532,14 +532,14 @@ pglmm_sparse_nested_var <- function(ctx, group.name, phy, repul) {
   }
   tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
   if (isTRUE(tree.info$is.field)) {
-    # a mesh: its field, and the rows of its projector matrix for the
-    # observations (see pglmm_sparse_term_nested())
-    if (identical(tree.info$field$type, "ar1")) pglmm_field_stop_term(group.name, "nested terms")
+    # a mesh or the times of an AR1 process: the field, and the rows of its
+    # projector matrix for the observations (see pglmm_sparse_term_nested());
+    # AR1 fields are not reduced: their precision matrices are tridiagonal
     if (repul) pglmm_field_stop_term(group.name, "repulsion")
     return(list(A = tree.info$Q, field = tree.info$field, logdetF = tree.info$logdetQ,
                 rows = tree.info$A[match(as.character(group.factor), tree.info$tip.label), , drop = FALSE],
                 var = rep(1, ctx$n), col.labels = NULL,
-                reduce = function() {
+                reduce = if (identical(tree.info$field$type, "spde")) function() {
                   reduced <- pglmm_mesh_reduced(tree.info, levels(group.factor))
                   if (!is.null(reduced)) {
                     list(field = reduced$field, rows = reduced$T[as.character(group.factor), , drop = FALSE])

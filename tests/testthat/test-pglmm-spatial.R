@@ -593,10 +593,10 @@ test_that("bayes = TRUE: nested, slopes, fixed ranges, offsets and sparse_method
   f.prec <- quiet(pglmm(z ~ x + offset(log(eff)) + (1 | sp__) + (1 | site__), data = d, family = "poisson",
                         cov_ranef = list(site = m, sp = phy), bayes = TRUE))
   # (two latent models of INLA: their approximations of the marginal
-  # likelihood differ by up to about 1e-4 relative, with the threads of INLA,
+  # likelihood differ by up to about 1e-4 relative, once 9e-4, with the threads of INLA,
   # and the posterior means of the range by up to a few percent from one run
   # to the next)
-  expect_equal(f.flow$logLik, f.prec$logLik, tolerance = 5e-4)
+  expect_equal(f.flow$logLik, f.prec$logLik, tolerance = 2e-3)
   expect_equal(fitted(f.flow), fitted(f.prec), tolerance = 0.01)
   expect_equal(f.flow$spatial$range, f.prec$spatial$range, tolerance = 0.05)
   # a slope with a fixed range: no range among the hyperparameters

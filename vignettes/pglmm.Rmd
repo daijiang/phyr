@@ -323,7 +323,24 @@ confint(fit_ar, parm = c("1|year__", "1|year__:rho"))
 
 With 30 years, `rho` and the variance are not well separated: the data cannot exclude a `rho` near one with a large variance (nearly a random walk), so that the profile intervals are wide.
 
-Times without data (gaps, or years after the data) can be given to `pglmm_ar1()`, e.g. `pglmm_ar1(times = setNames(1991:2025, 1991:2025))`: `ranef()` then gives the process at all of them, and `predict()` uses them for new years. Temporal terms work for the families of spatial terms (gaussian, and the others with the Laplace approximation), with phylogenetic and spatial terms in the same model (e.g. `(1 | sp__) + (1 | site__) + (1 | year__)`), and with `bayes = TRUE` (INLA's `ar1` model, for times in whole units); not yet in nested terms.
+Times without data (gaps, or years after the data) can be given to `pglmm_ar1()`, e.g. `pglmm_ar1(times = setNames(1991:2025, 1991:2025))`: `ranef()` then gives the process at all of them, and `predict()` uses them for new years. Temporal terms work for the families of spatial terms (gaussian, and the others with the Laplace approximation), with phylogenetic and spatial terms in the same model (e.g. `(1 | sp__) + (1 | site__) + (1 | year__)`), and with `bayes = TRUE` (INLA's `ar1` model, for times in whole units).
+
+Each species (or site) can also have its own changes over time: `(1 | sp@year__)` for independent species, and with a phylogeny, `(1 | sp__@year__)`, where closely related species change in similar ways. All the temporal terms of `year` have the same `rho` by default (`pglmm_ar1(share_rho = FALSE)` for one per term).
+
+```{r temporal-nested, eval = TRUE}
+set.seed(4)
+tree3 <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+d4 <- expand.grid(sp = tree3$tip.label, year = 2001:2015, stringsAsFactors = FALSE)
+# changes over time of the species, similar in related species
+change <- t(chol(ape::vcv(tree3, corr = TRUE))) %*% matrix(rnorm(20 * 15), 20) %*%
+  chol(0.7^abs(outer(1:15, 1:15, "-")))
+d4$x <- rnorm(nrow(d4))
+d4$y <- 0.3 * d4$x + change[cbind(match(d4$sp, tree3$tip.label), d4$year - 2000)] + rnorm(nrow(d4), sd = 0.7)
+d4 <- d4[runif(nrow(d4)) < 0.6, ] # species are not observed every year
+fit_ar2 <- pglmm(y ~ x + (1 | sp__) + (1 | sp__@year__), data = d4,
+                 cov_ranef = list(sp = tree3, year = pglmm_ar1()))
+summary(fit_ar2)
+```
 
 # Maximum likelihood or Bayesian fit (`bayes`)
 

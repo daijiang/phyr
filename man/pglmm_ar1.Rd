@@ -4,7 +4,13 @@
 \alias{pglmm_ar1}
 \title{Autocorrelation in time (AR1) for a random term of pglmm()}
 \usage{
-pglmm_ar1(times = NULL, data = NULL, group = NULL, rho = NULL)
+pglmm_ar1(
+  times = NULL,
+  data = NULL,
+  group = NULL,
+  rho = NULL,
+  share_rho = TRUE
+)
 }
 \arguments{
 \item{times}{The time of each level of the grouping variable: \code{NULL}
@@ -19,6 +25,10 @@ have a single time.}
 
 \item{rho}{A fixed correlation, not estimated; \code{NULL} (default):
 estimated.}
+
+\item{share_rho}{If \code{TRUE} (default), the temporal terms of the grouping
+variable (e.g. \code{1|year__} and \code{1|sp__@year__}) have the same \code{rho};
+\code{FALSE}: one for each term.}
 }
 \value{
 An object of class \code{pglmm_ar1}.
@@ -47,14 +57,37 @@ tridiagonal, so that long series are fast.
 
 It works for gaussian models, the other families with the Laplace
 approximation, and \code{bayes = TRUE} (INLA's \code{"ar1"} model, for times that
-are whole numbers; the prior of \code{rho} is INLA's default). Not yet in
-nested terms (e.g. \code{(1 | sp@year__)} or space-time terms), with
+are whole numbers; the prior of \code{rho} is INLA's default). Not yet with
 \code{method = "PQL"} or with sampling variances (\code{samp_var}). In the fitted
 model, \code{summary()} gives \code{rho}, \code{ranef()} the values of the process at
 the times of the levels, \code{confint()} a profile interval of \code{rho} (row
 \code{"1|year__:rho"}), and \code{predict()} and \code{simulate()} with \code{newdata} the
 values at the times of the fit and at the other times given to
 \code{pglmm_ar1(times = )}.
+
+Nested terms give each level of another variable its own process over
+time, all with the same variance and \code{rho}: \code{(1 | sp@year__)}, independent
+among species (\code{ar1(year + 0 | sp)} in glmmTMB); \code{(1 | sp__@year__)}, with
+the phylogeny of the species, so that closely related species change in
+similar ways over time (the covariance of species i at time t and species j
+at time t' is \verb{V[i, j] rho^|t - t'|}); and \code{(1 | site@year__)}, for sites.
+They are in addition to the terms of the variables themselves, e.g.
+\code{(1 | sp__) + (1 | year__) + (1 | sp__@year__)}. Combinations without data
+are no problem, and \code{predict()} gives the values of the levels of the fit
+at any time of \code{pglmm_ar1(times = )}. Nested terms of a mesh and time
+(\code{(1 | site__@year__)}) are not available yet.
+
+By default (\code{share_rho = TRUE}), all the temporal terms of the variable
+have one \code{rho}, as the spatial terms of a mesh have one range: a \code{rho} for
+each term is often poorly determined, and tests of a term with its own
+\code{rho} find effects that are not there more often (the \code{rho} of a term
+without variance is not defined; in simulations of 15 species over 12
+years without a nested effect, 15\% instead of 10\% of the tests of
+\code{1|sp@year__} had P < 0.05, and 9\% instead of 6\% of those of
+\code{1|sp__@year__}). For small data sets, prefer \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}} to
+\code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}}, look at the profile interval of \code{rho}
+(\code{confint()}), and fix \code{rho} when the data say little about it. INLA cannot
+share \code{rho} between terms: with \code{bayes = TRUE}, each term has its own.
 }
 \examples{
 \donttest{
@@ -66,5 +99,10 @@ d$y <- 0.5 * d$x + u[d$year - 2000] + rnorm(10)[as.integer(d$sp)] + rnorm(nrow(d
 fit <- pglmm(y ~ x + (1 | sp) + (1 | year__), data = d, cov_ranef = list(year = pglmm_ar1()))
 summary(fit)
 confint(fit, parm = "1|year__:rho")
+# the changes over time of each species, similar in related species
+tree <- ape::rcoal(10, tip.label = paste0("sp", 1:10))
+fit2 <- pglmm(y ~ x + (1 | sp__) + (1 | year__) + (1 | sp__@year__), data = d,
+              cov_ranef = list(sp = tree, year = pglmm_ar1()))
+summary(fit2)
 }
 }

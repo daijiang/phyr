@@ -119,7 +119,7 @@ test_that("AR1 terms give clear errors for what is not available", {
   d <- temporal_data(nt = 10)
   d$yr <- paste0("y", d$year)
   expect_error(pglmm(y ~ x + (1 | yr__), data = d, cov_ranef = list(yr = pglmm_ar1())), "are not numbers")
-  expect_error(pglmm(y ~ x + (1 | sp@year__), data = d, cov_ranef = list(year = pglmm_ar1())), "nested terms")
+  expect_error(pglmm_ar1(share_rho = NA), "TRUE or FALSE")
   expect_error(pglmm_ar1(rho = 1), "between -1 and 1")
 })
 
@@ -208,4 +208,137 @@ test_that("AR1 terms: rho does not depend on the units of the times", {
                                                                                      rho = -0.3))),
                "smallest step is 10")
   expect_error(pglmm_field_ar1(c(0, 0.5, 1.7), rho = -0.5), "negative rho")
+})
+
+# Nested terms (sp@year__, sp__@year__) ----
+
+# 12 species, 8 years, 4 sites, 40% of the rows
+nested_temporal_data <- function(seed = 1, rho = 0.7) {
+  set.seed(seed)
+  tree <- ape::rcoal(12, tip.label = paste0("sp", 1:12))
+  d <- expand.grid(sp = tree$tip.label, year = 2001:2008, site = paste0("s", 1:4), stringsAsFactors = FALSE)
+  R <- chol(rho^abs(outer(1:8, 1:8, "-")))
+  U <- 0.8 * t(chol(ape::vcv(tree, corr = TRUE))) %*% matrix(rnorm(96), 12) %*% R
+  d$x <- rnorm(nrow(d))
+  eta <- 0.2 + 0.3 * d$x + U[cbind(match(d$sp, tree$tip.label), d$year - 2000)] + rnorm(4, 0, 0.4)[match(d$site, unique(d$site))]
+  d$y <- eta + rnorm(nrow(d), 0, 0.7)
+  d$z <- rpois(nrow(d), exp(eta))
+  d <- d[runif(nrow(d)) < 0.4, ]
+  d$yf <- factor(d$year)
+  list(d = d, tree = tree)
+}
+
+test_that("nested temporal terms have the likelihood of their dense covariance matrix, at its maximum", {
+  s <- nested_temporal_data()
+  d <- s$d
+  same <- function(a) outer(a, a, "==") + 0
+  V.sp <- ape::vcv(s$tree, corr = TRUE)[d$sp, d$sp]
+  AR <- function(rho) rho^abs(outer(d$year, d$year, "-"))
+  X <- cbind(1, d$x)
+  dense <- function(par, covs, REML) {
+    v <- exp(par[-1])
+    V <- diag(v[1], nrow(d))
+    for (k in seq_along(covs)) V <- V + v[k + 1] * covs[[k]] * AR(tanh(par[1]))
+    L <- chol(V)
+    qrX <- qr(backsolve(L, X, transpose = TRUE))
+    r <- qr.resid(qrX, backsolve(L, d$y, transpose = TRUE))
+    p <- if (REML) ncol(X) else 0
+    -0.5 * ((nrow(d) - p) * log(2 * pi) + 2 * sum(log(diag(L))) + sum(r^2)) -
+      (if (REML) sum(log(abs(diag(qr.R(qrX))))) else 0)
+  }
+  for (REML in c(TRUE, FALSE)) {
+    for (case in list(list(y ~ x + (1 | sp@year__), list(same(d$sp))), list(y ~ x + (1 | sp__@year__), list(V.sp)),
+                      list(y ~ x + (1 | year__@sp__), list(V.sp)),
+                      list(y ~ x + (1 | sp__@year__) + (1 | site@year__), list(V.sp, same(d$site))))) {
+      fit <- quiet(pglmm(case[[1]], data = d, cov_ranef = list(sp = s$tree, year = pglmm_ar1()), REML = REML))
+      # (one rho for all the terms)
+      expect_length(unique(fit$spatial$rho), 1)
+      par <- c(atanh(fit$spatial$rho[[1]]), log(c(fit$s2resid, fit$s2n)))
+      expect_equal(fit$logLik, dense(par, case[[2]], REML), tolerance = 1e-7)
+      best <- stats::nlminb(par, function(p) -dense(p, case[[2]], REML))
+      expect_equal(fit$logLik, -best$objective, tolerance = 1e-6)
+    }
+  }
+})
+
+test_that("1|sp@year__ is ar1(year + 0 | sp) of glmmTMB", {
+  skip_if_not_installed("glmmTMB")
+  d <- nested_temporal_data(2)$d
+  for (args in list(list(y ~ x + (1 | site) + (1 | sp@year__)),
+                    list(z ~ x + (1 | site) + (1 | sp@year__), family = "poisson", add.obs.re = FALSE))) {
+    fit <- quiet(do.call(pglmm, c(args, list(data = d, cov_ranef = list(year = pglmm_ar1()), REML = FALSE))))
+    d$resp <- if (is.null(args$family)) d$y else d$z
+    g <- quiet(glmmTMB::glmmTMB(resp ~ x + (1 | site) + ar1(yf + 0 | sp), data = d,
+                                family = if (is.null(args$family)) "gaussian" else args$family))
+    expect_equal(fit$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
+    expect_equal(as.vector(fit$B), unname(glmmTMB::fixef(g)$cond), tolerance = 1e-4)
+    expect_equal(as.vector(fit$B.se), unname(sqrt(diag(vcov(g)$cond))), tolerance = 1e-3)
+    expect_equal(fit$spatial$rho[[1]], attr(glmmTMB::VarCorr(g)$cond$sp, "correlation")[1, 2], tolerance = 1e-3)
+  }
+})
+
+test_that("nested temporal terms: shared rho, methods and predictions at other times", {
+  s <- nested_temporal_data(3)
+  d <- s$d[s$d$year != 2004, ]
+  fit_with <- function(ar, formula = y ~ x + (1 | year__) + (1 | sp__@year__)) {
+    quiet(pglmm(formula, data = d, cov_ranef = list(sp = s$tree, year = ar)))
+  }
+  ar <- pglmm_ar1(times = stats::setNames(2001:2010, 2001:2010))
+  shared <- fit_with(ar)
+  own <- fit_with(pglmm_ar1(share_rho = FALSE))
+  expect_length(unique(shared$spatial$rho), 1)
+  expect_length(unique(own$spatial$rho), 2)
+  expect_output(print(summary(shared)), "one rho, year:rho in confint", fixed = TRUE)
+  expect_gte(own$logLik, shared$logLik - 1e-6)
+  expect_equal(sum(grepl(":rho$", rownames(quiet(confint(shared))))), 1)
+  # predictions of the term: the conditional means given the random effects of the species
+  fit <- fit_with(ar, y ~ x + (1 | sp__@year__))
+  rho <- fit$spatial$rho[[1]]
+  nd <- expand.grid(sp = s$tree$tip.label, year = c(2004, 2008, 2010), x = 0, stringsAsFactors = FALSE)
+  p <- quiet(predict(fit, newdata = nd, se.fit = TRUE))
+
+  V <- ape::vcv(s$tree, corr = TRUE)
+  K <- fit$s2n[[1]] * V[nd$sp, d$sp] * rho^abs(outer(nd$year, d$year, "-"))
+  Vy <- fit$s2n[[1]] * V[d$sp, d$sp] * rho^abs(outer(d$year, d$year, "-")) + diag(fit$s2resid[[1]], nrow(d))
+  expect_equal(as.vector(unlist(p$fit)), as.vector(fit$B[1] + K %*% solve(Vy, d$y - fit$X %*% fit$B)), tolerance = 1e-6)
+  # (later times are less certain)
+  se <- matrix(as.vector(p$se.fit), 12)
+  expect_true(all(se[, 3] > se[, 2]))
+  expect_equal(dim(quiet(simulate(fit, nsim = 2, newdata = nd, re.form = NA))), c(36L, 2L))
+  nd$sp[1] <- "another"
+  expect_error(quiet(predict(fit, newdata = nd)), "combinations of sp and year")
+  # a refit to the same response
+  expect_equal(pglmm_refitter(fit)(fit$Y), fit$logLik, tolerance = 1e-6)
+  # space-time terms are not available yet
+  skip_if_not_installed("fmesher")
+  set.seed(1)
+  sites <- data.frame(site = unique(d$site), X = runif(4, 0, 10), Y = runif(4, 0, 10))
+  expect_error(pglmm(y ~ x + (1 | site__@year__), data = d,
+                     cov_ranef = list(site = pglmm_mesh(~ X + Y, data = sites, group = "site"), year = ar)),
+               "space-time terms")
+})
+
+test_that("bayes = TRUE: nested temporal terms; a star phylogeny is that of independent species", {
+  skip_if_no_inla()
+  s <- nested_temporal_data(4)
+  d <- s$d[s$d$year != 2004, ]
+  star <- ape::stree(12, "star", tip.label = s$tree$tip.label)
+  star$edge.length <- rep(1, 12)
+  fit_bayes <- function(formula, tree) {
+    quiet(pglmm(formula, data = d, cov_ranef = list(sp = tree, year = pglmm_ar1()), bayes = TRUE,
+                bayes_options = list(control.inla = list(int.strategy = "eb", tolerance = 1e-8))))
+  }
+  a <- fit_bayes(y ~ x + (1 | sp@year__), star)
+  b <- fit_bayes(y ~ x + (1 | sp__@year__), star)
+  expect_equal(a$logLik, b$logLik, tolerance = 1e-4)
+  expect_equal(a$B, b$B, tolerance = 1e-4)
+  expect_equal(unname(a$spatial$rho), unname(b$spatial$rho), tolerance = 1e-3)
+  expect_equal(ranef(a)[[1]]$estimate, ranef(b)[[1]]$estimate, tolerance = 1e-3)
+  # a phylogeny: about the same random effects as bayes = FALSE
+  bayes <- fit_bayes(y ~ x + (1 | sp__@year__), s$tree)
+  ml <- quiet(pglmm(y ~ x + (1 | sp__@year__), data = d, cov_ranef = list(sp = s$tree, year = pglmm_ar1())))
+  ra <- ranef(bayes)[[1]]
+  rb <- ranef(ml)[[1]]
+  expect_gt(cor(ra$estimate, rb$estimate[match(paste(ra$sp, ra$year), paste(rb$sp, rb$year))]), 0.99)
+  expect_true("1|sp__@year__:rho" %in% rownames(confint(bayes, level = 0.9)))
 })

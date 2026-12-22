@@ -1572,8 +1572,10 @@ pglmm_print_fields <- function(x, digits) {
     }
     print(tab, digits = digits)
   }
-  # (the terms that share their range, pglmm_mesh(share_range = TRUE))
+  # (the terms that share their range or rho, pglmm_mesh(share_range = TRUE)
+  # and pglmm_ar1(share_rho = TRUE))
   for (g in names(x$spatial$shared)) {
-    cat("(", paste(x$spatial$shared[[g]], collapse = ", "), ": one range, ", g, ":range in confint())\n", sep = "")
+    what <- if (x$spatial$shared[[g]][1] %in% names(x$spatial$rho)) "rho" else "range"
+    cat("(", paste(x$spatial$shared[[g]], collapse = ", "), ": one ", what, ", ", g, ":", what, " in confint())\n", sep = "")
   }
 }

@@ -47,14 +47,37 @@
 #'
 #' It works for gaussian models, the other families with the Laplace
 #' approximation, and `bayes = TRUE` (INLA's `"ar1"` model, for times that
-#' are whole numbers; the prior of `rho` is INLA's default). Not yet in
-#' nested terms (e.g. `(1 | sp@year__)` or space-time terms), with
+#' are whole numbers; the prior of `rho` is INLA's default). Not yet with
 #' `method = "PQL"` or with sampling variances (`samp_var`). In the fitted
 #' model, `summary()` gives `rho`, `ranef()` the values of the process at
 #' the times of the levels, `confint()` a profile interval of `rho` (row
 #' `"1|year__:rho"`), and `predict()` and `simulate()` with `newdata` the
 #' values at the times of the fit and at the other times given to
 #' `pglmm_ar1(times = )`.
+#'
+#' Nested terms give each level of another variable its own process over
+#' time, all with the same variance and `rho`: `(1 | sp@year__)`, independent
+#' among species (`ar1(year + 0 | sp)` in glmmTMB); `(1 | sp__@year__)`, with
+#' the phylogeny of the species, so that closely related species change in
+#' similar ways over time (the covariance of species i at time t and species j
+#' at time t' is `V[i, j] rho^|t - t'|`); and `(1 | site@year__)`, for sites.
+#' They are in addition to the terms of the variables themselves, e.g.
+#' `(1 | sp__) + (1 | year__) + (1 | sp__@year__)`. Combinations without data
+#' are no problem, and `predict()` gives the values of the levels of the fit
+#' at any time of `pglmm_ar1(times = )`. Nested terms of a mesh and time
+#' (`(1 | site__@year__)`) are not available yet.
+#'
+#' By default (`share_rho = TRUE`), all the temporal terms of the variable
+#' have one `rho`, as the spatial terms of a mesh have one range: a `rho` for
+#' each term is often poorly determined, and tests of a term with its own
+#' `rho` find effects that are not there more often (the `rho` of a term
+#' without variance is not defined; in simulations of 15 species over 12
+#' years without a nested effect, 15% instead of 10% of the tests of
+#' `1|sp@year__` had P < 0.05, and 9% instead of 6% of those of
+#' `1|sp__@year__`). For small data sets, prefer [pglmm_boot_LRT()] to
+#' [pglmm_profile_LRT()], look at the profile interval of `rho`
+#' (`confint()`), and fix `rho` when the data say little about it. INLA cannot
+#' share `rho` between terms: with `bayes = TRUE`, each term has its own.
 #'
 #' @param times The time of each level of the grouping variable: `NULL`
 #'   (default) when the levels are numbers (e.g. years), which are then the
@@ -66,6 +89,9 @@
 #'   have a single time.
 #' @param rho A fixed correlation, not estimated; `NULL` (default):
 #'   estimated.
+#' @param share_rho If `TRUE` (default), the temporal terms of the grouping
+#'   variable (e.g. `1|year__` and `1|sp__@year__`) have the same `rho`;
+#'   `FALSE`: one for each term.
 #' @return An object of class `pglmm_ar1`.
 #' @examples
 #' \donttest{
@@ -77,9 +103,15 @@
 #' fit <- pglmm(y ~ x + (1 | sp) + (1 | year__), data = d, cov_ranef = list(year = pglmm_ar1()))
 #' summary(fit)
 #' confint(fit, parm = "1|year__:rho")
+#' # the changes over time of each species, similar in related species
+#' tree <- ape::rcoal(10, tip.label = paste0("sp", 1:10))
+#' fit2 <- pglmm(y ~ x + (1 | sp__) + (1 | year__) + (1 | sp__@year__), data = d,
+#'               cov_ranef = list(sp = tree, year = pglmm_ar1()))
+#' summary(fit2)
 #' }
 #' @export
-pglmm_ar1 <- function(times = NULL, data = NULL, group = NULL, rho = NULL) {
+pglmm_ar1 <- function(times = NULL, data = NULL, group = NULL, rho = NULL, share_rho = TRUE) {
+  if (!isTRUE(share_rho) && !isFALSE(share_rho)) phyr_abort("share_rho should be TRUE or FALSE.")
   if (inherits(times, "formula")) {
     if (is.null(data) || is.null(group)) phyr_abort("With a formula, give data and group (the variable of the levels).")
     vars <- all.vars(times)
@@ -105,13 +137,13 @@ pglmm_ar1 <- function(times = NULL, data = NULL, group = NULL, rho = NULL) {
   if (!is.null(rho) && (!is.numeric(rho) || length(rho) != 1 || !is.finite(rho) || abs(rho) >= 1)) {
     phyr_abort("rho should be a number between -1 and 1 (or NULL, to estimate it).")
   }
-  structure(list(times = times, rho = rho), class = c("pglmm_ar1", "pglmm_field_spec"))
+  structure(list(times = times, rho = rho, share_rho = share_rho), class = c("pglmm_ar1", "pglmm_field_spec"))
 }
 
 #' @export
 print.pglmm_ar1 <- function(x, ...) {
   cat("AR1 process over time", if (!is.null(x$times)) paste0(" (", length(x$times), " levels)"),
-      "; rho ", if (is.null(x$rho)) "estimated" else paste("fixed at", format(x$rho)), "\n", sep = "")
+      "; rho ", if (is.null(x$rho)) paste0("estimated", if (isFALSE(x$share_rho)) " (one per term)") else paste("fixed at", format(x$rho)), "\n", sep = "")
   invisible(x)
 }
 
@@ -223,6 +255,8 @@ pglmm_ar1_tree_info <- function(spec, group.name, levels) {
   nodes <- pglmm_ar1_nodes(spec, levels, group.name)
   times <- pglmm_ar1_times(spec, levels, group.name)
   field <- pglmm_field_ar1(nodes, spec$rho)
+  # (the temporal terms of the variable share one rho, see pglmm_field_groups())
+  if (isTRUE(spec$share_rho)) field$share <- group.name
   A <- Matrix::sparseMatrix(i = seq_along(levels), j = match(times[levels], nodes), x = 1,
                             dims = c(length(levels), length(nodes)), dimnames = list(levels, NULL))
   list(Q = pglmm_field_Q(field), logdetQ = field$logdet(field$factor(field$par)), field = field, A = A,
