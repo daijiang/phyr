@@ -616,19 +616,6 @@ test_that("pcd() works with identical species and checks its expectation", {
   expect_error(pcd(cm_na, phylotree, expectation = ex), "missing values")
 })
 
-test_that("pcd() with a var-cov matrix gives the same as with the phylogeny", {
-  cm <- as.matrix(comm_a)
-  tr <- quiet_c(match_comm_tree(cm, phylotree))$tree
-  cm <- cm[, tr$tip.label] # the same species order, so the same random draws
-  set.seed(1)
-  ex <- quiet_c(pcd_pred(cm, tree = tr, reps = 50))
-  set.seed(1)
-  ex_v <- quiet_c(pcd_pred(cm, tree = ape::vcv(tr), reps = 50))
-  expect_equal(ex_v, ex)
-  expect_equal(quiet_c(pcd(cm, ape::vcv(tr), expectation = ex)),
-               quiet_c(pcd(cm, tr, expectation = ex)))
-})
-
 test_that("vcv2() gives the same results as ape::vcv()", {
   phy <- ape::rtree(n = 300)
   expect_equal(ape::vcv(phy, corr = FALSE), vcv2(phy, corr = FALSE))
@@ -643,10 +630,11 @@ test_that("pcd() gives the same values with a phylogeny and its var-cov matrix",
   cm <- matrix(rbinom(8 * 20, 1, 0.5), 8, 20, dimnames = list(paste0("s", 1:8), sp))
   cm[1, ] <- 0
   cm[1, 1:2] <- 1
+  set.seed(3)
   ex_t <- quiet_c(pcd_pred(cm, tree = tr, reps = 30))
   set.seed(3)
   ex_v <- quiet_c(pcd_pred(cm, tree = ape::vcv(tr), reps = 30))
-  expect_equal(ex_t$psv_pool, ex_v$psv_pool)
+  expect_equal(ex_v, ex_t)
   expect_equal(quiet_c(pcd(cm, tr, expectation = ex_t)), quiet_c(pcd(cm, ape::vcv(tr), expectation = ex_t)))
   # the pool: all columns of comm, also species absent from all sites
   cm0 <- cbind(cm, matrix(0, 8, 5, dimnames = list(NULL, tr$tip.label[21:25])))

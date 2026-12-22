@@ -555,6 +555,7 @@ test_that("method in any case, optimizer = \"nlminb\", deviance() of PQL fits", 
   d$cnt <- rpois(60, 3)
   m1 <- pglmm(cnt ~ 1 + (1 | sp) + (1 | site), d, family = "poisson", method = "laplace")
   expect_true(pglmm_is_laplace(m1))
+  expect_error(pglmm(cnt ~ 1 + (1 | sp), d, family = "poisson", method = "lapl"), "should be one of")
   mp <- pglmm(cnt ~ 1 + (1 | sp) + (1 | site), d, family = "poisson", method = "pql")
   expect_true(pglmm_is_pql(mp))
   expect_warning(deviance(mp), "working response")
@@ -651,4 +652,35 @@ test_that("variances that the data do not determine are bounded, with a warning"
   expect_gt(m1$s2r, 0.1)
   expect_equal(m2$s2r * 1e-12, m1$s2r, tolerance = 1e-4, ignore_attr = TRUE)
   expect_equal(m2$logLik, m1$logLik, tolerance = 1e-7)
+})
+
+test_that("the hint about the BLAS library is only for Macs with the reference BLAS", {
+  ref <- "/Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRblas.0.dylib"
+  expect_true(phyr:::blas_hint_needed("Darwin", ref, TRUE))
+  expect_false(phyr:::blas_hint_needed("Darwin", ref, FALSE))
+  expect_false(phyr:::blas_hint_needed("Darwin", sub("0.dylib", "vecLib.dylib", ref), TRUE))
+  expect_false(phyr:::blas_hint_needed("Linux", "/usr/lib/libblas.so.3", FALSE))
+  expect_false(phyr:::blas_hint_needed("Windows", "", FALSE))
+  # small data sets, or the option turned off: no message
+  expect_silent(phyr:::pglmm_blas_hint(50))
+  old <- options(phyr.blas.hint = FALSE)
+  expect_silent(phyr:::pglmm_blas_hint(1e5))
+  options(old)
+})
+
+test_that("the hint about sparse = TRUE is only for large models with phylogenies", {
+  st <- phyr:::.phyr_state
+  old.shown <- st$sparse.hint.shown
+  on.exit(st$sparse.hint.shown <- old.shown)
+  big <- ape::rtree(600)
+  small <- ape::rtree(20)
+  st$sparse.hint.shown <- FALSE
+  expect_silent(phyr:::pglmm_sparse_hint(100, list(small)))          # small model
+  expect_silent(phyr:::pglmm_sparse_hint(5000, list(ape::vcv(big)))) # matrix, not a tree
+  expect_silent(phyr:::pglmm_sparse_hint(5000, list(NULL)))          # no phylogeny
+  old <- options(phyr.sparse.hint = FALSE)
+  expect_silent(phyr:::pglmm_sparse_hint(5000, list(big)))
+  options(old)
+  expect_message(phyr:::pglmm_sparse_hint(100, list(big)), "sparse = TRUE", class = "phyr_message_hint")
+  expect_silent(phyr:::pglmm_sparse_hint(5000, list(big)))           # once per session
 })

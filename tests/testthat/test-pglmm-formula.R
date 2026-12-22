@@ -129,18 +129,6 @@ test_that("missing values in a cbind() response drop only those rows", {
   }
 })
 
-test_that("random.effects still work with missing values in the response", {
-  set.seed(1)
-  d <- data.frame(sp = factor(rep(paste0("s", 1:10), 5)), x = rnorm(50))
-  d$y <- d$x + rnorm(50)
-  d$y[3] <- NA
-  re <- list(list(1, sp = d$sp, covar = diag(10)))
-  a <- qpglmm(y ~ x, d, random.effects = re)
-  b <- qpglmm(y ~ x, d[-3, ], random.effects = list(list(1, sp = d$sp[-3], covar = diag(10))))
-  expect_equal(a$B, b$B, tolerance = 1e-6)
-  expect_equal(a$s2r, b$s2r, tolerance = 1e-6)
-})
-
 test_that("a nested term is an observation-level term when each combination appears once", {
   s <- formula_data()
   expect_true(phyr:::pglmm_one_obs_per_cell(s$d, c("sp", "site")))

@@ -237,11 +237,6 @@ test_that("methods work for models fitted with method = 'Laplace'", {
   expect_error(simulate(mrep, re.form = NA), "repulsion")
 })
 
-test_that("method is matched in any case", {
-  s <- sim_laplace_data(nsp = 10, nsite = 4, seed = 6)
-  expect_error(pglmm(y ~ x + (1 | sp), s$d, "binomial", method = "lapl"), "should be one of")
-})
-
 test_that("pglmm_compare(method = 'Laplace') matches glmmTMB", {
   skip_on_cran() # (compares with another package)
   skip_if_not_installed("glmmTMB")
