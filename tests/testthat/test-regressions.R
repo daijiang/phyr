@@ -362,6 +362,24 @@ test_that("pglmm_plot_ranef() works with models fitted with the sparse code", {
     m <- quiet(pglmm(y ~ 1 + (1 | sp) + (1 | site), data = d, sparse = sparse))
     expect_named(pglmm_plot_ranef(m, show.image = FALSE)$vcv, c("1|sp", "1|site"))
   }
+  # the images with the phylogenies of the species and of the sites (the latter
+  # was an error: the color key was on the same side), also not ultrametric
+  skip_if_not_installed("gridExtra")
+  skip_if_not_installed("latticeExtra")
+  pdf(NULL)
+  on.exit(grDevices::dev.off())
+  phy$edge.length[1] <- phy$edge.length[1] * 1.5
+  m <- quiet(pglmm(y ~ 1 + (1 | sp__) + (1 | site__), data = d, cov_ranef = list(sp = phy, site = ts)))
+  p <- pglmm_plot_ranef(m, show.sim.image = TRUE, add.tree.site = TRUE)
+  expect_named(p$plt_sim_list, names(m$random.effects))
+  expect_named(p$plt_sim_list[[1]]$legend, c("left", "top", "right"), ignore.order = TRUE)
+  # (the rows and columns in the order of the tips of the dendrograms, which can
+  # differ from that of tip.label; the dendrogram of the sites from the bottom)
+  phy2 <- ape::rotateConstr(ts, rev(ts$tip.label))
+  m <- quiet(pglmm(y ~ 1 + (1 | site__), data = d, cov_ranef = list(site = phy2)))
+  p <- pglmm_plot_ranef(m, show.sim.image = TRUE, add.tree.sp = FALSE, add.tree.site = TRUE)
+  shown <- labels(p$plt_sim_list[[1]]$legend$right$args$x)
+  expect_equal(shown, rev(rownames(p$sim[[1]])))
 })
 
 test_that("plot_bayes() works when the posterior of a precision has a long right tail", {

@@ -1128,7 +1128,6 @@ pglmm_engine_laplace <- function(model) {
   has.obs <- model.data$has.obs
   n <- nrow(X)
   p <- ncol(X)
-  cols.X <- seq_len(p)
 
   model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
@@ -1159,7 +1158,6 @@ pglmm_engine_laplace <- function(model) {
   spec$check(Y, size)
   has.disp <- lap$has.disp # e.g. the dispersion of negative binomial models
   n.disp <- lap$ndisp
-  idx.disp <- seq_len(n.disp)
   idx.var <- seq_len(q)
 
   if (!is.null(B.init) && length(B.init) != p) {

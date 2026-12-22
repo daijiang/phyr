@@ -45,7 +45,6 @@ pglmm_ZwZt <- function(Zt, w) {
 
 # pieces to multiply by V^-1: d (diagonal part), s2r, s2n, Zt, St, nested
 pglmm_iV_factors <- function(d, s2r, s2n, Zt, St, nested) {
-  n <- length(d)
   s2r <- as.numeric(s2r)
   s2n <- as.numeric(s2n)
   has.nested <- length(nested) > 0 && length(s2n) > 0

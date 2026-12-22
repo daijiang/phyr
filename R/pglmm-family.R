@@ -613,10 +613,6 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
   is.binom <- count == "binomial"
   zi.label <- "Zero-inflation probability (zi)"
   link.funs <- stats::make.link("log")
-  zi_of <- function(phi) {
-    z <- phi[length(phi)]
-    z / (1 + z)
-  }
   list(
     family = paste0("zeroinflated.", count), link = "log",
     label = if (is.nb) "zero-inflated negative binomial" else "zero-inflated poisson",

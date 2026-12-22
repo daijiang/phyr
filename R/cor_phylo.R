@@ -171,8 +171,6 @@ proper_formula <- function(formula, arg, data) {
 #' 
 cp_get_species <- function(species, data, Vphy) {
   
-  n <- nrow(Vphy)
-  
   if (inherits(species, "formula")) {
     spp_vec <- proper_formula(species, "species", data)
   } else {
@@ -208,7 +206,6 @@ cp_get_species <- function(species, data, Vphy) {
 #' 
 extract_variates <- function(variates, phy_order, data) {
   
-  n <- length(phy_order)
   
   if (inherits(variates, "formula")) {
     variates <- proper_formula(variates, "variates", data)
@@ -332,8 +329,6 @@ process_cov_me_list <- function(cov_me, variate_names, phy_order, data, arg) {
 extract_covariates <- function(covariates, phy_order, variate_names, data) {
   
   
-  n <- length(phy_order)
-  p <- length(variate_names)
   
   cov_mats <- process_cov_me_list(covariates, variate_names, phy_order, data, "covariates")
   
@@ -368,7 +363,6 @@ extract_covariates <- function(covariates, phy_order, variate_names, data) {
 extract_meas_errors <- function(meas_errors, phy_order, variate_names, data) {
   
   n <- length(phy_order)
-  p <- length(variate_names)
   
   if (inherits(meas_errors, "matrix")) {
     if (any(!colnames(meas_errors) %in% variate_names)) {

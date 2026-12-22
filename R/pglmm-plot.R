@@ -337,7 +337,6 @@ pglmm_plot_ranef <- function(
   nsite <- nlevels(sp.site$site)
   
   n.re <- length(random.effects)
-  n <- dim(data)[1]
   vcv <- vector("list", length = n.re)
   for (i in 1:n.re) {
     design <- get_design_matrix(formula = formula, data = data,
@@ -383,38 +382,14 @@ pglmm_plot_ranef <- function(
     add.tree.site = FALSE
   }
   
-  if(add.tree.sp){
-    tree = cov_ranef_update[[sp.var]]
-    if(inherits(tree, "phylo")){
-      if(!ape::is.ultrametric(tree)){
-        # correct round offs, force to be ultrametric
-        tip.depth <- diag(ape::vcv(tree))
-        depth.diff <- max(tip.depth) - tip.depth
-        tip.edge <- sapply(1:ape::Ntip(tree), function(x,y) which(y==x), y = tree$edge[,2])
-        tree$edge.length[tip.edge] <- tree$edge.length[tip.edge] + depth.diff
-      }
-      clust <- ape::as.hclust.phylo(tree)
-    } else {
-      phyr_warn("Tree of species is not a phylogeny, skipped")
-      add.tree.sp = FALSE
-    }
+  if (add.tree.sp) {
+    tree <- cov_ranef_update[[sp.var]]
+    clust <- pglmm_plot_hclust(tree, "species")
+    add.tree.sp <- !is.null(clust)
   }
-  
-  if(add.tree.site){
-    tree_site = cov_ranef_update[[site.var]]
-    if(inherits(tree_site, "phylo")){
-      if(!ape::is.ultrametric(tree_site)){
-        # correct round offs, force to be ultrametric
-        tip.depth <- diag(ape::vcv(tree_site))
-        depth.diff <- max(tip.depth) - tip.depth
-        tip.edge <- sapply(1:ape::Ntip(tree_site), function(x,y) which(y==x), y = tree_site$edge[,2])
-        tree_site$edge.length[tip.edge] <- tree_site$edge.length[tip.edge] + depth.diff
-      }
-      hc_site <- ape::as.hclust.phylo(tree_site)
-    } else {
-      phyr_warn("Tree of site is not a phylogeny, skipped")
-      add.tree.site = FALSE
-    }
+  if (add.tree.site) {
+    hc_site <- pglmm_plot_hclust(cov_ranef_update[[site.var]], "site")
+    add.tree.site <- !is.null(hc_site)
   }
   
   # simulated data
@@ -427,74 +402,37 @@ pglmm_plot_ranef <- function(
     Y.mat$site = NULL
     names(Y.mat) = gsub(pattern = "^Y", replacement = "", names(Y.mat))
     sim[[i]] <- as(as.matrix(Y.mat), "denseMatrix")
-    # reorder data to match cov matrix
+    # reorder data to match cov matrix (or the tips as drawn beside the images)
     if (has.cov) {
-      sp.levels = if(inherits(cov_ranef_update[[sp.var]], "phylo")){
-        cov_ranef_update[[sp.var]]$tip.label
-      } else {
-        rownames(cov_ranef_update[[sp.var]])
-      }
-      if(all(names(Y.mat) %in% sp.levels)){
-        sim[[i]] = sim[[i]][, sp.levels]
-      }
+      sp.levels <- if (add.tree.sp) clust$labels[clust$order] else pglmm_plot_labels(cov_ranef_update[[sp.var]])
+      if (all(names(Y.mat) %in% sp.levels)) sim[[i]] <- sim[[i]][, sp.levels]
       # bipartite problems
-      sitell = if(inherits(cov_ranef_update[[site.var]], "phylo")){
-        cov_ranef_update[[site.var]]$tip.label
-      } else {
-        rownames(cov_ranef_update[[site.var]])
-      }
-      if(all(rownames(Y.mat) %in% sitell)){
-        sim[[i]] = sim[[i]][sitell, ]
-      }
+      site.levels <- if (add.tree.site) hc_site$labels[hc_site$order] else pglmm_plot_labels(cov_ranef_update[[site.var]])
+      if (all(rownames(Y.mat) %in% site.levels)) sim[[i]] <- sim[[i]][site.levels, ]
     }
   }
   names(sim) <- names(random.effects)
   
-  pl_sim = vector("list", length = n.re)
-  names(pl_sim) = names(random.effects)
-  for (i in 1:n.re) {
-    if(add.tree.sp & !add.tree.site){ # only add tree for sp
-      img.k = image(sim[[i]], main = names(sim)[i], 
-                  ylab = ifelse(site.var == "site", "Site", site.var), 
-                  xlab = ifelse(sp.var == "sp", "Species", sp.var), 
-                  sub = "", scales = list(tck = c(1,0)),
-                  legend = list(top = list(fun = latticeExtra::dendrogramGrob, 
-                                           args = list(x = as.dendrogram(clust), 
-                                                       side = "top", size = tree.size))), ...)
-    }
-    
-    if(!add.tree.sp & !add.tree.site){ # not to add trees 
-      img.k = image(sim[[i]], main = names(sim)[i],
-                  ylab = ifelse(site.var == "site", "Site", site.var), 
-                  xlab = ifelse(sp.var == "sp", "Species", sp.var), 
-                  sub = "", ...)
-    }
-    
-    if(add.tree.site & !add.tree.sp){
-      img.k = image(sim[[i]], main = names(sim)[i], 
-                  ylab = ifelse(site.var == "site", "Site", site.var), 
-                  xlab = ifelse(sp.var == "sp", "Species", sp.var),
-                  sub = "", scales = list(tck = c(1,0)), 
-                  legend = list(right = list(fun = latticeExtra::dendrogramGrob, 
-                                             args = list(x = as.dendrogram(hc_site), 
-                                                         side = "right", size = tree.size))), ...)
-    }
-    
-    if(add.tree.sp & add.tree.site){
-      img.k = image(sim[[i]], main = names(sim)[i], 
-                  ylab = ifelse(site.var == "site", "Site", site.var), 
-                  xlab = ifelse(sp.var == "sp", "Species", sp.var),
-                  sub = "", scales = list(tck = c(1,0)),
-                  legend = list(top = list(fun = latticeExtra::dendrogramGrob, 
-                                           args = list(x = as.dendrogram(clust), 
-                                                       side = "top", size = tree.size)),
-                                right = list(fun = latticeExtra::dendrogramGrob, 
-                                             args = list(x = as.dendrogram(hc_site), 
-                                                         side = "right", size = tree.size))), ...)
-    }
-    
-    pl_sim[[i]] = img.k
+  # the phylogenies, beside the images
+  dendrogram <- function(d, side) {
+    list(fun = latticeExtra::dendrogramGrob,
+         args = list(x = d, side = side, size = tree.size))
   }
+  # (the first site is at the top of the images, and the first tip of a
+  # dendrogram on the right at the bottom)
+  legends <- c(if (add.tree.sp) list(top = dendrogram(as.dendrogram(clust), "top")),
+               if (add.tree.site) list(right = dendrogram(rev(as.dendrogram(hc_site)), "right")))
+  with.tree <- if (length(legends)) list(scales = list(tck = c(1, 0)), legend = legends)
+  # (the color key is on the right by default, the side of the phylogeny of the
+  # sites, which was an error)
+  if (add.tree.site && is.null(list(...)$colorkey)) with.tree$colorkey <- list(space = "left")
+  pl_sim <- lapply(seq_len(n.re), function(i) {
+    do.call(image, c(list(sim[[i]], main = names(sim)[i],
+                          ylab = ifelse(site.var == "site", "Site", site.var),
+                          xlab = ifelse(sp.var == "sp", "Species", sp.var), sub = ""),
+                     with.tree, list(...)))
+  })
+  names(pl_sim) <- names(random.effects)
   
   if (show.sim.image) {
     if((add.tree.site | add.tree.sp) & length(random.effects) > 6){
@@ -520,31 +458,34 @@ pglmm_plot_ranef <- function(
     }
   }
   
-  if(show.image & show.sim.image){
-    return(invisible(list(vcv = lapply(vcv, as.matrix), 
-                          sim = lapply(sim, as.matrix), tree = tree, 
-                          plt_re_all_in_one = pl_re_all, plt_sim_all_in_one = pl_sim_all,
-                          plt_re_list = plots, plt_sim_list = pl_sim)))
-  }
-  if(show.image){
-    return(invisible(list(vcv = lapply(vcv, as.matrix), 
-                          sim = lapply(sim, as.matrix), tree = tree, 
-                          plt_re_list = plots, plt_sim_list = pl_sim,
-                          plt_re_all_in_one = pl_re_all)))
-  }
-  if(show.sim.image) {
-    return(invisible(list(vcv = lapply(vcv, as.matrix), 
-                          sim = lapply(sim, as.matrix), tree = tree, 
-                          plt_re_list = plots, plt_sim_list = pl_sim,
-                          plt_sim_all_in_one = pl_sim_all)))
-  }
-  
-  return(invisible(list(vcv = lapply(vcv, as.matrix), 
-                        sim = lapply(sim, as.matrix), tree = tree, 
-                        plt_re_list = plots, plt_sim_list = pl_sim)))
+  invisible(c(
+    list(vcv = lapply(vcv, as.matrix), sim = lapply(sim, as.matrix), tree = tree),
+    if (show.image) list(plt_re_all_in_one = pl_re_all),
+    if (show.sim.image) list(plt_sim_all_in_one = pl_sim_all),
+    list(plt_re_list = plots, plt_sim_list = pl_sim)
+  ))
 }
 
 #' @export
 #' @rdname pglmm-plot-re
 #' @aliases pglmm_plot_ranef
 pglmm_plot_re <- pglmm_plot_ranef
+
+# The hclust object of a phylogeny, for its dendrogram beside the images of
+# pglmm_plot_ranef() (tips moved to the same depth when the phylogeny is not
+# ultrametric); NULL with a warning for other objects (covariance matrices)
+pglmm_plot_hclust <- function(tree, what) {
+  if (!inherits(tree, "phylo")) {
+    phyr_warn("Tree of ", what, " is not a phylogeny, skipped")
+    return(NULL)
+  }
+  if (!ape::is.ultrametric(tree)) {
+    tip.depth <- ape::node.depth.edgelength(tree)[seq_len(ape::Ntip(tree))]
+    tip.edge <- match(seq_len(ape::Ntip(tree)), tree$edge[, 2])
+    tree$edge.length[tip.edge] <- tree$edge.length[tip.edge] + max(tip.depth) - tip.depth
+  }
+  ape::as.hclust.phylo(tree)
+}
+
+# The labels of a phylogeny or covariance matrix (NULL for other objects)
+pglmm_plot_labels <- function(x) if (inherits(x, "phylo")) x$tip.label else rownames(x)
