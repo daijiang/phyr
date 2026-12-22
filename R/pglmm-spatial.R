@@ -1095,6 +1095,51 @@ pglmm_field_restore <- function(object, setup, start = c("default", "fit")) {
   })
 }
 
+# setup with its factorization, for a model that pglmm_field_reduce() did not
+# reduce (cache: as given to it)
+pglmm_field_not_reduced <- function(setup, cache) {
+  if (!is.null(setup$L) || isTRUE(setup$dense)) return(setup)
+  pglmm_dense_choose(if (is.null(cache$setup)) pglmm_sparse_with_L(setup) else cache$setup)
+}
+
+# whether a model has nested terms with a mesh (pglmm_field_reduce())
+pglmm_field_reducible <- function(terms) {
+  any(vapply(terms, function(z) isTRUE(z$nested) && !is.null(z$reduce), TRUE))
+}
+
+# The random effects of setup, with all the nodes of the meshes, from those u
+# of the reduced setup setup.reduced of pglmm_field_reduce() (with its fields
+# at the estimates): the data depend on the nodes only by their values at the
+# sites, given which the nodes have their conditional means (no factorization
+# of setup)
+pglmm_field_expand <- function(u, setup.reduced, setup, fields) {
+  out <- numeric(setup$q)
+  terms.of <- vapply(fields, function(f) f$k, 1)
+  for (k in seq_along(setup$cols)) {
+    u.k <- u[setup.reduced$cols[[k]]]
+    f <- match(k, terms.of)
+    if (!is.na(f)) {
+      field <- fields[[f]]$field
+      if (identical(field$type, "reduced")) {
+        u.k <- as.vector(field$expand(field$par, matrix(u.k)))
+      } else if (identical(field$type, "kron")) {
+        # (the first factor varies the fastest)
+        U <- matrix(u.k, field$factors[[1]]$n)
+        for (side in 1:2) {
+          z <- field$factors[[side]]
+          if (identical(z$type, "reduced")) {
+            par <- if (length(z$par)) field$par else z$par
+            U <- if (side == 1) z$expand(par, U) else t(z$expand(par, t(U)))
+          }
+        }
+        u.k <- as.vector(U)
+      }
+    }
+    out[setup$cols[[k]]] <- u.k
+  }
+  out
+}
+
 # For the profiles and refits of a fit whose parameters were estimated with
 # its fields reduced to the sites (object$sparse$reduced), the same reduced
 # setup and fields (pglmm_field_reduce()), with the parameters of
@@ -1323,7 +1368,10 @@ pglmm_field_reduced <- function(field, W) {
     },
     factor = function(par) at(par),
     logdet = function(state) state$logdet,
-    dlogdet = function(par, state) if (length(par)) sum(state$Q * dSS(par)) else numeric(0)
+    dlogdet = function(par, state) if (length(par)) sum(state$Q * dSS(par)) else numeric(0),
+    # the values of all nodes of the mesh given those of W w (the columns of
+    # U): their conditional means Q^-1 W' (W Q^-1 W')^-1 U
+    expand = function(par, U) at(par)$S %*% (at(par)$Q %*% U)
   )))
 }
 
@@ -1349,8 +1397,8 @@ pglmm_mesh_reduced <- function(tree.info, levels) {
 # none, or when it would not be faster than the setup of the meshes (setup;
 # NULL: not checked), from the numbers of operations of their factorizations
 # (e.g. with more sites than nodes), or would need too much memory
-pglmm_field_reduce <- function(terms, setup, make.setup) {
-  if (!any(vapply(terms, function(z) isTRUE(z$nested) && !is.null(z$reduce), TRUE))) return(NULL)
+pglmm_field_reduce <- function(terms, setup, make.setup, cache = new.env(parent = emptyenv())) {
+  if (!pglmm_field_reducible(terms)) return(NULL)
   terms.reduced <- lapply(terms, function(z) {
     if (is.null(z$reduce)) return(z)
     parts <- z$reduce()
@@ -1361,6 +1409,27 @@ pglmm_field_reduce <- function(terms, setup, make.setup) {
   if (any(vapply(terms.reduced, is.null, TRUE))) return(NULL)
   if (sum(vapply(terms.reduced, function(z) if (is.null(z$field)) 0 else length(z$field$i), 1)) > 2e7) return(NULL)
   operations <- function(s) if (is.null(s$L)) s$qa^3 / 3 else sum(as.numeric(s$L@colcount)^2)
+  # setup without a factorization (pglmm_sparse_setup(factor = FALSE)): for the
+  # Kronecker products of a mesh and a tree (or a covariance matrix), whose
+  # factorizations take 0.6 to 1 times n1^3 n2 operations (n1 nodes of the
+  # mesh, n2 of the tree), a tenth of it is used, and the factorization, whose
+  # elimination ordering is slow, is not done unless this does not decide
+  estimated <- 0
+  if (!is.null(setup) && is.null(setup$L) && !isTRUE(setup$dense)) {
+    estimated <- sum(vapply(terms, function(z) {
+      if (is.null(z$field) || !identical(z$field$type, "kron")) return(0)
+      is.mesh <- vapply(z$field$factors, function(f) identical(f$type, "spde"), TRUE)
+      if (sum(is.mesh) != 1) return(0)
+      other <- z$field$factors[[which(!is.mesh)]]
+      if (!any(other$i != other$j)) return(0)
+      0.1 * as.numeric(z$field$factors[[which(is.mesh)]]$n)^3 * other$n
+    }, 1))
+  }
+  # (kept in cache$setup, for the models that are not reduced)
+  factorized <- function(setup) {
+    if (is.null(setup$L) && !isTRUE(setup$dense)) setup <- cache$setup <- pglmm_sparse_with_L(setup)
+    setup
+  }
   if (!is.null(setup)) {
     # (at least those of the dense blocks of each level of the other variable)
     blocks <- vapply(terms.reduced, function(z) {
@@ -1369,7 +1438,11 @@ pglmm_field_reduce <- function(terms, setup, make.setup) {
       reduced <- vapply(z$field$factors, function(f) identical(f$type, "reduced"), TRUE)
       prod(sizes[!reduced]) * sum(sizes[reduced]^3) / 3
     }, 1)
-    if (sum(blocks) > 0.5 * operations(setup)) return(NULL)
+    if (sum(blocks) > 0.5 * estimated) {
+      setup <- factorized(setup)
+      estimated <- 0
+      if (sum(blocks) > 0.5 * operations(setup)) return(NULL)
+    }
   }
   for (k in seq_along(terms.reduced)) {
     field <- terms.reduced[[k]]$field
@@ -1380,7 +1453,10 @@ pglmm_field_reduce <- function(terms, setup, make.setup) {
     terms.reduced[[k]]$logdetQ <- logdetQ
   }
   setup.reduced <- make.setup(terms.reduced)
-  if (!is.null(setup) && operations(setup.reduced) > 0.5 * operations(setup)) return(NULL)
+  if (!is.null(setup) && operations(setup.reduced) > 0.5 * estimated &&
+      operations(setup.reduced) > 0.5 * operations(factorized(setup))) {
+    return(NULL)
+  }
   list(setup = setup.reduced, terms = terms.reduced)
 }
 

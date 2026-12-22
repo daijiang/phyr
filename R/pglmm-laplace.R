@@ -1064,7 +1064,7 @@ pglmm_engine_laplace <- function(model) {
   terms <- model.terms$terms
   n.terms <- length(terms)
   nested <- model.terms$nested
-  setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
+  setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE, factor = !pglmm_field_reducible(terms))
   q <- n.terms + has.obs
   offset <- model.data$offset # offset() terms of the formula (NULL if none)
   # the model matrix of the zero inflation (ziformula with covariates; NULL for
@@ -1121,8 +1121,13 @@ pglmm_engine_laplace <- function(model) {
   # with the variances (pglmm_laplace_fit())
   fields <- pglmm_field_terms(setup, terms)
   # (nested terms with a mesh: estimated with its values at the sites)
+  cache <- new.env(parent = emptyenv())
   reduced <- if (length(fields)) {
-    pglmm_field_reduce(terms, setup, function(z) pglmm_sparse_setup(X, NULL, z, weights = TRUE))
+    pglmm_field_reduce(terms, setup, function(z) pglmm_sparse_setup(X, NULL, z, weights = TRUE), cache)
+  }
+  if (length(fields) && is.null(reduced) && is.null(setup$L)) {
+    setup <- lap$pre <- pglmm_field_not_reduced(setup, cache)
+    fields <- pglmm_field_terms(setup, terms)
   }
   lap.fit <- lap
   fields.fit <- fields
@@ -1149,13 +1154,11 @@ pglmm_engine_laplace <- function(model) {
   B.cov <- fit$B.cov
   sd.terms <- fit$ss
   if (!is.null(reduced)) {
-    # the setup, the fields and the mode of the mesh at the estimates (the mode
-    # from the linear predictor, which is the same)
+    # the setup, the fields and the random effects of the mesh at the estimates
+    # (the linear predictor is the same)
     updated <- pglmm_laplace_fields(lap, fields, unname(fit$field.par))
+    fit$md$cur$v <- pglmm_field_expand(fit$md$cur$v, fit$setup, updated$lap$pre, fit$fields)
     fit[c("setup", "fields")] <- list(updated$lap$pre, updated$fields)
-    state <- list2env(list(beta = B, beta0 = B, v = rep(0, setup$q), o = rep(0, n), eta = fit$md$cur$eta),
-                      parent = emptyenv())
-    fit$md <- pglmm_laplace_mode_final(B, sd.terms, updated$lap, state, phi = fit$phi)
   }
   if (length(fields)) {
     setup <- fit$setup

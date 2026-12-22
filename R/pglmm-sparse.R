@@ -840,7 +840,9 @@ pglmm_sparse_set_y <- function(setup, X, y) {
   setup
 }
 
-pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NULL) {
+# (factor = FALSE: without the factorization, whose elimination ordering is most
+# of the time for large meshes, see pglmm_field_reduce())
+pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NULL, factor = TRUE) {
   n <- nrow(X)
   p <- ncol(X)
   Z <- do.call(cbind, lapply(terms, function(z) z$Z))
@@ -930,7 +932,7 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
   # supernodal LL' factorizations (several times faster than simplicial
   # ones for large models), simplicial LDL' ones for auxiliary variables
   # (K is indefinite)
-  L <- Matrix::Cholesky(M, perm = TRUE, LDL = use.ldl, super = !use.ldl)
+  L <- if (factor) Matrix::Cholesky(M, perm = TRUE, LDL = use.ldl, super = !use.ldl)
   M@factors <- list() # Cholesky() caches the factorization in M
   setup <- list(
     n = n, p = p, q = q, qa = q.aux, Z = Z, term.of.col = term.of.col,
@@ -943,14 +945,14 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
     wa.ia = ifelse(rows.M[A.entries] == cols.M[A.entries], 1, 2) * A.values[A.entries],
     wmap.ia = if (weights) wmap[A.entries, , drop = FALSE],
     cols = split(seq_len(q), factor(term.of.col, levels = seq_along(terms))),
-    L = L, inv.pos = pglmm_sparse_inv_pos(L, rows.M[A.entries], cols.M[A.entries]),
+    L = L, inv.pos = if (factor) pglmm_sparse_inv_pos(L, rows.M[A.entries], cols.M[A.entries]),
     logdetQ = sum(vapply(terms, function(z) z$logdetQ, 1)) + logdetB,
     ZtXY = as.matrix(Matrix::crossprod(Z, prior.w * XY)), XYtXY = crossprod(XY, prior.w * XY),
     prior.w = prior.weights, wconst = if (is.null(prior.weights)) 0 else 0.5 * sum(log(prior.weights)),
     xA = x.scaling$A, xint = x.scaling$int, logdetA = if (is.null(x.scaling)) 0 else x.scaling$logdetA, yc = Y.center
   )
   # dense factorizations when they are faster (pglmm_dense_choose())
-  pglmm_dense_choose(setup)
+  if (factor) pglmm_dense_choose(setup) else setup
 }
 
 # Entries of M^-1 (or of K^-1 with auxiliary variables) at the positions
@@ -1082,6 +1084,7 @@ pglmm_sparse_solve <- function(L, setup, R) {
 # Pieces of the likelihood for a value of theta (standard deviations of the
 # random terms, relative to the residual standard deviation)
 pglmm_sparse_eval <- function(theta, setup) {
+  if (!is.null(setup$balanced)) return(pglmm_balanced_eval(theta, setup))
   M <- setup$M
   M@x <- pglmm_sparse_mvals(setup, theta)
   L <- pglmm_sparse_factor(setup, M)
@@ -1089,26 +1092,32 @@ pglmm_sparse_eval <- function(theta, setup) {
   Minv.R <- pglmm_sparse_solve(L, setup, R)
   # G = [X Y]' V^-1 [X Y]
   G <- setup$XYtXY - crossprod(R, Minv.R)
-  p <- setup$p
-  cols.X <- seq_len(p)
-  XiVX <- G[cols.X, cols.X, drop = FALSE]
-  XiVY <- G[cols.X, p + 1L]
-  B.scaled <- solve(XiVX, XiVY)
   # log|det K| from D of the LDL' factorization (negative for auxiliary variables)
   logdetM <- if (isTRUE(setup$ldl)) {
     sum(log(abs(Matrix::diag(L))))
   } else {
     pglmm_factor_logdet(L)
   }
+  c(list(L = L), pglmm_sparse_gls(G, setup), list(
+    logdetV = logdetM - setup$logdetQ,
+    U = Minv.R # M^-1 R, for the gradient
+  ))
+}
+
+# The fixed effects and the residual sum of squares from G = [X Y]' V^-1 [X Y]
+pglmm_sparse_gls <- function(G, setup) {
+  p <- setup$p
+  cols.X <- seq_len(p)
+  XiVX <- G[cols.X, cols.X, drop = FALSE]
+  XiVY <- G[cols.X, p + 1L]
+  B.scaled <- solve(XiVX, XiVY)
   # (XiVX and B.scaled: for the centred and scaled Xs and Y of pglmm_sparse_setup();
   # B and logdetXiVX: for X and Y)
   list(
-    L = L, B = pglmm_sparse_B(setup, B.scaled), Bs = B.scaled, XiVX = XiVX,
+    B = pglmm_sparse_B(setup, B.scaled), Bs = B.scaled, XiVX = XiVX,
     logdetXiVX = as.numeric(determinant(XiVX)$modulus) -
       2 * (if (is.null(setup$logdetA)) 0 else setup$logdetA),
-    rss = G[p + 1L, p + 1L] - sum(XiVY * B.scaled), # H' V^-1 H
-    logdetV = logdetM - setup$logdetQ,
-    U = Minv.R # M^-1 R, for the gradient
+    rss = G[p + 1L, p + 1L] - sum(XiVY * B.scaled) # H' V^-1 H
   )
 }
 
@@ -1154,6 +1163,7 @@ pglmm_sum_by <- function(x, g, k) {
 # (up to a constant) at the residual variance s2 instead of its estimate
 # (with the residual variance profiled out), for confint().
 pglmm_sparse_LL_grad <- function(theta, setup, evaluation, REML, s2 = NULL, Minv.ia = NULL) {
+  if (!is.null(setup$balanced)) return(pglmm_balanced_grad(theta, setup, evaluation, REML, s2))
   n <- setup$n
   p <- setup$p
   n.terms <- length(theta)
@@ -1195,6 +1205,7 @@ pglmm_sparse_LL_grad <- function(theta, setup, evaluation, REML, s2 = NULL, Minv
 # with q_k only need those of setup (A = Z'Z and Z'[X Y]) and one solve with M.
 # NULL when it is not available for a field.
 pglmm_sparse_LL_info <- function(theta, setup, evaluation, REML, fields = list()) {
+  if (!is.null(setup$balanced)) return(pglmm_balanced_info(theta, setup, evaluation, REML))
   n.terms <- length(theta)
   p <- setup$p
   cols.X <- seq_len(p)
@@ -1944,16 +1955,22 @@ pglmm_engine_sparse_gaussian <- function(model) {
   terms <- model.terms$terms
   n.terms <- length(terms)
   nested <- model.terms$nested
-  setup <- pglmm_sparse_setup(X, Y, terms, prior.weights = prior.weights)
+  setup <- pglmm_sparse_setup(X, Y, terms, prior.weights = prior.weights, factor = !pglmm_field_reducible(terms))
 
   scale.factors <- pglmm_sparse_sf(terms)
   # spatial terms (fields, see pglmm_field_terms()): their parameters (e.g.
   # the range) are optimized with the variances, and setup has the values of
   # their precision matrices at the estimates
   fields <- pglmm_field_terms(setup, terms)
+  fields.u <- NULL
   if (length(fields)) {
     # (nested terms with a mesh: estimated with its values at the sites)
-    reduced <- pglmm_field_reduce(terms, setup, function(z) pglmm_sparse_setup(X, Y, z, prior.weights = prior.weights))
+    cache <- new.env(parent = emptyenv())
+    reduced <- pglmm_field_reduce(terms, setup, function(z) pglmm_sparse_setup(X, Y, z, prior.weights = prior.weights), cache)
+    if (is.null(reduced) && is.null(setup$L)) {
+      setup <- pglmm_field_not_reduced(setup, cache)
+      fields <- pglmm_field_terms(setup, terms)
+    }
     optim.result <- if (is.null(reduced)) {
       pglmm_field_gaussian_optim(setup, fields, scale.factors, pglmm_sparse_pairs(terms), model$REML,
                                  model$s2.init, reltol, model$maxit, model$verbose, optimizer)
@@ -1962,16 +1979,32 @@ pglmm_engine_sparse_gaussian <- function(model) {
                                  pglmm_sparse_pairs(terms), model$REML, model$s2.init, reltol, model$maxit,
                                  model$verbose, optimizer)
     }
-    if (!is.null(reduced)) {
-      # the setup and the fields of the mesh at the estimates
+    if (is.null(reduced)) {
+      setup <- optim.result$setup
+      fields <- optim.result$fields
+    } else {
+      # the setup and the fields of the mesh at the estimates; the fixed
+      # effects and the random effects are those of the reduced setup (setup.u)
+      setup.u <- optim.result$setup
+      fields.u <- optim.result$fields
       optim.result[c("setup", "fields")] <- pglmm_field_update(setup, fields, unname(optim.result$field.par))
+      setup <- optim.result$setup
+      fields <- optim.result$fields
     }
-    setup <- optim.result$setup
-    fields <- optim.result$fields
   } else {
-    optim.result <- pglmm_sparse_gaussian_optim(setup, scale.factors, pglmm_sparse_pairs(terms), model$REML, model$s2.init,
-                                                reltol, model$maxit, model$verbose, optimizer)
+    optimize <- function(setup) {
+      pglmm_sparse_gaussian_optim(setup, scale.factors, pglmm_sparse_pairs(terms), model$REML, model$s2.init,
+                                  reltol, model$maxit, model$verbose, optimizer)
+    }
+    # (complete data with a nested term: without factorizations)
+    balanced <- pglmm_balanced(setup, pglmm_balanced_structure(setup, terms, data), X, Y)
+    optim.result <- optimize(balanced)
+    if (!is.null(balanced$balanced)) {
+      LL <- pglmm_sparse_LL(optim.result$theta, setup, model$REML)
+      if (abs(LL - optim.result$LL) > 1e-7 * (1 + abs(LL))) optim.result <- optimize(setup) else optim.result$LL <- LL
+    }
   }
+  if (is.null(fields.u)) setup.u <- setup
   theta <- optim.result$theta
   LL <- optim.result$LL
   # (1e10: the value of pglmm_sparse_LL_value() where the likelihood cannot
@@ -1983,18 +2016,19 @@ pglmm_engine_sparse_gaussian <- function(model) {
   convcode <- optim.result$convcode
   conv.msg <- optim.result$conv.msg
   n.eval <- optim.result$n.eval
-  evaluation <- pglmm_sparse_eval(theta, setup)
+  evaluation <- pglmm_sparse_eval(theta, setup.u)
 
   s2resid <- evaluation$rss / (if (model$REML) n - p else n)
   B <- matrix(evaluation$B, ncol = 1, dimnames = list(colnames(X), NULL))
-  B.cov <- pglmm_sparse_bcov(setup, evaluation, s2resid)
+  B.cov <- pglmm_sparse_bcov(setup.u, evaluation, s2resid)
   dimnames(B.cov) <- NULL
   B.se <- matrix(sqrt(diag(B.cov)), ncol = 1)
   H <- Y - as.vector(X %*% B)
   # conditional modes of all levels and nodes: u = Theta M^-1 Theta Z'H
-  th.col <- theta[setup$term.of.col]
-  u <- th.col * as.vector(pglmm_sparse_solve(evaluation$L, setup,
-    th.col * as.vector(Matrix::crossprod(setup$Z, (if (is.null(prior.weights)) 1 else prior.weights) * H))))
+  th.col <- theta[setup.u$term.of.col]
+  u <- th.col * as.vector(pglmm_sparse_solve(evaluation$L, setup.u,
+    th.col * as.vector(Matrix::crossprod(setup.u$Z, (if (is.null(prior.weights)) 1 else prior.weights) * H))))
+  if (!is.null(fields.u)) u <- pglmm_field_expand(u, setup.u, setup, fields.u)
 
   if (model$REML) {
     logLik <- -0.5 * (n - p) * log(2 * pi) - LL

@@ -807,6 +807,9 @@ pglmm_profile_fun <- function(object) {
   if (pglmm_is_laplace(object)) lap$pre <- setup
   if (!is.null(object$sparse$fields) && is.null(object$samp_var)) {
     fields <- if (is.null(reduced)) pglmm_field_restore(object, setup, start = "fit") else reduced$fields
+  } else if (pglmm_engine(object) == "sparse_gaussian" && is.null(object$samp_var)) {
+    # (complete data with a nested term: without factorizations)
+    setup <- pglmm_balanced(setup, pglmm_balanced_of_fit(object, setup), object$X, as.numeric(object$Y) - pglmm_offset(object))
   }
 
   ll.hat <- unname(ll(par.hat))
@@ -1029,10 +1032,12 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     # spatial terms: their ranges are estimated again (from the starting
     # values of the fit, or its estimates with start = "fit")
     fields <- if (!is.null(reduced)) reduced$fields else if (!is.null(sparse.info$fields)) pglmm_field_restore(object, setup, start)
+    # (complete data with a nested term: without factorizations)
+    structure <- if (is.null(fields)) pglmm_balanced_of_fit(object, setup)
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
-      pr <- pglmm_sparse_set_y(setup, X, y - offset.values)
+      pr <- pglmm_balanced(pglmm_sparse_set_y(setup, X, y - offset.values), structure, X, y - offset.values)
       op <- if (is.null(fields)) {
         pglmm_sparse_gaussian_optim(pr, sparse.info$sf, sparse.info$pairs, REML, s2.init, control.fit$reltol, control.fit$maxit)
       } else {
