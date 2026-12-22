@@ -42,7 +42,10 @@ edges shorter than about a fifth of the range, and the extension should be
 at least as wide as the range. The time of the fits grows quickly with the number of nodes,
 above all with nested terms (e.g. \code{(1 | sp__@site__)}, one field per node of
 the phylogeny): a coarser mesh is much faster, as long as its edges stay
-short relative to the estimated range.}
+short relative to the estimated range. The default mesh does not depend on the
+origin and the units of the coordinates, but fits with different meshes are
+different approximations of the same model, whose log-likelihoods can differ by a
+few tenths: give the same \code{pglmm_mesh()} object to models to compare.}
 
 \item{range}{A fixed range of the field (the distance at which the
 correlation is about 0.13), not estimated; \code{NULL} (default): estimated.}

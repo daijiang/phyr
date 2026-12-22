@@ -514,10 +514,10 @@ pglmm_field_warn_bound <- function(par, field.par) {
   at.upper <- abs(par - field.par$upper) < 1e-3
   at.bound <- at.lower | at.upper
   if (!any(at.bound)) return(invisible())
-  # (the names of the parameters reported: "the range of site", "rho of 1|year__")
+  # (the names of the parameters reported: "range of site", "rho of 1|year__")
   name <- names(par)
   is.rho <- grepl(":atanh.rho$", name)
-  label <- ifelse(is.rho, paste("rho of", sub(":atanh.rho$", "", name)), paste("the range of", sub(":log.range$", "", name)))
+  label <- ifelse(is.rho, paste("rho of", sub(":atanh.rho$", "", name)), paste("range of", sub(":log.range$", "", name)))
   which.bound <- ifelse(at.lower, "lower", "upper")
   bad <- at.bound
   phyr_warn("The estimated ", paste0(label[bad], " is at its ", which.bound[bad], " bound", collapse = "; "),
@@ -592,6 +592,54 @@ pglmm_field_optim_joint <- function(setup, fields, field.par, scale.factors, pai
        conv.msg = if (convcode != 0) paste0("nlminb: ", corner.fit$message),
        n.eval = corner.fit$evaluations[["function"]], setup = updated$setup, fields = updated$fields,
        field.par = par)
+}
+
+# The covariance matrix of the fixed effects of a gaussian model with fields
+# that comes from the uncertainty of the parameters psi (the standard deviations
+# theta, relative to the residual one, and those of the fields, par), to be
+# added to that given psi: J V J', with V the inverse of the Hessian of minus
+# the (restricted) log-likelihood profiled over the residual variance, and
+# J = d b / d psi, as the Laplace code (pglmm_laplace_reml_cov()), sdmTMB and
+# glmmTMB: the standard errors given psi were up to 1.4% smaller than those of
+# sdmTMB. Both are from central differences of the analytic gradient and of b.
+# The parameters at zero or at their bounds are left out. NULL if the Hessian
+# is not positive definite.
+pglmm_field_bcov <- function(setup, fields, theta, par, scale.factors, REML) {
+  n.terms <- length(theta)
+  field.par <- pglmm_field_par(fields)
+  unit <- 1 / sqrt(scale.factors)
+  on <- theta * sqrt(scale.factors) > 1e-4
+  used <- vapply(pglmm_field_vars(fields, 0L), function(f) any(on[f$vars]), TRUE)
+  keep <- c(which(on), if (length(par)) {
+    n.terms + which(par > field.par$lower + 1e-3 & par < field.par$upper - 1e-3 & used)
+  })
+  p <- setup$p
+  if (!length(keep)) return(matrix(0, p, p))
+  psi <- unname(c(theta, par))
+  at <- function(x) {
+    th <- x[seq_len(n.terms)]
+    updated <- if (length(par)) pglmm_field_update(setup, fields, x[-seq_len(n.terms)]) else list(setup = setup, fields = fields)
+    evaluation <- pglmm_sparse_eval(th, updated$setup)
+    Minv <- pglmm_field_Minv(evaluation$L, updated$setup, updated$fields)
+    g <- c(pglmm_sparse_LL_grad(th, updated$setup, evaluation, REML, Minv.ia = Minv$ia),
+           if (length(par)) pglmm_field_LL_grad(updated$setup, updated$fields, evaluation, REML, Minv.fields = Minv$fields))
+    list(g = g[keep], b = as.vector(evaluation$B))
+  }
+  h <- 1e-4 * pmax(abs(psi), c(unit, rep(1, length(par))))[keep]
+  hess <- matrix(0, length(keep), length(keep))
+  J <- matrix(0, p, length(keep))
+  for (i in seq_along(keep)) {
+    step <- replace(numeric(length(psi)), keep[i], h[i])
+    side <- tryCatch(list(at(psi + step), at(psi - step)), error = function(e) NULL)
+    if (is.null(side)) return(NULL)
+    hess[, i] <- (side[[1]]$g - side[[2]]$g) / (2 * h[i])
+    J[, i] <- (side[[1]]$b - side[[2]]$b) / (2 * h[i])
+  }
+  # (scaled, for its inversion)
+  d <- 1 / sqrt(abs(diag(hess)))
+  V <- tryCatch(solve((hess + t(hess)) / 2 * tcrossprod(d)) * tcrossprod(d), error = function(e) NULL)
+  if (is.null(V) || any(!is.finite(V)) || any(diag(V) <= 0)) return(NULL)
+  J %*% V %*% t(J)
 }
 
 # The profile optimization of pglmm_field_gaussian_optim() (derivative-free
@@ -740,7 +788,10 @@ pglmm_field_summary <- function(fields, par) {
 #'   at least as wide as the range. The time of the fits grows quickly with the number of nodes,
 #'   above all with nested terms (e.g. `(1 | sp__@site__)`, one field per node of
 #'   the phylogeny): a coarser mesh is much faster, as long as its edges stay
-#'   short relative to the estimated range.
+#'   short relative to the estimated range. The default mesh does not depend on the
+#'   origin and the units of the coordinates, but fits with different meshes are
+#'   different approximations of the same model, whose log-likelihoods can differ by a
+#'   few tenths: give the same `pglmm_mesh()` object to models to compare.
 #' @param range A fixed range of the field (the distance at which the
 #'   correlation is about 0.13), not estimated; `NULL` (default): estimated.
 #' @param prior.range For `bayes = TRUE`: the penalized complexity prior of the
@@ -802,7 +853,7 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
     # term (1 | sp__@site__) of 30 species at 100 sites: 22% more time, 15%
     # per evaluation and 9% more evaluations)
     if (is.null(offset)) offset <- c(diameter / 10, diameter)
-    mesh <- fmesher::fm_mesh_2d(loc = coords, max.edge = max.edge, cutoff = cutoff, offset = offset)
+    mesh <- pglmm_mesh_2d(coords, diameter, max.edge, cutoff, offset)
   }
   if (!is.null(range) && (!is.numeric(range) || length(range) != 1 || !is.finite(range) || range <= 0)) {
     phyr_abort("range should be a positive number (or NULL, to estimate it).")
@@ -815,7 +866,7 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
   }
   fem <- fmesher::fm_fem(mesh, order = 2)
   fem <- lapply(fem[c("c0", "g1", "g2")], function(x) as(as(x, "generalMatrix"), "CsparseMatrix"))
-  A <- as(as(fmesher::fm_basis(mesh, loc = coords), "generalMatrix"), "CsparseMatrix")
+  A <- pglmm_mesh_A(mesh, coords)
   if (any(Matrix::rowSums(A) < 1 - 1e-8)) phyr_abort("Some sites are outside the mesh.")
   rownames(A) <- rownames(coords)
   # bounds of the range: twice the median length of the edges between the
@@ -839,6 +890,53 @@ pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge 
                  diameter = diameter, prior.range = prior.range, share_range = share_range,
                  range.bounds = c(2 * stats::median(edge.len), 3 * diameter), n.nodes = nrow(fem$c0)),
             class = c("pglmm_mesh", "pglmm_field_spec"))
+}
+
+# The mesh of fmesher::fm_mesh_2d() for the coordinates of the sites. The
+# triangulation depends on the origin and the units of the coordinates (its
+# nodes, and the log-likelihood by up to 0.8 units with a short range), so it is
+# made for the coordinates from their minimum in units of the diameter of the
+# sites, rounded against the rounding errors of the shift, and its nodes are
+# then put back in the units of the coordinates.
+pglmm_mesh_2d <- function(coords, diameter, max.edge, cutoff, offset) {
+  origin <- apply(coords, 2, min)
+  std <- round(sweep(coords, 2, origin) / diameter, 9)
+  # (fmesher: negative offsets are relative to the diameter)
+  offset <- ifelse(offset > 0, offset / diameter, offset)
+  mesh <- fmesher::fm_mesh_2d(loc = std, max.edge = round(max.edge / diameter, 9),
+                              cutoff = round(cutoff / diameter, 9), offset = round(offset, 9))
+  to.units <- function(loc) {
+    if (is.null(loc)) return(NULL)
+    for (j in 1:2) loc[, j] <- loc[, j] * diameter + origin[[j]]
+    loc
+  }
+  # (the nodes at sites: exactly at their coordinates, not rounded ones)
+  node <- mesh$idx$loc
+  at.node <- which(!is.na(node) & !duplicated(node))
+  at.node <- at.node[rowSums(abs(mesh$loc[node[at.node], 1:2, drop = FALSE] - std[at.node, , drop = FALSE])) < 1e-10]
+  mesh$loc <- to.units(mesh$loc)
+  mesh$loc[node[at.node], 1:2] <- coords[at.node, ]
+  for (k in names(mesh$segm)) if (!is.null(mesh$segm[[k]]$loc)) mesh$segm[[k]]$loc <- to.units(mesh$segm[[k]]$loc)
+  mesh
+}
+
+# The matrix A of the values of the basis functions of a mesh at locations
+# (rows; a matrix of coordinates). fmesher finds the triangle of a location
+# with absolute tolerances (with coordinates over 0.01 units, it found none),
+# so the mesh and the locations are given in units of the width of the mesh.
+pglmm_mesh_A <- function(mesh, loc) {
+  loc <- as.matrix(loc)
+  if (identical(mesh$manifold, "R2")) {
+    origin <- apply(mesh$loc[, 1:2, drop = FALSE], 2, min)
+    width <- max(sweep(mesh$loc[, 1:2, drop = FALSE], 2, origin))
+    to.std <- function(xy) {
+      for (j in 1:2) xy[, j] <- (xy[, j] - origin[[j]]) / width
+      xy
+    }
+    mesh$loc <- to.std(mesh$loc)
+    loc <- to.std(loc)
+  }
+  as(as(fmesher::fm_basis(mesh, loc = loc), "generalMatrix"), "CsparseMatrix")
 }
 
 # The locations of the sites for pglmm_mesh(): a matrix with two columns and
@@ -1009,7 +1107,7 @@ pglmm_field_newdata_A <- function(object, term, newdata) {
     loc <- as.matrix(newdata[new.site, vars, drop = FALSE])
     ok <- stats::complete.cases(loc)
     if (any(ok)) {
-      A.new <- as(as(fmesher::fm_basis(mesh$mesh, loc = loc[ok, , drop = FALSE]), "generalMatrix"), "CsparseMatrix")
+      A.new <- pglmm_mesh_A(mesh$mesh, loc[ok, , drop = FALSE])
       if (any(Matrix::rowSums(A.new) < 1 - 1e-8)) {
         phyr_abort("Some locations of newdata are outside the mesh of ", term$group, ".")
       }

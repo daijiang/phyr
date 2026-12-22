@@ -71,6 +71,8 @@ test_that("estimated AR1 terms are those of glmmTMB's ar1()", {
     fit <- pglmm(y ~ x + (1 | sp) + (1 | year__), data = d, cov_ranef = list(year = pglmm_ar1()), REML = REML)
     g <- glmmTMB::glmmTMB(y ~ x + (1 | sp) + (1 | year) + ar1(yf + 0 | one), data = d, REML = REML)
     expect_equal(fit$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
+    # (with the uncertainty of the variances and rho)
+    expect_equal(as.vector(fit$B.se), unname(sqrt(diag(vcov(g)$cond))), tolerance = 1e-4)
     expect_equal(fit$spatial$rho[["1|year__"]], attr(glmmTMB::VarCorr(g)$cond$one, "correlation")[1, 2],
                  tolerance = 1e-4)
     expect_equal(as.vector(fit$B), unname(glmmTMB::fixef(g)$cond), tolerance = 1e-5)

@@ -2023,6 +2023,12 @@ pglmm_engine_sparse_gaussian <- function(model) {
   B <- matrix(evaluation$B, ncol = 1, dimnames = list(colnames(X), NULL))
   B.cov <- pglmm_sparse_bcov(setup.u, evaluation, s2resid)
   dimnames(B.cov) <- NULL
+  if (length(fields)) {
+    # (spatial and temporal terms: with the uncertainty of the variances and
+    # ranges, as sdmTMB)
+    B.cov.par <- pglmm_field_bcov(setup.u, fields, theta, optim.result$field.par, scale.factors, model$REML)
+    if (!is.null(B.cov.par)) B.cov <- B.cov + B.cov.par
+  }
   B.se <- matrix(sqrt(diag(B.cov)), ncol = 1)
   H <- Y - as.vector(X %*% B)
   # conditional modes of all levels and nodes: u = Theta M^-1 Theta Z'H

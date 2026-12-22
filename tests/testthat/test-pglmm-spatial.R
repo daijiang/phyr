@@ -156,7 +156,7 @@ test_that("a range at its bound gives a warning", {
   skip_if_not_installed("fmesher")
   s <- spatial_data(range = NULL) # a large-scale trend: the range goes to its upper bound
   expect_warning(pglmm(y ~ x + (1 | sp) + (1 | site__), data = s$data,
-                       cov_ranef = list(site = pglmm_mesh(s$coords))), "the range of 1|site__ is at its upper bound",
+                       cov_ranef = list(site = pglmm_mesh(s$coords))), "range of 1|site__ is at its upper bound",
                  fixed = TRUE)
 })
 
@@ -719,5 +719,27 @@ test_that("fields reduced to the sites: the same likelihood, derivatives and fit
     profile <- pglmm_profile_fun(m)
     expect_equal(profile$ll0, m$logLik, tolerance = 1e-7)
     expect_equal(profile$prof("1|sp__", 0.3), pglmm_profile_fun(m0)$prof("1|sp__", 0.3), tolerance = 1e-6)
+  }
+})
+
+test_that("the default mesh does not depend on the origin and the units of the coordinates", {
+  skip_if_not_installed("fmesher")
+  s <- spatial_data(40, n.sp = 3, seed = 2)
+  fit <- function(k, b) {
+    m <- pglmm_mesh(s$coords * k + b)
+    list(mesh = m, fit = suppressWarnings(pglmm(y ~ x + (1 | site__), data = s$data, cov_ranef = list(site = m))))
+  }
+  ref <- fit(1, 0)
+  # (metres of UTM; coordinates over 0.01 units, for which fmesher did not find
+  # the triangles of the sites, or did not return)
+  for (z in list(c(1, 0.37), c(1e3, 5e6), c(1e-3, -4))) {
+    m <- fit(z[1], z[2])
+    expect_equal(m$mesh$n.nodes, ref$mesh$n.nodes)
+    expect_equal((m$mesh$mesh$loc[, 1:2] - z[2]) / z[1], ref$mesh$mesh$loc[, 1:2], tolerance = 1e-6)
+    expect_equal(as.matrix(m$mesh$A %*% m$mesh$mesh$loc[, 1:2]), as.matrix(s$coords * z[1] + z[2]),
+                 tolerance = 1e-8, ignore_attr = TRUE)
+    expect_equal(m$fit$logLik, ref$fit$logLik, tolerance = 1e-6)
+    expect_equal(m$fit$spatial$range[[1]] / z[1], ref$fit$spatial$range[[1]], tolerance = 1e-3)
+    expect_equal(m$fit$B.se, ref$fit$B.se, tolerance = 1e-4)
   }
 })
