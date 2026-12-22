@@ -119,10 +119,10 @@ fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 confint(fit)
 #>                    2.5 %     97.5 %
-#> (Intercept) -1.384258059 0.83991193
+#> (Intercept) -1.384258062 0.83991194
 #> shade        0.009499427 0.03588418
-#> 1|sp         0.000000000 1.91066115
-#> 1|sp__       0.000000000 3.24934714
-#> 1|site       0.000000000 0.25996778
-#> residual     2.710426595 3.97896486
+#> 1|sp         0.000000000 1.91066111
+#> 1|sp__       0.000000000 3.24934730
+#> 1|site       0.000000000 0.25996772
+#> residual     2.710386515 3.97895925
 ```

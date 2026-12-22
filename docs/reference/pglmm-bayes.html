@@ -70,10 +70,10 @@ agreed to about 0.02, the nested and dispersion parameters to a few percent, and
 posterior means of the phylogenetic and site variances were up to about 15% larger
 (their posteriors are skewed to the right; with few sites, the site variance more). Choose
 by what you need from the fit, not by the size of the data:</p><ul><li><p><code>bayes = FALSE</code> is faster at all the sizes we tried: <code>bayes = TRUE</code> took
-2 to 5 times as long for most families (INLA also has a fixed cost of 1 to 2 seconds per
-fit), e.g. 8 to 45 s versus 35 to 136 s for 100,000 observations (2000 species, 50
-sites; see the vignette "Performance benchmark"), and the ratio did not decrease with the
-size of the data (beta models were the exception, at about the same time). Its estimates
+2 to 6 times as long (INLA also has a fixed cost of 1 to 2 seconds per fit; up to 30
+times for gaussian models with complete data), e.g. 7 to 23 s versus 42 to 97 s for
+100,000 observations (2000 species, 50 sites; see the vignette "Performance benchmark"),
+and the ratio did not decrease with the size of the data. Its estimates
 and log-likelihood are those of <code>lme4</code> and <code>glmmTMB</code>, and it gives REML
 estimates, likelihood ratio tests (<code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code>, <code><a href="pglmm-profile-LRT.html">pglmm_profile_LRT()</a></code>,
 <code><a href="pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code>), profile likelihood intervals of the variances (<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>),
@@ -127,6 +127,20 @@ same for all terms (for random slopes, the sd per unit of the covariate);
 "uninformative" sets a very flat one, \(P(sd &gt; 100) = 0.99\) (generally not recommended,
 but it may give estimates closer to the maximum likelihood estimates). The residual variance
 of gaussian models keeps the default prior of INLA with all options.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="units-of-the-response-gaussian-models-">Units of the response (gaussian models)<a class="anchor" aria-label="anchor" href="#units-of-the-response-gaussian-models-"></a></h2>
+
+
+<p>INLA's default prior of the residual precision and its numerical methods suit
+responses with a residual standard deviation around 1. INLA is thus given the
+response divided by a power of ten close to its residual standard deviation (from
+<code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm()</a></code> with the fixed effects), and all its results (also in <code>inla.model</code>, except its
+call, <code>inla.model$.args</code>) are converted back to the units of the response. Priors given
+with <code>prior_mu</code> are in the units of the response. With <code>control.family</code>, <code>control.mode</code>,
+linear combinations or priors of the fixed effects in <code>bayes_options</code>, whose values are
+in the units of the response, the response is given as it is, with a message if its
+residual standard deviation is far from 1.</p>
     </div>
     <div class="section level2">
     <h2 id="starting-values-ml-init-">Starting values (<code>ML.init</code>)<a class="anchor" aria-label="anchor" href="#starting-values-ml-init-"></a></h2>

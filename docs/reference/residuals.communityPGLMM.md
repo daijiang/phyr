@@ -113,5 +113,5 @@ fit_p <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
 #> We add an observation-level random term '1|obs' for poisson and binomial data.
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 sum(residuals(fit_p, type = "pearson")^2) / df.residual(fit_p)
-#> [1] 0.1806347
+#> [1] 0.180635
 ```

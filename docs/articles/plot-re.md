@@ -222,7 +222,7 @@ select the ones we are interested and then work from there.
 
 names(mod1re)
 ## [1] "vcv"               "sim"               "tree"             
-## [4] "plt_re_list"       "plt_sim_list"      "plt_re_all_in_one"
+## [4] "plt_re_all_in_one" "plt_re_list"       "plt_sim_list"
 ```
 
 So, the data of var-cov matrices are saved as `mod1re$vcv`, which is a
@@ -332,7 +332,7 @@ pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
 
 names(mod1sim)
 ## [1] "vcv"                "sim"                "tree"              
-## [4] "plt_re_list"        "plt_sim_list"       "plt_sim_all_in_one"
+## [4] "plt_sim_all_in_one" "plt_re_list"        "plt_sim_list"
 ```
 
 The individual simulated matrices are saved as `mod1sim$sim` and

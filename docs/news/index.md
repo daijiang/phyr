@@ -4,6 +4,68 @@
 
 ### Changes in results
 
+- `bayes = TRUE`, gaussian models: the results no longer depend on the
+  units of the response. With small units (a residual standard deviation
+  of 0.001 or less), the default prior of INLA made the residual
+  variance too large (2 times, and 90 times with 0.0001), and with large
+  units (1000 or more) INLA gave wrong variances, or crashed. INLA now
+  gets the response divided by a power of ten close to its residual
+  standard deviation, and its results are converted back.
+- Random slopes no longer depend on the units of their covariate: with
+  small units (e.g. a standard deviation of 1e-6), their variance could
+  stay at zero, far from the maximum of the likelihood; with large ones
+  (1e5), the message about variances at zero was wrong, and the standard
+  errors of the fixed effects of non-gaussian models could be.
+- [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md):
+  the default mesh no longer depends on the origin and the units of the
+  coordinates, which changed the log-likelihood by up to 0.8 units;
+  results of fits with the default mesh change slightly. Coordinates
+  over a very small width (e.g. 0.01 units) work.
+- Gaussian models with spatial
+  ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))
+  or temporal
+  ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md))
+  terms: the standard errors of the fixed effects include the
+  uncertainty of the variances, ranges and `rho`, as those of the other
+  families, and are now those of sdmTMB and glmmTMB (they were up to
+  1.4% smaller).
+- Non-gaussian families: the standard deviations of the random terms are
+  at most 100 on the scale of the link function, and those over 10 give
+  a warning. When all the presences are in one species, its variance
+  went to infinity: an error with `REML = TRUE`, and no warning with
+  `REML = FALSE`.
+- [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)
+  stops for a trait with the same value for all species (it returned a
+  signal of rounding errors).
+- [`confint()`](https://rdrr.io/r/stats/confint.html): with spatial or
+  temporal terms, the intervals of the variances could be too narrow,
+  when the profile followed a worse local optimum of the range or `rho`;
+  the limits are now checked from other starting points as well (e.g. an
+  upper limit of 4.5 instead of 1.5). The other limits change by less
+  than 1e-4 (relative), except in a few data sets with several optima.
+- [`pcd_pred()`](https://daijiang.github.io/phyr/reference/pcd_pred.md)
+  (and [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md)
+  without `expectation`): other random draws, so that the expected PSV
+  for a given random seed changes within its simulation error, which is
+  now smaller for the same `reps`.
+- `simulate(re.form = NA)` of the fits with nested terms of a mesh or of
+  a phylogeny in data without all the combinations gives other draws (of
+  the same distribution) for the same random seed.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  spatial
+  ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))
+  and temporal
+  ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md))
+  terms: the restarts of the optimizer no longer start from an arbitrary
+  range or `rho` when the variance of the term is at zero, and find
+  better optima in some data sets (in 25 of 288 simulated small poisson
+  and binomial data sets, by up to 2 log-likelihood units). The range or
+  `rho` of a term with a variance of zero is left out of the covariance
+  matrix of the fixed effects, whose standard errors could be too small.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md): no
+  more false warnings that the optimizer did not converge when it is at
+  the optimum but [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)
+  reports a singular or false convergence.
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md): the
   restarts for the local optima of a phylogenetic term and its
   non-phylogenetic partner (e.g. `1|sp__` and `1|sp`) could miss a
@@ -21,6 +83,13 @@
   the posteriors of poorly identified variances collapse onto about
   1e-4, is `prior = "inla.default"`; use it to reproduce earlier
   results.
+- `bayes = TRUE`: the posterior means of the variances are computed from
+  the marginals of the log precisions (INLA’s internal scale) instead of
+  those of the precisions, whose long grids had inaccurate tails near
+  zero: for poorly identified variances (e.g. an independent term with a
+  spatial or phylogenetic partner) the means were too large, by a factor
+  of about 3, and in rare fits by up to 1e6. Well identified variances
+  change by about 1e-4 relative.
 - `bayes = TRUE`: the fixed effects no longer have shrinking priors: the
   intercept has a flat prior, and the other coefficients a normal prior
   with a standard deviation of `100 s / sd(x)`.
@@ -73,6 +142,83 @@
 
 ### New features
 
+- Spatial random terms:
+  [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  builds a mesh over the locations of the sites, given in `cov_ranef` as
+  a phylogeny
+  (`cov_ranef = list(site = pglmm_mesh(~ X + Y, data = d, group = "site"))`
+  with `(1 | site__)`). The term is a Gaussian field with a Matern
+  covariance (the SPDE approach of INLA and sdmTMB, with a sparse
+  precision matrix), whose variance and range are estimated (or the
+  range fixed, `pglmm_mesh(range = )`). It works for gaussian models,
+  the other families with the Laplace approximation (whose standard
+  errors of the fixed effects include the uncertainty of the range), and
+  `bayes = TRUE` (the SPDE model of INLA, with a penalized complexity
+  prior on the range, `prior.range`); with nested terms
+  (`(1 | sp@site__)`, species-specific fields; `(1 | sp__@site__)`,
+  fields correlated by the phylogeny, not yet with `bayes = TRUE`) and
+  slopes (`(x | site__)`). The spatial terms of a mesh share one range
+  by default (`pglmm_mesh(share_range = TRUE)`, as sdmTMB), so that
+  likelihood ratio tests of their variances (e.g. of
+  `(1 | sp__@site__)`) are close to their level (6.5 to 7% at 5% in
+  simulations, instead of 12% with one range per term).
+  [`summary()`](https://rdrr.io/r/base/summary.html) shows the ranges;
+  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) gives
+  the field at the sites,
+  [`predict()`](https://rdrr.io/r/stats/predict.html) and
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html) at new sites
+  from their locations, and
+  [`confint()`](https://rdrr.io/r/stats/confint.html) profile (or
+  credible) intervals of the ranges. Log-likelihoods are those of sdmTMB
+  with the same mesh, with faster fits. The default mesh extends a whole
+  diameter of the sites beyond them, with coarse outer triangles, so
+  that the variance of the field at the sites stays its nominal one for
+  ranges up to about that diameter. See the section “Spatial random
+  terms” of
+  [`vignette("pglmm")`](https://daijiang.github.io/phyr/articles/pglmm.md).
+- Temporal random terms:
+  [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  gives the times of the levels of a grouping variable, in `cov_ranef`
+  (`cov_ranef = list(year = pglmm_ar1())` with `(1 | year__)`), for an
+  AR1 (Ornstein-Uhlenbeck) process over time with correlation
+  `rho^|t - t'|` between levels, whose variance and `rho` are estimated
+  (or `rho` fixed, `pglmm_ar1(rho = )`). Times can be unequally spaced
+  (negative `rho` only for steps in whole units) and in any unit
+  (e.g. dates in days: `rho` is then per day, estimated over the
+  smallest step). As spatial terms, it works for gaussian models, the
+  other families with the Laplace approximation, and `bayes = TRUE`
+  (INLA’s `ar1` model, for times in whole units), with a sparse
+  precision matrix. Log-likelihoods are those of glmmTMB’s `ar1()`;
+  [`summary()`](https://rdrr.io/r/base/summary.html) shows `rho`,
+  [`confint()`](https://rdrr.io/r/stats/confint.html) gives its profile
+  (or credible) interval, and
+  [`predict()`](https://rdrr.io/r/stats/predict.html) uses the times of
+  [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  for levels without data.
+- Nested temporal terms: `(1 | sp@year__)`, `(1 | site@year__)` (a
+  process over time for each species or site, as `ar1(year + 0 | sp)` of
+  glmmTMB, with the same log-likelihoods) and `(1 | sp__@year__)`
+  (closely related species change in similar ways over time), for all
+  families, with `bayes = FALSE` and `bayes = TRUE`, predictions at
+  other times, and data without all the combinations (the parameters are
+  then estimated without the values that no observation needs, with the
+  same likelihood: 2.4 times faster with 10% of the combinations of 1000
+  species and 40 years). The temporal terms of a variable have one `rho`
+  by default (`pglmm_ar1(share_rho = )`).
+- Space-time terms: `(1 | site__@year__)` with
+  [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  for the sites and
+  [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  for the years, a spatial field that changes over time, whose variance,
+  range and `rho` are estimated together (each can also be fixed, or
+  shared with the other terms of its variable: `share_range`,
+  `share_rho`), for all families, with `bayes = FALSE` and
+  `bayes = TRUE`. The log-likelihoods, estimates and standard errors are
+  those of the AR1 spatiotemporal fields of sdmTMB with the same mesh.
+  [`predict()`](https://rdrr.io/r/stats/predict.html) gives the field at
+  new sites and other times.
+- `bayes = TRUE` with `sparse_method = "flow"`:
+  [`offset()`](https://rdrr.io/r/stats/offset.html) is now available.
 - `pglmm(ziformula = )`: the probability of zero inflation can depend on
   covariates, as in `glmmTMB()`, for `poisson`, `nbinomial` and
   `binomial` (logit link) models and the zero-inflated families
@@ -138,6 +284,107 @@
 
 ### Faster
 
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  nested terms and thousands of species: the matrices are ordered in two
+  ways before the factorizations, and the one with fewer operations is
+  used, with the same likelihood and estimates (2000 species at 20
+  sites: 10.7 s to 6 s for a binomial model, 6.2 s to 3.2 s for a
+  gaussian one).
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md): fits
+  of small data sets are up to 8 times faster (560 observations of 40
+  species, `(1 | sp) + (1 | site)`: 0.11 s to 0.013 s for a gaussian
+  model, 0.13 s to 0.03 s for a poisson one): the choice between sparse
+  and dense factorizations ran garbage collections that took most of
+  their time.
+- Fits of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  nested terms of a mesh, or of a phylogeny in data without all the
+  combinations, do not build nor keep the precision matrix of all the
+  nodes any more: fits with a mesh are 1.2 to 1.6 times faster and 8 to
+  39 times smaller (100 species at 100 sites: 213 MB to 5.5 MB).
+  `ranef(condVar = TRUE)` of fits with `sp__@site__` is about 10 times
+  faster, and `simulate(re.form = NA)` takes hundredths of a second
+  instead of up to 20 seconds. `predict(se.fit = TRUE)` of these fits
+  does not need the matrix either, also for new sites and combinations,
+  and is 7 to 10 times faster for fits with `sp__@site__`.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  nested terms of a mesh (`(1 | sp__@site__)`, `(1 | sp@site__)`) in
+  data without all the combinations: the parameters are estimated
+  without the values of the field that no observation needs, with the
+  same likelihood and estimates: fits are up to 2 times (`sp__@site__`)
+  and 6 times (`sp@site__`) faster with 10% of the combinations, and
+  bootstrap refits as much.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with a
+  nested term of a phylogeny (`(1 | sp__@site)`, `(1 | site@sp__)`), for
+  all families, when many species are not observed at many sites: the
+  parameters are estimated with the phylogeny pruned at each site to the
+  species observed there, with the same likelihood and estimates: fits,
+  [`confint()`](https://rdrr.io/r/stats/confint.html) and bootstrap
+  refits are about 2 times faster with 30% of the combinations, and up
+  to 4 times with 10% (300 species at 200 sites: 2.5 s to 0.65 s).
+- Gaussian
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with a
+  nested term (`(1 | sp__@site)`, `(1 | sp@site__)` with a covariance
+  matrix, …) and complete data (all combinations of the two variables,
+  with the same number of observations, and random intercepts of these
+  variables only): the variances are estimated with the eigenvectors of
+  the covariance matrix instead of sparse factorizations, with the same
+  likelihood: fits are 4 to 9 times faster (300 species at 50 sites: 2.3
+  s to 0.25 s), and [`confint()`](https://rdrr.io/r/stats/confint.html)
+  and bootstrap refits more.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  nested terms of a mesh: the matrix of all the nodes is not factorized
+  any more; the random effects of the nodes are computed from those at
+  the sites (40 species at 60 sites: 4.6 s to 2.9 s).
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  nested terms of a mesh (`(1 | sp@site__)`, `(1 | sp__@site__)`): the
+  parameters are estimated with the values of the fields at the sites
+  instead of all the nodes of the mesh, which is an exact reduction (the
+  likelihood and the estimates are the same): fits are 3 to 22 times
+  faster (e.g. 40 species at 60 sites, gaussian: 81 s to 5 s), and
+  [`confint()`](https://rdrr.io/r/stats/confint.html) and bootstrap
+  refits 20 to 40 times.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md):
+  faster fits, with the same estimates: 2 to 4 times for non-gaussian
+  families (Laplace approximation), and up to 4 times for gaussian ones.
+  The optimizer now uses the average information matrix of the variances
+  (and of the range and `rho` of spatial and temporal terms) as its
+  Hessian, which needs a single solve; the search for the mode of the
+  random effects starts from its predicted value, and uses a
+  factorization for several steps close to the mode.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md): the
+  log densities of the beta, beta-binomial, negative binomial and
+  zero-inflated families and their derivatives are computed in C++ (with
+  the same results): fits are 3 to 4.5 times faster for `"beta"` and 2
+  to 3 times for `"betabinomial"`, and up to 1.4 times for zero-inflated
+  families.
+- Crossed models with many levels in both terms
+  (e.g. `(1 | sp__) + (1 | site)` with hundreds of species and sites),
+  whose sparse factorizations are nearly dense, are fitted with dense
+  factorizations when a timing at the start shows them to be faster: 1.5
+  to 3.3 times faster for such models (e.g. 15.8 to 4.8 seconds with 200
+  species at 1000 sites). `options(phyr.dense = TRUE)` or `FALSE` forces
+  the choice.
+- [`confint()`](https://rdrr.io/r/stats/confint.html): the profiles of
+  the variances use the slopes of the profile and a Hessian carried from
+  one point to the next, with 5 to 9 times fewer evaluations of the
+  likelihood for models with nested terms: 1000 species at 50 sites with
+  20% of the combinations, 13 s to 2 s (gaussian) and 22 s to 3.3 s
+  (poisson); about 2 times faster for small data sets.
+- [`pcd_pred()`](https://daijiang.github.io/phyr/reference/pcd_pred.md)
+  and [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md): the
+  expected PSV is averaged over all the pairs of species of each random
+  community, and computed along the phylogeny without its covariance
+  matrix: 3000 species and 20 sites, 12 s to 0.2 s; 5000 species and 50
+  sites, 72 s to 0.5 s.
+- Fits of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  `sparse = TRUE` or `method = "Laplace"` do not keep the matrices that
+  can be built again: fits are about half as large (a million
+  observations: 355 to 183 MB for a gaussian model; 300,000
+  observations: 177 to 80 MB for a binomial one). The methods that need
+  them (e.g. standard errors of predictions) build them, which takes a
+  fraction of a second for 300,000 observations.
 - [`confint()`](https://rdrr.io/r/stats/confint.html) is 1.2 to 1.6
   times faster on one core, and about 2 to 3 times faster with 4 cores.
 - [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
@@ -145,6 +392,33 @@
 
 ### Bug fixes
 
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  `family = "Gamma"` or `"beta"`: when a random term can take (nearly)
+  all the residual variation (e.g. one observation per level of a nested
+  term), the dispersion goes to zero, and the standard errors of the
+  fixed effects could be wrong without a warning (in our simulations, in
+  about 1 of 5 of such fits, and up to 14 times too small), because the
+  search for the mode of the random effects stopped early. The fits now
+  also find the optimum inside when there is one, and the Hessian of the
+  standard errors, of all families, is checked, and computed again when
+  it is not accurate.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md):
+  models with a response that is a call and no fixed term,
+  e.g. `log(y) ~ (1 | sp)` or `cbind(k, n - k) ~ (1 | sp)`, no longer
+  stop with “object ‘y’ not found” (nor `update(fit, . ~ . - x)`, which
+  gives such formulas).
+- [`pglmm_plot_ranef()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md)
+  ([`pglmm_plot_re()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md))
+  works with spatial
+  ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))
+  and temporal
+  ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md))
+  terms, whose covariance matrices are those at the estimated range and
+  `rho` (it stopped with “object ‘Vphy’ not found”), and draws the
+  phylogeny of the sites with `add.tree.site = TRUE` (an error when the
+  simulated images were shown). The species and sites of these images
+  are in the order of the tips of the phylogenies beside them (they were
+  not when the tips of the phylogeny were numbered in another order).
 - `pglmm_boot_LRT(ncores > 1)` crashed on macOS with Apple’s Accelerate
   BLAS (forked processes); it now uses R sessions there.
 - `cor_phylo(boot = )` gave different results depending on whether
@@ -211,6 +485,9 @@
   and
   [`?"pglmm-bayes"`](https://daijiang.github.io/phyr/reference/pglmm-bayes.md).
   All help pages have examples.
+- The vignette “Performance benchmark” has the times of this version,
+  compared with those of phyr 1.9.1, and new comparisons with glmmTMB
+  and sdmTMB for small data, all families, and models of space and time.
 - The vignette “Usage of pglmm()” starts with the data and a first
   model; the README no longer lists the changes of each version (see
   this file).

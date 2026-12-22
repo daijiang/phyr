@@ -54,6 +54,6 @@ fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 vcov(fit)
 #>              (Intercept)         shade
-#> (Intercept)  0.321943589 -2.023037e-03
+#> (Intercept)  0.321943591 -2.023037e-03
 #> shade       -0.002023037  4.530539e-05
 ```

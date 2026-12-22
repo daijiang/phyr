@@ -53,6 +53,6 @@ fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 fixef(fit)
 #>                  Value   Std.Error    Zscore       Pvalue
-#> (Intercept) -0.2721731 0.567400730 -0.479684 0.6314520934
+#> (Intercept) -0.2721731 0.567400732 -0.479684 0.6314520943
 #> shade        0.0226918 0.006730928  3.371274 0.0007482134
 ```

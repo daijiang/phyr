@@ -141,7 +141,10 @@ to a mean diagonal of one), and the estimated variances of these terms are on th
 the standardized matrices (see "Standardization of the covariance matrices" in the
 Details of <code><a href="pglmm.html">pglmm()</a></code>). Group variables
 will be converted to factors and all covariance matrices will be rearranged so that rows and
-columns are in the same order as the levels of their corresponding group variables.</p></dd>
+columns are in the same order as the levels of their corresponding group variables.
+An element can also be a mesh of the locations of the sites (<code><a href="pglmm_mesh.html">pglmm_mesh()</a></code>), for a spatial
+term, or the times of the levels (<code><a href="pglmm_ar1.html">pglmm_ar1()</a></code>), for an AR1 temporal term, whose
+parameters (range, rho) are estimated with the variance of the term.</p></dd>
 
 
 <dt id="arg-repulsion">repulsion<a class="anchor" aria-label="anchor" href="#arg-repulsion"></a></dt>

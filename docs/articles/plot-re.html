@@ -74,7 +74,7 @@
                         <h4 data-toc-skip class="author">Daijiang
 Li</h4>
             
-            <h4 data-toc-skip class="date">2026-12-20</h4>
+            <h4 data-toc-skip class="date">2026-12-22</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/vignettes/plot-re.Rmd" class="external-link"><code>vignettes/plot-re.Rmd</code></a></small>
       <div class="d-none name"><code>plot-re.Rmd</code></div>
@@ -282,7 +282,7 @@ select the ones we are interested and then work from there.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">mod1re</span><span class="op">)</span></span>
 <span><span class="co">## [1] "vcv"               "sim"               "tree"             </span></span>
-<span><span class="co">## [4] "plt_re_list"       "plt_sim_list"      "plt_re_all_in_one"</span></span></code></pre></div>
+<span><span class="co">## [4] "plt_re_all_in_one" "plt_re_list"       "plt_sim_list"</span></span></code></pre></div>
 <p>So, the data of var-cov matrices are saved as
 <code>mod1re$vcv</code>, which is a list. We can use this list to plot
 the random terms in other ways, using either the base R or ggplot2
@@ -361,7 +361,7 @@ panels.</p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">mod1sim</span><span class="op">)</span></span>
 <span><span class="co">## [1] "vcv"                "sim"                "tree"              </span></span>
-<span><span class="co">## [4] "plt_re_list"        "plt_sim_list"       "plt_sim_all_in_one"</span></span></code></pre></div>
+<span><span class="co">## [4] "plt_sim_all_in_one" "plt_re_list"        "plt_sim_list"</span></span></code></pre></div>
 <p>The individual simulated matrices are saved as
 <code>mod1sim$sim</code> and individual plots are saved as
 <code>mod1sim$plt_sim_list</code>. We can use the same approach to

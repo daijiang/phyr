@@ -187,7 +187,13 @@ pglmm(
   covariance matrices" in the Details of `pglmm()`). Group variables
   will be converted to factors and all covariance matrices will be
   rearranged so that rows and columns are in the same order as the
-  levels of their corresponding group variables.
+  levels of their corresponding group variables. An element can also be
+  a mesh of the locations of the sites
+  ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)),
+  for a spatial term, or the times of the levels
+  ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)),
+  for an AR1 temporal term, whose parameters (range, rho) are estimated
+  with the variance of the term.
 
 - random.effects:
 
@@ -1466,21 +1472,21 @@ pglmm(Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d, cov_ranef = l
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site)
 #> 
 #> logLik    AIC    BIC 
-#> -40.45  92.91  99.98 
+#> -46.06 104.12 111.19 
 #> 
 #> Random effects:
 #>             Variance Std.Dev
-#> 1|sp          1.4223  1.1926
+#> 1|sp          0.9327  0.9658
 #> 1|sp__        0.0000  0.0000
-#> 1|site        0.5594  0.7479
-#> 1|sp__@site   1.2414  1.1142
-#> residual      0.1612  0.4015
+#> 1|site        1.4648  1.2103
+#> 1|sp__@site   0.3639  0.6033
+#> residual      1.4643  1.2101
 #> 
 #> Number of observations: 24; groups: sp, 6; site, 4
 #> 
 #> Fixed effects:
-#>               Value Std.Error Zscore Pvalue
-#> (Intercept) -0.7202    0.7148 -1.008  0.314
+#>              Value Std.Error Zscore Pvalue
+#> (Intercept) 0.3046    0.7880  0.387  0.699
 #> 
 
 # Display random effects: the function `pglmm_plot_ranef()` does what
@@ -1576,34 +1582,35 @@ plot(rot.phy.site, main = "Site")
 
 mod.r <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__),
                data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variance of 1|sp is (close to) zero; see ?pglmm_is_singular
 mod.f <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
                (1|sp__@site__),
                data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
+#> boundary (singular) fit: the variances of 1|sp, 1|sp__, 1|site__ are (close to) zero; see ?pglmm_is_singular
 mod.f
 #> Linear mixed model fit by restricted maximum likelihood
 #> 
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
 #> 
 #> logLik    AIC    BIC 
-#> -660.5 1338.9 1372.3 
+#>   -671   1360   1393 
 #> 
 #> Random effects:
 #>               Variance Std.Dev
-#> 1|sp             0.883  0.9397
-#> 1|sp__           1.702  1.3046
-#> 1|site           0.638  0.7987
-#> 1|site__        12.114  3.4806
-#> 1|sp__@site      5.022  2.2409
-#> 1|sp@site__      2.692  1.6408
-#> 1|sp__@site__   37.744  6.1436
-#> residual         0.270  0.5196
+#> 1|sp            0.0000  0.0000
+#> 1|sp__          0.0000  0.0000
+#> 1|site          1.7408  1.3194
+#> 1|site__        0.0000  0.0000
+#> 1|sp__@site     3.9240  1.9809
+#> 1|sp@site__     5.6252  2.3717
+#> 1|sp__@site__  27.1002  5.2058
+#> residual        0.2435  0.4935
 #> 
 #> Number of observations: 300; groups: sp, 20; site, 15
 #> 
 #> Fixed effects:
-#>             Value Std.Error Zscore Pvalue
-#> (Intercept) 3.024     3.234  0.935   0.35
+#>              Value Std.Error Zscore Pvalue
+#> (Intercept) -1.738     1.950 -0.891  0.373
 #> 
 
 # anova() compares the two fits (REML fits with the same fixed effects). Its
@@ -1614,8 +1621,8 @@ anova(mod.r, mod.f)
 #> mod.f: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
 #> 
 #>       npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)    
-#> mod.r    8 1362.7 1392.3 -673.33   1346.7                         
-#> mod.f    9 1338.9 1372.3 -660.47   1320.9 25.722  1  3.944e-07 ***
+#> mod.r    8 1385.6 1415.3 -684.82   1369.6                         
+#> mod.f    9 1360.0 1393.3 -670.98   1342.0 27.677  1  1.434e-07 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 
@@ -1625,13 +1632,13 @@ anova(mod.r, mod.f)
 # gives a parametric bootstrap p-value instead.
 pglmm_profile_LRT(mod.f, re.number = which(names(mod.f$ss) == "1|sp__@site__"))
 #> $LR
-#> [1] 24.36777
+#> [1] 27.67508
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 3.979463e-07
+#> [1] 7.174956e-08
 #> 
 #> $method
 #> [1] "profile"
@@ -1646,8 +1653,8 @@ mod.f.ml <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) 
                   (1|sp__@site__),
                   data = d, cov_ranef = list(sp = phy.sp, site = phy.site),
                   REML = FALSE, s2.init = mod.f$ss^2)
-#> boundary (singular) fit: the variance of 1|sp__ is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp, 1|sp__, 1|site__ are (close to) zero; see ?pglmm_is_singular
 mod.f.ml$logLik
-#> [1] -662.4922
+#> [1] -672.5558
 # }
 ```

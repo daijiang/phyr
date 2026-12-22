@@ -132,12 +132,12 @@ found by Newton iterations. The variances of the random terms are
 estimated first with the fixed effects at the mode (as
 `glmer(nAGQ = 0)`); this is the final fit with `REML = TRUE`, where the
 fixed effects are integrated out (as `glmmTMB(REML = TRUE)`) and their
-covariance matrix is conditional on the variances. With `REML = FALSE`,
-the fixed effects and the variances are then estimated jointly (as
-`glmer(nAGQ = 1)` and `glmmTMB`), and the covariance matrix of the fixed
-effects is from the inverse of the (numerical) Hessian of the
-log-likelihood over the fixed effects and the standard deviations of the
-random terms, as in these packages. The optimizer is
+covariance matrix includes the uncertainty of the variances. With
+`REML = FALSE`, the fixed effects and the variances are then estimated
+jointly (as `glmer(nAGQ = 1)` and `glmmTMB`), and the covariance matrix
+of the fixed effects is from the inverse of the (numerical) Hessian of
+the log-likelihood over the fixed effects and the standard deviations of
+the random terms, as in these packages. The optimizer is
 [`nlminb()`](https://rdrr.io/r/stats/nlminb.html), on the scale of the
 variances multiplied by their `scale_factors` (the variances of an
 average level, with a lower bound of zero; the default starting values

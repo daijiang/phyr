@@ -46,7 +46,7 @@ print(fit, digits = 3)
 #> Phylogenetic random effects variance (s2):
 #>          Variance  Std.Dev
 #> s2       2.91e-02 1.71e-01
-#> residual 3.83e-10 1.96e-05
+#> residual 1.63e-10 1.28e-05
 #> 
 #> Number of species: 50
 #> 

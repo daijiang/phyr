@@ -76,6 +76,9 @@ Functions to fit PGLMMs.
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) :
   Phylogenetic Generalized Linear Mixed Model for Community Data
 
+- [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  : Autocorrelation in time (AR1) for a random term of pglmm()
+
 - [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
   : Parametric bootstrap likelihood ratio test of nested models
 
@@ -96,6 +99,9 @@ Functions to fit PGLMMs.
 
 - [`pglmm_is_singular()`](https://daijiang.github.io/phyr/reference/pglmm_is_singular.md)
   : Is a fitted PGLMM at the boundary (singular)?
+
+- [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  : Mesh for a spatial random term of pglmm()
 
 - [`prep_dat_pglmm()`](https://daijiang.github.io/phyr/reference/prep_dat_pglmm.md)
   :

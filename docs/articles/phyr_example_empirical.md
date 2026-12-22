@@ -124,7 +124,7 @@ summary(mod)
 #> Random effects:
 #>                  Variance Std.Dev
 #> 1|sp               2.8424  1.6859
-#> 1|sp__             0.4794  0.6924
+#> 1|sp__             0.4795  0.6924
 #> 1|site             0.0000  0.0000
 #> disturbance|sp     2.8962  1.7018
 #> disturbance|sp__   0.0000  0.0000
@@ -156,14 +156,14 @@ of the random terms.
 
 confint(mod)
 #>                       2.5 %     97.5 %
-#> (Intercept)      -3.7407752 -1.9775079
-#> disturbance       0.1584316  1.5022566
-#> 1|sp              1.1975321  5.4520904
-#> 1|sp__            0.0000000  5.1120931
-#> 1|site            0.0000000  0.1601013
-#> disturbance|sp    0.9380268  6.0951270
-#> disturbance|sp__  0.0000000  5.8164774
-#> 1|sp__@site       0.1533505  1.1051691
+#> (Intercept)      -3.7407797 -1.9775077
+#> disturbance       0.1584310  1.5022586
+#> 1|sp              1.1975320  5.4521367
+#> 1|sp__            0.0000000  5.1120609
+#> 1|site            0.0000000  0.1601014
+#> disturbance|sp    0.9380265  6.0951261
+#> disturbance|sp__  0.0000000  5.8164802
+#> 1|sp__@site       0.1533509  1.1051758
 ```
 
 The interval of the nested phylogenetic effect (`1|sp__@site`) excludes
@@ -220,9 +220,9 @@ t(LRTs)
 #>                  LR           df Pr           method   
 #> 1|sp             29.1596      1  3.332738e-08 "profile"
 #> 1|sp__           0.3435194    1  0.2789024    "profile"
-#> 1|site           2.319211e-11 1  1            "profile"
+#> 1|site           6.366463e-12 1  1            "profile"
 #> disturbance|sp   8.051238     1  0.002273628  "profile"
-#> disturbance|sp__ 2.319211e-11 1  1            "profile"
+#> disturbance|sp__ 6.366463e-12 1  1            "profile"
 #> 1|sp__@site      9.453843     1  0.001053536  "profile"
 ```
 
@@ -327,23 +327,23 @@ summary(mod_bayes)
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -611.7          1121.6          1101.1 
+#>          -611.8          1121.8          1101.2 
 #> 
 #> Random effects:
 #>                  Variance Std.Dev  lower.CI upper.CI
-#> 1|sp              2.68063  1.6373 1.3799703    4.801
-#> 1|sp__            0.65516  0.8094 0.0074575    3.816
-#> 1|site            0.03241  0.1800 0.0003883    0.169
-#> disturbance|sp    2.48129  1.5752 1.0626600    4.906
-#> disturbance|sp__  0.63885  0.7993 0.0057024    4.063
-#> 1|sp__@site       0.45185  0.6722 0.1475026    1.004
+#> 1|sp              2.68246  1.6378 1.3778620   4.8090
+#> 1|sp__            0.67852  0.8237 0.0073445   3.9731
+#> 1|site            0.03705  0.1925 0.0005996   0.1909
+#> disturbance|sp    2.48494  1.5764 1.0620296   4.9185
+#> disturbance|sp__  0.71103  0.8432 0.0049615   4.6310
+#> 1|sp__@site       0.45200  0.6723 0.1479022   1.0030
 #> 
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -3.27790   0.46760 -4.30615 -2.44098
-#> disturbance  0.94534   0.43707  0.09481  1.83180
+#> (Intercept) -3.28101   0.47229 -4.32295 -2.43694
+#> disturbance  0.94841   0.44144  0.08784  1.84456
 ```
 
 “pc.prior.auto” is the default prior of
@@ -379,7 +379,7 @@ density). For the random effects these aren’t too meaningful, but they
 can help distinguish genuine effects in the fixed effects. If these
 credible intervals overlap zero in the fixed effects, the density will
 be plotted with a lighter color to suggest it is not a strong effect.
-Here, the credible interval of `disturbance` (0.09 to 1.83) is wider
+Here, the credible interval of `disturbance` (0.09 to 1.84) is wider
 than its Wald interval from the maximum likelihood fit, and the evidence
 for an effect of disturbance is weaker than that for the species
 effects.
@@ -460,12 +460,12 @@ flavors of R², and supports `phyr`’s `pglmm` model object. Let’s try it!
 (r2_mod <- rr2::R2(mod))
 #> Models of class pglmm do not have a R2_resid method.
 #>    R2_lik   R2_pred 
-#> 0.1931434 0.4713508
+#> 0.1931434 0.4713518
 (r2_bayes <- rr2::R2(mod_bayes))
 #> Models of class pglmm do not have a R2_resid method.
 #> Models of class pglmm with bayes = TRUE do not have a R2_lik method.
-#>  R2_pred 
-#> 0.453586
+#>   R2_pred 
+#> 0.4534324
 ```
 
 There we go! R²_(pred) = 0.47 for `mod` and 0.45 for `mod_bayes`! We can
@@ -528,9 +528,9 @@ roc_mod_bayes <- pROC::roc(obs_mod_bayes, pred_mod_bayes, percent = T,
 (roc_mod_bayes2 <- pROC::coords(roc_mod_bayes, "best", ret = c("sens", "spec"),
                            transpose = F) / 100)
 #>   sensitivity specificity
-#> 1   0.8877193   0.8267821
+#> 1   0.8877193   0.8274484
 (TSS_bayes = roc_mod_bayes2[1, "sensitivity"] + roc_mod_bayes2[1, "specificity"] - 1)
-#> [1] 0.7145014
+#> [1] 0.7151677
 plot(ROCR::performance(ROCR::prediction(pred_mod_bayes, obs_mod_bayes), measure = "tpr", 
                         x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
@@ -553,7 +553,7 @@ obs_mod_bayes_no_phy = mod_bayes_no_phy$data$pres
 roc_mod_bayes_no_phy <- pROC::roc(obs_mod_bayes_no_phy, pred_mod_bayes_no_phy,
                                   percent = T, direction = "<", levels = c(0,1))
 (AUC_bayes_no_phy = pROC::auc(roc_mod_bayes_no_phy))
-#> Area under the curve: 90.34%
+#> Area under the curve: 90.33%
 (roc_mod_bayes_no_phy2 <- pROC::coords(roc_mod_bayes_no_phy, "best", 
                                        ret = c("sens", "spec"), transpose = F) / 100)
 #>   sensitivity specificity
@@ -569,5 +569,5 @@ plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_
 
 Including species’ phylogenetic relationships in the model indeed
 improved the model performance. After dropping the phylogenetic random
-terms from the model, `AUC` decreased from 0.9322 to 0.9034 and `TSS`
-decreased from 0.7145 to 0.6648.
+terms from the model, `AUC` decreased from 0.9322 to 0.9033 and `TSS`
+decreased from 0.7152 to 0.6648.

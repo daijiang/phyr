@@ -21,13 +21,13 @@ sites, the site variance more). Choose by what you need from the fit,
 not by the size of the data:
 
 - `bayes = FALSE` is faster at all the sizes we tried: `bayes = TRUE`
-  took 2 to 5 times as long for most families (INLA also has a fixed
-  cost of 1 to 2 seconds per fit), e.g. 8 to 45 s versus 35 to 136 s for
-  100,000 observations (2000 species, 50 sites; see the vignette
-  "Performance benchmark"), and the ratio did not decrease with the size
-  of the data (beta models were the exception, at about the same time).
-  Its estimates and log-likelihood are those of `lme4` and `glmmTMB`,
-  and it gives REML estimates, likelihood ratio tests
+  took 2 to 6 times as long (INLA also has a fixed cost of 1 to 2
+  seconds per fit; up to 30 times for gaussian models with complete
+  data), e.g. 7 to 23 s versus 42 to 97 s for 100,000 observations (2000
+  species, 50 sites; see the vignette "Performance benchmark"), and the
+  ratio did not decrease with the size of the data. Its estimates and
+  log-likelihood are those of `lme4` and `glmmTMB`, and it gives REML
+  estimates, likelihood ratio tests
   ([`anova()`](https://rdrr.io/r/stats/anova.html),
   [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md),
   [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)),
@@ -93,6 +93,20 @@ sets a very flat one, \\P(sd \> 100) = 0.99\\ (generally not
 recommended, but it may give estimates closer to the maximum likelihood
 estimates). The residual variance of gaussian models keeps the default
 prior of INLA with all options.
+
+## Units of the response (gaussian models)
+
+INLA's default prior of the residual precision and its numerical methods
+suit responses with a residual standard deviation around 1. INLA is thus
+given the response divided by a power of ten close to its residual
+standard deviation (from [`lm()`](https://rdrr.io/r/stats/lm.html) with
+the fixed effects), and all its results (also in `inla.model`, except
+its call, `inla.model$.args`) are converted back to the units of the
+response. Priors given with `prior_mu` are in the units of the response.
+With `control.family`, `control.mode`, linear combinations or priors of
+the fixed effects in `bayes_options`, whose values are in the units of
+the response, the response is given as it is, with a message if its
+residual standard deviation is far from 1.
 
 ## Starting values (`ML.init`)
 

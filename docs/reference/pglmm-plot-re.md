@@ -275,7 +275,13 @@ pglmm_plot_re(
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)).
   Group variables will be converted to factors and all covariance
   matrices will be rearranged so that rows and columns are in the same
-  order as the levels of their corresponding group variables.
+  order as the levels of their corresponding group variables. An element
+  can also be a mesh of the locations of the sites
+  ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)),
+  for a spatial term, or the times of the levels
+  ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)),
+  for an AR1 temporal term, whose parameters (range, rho) are estimated
+  with the variance of the term.
 
 - tree.panel.space:
 

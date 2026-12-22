@@ -326,6 +326,6 @@ predict(fit_pa, newdata = newdat, re.form = NA, se.fit = TRUE)
 predict(fit_pa, newdata = newdat, type = "response", interval = "confidence")
 #>       Y_hat     lower     upper
 #> 1 0.3594783 0.1735678 0.5999582
-#> 2 0.4820189 0.2777128 0.6925195
+#> 2 0.4820189 0.2777127 0.6925195
 #> 3 0.4002902 0.1801850 0.6696455
 ```
