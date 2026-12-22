@@ -850,6 +850,30 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf,
   opt.fit
 }
 
+# Upper bound of the variances (scaled, see scale.factors: those of the values
+# of the terms): a standard deviation of 100 on the link scale. When all the
+# presences (or counts) are in one level, the likelihood increases with the
+# variance of the term towards a limit, and the restricted likelihood of the
+# Laplace approximation without one: the variances went to 1e16, where
+# evaluations failed. Odds ratios of exp(100) are beyond any data: such
+# estimates get a warning (pglmm_laplace_warn_var()).
+pglmm_laplace_var_upper <- 100^2
+
+# Warning for random terms whose standard deviation on the link scale (sd.link,
+# named) is over 10: estimates that the data do not determine
+pglmm_laplace_warn_var <- function(sd.link) {
+  bad <- sd.link > 10
+  if (!any(bad)) return(invisible(NULL))
+  phyr_warn("The estimated standard deviation of ", paste(names(sd.link)[bad], collapse = ", "),
+            " is very large on the scale of the link function (",
+            paste(signif(sd.link[bad], 2), collapse = ", "), "), and not determined by the data: this happens when ",
+            "the response is all zeros (or all ones) in most levels of the term, e.g. when all the presences are in ",
+            "one species. The log-likelihood hardly changes with it, and the fixed effects and their standard errors ",
+            "depend on it. Consider removing the term or the levels without variation, or bayes = TRUE, whose ",
+            "priors keep the variances finite.")
+  invisible(NULL)
+}
+
 # The Hessian of pglmm_laplace_optim(): the approximate information matrix
 # info(x) (pglmm_laplace_curvature(); NULL if not available: the last one)
 # plus a correction E for what it leaves out (e.g. the third derivatives of the
@@ -936,7 +960,7 @@ pglmm_laplace_at_fields <- function(x, lap, fields) {
 # (positions in par, all in keep). The Hessian is from central differences
 # of the analytic gradient, or of log L when the gradient is not available
 # or too inaccurate (e.g. no derivatives in phi, or badly scaled parameters).
-pglmm_laplace_hess_cov <- function(lap, state, par, keep, blocks, REML = FALSE, fields = list()) {
+pglmm_laplace_hess_cov <- function(lap, state, par, keep, blocks, REML = FALSE, fields = list(), unit = 1) {
   fit.beta <- REML
   q <- lap$nt + lap$has.obs
   fam.at <- function(x1) {
@@ -962,10 +986,11 @@ pglmm_laplace_hess_cov <- function(lap, state, par, keep, blocks, REML = FALSE, 
        if (lap$has.disp) grad.list$phi, grad.list$field)[keep]
   }
   block.idx <- lapply(blocks, function(b) match(b, keep))
-  hess <- pglmm_num_hessian_grad(grad.fun, par[keep])
+  h <- 1e-4 * pmax(abs(par), unit)[keep]
+  hess <- pglmm_num_hessian_grad(grad.fun, par[keep], h)
   out <- lapply(block.idx, function(i) pglmm_laplace_bcov(hess, i))
   if (is.null(out[[1]])) {
-    hess <- pglmm_num_hessian(fam.at, par[keep])
+    hess <- pglmm_num_hessian(fam.at, par[keep], h)
     out <- lapply(block.idx, function(i) pglmm_laplace_bcov(hess, i))
   }
   out
@@ -977,7 +1002,8 @@ pglmm_laplace_hess_cov <- function(lap, state, par, keep, blocks, REML = FALSE, 
 # b / d psi, the derivatives of the fixed effects at the mode, both from
 # central differences of the analytic gradient and of the mode, with steps h;
 # NULL when the gradient is not available or V is not a covariance matrix
-pglmm_laplace_reml_cov <- function(lap, state, par, keep, h = 1e-4 * pmax(abs(par[keep]), 1), fields = list()) {
+pglmm_laplace_reml_cov <- function(lap, state, par, keep, fields = list(), unit = 1) {
+  h <- 1e-4 * pmax(abs(par), unit)[keep]
   q <- lap$nt + lap$has.obs
   grad.at <- function(x1) {
     x <- par
@@ -1114,8 +1140,7 @@ pglmm_engine_laplace <- function(model) {
   # makes the finite-difference gradients and nlminb() unreliable. The default
   # starting values are 0.25 on this scale; s2.init is on the scale of the
   # standardized matrices.
-  scale.factors <- c(vapply(terms, function(z) z$mean.diag, 1), if (has.obs) 1)
-  scale.factors[!is.finite(scale.factors) | scale.factors <= 0] <- 1
+  scale.factors <- c(pglmm_sparse_sf(terms), if (has.obs) 1)
   # the scaled variances, then the dispersion phi (if any)
   var.init <- c(if (is.null(model$s2.init)) rep(0.25, q) else pglmm_s2_init(model$s2.init, q) * scale.factors, phi.init)
   # lower bounds: pglmm_var_lb for the variances (d/dv is computed analytically
@@ -1171,8 +1196,12 @@ pglmm_engine_laplace <- function(model) {
   }
   B <- matrix(B, ncol = 1, dimnames = list(colnames(X), NULL))
   dimnames(B.cov) <- list(colnames(X), colnames(X))
-  B.se <- as.matrix(sqrt(diag(B.cov)))
+  # (negative variances, with a covariance matrix that is not positive
+  # definite: NaN, with the warning below)
+  B.se <- as.matrix(suppressWarnings(sqrt(diag(B.cov))))
   B.zscore <- B / B.se
+  pglmm_laplace_warn_var(stats::setNames(sd.terms * sqrt(scale.factors),
+                                         c(names(terms), if (has.obs) "1|obs")))
   # fixed effects that the data do not determine: standard errors that are
   # not available or huge (e.g. 1e12 with complete separation, which gave no
   # warning)
@@ -1398,7 +1427,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   # (the parameters of the fields after the variances and the dispersion)
   var.init <- c(var.init, field.par$par)
   n.par <- length(var.init)
-  upper <- c(rep(Inf, length(lower)), field.par$upper)
+  upper <- c(rep(pglmm_laplace_var_upper, q), rep(Inf, length(lower) - q), field.par$upper)
   lower <- c(lower, field.par$lower)
   at.field <- n.par - n.field + seq_len(n.field)
   # (each evaluation of models with fields also factors their Q: the
@@ -1434,12 +1463,16 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   field.at <- function(var.scaled) {
     est <- unname(pglmm_field_par(fields)$par)
     used <- vapply(pglmm_field_vars(fields, 0L), function(f) {
-      any(sqrt(var.scaled[f$vars] / scale.factors[f$vars]) > 1e-4)
+      any(sqrt(var.scaled[f$vars]) > 1e-4)
     }, TRUE)
     list(est = est, keep = which(est > field.par$lower + 1e-3 & est < field.par$upper - 1e-3 & used))
   }
   field.est <- field.at(corner.fit$par[idx.var])$est
   field.keep <- field.at(corner.fit$par[idx.var])$keep
+  # (the scale of each parameter, for the steps of the differences of the
+  # covariance matrix of b: the standard deviations of random slopes are small
+  # with covariates in large units)
+  par.unit <- c(1 / sqrt(scale.factors), rep(1, n.disp + n.field))
   if (REML) {
     sd.terms <- sqrt(pglmm_var_snap(corner.fit$par[idx.var]) / scale.factors)
     phi <- if (has.disp) unname(pmax(corner.fit$par[q + idx.disp], lap$disp.lower)) else 0
@@ -1463,9 +1496,9 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       # that of b, by 1 to 3% of the standard errors of the intercept and
       # of spatially structured covariates in our simulations, as in sdmTMB)
       par <- c(sd.terms, if (has.disp) phi, field.est)
-      keep <- c(which(sd.terms > 1e-4), if (has.disp) q + which(phi > lap$disp.lower + 1e-3),
+      keep <- c(which(sd.terms * sqrt(scale.factors) > 1e-4), if (has.disp) q + which(phi > lap$disp.lower + 1e-3),
                 q + n.disp + field.keep)
-      reml.cov <- if (length(keep)) pglmm_laplace_reml_cov(lap, state, par, keep, fields = fields)
+      reml.cov <- if (length(keep)) pglmm_laplace_reml_cov(lap, state, par, keep, fields = fields, unit = par.unit)
       pos.zi <- match(q + zi.at, keep)
       if (!is.null(reml.cov)) {
         B.cov <- B.cov + reml.cov$J %*% reml.cov$V %*% t(reml.cov$J)
@@ -1476,7 +1509,8 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
           zi.var <- reml.cov$V[pos.zi, pos.zi, drop = FALSE]
         }
       } else if (lap$nzi) {
-        zi.cov <- pglmm_laplace_hess_cov(lap, state, par, keep, list(q + nzi.at), REML = TRUE, fields = fields)[[1]]
+        zi.cov <- pglmm_laplace_hess_cov(lap, state, par, keep, list(q + nzi.at), REML = TRUE, fields = fields,
+                                         unit = par.unit)[[1]]
       }
     }
   } else {
@@ -1545,7 +1579,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       # even in them, so that its second derivatives with b are zero at zero),
       # as is a dispersion at (nearly) zero (e.g. the poisson model for negative
       # binomial models)
-      keep <- c(cols.X, p + which(sd.terms > 1e-4), if (has.disp) p + q + which(phi > lap$disp.lower + 1e-3),
+      keep <- c(cols.X, p + which(sd.terms * sqrt(scale.factors) > 1e-4), if (has.disp) p + q + which(phi > lap$disp.lower + 1e-3),
                 p + q + n.disp + field.keep)
       # (the derivatives of the mode at the estimates, for the starts of the
       # mode searches at the points of the differences)
@@ -1562,7 +1596,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       joint <- length(zi.at) && all(pos.zi.B %in% keep)
       hess.cov <- pglmm_laplace_hess_cov(lap, state, c(nlminb.fit$par, field.est), keep,
                                    c(list(cols.X, p + q + nzi.at), if (joint) list(c(cols.X, pos.zi.B))),
-                                   REML = FALSE, fields = fields)
+                                   REML = FALSE, fields = fields, unit = c(rep(1, p), par.unit))
       B.cov <- hess.cov[[1]]
       if (lap$nzi) zi.cov <- hess.cov[[2]]
       if (joint && !is.null(hess.cov[[3]])) {

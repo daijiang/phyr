@@ -628,3 +628,27 @@ test_that("the data are checked first, with clear messages", {
     expect_error(pglmm(f, d2, cov_ranef = list(sp = phy), sparse = sparse), "only in spaces")
   }
 })
+
+test_that("variances that the data do not determine are bounded, with a warning", {
+  set.seed(1)
+  phy <- ape::rcoal(15, tip.label = paste0("sp", 1:15))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:10), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  d$pa <- as.numeric(d$sp == "sp1") # all the presences in one species
+  fit <- function(...) {
+    pglmm(pa ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial", cov_ranef = list(sp = phy), ...)
+  }
+  # (REML: an error, the variance going to 1e16)
+  expect_warning(m <- fit(REML = TRUE), "standard deviation of .*1\\|sp.* is very large")
+  expect_lte(max(sqrt(m$s2r)), 100 * (1 + 1e-8))
+  expect_true(all(is.finite(m$B.se)))
+  expect_warning(fit(REML = FALSE), "standard deviation of 1\\|sp is very large")
+  # (the bound is that of the values of the terms: not for a covariate with small units)
+  d$count <- rpois(nrow(d), exp(rnorm(15)[match(d$sp, phy$tip.label)] * d$x))
+  d$x.small <- d$x * 1e-6
+  expect_no_warning(m1 <- pglmm(count ~ x + (x | sp), data = d, family = "poisson", add.obs.re = FALSE))
+  expect_no_warning(m2 <- pglmm(count ~ x + (x.small | sp), data = d, family = "poisson", add.obs.re = FALSE))
+  expect_gt(m1$s2r, 0.1)
+  expect_equal(m2$s2r * 1e-12, m1$s2r, tolerance = 1e-4, ignore_attr = TRUE)
+  expect_equal(m2$logLik, m1$logLik, tolerance = 1e-7)
+})

@@ -1713,8 +1713,7 @@ pglmm_engine_sparse_pql <- function(model) {
   B.init <- matrix(as.numeric(B.init), ncol = 1)
   B <- solve(x.scaling$A, B.init)
   # scale factors of the variances (terms, then 1|obs), for nlminb()
-  scale.factors <- c(vapply(terms, function(z) z$mean.diag, 1), if (has.obs) 1)
-  scale.factors[!is.finite(scale.factors) | scale.factors <= 0] <- 1
+  scale.factors <- c(pglmm_sparse_sf(terms), if (has.obs) 1)
   use.grad <- optimizer %in% c("nlminb", "lbfgs")
   # starting values: 0.25 (by default) for the variances, or with nlminb()
   # for the variances multiplied by the scale factors
@@ -2103,11 +2102,14 @@ pglmm_s2_init <- function(s2.init, q, resid = FALSE) {
   rep_len(s2.init, q)
 }
 
-# Scale factors of the terms (the mean diagonal of their standardized
-# covariance matrices), by which their variances are multiplied for the
-# optimization
+# Scale factors of the terms, by which their variances are multiplied for the
+# optimization: the mean diagonal of their standardized covariance matrices,
+# times the mean square of the covariate of random slopes, i.e. the variances
+# of the values of the terms (with a covariate in small units, e.g. a sd of
+# 1e-6, the variance of its slope is very large, and the optimizer stayed at
+# zero, with a log-likelihood 38 to 250 units below the maximum)
 pglmm_sparse_sf <- function(terms) {
-  scale.factors <- vapply(terms, function(z) z$mean.diag, 1)
+  scale.factors <- vapply(terms, function(z) z$mean.diag * pglmm_rms(z$Z)^2, 1)
   scale.factors[!is.finite(scale.factors) | scale.factors <= 0] <- 1
   scale.factors
 }

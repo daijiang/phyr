@@ -858,3 +858,28 @@ test_that("the information matrix of gaussian models is the average of the obser
     expect_equal(unname(info), unname(dense), tolerance = 1e-5)
   }
 })
+
+test_that("random slopes do not depend on the units of their covariate", {
+  set.seed(1)
+  d <- data.frame(sp = rep(paste0("sp", 1:15), 10), x = rnorm(150))
+  e <- rnorm(15)[match(d$sp, unique(d$sp))] * d$x
+  d$count <- rpois(150, exp(e))
+  d$y <- e + rnorm(150)
+  for (response in c("y", "count")) for (REML in c(TRUE, FALSE)) {
+    fit <- function(k) {
+      d$z <- d$x * k
+      pglmm(as.formula(paste(response, "~ x + (z | sp) + (1 | sp)")), data = d, REML = REML, add.obs.re = FALSE,
+            family = if (response == "y") "gaussian" else "poisson")
+    }
+    ref <- fit(1)
+    # (with small units, the variance of the slope stayed at zero; with large
+    # ones, it was taken as zero for the standard errors and the messages)
+    for (k in c(1e-6, 1e5)) {
+      m <- fit(k)
+      expect_equal(m$logLik, ref$logLik, tolerance = 1e-7)
+      expect_equal(m$s2r * c(k^2, 1), ref$s2r, tolerance = 1e-3)
+      expect_equal(m$B.se, ref$B.se, tolerance = 1e-4)
+      expect_equal(attr(pglmm_is_singular(m), "terms"), attr(pglmm_is_singular(ref), "terms"))
+    }
+  }
+})

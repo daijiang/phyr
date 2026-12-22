@@ -1527,6 +1527,9 @@ pglmm_boundary_terms <- function(x, tol = 1e-4) {
     ok <- is.finite(scale.terms) & scale.terms > 0
     scale.factors[ok] <- scale.terms[ok]
   }
+  # (sparse code: those of the optimizer, with the units of the covariates of
+  # random slopes, see pglmm_sparse_sf())
+  if (length(x$sparse$sf) == length(sd.terms)) scale.factors <- x$sparse$sf
   names(sd.terms)[is.finite(sd.terms) & sd.terms * sqrt(scale.factors) < tol]
 }
 
