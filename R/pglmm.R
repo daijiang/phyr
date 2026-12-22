@@ -1976,10 +1976,10 @@ NULL
 #'   by what you need from the fit, not by the size of the data:
 #'   \itemize{
 #'   \item \code{bayes = FALSE} is faster at all the sizes we tried: \code{bayes = TRUE} took
-#'     2 to 5 times as long for most families (INLA also has a fixed cost of 1 to 2 seconds per
-#'     fit), e.g. 8 to 45 s versus 35 to 136 s for 100,000 observations (2000 species, 50
-#'     sites; see the vignette "Performance benchmark"), and the ratio did not decrease with the
-#'     size of the data (beta models were the exception, at about the same time). Its estimates
+#'     2 to 6 times as long (INLA also has a fixed cost of 1 to 2 seconds per fit; up to 30
+#'     times for gaussian models with complete data), e.g. 7 to 23 s versus 42 to 97 s for
+#'     100,000 observations (2000 species, 50 sites; see the vignette "Performance benchmark"),
+#'     and the ratio did not decrease with the size of the data. Its estimates
 #'     and log-likelihood are those of \code{lme4} and \code{glmmTMB}, and it gives REML
 #'     estimates, likelihood ratio tests (\code{anova()}, [pglmm_profile_LRT()],
 #'     [pglmm_boot_LRT()]), profile likelihood intervals of the variances (\code{confint()}),

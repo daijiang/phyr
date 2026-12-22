@@ -262,7 +262,7 @@ With phylogenies in `cov_ranef`, `pglmm()` uses the sparse precision
 matrix of the phylogeny (`sparse = TRUE`, the default when possible), so
 that time and memory grow about linearly with the number of species. For
 example, binomial and poisson models with 5000 species at 20 sites
-(80,000 observations) are fitted by maximum likelihood in about 6
+(80,000 observations) are fitted by maximum likelihood in about 3
 seconds, with the same estimates as `glmmTMB()`, which needs about 11
 minutes for these models:
 

@@ -48,6 +48,7 @@
 
 ## Faster
 
+* `pglmm()` with nested terms and thousands of species: the matrices are ordered in two ways before the factorizations, and the one with fewer operations is used, with the same likelihood and estimates (2000 species at 20 sites: 10.7 s to 6 s for a binomial model, 6.2 s to 3.2 s for a gaussian one).
 * `pglmm()`: fits of small data sets are up to 8 times faster (560 observations of 40 species, `(1 | sp) + (1 | site)`: 0.11 s to 0.013 s for a gaussian model, 0.13 s to 0.03 s for a poisson one): the choice between sparse and dense factorizations ran garbage collections that took most of their time.
 * Fits of `pglmm()` with nested terms of a mesh, or of a phylogeny in data without all the combinations, do not build nor keep the precision matrix of all the nodes any more: fits with a mesh are 1.2 to 1.6 times faster and 8 to 39 times smaller (100 species at 100 sites: 213 MB to 5.5 MB). `ranef(condVar = TRUE)` of fits with `sp__@site__` is about 10 times faster, and `simulate(re.form = NA)` takes hundredths of a second instead of up to 20 seconds. `predict(se.fit = TRUE)` of these fits does not need the matrix either, also for new sites and combinations, and is 7 to 10 times faster for fits with `sp__@site__`.
 * `pglmm()` with nested terms of a mesh (`(1 | sp__@site__)`, `(1 | sp@site__)`) in data without all the combinations: the parameters are estimated without the values of the field that no observation needs, with the same likelihood and estimates: fits are up to 2 times (`sp__@site__`) and 6 times (`sp@site__`) faster with 10% of the combinations, and bootstrap refits as much.
@@ -89,6 +90,7 @@
 ## Documentation
 
 * `?pglmm` is shorter: the details of the families, of how models are fitted and of the Bayesian fits are in the new topics `?"pglmm-families"`, `?"pglmm-engines"` and `?"pglmm-bayes"`. All help pages have examples.
+* The vignette "Performance benchmark" has the times of this version, compared with those of phyr 1.9.1, and new comparisons with glmmTMB and sdmTMB for small data, all families, and models of space and time.
 * The vignette "Usage of pglmm()" starts with the data and a first model; the README no longer lists the changes of each version (see this file).
 * `?pglmm`, the vignette and the README say when to use `bayes = TRUE`: both fits give similar estimates, and `bayes = FALSE` is faster at all sizes, so use INLA for posterior distributions, not for large data.
 
