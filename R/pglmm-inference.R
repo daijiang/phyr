@@ -594,7 +594,9 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
 pglmm_profile_fun <- function(object) {
   sparse.info <- object$sparse
   if (is.null(sparse.info) || is.null(sparse.info$pre)) return(NULL)
-  setup <- sparse.info$pre
+  # (nested terms with a mesh: with its values at the sites, as the fit)
+  reduced <- pglmm_field_restore_reduced(object, start = "fit")
+  setup <- if (is.null(reduced)) sparse.info$pre else reduced$setup
   var.corr <- VarCorr(object)
   vnames <- rownames(var.corr)
   scale.factors.all <- object$scale_factors
@@ -799,12 +801,12 @@ pglmm_profile_fun <- function(object) {
   M <- setup$M
   M@factors <- list()
   # (none for dense factorizations, see pglmm_dense_factor())
-  if (!isTRUE(setup$dense)) {
+  if (!isTRUE(setup$dense) && is.null(reduced)) {
     setup$L <- Matrix::Cholesky(M, perm = TRUE, LDL = isTRUE(setup$ldl), super = !isTRUE(setup$ldl))
   }
   if (pglmm_is_laplace(object)) lap$pre <- setup
   if (!is.null(object$sparse$fields) && is.null(object$samp_var)) {
-    fields <- pglmm_field_restore(object, setup, start = "fit")
+    fields <- if (is.null(reduced)) pglmm_field_restore(object, setup, start = "fit") else reduced$fields
   }
 
   ll.hat <- unname(ll(par.hat))
@@ -992,7 +994,9 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
   }
   # the symbolic factorization (and the positions of the entries of M^-1 of
   # the gradients), once
-  setup <- pglmm_sparse_with_L(sparse.info$pre)
+  # (nested terms with a mesh: with its values at the sites, as the fit)
+  reduced <- pglmm_field_restore_reduced(object, start)
+  setup <- if (is.null(reduced)) pglmm_sparse_with_L(sparse.info$pre) else reduced$setup
   REML <- isTRUE(object$REML)
   control.fit <- sparse.info$control
   X <- object$X
@@ -1024,7 +1028,7 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     offset.values <- pglmm_offset(object) # (the model is fitted to y - offset)
     # spatial terms: their ranges are estimated again (from the starting
     # values of the fit, or its estimates with start = "fit")
-    fields <- if (!is.null(sparse.info$fields)) pglmm_field_restore(object, setup, start)
+    fields <- if (!is.null(reduced)) reduced$fields else if (!is.null(sparse.info$fields)) pglmm_field_restore(object, setup, start)
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
@@ -1060,7 +1064,13 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     if (length(var.init) != length(lower)) return(NULL)
     var.init <- pmax(var.init, lower)
     # spatial terms: their ranges are estimated again (as for gaussian fits)
-    fields <- if (!is.null(sparse.info$fields)) pglmm_field_restore(object, setup, start) else list()
+    fields <- if (!is.null(reduced)) {
+      reduced$fields
+    } else if (!is.null(sparse.info$fields)) {
+      pglmm_field_restore(object, setup, start)
+    } else {
+      list()
+    }
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")

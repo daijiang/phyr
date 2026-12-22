@@ -67,6 +67,26 @@ pglmm_field_matrix <- function(field, x) {
   out
 }
 
+# dQ V for the derivative dQ of the precision matrix of field in its parameter
+# l (at its parameters; dvalues: field$dvalues(field$par)) and a matrix V. For
+# the Kronecker products of nested terms, (Q2 x Q1) vec(W) = vec(Q1 W Q2),
+# with dQ for the factor that has the parameter: without the matrix of the
+# product, which can have millions of entries.
+pglmm_field_dQ_mult <- function(field, V, l = 1L, dvalues = NULL) {
+  V <- as.matrix(V)
+  if (!identical(field$type, "kron")) {
+    if (is.null(dvalues)) dvalues <- field$dvalues(field$par)
+    return(as.matrix(pglmm_field_matrix(field, dvalues[, l]) %*% V))
+  }
+  Q <- lapply(field$factors, function(z) {
+    if (length(z$par)) pglmm_field_matrix(z, z$dvalues(field$par)[, l]) else pglmm_field_matrix(z, z$values(z$par))
+  })
+  n1 <- field$factors[[1]]$n
+  matrix(vapply(seq_len(ncol(V)), function(col) {
+    as.vector(as.matrix(Q[[1]] %*% matrix(V[, col], n1)) %*% Q[[2]])
+  }, numeric(field$n)), ncol = ncol(V))
+}
+
 # field with its pattern as a symmetric sparse matrix, and the order of its
 # entries (i, j) in it
 pglmm_field_pattern <- function(field) {
@@ -163,7 +183,7 @@ pglmm_field_fixed <- function(Q, logdetQ) {
     if (is.null(chol.Q)) chol.Q <<- Matrix::Cholesky(pglmm_field_Q(field), perm = TRUE, LDL = FALSE, super = FALSE)
     pglmm_sample_precision(chol.Q, n, nsim)
   }
-  field
+  pglmm_field_pattern(field)
 }
 
 # The Kronecker product kronecker(Q2, Q1) of the fields f2 and f1 of the two
@@ -196,15 +216,22 @@ pglmm_field_kron <- function(f2, f1) {
   i <- f2$i[e2] * n1 + i1
   j <- f2$j[e2] * n1 + j1
   rm(i1, j1)
+  e1 <- as.integer(e1)
+  e2 <- as.integer(e2)
   which.par <- if (length(f2$par)) 2L else 1L
   field <- list(
     type = "kron", n = n1 * n2, i = as.integer(i), j = as.integer(j), factors = list(f1, f2),
     values = function(par) {
-      f2$values(if (which.par == 2L) par else f2$par)[e2] * f1$values(if (which.par == 1L) par else f1$par)[e1]
+      kron_values_cpp(f2$values(if (which.par == 2L) par else f2$par),
+                      f1$values(if (which.par == 1L) par else f1$par), e2, e1)
     },
     dvalues = function(par) {
-      if (which.par == 2L) f2$dvalues(par)[e2, , drop = FALSE] * f1$values(f1$par)[e1]
-      else f1$dvalues(par)[e1, , drop = FALSE] * f2$values(f2$par)[e2]
+      d <- if (which.par == 2L) f2$dvalues(par) else f1$dvalues(par)
+      fixed <- if (which.par == 2L) f1$values(f1$par) else f2$values(f2$par)
+      out <- vapply(seq_len(ncol(d)), function(l) {
+        if (which.par == 2L) kron_values_cpp(d[, l], fixed, e2, e1) else kron_values_cpp(fixed, d[, l], e2, e1)
+      }, numeric(length(e1)))
+      matrix(out, ncol = ncol(d))
     },
     par = if (which.par == 2L) f2$par else f1$par,
     lower = if (which.par == 2L) f2$lower else f1$lower,
@@ -432,8 +459,7 @@ pglmm_field_LL_grad <- function(setup, fields, evaluation, REML,
     tr.Minv.dQ <- as.vector(crossprod(f$mult * Minv.fields[[i.field]], dQ.values))
     U.k <- evaluation$U[setup$cols[[f$k]], , drop = FALSE]
     vapply(seq_len(ncol(dQ.values)), function(l) {
-      dQ <- pglmm_field_matrix(field, dQ.values[, l])
-      dG <- as.matrix(Matrix::crossprod(U.k, dQ %*% U.k))
+      dG <- crossprod(U.k, pglmm_field_dQ_mult(field, U.k, l, dQ.values))
       dG.X <- dG[cols.X, cols.X, drop = FALSE]
       d.rss <- dG[col.Y, col.Y] - 2 * sum(dG[col.Y, cols.X] * B) + sum(B * (dG.X %*% B))
       0.5 * (inv.s2 * d.rss + tr.Minv.dQ[l] - dlogdetQ[l] + if (REML) sum(XiVX.inv * dG.X) else 0)
@@ -867,7 +893,7 @@ pglmm_mesh_tree_info <- function(mesh, group.name, levels) {
   if (isTRUE(mesh$share_range)) field$share <- group.name
   list(Q = pglmm_field_Q(field), logdetQ = field$logdet(field$factor(field$par)), field = field, A = mesh$A, tip.label = rownames(mesh$A),
        node.label = paste0("node", seq_len(field$n)), tip.var = rep(1, nrow(mesh$A)), mean.diag = 1,
-       tree = mesh, is.field = TRUE)
+       tree = mesh, is.field = TRUE, reduced = new.env(parent = emptyenv()))
 }
 
 # Error for a spatial or temporal term (grouping variable g) in a model that
@@ -1069,6 +1095,30 @@ pglmm_field_restore <- function(object, setup, start = c("default", "fit")) {
   })
 }
 
+# For the profiles and refits of a fit whose parameters were estimated with
+# its fields reduced to the sites (object$sparse$reduced), the same reduced
+# setup and fields (pglmm_field_reduce()), with the parameters of
+# pglmm_field_restore(); NULL for other fits
+pglmm_field_restore_reduced <- function(object, start = c("default", "fit")) {
+  start <- match.arg(start)
+  if (!isTRUE(object$sparse$reduced)) return(NULL)
+  terms <- pglmm_field_fit_terms(object)[vapply(object$sparse$terms, function(z) z$name, "")]
+  if (any(vapply(terms, function(z) is.null(z) || nrow(z$Z) != nrow(object$X), TRUE))) return(NULL)
+  laplace <- pglmm_is_laplace(object)
+  Y <- if (!laplace) as.numeric(object$Y) - pglmm_offset(object)
+  reduced <- pglmm_field_reduce(terms, NULL, function(z) {
+    pglmm_sparse_setup(object$X, Y, z, weights = laplace, prior.weights = if (!laplace) object$prior.weights)
+  })
+  if (is.null(reduced)) return(NULL)
+  fields <- pglmm_field_terms(reduced$setup, reduced$terms)
+  for (i in seq_along(fields)) {
+    f <- object$sparse$fields[[i]]
+    stopifnot(identical(f$name, fields[[i]]$name))
+    if (start == "fit" || fields[[i]]$field$fixed) fields[[i]]$field$par[] <- f$par
+  }
+  pglmm_field_update(reduced$setup, fields)
+}
+
 # Names of the estimated parameters of the spatial and temporal terms of a
 # fit, as in confint() ("1|site__:range", "1|year__:rho")
 pglmm_field_range_names <- function(object) {
@@ -1163,8 +1213,175 @@ pglmm_field_term_nested <- function(ctx, rt, term1, term2) {
     name = rt$name, group = group.name, lhs = rt$lhs, phy = rt$phy, nested = TRUE, repulsion = rt$repulsion,
     Z = Z, Q = pglmm_field_Q(field), logdetQ = field$logdet(field$factor(field$par)), aux = list(),
     field = field, labels = labels, A.levels = Z[first, , drop = FALSE],
-    col.labels = list(term1$col.labels, term2$col.labels), mean.diag = mean(term1$var * term2$var)
+    col.labels = list(term1$col.labels, term2$col.labels), mean.diag = mean(term1$var * term2$var),
+    # (Z and the field with the values of the mesh at the sites only, for
+    # pglmm_field_reduce())
+    reduce = function() {
+      parts <- lapply(list(term1, term2), function(v) if (!is.null(v$reduce)) v$reduce() else v)
+      if (any(vapply(parts, is.null, TRUE))) return(NULL)
+      f1 <- field.of(parts[[1]])
+      f2 <- field.of(parts[[2]])
+      list(Z = as(row_kronecker(rows.of(parts[[1]], f1$n), rows.of(parts[[2]], f2$n)), "CsparseMatrix"),
+           field = pglmm_field_kron(f2, f1))
+    }
   )
+}
+
+# Fields reduced to the sites ----
+#
+# The data depend on the values of a spatial field at the sites only, u = A w
+# (w: the values at the nodes of the mesh; A: the rows of its projector matrix
+# for the sites), with the covariance matrix A Q^-1 A'. The likelihood is thus
+# the same with a field of these values, with the (dense) precision matrix
+# (A Q^-1 A')^-1. For nested terms with a mesh (1|sp__@site__), whose random
+# effects at all pairs of nodes of the mesh and of the phylogeny make most of
+# the time of a fit (580 x 23 = 13340 for 12 species at 40 sites, instead of
+# 40 x 23 = 920; their factorizations are 5 to 200 times faster with 40 to
+# 150 sites), the parameters are estimated with the reduced fields
+# (pglmm_field_reduce()); the fitted model is then that of the mesh, at the
+# estimates. Several sites in the same triangles can have linearly dependent
+# rows in A, and the covariance matrix is then singular: a basis W of the rows
+# is used instead, A = T W (pglmm_mesh_basis()).
+
+# A basis W of the rows of A (sites x nodes), and T with A = T W: for each
+# connected component of sites and nodes (the corners of their triangles), the
+# distinct rows of A when they are linearly independent, otherwise the nodes
+pglmm_mesh_basis <- function(A) {
+  A.entries <- as(as(as(A, "generalMatrix"), "CsparseMatrix"), "TsparseMatrix")
+  nonzero <- A.entries@x != 0
+  i <- A.entries@i[nonzero] + 1L
+  j <- match(A.entries@j[nonzero] + 1L, nodes <- sort(unique(A.entries@j[nonzero] + 1L)))
+  component <- seq_len(nrow(A)) # of each site: the smallest index of its sites
+  repeat {
+    of.node <- as.vector(tapply(component[i], factor(j, levels = seq_along(nodes)), min))
+    new <- pmin(component, as.vector(tapply(of.node[j], factor(i, levels = seq_along(component)), min)))
+    if (identical(new, component)) break
+    component <- new
+  }
+  A <- as.matrix(A[, nodes, drop = FALSE])
+  parts <- lapply(split(seq_along(component), component), function(sites) {
+    cols <- which(colSums(A[sites, , drop = FALSE] != 0) > 0)
+    A.part <- A[sites, cols, drop = FALSE]
+    key <- apply(A.part, 1, paste, collapse = " ")
+    basis <- A.part[!duplicated(key), , drop = FALSE]
+    singular.values <- if (nrow(basis) <= length(cols)) svd(basis, nu = 0, nv = 0)$d else 0
+    if (min(singular.values) > 1e-3 * max(singular.values)) {
+      list(sites = sites, cols = cols, W = basis, T = diag(nrow(basis))[match(key, unique(key)), , drop = FALSE])
+    } else {
+      list(sites = sites, cols = cols, W = diag(length(cols)), T = A.part)
+    }
+  })
+  sparse <- function(M) as(as(M, "generalMatrix"), "CsparseMatrix")
+  W <- sparse(Matrix::bdiag(lapply(parts, `[[`, "W")))
+  T <- sparse(Matrix::bdiag(lapply(parts, `[[`, "T")))
+  # (the rows of T in the order of the sites, the columns of W in that of the nodes)
+  cols <- unlist(lapply(parts, `[[`, "cols"))
+  W <- as(W, "TsparseMatrix")
+  W <- Matrix::sparseMatrix(i = W@i + 1L, j = nodes[cols[W@j + 1L]], x = W@x, dims = c(nrow(W), ncol(A.entries)))
+  T <- T[order(unlist(lapply(parts, `[[`, "sites"))), , drop = FALSE]
+  list(W = W, T = T)
+}
+
+# The field W w of the values w of a field with a sparse precision matrix Q
+# (pglmm_field_spde()): its covariance matrix is C = W Q^-1 W', and with
+# S = Q^-1 W', its precision matrix Qr = C^-1 has the derivatives
+#   dQr = -Qr dC Qr = Qr S' dQ S Qr, d log|Qr| = -tr(Qr dC) = tr(Qr S' dQ S)
+pglmm_field_reduced <- function(field, W) {
+  r <- nrow(W)
+  Wt <- Matrix::t(W)
+  upper <- which(upper.tri(diag(r), diag = TRUE))
+  # (the matrices for the last parameters: used by values(), dvalues(), ...)
+  cache <- new.env(parent = emptyenv())
+  at <- function(par) {
+    if (!identical(cache$par, unname(par))) {
+      cache$par <- NULL
+      S <- as.matrix(Matrix::solve(field$factor(par), Wt, system = "A"))
+      C <- as.matrix(W %*% S)
+      R <- chol((C + t(C)) / 2)
+      cache$state <- list(C = C, S = S, Q = chol2inv(R), logdet = -2 * sum(log(diag(R))))
+      cache$dSS <- NULL
+      cache$par <- unname(par)
+    }
+    cache$state
+  }
+  # S' dQ S (one parameter)
+  dSS <- function(par) {
+    state <- at(par)
+    if (is.null(cache$dSS)) {
+      cache$dSS <- crossprod(state$S, as.matrix(pglmm_field_matrix(field, field$dvalues(par)[, 1]) %*% state$S))
+    }
+    cache$dSS
+  }
+  out <- field[c("par", "lower", "upper", "fixed", "what", "natural", "unnatural", "k")]
+  if (!is.null(field$share)) out$share <- field$share
+  pglmm_field_pattern(c(out, list(
+    type = "reduced", n = r, i = as.integer((upper - 1L) %% r), j = as.integer((upper - 1L) %/% r),
+    values = function(par) at(par)$Q[upper],
+    dvalues = function(par) {
+      Q <- at(par)$Q
+      matrix((Q %*% dSS(par) %*% Q)[upper], ncol = 1)
+    },
+    factor = function(par) at(par),
+    logdet = function(state) state$logdet,
+    dlogdet = function(par, state) if (length(par)) sum(state$Q * dSS(par)) else numeric(0)
+  )))
+}
+
+# The reduced field of the mesh of tree.info (pglmm_mesh_tree_info()) for the
+# sites (levels) of the data, with the rows T of the sites, computed once for
+# all the terms of the mesh; NULL when the basis is as large as the mesh
+pglmm_mesh_reduced <- function(tree.info, levels) {
+  cache <- tree.info$reduced
+  if (is.null(cache$computed)) {
+    cache$computed <- TRUE
+    basis <- pglmm_mesh_basis(tree.info$A[levels, , drop = FALSE])
+    if (nrow(basis$W) < tree.info$field$n) {
+      rownames(basis$T) <- levels
+      cache$value <- list(field = pglmm_field_reduced(tree.info$field, basis$W), T = basis$T)
+    }
+  }
+  cache$value
+}
+
+# The setup (pglmm_sparse_setup(), from the function make.setup of the terms)
+# and the terms with the fields reduced to the sites, for the estimation of
+# the parameters of a model with nested terms of a mesh; NULL when there are
+# none, or when it would not be faster than the setup of the meshes (setup;
+# NULL: not checked), from the numbers of operations of their factorizations
+# (e.g. with more sites than nodes), or would need too much memory
+pglmm_field_reduce <- function(terms, setup, make.setup) {
+  if (!any(vapply(terms, function(z) isTRUE(z$nested) && !is.null(z$reduce), TRUE))) return(NULL)
+  terms.reduced <- lapply(terms, function(z) {
+    if (is.null(z$reduce)) return(z)
+    parts <- z$reduce()
+    if (is.null(parts)) return(NULL)
+    z[names(parts)] <- parts
+    z
+  })
+  if (any(vapply(terms.reduced, is.null, TRUE))) return(NULL)
+  if (sum(vapply(terms.reduced, function(z) if (is.null(z$field)) 0 else length(z$field$i), 1)) > 2e7) return(NULL)
+  operations <- function(s) if (is.null(s$L)) s$qa^3 / 3 else sum(as.numeric(s$L@colcount)^2)
+  if (!is.null(setup)) {
+    # (at least those of the dense blocks of each level of the other variable)
+    blocks <- vapply(terms.reduced, function(z) {
+      if (is.null(z$field) || !identical(z$field$type, "kron")) return(0)
+      sizes <- vapply(z$field$factors, function(f) as.numeric(f$n), 1)
+      reduced <- vapply(z$field$factors, function(f) identical(f$type, "reduced"), TRUE)
+      prod(sizes[!reduced]) * sum(sizes[reduced]^3) / 3
+    }, 1)
+    if (sum(blocks) > 0.5 * operations(setup)) return(NULL)
+  }
+  for (k in seq_along(terms.reduced)) {
+    field <- terms.reduced[[k]]$field
+    if (is.null(field) || is.null(terms[[k]]$reduce)) next
+    logdetQ <- tryCatch(field$logdet(field$factor(field$par)), error = function(e) NULL)
+    if (is.null(logdetQ)) return(NULL) # (a singular covariance matrix)
+    terms.reduced[[k]]$Q <- pglmm_field_Q(field)
+    terms.reduced[[k]]$logdetQ <- logdetQ
+  }
+  setup.reduced <- make.setup(terms.reduced)
+  if (!is.null(setup) && operations(setup.reduced) > 0.5 * operations(setup)) return(NULL)
+  list(setup = setup.reduced, terms = terms.reduced)
 }
 
 # The rows (over the columns of the term) of the rows of newdata for a

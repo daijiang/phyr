@@ -189,6 +189,10 @@ csc_tmm_cpp <- function(p, i, x, nrow, B) {
     .Call(`_phyr_csc_tmm_cpp`, p, i, x, nrow, B)
 }
 
+kron_values_cpp <- function(v2, v1, e2, e1) {
+    .Call(`_phyr_kron_values_cpp`, v2, v1, e2, e1)
+}
+
 .three_point <- function(parent, child, len, tip_extra, y, ntip, nnode) {
     .Call(`_phyr_three_point`, parent, child, len, tip_extra, y, ntip, nnode)
 }

@@ -654,3 +654,70 @@ test_that("profiles keep the range within its bounds", {
   range.at <- sqrt(start[length(start)] * fit$spatial$range[[1]]^2)
   expect_lte(range.at, m$range.bounds[2] * (1 + 1e-6))
 })
+
+test_that("fields reduced to the sites: the same likelihood, derivatives and fits as with the mesh", {
+  skip_if_not_installed("fmesher")
+  set.seed(5)
+  phy <- ape::rcoal(6, tip.label = paste0("sp", 1:6))
+  coords <- data.frame(site = paste0("s", 1:15), X = runif(15, 0, 10), Y = runif(15, 0, 10))
+  # (two sites at the same location, and four in one triangle: dependent rows)
+  coords[2, 2:3] <- coords[1, 2:3]
+  coords[4:6, 2:3] <- coords[rep(3, 3), 2:3] + matrix(c(0.01, 0, 0.02, 0, 0.01, 0.01), 3)
+  d <- merge(expand.grid(sp = phy$tip.label, site = coords$site, rep = 1:2, stringsAsFactors = FALSE), coords)
+  d$x <- rnorm(nrow(d))
+  d$g <- 0.3 * d$x + rnorm(6)[match(d$sp, phy$tip.label)] + sin(d$X) + rnorm(90, 0, 0.7)[as.integer(factor(paste(d$sp, d$site)))] +
+    rnorm(nrow(d))
+  d$count <- rpois(nrow(d), exp(d$g / 2))
+  mesh <- pglmm_mesh(~ X + Y, data = coords, group = "site")
+
+  # the basis of the rows of A
+  A <- mesh$A[coords$site, ]
+  basis <- pglmm_mesh_basis(A)
+  expect_equal(as.matrix(basis$T %*% basis$W), as.matrix(A), ignore_attr = TRUE, tolerance = 1e-12)
+  expect_lt(nrow(basis$W), nrow(coords) + 3)
+
+  # the field: its covariance matrix, and the derivatives of Q and log|Q|
+  full <- pglmm_field_spde(mesh)
+  field <- pglmm_field_reduced(full, basis$W)
+  par <- c(log.range = log(2.5))
+  C <- as.matrix(basis$W %*% Matrix::solve(pglmm_field_Q(full, par), Matrix::t(basis$W)))
+  expect_equal(solve(as.matrix(pglmm_field_Q(field, par))), C, ignore_attr = TRUE, tolerance = 1e-7)
+  h <- 1e-5
+  expect_equal((field$values(par + h) - field$values(par - h)) / (2 * h), field$dvalues(par)[, 1], tolerance = 1e-5)
+  logdet <- function(p) field$logdet(field$factor(p))
+  expect_equal(logdet(par), -as.numeric(determinant(C)$modulus), tolerance = 1e-8)
+  expect_equal((logdet(par + h) - logdet(par - h)) / (2 * h), field$dlogdet(par, field$factor(par)), tolerance = 1e-6)
+
+  # products with dQ of Kronecker products, from the factors
+  tree <- phylo_precision(phy)
+  nested <- pglmm_field_kron(pglmm_field_fixed(tree$Q, tree$logdetQ), field)
+  V <- matrix(rnorm(2 * nested$n), ncol = 2)
+  expect_equal(pglmm_field_dQ_mult(nested, V), as.matrix(pglmm_field_matrix(nested, nested$dvalues(nested$par)[, 1]) %*% V),
+               tolerance = 1e-10)
+
+  # fits with and without the reduction, and their profiles and refits
+  fit <- function(family, y, reduced) {
+    if (!reduced) local_mocked_bindings(pglmm_field_reduce = function(...) NULL, .package = "phyr")
+    m <- suppressWarnings(suppressMessages(pglmm(
+      reformulate(c("x", "(1 | sp__)", "(1 | site__)", "(1 | sp__@site__)"), y), data = d, family = family,
+      cov_ranef = list(sp = phy, site = mesh), REML = FALSE, add.obs.re = FALSE
+    )))
+    expect_identical(isTRUE(m$sparse$reduced), reduced)
+    m
+  }
+  for (family in c("gaussian", "poisson")) {
+    y <- if (family == "gaussian") "g" else "count"
+    m <- fit(family, y, TRUE)
+    m0 <- fit(family, y, FALSE)
+    expect_equal(m$logLik, m0$logLik, tolerance = 1e-8)
+    expect_equal(m$B, m0$B, tolerance = 1e-4)
+    expect_equal(m$B.se, m0$B.se, tolerance = 1e-3)
+    expect_equal(fitted(m), fitted(m0), tolerance = 1e-3)
+    expect_equal(m$spatial$range, m0$spatial$range, tolerance = 1e-2)
+    expect_identical(m$sparse$pre$q, m0$sparse$pre$q) # (the fitted model is that of the mesh)
+    expect_equal(pglmm_refitter(m)(d[[y]]), m$logLik, tolerance = 1e-7)
+    profile <- pglmm_profile_fun(m)
+    expect_equal(profile$ll0, m$logLik, tolerance = 1e-7)
+    expect_equal(profile$prof("1|sp__", 0.3), pglmm_profile_fun(m0)$prof("1|sp__", 0.3), tolerance = 1e-6)
+  }
+})

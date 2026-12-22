@@ -126,3 +126,22 @@ NumericMatrix csc_tmm_cpp(const IntegerVector& p, const IntegerVector& i, const 
   }
   return out;
 }
+
+// The values v2[e2] * v1[e1] of a Kronecker product (e2, e1: the 1-based
+// positions of the two factors of each entry)
+// [[Rcpp::export]]
+NumericVector kron_values_cpp(const NumericVector& v2, const NumericVector& v1,
+                              const IntegerVector& e2, const IntegerVector& e1) {
+  const R_xlen_t n = e2.size();
+  const int n1 = v1.size(), n2 = v2.size();
+  if (e1.size() != n) stop("kron_values: lengths differ");
+  NumericVector out(no_init(n));
+  double* po = REAL(out);
+  const double *p1 = REAL(v1), *p2 = REAL(v2);
+  const int *i1 = INTEGER(e1), *i2 = INTEGER(e2);
+  for (R_xlen_t k = 0; k < n; k++) {
+    if (i1[k] < 1 || i1[k] > n1 || i2[k] < 1 || i2[k] > n2) stop("kron_values: position out of range");
+    po[k] = p2[i2[k] - 1] * p1[i1[k] - 1];
+  }
+  return out;
+}

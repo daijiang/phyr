@@ -535,7 +535,13 @@ pglmm_sparse_nested_var <- function(ctx, group.name, phy, repul) {
     if (repul) pglmm_field_stop_term(group.name, "repulsion")
     return(list(A = tree.info$Q, field = tree.info$field, logdetF = tree.info$logdetQ,
                 rows = tree.info$A[match(as.character(group.factor), tree.info$tip.label), , drop = FALSE],
-                var = rep(1, ctx$n), col.labels = NULL))
+                var = rep(1, ctx$n), col.labels = NULL,
+                reduce = function() {
+                  reduced <- pglmm_mesh_reduced(tree.info, levels(group.factor))
+                  if (!is.null(reduced)) {
+                    list(field = reduced$field, rows = reduced$T[as.character(group.factor), , drop = FALSE])
+                  }
+                }))
   }
   i <- match(as.character(group.factor), tree.info$tip.label)
   if (repul && isTRUE(tree.info$is.matrix)) {
@@ -726,7 +732,17 @@ pglmm_sparse_term_simple <- function(ctx, rt) {
       Z = as(Matrix::Diagonal(x = covariate) %*% A.obs, "CsparseMatrix"),
       Q = tree.info$Q, logdetQ = tree.info$logdetQ, field = tree.info$field,
       labels = levels(group.factor), n.levels = nlevels(group.factor), mean.diag = 1,
-      A.levels = tree.info$A[levels(group.factor), , drop = FALSE]
+      A.levels = tree.info$A[levels(group.factor), , drop = FALSE],
+      # (for models that also have nested terms with the mesh)
+      reduce = if (identical(tree.info$field$type, "spde")) {
+        function() {
+          reduced <- pglmm_mesh_reduced(tree.info, levels(group.factor))
+          if (!is.null(reduced)) {
+            list(Z = as(Matrix::Diagonal(x = covariate) %*% reduced$T[as.character(group.factor), , drop = FALSE],
+                        "CsparseMatrix"), field = reduced$field)
+          }
+        }
+      }
     ))
   }
   term <- list(
@@ -1936,8 +1952,20 @@ pglmm_engine_sparse_gaussian <- function(model) {
   # their precision matrices at the estimates
   fields <- pglmm_field_terms(setup, terms)
   if (length(fields)) {
-    optim.result <- pglmm_field_gaussian_optim(setup, fields, scale.factors, pglmm_sparse_pairs(terms), model$REML,
-                                               model$s2.init, reltol, model$maxit, model$verbose, optimizer)
+    # (nested terms with a mesh: estimated with its values at the sites)
+    reduced <- pglmm_field_reduce(terms, setup, function(z) pglmm_sparse_setup(X, Y, z, prior.weights = prior.weights))
+    optim.result <- if (is.null(reduced)) {
+      pglmm_field_gaussian_optim(setup, fields, scale.factors, pglmm_sparse_pairs(terms), model$REML,
+                                 model$s2.init, reltol, model$maxit, model$verbose, optimizer)
+    } else {
+      pglmm_field_gaussian_optim(reduced$setup, pglmm_field_terms(reduced$setup, reduced$terms), scale.factors,
+                                 pglmm_sparse_pairs(terms), model$REML, model$s2.init, reltol, model$maxit,
+                                 model$verbose, optimizer)
+    }
+    if (!is.null(reduced)) {
+      # the setup and the fields of the mesh at the estimates
+      optim.result[c("setup", "fields")] <- pglmm_field_update(setup, fields, unname(optim.result$field.par))
+    }
     setup <- optim.result$setup
     fields <- optim.result$fields
   } else {
@@ -2010,7 +2038,8 @@ pglmm_engine_sparse_gaussian <- function(model) {
       sf = scale.factors, pairs = pglmm_sparse_pairs(terms),
       control = list(reltol = reltol, maxit = model$maxit, optimizer = optimizer),
       terms = pglmm_sparse_keep_terms(terms),
-      fields = if (length(fields)) pglmm_field_keep(fields)
+      fields = if (length(fields)) pglmm_field_keep(fields),
+      reduced = length(fields) && !is.null(reduced) # (pglmm_field_restore_reduced())
     ),
     # spatial terms: their ranges (estimated or fixed), and the parameters
     # estimated (e.g. the log range)

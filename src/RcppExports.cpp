@@ -712,6 +712,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// kron_values_cpp
+NumericVector kron_values_cpp(const NumericVector& v2, const NumericVector& v1, const IntegerVector& e2, const IntegerVector& e1);
+RcppExport SEXP _phyr_kron_values_cpp(SEXP v2SEXP, SEXP v1SEXP, SEXP e2SEXP, SEXP e1SEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type v2(v2SEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type v1(v1SEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type e2(e2SEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type e1(e1SEXP);
+    rcpp_result_gen = Rcpp::wrap(kron_values_cpp(v2, v1, e2, e1));
+    return rcpp_result_gen;
+END_RCPP
+}
 // three_point
 NumericVector three_point(const IntegerVector& parent, const IntegerVector& child, const NumericVector& len, const NumericVector& tip_extra, const NumericVector& y, const int ntip, const int nnode);
 RcppExport SEXP _phyr_three_point(SEXP parentSEXP, SEXP childSEXP, SEXP lenSEXP, SEXP tip_extraSEXP, SEXP ySEXP, SEXP ntipSEXP, SEXP nnodeSEXP) {
@@ -772,6 +786,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_csc_mv_cpp", (DL_FUNC) &_phyr_csc_mv_cpp, 5},
     {"_phyr_csc_tmv_cpp", (DL_FUNC) &_phyr_csc_tmv_cpp, 5},
     {"_phyr_csc_tmm_cpp", (DL_FUNC) &_phyr_csc_tmm_cpp, 5},
+    {"_phyr_kron_values_cpp", (DL_FUNC) &_phyr_kron_values_cpp, 4},
     {"_phyr_three_point", (DL_FUNC) &_phyr_three_point, 7},
     {NULL, NULL, 0}
 };

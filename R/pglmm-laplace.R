@@ -288,7 +288,7 @@ pglmm_laplace_start <- function(point, beta, theta, s2, phi, lap, state, fit.bet
   }
   if (fit.beta) beta <- state$beta
   o <- if (s2 > 0) state$o else rep(0, lap$n)
-  if (all(state$v == 0) && all(o == 0)) return(point(beta, state$v, o))
+  if (all(state$v == 0) && all(o == 0) && is.null(state$eta)) return(point(beta, state$v, o))
   same.u <- if (is.null(state$theta)) state$v else state$v * change.of(state$theta)[lap$pre$term.of.col]
   current <- point(beta, same.u, o)
   if (is.finite(current$pen) && close.to(state$theta)) return(current)
@@ -580,12 +580,11 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
     v.k <- v[cols.k]
     lambda.k <- lambda.v[cols.k]
     vapply(seq_len(ncol(dQ.values)), function(l) {
-      dQ <- pglmm_field_matrix(field, dQ.values[, l])
-      dQv <- as.vector(dQ %*% v.k)
+      dQv <- as.vector(pglmm_field_dQ_mult(field, v.k, l, dQ.values))
       out <- -0.5 * sum(v.k * dQv) - sum(lambda.k * dQv) - 0.5 * tr.Minv.dQ[l] + 0.5 * dlogdetQ[l]
       if (reml) {
         S.k <- S[cols.k, , drop = FALSE]
-        out <- out - 0.5 * sum(G.inv * as.matrix(Matrix::crossprod(S.k, dQ %*% S.k)))
+        out <- out - 0.5 * sum(G.inv * crossprod(S.k, pglmm_field_dQ_mult(field, S.k, l, dQ.values)))
       }
       out
     }, 1)
@@ -742,9 +741,8 @@ pglmm_laplace_curvature <- function(mode, sd.terms, lap, state, fit.beta, phi = 
 # NULL when they are not available
 pglmm_field_direction <- function(f, v) {
   field <- f$field
-  if (length(field$par) != 1 || !field$type %in% c("spde", "ar1", "kron")) return(NULL)
-  dQ <- pglmm_field_matrix(field, field$dvalues(field$par)[, 1])
-  dQv <- as.vector(dQ %*% v)
+  if (length(field$par) != 1 || !field$type %in% c("spde", "ar1", "kron", "reduced")) return(NULL)
+  dQv <- as.vector(pglmm_field_dQ_mult(field, v))
   list(dQv = dQv, Qi.dQv = as.vector(pglmm_field_solve(field, f$state, dQv)))
 }
 
@@ -762,6 +760,7 @@ pglmm_field_solve <- function(field, state, B) {
     left <- as.matrix(pglmm_field_solve(factors[[1]], state[[1]], B))
     return(t(as.matrix(pglmm_field_solve(factors[[2]], state[[2]], t(left)))))
   }
+  if (identical(field$type, "reduced")) return(state$C %*% as.matrix(B))
   chol.Q <- if (methods::is(state, "CHMfactor")) state else Matrix::Cholesky(pglmm_field_Q(field))
   Matrix::solve(chol.Q, B, system = "A")
 }
@@ -1121,9 +1120,19 @@ pglmm_engine_laplace <- function(model) {
   # spatial terms (fields): their parameters (e.g. the range) are estimated
   # with the variances (pglmm_laplace_fit())
   fields <- pglmm_field_terms(setup, terms)
+  # (nested terms with a mesh: estimated with its values at the sites)
+  reduced <- if (length(fields)) {
+    pglmm_field_reduce(terms, setup, function(z) pglmm_sparse_setup(X, NULL, z, weights = TRUE))
+  }
+  lap.fit <- lap
+  fields.fit <- fields
+  if (!is.null(reduced)) {
+    lap.fit <- pglmm_laplace_prep(reduced$setup, X, Y, size, model$family, has.obs, offset, wt = model.data$wt, Zz = zi.X)
+    fields.fit <- pglmm_field_terms(reduced$setup, reduced$terms)
+  }
   fit <- tryCatch(
-    pglmm_laplace_fit(lap, scale.factors, pglmm_sparse_pairs(terms), var.init, B.init, model$REML, reltol,
-                      model$maxit, model$verbose, fields = fields),
+    pglmm_laplace_fit(lap.fit, scale.factors, pglmm_sparse_pairs(terms), var.init, B.init, model$REML, reltol,
+                      model$maxit, model$verbose, fields = fields.fit),
     error = function(e) {
       if (!grepl("NA/NaN|singular", conditionMessage(e))) stop(e)
       phyr_abort("The model could not be fitted: the log-likelihood or the fixed effects could not be computed near the ",
@@ -1139,6 +1148,15 @@ pglmm_engine_laplace <- function(model) {
   B <- fit$B
   B.cov <- fit$B.cov
   sd.terms <- fit$ss
+  if (!is.null(reduced)) {
+    # the setup, the fields and the mode of the mesh at the estimates (the mode
+    # from the linear predictor, which is the same)
+    updated <- pglmm_laplace_fields(lap, fields, unname(fit$field.par))
+    fit[c("setup", "fields")] <- list(updated$lap$pre, updated$fields)
+    state <- list2env(list(beta = B, beta0 = B, v = rep(0, setup$q), o = rep(0, n), eta = fit$md$cur$eta),
+                      parent = emptyenv())
+    fit$md <- pglmm_laplace_mode_final(B, sd.terms, updated$lap, state, phi = fit$phi)
+  }
   if (length(fields)) {
     setup <- fit$setup
     fields <- fit$fields
@@ -1214,7 +1232,8 @@ pglmm_engine_laplace <- function(model) {
       sf = scale.factors, pairs = pglmm_sparse_pairs(terms), phi = if (has.disp) phi,
       control = list(reltol = reltol, maxit = model$maxit),
       terms = pglmm_sparse_keep_terms(terms),
-      fields = if (length(fields)) pglmm_field_keep(fields)
+      fields = if (length(fields)) pglmm_field_keep(fields),
+      reduced = !is.null(reduced) # (pglmm_field_restore_reduced())
     ),
     # spatial terms: their ranges (estimated or fixed), and the parameters
     # estimated (see pglmm_engine_sparse_gaussian())
