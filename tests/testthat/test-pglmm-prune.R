@@ -142,3 +142,66 @@ test_that("nested terms with a mesh: only the values needed, with the same field
   check(count ~ x + (1 | sp) + (1 | sp__@site__), family = "poisson")
   check(count ~ x + (1 | site__) + (1 | sp@site__), family = "poisson")
 })
+
+test_that("fits estimated with reduced terms keep the parts of their setup, and build it when needed", {
+  s <- prune_data(30, 40, 0.3)
+  check <- function(formula, family, cov_ranef) {
+    fit <- function(reduce) {
+      # (without the reduction: fits with the whole setup)
+      if (!reduce) {
+        local_mocked_bindings(pglmm_field_reduce = function(...) NULL, pglmm_prune_terms = function(...) NULL, .package = "phyr")
+      }
+      suppressWarnings(suppressMessages(pglmm(formula, data = s$d, family = family, cov_ranef = cov_ranef, REML = FALSE,
+                                              add.obs.re = FALSE)))
+    }
+    m1 <- fit(TRUE)
+    m0 <- fit(FALSE)
+    expect_false(is.null(m1$sparse$pre$parts))
+    expect_null(m0$sparse$pre$parts)
+    expect_lt(as.numeric(object.size(m1$sparse)), as.numeric(object.size(m0$sparse)) / 2)
+    setup <- pglmm_fit_setup(m1)
+    expect_equal(setup$qx, m0$sparse$pre$qx, tolerance = 1e-3)
+    expect_identical(setup$mi, m0$sparse$pre$mi)
+    expect_equal(setup$logdetQ, m0$sparse$pre$logdetQ, tolerance = 1e-3)
+    expect_equal(setup$ZtXY, m0$sparse$pre$ZtXY, tolerance = 1e-10)
+    expect_equal(ranef(m1, condVar = TRUE), ranef(m0, condVar = TRUE), tolerance = 1e-3)
+    M <- cbind(1, s$d$x)
+    expect_equal(pglmm_sparse_iV_mult(pglmm_sparse_iV_pieces(m1), M), pglmm_sparse_iV_mult(pglmm_sparse_iV_pieces(m0), M),
+                 tolerance = 1e-3, ignore_attr = TRUE)
+    new <- s$d[1:15, ]
+    expect_equal(predict(m1, newdata = new, se.fit = TRUE), predict(m0, newdata = new, se.fit = TRUE), tolerance = 1e-3)
+    expect_equal(pglmm_profile_LRT(m1, re.number = 1)$LR, pglmm_profile_LRT(m0, re.number = 1)$LR, tolerance = 1e-3)
+    # the profiles and refits without the reduction, from the kept fields
+    p <- local({
+      local_mocked_bindings(pglmm_field_restore_reduced = function(...) NULL, .package = "phyr")
+      c(pglmm_profile_fun(m1)$prof(names(m1$sparse$theta)[1], 0.5), pglmm_refitter(m1)(m1$Y))
+    })
+    expect_equal(p, c(pglmm_profile_fun(m1)$prof(names(m1$sparse$theta)[1], 0.5), pglmm_refitter(m1)(m1$Y)), tolerance = 1e-6)
+    # saved and read again
+    file <- tempfile()
+    saveRDS(m1, file)
+    expect_equal(predict(readRDS(file), newdata = new, se.fit = TRUE), predict(m1, newdata = new, se.fit = TRUE))
+    invisible(m1)
+  }
+  check(g ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), "gaussian", list(sp = s$phy))
+  check(count ~ x + (1 | site@sp__), "poisson", list(sp = s$phy))
+  skip_if_not_installed("fmesher")
+  s <- prune_data(8, 12, 0.6)
+  set.seed(6)
+  coords <- data.frame(site = paste0("s", 1:12), X = runif(12, 0, 10), Y = runif(12, 0, 10))
+  mesh <- pglmm_mesh(~ X + Y, data = coords, group = "site", max.edge = c(3, 6))
+  check(g ~ x + (1 | sp__) + (1 | site__) + (1 | sp__@site__), "gaussian", list(sp = s$phy, site = mesh))
+  check(count ~ x + (1 | sp__) + (1 | sp@site__), "poisson", list(sp = s$phy, site = mesh))
+})
+
+test_that("draws from the parts of the setup have the covariance matrix of the terms", {
+  set.seed(8)
+  Q1 <- phylo_precision(ape::rcoal(4))$Q
+  Q2 <- Matrix::forceSymmetric(Matrix::Matrix(crossprod(matrix(rnorm(9), 3)) + diag(3), sparse = TRUE))
+  for (factors in list(list(Q1, Q2), list(Q1, Matrix::Diagonal(3)), list(Matrix::Diagonal(3), Q1))) {
+    v <- pglmm_draw_kron(factors, 40000)
+    V <- solve(as.matrix(Matrix::kronecker(factors[[2]], factors[[1]])))
+    d <- sqrt(diag(V))
+    expect_lt(max(abs(tcrossprod(v) / ncol(v) - V) / tcrossprod(d)), 0.035)
+  }
+})

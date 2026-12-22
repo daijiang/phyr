@@ -92,7 +92,7 @@ test_that("nested terms with a mesh: random effects of the nodes from those at t
     expect_true(m$sparse$reduced)
     # the equations of the conditional modes with the matrix of all the nodes:
     # (Z'WZ + Theta^-1 Q Theta^-1) u = Z'W (working residuals)
-    setup <- m$sparse$pre
+    setup <- pglmm_fit_setup(m)
     theta <- unname(m$sparse$theta)[setup$term.of.col]
     w <- if (family == "gaussian") rep(1, nrow(s$d)) else m$sparse$w
     M <- setup$M

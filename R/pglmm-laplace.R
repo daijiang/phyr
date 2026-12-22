@@ -1061,14 +1061,16 @@ pglmm_engine_laplace <- function(model) {
 
   model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
-                                 model$re.terms, model$re.parsed)
+                                 model$re.terms, model$re.parsed, lazy = TRUE)
   terms <- model.terms$terms
   n.terms <- length(terms)
   nested <- model.terms$nested
-  # (terms estimated with less random effects, see pglmm_field_reduce() and
-  # pglmm_prune_terms())
-  terms.pruned <- if (!pglmm_field_reducible(terms)) pglmm_prune_terms(terms)
-  setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE, factor = !pglmm_field_reducible(terms) && is.null(terms.pruned))
+  # (terms estimated with less random effects, see pglmm_reduce())
+  model.setup <- pglmm_reduce(terms, function(z, factor = TRUE) pglmm_sparse_setup(X, NULL, z, weights = TRUE, factor = factor))
+  reduced <- model.setup$reduced
+  terms <- model.setup$terms
+  # (the setup of the estimation)
+  setup <- if (is.null(reduced)) model.setup$setup else reduced$setup
   q <- n.terms + has.obs
   offset <- model.data$offset # offset() terms of the formula (NULL if none)
   # the model matrix of the zero inflation (ziformula with covariates; NULL for
@@ -1123,28 +1125,10 @@ pglmm_engine_laplace <- function(model) {
   var.init <- pmax(var.init, lower)
   # spatial terms (fields): their parameters (e.g. the range) are estimated
   # with the variances (pglmm_laplace_fit())
-  fields <- pglmm_field_terms(setup, terms)
-  # (nested terms with a mesh: estimated with its values at the sites)
-  cache <- new.env(parent = emptyenv())
-  make.setup <- function(z) pglmm_sparse_setup(X, NULL, z, weights = TRUE)
-  reduced <- if (!is.null(terms.pruned)) {
-    list(setup = make.setup(terms.pruned), terms = terms.pruned)
-  } else if (length(fields)) {
-    pglmm_field_reduce(terms, setup, make.setup, cache)
-  }
-  if (length(fields) && is.null(reduced) && is.null(setup$L)) {
-    setup <- lap$pre <- pglmm_field_not_reduced(setup, cache)
-    fields <- pglmm_field_terms(setup, terms)
-  }
-  lap.fit <- lap
-  fields.fit <- fields
-  if (!is.null(reduced)) {
-    lap.fit <- pglmm_laplace_prep(reduced$setup, X, Y, size, model$family, has.obs, offset, wt = model.data$wt, Zz = zi.X)
-    fields.fit <- pglmm_field_terms(reduced$setup, reduced$terms)
-  }
+  fields <- pglmm_field_terms(setup, if (is.null(reduced)) terms else reduced$terms)
   fit <- tryCatch(
-    pglmm_laplace_fit(lap.fit, scale.factors, pglmm_sparse_pairs(terms), var.init, B.init, model$REML, reltol,
-                      model$maxit, model$verbose, fields = fields.fit),
+    pglmm_laplace_fit(lap, scale.factors, pglmm_sparse_pairs(terms), var.init, B.init, model$REML, reltol,
+                      model$maxit, model$verbose, fields = fields),
     error = function(e) {
       if (!grepl("NA/NaN|singular", conditionMessage(e))) stop(e)
       phyr_abort("The model could not be fitted: the log-likelihood or the fixed effects could not be computed near the ",
@@ -1160,18 +1144,16 @@ pglmm_engine_laplace <- function(model) {
   B <- fit$B
   B.cov <- fit$B.cov
   sd.terms <- fit$ss
-  if (!is.null(reduced)) {
-    # the setup, the fields and the random effects of the mesh at the estimates
-    # (the linear predictor is the same)
-    updated <- pglmm_laplace_fields(lap, fields, unname(fit$field.par))
-    fit$md$cur$v <- pglmm_field_expand(fit$md$cur$v, reduced$setup, updated$lap$pre, fit$fields, reduced$terms)
-    fit[c("setup", "fields")] <- list(updated$lap$pre, updated$fields)
-  }
   if (length(fields)) {
     setup <- fit$setup
     fields <- fit$fields
-    lap$pre <- setup
     pglmm_field_warn_bound(fit$field.par, pglmm_field_par(fields))
+  }
+  if (!is.null(reduced)) {
+    # the parts of the setup of the fit, and the random effects of all its
+    # nodes (the linear predictor is the same)
+    setup <- pglmm_setup_parts(X, terms, fields, weights = TRUE)
+    fit$md$cur$v <- pglmm_field_expand(fit$md$cur$v, reduced$setup, setup, fields, reduced$terms)
   }
   phi <- fit$phi
   mode <- fit$md
@@ -1242,7 +1224,7 @@ pglmm_engine_laplace <- function(model) {
       sf = scale.factors, pairs = pglmm_sparse_pairs(terms), phi = if (has.disp) phi,
       control = list(reltol = reltol, maxit = model$maxit),
       terms = pglmm_sparse_keep_terms(terms),
-      fields = if (length(fields)) pglmm_field_keep(fields),
+      fields = if (length(fields)) pglmm_field_keep(fields, !is.null(reduced)),
       reduced = !is.null(reduced) # (pglmm_field_restore_reduced())
     ),
     # spatial terms: their ranges (estimated or fixed), and the parameters
@@ -1618,12 +1600,13 @@ pglmm_laplace_wt <- function(object) {
 # integrated out; and its dispersion, for families that have one)
 pglmm_laplace_logLik_at <- function(object, sd.terms) {
   sparse.info <- object$sparse
-  lap <- pglmm_laplace_prep(sparse.info$pre, object$X, object$Y, object$size, object$family, sparse.info$has.obs,
+  setup <- pglmm_likelihood_setup(object)
+  lap <- pglmm_laplace_prep(setup, object$X, object$Y, object$size, object$family, sparse.info$has.obs,
                            object$offset, wt = pglmm_laplace_wt(object), Zz = sparse.info$Zz)
   if (lap$has.disp) sd.terms <- c(sd.terms, pglmm_phi_of(object, lap))
   state <- new.env(parent = emptyenv())
   state$beta <- state$beta0 <- as.vector(object$B)
-  state$v <- rep(0, sparse.info$pre$q)
+  state$v <- rep(0, setup$q)
   state$o <- rep(0, nrow(object$X))
   if (isTRUE(object$REML)) {
     pglmm_laplace_ll(sd.terms, lap, state, REML = TRUE)

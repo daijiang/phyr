@@ -410,7 +410,7 @@ pglmm_matrix_hint <- function(what, tree) {
 # code with bayes = FALSE.
 pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag",
                                repulsion = FALSE, phylo_only = FALSE, flow = FALSE,
-                               re.parsed = NULL, kirchhoff = FALSE) {
+                               re.parsed = NULL, kirchhoff = FALSE, lazy = FALSE) {
   standardize_cov <- pglmm_standardize_arg(standardize_cov)
   if (is.null(re.parsed)) re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
   re.terms <- re.parsed$terms
@@ -426,6 +426,7 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
   ctx$standardize_cov <- standardize_cov
   ctx$flow <- flow
   ctx$kirchhoff <- kirchhoff
+  ctx$lazy <- lazy # (see pglmm_terms_complete())
   ctx$trees <- list()
   # repulsion: one value for each phylogenetic variable of nested terms
   re.terms <- pglmm_re_repulsion(re.terms, repulsion)
@@ -605,7 +606,14 @@ pglmm_sparse_term_nested <- function(ctx, rt) {
   col <- (as.numeric(term2$col) - 1) * n.levels1 + term1$col
   first <- !duplicated(col) # combinations in the data, in the order of appearance
   aux.vars <- list()
-  if (any(phy)) {
+  kron.factors <- NULL
+  if (isTRUE(ctx$lazy) && sum(phy) == 1 && !any(repul) && !is.null(list(term1, term2)[[which(phy)]]$tree)) {
+    # (terms that can be pruned, pglmm_prune_term(): the product is not
+    # computed until pglmm_terms_complete())
+    Q <- NULL
+    kron.factors <- list(term1$A, term2$A)
+    logdetQ <- n.levels1 * term2$logdetF + n.levels2 * term1$logdetF
+  } else if (any(phy)) {
     # kronecker(F2, F1) = kronecker(A2, A1) + the parts with U B^-1 U',
     # each written as C B^-1 C' with auxiliary variables (see
     # pglmm_sparse_setup()), e.g. kronecker(A2, U1 B1^-1 U1') =
@@ -650,8 +658,8 @@ pglmm_sparse_term_nested <- function(ctx, rt) {
   term <- list(
     name = rt$name, group = group.name, lhs = lhs, phy = phy, nested = TRUE,
     repulsion = repul,
-    Z = Matrix::sparseMatrix(i = seq_len(n), j = col, x = 1, dims = c(n, nrow(Q))),
-    Q = Q, logdetQ = logdetQ, aux = aux.vars,
+    Z = Matrix::sparseMatrix(i = seq_len(n), j = col, x = 1, dims = c(n, if (is.null(Q)) n.levels1 * n.levels2 else nrow(Q))),
+    Q = Q, kron.factors = kron.factors, logdetQ = logdetQ, aux = aux.vars,
     # the estimates are reported for the combinations in the data
     labels = labels, pick = col[first], mean.diag = mean(term1$var * term2$var)
   )
@@ -748,7 +756,8 @@ pglmm_sparse_term_simple <- function(ctx, rt) {
           reduced <- pglmm_mesh_reduced(tree.info, levels(group.factor))
           if (!is.null(reduced)) {
             list(Z = as(Matrix::Diagonal(x = covariate) %*% reduced$T[as.character(group.factor), , drop = FALSE],
-                        "CsparseMatrix"), field = reduced$field)
+                        "CsparseMatrix"), field = reduced$field,
+                 A.levels = reduced$T[levels(group.factor), , drop = FALSE])
           }
         }
       }
@@ -1960,56 +1969,31 @@ pglmm_engine_sparse_gaussian <- function(model) {
 
   model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
-                                 model$re.terms, model.data$re)
+                                 model$re.terms, model.data$re, lazy = TRUE)
   terms <- model.terms$terms
   n.terms <- length(terms)
   nested <- model.terms$nested
-  # (terms estimated with less random effects, see pglmm_field_reduce() and
-  # pglmm_prune_terms())
-  terms.pruned <- if (!pglmm_field_reducible(terms)) pglmm_prune_terms(terms)
-  setup <- pglmm_sparse_setup(X, Y, terms, prior.weights = prior.weights,
-                              factor = !pglmm_field_reducible(terms) && is.null(terms.pruned))
+  # (terms estimated with less random effects, see pglmm_reduce())
+  make.setup <- function(z, factor = TRUE) pglmm_sparse_setup(X, Y, z, prior.weights = prior.weights, factor = factor)
+  model.setup <- pglmm_reduce(terms, make.setup)
+  reduced <- model.setup$reduced
+  setup <- model.setup$setup # (NULL if reduced)
+  terms <- model.setup$terms
 
   scale.factors <- pglmm_sparse_sf(terms)
   # spatial terms (fields, see pglmm_field_terms()): their parameters (e.g.
   # the range) are optimized with the variances, and setup has the values of
   # their precision matrices at the estimates
-  fields <- pglmm_field_terms(setup, terms)
-  fields.u <- NULL
-  reduced <- NULL
-  if (length(fields) || !is.null(terms.pruned)) {
-    # (nested terms with a mesh: estimated with its values at the sites)
-    cache <- new.env(parent = emptyenv())
-    make.setup <- function(z) pglmm_sparse_setup(X, Y, z, prior.weights = prior.weights)
-    reduced <- if (is.null(terms.pruned)) {
-      pglmm_field_reduce(terms, setup, make.setup, cache)
-    } else {
-      list(setup = make.setup(terms.pruned), terms = terms.pruned)
-    }
-    if (is.null(reduced) && is.null(setup$L)) {
-      setup <- pglmm_field_not_reduced(setup, cache)
-      fields <- pglmm_field_terms(setup, terms)
-    }
-    optim.result <- if (is.null(reduced)) {
-      pglmm_field_gaussian_optim(setup, fields, scale.factors, pglmm_sparse_pairs(terms), model$REML,
-                                 model$s2.init, reltol, model$maxit, model$verbose, optimizer)
-    } else {
-      pglmm_field_gaussian_optim(reduced$setup, pglmm_field_terms(reduced$setup, reduced$terms), scale.factors,
-                                 pglmm_sparse_pairs(terms), model$REML, model$s2.init, reltol, model$maxit,
-                                 model$verbose, optimizer)
-    }
-    if (is.null(reduced)) {
-      setup <- optim.result$setup
-      fields <- optim.result$fields
-    } else {
-      # the setup and the fields of the mesh at the estimates; the fixed
-      # effects and the random effects are those of the reduced setup (setup.u)
-      setup.u <- optim.result$setup
-      fields.u <- optim.result$fields
-      optim.result[c("setup", "fields")] <- pglmm_field_update(setup, fields, unname(optim.result$field.par))
-      setup <- optim.result$setup
-      fields <- optim.result$fields
-    }
+  setup.u <- if (is.null(reduced)) setup else reduced$setup
+  fields <- pglmm_field_terms(setup.u, if (is.null(reduced)) terms else reduced$terms)
+  if (length(fields) || !is.null(reduced)) {
+    optim.result <- pglmm_field_gaussian_optim(setup.u, fields, scale.factors, pglmm_sparse_pairs(terms), model$REML,
+                                               model$s2.init, reltol, model$maxit, model$verbose, optimizer)
+    # setup.u: the setup of the estimation; setup: that of the fit, for
+    # reduced terms only its parts (pglmm_setup_parts())
+    setup.u <- optim.result$setup
+    fields <- optim.result$fields
+    setup <- if (is.null(reduced)) setup.u else pglmm_setup_parts(X, terms, fields, prior.weights = prior.weights)
   } else {
     optimize <- function(setup) {
       pglmm_sparse_gaussian_optim(setup, scale.factors, pglmm_sparse_pairs(terms), model$REML, model$s2.init,
@@ -2023,7 +2007,6 @@ pglmm_engine_sparse_gaussian <- function(model) {
       if (abs(LL - optim.result$LL) > 1e-7 * (1 + abs(LL))) optim.result <- optimize(setup) else optim.result$LL <- LL
     }
   }
-  if (is.null(fields.u)) setup.u <- setup
   theta <- optim.result$theta
   LL <- optim.result$LL
   # (1e10: the value of pglmm_sparse_LL_value() where the likelihood cannot
@@ -2047,7 +2030,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
   th.col <- theta[setup.u$term.of.col]
   u <- th.col * as.vector(pglmm_sparse_solve(evaluation$L, setup.u,
     th.col * as.vector(Matrix::crossprod(setup.u$Z, (if (is.null(prior.weights)) 1 else prior.weights) * H))))
-  if (!is.null(fields.u)) u <- pglmm_field_expand(u, setup.u, setup, fields.u, reduced$terms)
+  if (!is.null(reduced)) u <- pglmm_field_expand(u, setup.u, setup, fields, reduced$terms)
   names(u) <- names(terms)[setup$term.of.col]
 
   if (model$REML) {
@@ -2092,7 +2075,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
       sf = scale.factors, pairs = pglmm_sparse_pairs(terms),
       control = list(reltol = reltol, maxit = model$maxit, optimizer = optimizer),
       terms = pglmm_sparse_keep_terms(terms),
-      fields = if (length(fields)) pglmm_field_keep(fields),
+      fields = if (length(fields)) pglmm_field_keep(fields, !is.null(reduced)),
       reduced = !is.null(reduced) # (pglmm_field_restore_reduced())
     ),
     # spatial terms: their ranges (estimated or fixed), and the parameters
@@ -2264,9 +2247,11 @@ pglmm_sparse_stop <- function(object, what) {
 # with the matrix M = Q + Theta Z' Dw Z Theta of the fit (c = 1 / s2resid and
 # Dw = I for gaussian models; c = 1 and Dw = diag(wt) otherwise). Returns the
 # pieces of pglmm_sparse_iV_mult() and pglmm_sparse_iV_diag().
-pglmm_sparse_iV_pieces <- function(object) {
+# (whole: with the setup of all the nodes of the terms, for new levels; V is
+# the same with that of the reduced terms, see pglmm_likelihood_setup())
+pglmm_sparse_iV_pieces <- function(object, whole = FALSE) {
   sp <- object$sparse
-  setup <- sp$pre
+  setup <- if (whole) pglmm_fit_setup(object) else pglmm_likelihood_setup(object)
   if (!is.null(object$samp_var)) {
     # known sampling variances: D = diag(v + s2_e), Theta absolute
     evaluation <- pglmm_sv_weval(object)
@@ -2341,7 +2326,21 @@ pglmm_sparse_quad_rows <- function(Et, L) {
 # estimates s2_obs V^-1 H, with var = s2_obs - s2_obs^2 diag(V^-1).
 pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
   sp <- object$sparse
-  setup <- sp$pre
+  reduced <- if (condVar && !is.null(sp$pre$parts)) pglmm_field_restore_reduced(object, start = "fit")
+  if (!is.null(reduced)) {
+    # the standard errors with the reduced terms of the fit, which have all the
+    # levels and combinations reported (the setup of the whole terms can be
+    # much larger)
+    out <- pglmm_cond_modes_sparse(object, nodes = nodes)
+    object$sparse$pre <- reduced$setup
+    object$sparse$terms <- pglmm_sparse_keep_terms(reduced$terms)
+    object$sparse$u <- numeric(reduced$setup$q)
+    with.se <- pglmm_cond_modes_sparse(object, condVar = TRUE, nodes = nodes)
+    for (k in setdiff(names(out), "1|obs")) out[[k]]$se <- with.se[[k]]$se
+    if ("1|obs" %in% names(out)) out[["1|obs"]] <- with.se[["1|obs"]]
+    return(out)
+  }
+  setup <- if (condVar) pglmm_fit_setup(object) else sp$pre
   glmm <- object$family != "gaussian"
   has.sv <- !is.null(object$samp_var)
   evaluation <- NULL
@@ -2474,10 +2473,10 @@ pglmm_gaussian_data <- function(formula, data, re.parsed, phylo_only) {
 # formula, or those of random.effects lists (re.terms, from
 # pglmm_sparse_terms_re()); with nested, whether each term is nested
 pglmm_sparse_model_terms <- function(formula, data, cov_ranef, standardize_cov, repulsion,
-                                     phylo_only, re.terms, re.parsed) {
+                                     phylo_only, re.terms, re.parsed, lazy = FALSE) {
   model.terms <- if (is.null(re.terms)) {
     pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
-                       re.parsed = re.parsed)
+                       re.parsed = re.parsed, lazy = lazy)
   } else {
     re.terms
   }

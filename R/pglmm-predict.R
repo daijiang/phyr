@@ -887,7 +887,7 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
                "\"Laplace\"; use re.form = NA for the fixed effects only.")
   }
   sparse.info <- object$sparse
-  iV.pieces <- pglmm_sparse_iV_pieces(object)
+  iV.pieces <- pglmm_sparse_iV_pieces(object, whole = TRUE)
   setup <- iV.pieces$pre
   n <- nrow(newdata)
   q <- setup$q
@@ -1448,12 +1448,16 @@ pglmm_sim_ranef_sparse <- function(object, nsim) {
     phyr_abort("simulate() with re.form = NA is not available yet for models with repulsion ",
                "fitted with sparse = TRUE or method = \"Laplace\".")
   }
-  Q <- setup$M
-  Q@x <- setup$qx
-  Q@factors <- list() # not the factorization of M cached by pglmm_sparse_setup()
-  L <- Matrix::Cholesky(Q, perm = TRUE, LDL = FALSE, super = FALSE)
-  z <- matrix(rnorm(setup$q * nsim), ncol = nsim)
-  v <- as.matrix(Matrix::solve(L, Matrix::solve(L, z, system = "Lt"), system = "Pt"))
+  if (!is.null(setup$parts)) {
+    # (fits with the parts of the setup only, see pglmm_setup_parts())
+    v <- do.call(rbind, lapply(setup$parts, function(z) {
+      if (is.null(z$kron.factors)) pglmm_draw_precision(z$Q, nsim) else pglmm_draw_kron(z$kron.factors, nsim)
+    }))
+  } else {
+    Q <- setup$M
+    Q@x <- setup$qx
+    v <- pglmm_draw_precision(Q, nsim)
+  }
   # standard deviations of the terms: relative to the residual one for
   # gaussian models
   theta.k <- sparse.info$theta * (if (object$family == "gaussian") sqrt(pglmm_gaussian_scale(object)) else 1)
@@ -1462,6 +1466,34 @@ pglmm_sim_ranef_sparse <- function(object, nsim) {
     out <- out + matrix(rnorm(length(out), 0, object$ss[[length(object$ss)]]), ncol = nsim)
   }
   out
+}
+
+# nsim draws (as columns) from N(0, Q^-1), Q sparse
+pglmm_draw_precision <- function(Q, nsim) {
+  if (methods::is(Q, "diagonalMatrix")) return(matrix(rnorm(nrow(Q) * nsim), ncol = nsim) / sqrt(Matrix::diag(Q)))
+  Q@factors <- list() # not the factorization of M cached by pglmm_sparse_setup()
+  L <- Matrix::Cholesky(Q, perm = TRUE, LDL = FALSE, super = FALSE)
+  z <- matrix(rnorm(nrow(Q) * nsim), ncol = nsim)
+  as.matrix(Matrix::solve(L, Matrix::solve(L, z, system = "Lt"), system = "Pt"))
+}
+
+# the same for Q = Q2 x Q1 (factors: Q1, Q2): with draws R1 of N(0, Q1^-1) in
+# the columns of an n1 x n2 matrix, those of its rows for Q2 are R1 S2', with
+# S2 S2' = Q2^-1
+pglmm_draw_kron <- function(factors, nsim) {
+  n1 <- nrow(factors[[1]])
+  n2 <- nrow(factors[[2]])
+  draws <- pglmm_draw_precision(factors[[1]], n2 * nsim)
+  if (methods::is(factors[[2]], "diagonalMatrix")) {
+    return(matrix(draws * rep(rep(1 / sqrt(Matrix::diag(factors[[2]])), each = n1), nsim), ncol = nsim))
+  }
+  Q2 <- factors[[2]]
+  Q2@factors <- list()
+  L <- Matrix::Cholesky(Q2, perm = TRUE, LDL = FALSE, super = FALSE)
+  vapply(seq_len(nsim), function(s) {
+    W <- t(draws[, (s - 1) * n2 + seq_len(n2), drop = FALSE])
+    as.vector(t(as.matrix(Matrix::solve(L, Matrix::solve(L, W, system = "Lt"), system = "Pt"))))
+  }, numeric(n1 * n2))
 }
 
 # nsim draws (as columns) from a multivariate normal distribution with mean zero

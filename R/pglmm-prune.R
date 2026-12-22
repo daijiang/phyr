@@ -49,6 +49,8 @@ pglmm_prune_term <- function(tree, node, other, n.other, node.first) {
                                j = c(seq_len(n.kept), ancestor, pmax(ancestor, inner)),
                                x = c(inv.len, inv.len[inner], -inv.len[inner]), dims = c(n.kept, n.kept), symmetric = TRUE),
       logdetQ = -sum(log(pruned$len)),
+      # (the columns of the combinations in the data, in their order)
+      pick = col[!duplicated((as.numeric(other) - 1) * n.nodes + node)],
       expand = function(u) {
         U <- unprune_tree_cpp(parent, tree$edge.len, node.order, pruned$node, pruned$site, u, n.other)
         as.vector(if (node.first) U else t(U))

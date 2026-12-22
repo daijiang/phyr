@@ -91,14 +91,15 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
                             df, "conditional"))
   }
   if (!is.null(x$sparse)) {
+    setup <- pglmm_likelihood_setup(x)
     if (x$family == "gaussian") {
       n.terms <- length(x$sparse$theta)
-      LR <- pglmm_sparse_LL(par[seq_len(n.terms)], x$sparse$pre, x$REML) -
-        pglmm_sparse_LL(x$ss[seq_len(n.terms)], x$sparse$pre, x$REML)
+      LR <- pglmm_sparse_LL(par[seq_len(n.terms)], setup, x$REML) -
+        pglmm_sparse_LL(x$ss[seq_len(n.terms)], setup, x$REML)
     } else {
       XH <- cbind(x$X, as.vector(x$H))
-      LR <- pglmm_sparse_glmm_LL(par, x$sparse$pre, x$sparse$w, XH, x$REML, x$sparse$has.obs) -
-        pglmm_sparse_glmm_LL(x$ss, x$sparse$pre, x$sparse$w, XH, x$REML, x$sparse$has.obs)
+      LR <- pglmm_sparse_glmm_LL(par, setup, x$sparse$w, XH, x$REML, x$sparse$has.obs) -
+        pglmm_sparse_glmm_LL(x$ss, setup, x$sparse$w, XH, x$REML, x$sparse$has.obs)
     }
     return(pglmm_lrt_result(LR, df, "conditional"))
   }
@@ -596,7 +597,7 @@ pglmm_profile_fun <- function(object) {
   if (is.null(sparse.info) || is.null(sparse.info$pre)) return(NULL)
   # (nested terms with a mesh: with its values at the sites, as the fit)
   reduced <- pglmm_field_restore_reduced(object, start = "fit")
-  setup <- if (is.null(reduced)) sparse.info$pre else reduced$setup
+  setup <- if (is.null(reduced)) pglmm_fit_setup(object) else reduced$setup
   var.corr <- VarCorr(object)
   vnames <- rownames(var.corr)
   scale.factors.all <- object$scale_factors
@@ -999,7 +1000,7 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
   # the gradients), once
   # (nested terms with a mesh: with its values at the sites, as the fit)
   reduced <- pglmm_field_restore_reduced(object, start)
-  setup <- if (is.null(reduced)) pglmm_sparse_with_L(sparse.info$pre) else reduced$setup
+  setup <- if (is.null(reduced)) pglmm_sparse_with_L(pglmm_fit_setup(object)) else reduced$setup
   REML <- isTRUE(object$REML)
   control.fit <- sparse.info$control
   X <- object$X
