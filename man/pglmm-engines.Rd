@@ -112,7 +112,7 @@ the random effects
 variances of the random terms are estimated first with the fixed effects at the mode
 (as \code{glmer(nAGQ = 0)}); this is the final fit with \code{REML = TRUE}, where the
 fixed effects are integrated out (as \code{glmmTMB(REML = TRUE)}) and their covariance
-matrix is conditional on the variances. With \code{REML = FALSE}, the fixed effects and
+matrix includes the uncertainty of the variances. With \code{REML = FALSE}, the fixed effects and
 the variances are then estimated jointly (as \code{glmer(nAGQ = 1)} and
 \code{glmmTMB}), and the covariance matrix of the fixed effects is from the inverse of
 the (numerical) Hessian of the log-likelihood over the fixed effects and the standard

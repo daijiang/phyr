@@ -1909,7 +1909,7 @@ NULL
 #'   variances of the random terms are estimated first with the fixed effects at the mode
 #'   (as \code{glmer(nAGQ = 0)}); this is the final fit with \code{REML = TRUE}, where the
 #'   fixed effects are integrated out (as \code{glmmTMB(REML = TRUE)}) and their covariance
-#'   matrix is conditional on the variances. With \code{REML = FALSE}, the fixed effects and
+#'   matrix includes the uncertainty of the variances. With \code{REML = FALSE}, the fixed effects and
 #'   the variances are then estimated jointly (as \code{glmer(nAGQ = 1)} and
 #'   \code{glmmTMB}), and the covariance matrix of the fixed effects is from the inverse of
 #'   the (numerical) Hessian of the log-likelihood over the fixed effects and the standard
@@ -2031,6 +2031,17 @@ NULL
 #'   "uninformative" sets a very flat one, \eqn{P(sd > 100) = 0.99} (generally not recommended,
 #'   but it may give estimates closer to the maximum likelihood estimates). The residual variance
 #'   of gaussian models keeps the default prior of INLA with all options.
+#'
+#' @section Units of the response (gaussian models):
+#'   INLA's default prior of the residual precision and its numerical methods suit
+#'   responses with a residual standard deviation around 1. INLA is thus given the
+#'   response divided by a power of ten close to its residual standard deviation (from
+#'   [lm()] with the fixed effects), and all its results (also in `inla.model`, except its
+#'   call, `inla.model$.args`) are converted back to the units of the response. Priors given
+#'   with `prior_mu` are in the units of the response. With `control.family`, `control.mode`,
+#'   linear combinations or priors of the fixed effects in `bayes_options`, whose values are
+#'   in the units of the response, the response is given as it is, with a message if its
+#'   residual standard deviation is far from 1.
 #'
 #' @section Starting values (`ML.init`):
 #'   Zero-inflated models with

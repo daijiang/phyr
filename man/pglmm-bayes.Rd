@@ -80,6 +80,19 @@ but it may give estimates closer to the maximum likelihood estimates). The resid
 of gaussian models keeps the default prior of INLA with all options.
 }
 
+\section{Units of the response (gaussian models)}{
+
+INLA's default prior of the residual precision and its numerical methods suit
+responses with a residual standard deviation around 1. INLA is thus given the
+response divided by a power of ten close to its residual standard deviation (from
+\code{\link[=lm]{lm()}} with the fixed effects), and all its results (also in \code{inla.model}, except its
+call, \code{inla.model$.args}) are converted back to the units of the response. Priors given
+with \code{prior_mu} are in the units of the response. With \code{control.family}, \code{control.mode},
+linear combinations or priors of the fixed effects in \code{bayes_options}, whose values are
+in the units of the response, the response is given as it is, with a message if its
+residual standard deviation is far from 1.
+}
+
 \section{Starting values (\code{ML.init})}{
 
 Zero-inflated models with

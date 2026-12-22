@@ -38,13 +38,16 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   family <- fam$family # (the family of INLA)
   family.given <- fam$family.given
   link <- fam$link
+  # gaussian models: INLA gets the response divided by y.scale, and its results
+  # are converted back (see pglmm_bayes_y_scale())
+  y.scale <- pglmm_bayes_y_scale(family, formula, data, prior.weights, bayes_options)
   init <- pglmm_bayes_init(formula, data, family, base_family, link, prior.weights, s2.init, B.init,
-                           p, q, sparse, sparse_terms, random.effects)
+                           p, q, sparse, sparse_terms, random.effects, y.scale)
   B.init <- init$B.init
   s2.init <- init$s2.init
   resid.init <- init$resid.init
   q <- init$q
-  pcprior <- pglmm_bayes_pcprior(prior, family, formula, data, prior.weights, prior_mu, prior_alpha)
+  pcprior <- pglmm_bayes_pcprior(prior, family, formula, data, prior.weights, prior_mu, prior_alpha, y.scale)
 
   if (!is.null(bayes_options$diagonal)) {
     diagonal <- bayes_options$diagonal
@@ -114,7 +117,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   }
   if (any(is.spde)) {
     sigma.prior <- if (prior == "inla.default") {
-      pglmm_bayes_pcprior("pc.prior.auto", family, formula, data, prior.weights, prior_mu, prior_alpha)
+      pglmm_bayes_pcprior("pc.prior.auto", family, formula, data, prior.weights, prior_mu, prior_alpha, y.scale)
     } else {
       pcprior
     }
@@ -144,11 +147,16 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                     vb = inla_vb,
                     s2 = s2.init, diagonal = diagonal,
                     hyper = hyper)
-  argus <- pglmm_bayes_inla_args(environment(), family, base_family, X, Y, mframe, n, p, f_form, sparse,
-                                 inla_A, resid.init, Ntrials, link, prior.weights, verbose,
+  argus <- pglmm_bayes_inla_args(environment(), family, base_family, X, if (y.scale == 1) Y else Y / y.scale,
+                                 mframe, n, p, f_form, sparse, inla_A, resid.init, Ntrials, link, prior.weights, verbose,
                                  bayes_options, calc.DIC, calc.WAIC, posterior.sample,
-                                 return.fitted.marginals)
+                                 return.fitted.marginals, y.scale)
   out <- do.call(INLA::inla, argus)
+  if (y.scale != 1) {
+    out <- pglmm_bayes_unscale(out, y.scale, n = sum(!is.na(Y)),
+                               n.flat = sum(pglmm_bayes_fixed_prec(X, Y, base_family) == 0))
+    s2.init <- s2.init - 2 * log(y.scale) # (log precisions)
+  }
   # the hyperparameters of the likelihood (residual precision, dispersion,
   # zero inflation) are the first rows of summary.hyperpar, read by position
   # below: one fixed in bayes_options$control.family is not in it, and the
@@ -188,7 +196,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   }
 
   hyper.summ <- pglmm_bayes_hyperpar(out, family, base_family, marginal.summ, prior, random.effects,
-                                     if (sparse) sparse_terms)
+                                     if (sparse) sparse_terms, y.scale)
   variances <- hyper.summ$variances
   variances.ci <- hyper.summ$variances.ci
   resid_var <- hyper.summ$resid_var
@@ -347,6 +355,143 @@ pglmm_bayes_response <- function(Y, data, family, base_family) {
   list(Y = Y, Ntrials = Ntrials, prior.weights = prior.weights)
 }
 
+# The scale of the response of gaussian models: INLA gets the response divided
+# by it, and pglmm_bayes_unscale() converts its results back. Two things in
+# INLA are not on the scale of the data: its prior of the residual precision,
+# log-gamma(1, 5e-5), which set the residual variance of responses with small
+# units (a residual sd of 1e-3 or less: a variance 2 times too large, and 90
+# times with 1e-4); and its numerics, which gave wrong variances (or crashed)
+# for responses with large units (a residual sd of 1000 or more), whatever the
+# priors, tolerances and starting values. The scale is the power of ten
+# closest to the residual standard deviation without random terms, so that the
+# responses with common units are given as they are. 1 (no scaling) if
+# bayes_options has priors or values in the units of the response.
+pglmm_bayes_y_scale <- function(family, formula, data, prior.weights, bayes_options) {
+  if (family != "gaussian") return(1)
+  lmod <- pglmm_bayes_init_fit(lm, formula, data, prior.weights)
+  y <- stats::model.response(stats::model.frame(lmod))
+  # (a floor for responses fitted almost exactly by the fixed effects)
+  s <- max(stats::sigma(lmod), 1e-6 * stats::sd(y), na.rm = TRUE)
+  if (!is.finite(s) || s <= 0) return(1)
+  s <- 10^round(log10(s))
+  fixed <- bayes_options$control.fixed
+  in.units <- c("control.family", "control.mode", "control.lincomb", "lincomb")
+  given <- c(intersect(in.units, names(bayes_options)),
+             if (any(grepl("^(prec|mean)", names(fixed)))) "control.fixed")
+  if (s != 1 && length(given)) {
+    phyr_inform("The response is given to INLA in its units, as bayes_options has ", paste(given, collapse = " and "),
+                ". INLA can be inaccurate when the residual standard deviation is far from 1 (here about ",
+                signif(s, 1), "): consider dividing the response by ", signif(s, 1), ".")
+    return(1)
+  }
+  s
+}
+
+# The results of INLA (out) for the response divided by s, in the units of the
+# response: summaries, marginals, the configurations of
+# inla.posterior.sample(), the marginal likelihood, DIC, WAIC and CPO. n: the
+# number of observations; n.flat: the number of fixed effects with a flat
+# prior (whose density, 1 per unit of the effect, depends on the units).
+# out$.args (the call of INLA, with its data and priors) is not converted.
+pglmm_bayes_unscale <- function(out, s, n, n.flat) {
+  values <- function(d, f = s) {
+    cols <- intersect(names(d), c("mean", "sd", "mode", grep("quant$", names(d), value = TRUE)))
+    d[cols] <- d[cols] * f
+    d
+  }
+  # (marginals: the values x, and the densities y)
+  marginal <- function(m, f = s) {
+    if (is.null(m) || !is.matrix(m)) return(m)
+    m[, 1] <- m[, 1] * f
+    m[, 2] <- m[, 2] / f
+    m
+  }
+  marginals <- function(z) {
+    if (is.null(z)) return(NULL)
+    a <- attributes(z)
+    z <- lapply(z, function(m) if (is.list(m)) lapply(m, marginal) else marginal(m))
+    attributes(z) <- a
+    z
+  }
+  for (k in c("summary.fixed", "summary.linear.predictor", "summary.fitted.values", "summary.lincomb.derived")) {
+    if (is.data.frame(out[[k]]) && nrow(out[[k]])) out[[k]] <- values(out[[k]])
+  }
+  out$summary.random <- lapply(out$summary.random, values)
+  for (k in c("marginals.fixed", "marginals.linear.predictor", "marginals.fitted.values", "marginals.random",
+              "marginals.lincomb.derived")) {
+    if (length(out[[k]])) out[[k]] <- marginals(out[[k]])
+  }
+
+  # the hyperparameters: precisions are divided by s^2 and standard deviations
+  # multiplied by s (on INLA's internal scale, their logs are shifted); the
+  # ranges and correlations have no units of the response
+  hyper.names <- rownames(out$summary.hyperpar)
+  is.prec <- startsWith(hyper.names, "Precision for ")
+  is.sd <- startsWith(hyper.names, "Stdev for ")
+  factor.k <- ifelse(is.prec, 1 / s^2, ifelse(is.sd, s, 1))
+  for (i in seq_along(hyper.names)) {
+    cols <- setdiff(names(out$summary.hyperpar), "kld")
+    out$summary.hyperpar[i, cols] <- out$summary.hyperpar[i, cols] * factor.k[i]
+    if (length(out$marginals.hyperpar)) {
+      out$marginals.hyperpar[[i]] <- marginal(out$marginals.hyperpar[[i]], factor.k[i])
+    }
+  }
+  shift.of <- function(internal) {
+    ifelse(startsWith(internal, "Log precision for "), -2 * log(s), ifelse(startsWith(internal, "log(Stdev) for "), log(s), 0))
+  }
+  internal <- rownames(out$internal.summary.hyperpar)
+  if (!is.null(internal)) {
+    cols <- setdiff(names(out$internal.summary.hyperpar), c("sd", "kld"))
+    out$internal.summary.hyperpar[cols] <- out$internal.summary.hyperpar[cols] + shift.of(internal)
+  }
+  internal <- names(out$internal.marginals.hyperpar)
+  for (i in seq_along(internal)) {
+    if (is.matrix(out$internal.marginals.hyperpar[[i]])) {
+      out$internal.marginals.hyperpar[[i]][, 1] <- out$internal.marginals.hyperpar[[i]][, 1] + shift.of(internal[i])
+    }
+  }
+  shift <- shift.of(out$misc$theta.tags)
+  out$mode$theta <- out$mode$theta + shift
+  out$misc$theta.mode <- out$misc$theta.mode + shift
+  out$mode$x <- out$mode$x * s
+  for (k in intersect(names(out$joint.hyper), out$misc$theta.tags)) {
+    out$joint.hyper[[k]] <- out$joint.hyper[[k]] + shift.of(k)
+  }
+  if (!is.null(out$misc$lincomb.derived.covariance.matrix)) {
+    out$misc$lincomb.derived.covariance.matrix <- out$misc$lincomb.derived.covariance.matrix * s^2
+  }
+
+  # the configurations, which inla.posterior.sample() draws from
+  if (!is.null(out$misc$configs)) {
+    out$misc$configs$offsets <- out$misc$configs$offsets * s
+    out$misc$configs$config <- lapply(out$misc$configs$config, function(cf) {
+      cf$theta <- cf$theta + shift
+      for (k in c("mean", "improved.mean")) cf[[k]] <- cf[[k]] * s
+      for (k in c("Q", "Qprior")) if (!is.null(cf[[k]])) cf[[k]] <- cf[[k]] / s^2
+      if (!is.null(cf$Qinv)) cf$Qinv <- cf$Qinv * s^2
+      # (means and variances)
+      for (k in c("APredictor", "Predictor")) {
+        if (length(cf[[k]])) cf[[k]] <- cf[[k]] %*% diag(c(s, s^2)) |> structure(dimnames = dimnames(cf[[k]]))
+      }
+      cf
+    })
+  }
+
+  # the densities of the observations
+  out$mlik <- out$mlik - (n - n.flat) * log(s)
+  for (k in c("dic", "mean.deviance", "deviance.mean", "family.dic")) {
+    if (!is.null(out$dic[[k]])) out$dic[[k]] <- out$dic[[k]] + 2 * n * log(s)
+  }
+  if (!is.null(out$dic$local.dic)) out$dic$local.dic <- out$dic$local.dic + 2 * log(s)
+  if (!is.null(out$waic$waic)) out$waic$waic <- out$waic$waic + 2 * n * log(s)
+  if (!is.null(out$waic$local.waic)) out$waic$local.waic <- out$waic$local.waic + 2 * log(s)
+  if (length(out$cpo$cpo)) out$cpo$cpo <- out$cpo$cpo / s
+  if (length(out$po$po)) out$po$po <- out$po$po / s
+  if (length(out$gcpo$gcpo)) out$gcpo$gcpo <- out$gcpo$gcpo / s
+  out$offset.linear.predictor <- out$offset.linear.predictor * s
+  out
+}
+
 # The family of INLA (family), the family given (family.given) and the link
 # of binomial models (NULL: logit)
 pglmm_bayes_family <- function(family) {
@@ -392,7 +537,7 @@ pglmm_bayes_init_fit <- function(fun, formula, data, prior.weights, ...) {
 # precisions; q: the number of random terms (with the residual variance of
 # gaussian models)
 pglmm_bayes_init <- function(formula, data, family, base_family, link, prior.weights, s2.init, B.init,
-                             p, q, sparse, sparse_terms, random.effects) {
+                             p, q, sparse, sparse_terms, random.effects, y.scale = 1) {
   if (family == "gaussian") q <- q + 1
   # s2.init: one value, or one per random term (and the residual variance)
   if (!is.null(s2.init)) {
@@ -447,7 +592,8 @@ pglmm_bayes_init <- function(formula, data, family, base_family, link, prior.wei
     }
   }
   # (as precisions; variances of 0, e.g. from ML.init, would give infinite ones)
-  s2.init <- log(1 / pmax(s2.init, 1e-4))
+  # (of the response given to INLA, divided by y.scale)
+  s2.init <- log(1 / pmax(s2.init / y.scale^2, 1e-4))
 
   if (family == "gaussian") {
     resid.init <- s2.init[q]
@@ -458,8 +604,9 @@ pglmm_bayes_init <- function(formula, data, family, base_family, link, prior.wei
 }
 
 # The penalized complexity prior of the standard deviations of the random
-# terms (NULL with prior = "inla.default")
-pglmm_bayes_pcprior <- function(prior, family, formula, data, prior.weights, prior_mu, prior_alpha) {
+# terms (NULL with prior = "inla.default"), for the response divided by y.scale
+pglmm_bayes_pcprior <- function(prior, family, formula, data, prior.weights, prior_mu, prior_alpha,
+                                y.scale = 1) {
   pcprior <- NULL
   if (prior == "pc.prior.auto") {
     if (family == "gaussian") {
@@ -482,6 +629,9 @@ pglmm_bayes_pcprior <- function(prior, family, formula, data, prior.weights, pri
     pcprior <- list(prec = list(prior = "pc.prec", param = c(100, 0.99)))
     ## very flat prior, generally not recommended!
   }
+
+  # (the bounds above are in the units of the response, given or from the data)
+  if (!is.null(pcprior)) pcprior$prec$param[1] <- pcprior$prec$param[1] / y.scale
 
   pcprior
 }
@@ -651,7 +801,8 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
 # the objects inla_effects and phyr_inla of env
 pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, f_form, sparse, inla_A,
                                   resid.init, Ntrials, link, prior.weights, verbose, bayes_options,
-                                  calc.DIC, calc.WAIC, posterior.sample, return.fitted.marginals) {
+                                  calc.DIC, calc.WAIC, posterior.sample, return.fitted.marginals,
+                                  y.scale = 1) {
   argus <- c(
     list(
       verbose = verbose,
@@ -705,6 +856,7 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
   # not evaluate non-syntactic names (`my x`) or pkg::fun() terms
   X.names <- paste0("inla_X", seq_len(p))
   offset <- model.offset(mframe)
+  if (!is.null(offset) && y.scale != 1) offset <- offset / y.scale
   if (sparse && !is.null(inla_A)) {
     # the fixed effects (and the offset) only on the first n rows of the
     # latent predictor, zero for the rates of the branches (the nodes of the
@@ -754,7 +906,7 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
 # the residual variance, the dispersion parameter and the zero inflation, with
 # their credible intervals and the name of each hyperparameter (hyper.terms)
 pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior, random.effects,
-                                 sparse_terms = NULL) {
+                                 sparse_terms = NULL, y.scale = 1) {
   # spatial and temporal terms (see pglmm_bayes_field_term()): their ranges
   # ("Range for ...") and AR1 correlations ("Rho for ..."), one row for each
   # term with an estimated one, in the order of the terms, are summarized
@@ -789,7 +941,7 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
   variances.ci <- data.frame(ifelse(is.sd, hyper.ci[, 1]^2, 1 / hyper.ci[, 2]),
                              ifelse(is.sd, hyper.ci[, 2]^2, 1 / hyper.ci[, 1]), row.names = rownames(hyper.ci))
   names(variances.ci) <- c("0.025quant", "0.975quant")
-  if (prior == "inla.default") pglmm_bayes_prior_check(out, variances, family, base_family, random.effects)
+  if (prior == "inla.default") pglmm_bayes_prior_check(out, variances, family, base_family, random.effects, y.scale)
 
   if (family == "gaussian") {
     resid_var <- variances[1]
@@ -985,7 +1137,7 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
   if (family == "gaussian") s2 <- c(s2, v["residual", "Variance"])
   # INLA starts from the log precisions: no zero variances
   s2[is.na(s2)] <- 0.25
-  s2 <- pmax(s2, 1e-4)
+  # (see pglmm_bayes_init())
   # (spatial terms: the ranges, by term)
   list(s2 = s2, B = ml$B[, 1, drop = TRUE], field = ml$spatial)
 }
@@ -1571,11 +1723,11 @@ pglmm_bayes_inv_summary <- function(out, marginal.summ) {
 # that is about the prior shows that the data say little about the variance,
 # and that the prior, which gives most of its weight to variances near 0,
 # decides the estimate: warned, with the terms
-pglmm_bayes_prior_check <- function(out, variances, family, base_family, random.effects) {
+pglmm_bayes_prior_check <- function(out, variances, family, base_family, random.effects, y.scale = 1) {
   summ.hyper <- out$summary.hyperpar
   # (not the precision parameters of Gamma and beta models)
   prec <- grepl("^Precision for ", rownames(summ.hyper))
-  med <- summ.hyper[, "0.5quant"]
+  med <- summ.hyper[, "0.5quant"] * y.scale^2 # (on the scale of the prior)
   hit <- prec & med > 0.5 * log(2) / 5e-5
   if (!any(hit)) return(invisible(NULL))
   # the names of the terms, in the order of the hyperparameters
@@ -1586,7 +1738,7 @@ pglmm_bayes_prior_check <- function(out, variances, family, base_family, random.
   labels.k[grepl("observations", rownames(summ.hyper)) & prec] <- "residual"
   phyr_warn("The posterior of the variance of ", paste(labels.k[hit], collapse = ", "),
             " is about its prior (the default prior of INLA, log-gamma(1, 5e-5) on the precision, ",
-            "which puts most of its weight on variances near 0, about 1e-4): the data do not tell ",
+            "which puts most of its weight on variances near 0, about ", signif(1e-4 * y.scale^2, 1), "): the data do not tell ",
             if (sum(hit) > 1) "these variances" else "this variance",
             " from 0, and the estimate is set by the prior. prior = \"pc.prior.auto\" is a weakly ",
             "informative alternative.")

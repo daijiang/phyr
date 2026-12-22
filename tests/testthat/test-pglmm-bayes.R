@@ -1214,3 +1214,47 @@ test_that("bayesian sparse fits with 1|obs: predict(newdata), pglmm_plot_ranef()
   ms <- q(f, d, family = "poisson", cov_ranef = list(sp = phy), bayes = TRUE, s2.init = 0)
   expect_true(all(is.finite(ms$s2r)))
 })
+
+test_that("results of gaussian models do not depend on the units of the response", {
+  skip_slow()
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  s$d$off <- rnorm(nrow(s$d), sd = 0.2)
+  fit <- function(k, ...) {
+    dk <- s
+    dk$d$y <- s$d$y * k
+    dk$d$off <- s$d$off * k
+    fit_bayes(y ~ x + offset(off) + (1 | sp__), dk, calc.DIC = TRUE, calc.WAIC = TRUE, ...)
+  }
+  n <- nrow(s$d)
+  ref <- fit(1)
+  draws <- function(m, ...) as.matrix(simulate(m, 100, seed = 1, ...))
+  # (small units: the prior of INLA of the residual precision; large: its numerics)
+  for (k in c(1e-4, 1e5)) {
+    m <- fit(k)
+    expect_equal(m$B / k, ref$B, tolerance = 5e-3)
+    expect_equal(m$B.se / k, ref$B.se, tolerance = 5e-3)
+    expect_equal(m$s2r / k^2, ref$s2r, tolerance = 2e-2)
+    expect_equal(m$s2resid / k^2, ref$s2resid, tolerance = 5e-3)
+    expect_equal(fitted(m) / k, fitted(ref), tolerance = 5e-3)
+    expect_equal(ranef(m)[["1|sp__"]]$sd / k, ranef(ref)[["1|sp__"]]$sd, tolerance = 1e-2)
+    # (the intercept has a flat prior)
+    expect_equal(m$logLik + (n - 1) * log(k), ref$logLik, tolerance = 1e-3)
+    expect_equal(m$DIC - 2 * n * log(k), ref$DIC, tolerance = 1e-3)
+    expect_equal(m$WAIC - 2 * n * log(k), ref$WAIC, tolerance = 1e-3)
+    ci <- as.matrix(confint(m, level = 0.9)) / c(k, k, k^2, k^2, k^2)
+    expect_equal(ci, as.matrix(confint(ref, level = 0.9)), tolerance = 2e-2)
+    # the draws of the joint posterior (the configurations of INLA)
+    for (full in c(TRUE, FALSE)) expect_equal(sd(draws(m, full = full)) / k, sd(draws(ref, full = full)), tolerance = 2e-2)
+    expect_equal(sd(draws(m, re.form = NA)) / k, sd(draws(ref, re.form = NA)), tolerance = 2e-2)
+  }
+  # priors given in the units of the response
+  m1 <- fit(1, prior = "pc.prior", prior_mu = 0.5, prior_alpha = 0.05)
+  m2 <- fit(1e4, prior = "pc.prior", prior_mu = 0.5e4, prior_alpha = 0.05)
+  expect_equal(m2$s2r / 1e8, m1$s2r, tolerance = 2e-2)
+  # (with the priors of bayes_options, INLA gets the response in its units)
+  s$d$y <- s$d$y * 100
+  expect_message(m3 <- fit_bayes(y ~ x + (1 | sp), s, bayes_options = list(
+    num.threads = "1:1", control.fixed = list(prec = 1e-8, prec.intercept = 0))), "INLA in its units")
+  expect_equal(m3$inla.model$.args$data$.pglmm_response, s$d$y)
+})
