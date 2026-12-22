@@ -131,6 +131,106 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// gammas_cpp
+NumericMatrix gammas_cpp(const NumericVector& x);
+RcppExport SEXP _phyr_gammas_cpp(SEXP xSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
+    rcpp_result_gen = Rcpp::wrap(gammas_cpp(x));
+    return rcpp_result_gen;
+END_RCPP
+}
+// family_beta_cpp
+List family_beta_cpp(const NumericVector& eta, double P, const NumericVector& ly, const NumericVector& l1y, const NumericVector& wt, bool dphi);
+RcppExport SEXP _phyr_family_beta_cpp(SEXP etaSEXP, SEXP PSEXP, SEXP lySEXP, SEXP l1ySEXP, SEXP wtSEXP, SEXP dphiSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< double >::type P(PSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type ly(lySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type l1y(l1ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< bool >::type dphi(dphiSEXP);
+    rcpp_result_gen = Rcpp::wrap(family_beta_cpp(eta, P, ly, l1y, wt, dphi));
+    return rcpp_result_gen;
+END_RCPP
+}
+// family_betabinomial_cpp
+List family_betabinomial_cpp(const NumericVector& eta, double P, const NumericVector& y, const NumericVector& nf, bool sums, bool dphi);
+RcppExport SEXP _phyr_family_betabinomial_cpp(SEXP etaSEXP, SEXP PSEXP, SEXP ySEXP, SEXP nfSEXP, SEXP sumsSEXP, SEXP dphiSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< double >::type P(PSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type nf(nfSEXP);
+    Rcpp::traits::input_parameter< bool >::type sums(sumsSEXP);
+    Rcpp::traits::input_parameter< bool >::type dphi(dphiSEXP);
+    rcpp_result_gen = Rcpp::wrap(family_betabinomial_cpp(eta, P, y, nf, sums, dphi));
+    return rcpp_result_gen;
+END_RCPP
+}
+// family_nbinomial_cpp
+List family_nbinomial_cpp(const NumericVector& eta, double phi, const NumericVector& y, const NumericVector& wt, bool dphi);
+RcppExport SEXP _phyr_family_nbinomial_cpp(SEXP etaSEXP, SEXP phiSEXP, SEXP ySEXP, SEXP wtSEXP, SEXP dphiSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< double >::type phi(phiSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< bool >::type dphi(dphiSEXP);
+    rcpp_result_gen = Rcpp::wrap(family_nbinomial_cpp(eta, phi, y, wt, dphi));
+    return rcpp_result_gen;
+END_RCPP
+}
+// family_zeros_cpp
+List family_zeros_cpp(int kind, const NumericVector& eta, double q, const IntegerVector& rows, const NumericVector& size, const NumericVector& lzi, const NumericVector& l1zi, const NumericVector& wt, const NumericVector& g0, const NumericVector& w0, const NumericVector& dw0);
+RcppExport SEXP _phyr_family_zeros_cpp(SEXP kindSEXP, SEXP etaSEXP, SEXP qSEXP, SEXP rowsSEXP, SEXP sizeSEXP, SEXP lziSEXP, SEXP l1ziSEXP, SEXP wtSEXP, SEXP g0SEXP, SEXP w0SEXP, SEXP dw0SEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< int >::type kind(kindSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< double >::type q(qSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rows(rowsSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type size(sizeSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type lzi(lziSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type l1zi(l1ziSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type g0(g0SEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type w0(w0SEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type dw0(dw0SEXP);
+    rcpp_result_gen = Rcpp::wrap(family_zeros_cpp(kind, eta, q, rows, size, lzi, l1zi, wt, g0, w0, dw0));
+    return rcpp_result_gen;
+END_RCPP
+}
+// family_zeros_dphi_cpp
+List family_zeros_dphi_cpp(int kind, const NumericVector& eta, double q, const IntegerVector& rows, const NumericVector& size, const NumericVector& lzi, const NumericVector& l1zi, const NumericVector& ldz, const NumericVector& wt, const NumericVector& gq0, const NumericVector& wq0);
+RcppExport SEXP _phyr_family_zeros_dphi_cpp(SEXP kindSEXP, SEXP etaSEXP, SEXP qSEXP, SEXP rowsSEXP, SEXP sizeSEXP, SEXP lziSEXP, SEXP l1ziSEXP, SEXP ldzSEXP, SEXP wtSEXP, SEXP gq0SEXP, SEXP wq0SEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< int >::type kind(kindSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< double >::type q(qSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rows(rowsSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type size(sizeSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type lzi(lziSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type l1zi(l1ziSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type ldz(ldzSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type gq0(gq0SEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type wq0(wq0SEXP);
+    rcpp_result_gen = Rcpp::wrap(family_zeros_dphi_cpp(kind, eta, q, rows, size, lzi, l1zi, ldz, wt, gq0, wq0));
+    return rcpp_result_gen;
+END_RCPP
+}
 // predict_cpp
 NumericVector predict_cpp(int n, const arma::vec& nsr, int reps, const arma::mat& V);
 RcppExport SEXP _phyr_predict_cpp(SEXP nSEXP, SEXP nsrSEXP, SEXP repsSEXP, SEXP VSEXP) {
@@ -637,6 +737,12 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_cor_phylo_cpp", (DL_FUNC) &_phyr_cor_phylo_cpp, 15},
     {"_phyr_one_boot_cpp", (DL_FUNC) &_phyr_one_boot_cpp, 20},
     {"_phyr_organize_boots", (DL_FUNC) &_phyr_organize_boots, 1},
+    {"_phyr_gammas_cpp", (DL_FUNC) &_phyr_gammas_cpp, 1},
+    {"_phyr_family_beta_cpp", (DL_FUNC) &_phyr_family_beta_cpp, 6},
+    {"_phyr_family_betabinomial_cpp", (DL_FUNC) &_phyr_family_betabinomial_cpp, 6},
+    {"_phyr_family_nbinomial_cpp", (DL_FUNC) &_phyr_family_nbinomial_cpp, 5},
+    {"_phyr_family_zeros_cpp", (DL_FUNC) &_phyr_family_zeros_cpp, 11},
+    {"_phyr_family_zeros_dphi_cpp", (DL_FUNC) &_phyr_family_zeros_dphi_cpp, 11},
     {"_phyr_predict_cpp", (DL_FUNC) &_phyr_predict_cpp, 4},
     {"_phyr_pcd2_loop", (DL_FUNC) &_phyr_pcd2_loop, 7},
     {"_phyr_pd_cpp", (DL_FUNC) &_phyr_pd_cpp, 9},

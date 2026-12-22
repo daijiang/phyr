@@ -1489,7 +1489,10 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
     # and temporal terms), whose evaluations are expensive, the corners of the
     # pairs (screened in corner.fit) are tried again only for zero-inflated
     # models (in 24 simulated binomial and poisson models with spatial terms,
-    # 8 of them with (1|sp__@site__), the same fits in half the time)
+    # 8 of them with (1|sp__@site__), the same fits in half the time). For
+    # zero-inflated models, trying again only the corners close to the solution
+    # of corner.fit, or with fewer iterations, lost up to 7.5 log-likelihood
+    # units in 5 to 7 of 1440 simulated data sets with half of zeros added)
     lower.ml <- c(rep(-Inf, p), lower) / par.scale
     zi <- lap$nzi > 0 || isTRUE(startsWith(as.character(lap$family)[1], "zeroinflated"))
     pairs.ml <- if (zi) pairs else list()

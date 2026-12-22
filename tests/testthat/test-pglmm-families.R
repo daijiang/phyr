@@ -514,7 +514,7 @@ test_that("beta models: as glmmTMB(family = beta_family())", {
     mu <- plogis(e)
     expect_equal(k$logp, sum(wt * dbeta(Y, mu / q, (1 - mu) / q, log = TRUE)), tolerance = 1e-12)
     expect_equal(k$w, -(lp$fam(e + h, q)$g - lp$fam(e - h, q)$g) / (2 * h), tolerance = 1e-6)
-    expect_equal(k$dw(), (lp$fam(e + h, q)$w - lp$fam(e - h, q)$w) / (2 * h), tolerance = 1e-6)
+    expect_equal(k$dw, (lp$fam(e + h, q)$w - lp$fam(e - h, q)$w) / (2 * h), tolerance = 1e-6)
     d <- lp$dphi(e, q)
     hq <- 1e-6 * q
     expect_equal(d$lphi, (lp$fam(e, q + hq)$logp - lp$fam(e, q - hq)$logp) / (2 * hq), tolerance = 1e-5)
@@ -1045,4 +1045,51 @@ test_that("ziformula: offsets, and variables missing from newdata", {
   nd <- S[1:3, c("mined", "site")]
   w <- 5
   expect_error(predict(p, newdata = nd, type = "response"), "variable of the ziformula: w")
+})
+
+test_that("the C++ code of the families: gamma functions, and derivatives of the log densities", {
+  x <- c(10^seq(-6, 6, 0.25), seq(0.5, 12, 0.23))
+  at <- gammas_cpp(x)
+  expect_equal(at[, 1], lgamma(x), tolerance = 1e-13)
+  for (k in 0:2) expect_lt(max(abs(at[, k + 2] - psigamma(x, k)) / pmax(1, abs(psigamma(x, k)))), 1e-13)
+  expect_true(all(is.nan(gammas_cpp(c(0, -1, NaN)))))
+
+  set.seed(1)
+  n <- 40
+  eta <- rnorm(n, 0, 1.5)
+  size <- rep(c(3, 9), n / 2)
+  Zz <- cbind(1, rnorm(n))
+  cases <- list(
+    list("nbinomial", rnbinom(n, mu = 3, size = 1), 0.4),
+    list("beta", rbeta(n, 2, 2), 0.3),
+    list("betabinomial", rbinom(n, size, 0.4), 0.3),
+    list("betabinomial", rbinom(n, 100 * size, 0.4), 0.3, 100 * size), # (no sums over k < y)
+    list("zeroinflated.poisson", rpois(n, 1), 0.5),
+    list("zeroinflated.nbinomial", rnbinom(n, mu = 1, size = 1), c(0.4, 0.5)),
+    list("zeroinflated.binomial", rbinom(n, size, 0.2), 0.5),
+    list("zeroinflated.poisson", rpois(n, 1), c(-0.5, 0.3), size, Zz),
+    list("zeroinflated.nbinomial", rnbinom(n, mu = 1, size = 1), c(0.4, -0.5, 0.3), size, Zz),
+    list("zeroinflated.binomial", rbinom(n, size, 0.2), c(-0.5, 0.3), size, Zz)
+  )
+  for (case in cases) {
+    args <- list(case[[2]], if (length(case) > 3) case[[4]] else size, NULL)
+    if (length(case) > 4) args <- c(args, list(case[[5]]))
+    lap <- do.call(pglmm_family_spec(case[[1]])$laplace, args)
+    phi <- case[[3]]
+    h <- 1e-5
+    at <- lap$fam(eta, phi)
+    up <- lap$fam(eta + h, phi)
+    down <- lap$fam(eta - h, phi)
+    expect_equal((up$logp - down$logp) / (2 * h), sum(at$g), tolerance = 1e-6, info = case[[1]])
+    expect_equal(-(up$g - down$g) / (2 * h), at$w, tolerance = 1e-6, info = case[[1]])
+    expect_equal((up$w - down$w) / (2 * h), at$dw, tolerance = 1e-6, info = case[[1]])
+    d.phi <- lap$dphi(eta, phi)
+    for (k in seq_along(phi)) {
+      up <- lap$fam(eta, replace(phi, k, phi[k] + h))
+      down <- lap$fam(eta, replace(phi, k, phi[k] - h))
+      expect_equal((up$logp - down$logp) / (2 * h), d.phi$lphi[k], tolerance = 1e-6, info = case[[1]])
+      expect_equal((up$g - down$g) / (2 * h), as.matrix(d.phi$gphi)[, k], tolerance = 1e-6, info = case[[1]])
+      expect_equal((up$w - down$w) / (2 * h), as.matrix(d.phi$wphi)[, k], tolerance = 1e-6, info = case[[1]])
+    }
+  }
 })

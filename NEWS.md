@@ -38,6 +38,7 @@
 ## Faster
 
 * `pglmm()`: faster fits, with the same estimates: 2 to 4 times for non-gaussian families (Laplace approximation), and up to 4 times for gaussian ones. The optimizer now uses the average information matrix of the variances (and of the range and `rho` of spatial and temporal terms) as its Hessian, which needs a single solve; the search for the mode of the random effects starts from its predicted value, and uses a factorization for several steps close to the mode.
+* `pglmm()`: the log densities of the beta, beta-binomial, negative binomial and zero-inflated families and their derivatives are computed in C++ (with the same results): fits are 3 to 4.5 times faster for `"beta"` and 2 to 3 times for `"betabinomial"`, and up to 1.4 times for zero-inflated families.
 * Crossed models with many levels in both terms (e.g. `(1 | sp__) + (1 | site)` with hundreds of species and sites), whose sparse factorizations are nearly dense, are fitted with dense factorizations when a timing at the start shows them to be faster: 1.5 to 3.3 times faster for such models (e.g. 15.8 to 4.8 seconds with 200 species at 1000 sites). `options(phyr.dense = TRUE)` or `FALSE` forces the choice.
 * `confint()` is 1.2 to 1.6 times faster on one core, and about 2 to 3 times faster with 4 cores.
 * `cor_phylo()` is 3 to 9 times faster with the new default `method = "lbfgs"`.

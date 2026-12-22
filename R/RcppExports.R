@@ -49,6 +49,30 @@ organize_boots <- function(orig_list) {
     .Call(`_phyr_organize_boots`, orig_list)
 }
 
+gammas_cpp <- function(x) {
+    .Call(`_phyr_gammas_cpp`, x)
+}
+
+family_beta_cpp <- function(eta, P, ly, l1y, wt, dphi) {
+    .Call(`_phyr_family_beta_cpp`, eta, P, ly, l1y, wt, dphi)
+}
+
+family_betabinomial_cpp <- function(eta, P, y, nf, sums, dphi) {
+    .Call(`_phyr_family_betabinomial_cpp`, eta, P, y, nf, sums, dphi)
+}
+
+family_nbinomial_cpp <- function(eta, phi, y, wt, dphi) {
+    .Call(`_phyr_family_nbinomial_cpp`, eta, phi, y, wt, dphi)
+}
+
+family_zeros_cpp <- function(kind, eta, q, rows, size, lzi, l1zi, wt, g0, w0, dw0) {
+    .Call(`_phyr_family_zeros_cpp`, kind, eta, q, rows, size, lzi, l1zi, wt, g0, w0, dw0)
+}
+
+family_zeros_dphi_cpp <- function(kind, eta, q, rows, size, lzi, l1zi, ldz, wt, gq0, wq0) {
+    .Call(`_phyr_family_zeros_dphi_cpp`, kind, eta, q, rows, size, lzi, l1zi, ldz, wt, gq0, wq0)
+}
+
 predict_cpp <- function(n, nsr, reps, V) {
     .Call(`_phyr_predict_cpp`, n, nsr, reps, V)
 }
