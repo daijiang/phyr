@@ -813,11 +813,8 @@ pglmm_profile_fun <- function(object) {
   # the factorization of the fit, for the updates of the factorizations
   # (pglmm_sparse_factor()); fitted models do not keep it
   M <- setup$M
-  M@factors <- list()
   # (none for dense factorizations, see pglmm_dense_factor())
-  if (!isTRUE(setup$dense) && is.null(reduced)) {
-    setup$L <- Matrix::Cholesky(M, perm = TRUE, LDL = isTRUE(setup$ldl), super = !isTRUE(setup$ldl))
-  }
+  if (!isTRUE(setup$dense) && is.null(reduced)) setup$L <- pglmm_cholesky_M(M, isTRUE(setup$ldl))
   fields <- NULL # (spatial and temporal terms)
   if (!is.null(sparse.info$fields) && !samp.var) {
     fields <- if (is.null(reduced)) pglmm_field_restore(object, setup, start = "fit") else reduced$fields

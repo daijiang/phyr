@@ -207,8 +207,7 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
   # supernodal LL' factorizations (several times faster than simplicial
   # ones for large models), simplicial LDL' ones for auxiliary variables
   # (K is indefinite)
-  L <- if (factor) Matrix::Cholesky(M, perm = TRUE, LDL = use.ldl, super = !use.ldl)
-  M@factors <- list() # Cholesky() caches the factorization in M
+  L <- if (factor) pglmm_cholesky_M(M, use.ldl)
   setup <- list(
     n = n, p = p, q = q, qa = q.aux, Z = Z, term.of.col = term.of.col,
     M = M, qx = Q.values, ax = A.values, wmap = wmap, ti = as.integer(term.of.col.all[rows.M + 1L]), tj = as.integer(term.of.col.all[cols.M + 1L]),
@@ -313,15 +312,41 @@ pglmm_sparse_inv_ia <- function(L, setup) {
   }
 }
 
+# The number of operations of a factorization L (the sum of the squared numbers
+# of entries of its columns; an approximation for the supernodal ones)
+pglmm_factor_ops <- function(L) {
+  if (methods::is(L, "dCHMsuper")) sum(diff(L@super) * as.numeric(diff(L@pi))^2) else sum(as.numeric(L@nz)^2)
+}
+
+# Factorization of M with its symbolic part. CHOLMOD orders the columns to have
+# few entries in the factor (approximate minimum degree), and breaks the many
+# ties of these matrices (one copy of the phylogeny per site) by the order in
+# which the columns are given. With the columns of M in the reverse order (the
+# internal nodes before the tips), the factor of models with nested terms
+# usually needs 1.4 to 4 times fewer operations, and up to 20 times fewer
+# (2000 species at 20 sites), but not always. So large matrices are ordered
+# both ways, and the ordering with fewer operations is kept: it costs about one
+# more evaluation of the likelihood. The permutation of the reversed matrix is
+# written as one of M, so that update(L, M) and the other uses of L need
+# nothing else.
+pglmm_cholesky_M <- function(M, ldl = FALSE, min.ops = 1e7) {
+  M@factors <- list() # not a factorization cached in M for other values of M@x
+  L <- Matrix::Cholesky(M, perm = TRUE, LDL = ldl, super = !ldl)
+  ops <- pglmm_factor_ops(L)
+  if (ops < min.ops) return(L)
+  reversed <- rev(seq_len(ncol(M)))
+  L.reversed <- Matrix::Cholesky(Matrix::forceSymmetric(M[reversed, reversed]), perm = TRUE, LDL = ldl, super = !ldl)
+  if (pglmm_factor_ops(L.reversed) >= ops) return(L)
+  L.reversed@perm <- reversed[L.reversed@perm + 1L] - 1L
+  L.reversed
+}
+
 # Factorization of M (with the values of setup$M replaced), from the symbolic
 # factorization setup$L, which fitted models do not keep (pglmm_sparse_keep())
 pglmm_sparse_factor <- function(setup, M) {
   if (isTRUE(setup$dense)) return(pglmm_dense_factor(setup, M))
   if (is.null(setup$L)) {
-    use.ldl <- isTRUE(setup$ldl)
-    # not the factorization cached in M for other values of M@x
-    M@factors <- list()
-    Matrix::Cholesky(M, perm = TRUE, LDL = use.ldl, super = !use.ldl)
+    pglmm_cholesky_M(M, isTRUE(setup$ldl))
   } else {
     Matrix::update(setup$L, M)
   }

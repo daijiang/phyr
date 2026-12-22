@@ -624,15 +624,24 @@ test_that("covariance matrices of phylogenies use their sparse precision matrix,
 # likelihoods of models fitted with sparse = TRUE and method = "Laplace"
 
 set.seed(11)
+
 nsp <- 25
+
 nsite <- 5
+
 phy_g <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
+
 phys_g <- ape::rcoal(nsite, tip.label = paste0("site", 1:nsite))
+
 dg <- expand.grid(sp = phy_g$tip.label, site = phys_g$tip.label, stringsAsFactors = FALSE)
+
 dg <- dg[sample(nrow(dg), 100), ]
+
 rownames(dg) <- NULL
+
 dg$x <- rnorm(nrow(dg))
 eta_g <- 0.3 + 0.5 * dg$x + rnorm(nsp)[match(dg$sp, phy_g$tip.label)] + rnorm(nrow(dg), sd = 0.3)
+
 dg$y <- eta_g + rnorm(nrow(dg))
 dg$cnt <- rpois(nrow(dg), exp(eta_g))
 dg$nb <- rnbinom(nrow(dg), mu = exp(eta_g), size = 2)
@@ -640,6 +649,7 @@ dg$succ <- rbinom(nrow(dg), 5, plogis(eta_g))
 dg$fail <- 5 - dg$succ
 dg$ga <- rgamma(nrow(dg), shape = 3, rate = 3 / exp(eta_g))
 crg <- list(sp = phy_g, site = phys_g)
+
 Xg <- model.matrix(~x, dg)
 
 # central finite differences
@@ -649,6 +659,7 @@ num_grad <- function(f, x, h = 1e-6) {
     (f(x + e) - f(x - e)) / (2 * h)
   }, 1)
 }
+
 rel_err <- function(a, b) max(abs(a - b)) / max(abs(b))
 
 test_that("the selected inverse gives the entries of the inverse on the pattern of the matrix", {
@@ -912,5 +923,201 @@ test_that("fits keep the parts of their setup only, and those of earlier version
         if (is.null(m$samp_var)) pglmm_profile_LRT(m, 1), if (is.null(args$repulsion)) simulate(m, 2, re.form = NA))))
     }
     expect_equal(results(m), results(old), tolerance = 1e-8)
+  }
+})
+
+# regression tests for bugs that gave wrong results silently
+
+test_that("a cov matrix in cov_ranef is reordered to the levels of the data", {
+  set.seed(11)
+  n <- 30
+  phy <- ape::rcoal(n)
+  phy$tip.label <- paste0("s", 1:n)
+  u <- ape::rTraitCont(phy, sigma = 1)
+  d <- data.frame(sp = rep(sample(phy$tip.label), each = 4))
+  d$x <- rnorm(nrow(d))
+  d$y <- 0.5 * d$x + u[d$sp] + rnorm(nrow(d), sd = 0.5)
+  V <- ape::vcv(phy) # in the order of tips, not of the levels in the data
+  expect_false(identical(rownames(V), unique(d$sp)))
+  m.phy <- quiet(pglmm(y ~ x + (1 | sp__), data = d, cov_ranef = list(sp = phy)))
+  m.mat <- quiet(pglmm(y ~ x + (1 | sp__), data = d, cov_ranef = list(sp = V)))
+  expect_equal(m.mat$logLik, m.phy$logLik, tolerance = 1e-6)
+  expect_equal(m.mat$B, m.phy$B, tolerance = 1e-5)
+  expect_equal(m.mat$s2r, m.phy$s2r, tolerance = 1e-3)
+  # matrix with more levels than the data
+  d2 <- d[d$sp %in% phy$tip.label[1:20], ]
+  m.phy2 <- quiet(pglmm(y ~ x + (1 | sp__), data = d2, cov_ranef = list(sp = phy)))
+  m.mat2 <- quiet(pglmm(y ~ x + (1 | sp__), data = d2, cov_ranef = list(sp = V)))
+  expect_equal(m.mat2$B, m.phy2$B, tolerance = 1e-5)
+  # row and column names must agree
+  V.bad <- V
+  colnames(V.bad) <- rev(colnames(V.bad))
+  expect_error(quiet(pglmm(y ~ x + (1 | sp__), data = d, cov_ranef = list(sp = V.bad))), "row and column names")
+})
+
+test_that("standardize_cov: \"diag\", \"det\" and \"none\" give the same fit on different scales", {
+  set.seed(42)
+  k <- 30
+  tree <- ape::rcoal(k, tip.label = paste0("s", 1:k))
+  tree$edge.length <- tree$edge.length * 3 / max(ape::node.depth.edgelength(tree)) # height of 3
+  C <- ape::vcv(tree, corr = TRUE)
+  d <- data.frame(sp = rep(tree$tip.label, each = 6))
+  d$x <- rnorm(nrow(d))
+  u <- setNames(as.vector(t(chol(0.3 * C)) %*% rnorm(k)), rownames(C))
+  d$y <- 1 + d$x + u[d$sp] + rnorm(k, sd = 0.4)[match(d$sp, tree$tip.label)] + rnorm(nrow(d), sd = 0.5)
+  fit <- function(...) quiet(pglmm(y ~ x + (1 | sp__), data = d, ...))
+  a <- fit(cov_ranef = list(sp = tree))
+  t1 <- fit(cov_ranef = list(sp = tree), standardize_cov = "det")
+  b <- fit(cov_ranef = list(sp = tree), standardize_cov = "none")
+  m <- fit(cov_ranef = list(sp = C), standardize_cov = "none")
+  expect_identical(a$standardize_cov, "diag")
+  expect_identical(t1$standardize_cov, "det")
+  expect_identical(b$standardize_cov, "none")
+  for (z in list(t1, b, m)) {
+    expect_equal(z$logLik, a$logLik, tolerance = 1e-6)
+    expect_equal(z$B, a$B, tolerance = 1e-5)
+  }
+  # "diag": scale factors of one, and the variance of an average level (for
+  # an ultrametric tree, the correlation matrix of the tree)
+  expect_equal(unname(a$scale_factors), c(1, 1))
+  expect_equal(a$s2r, t1$s2r * t1$scale_factors[names(t1$s2r)], tolerance = 1e-4)
+  expect_equal(m$s2r, a$s2r, tolerance = 1e-4)
+  expect_equal(b$s2r[["1|sp__"]] * 3, a$s2r[["1|sp__"]], tolerance = 1e-4)
+  expect_equal(unname(b$scale_factors), c(1, 3))
+  # the scale factors of "det" grow with the number of species
+  expect_gt(t1$scale_factors[["1|sp__"]], 2)
+  # TRUE and FALSE (before phyr 1.9.7) are "det" and "none"
+  expect_identical(fit(cov_ranef = list(sp = tree), standardize_cov = TRUE)$standardize_cov, "det")
+  expect_identical(fit(cov_ranef = list(sp = tree), standardize_cov = FALSE)$standardize_cov, "none")
+  expect_equal(fit(cov_ranef = list(sp = tree), standardize_cov = TRUE)$s2r, t1$s2r)
+  expect_error(fit(cov_ranef = list(sp = tree), standardize_cov = "max"), "should be one of")
+  expect_error(fit(cov_ranef = list(sp = tree), standardize_cov = NA), "standardize_cov must be")
+  # a covariance matrix: the same as its phylogeny ("diag" and "det"), and no
+  # warning when it is not standardized
+  expect_equal(fit(cov_ranef = list(sp = ape::vcv(tree)))$s2r, a$s2r, tolerance = 1e-4)
+  expect_equal(fit(cov_ranef = list(sp = ape::vcv(tree)), standardize_cov = "det")$s2r, t1$s2r,
+               tolerance = 1e-4)
+  expect_silent(suppressMessages(pglmm(y ~ x + (1 | sp__), data = d,
+    cov_ranef = list(sp = C), standardize_cov = "none")))
+  # sparse precision path
+  for (z in list(a, t1, b)) {
+    s <- fit(cov_ranef = list(sp = tree), standardize_cov = z$standardize_cov, sparse = TRUE)
+    expect_identical(s$standardize_cov, z$standardize_cov)
+    expect_equal(s$logLik, a$logLik, tolerance = 1e-4)
+    expect_equal(s$scale_factors, z$scale_factors, tolerance = 1e-8)
+    expect_equal(s$s2r, z$s2r, tolerance = 1e-2)
+  }
+  # the precision matrix of the phylogeny with "diag": the inverse of its
+  # correlation matrix (branch lengths divided by the height of the tree)
+  pp <- phyr:::phylo_precision(tree, "diag")
+  S <- solve(as.matrix(pp$Q))[seq_len(k), seq_len(k)]
+  expect_equal(unname(S), unname(C[tree$tip.label, tree$tip.label]), tolerance = 1e-8)
+  expect_equal(pp$logdetQ, as.numeric(determinant(as.matrix(pp$Q))$modulus), tolerance = 1e-8)
+  expect_equal(pp$mean.diag, 1)
+  expect_equal(pp$len.scale, 1 / 3)
+  # prep_dat_pglmm() and pglmm_compare() follow the option
+  pd <- quiet(prep_dat_pglmm(y ~ x + (1 | sp__), d, list(sp = tree)))
+  expect_equal(unname(pd$random.effects[["1|sp__"]]$covar), unname(C), tolerance = 1e-10)
+  pd <- quiet(prep_dat_pglmm(y ~ x + (1 | sp__), d, list(sp = tree), standardize_cov = TRUE))
+  expect_equal(as.numeric(determinant(pd$random.effects[["1|sp__"]]$covar)$modulus), 0)
+})
+
+test_that("standardize_cov = \"diag\" with nested terms, repulsion, Laplace and pglmm_compare()", {
+  set.seed(7)
+  nsp <- 20
+  nsite <- 8
+  tree <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
+  C <- ape::vcv(tree, corr = TRUE)
+  Ci <- solve(C)
+  Ci <- Ci / mean(diag(Ci))
+  d <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:nsite), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  b <- as.vector(t(chol(C)) %*% rnorm(nsp))
+  # attraction (C) or repulsion (C^-1) within sites
+  un <- c(replicate(nsite, t(chol(C)) %*% rnorm(nsp)))
+  ur <- c(replicate(nsite, t(chol(Ci)) %*% rnorm(nsp)))
+  e <- rnorm(nrow(d), sd = 0.5)
+  site.eff <- rnorm(nsite)[match(d$site, unique(d$site))]
+  d$y <- 1 + 0.5 * d$x + b[match(d$sp, tree$tip.label)] + site.eff + un + e
+  d$yr <- 1 + 0.5 * d$x + b[match(d$sp, tree$tip.label)] + site.eff + 1.5 * ur + e
+  for (rep in c(FALSE, TRUE)) {
+    f <- if (rep) yr ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site) else
+      y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)
+    fit <- function(...) quiet(pglmm(f, data = d, cov_ranef = list(sp = tree), repulsion = rep, ...))
+    a <- fit(sparse = FALSE)
+    t1 <- fit(sparse = FALSE, standardize_cov = "det")
+    expect_equal(t1$logLik, a$logLik, tolerance = 1e-6)
+    # with repulsion, the covariance matrix C^-1 also has a mean diagonal of one
+    expect_equal(unname(a$scale_factors), rep(1, 4))
+    expect_gt(a$s2n[["1|sp__@site"]], 0.1)
+    expect_equal(a$s2n, t1$s2n * t1$scale_factors[names(t1$s2n)], tolerance = 1e-3)
+    expect_equal(a$s2r, t1$s2r * t1$scale_factors[names(t1$s2r)], tolerance = 1e-3)
+    # the sparse code (with the auxiliary variables of repulsion)
+    s <- fit(sparse = TRUE)
+    expect_equal(s$logLik, a$logLik, tolerance = 1e-5)
+    expect_equal(s$scale_factors, a$scale_factors, tolerance = 1e-8)
+    expect_equal(s$s2n, a$s2n, tolerance = 1e-3)
+    expect_equal(s$s2r, a$s2r, tolerance = 1e-3)
+    # a covariance matrix given instead of the phylogeny (dense inverse)
+    m <- quiet(pglmm(f, data = d, cov_ranef = list(sp = ape::vcv(tree) * 5), repulsion = rep,
+                     sparse = TRUE))
+    expect_equal(m$logLik, a$logLik, tolerance = 1e-5)
+    expect_equal(m$s2n, a$s2n, tolerance = 1e-3)
+  }
+  re <- quiet(prep_dat_pglmm(yr ~ x + (1 | sp__@site), d, list(sp = tree), repulsion = TRUE))
+  expect_equal(mean(Matrix::diag(re$random.effects[["1|sp__@site"]][[1]])), 1)
+
+  # Laplace approximation (binomial)
+  d$pa <- as.integer(d$y > 1)
+  fl <- function(...) quiet(pglmm(pa ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
+                                  cov_ranef = list(sp = tree), ...))
+  a <- fl()
+  t1 <- fl(standardize_cov = "det")
+  expect_identical(a$method, "Laplace")
+  expect_equal(t1$logLik, a$logLik, tolerance = 1e-6)
+  expect_equal(unname(a$scale_factors), rep(1, 3))
+  expect_equal(a$s2r, t1$s2r * t1$scale_factors[names(t1$s2r)], tolerance = 1e-3)
+
+  # pglmm_compare()
+  dc <- data.frame(x = rnorm(nsp), row.names = tree$tip.label)
+  dc$y <- dc$x + b + rnorm(nsp, sd = 0.3)
+  a <- quiet(pglmm_compare(y ~ x, data = dc, phy = tree))
+  t1 <- quiet(pglmm_compare(y ~ x, data = dc, phy = tree, standardize_cov = "det"))
+  n1 <- quiet(pglmm_compare(y ~ x, data = dc, phy = tree, standardize_cov = FALSE))
+  expect_identical(a$standardize_cov, "diag")
+  expect_identical(n1$standardize_cov, "none")
+  expect_equal(t1$logLik, a$logLik, tolerance = 1e-6)
+  expect_equal(n1$logLik, a$logLik, tolerance = 1e-6)
+  expect_equal(a$s2n[[1]], t1$s2n[[1]] * t1$scale_factors[[1]], tolerance = 1e-3)
+  expect_equal(unname(a$scale_factors[1]), 1)
+})
+
+test_that("the ordering of the reversed matrix gives the same factorization of M", {
+  s <- sim_nested_data()
+  f <- y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)
+  for (repulsion in c(FALSE, TRUE)) {
+    terms <- pglmm_sparse_terms(f, s$d, list(sp = s$phy), repulsion = repulsion)$terms
+    setup <- pglmm_sparse_setup(model.matrix(~x, s$d), s$d$y, terms, factor = FALSE)
+    L <- pglmm_cholesky_M(setup$M, setup$ldl, min.ops = Inf) # the order of CHOLMOD only
+    L.best <- pglmm_cholesky_M(setup$M, setup$ldl, min.ops = 0) # both orders
+    expect_lte(pglmm_factor_ops(L.best), pglmm_factor_ops(L))
+    # the reversed order, also when it is not the best one
+    reversed <- rev(seq_len(ncol(setup$M)))
+    L.reversed <- Matrix::Cholesky(Matrix::forceSymmetric(setup$M[reversed, reversed]), perm = TRUE,
+                                   LDL = setup$ldl, super = !setup$ldl)
+    L.reversed@perm <- reversed[L.reversed@perm + 1L] - 1L
+    # with other values of M
+    M <- setup$M
+    M@x <- pglmm_sparse_mvals(setup, seq(0.4, 1.2, length.out = length(terms)))
+    set.seed(1)
+    b <- rnorm(ncol(M))
+    for (L2 in list(L.best, L.reversed)) {
+      a1 <- Matrix::update(L, M)
+      a2 <- Matrix::update(L2, M)
+      expect_equal(as.vector(Matrix::solve(a2, b)), as.vector(Matrix::solve(a1, b)), tolerance = 1e-9)
+      expect_equal(pglmm_factor_logdet(a2), pglmm_factor_logdet(a1), tolerance = 1e-9)
+      expect_equal(pglmm_sparse_inv_at(a2, setup$mi, setup$mj), pglmm_sparse_inv_at(a1, setup$mi, setup$mj),
+                   tolerance = 1e-9)
+    }
   }
 })
