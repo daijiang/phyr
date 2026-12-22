@@ -220,12 +220,18 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
     }
     if (iteration == maxit) break
     dec.old <- newton.dec
+    pen.noise <- 10 * .Machine$double.eps * sum(abs(current$w))
     step <- 1
     repeat {
       new <- point(current$beta + step * db, current$v + step * dv, current$o + step * do)
       # close to the mode, the Newton step is taken without checking (the
       # change of the objective is then below its rounding errors)
-      if (new$pen >= current$pen || (newton.dec < 1e-8 && step == 1 && is.finite(new$pen))) break
+      # (they are proportional to the weights, e.g. 1e8 for Gamma models with a
+      # shape of 1e8: good steps were halved until they changed nothing, and
+      # the search stopped before the mode, with wrong standard errors)
+      if (new$pen >= current$pen ||
+          (step == 1 && is.finite(new$pen) &&
+           (newton.dec < 1e-8 || (newton.dec < pen.noise && new$pen >= current$pen - pen.noise)))) break
       step <- step / 2
       if (step < 1e-10) break
     }
@@ -913,20 +919,43 @@ pglmm_secant_hessian <- function(info, gradient) {
   )
 }
 
+# The largest difference between a Hessian H from finite differences of a
+# gradient and its transpose, relative to its diagonal: under 1e-3 with accurate
+# gradients. An inaccurate one (e.g. a mode search stopped early) gives a wrong
+# column, and wrong standard errors without a warning: when it is over 0.02,
+# the differences are computed again with larger steps, on which its error has
+# less weight, and H is not used if it is still over 0.2.
+pglmm_hess_asymmetry <- function(H) {
+  if (is.null(H)) return(Inf)
+  scale <- sqrt(abs(diag(H)))
+  out <- max(abs(H - t(H)) / outer(scale, scale))
+  if (is.na(out)) Inf else out
+}
+
 # Hessian from central differences of the gradient g (a function of x), with
 # steps h; NULL if g fails (returns NULL or non-finite values)
 pglmm_num_hessian_grad <- function(g, x, h = 1e-4 * pmax(abs(x), 1)) {
   n.par <- length(x)
-  H <- matrix(0, n.par, n.par)
-  for (i in seq_len(n.par)) {
-    e <- replace(numeric(n.par), i, h[i])
-    grad.plus <- g(x + e)
-    grad.minus <- g(x - e)
-    if (is.null(grad.plus) || is.null(grad.minus) || length(grad.plus) != n.par || length(grad.minus) != n.par ||
-        any(!is.finite(c(grad.plus, grad.minus)))) {
-      return(NULL)
+  hess <- function(h) {
+    H <- matrix(0, n.par, n.par)
+    for (i in seq_len(n.par)) {
+      e <- replace(numeric(n.par), i, h[i])
+      grad.plus <- g(x + e)
+      grad.minus <- g(x - e)
+      if (is.null(grad.plus) || is.null(grad.minus) || length(grad.plus) != n.par || length(grad.minus) != n.par ||
+          any(!is.finite(c(grad.plus, grad.minus)))) {
+        return(NULL)
+      }
+      H[, i] <- (grad.plus - grad.minus) / (2 * h[i])
     }
-    H[, i] <- (grad.plus - grad.minus) / (2 * h[i])
+    H
+  }
+  H <- hess(h)
+  if (is.null(H)) return(NULL)
+  if (pglmm_hess_asymmetry(H) > 0.02) {
+    H.large <- hess(10 * h)
+    if (pglmm_hess_asymmetry(H.large) < pglmm_hess_asymmetry(H)) H <- H.large
+    if (pglmm_hess_asymmetry(H) > 0.2) return(NULL)
   }
   (H + t(H)) / 2
 }
@@ -1028,16 +1057,28 @@ pglmm_laplace_reml_cov <- function(lap, state, par, keep, fields = list(), unit 
   }
   n.par <- length(keep)
   x0 <- par[keep]
-  H <- matrix(0, n.par, n.par)
-  J <- matrix(0, lap$p, n.par)
-  for (i in seq_len(n.par)) {
-    e <- replace(numeric(n.par), i, h[i])
-    grad.plus <- grad.at(x0 + e)
-    grad.minus <- grad.at(x0 - e)
-    if (is.null(grad.plus) || is.null(grad.minus)) return(NULL)
-    H[, i] <- (grad.plus$g - grad.minus$g) / (2 * h[i])
-    J[, i] <- (grad.plus$b - grad.minus$b) / (2 * h[i])
+  derivatives <- function(h) {
+    H <- matrix(0, n.par, n.par)
+    J <- matrix(0, lap$p, n.par)
+    for (i in seq_len(n.par)) {
+      e <- replace(numeric(n.par), i, h[i])
+      grad.plus <- grad.at(x0 + e)
+      grad.minus <- grad.at(x0 - e)
+      if (is.null(grad.plus) || is.null(grad.minus)) return(NULL)
+      H[, i] <- (grad.plus$g - grad.minus$g) / (2 * h[i])
+      J[, i] <- (grad.plus$b - grad.minus$b) / (2 * h[i])
+    }
+    list(H = H, J = J)
   }
+  d <- derivatives(h)
+  if (is.null(d)) return(NULL)
+  if (pglmm_hess_asymmetry(d$H) > 0.02) {
+    d.large <- derivatives(10 * h)
+    if (pglmm_hess_asymmetry(d.large$H) < pglmm_hess_asymmetry(d$H)) d <- d.large
+    if (pglmm_hess_asymmetry(d$H) > 0.2) return(NULL)
+  }
+  H <- d$H
+  J <- d$J
   V <- tryCatch(solve((H + t(H)) / 2), error = function(e) NULL)
   if (is.null(V) || any(!is.finite(V)) || any(diag(V) <= 0)) return(NULL)
   list(V = V, J = J)
@@ -1343,6 +1384,12 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   has.disp <- lap$has.disp
   n.disp <- lap$ndisp
   idx.disp <- seq_len(n.disp)
+  # the dispersions with a lower bound above zero (Gamma and beta models):
+  # when a random term can take all the residual variation, the likelihood can
+  # have an optimum at a dispersion of zero and another one inside, which the
+  # optimizer checks as for the variances at zero (up to 0.11 log-likelihood
+  # units better in simulated Gamma models with (1|sp@year__))
+  disp.check <- if (has.disp) which(lap$disp.lower > 0) else integer(0)
   # positions of the coefficients of the ziformula (if any) in phi, and their
   # covariance matrix (NULL without them)
   nzi.at <- n.disp - lap$nzi + seq_len(lap$nzi)
@@ -1453,7 +1500,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
                         modifyList(ctrl1, list(iter.max = iter.max)),
                         grad = function(par) gradient(par, REML, TRUE), upper = upper,
                         info = function(par) information(par, TRUE))
-  }, var.init, pairs, var.idx = idx.var,
+  }, var.init, pairs, var.idx = idx.var, disp.idx = q + disp.check,
   zero.screen = zero.screen.of(function(par) objective(par, REML, TRUE), lower, upper),
   field.vars = pglmm_field_vars(fields, n.par - n.field))
   set.fields(unname(corner.fit$par[at.field]))
@@ -1559,7 +1606,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
                             H <- information(par * par.scale, FALSE)
                             if (!is.null(H)) H * tcrossprod(par.scale)
                           })
-    }, c(state$beta, corner.fit$par) / par.scale, lapply(pairs.ml, function(pr) pr + p), var.idx = p + idx.var, screen = if (zi) 10 else 4, starts = starts.ml,
+    }, c(state$beta, corner.fit$par) / par.scale, lapply(pairs.ml, function(pr) pr + p), var.idx = p + idx.var, disp.idx = p + q + disp.check, screen = if (zi) 10 else 4, starts = starts.ml,
     zero.screen = zero.screen.of(function(par) objective(par * par.scale, FALSE, FALSE), lower.ml, upper.ml),
     field.vars = pglmm_field_vars(fields, p + n.par - n.field, p))
     nlminb.fit$par <- nlminb.fit$par * par.scale

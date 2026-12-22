@@ -1377,6 +1377,9 @@ pglmm_same_groups <- function(Z1, Z2) {
 # solution with such a parameter at one of its bounds (bounds) is checked by a
 # run from its starting value.
 #
+# disp.idx: the positions in x of dispersion parameters that are checked as the
+# variances at zero, when they are nearly zero.
+#
 # starts: other starting points, screened as the corners (those of a previous
 # optimization of nearly the same function).
 #
@@ -1384,7 +1387,7 @@ pglmm_same_groups <- function(Z1, Z2) {
 # function, and the results of the screening of the corners (trials).
 pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2, zeros = TRUE,
                                 var.idx = seq_along(x0), zero.screen = NULL, starts = list(),
-                                field.vars = list()) {
+                                field.vars = list(), disp.idx = integer(0)) {
   # x (from the best solution) with the starting values (+ shift) of the
   # parameters of the fields whose variances are all at zero in it
   free.fields <- function(x, shift = 0) {
@@ -1463,7 +1466,9 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
   if (zeros) {
     # (var.idx: the positions of the variances in x, e.g. after the fixed
     # effects of the joint ML fits of the Laplace approximation)
-    for (k in intersect(which(best$par <= lower * (1 + 1e-8) & x0 > 10 * lower), var.idx)) {
+    at.zero <- c(intersect(which(best$par <= lower * (1 + 1e-8) & x0 > 10 * lower), var.idx),
+                 disp.idx[best$par[disp.idx] < 1e-4 * x0[disp.idx]])
+    for (k in at.zero) {
       cand <- lapply(x0[k] * 10^-(1:4), function(v) {
         x <- best$par
         x[k] <- v

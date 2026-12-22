@@ -761,10 +761,20 @@ pglmm_zi_family <- function(count, value = NULL) {
 # dispersion phi = 1 / nu (as summary.glm(), and sigma()^2 of lme4::glmer();
 # sigma() of glmmTMB is sqrt(phi)). With r = y / m = y exp(-eta),
 #   log p(y | eta) = nu log(nu) - lgamma(nu) + (nu - 1) log(y) - nu (eta + r),
-# g = nu (r - 1), w = nu r > 0 and dw = -w; the sum of log(y) is computed
-# once. With d nu / d phi = -nu^2, d log p / d phi =
-# -nu^2 (log(nu) + 1 - digamma(nu) + log(y) - eta - r), dg/dphi = -nu^2 (r - 1)
-# and dw/dphi = -nu^2 r.
+# g = nu (r - 1), w = nu r > 0 and dw = -w. With d nu / d phi = -nu^2,
+# d log p / d phi = -nu^2 (log(nu) + 1 - digamma(nu) + log(y) - eta - r),
+# dg/dphi = -nu^2 (r - 1) and dw/dphi = -nu^2 r. For large shapes (up to 1e8,
+# phi at its lower bound), these are differences of large numbers: they are
+# computed from d = log(y) - eta, as log p = -log(y) + (nu log(nu) - nu -
+# lgamma(nu)) + nu (d - expm1(d)), with series for the terms in nu.
+pglmm_gamma_const <- function(nu) { # nu log(nu) - nu - lgamma(nu)
+  if (nu > 1e4) 0.5 * log(nu / (2 * pi)) - 1 / (12 * nu) + 1 / (360 * nu^3) else nu * log(nu) - nu - lgamma(nu)
+}
+
+pglmm_log_digamma <- function(nu) { # log(nu) - digamma(nu)
+  if (nu > 1e4) 1 / (2 * nu) + 1 / (12 * nu^2) - 1 / (120 * nu^4) else log(nu) - digamma(nu)
+}
+
 pglmm_family_gamma <- function() {
   link.funs <- stats::make.link("log")
   list(
@@ -775,21 +785,23 @@ pglmm_family_gamma <- function() {
     laplace = function(Y, size, wt = NULL) {
       if (is.null(wt)) wt <- rep(1, length(Y))
       n <- sum(wt) # (weighted) number of observations
-      slogy <- sum(wt * log(Y))
+      logY <- log(Y)
       list(
         fam = function(eta, phi) {
           nu <- 1 / phi
-          r <- Y * exp(-eta)
-          w <- wt * nu * r
-          list(m = exp(eta), g = wt * nu * (r - 1), w = w, dw = -w,
-               logp = n * (nu * log(nu) - lgamma(nu)) + (nu - 1) * slogy - nu * sum(wt * (eta + r)))
+          d <- logY - eta
+          r1 <- expm1(d) # r - 1
+          w <- wt * nu * (r1 + 1)
+          list(m = exp(eta), g = wt * nu * r1, w = w, dw = -w,
+               logp = n * pglmm_gamma_const(nu) + nu * sum(wt * (d - r1)))
         },
-        const = 0,
+        const = -sum(wt * logY),
         dphi = function(eta, phi) {
           nu <- 1 / phi
-          r <- Y * exp(-eta)
-          list(lphi = -nu^2 * (n * (log(nu) + 1 - digamma(nu)) + slogy - sum(wt * (eta + r))),
-               gphi = -nu^2 * wt * (r - 1), wphi = -nu^2 * wt * r)
+          d <- logY - eta
+          r1 <- expm1(d)
+          list(lphi = -nu^2 * (n * pglmm_log_digamma(nu) + sum(wt * (d - r1))),
+               gphi = -nu^2 * wt * r1, wphi = -nu^2 * wt * (r1 + 1))
         }
       )
     },

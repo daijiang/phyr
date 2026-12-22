@@ -578,3 +578,58 @@ test_that("a better optimum behind a corner of a pair of terms is found (gamma m
   expect_gt(m$logLik, fit(s2.init = c(0.24, 1e-6, 0.09))$logLik - 1e-5)
   expect_equal(m$ss[["1|sp__"]], 0)
 })
+
+test_that("Gamma and beta models whose dispersion goes to zero", {
+  # one observation of each combination of the nested term, with little or no
+  # residual variation: weights of up to 1e8. The mode searches stopped early in
+  # some of the differences of the Hessian, and the standard error of the
+  # intercept was up to 14 times too small, depending on the units of y
+  sim <- function(seed) {
+    set.seed(seed)
+    d <- expand.grid(sp = paste0("sp", 1:20), year = 1:15)
+    d$x <- rnorm(nrow(d))
+    u <- matrix(rnorm(300, 0, 0.8), 20) %*% chol(0.8^abs(outer(1:15, 1:15, "-")))
+    d$eta <- 0.4 * d$x + as.vector(u)
+    d
+  }
+  fit <- function(y, d, family) {
+    d$y <- y
+    suppressWarnings(suppressMessages(
+      pglmm(y ~ x + (1 | sp@year__), data = d, family = family, cov_ranef = list(year = pglmm_ar1()), REML = FALSE)
+    ))
+  }
+  d <- sim(7)
+  se <- vapply(c(1, 1.001, 1.1), function(k) fit(exp(d$eta) * k, d, "Gamma")$B.se[, 1], numeric(2))
+  # (glmmTMB: 0.12088)
+  expect_equal(se[1, ], rep(0.12088, 3), tolerance = 1e-3)
+  expect_equal(se[2, 2:3], se[2, c(1, 1)], tolerance = 1e-3)
+  expect_equal(fit(plogis(d$eta), d, "beta")$B.se[, 1], c(0.12088, 0.021864), tolerance = 1e-3, ignore_attr = TRUE)
+  # an optimum inside (shape of 90), 0.08 log-likelihood units better than that
+  # with a dispersion of zero
+  d <- sim(3)
+  ll <- vapply(c(1, 1.001, 1.1), function(k) {
+    m <- fit(exp(d$eta) * k, d, "Gamma")
+    c(m$logLik + sum(log(m$Y)), m$shape)
+  }, numeric(2))
+  expect_equal(ll[1, ], rep(-221.8115, 3), tolerance = 1e-5)
+  expect_equal(ll[2, ], rep(90.12, 3), tolerance = 0.02)
+  # the log density and its derivative in the dispersion, near its lower bound
+  f <- pglmm_family_gamma()$laplace(c(1, 2, 3), 1)
+  eta <- log(c(1, 2, 3)) + c(1e-4, -2e-4, 1e-4)
+  for (phi in c(1e-3, 1e-5)) {
+    expect_equal(sum(dgamma(c(1, 2, 3), 1 / phi, rate = 1 / (phi * exp(eta)), log = TRUE)), f$fam(eta, phi)$logp + f$const,
+                 tolerance = 1e-6)
+    h <- phi * 1e-3
+    expect_equal(f$dphi(eta, phi)$lphi, (f$fam(eta, phi + h)$logp - f$fam(eta, phi - h)$logp) / (2 * h), tolerance = 1e-5)
+  }
+})
+
+test_that("Hessians from finite differences are computed again when they are not symmetric", {
+  A <- matrix(c(4, 1, 1, 3), 2)
+  # a gradient with an error at one of the points
+  g <- function(x) as.vector(A %*% x) + (if (x[1] > 0.5 && x[1] < 0.5005) c(0, 0.001) else 0)
+  expect_equal(pglmm_num_hessian_grad(g, c(0.5, 1)), A, tolerance = 1e-6)
+  bad <- function(x) as.vector(A %*% x) + (if (x[1] > 0.5) c(0, 0.1) else 0)
+  expect_null(pglmm_num_hessian_grad(bad, c(0.5, 1)))
+  expect_equal(pglmm_hess_asymmetry(A), 0)
+})

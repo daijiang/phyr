@@ -66,6 +66,7 @@
 
 ## Bug fixes
 
+* `pglmm()` with `family = "Gamma"` or `"beta"`: when a random term can take (nearly) all the residual variation (e.g. one observation per level of a nested term), the dispersion goes to zero, and the standard errors of the fixed effects could be wrong without a warning (in our simulations, in about 1 of 5 of such fits, and up to 14 times too small), because the search for the mode of the random effects stopped early. The fits now also find the optimum inside when there is one, and the Hessian of the standard errors, of all families, is checked, and computed again when it is not accurate.
 * `pglmm()`: models with a response that is a call and no fixed term, e.g. `log(y) ~ (1 | sp)` or `cbind(k, n - k) ~ (1 | sp)`, no longer stop with "object 'y' not found" (nor `update(fit, . ~ . - x)`, which gives such formulas).
 * `pglmm_plot_ranef()` (`pglmm_plot_re()`) works with spatial (`pglmm_mesh()`) and temporal (`pglmm_ar1()`) terms, whose covariance matrices are those at the estimated range and `rho` (it stopped with "object 'Vphy' not found").
 * `pglmm_boot_LRT(ncores > 1)` crashed on macOS with Apple's Accelerate BLAS (forked processes); it now uses R sessions there.
