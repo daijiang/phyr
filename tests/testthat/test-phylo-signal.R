@@ -329,3 +329,12 @@ test_that("nsim is checked for the K test", {
   expect_error(phylo_signal(x, phy, method = "K", nsim = 9.5), "nsim")
   expect_no_error(phylo_signal(x, phy, method = "K", nsim = 0, test = FALSE))
 })
+
+test_that("a trait without variation gives an error", {
+  phy <- ape::read.tree(text = "((a:1,b:1):1,(c:1,d:1):1);")
+  for (v in c(0, 1, 3)) for (m in c("lambda", "K")) {
+    expect_error(phylo_signal(c(a = v, b = v, c = v, d = v), phy, method = m), "same value .* for all species")
+  }
+  # (small variation around a large mean is variation)
+  expect_no_error(phylo_signal(1e6 + c(a = 1, b = 1.2, c = 0.3, d = -0.4), phy, test = FALSE))
+})

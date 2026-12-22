@@ -271,6 +271,11 @@ ps_prepare <- function(x, phy, se) {
   }
   n <- length(phy$tip.label)
   if (n < 3) phyr_abort("at least 3 species are needed.")
+  # (constant up to rounding errors, whose signal was reported)
+  if (diff(range(x)) <= 1e-12 * max(abs(x))) {
+    phyr_abort("x has the same value (", signif(x[[1]], 6), ") for all species, so it has no variation to measure ",
+               "the phylogenetic signal of.")
+  }
   phy <- ape::reorder.phylo(phy, "postorder")
 
   dep <- ape::node.depth.edgelength(phy)
