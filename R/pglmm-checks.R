@@ -129,6 +129,33 @@ pglmm_env_data <- function(formula, ziformula, env) {
   as.data.frame(vals, stringsAsFactors = FALSE, optional = TRUE)
 }
 
+# Stop for the smooth terms of mgcv (s(), te(), ti(), t2()) in a formula, which
+# are not available (they gave 'could not find function "s"', or an error of
+# model.frame() with mgcv loaded); not for other functions with these names in
+# the environment of the formula
+pglmm_check_smooths <- function(formula) {
+  if (!inherits(formula, "formula")) return(invisible(NULL))
+  env <- environment(formula)
+  if (is.null(env)) env <- globalenv()
+  is.smooth <- function(f) {
+    fun <- get0(f, envir = env, mode = "function")
+    is.null(fun) || identical(environmentName(environment(fun)), "mgcv")
+  }
+  find <- function(e) {
+    if (!is.call(e)) return(NULL)
+    f <- e[[1]]
+    if (is.name(f) && as.character(f) %in% c("s", "te", "ti", "t2") && is.smooth(as.character(f))) return(e)
+    if (is.call(f) && identical(f[[1]], as.name("::")) && identical(f[[2]], as.name("mgcv"))) return(e)
+    for (a in as.list(e)[-1]) if (!is.null(found <- find(a))) return(found)
+    NULL
+  }
+  smooth <- find(formula[[length(formula)]])
+  if (is.null(smooth)) return(invisible(NULL))
+  x <- all.vars(smooth)
+  phyr_abort("Smooth terms such as ", deparse1(smooth), " are not available. For a non-linear effect, use a ",
+             "spline in the fixed effects, e.g. splines::ns(", if (length(x)) x[1] else "x", ", 3).")
+}
+
 # The variables of the fixed effects that are neither in data nor in the
 # environment of the formula
 pglmm_check_vars <- function(formula, data) {

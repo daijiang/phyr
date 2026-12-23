@@ -150,6 +150,10 @@
 #'   groups) unless zero is a meaningful reference. Covariates of random slopes must be
 #'   numeric columns of \code{data}.
 #'
+#'   Non-linear effects of a covariate are fixed effects such as \code{poly(x, 2)} or
+#'   \code{splines::ns(x, 3)} (a natural spline); the smooth terms \code{s(x)} of mgcv are not
+#'   available.
+#'
 #'   Grouping factors are columns of \code{data}. Their interactions as in \code{lme4},
 #'   e.g. \code{(1|sp:site)}, are fitted as the nested terms \code{(1|sp@site)}, and
 #'   \code{(1|site/sp)} as \code{(1|site) + (1|sp@site)}. With more than two grouping
@@ -1176,6 +1180,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                       method = c("Laplace", "PQL"), reltol.given = !missing(reltol),
                       sparse_method = c("precision", "flow"), ML.init.given = !missing(ML.init),
                       ziformula = NULL, na.action = "omit", contrasts = NULL) {
+  pglmm_check_smooths(formula)
+  pglmm_check_smooths(ziformula)
   # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
   # (before the checks and messages that depend on the random terms)
   if (if (is.null(random.effects)) is.null(reformulas::findbars(formula)) else !length(random.effects)) {

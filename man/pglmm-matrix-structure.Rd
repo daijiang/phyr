@@ -44,6 +44,10 @@ than in the control by construction. Center continuous covariates of random slop
 groups) unless zero is a meaningful reference. Covariates of random slopes must be
 numeric columns of \code{data}.
 
+Non-linear effects of a covariate are fixed effects such as \code{poly(x, 2)} or
+\code{splines::ns(x, 3)} (a natural spline); the smooth terms \code{s(x)} of mgcv are not
+available.
+
 Grouping factors are columns of \code{data}. Their interactions as in \code{lme4},
 e.g. \code{(1|sp:site)}, are fitted as the nested terms \code{(1|sp@site)}, and
 \code{(1|site/sp)} as \code{(1|site) + (1|sp@site)}. With more than two grouping

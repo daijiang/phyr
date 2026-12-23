@@ -116,6 +116,29 @@ Binomial and poisson models can also be fitted by penalized quasi-likelihood wit
 
 When the model has phylogenies (`cov_ranef = list(sp = phy)`), `pglmm()` uses the sparse precision matrix of the phylogeny (including its internal nodes) instead of the dense covariance matrix of the species (`sparse = NULL`, the default, which is `sparse = TRUE` whenever possible). Both give the same model, but time and memory then grow about linearly with the number of species.
 
+# Non-linear effects of covariates
+
+The response to a gradient such as temperature is often not a straight line. Curves are fixed effects: `poly(x, 2)` for a quadratic, or a natural spline, `splines::ns(x, 3)`, for other shapes, whose second argument is the number of coefficients (3 or 4 are enough for most curves). They work with all the families and methods, and `predict()` calculates their basis for new data as in the fit:
+
+```{r spline, eval = TRUE, fig.width = 6, fig.height = 4}
+library(splines)
+set.seed(5)
+d5 <- data.frame(sp = rep(phy$tip.label, each = 8), temp = runif(8 * nsp, 0, 10))
+u5 <- as.vector(t(chol(ape::vcv(phy, corr = TRUE))) %*% rnorm(nsp, sd = 0.5))
+d5$y <- 2 * exp(-(d5$temp - 6)^2 / 8) + rep(u5, each = 8) + rnorm(nrow(d5), sd = 0.5)
+fit_line <- pglmm(y ~ temp + (1 | sp__), data = d5, cov_ranef = list(sp = phy), REML = FALSE)
+fit_ns <- pglmm(y ~ ns(temp, 4) + (1 | sp__), data = d5, cov_ranef = list(sp = phy), REML = FALSE)
+# is the effect a straight line? (which ns() includes)
+anova(fit_line, fit_ns)
+# the curve of an average species, with its 95% confidence interval
+grid <- data.frame(temp = seq(0, 10, length.out = 101))
+curve <- predict(fit_ns, newdata = grid, re.form = NA, interval = "confidence")
+plot(d5$temp, d5$y, col = "grey70", pch = 16, cex = 0.6, xlab = "temp", ylab = "y")
+matlines(grid$temp, curve, col = "black", lty = c(1, 2, 2))
+```
+
+The coefficients of a spline have no meaning one by one: test the curve as a whole, as above, and plot it. To compare numbers of coefficients, use the AIC of fits with `REML = FALSE`. Interactions, e.g. `ns(temp, 4) * treatment`, give a curve for each treatment. The smooth terms of mgcv, `s(x)`, are not available.
+
 # Zero inflation that depends on covariates (`ziformula`)
 
 Counts with more zeros than the poisson or negative binomial distribution allows (e.g. a species absent from sites it cannot live in) can be fitted with zero-inflated families. Each observation is a "structural" zero with probability `zi`, and a draw from the count distribution (which can also be zero) with probability `1 - zi`. `ziformula` is a logistic regression of `zi` on covariates, as in `glmmTMB()`: with `ziformula = ~ z + hab`,

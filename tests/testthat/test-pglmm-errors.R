@@ -684,3 +684,21 @@ test_that("the hint about sparse = TRUE is only for large models with phylogenie
   expect_message(phyr:::pglmm_sparse_hint(100, list(big)), "sparse = TRUE", class = "phyr_message_hint")
   expect_silent(phyr:::pglmm_sparse_hint(5000, list(big)))           # once per session
 })
+
+test_that("smooth terms of mgcv: an error that suggests ns(), which works", {
+  p <- sim_pglmm_data(nsp = 15, nsite = 5, seed = 3)
+  d <- p$d
+  expect_error(pglmm(y ~ s(x) + (1 | sp), data = d), "splines::ns(x, 3)", fixed = TRUE)
+  expect_error(pglmm(y ~ s(x), data = d), "s(x) are not available", fixed = TRUE)
+  expect_error(pglmm(y ~ mgcv::te(x, n) + (1 | sp), data = d), "not available")
+  expect_error(pglmm(cnt ~ x + (1 | sp), data = d, family = "poisson", ziformula = ~ s(x)), "not available")
+  one <- d[!duplicated(d$sp), ]
+  rownames(one) <- one$sp
+  expect_error(pglmm_compare(y ~ s(x), data = one, phy = p$phy), "splines::ns(x, 3)", fixed = TRUE)
+  # (another function s() of the user)
+  s <- function(z) z^2
+  expect_equal(logLik(qpglmm(y ~ s(x) + (1 | sp), data = d)), logLik(qpglmm(y ~ I(x^2) + (1 | sp), data = d)))
+  # the basis of ns() for new data is that of the fit
+  m <- qpglmm(y ~ splines::ns(x, 3) + (1 | sp__), data = d, cov_ranef = list(sp = p$phy))
+  expect_equal(predict(m, newdata = d[1:4, ]), predict(m)[1:4, , drop = FALSE], tolerance = 1e-8, ignore_attr = TRUE)
+})
