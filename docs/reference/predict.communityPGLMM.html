@@ -127,7 +127,8 @@ the standard errors of prediction of the fixed and random effects together
 (from the mixed model equations, conditional on the estimated variances,
 as for the conditional modes of <code><a href="ranef.html">ranef()</a></code>); a level of a random term
 without phylogeny that is not in the data (<code>allow.new.levels = TRUE</code>)
-adds the variance of the term, and other new levels give <code>NA</code>. With
+adds the variance of the term, as does a new site of <code>(1 | sp__@site)</code> for
+a species of the phylogeny, and other new levels give <code>NA</code>. With
 <code>type = "response"</code>, the standard errors are on the scale of the response
 (delta method; for zero-inflated models, they include the uncertainty of
 zi and its covariance with the fixed effects, as <code>glmmTMB</code>). With <code>newdata = NULL</code>, the predictions are those of the
