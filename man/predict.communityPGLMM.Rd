@@ -46,8 +46,8 @@ logit (\code{bayes = FALSE}; these two do not depend on \code{re.form}).}
 
 \item{allow.new.levels}{Whether to allow levels of grouping variables in
 \code{newdata} that were not in the data used to fit the model. If \code{TRUE},
-their random effects are set to zero (also for missing levels, \code{NA}, as
-\code{lme4}); if \code{FALSE} (default), they give an error (and missing levels give
+their random effects are set to zero, unless they can be predicted from the
+phylogeny (see Details; zero also for missing levels, \code{NA}, as \code{lme4}); if \code{FALSE} (default), they give an error (and missing levels give
 \code{NA}). Only used with \code{newdata}.}
 
 \item{se.fit}{Whether to return the standard errors of the predictions
@@ -78,7 +78,8 @@ with \code{bayes = TRUE}, credible intervals from samples of the posterior
 \item{cov_ranef}{A named list as \code{cov_ranef} of \code{\link[=pglmm]{pglmm()}}, with phylogenies (or
 covariance matrices) that include species of \code{newdata} that are not in the data
 used to fit the model, to predict their random effects from the phylogeny (see
-Details).}
+Details). Not needed for species of the data (e.g. at new sites or in new
+combinations of nested terms): the phylogeny of the fit is used.}
 
 \item{nsamp}{Number of samples of the posterior used for \code{se.fit} and
 \code{interval} of models fitted with \code{bayes = TRUE}.}
@@ -118,11 +119,15 @@ the combinations of levels (e.g. of \code{sp} and \code{site}) in \code{newdata}
 data used to fit the model have no estimate. They give an error, unless
 \code{allow.new.levels = TRUE}, in which case their random effects are set to
 zero (the predictions for them are then unconditional on these random
-terms). This also applies to species that are in the phylogeny but not in
-the data used to fit the model, unless \code{cov_ranef} is given (see below).
-\item New species of phylogenetic terms (e.g. \code{(1 | sp__)}, and new combinations of
-nested terms such as \code{(1 | sp__@site)}) are predicted from the phylogeny when
-\code{cov_ranef} gives a phylogeny (or covariance matrix) that includes them: their
+terms), except the levels of phylogenetic terms that can be predicted from
+the phylogeny (next two points).
+\item Combinations of nested terms with one phylogeny, such as \code{(1 | sp__@site)},
+that were not in the data (a species at a site where it was not observed) are
+predicted from the phylogeny used to fit the model, from the estimates of the
+other species at the same site.
+\item New species of phylogenetic terms (e.g. \code{(1 | sp__)} and \code{(1 | sp__@site)}) are
+predicted from the phylogeny when \code{cov_ranef} gives a phylogeny (or covariance
+matrix) that includes them (the fit only keeps the species of its data): their
 random effects are the best linear unbiased predictions from the estimates of
 the species of the data, \eqn{u_s = C_{sS} C_{SS}^{-1} u_S}{u_s = C[s, S]
   C[S, S]^-1 u_S}, with \eqn{S}{S} the species of the data (at the same site for

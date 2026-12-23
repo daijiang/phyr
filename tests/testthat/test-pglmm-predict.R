@@ -235,12 +235,17 @@ test_that("predict() with newdata works with phylogenetic and nested terms", {
     all.comb <- expand.grid(sp = unique(d$sp), site = unique(d$site), stringsAsFactors = FALSE)
     unobs <- all.comb[!paste(all.comb$sp, all.comb$site) %in% paste(d$sp, d$site), ][1, ]
     unobs$x <- 0
-    expect_error(predict(m, newdata = unobs), "1\\|sp__@site")
-    p.unobs <- predict(m, newdata = unobs, allow.new.levels = TRUE)[1, 1]
+    # (predicted from the phylogeny and the other species of the site)
+    p.unobs <- predict(m, newdata = unobs)[1, 1]
+    expect_identical(p.unobs, predict(m, newdata = unobs, allow.new.levels = TRUE)[1, 1])
+    r.site <- r[["1|sp__@site"]]
+    r.site <- r.site[r.site$site == unobs$site, ]
+    V <- ape::vcv(phy)
+    nested <- sum(solve(V[r.site$sp, r.site$sp], V[r.site$sp, unobs$sp]) * r.site$estimate)
     expected <- m$B[1, 1] +
       r[["1|sp"]]$estimate[r[["1|sp"]]$sp == unobs$sp] +
       r[["1|sp__"]]$estimate[r[["1|sp__"]]$sp == unobs$sp] +
-      r[["1|site"]]$estimate[r[["1|site"]]$site == unobs$site]
+      r[["1|site"]]$estimate[r[["1|site"]]$site == unobs$site] + nested
     expect_equal(unname(p.unobs), unname(expected), tolerance = 1e-8)
   }
 
@@ -591,7 +596,6 @@ test_that("predict(newdata, cov_ranef): new species of phylogenetic terms from t
   mn <- suppressWarnings(suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), d,
                                                  cov_ranef = list(sp = p$phy))))
   nd1 <- data.frame(sp = "t1", site = "s1", x = 0)
-  expect_error(predict(mn, newdata = nd1), "not in the data used to fit")
   rn <- ranef(mn)[["1|sp__@site"]]
   rn <- rn[rn$site == "s1", ]
   w <- solve(p$V[rn$sp, rn$sp], p$V[rn$sp, "t1"])
@@ -764,4 +768,43 @@ test_that("predict() and simulate() of the data of the fit name the rows as fitt
   expect_equal(rownames(predict(m, se.fit = TRUE)$fit), rn)
   expect_equal(rownames(simulate(m, 2, seed = 1)), rn)
   expect_equal(rownames(simulate(m, 2, seed = 1, re.form = ~ (1 | site))), rn)
+})
+
+test_that("new combinations of nested terms are predicted from the phylogeny of the fit", {
+  p <- sim_pglmm_data(nsp = 25, nsite = 8, seed = 31)
+  d <- p$d
+  set.seed(31)
+  C <- ape::vcv(p$phy, corr = TRUE)
+  d$y <- d$y + as.vector(t(chol(C)) %*% matrix(rnorm(25 * 8), 25))
+  obs <- sort(sample(nrow(d), 90))
+  nd <- d[-obs, ]
+  nd <- nd[nd$sp %in% d$sp[obs] & nd$site %in% d$site[obs], ]
+  fit <- function(...) qpglmm(y ~ x + (1 | sp__) + (1 | sp__@site), data = d[obs, ], cov_ranef = list(sp = p$phy), ...)
+  m <- fit()
+  a <- predict(m, newdata = nd, se.fit = TRUE)
+  # the conditional means and standard errors, given the estimates (variances
+  # and fixed effects), of the joint normal distribution
+  o <- d[obs, ]
+  s2 <- c(m$s2r, m$s2n)
+  V <- function(a, b) {
+    same.site <- outer(as.character(a$site), as.character(b$site), "==")
+    Ck <- C[as.character(a$sp), as.character(b$sp)]
+    s2[["1|sp"]] * outer(as.character(a$sp), as.character(b$sp), "==") +
+      s2[["1|sp__"]] * Ck +
+      s2[["1|sp__@site"]] * Ck * same.site
+  }
+  Voo <- V(o, o) + diag(as.numeric(m$s2resid), nrow(o))
+  ref <- cbind(1, nd$x) %*% m$B + V(nd, o) %*% solve(Voo, o$y - m$X %*% m$B)
+  expect_equal(unname(a$fit[, 1]), as.vector(ref), tolerance = 1e-6)
+  expect_false(anyNA(a$se.fit))
+  # as with the phylogeny given again, with and without allow.new.levels
+  given <- predict(m, newdata = nd, se.fit = TRUE, cov_ranef = list(sp = p$phy))
+  expect_equal(a, given)
+  expect_equal(predict(m, newdata = nd, allow.new.levels = TRUE), a$fit)
+  # the default code, and a cov_ranef without the variable
+  expect_equal(predict(fit(sparse = FALSE), newdata = nd), a$fit, tolerance = 1e-3)
+  expect_equal(predict(m, newdata = nd, cov_ranef = list(other = p$phy)), a$fit)
+  # new sites still need allow.new.levels = TRUE
+  nd$site <- "new"
+  expect_error(predict(m, newdata = nd), "allow.new.levels = TRUE")
 })

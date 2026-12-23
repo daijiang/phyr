@@ -2,6 +2,7 @@
 
 ## Changes in results
 
+* `predict()` with `newdata`: combinations of nested terms such as `(1 | sp__@site)` that were not in the data (a species at a site where it was not observed) are predicted from the phylogeny used to fit the model. Before, `cov_ranef` had to be given again; without it, they were an error, or their random effects were set to zero with `allow.new.levels = TRUE`.
 * `bayes = TRUE`, gaussian models: the results no longer depend on the units of the response. With small units (a residual standard deviation of 0.001 or less), the default prior of INLA made the residual variance too large (2 times, and 90 times with 0.0001), and with large units (1000 or more) INLA gave wrong variances, or crashed. INLA now gets the response divided by a power of ten close to its residual standard deviation, and its results are converted back.
 * Random slopes no longer depend on the units of their covariate: with small units (e.g. a standard deviation of 1e-6), their variance could stay at zero, far from the maximum of the likelihood; with large ones (1e5), the message about variances at zero was wrong, and the standard errors of the fixed effects of non-gaussian models could be.
 * `pglmm_mesh()`: the default mesh no longer depends on the origin and the units of the coordinates, which changed the log-likelihood by up to 0.8 units; results of fits with the default mesh change slightly. Coordinates over a very small width (e.g. 0.01 units) work.

@@ -394,11 +394,15 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   data used to fit the model have no estimate. They give an error, unless
 #'   `allow.new.levels = TRUE`, in which case their random effects are set to
 #'   zero (the predictions for them are then unconditional on these random
-#'   terms). This also applies to species that are in the phylogeny but not in
-#'   the data used to fit the model, unless `cov_ranef` is given (see below).
-#' * New species of phylogenetic terms (e.g. `(1 | sp__)`, and new combinations of
-#'   nested terms such as `(1 | sp__@site)`) are predicted from the phylogeny when
-#'   `cov_ranef` gives a phylogeny (or covariance matrix) that includes them: their
+#'   terms), except the levels of phylogenetic terms that can be predicted from
+#'   the phylogeny (next two points).
+#' * Combinations of nested terms with one phylogeny, such as `(1 | sp__@site)`,
+#'   that were not in the data (a species at a site where it was not observed) are
+#'   predicted from the phylogeny used to fit the model, from the estimates of the
+#'   other species at the same site.
+#' * New species of phylogenetic terms (e.g. `(1 | sp__)` and `(1 | sp__@site)`) are
+#'   predicted from the phylogeny when `cov_ranef` gives a phylogeny (or covariance
+#'   matrix) that includes them (the fit only keeps the species of its data): their
 #'   random effects are the best linear unbiased predictions from the estimates of
 #'   the species of the data, \eqn{u_s = C_{sS} C_{SS}^{-1} u_S}{u_s = C[s, S]
 #'   C[S, S]^-1 u_S}, with \eqn{S}{S} the species of the data (at the same site for
@@ -485,11 +489,12 @@ fitted.communityPGLMM <- function(object, ...) {
 #' @param cov_ranef A named list as `cov_ranef` of [pglmm()], with phylogenies (or
 #'   covariance matrices) that include species of `newdata` that are not in the data
 #'   used to fit the model, to predict their random effects from the phylogeny (see
-#'   Details).
+#'   Details). Not needed for species of the data (e.g. at new sites or in new
+#'   combinations of nested terms): the phylogeny of the fit is used.
 #' @param allow.new.levels Whether to allow levels of grouping variables in
 #'   `newdata` that were not in the data used to fit the model. If `TRUE`,
-#'   their random effects are set to zero (also for missing levels, `NA`, as
-#'   `lme4`); if `FALSE` (default), they give an error (and missing levels give
+#'   their random effects are set to zero, unless they can be predicted from the
+#'   phylogeny (see Details; zero also for missing levels, `NA`, as `lme4`); if `FALSE` (default), they give an error (and missing levels give
 #'   `NA`). Only used with `newdata`.
 #' @param se.fit Whether to return the standard errors of the predictions
 #'   (for models fitted with `bayes = TRUE`, the posterior standard
@@ -947,12 +952,12 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
     is.phy <- if (is.null(info)) z$phy else info$phy
     repul <- !is.null(info) && any(info$repulsion[is.phy])
     if (any(miss) && repul && !allow.new.levels) pglmm_stop_new_repulsion(z$name)
-    if (any(miss) && !is.null(cov_ranef) && sum(is.phy) == 1 && !repul) {
-      # new species of phylogenetic terms (cov_ranef): u = w' u_S + e, with e
+    if (any(miss) && sum(is.phy) == 1 && !repul) {
+      # new levels of phylogenetic terms: u = w' u_S + e, with e
       # independent of everything, of variance s2 condvar (C scaled as the
       # covariance matrix of the fit, whose mean variance of the levels is
       # the scale factor of the term)
-      C <- pglmm_predict_cov(cov_ranef, groups[is.phy])
+      C <- pglmm_predict_cov_new(object, cov_ranef, groups[is.phy])
       if (!is.null(C)) {
         if (isTRUE(z$nested)) {
           lev <- as.data.frame(z$labels)
@@ -1094,7 +1099,7 @@ pglmm_predict_X <- function(object, newdata) {
 # of the random effects (draws$u, one matrix per term, with the rows of
 # ranef()), an n x k matrix; new levels of terms without phylogeny
 # (allow.new.levels = TRUE) are drawn with the variance of the term of each
-# sample (draws$s2), and new species predicted from the phylogeny (cov_ranef)
+# sample (draws$s2), and new levels predicted from the phylogeny
 # get their conditional variance (as the standard errors of bayes = FALSE);
 # other new levels (of phylogenetic terms) are NA.
 pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_ranef = NULL,
@@ -1150,8 +1155,8 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     est <- if (is.null(draws)) e$estimate[idx] else U[idx, , drop = FALSE]
     na.group <- !complete.cases(newdata[groups])
     new.level <- (if (is.null(draws)) is.na(est) else is.na(idx)) & !na.group
-    # new species of phylogenetic terms whose covariances with the species of
-    # the data are given in cov_ranef: their best linear unbiased predictions
+    # new levels of phylogenetic terms whose species are in the phylogeny of the
+    # fit or in cov_ranef: their best linear unbiased predictions
     # (not with repulsion, whose covariance matrix of the species, the inverse
     # of that of the phylogeny over the species of the fit, has no covariances
     # with new species)
@@ -1177,11 +1182,15 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     if (any(new.level) && any(info$repulsion[is.phy]) && !allow.new.levels) {
       pglmm_stop_new_repulsion(term)
     }
-    if (any(new.level) && !is.null(cov_ranef) && sum(is.phy) == 1 && !any(info$repulsion[is.phy])) {
-      C <- pglmm_predict_cov(cov_ranef, groups[is.phy])
-      if (!is.null(C)) {
+    if (any(new.level) && is.null(field.term) && sum(is.phy) == 1 && !any(info$repulsion[is.phy])) {
+      C <- pglmm_predict_cov_new(object, cov_ranef, groups[is.phy])
+      if (!is.null(C) && is.null(draws)) {
+        est[new.level] <- pglmm_blup_new(e[groups], groups, is.phy, newdata[new.level, groups, drop = FALSE], C,
+                                         estimate = e$estimate)
+        new.level <- new.level & is.na(est)
+      } else if (!is.null(C)) {
         blup <- pglmm_blup_new(e[groups], groups, is.phy, newdata[new.level, groups, drop = FALSE], C)
-        if (!is.null(draws)) {
+        if (any(lengths(blup))) {
           # (C scaled as the covariance matrix of the fit, as in pglmm_predict_se_re())
           sp.lev <- as.character(e[[groups[is.phy]]])
           in.C <- sp.lev %in% rownames(C)
@@ -1192,12 +1201,8 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
         for (j in seq_along(rows.miss)) {
           b <- blup[[j]]
           if (is.null(b)) next
-          if (is.null(draws)) {
-            est[rows.miss[j]] <- sum(b$w * e$estimate[b$idx])
-          } else {
-            est[rows.miss[j], ] <- colSums(b$w * U[b$idx, , drop = FALSE]) +
-              sqrt(s2 * cov.scale * b$condvar) * stats::rnorm(k)
-          }
+          est[rows.miss[j], ] <- colSums(b$w * U[b$idx, , drop = FALSE]) +
+            sqrt(s2 * cov.scale * b$condvar) * stats::rnorm(k)
           new.level[rows.miss[j]] <- FALSE
         }
       }
@@ -1544,6 +1549,18 @@ pglmm_predict_cov <- function(cov_ranef, v) {
   x
 }
 
+# The same for the new levels of predict(): from cov_ranef if it has the
+# variable v, otherwise the phylogeny (or covariance matrix) of the fit, which
+# has the species of the data only (enough for new combinations of a nested
+# term such as sp__@site: a species at a site where it was not observed)
+pglmm_predict_cov_new <- function(object, cov_ranef, v) {
+  C <- pglmm_predict_cov(cov_ranef, v)
+  if (is.null(C) && is.list(object$cov_ranef) && !inherits(object$cov_ranef[[v]], "pglmm_field_spec")) {
+    C <- pglmm_predict_cov(object$cov_ranef, v)
+  }
+  C
+}
+
 # Error for new levels (new species) of a random term with repulsion: they
 # cannot be predicted from cov_ranef
 pglmm_stop_new_repulsion <- function(term) {
@@ -1562,9 +1579,11 @@ pglmm_stop_new_repulsion <- function(term) {
 # predict; phy: which of groups is phylogenetic (one); C: covariance matrix of the
 # species. Returns a list with one element per row of newgv: NULL (no
 # prediction: a species that is not in C) or list(idx = rows of lev, w =
-# weights, condvar).
-pglmm_blup_new <- function(lev, groups, phy, newgv, C) {
-  out <- vector("list", nrow(newgv))
+# weights, condvar). With the estimates of the levels of lev (estimate): the
+# predictions only, a vector (NA: no prediction), without keeping the weights
+# (as many as species of the site for each row).
+pglmm_blup_new <- function(lev, groups, phy, newgv, C, estimate = NULL) {
+  out <- if (is.null(estimate)) vector("list", nrow(newgv)) else rep(NA_real_, nrow(newgv))
   phy.groups <- groups[phy]
   if (length(phy.groups) != 1 || is.null(C)) return(out)
   obs.var <- groups[!phy]
@@ -1584,6 +1603,11 @@ pglmm_blup_new <- function(lev, groups, phy, newgv, C) {
     S <- sp.lev[cand]
     Css <- C[S, S, drop = FALSE]
     new.levels <- unique(sp.new[rows])
+    if (!is.null(estimate)) {
+      a <- tryCatch(solve(Css, estimate[cand]), error = function(e) MASS::ginv(Css) %*% estimate[cand])
+      out[rows] <- as.vector(C[new.levels, S, drop = FALSE] %*% a)[match(sp.new[rows], new.levels)]
+      next
+    }
     blup.w <- tryCatch(solve(Css, C[S, new.levels, drop = FALSE]), error = function(e) {
       MASS::ginv(Css) %*% C[S, new.levels, drop = FALSE]
     })
