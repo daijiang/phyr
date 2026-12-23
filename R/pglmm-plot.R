@@ -24,7 +24,14 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
                       digits = max(3, getOption("digits") - 3), 
                       predicted = FALSE, ...) {
   data = x$data
-  W <- data.frame(Y = x$Y, sp = data[, sp.var], site = data[, site.var])
+  # (several observations of a species at a site, e.g. in different years: their
+  # mean)
+  cell.means <- function(y) {
+    W <- data.frame(Y = as.vector(y), sp = data[[sp.var]], site = data[[site.var]])
+    W$Y <- stats::ave(W$Y, W$sp, W$site, FUN = function(v) mean(v, na.rm = TRUE))
+    W[!duplicated(W[c("sp", "site")]), ]
+  }
+  W <- cell.means(x$Y)
   Y <- reshape(W, v.names = "Y", idvar = "sp", timevar = "site", direction = "wide")
   row.names(Y) = Y$sp
   Y <- Y[, -1]
@@ -42,8 +49,7 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
   # print(p)
   
   if(predicted){
-    W2 = W
-    W2$Y = pglmm_predicted_values(x)
+    W2 <- cell.means(pglmm_predicted_values(x))
     Y2 <- reshape(W2, v.names = "Y", idvar = "sp", timevar = "site", direction = "wide")
     row.names(Y2) = Y2$sp
     Y2 <- Y2[, -1]
@@ -397,6 +403,8 @@ pglmm_plot_ranef <- function(
   for(i in 1:n.re){
     Y <- array(rmvnorm_cov(as.matrix(vcv[[i]]), 1))
     dat.sim = data.frame(site = sp.site$site, sp = sp.site$sp, Y = Y)
+    # (one image of the species and sites: the first observation of each pair)
+    dat.sim <- dat.sim[!duplicated(dat.sim[c("site", "sp")]), ]
     Y.mat <- reshape(data = dat.sim, timevar = "sp", idvar = "site", direction = "wide", sep = "")
     row.names(Y.mat) = Y.mat$site
     Y.mat$site = NULL

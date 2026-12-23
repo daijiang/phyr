@@ -287,6 +287,14 @@ pglmm_mesh_coords <- function(coords, data, group) {
     if (!all(c(vars, group) %in% names(data))) {
       phyr_abort("data has no column ", paste(setdiff(c(vars, group), names(data)), collapse = ", "), ".")
     }
+    # (e.g. of sf objects, whose geometry is not a coordinate; rows without a
+    # site are dropped by pglmm())
+    data <- as.data.frame(data)
+    data <- data[!is.na(data[[group]]), , drop = FALSE]
+    not.numeric <- vars[!vapply(data[vars], is.numeric, TRUE)]
+    if (length(not.numeric)) {
+      phyr_abort("The coordinates should be numeric columns: ", paste(not.numeric, collapse = ", "), " is not.")
+    }
     site <- as.character(data[[group]])
     xy <- as.matrix(data[vars])
     first <- !duplicated(site)
@@ -304,6 +312,7 @@ pglmm_mesh_coords <- function(coords, data, group) {
     phyr_abort("coords should have the (unique) names of the sites as row names.")
   }
   if (anyNA(coords)) phyr_abort("coords has missing values.")
+  if (any(!is.finite(coords))) phyr_abort("coords has infinite values.")
   coords
 }
 
@@ -359,6 +368,18 @@ pglmm_field_check_model <- function(cov_ranef, family, bayes, sparse, has.sv, pr
     phyr_abort(what, " need method = \"Laplace\" for families other than gaussian.")
   }
   invisible(TRUE)
+}
+
+# A message for the meshes and AR1 processes of cov_ranef that no random term
+# uses, e.g. (1 | site) instead of (1 | site__)
+pglmm_field_check_used <- function(cov_ranef, terms) {
+  used <- unlist(lapply(terms, function(rt) rt$group[rt$phy]))
+  fields <- names(cov_ranef)[vapply(cov_ranef, inherits, TRUE, "pglmm_field_spec")]
+  for (g in setdiff(fields, used)) {
+    phyr_inform("cov_ranef$", g, " (", class(cov_ranef[[g]])[1], ") is not used: no random term has ", g,
+                "__, e.g. (1 | ", g, "__).")
+  }
+  invisible(NULL)
 }
 
 # Nested terms with a mesh ----

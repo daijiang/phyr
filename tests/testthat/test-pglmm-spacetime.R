@@ -180,3 +180,75 @@ test_that("bayes = TRUE: 1|site__@year__ as the fields of INLA grouped by an AR1
   expect_equal(unname(fixed$spatial$rho), 0.5)
   expect_equal(nrow(fixed$spatial$ci), 1)
 })
+
+test_that("plots, messages and predictions for data with several years", {
+  skip_if_not_installed("fmesher")
+  set.seed(4)
+  tree <- ape::rcoal(8, tip.label = paste0("sp", 1:8))
+  sites <- data.frame(site = paste0("s", 1:10), X = runif(10, 0, 10), Y = runif(10, 0, 10))
+  d <- merge(expand.grid(sp = tree$tip.label, site = sites$site, year = 1:3, stringsAsFactors = FALSE), sites)
+  d$x <- rnorm(nrow(d))
+  d$y <- d$x + rnorm(8)[match(d$sp, tree$tip.label)] + rnorm(10)[match(d$site, sites$site)] + rnorm(nrow(d))
+  mesh <- pglmm_mesh(~ X + Y, d, "site")
+  cr <- list(sp = tree, site = mesh, year = pglmm_ar1())
+  # a mesh that no term uses
+  expect_message(m0 <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = cr[1:2]), "site__")
+  # the mean of the years, without warnings of reshape()
+  pdf(NULL)
+  on.exit(dev.off())
+  expect_no_warning(plot_data(m0))
+  expect_no_warning(pglmm_plot_ranef(y ~ x + (1 | sp) + (1 | site), data = d, show.image = FALSE, show.sim.image = FALSE))
+  m <- suppressWarnings(suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | site__) + (1 | sp__@site), data = d, cov_ranef = cr[1:2])))
+  # new sites: with coordinates, or a warning; the variance of the nested term
+  nd <- data.frame(sp = "sp1", site = c("new1", "s1", NA), X = c(5, sites$X[1], 5), Y = c(5, sites$Y[1], 5), x = 0)
+  expect_no_warning(p <- predict(m, newdata = nd, se.fit = TRUE, allow.new.levels = TRUE))
+  expect_equal(unname(is.na(p$se.fit)), c(FALSE, FALSE, TRUE))
+  expect_gte(p$se.fit[[1]]^2, m$s2n[["1|sp__@site"]])
+  expect_warning(predict(m, newdata = nd[1, c("sp", "site", "x")], allow.new.levels = TRUE), "without coordinates")
+  # coordinates that are not numbers, or infinite, and rows without a site
+  d$X2 <- as.character(d$X)
+  expect_error(pglmm_mesh(~ X2 + Y, d, "site"), "numeric")
+  expect_error(pglmm_mesh(~ X + Y, transform(sites, X = replace(X, 1, Inf)), "site"), "infinite")
+  expect_equal(nrow(pglmm_mesh(~ X + Y, transform(sites, site = replace(site, 1, NA)), "site")$coords), 9)
+})
+
+test_that("new species of terms nested with years or sites are predicted from the phylogeny", {
+  skip_if_not_installed("fmesher")
+  set.seed(1)
+  tree <- ape::rcoal(9, tip.label = paste0("sp", 1:9))
+  C <- ape::vcv(tree)
+  sites <- data.frame(site = paste0("s", 1:12), X = runif(12, 0, 10), Y = runif(12, 0, 10))
+  all <- merge(expand.grid(sp = tree$tip.label, site = sites$site, year = 1:4, stringsAsFactors = FALSE), sites)
+  U <- t(chol(C / mean(diag(C)))) %*% matrix(rnorm(36), 9)
+  all$y <- 1 + 2 * U[cbind(match(all$sp, rownames(C)), all$year)] + rnorm(nrow(all), 0, 0.3)
+  d <- all[all$sp != "sp5", ]
+  d <- d[sort(sample(nrow(d), 250)), ]
+  nd <- all[all$sp == "sp5" & all$site %in% c("s1", "s2"), ]
+  mesh <- pglmm_mesh(~ X + Y, sites, "site", range = 6)
+  # the predictions from the covariance matrices
+  site.cov <- function(a, b) {
+    Q <- pglmm_field_Q(pglmm_field_spde(mesh))
+    as.matrix(mesh$A[a, ] %*% Matrix::solve(Q, Matrix::t(mesh$A[b, ])))
+  }
+  check <- function(formula, cr, other) {
+    fit <- suppressWarnings(suppressMessages(pglmm(formula, data = d, cov_ranef = c(list(sp = tree), cr))))
+    # (the covariance matrix of the species of the fit has a mean diagonal of one)
+    scale <- fit$scale_factors[[1]] / mean(diag(C)[d$sp])
+    K <- function(a, b) fit$s2n[[1]] * scale * C[a$sp, b$sp] * other(a, b)
+    V <- K(d, d) + diag(fit$s2resid, nrow(d))
+    A <- cbind(solve(V, t(K(nd, d))))
+    fixed <- 1 - colSums(A)
+    p <- predict(fit, newdata = nd, cov_ranef = list(sp = tree), se.fit = TRUE)
+    expect_equal(as.vector(p$fit), unname(fit$B[1] + as.vector(crossprod(A, d$y - fit$B[1]))), tolerance = 1e-5)
+    v <- diag(K(nd, nd)) - rowSums(K(nd, d) * t(A)) + fixed^2 / sum(solve(V))
+    expect_equal(unname(p$se.fit), unname(sqrt(v)), tolerance = 1e-4)
+  }
+  check(y ~ 1 + (1 | sp__@year__), list(year = pglmm_ar1(rho = 0.6)), function(a, b) 0.6^abs(outer(a$year, b$year, "-")))
+  check(y ~ 1 + (1 | sp__@site__), list(site = mesh), function(a, b) site.cov(a$site, b$site))
+  # the scale of the variances of new combinations with several rows for each
+  # species, and a phylogeny that is not ultrametric
+  tree <- ape::rtree(9, tip.label = paste0("sp", 1:9))
+  C <- ape::vcv(tree)
+  d <- rbind(d, d[rep(which(d$sp == names(which.max(diag(C))))[1:5], 8), ])
+  check(y ~ 1 + (1 | sp__@site), list(), function(a, b) outer(a$site, b$site, "=="))
+})

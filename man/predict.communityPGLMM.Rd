@@ -59,7 +59,8 @@ the standard errors of prediction of the fixed and random effects together
 (from the mixed model equations, conditional on the estimated variances,
 as for the conditional modes of \code{\link[=ranef]{ranef()}}); a level of a random term
 without phylogeny that is not in the data (\code{allow.new.levels = TRUE})
-adds the variance of the term, and other new levels give \code{NA}. With
+adds the variance of the term, as does a new site of \code{(1 | sp__@site)} for
+a species of the phylogeny, and other new levels give \code{NA}. With
 \code{type = "response"}, the standard errors are on the scale of the response
 (delta method; for zero-inflated models, they include the uncertainty of
 zi and its covariance with the fixed effects, as \code{glmmTMB}). With \code{newdata = NULL}, the predictions are those of the

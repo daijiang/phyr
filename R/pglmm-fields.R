@@ -770,7 +770,7 @@ pglmm_field_newdata_A <- function(object, term, newdata) {
     moved <- stats::complete.cases(loc) &
       rowSums(abs(loc - mesh$coords[rows[at], , drop = FALSE])) > 1e-8 * mesh$diameter
     if (any(moved, na.rm = TRUE)) {
-      phyr_abort("Sites of the fit have other locations in newdata (", paste(unique(site[at][which(moved)])[1:min(3, sum(moved))], collapse = ", "),
+      phyr_abort("Sites of the fit have other locations in newdata (", paste(utils::head(unique(site[at][which(moved)]), 3), collapse = ", "),
                  "): give new sites new names.")
     }
   }

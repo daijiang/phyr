@@ -76,7 +76,8 @@ test_that("values and predictions at sites are those of the model with the covar
   # without locations, new sites are an error, or zero with allow.new.levels = TRUE
   nd.noloc <- nd[c("sp", "site", "x")]
   expect_error(predict(fit, newdata = nd.noloc, re.form = ~ (1 | site__)), "Give the locations")
-  expect_equal(predict(fit, newdata = nd.noloc, allow.new.levels = TRUE),
+  expect_warning(p.noloc <- predict(fit, newdata = nd.noloc, allow.new.levels = TRUE), "without coordinates")
+  expect_equal(p.noloc,
                predict(fit, newdata = nd.noloc, re.form = ~ (1 | sp)), ignore_attr = TRUE)
   # new values of the field at new sites (simulate with re.form = NA): their
   # covariance matrix
@@ -266,7 +267,7 @@ test_that("nested terms with a mesh: estimated range, gradient, new sites and si
   field$par[] <- log(fit$spatial$range[["1|sp@site__"]])
   A <- fmesher::fm_basis(m$mesh, loc = as.matrix(nd2[c("X", "Y")]))
   V2 <- as.matrix(A %*% Matrix::solve(pglmm_field_Q(field), Matrix::t(A))) * outer(nd2$sp, nd2$sp, "==")
-  expect_lt(max(abs(stats::cov(t(sims)) - V2)), 0.08)
+  expect_lt(max(abs(stats::cov(t(sims)) - V2)) / max(V2), 0.08)
 })
 
 test_that("spatial terms of a mesh share one range (share_range = TRUE)", {

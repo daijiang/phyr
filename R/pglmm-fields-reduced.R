@@ -215,19 +215,127 @@ pglmm_field_reduce <- function(terms, full, make.setup, cache = new.env(parent =
 # row-wise Kronecker product of the rows of the two variables (the column of
 # a level or tip, or the rows of A of a site). known: FALSE for rows with a
 # site without location, a level not in the fit, or a missing value.
-pglmm_field_term_rows <- function(object, z, newdata) {
-  if (!isTRUE(z$nested)) return(pglmm_field_newdata_A(object, z, newdata))
+#
+# With new.species = TRUE, the species of a phylogeny (cov_ranef, or that of the
+# fit) that are not in the fit are known too: their rows are the weights of the
+# species of the fit in their best linear unbiased predictions
+# (pglmm_blup_new()), which are the same at each node of the other variable. var:
+# the variances (relative to that of the term) to be added to those of the
+# combinations of the values of the term: for the new species, their variances
+# given those of the fit times the variance of the other variable, and for
+# unknown rows, the variances of the products.
+pglmm_field_term_rows <- function(object, z, newdata, new.species = FALSE, cov_ranef = NULL) {
   n <- nrow(newdata)
+  if (!isTRUE(z$nested)) {
+    rows <- pglmm_field_newdata_A(object, z, newdata)
+    return(c(rows, list(var = as.numeric(!rows$known))))
+  }
+  phy <- pglmm_term_info(object, z$name)$phy
   rows <- lapply(1:2, function(v) {
     g <- z$group[v]
     labels <- z$col.labels[[v]]
     if (is.null(labels)) return(pglmm_field_newdata_A(object, list(group = g, name = z$name), newdata))
-    col <- match(as.character(newdata[[g]]), labels)
+    value <- as.character(newdata[[g]])
+    col <- match(value, labels)
     known <- !is.na(col)
-    list(A = Matrix::sparseMatrix(i = which(known), j = col[known], x = 1, dims = c(n, length(labels))),
-         known = known)
+    A <- Matrix::sparseMatrix(i = which(known), j = col[known], x = 1, dims = c(n, length(labels)))
+    cond.var <- numeric(n)
+    if (new.species && phy[v] && any(!known & !is.na(value))) {
+      new <- pglmm_field_new_species(object, z, g, labels, unique(value[!known & !is.na(value)]), cov_ranef)
+      at <- match(value, new$species)
+      if (any(!is.na(at))) {
+        rows.new <- which(!is.na(at))
+        A[rows.new, ] <- new$A[at[rows.new], , drop = FALSE]
+        cond.var[rows.new] <- new$var[at[rows.new]]
+        known[rows.new] <- TRUE
+      }
+    }
+    list(A = A, known = known, cond.var = cond.var)
   })
-  list(A = as(row_kronecker(rows[[1]]$A, rows[[2]]$A), "CsparseMatrix"), known = rows[[1]]$known & rows[[2]]$known)
+  known <- rows[[1]]$known & rows[[2]]$known
+  # (the variances of the other variable, a mesh or the times: only for the rows
+  # that need them)
+  var <- as.numeric(!known)
+  for (v in 1:2) {
+    if (is.null(rows[[v]]$cond.var)) next
+    other <- rows[[3 - v]]
+    use <- which(other$known & (!known | rows[[v]]$cond.var > 0))
+    if (!length(use)) next
+    var[use] <- pglmm_field_location_var(object, z, z$group[3 - v], other$A[use, , drop = FALSE])
+    if (any(known[use])) var[use] <- var[use] * ifelse(known[use], rows[[v]]$cond.var[use], 1)
+  }
+  list(A = as(row_kronecker(rows[[1]]$A, rows[[2]]$A), "CsparseMatrix"), known = known, var = var)
+}
+
+# The new species (names) of the phylogenetic variable g of the nested term z
+# that are in its phylogeny: their names (species), the weights of the species of
+# the fit (rows of A, over labels, the tips and nodes of the fit) and their
+# variances given these (var, on the scale of the fit)
+pglmm_field_new_species <- function(object, z, g, labels, species, cov_ranef = NULL) {
+  C <- pglmm_predict_cov_new(object, cov_ranef, g)
+  tips <- stats::setNames(data.frame(labels), g)
+  blup <- pglmm_blup_new(tips, g, TRUE, stats::setNames(data.frame(species), g), C)
+  found <- which(lengths(blup) > 0)
+  if (!length(found)) return(list(species = character(0)))
+  A <- matrix(0, length(found), length(labels))
+  for (i in seq_along(found)) A[i, blup[[found[i]]]$idx] <- blup[[found[i]]]$w
+  list(species = species[found], A = A,
+       var = vapply(blup[found], function(b) b$condvar, 1) * pglmm_new_level_scale(object, z$name, C, g, TRUE))
+}
+
+# The scale of a covariance matrix C of the species of the phylogenetic variable
+# g, relative to that of the fit: the scale factor of a nested term is its mean
+# variance over the observations, that of other terms over the levels (levels)
+pglmm_new_level_scale <- function(object, term_name, C, g, nested, levels = NULL) {
+  scale.factor <- object$scale_factors[term_name]
+  sp <- as.character(if (nested) object$data[[g]] else levels)
+  sp <- sp[sp %in% rownames(C)]
+  if (is.null(scale.factor) || is.na(scale.factor) || !length(sp)) return(1)
+  unname(scale.factor / mean(diag(C)[sp]))
+}
+
+# The variances of the values A v of the mesh g of the term z of a fit at its
+# range (about one, the less so the shorter the range is for the mesh); one for
+# the times of an AR1 process
+pglmm_field_location_var <- function(object, z, g, A) {
+  mesh <- object$cov_ranef[[g]]
+  if (!inherits(mesh, "pglmm_mesh")) return(rep(1, nrow(A)))
+  field <- pglmm_field_spde(mesh)
+  if (length(field$par)) field$par[] <- field$unnatural(object$spatial$range[[z$name]])
+  A.t <- Matrix::t(A)
+  as.vector(Matrix::colSums(A.t * Matrix::solve(pglmm_field_Q(field), A.t)))
+}
+
+# Whether newdata has species that are not in the fit in a nested term with a
+# mesh or an AR1 process (pglmm_field_term_rows(new.species = TRUE))
+pglmm_field_has_new_species <- function(object, newdata) {
+  any(vapply(object$sparse$terms, function(z) {
+    if (is.null(z$A.levels) || !isTRUE(z$nested)) return(FALSE)
+    any(vapply(1:2, function(v) {
+      value <- as.character(newdata[[z$group[v]]])
+      z$phy[v] && !is.null(z$col.labels[[v]]) && any(!is.na(value) & !value %in% z$col.labels[[v]])
+    }, TRUE))
+  }, TRUE))
+}
+
+# A warning for new sites of newdata (rows whose effects of the spatial term z
+# are set to zero with allow.new.levels = TRUE) without their coordinates: e.g. a
+# map of predictions without its spatial effects
+pglmm_field_warn_no_location <- function(object, z, newdata) {
+  for (g in z$group) {
+    mesh <- object$cov_ranef[[g]]
+    if (!inherits(mesh, "pglmm_mesh")) next
+    new.sites <- !as.character(newdata[[g]]) %in% rownames(mesh$A)
+    vars <- mesh$coord.vars
+    has.location <- if (!is.null(vars) && all(vars %in% names(newdata))) stats::complete.cases(newdata[vars]) else FALSE
+    no.location <- new.sites & !has.location
+    if (any(no.location)) {
+      phyr_warn("The effects of the spatial term '", z$name, "' are set to zero for ", sum(no.location),
+                " row(s) of newdata at new sites without coordinates",
+                if (!is.null(vars)) paste0(" (", paste(vars, collapse = ", "), ")"), ".")
+    }
+  }
+  invisible(NULL)
 }
 
 # The message for rows of newdata whose effects of the spatial term z are

@@ -1570,7 +1570,18 @@ pglmm_print_fields <- function(x, digits) {
       rows <- paste0(names(values), ":", what)[estimated]
       tab[estimated, c("lower.CI", "upper.CI")] <- as.matrix(x$spatial$ci[rows, , drop = FALSE])
     }
+    # (the likelihood does not depend on the parameter of terms whose variances
+    # are zero: its value is arbitrary)
+    if (!pglmm_is_bayes(x)) {
+      undefined <- vapply(names(values), function(term) {
+        members <- Filter(function(z) term %in% z, x$spatial$shared)
+        members <- unique(c(term, unlist(members)))
+        isTRUE(estimated[[match(term, names(values))]]) && all(x$ss[members] <= 0)
+      }, TRUE)
+      tab[undefined, 1] <- NA
+    }
     print(tab, digits = digits)
+    if (!pglmm_is_bayes(x) && any(undefined)) cat("(NA: not defined, the variance of the term is zero)\n")
   }
   # (the terms that share their range or rho, pglmm_mesh(share_range = TRUE)
   # and pglmm_ar1(share_rho = TRUE))

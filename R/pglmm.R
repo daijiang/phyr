@@ -1290,6 +1290,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     formula <- terms.info$formula
     data <- terms.info$data
     re.parsed <- terms.info$re.parsed
+    pglmm_field_check_used(cov_ranef, re.parsed$terms)
   }
   # the terms of the model, stored in the fitted model (named by term), so
   # that methods (ranef(), predict()) do not need to parse the term names
