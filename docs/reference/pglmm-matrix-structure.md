@@ -57,6 +57,10 @@ pglmm_matrix_structure(
   (equal variance in both groups) unless zero is a meaningful reference.
   Covariates of random slopes must be numeric columns of `data`.
 
+  Non-linear effects of a covariate are fixed effects such as
+  `poly(x, 2)` or `splines::ns(x, 3)` (a natural spline); the smooth
+  terms `s(x)` of mgcv are not available.
+
   Grouping factors are columns of `data`. Their interactions as in
   `lme4`, e.g. `(1|sp:site)`, are fitted as the nested terms
   `(1|sp@site)`, and `(1|site/sp)` as `(1|site) + (1|sp@site)`. With
@@ -193,7 +197,8 @@ pglmm_matrix_structure(
 
 ## Value
 
-A design matrix.
+The covariance matrix of the observations, with one row and one column
+per row of the data.
 
 ## Examples
 

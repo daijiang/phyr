@@ -2,8 +2,31 @@
 
 ## phyr 1.9.8
 
+This version includes the changes of phyr 1.5.0 to 1.9.7 below, which
+were released on GitHub only (the previous version on CRAN is 1.1.3).
+
 ### Changes in results
 
+- [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  with unequal steps between the times (e.g. dates): `rho` could stop at
+  an upper limit far below its estimate, with a lower log-likelihood and
+  a warning, when two times were much closer than the others. The limit
+  was `rho = 0.999` over the smallest step; it now depends on the
+  average step and the span of the times. The starting value of `rho`
+  depends on the typical step as well. The log-likelihoods are those of
+  `ou()` of glmmTMB. Fits to equal steps do not change, except for `rho`
+  above 0.999 in series of more than 100 times.
+- [`pglmm_plot_ranef()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md):
+  with
+  [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  and times whose smallest step is not one unit, the covariance matrix
+  of the term shown and returned was wrong (the fit was right).
+- [`predict()`](https://rdrr.io/r/stats/predict.html) with `newdata`:
+  combinations of nested terms such as `(1 | sp__@site)` that were not
+  in the data (a species at a site where it was not observed) are
+  predicted from the phylogeny used to fit the model. Before,
+  `cov_ranef` had to be given again; without it, they were an error, or
+  their random effects were set to zero with `allow.new.levels = TRUE`.
 - `bayes = TRUE`, gaussian models: the results no longer depend on the
   units of the response. With small units (a residual standard deviation
   of 0.001 or less), the default prior of INLA made the residual
@@ -142,6 +165,19 @@
 
 ### New features
 
+- [`?pglmm_ar1`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  and the vignette “Phylogenetic, spatial and temporal models with
+  pglmm()” show
+  [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  for sites along a line (a transect, a river or a gradient of
+  elevation), and
+  [`?pglmm_mesh`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  says how to use longitudes and latitudes (project them first) and
+  matrices of distances.
+- A smooth term of mgcv in the formula, e.g. `s(x)`, gives an error that
+  suggests a spline in the fixed effects, `splines::ns(x, 3)` (it was
+  `could not find function "s"`). The vignette “Usage of pglmm()” has an
+  example of non-linear effects.
 - Spatial random terms:
   [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
   builds a mesh over the locations of the sites, given in `cov_ranef` as
@@ -477,6 +513,14 @@
 
 ### Documentation
 
+- [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md) has a
+  section on spatial and temporal terms, and
+  [`?phyr`](https://daijiang.github.io/phyr/reference/phyr-package.md)
+  lists all the options of the package (`phyr.ncores` and `phyr.dense`
+  were missing).
+  [`?pglmm_mesh`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  said that the standard errors of gaussian models leave out the
+  uncertainty of the range: they include it.
 - [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md) is
   shorter: the details of the families, of how models are fitted and of
   the Bayesian fits are in the new topics
@@ -488,6 +532,12 @@
 - The vignette “Performance benchmark” has the times of this version,
   compared with those of phyr 1.9.1, and new comparisons with glmmTMB
   and sdmTMB for small data, all families, and models of space and time.
+- New vignette, “Phylogenetic, spatial and temporal models with
+  pglmm()”: the spatial, temporal and space-time terms (moved from
+  “Usage of pglmm()”), and a model with phylogeny, space and time in
+  incomplete data, with the choice of its terms, predictions at new
+  sites and maps. “Usage of pglmm()” is in the order of an analysis:
+  fitting models, using the fitted models, special cases.
 - The vignette “Usage of pglmm()” starts with the data and a first
   model; the README no longer lists the changes of each version (see
   this file).
@@ -498,10 +548,9 @@
 
 ## phyr 1.9.7
 
-phyr 1.9.7 is the first release on CRAN since phyr 1.1.3; it includes
-the changes of phyr 1.5.0 to 1.9.3 below (which were released on GitHub
-only). This section lists the changes since 1.9.3. Some results change:
-see “Changes in results” first.
+phyr 1.9.7 was released on GitHub only, as phyr 1.5.0 to 1.9.3 below.
+This section lists the changes since 1.9.3. Some results change: see
+“Changes in results” first.
 
 ### Changes in results
 

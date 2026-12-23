@@ -4,9 +4,14 @@ This function fits (phylogenetic) generalized linear mixed models for
 binary, count, proportion and continuous data, estimating regression
 coefficients with approximate standard errors. It is specifically
 designed for community data in which species occur within multiple sites
-(locations). A Bayesian version of PGLMM (`bayes = TRUE`) uses the
-package `INLA`, which is not on CRAN. If you wish to use this option,
-you must first install `INLA` (see <https://www.r-inla.org/>) by running
+(locations). The random terms can follow phylogenies, other covariance
+matrices, and autocorrelation in space
+([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))
+and time
+([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)).
+A Bayesian version of PGLMM (`bayes = TRUE`) uses the package `INLA`,
+which is not on CRAN. If you wish to use this option, you must first
+install `INLA` (see <https://www.r-inla.org/>) by running
 `install.packages("INLA", repos = c(getOption("repos"), INLA = "https://inla.r-inla-download.org/R/stable"), dep = TRUE)`
 in R.
 
@@ -98,6 +103,10 @@ pglmm(
   random slopes (e.g. `x - mean(x)`) and code two-level factors as -1/+1
   (equal variance in both groups) unless zero is a meaningful reference.
   Covariates of random slopes must be numeric columns of `data`.
+
+  Non-linear effects of a covariate are fixed effects such as
+  `poly(x, 2)` or `splines::ns(x, 3)` (a natural spline); the smooth
+  terms `s(x)` of mgcv are not available.
 
   Grouping factors are columns of `data`. Their interactions as in
   `lme4`, e.g. `(1|sp:site)`, are fitted as the nested terms
@@ -197,15 +206,19 @@ pglmm(
 
 - random.effects:
 
-  Optional pre-build list of random effects. If `NULL` (the default),
+  Optional pre-built list of random effects. If `NULL` (the default),
   the function
   [`prep_dat_pglmm`](https://daijiang.github.io/phyr/reference/prep_dat_pglmm.md)
   will prepare the random effects for you from the information in
-  `formula`, `data`, and `cov_ranef`. `random.effect` allows a list of
-  pre-generated random effects terms to increase flexibility; for
-  example, this makes it possible to construct models with both
-  phylogenetic correlation and spatio-temporal autocorrelation. In
-  preparing `random.effect`, make sure that the orders of rows and
+  `formula`, `data`, and `cov_ranef`. `random.effects` allows a list of
+  pre-generated random terms, for covariance matrices that a formula
+  cannot describe (for autocorrelation in space and time, terms of the
+  formula with
+  [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  and
+  [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  in `cov_ranef` are easier, and estimate the range and `rho`). In
+  preparing `random.effects`, make sure that the orders of rows and
   columns of covariance matrices in the list are the same as their
   corresponding group variables in the data. Also, this should be *a
   list of lists*, e.g.
@@ -295,8 +308,9 @@ pglmm(
 
 - verbose:
 
-  If `TRUE`, the model deviance and running estimates of `s2` and `B`
-  are plotted each iteration during optimization.
+  If `TRUE`, the function minimized (from the log-likelihood) and the
+  running estimates of the parameters are printed at each evaluation
+  during the optimization.
 
 - cpp:
 
@@ -1309,6 +1323,32 @@ them at zero, which the default optimizer of `sparse = TRUE` and
 non-phylogenetic term cannot be estimated is comparative data, with one
 row per species (next section).
 
+## Spatial and temporal terms
+
+Random terms can also be autocorrelated in space or time, with the two
+underscores of phylogenetic terms and an element of `cov_ranef` that
+describes the locations or the times:
+
+- `(1 | site__)` with
+  `cov_ranef = list(site = pglmm_mesh(~ X + Y, data = d, group = "site"))`:
+  a spatial field, whose variance and range are estimated
+  ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md));
+
+- `(1 | year__)` with `cov_ranef = list(year = pglmm_ar1())`: an AR1
+  process over time, whose variance and correlation `rho` are estimated
+  ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md),
+  also for sites along a line);
+
+- nested terms: a field or a process for each species
+  (`(1 | sp@site__)`, `(1 | sp@year__)`), similar for closely related
+  species with a phylogeny for `sp` (`(1 | sp__@site__)`,
+  `(1 | sp__@year__)`), and a field that changes over time
+  (`(1 | site__@year__)`).
+
+As phylogenetic terms, `(1 | site__)` and `(1 | year__)` also add the
+independent terms `(1 | site)` and `(1 | year)`. The vignette
+"Phylogenetic, spatial and temporal models with pglmm()" has examples.
+
 ## Comparative data
 
 A phylogenetic term such as `(1 | sp__)` also adds the non-phylogenetic
@@ -1553,9 +1593,8 @@ d <- data.frame(sp = rep(phy.sp$tip.label, times = nsite),
 d$Y <- Y.sp + Y.site + Y.sp.attract + Y.site.attract + Y.sp.site.attract + Y.e
 
 # Plot random effects covariance matrices and then add phylogenies
-# Note that, if show.image and show.sim are not specified, pglmm_plot_ranef() shows
-# the covariance matrices if nspp * nsite < 200 and shows simulations
-# if nspp * nsite > 100. The images need the packages gridExtra and latticeExtra.
+# By default, pglmm_plot_ranef() shows the covariance matrices; show.sim.image = TRUE
+# shows simulated data. The images need the packages gridExtra and latticeExtra.
 if (requireNamespace("gridExtra", quietly = TRUE) &&
     requireNamespace("latticeExtra", quietly = TRUE)) {
   re <- pglmm_plot_ranef(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) +

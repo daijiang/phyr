@@ -1,7 +1,6 @@
-# Remove site that has no observations of any species
+# Remove sites that have no observations of any species
 
-This function will remove site that has no observations in a site by
-species data frame.
+Removes the sites (rows) that have no observations of any species.
 
 ## Usage
 
@@ -14,7 +13,7 @@ rm_site_noobs(df, warn = FALSE)
 - df:
 
   A data frame in wide form, i.e. site by species data frame, with site
-  names as row name.
+  names as row names.
 
 - warn:
 

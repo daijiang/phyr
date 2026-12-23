@@ -33,6 +33,7 @@ save time."><meta property="og:image" content="https://daijiang.github.io/phyr/l
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -140,6 +141,9 @@ than in the control by construction. Center continuous covariates of random slop
 (e.g. <code>x - mean(x)</code>) and code two-level factors as -1/+1 (equal variance in both
 groups) unless zero is a meaningful reference. Covariates of random slopes must be
 numeric columns of <code>data</code>.</p>
+<p>Non-linear effects of a covariate are fixed effects such as <code>poly(x, 2)</code> or
+<code>splines::ns(x, 3)</code> (a natural spline); the smooth terms <code>s(x)</code> of mgcv are not
+available.</p>
 <p>Grouping factors are columns of <code>data</code>. Their interactions as in <code>lme4</code>,
 e.g. <code>(1|sp:site)</code>, are fitted as the nested terms <code>(1|sp@site)</code>, and
 <code>(1|site/sp)</code> as <code>(1|site) + (1|sp@site)</code>. With more than two grouping
@@ -248,12 +252,13 @@ This can be useful to see how the phylogenetic information were included.</p></d
 
 
 <dt id="arg-random-effects">random.effects<a class="anchor" aria-label="anchor" href="#arg-random-effects"></a></dt>
-<dd><p>Optional pre-build list of random effects. If <code>NULL</code> (the default),
+<dd><p>Optional pre-built list of random effects. If <code>NULL</code> (the default),
 the function <code><a href="prep_dat_pglmm.html">prep_dat_pglmm</a></code> will prepare the random effects for you from the information
-in <code>formula</code>, <code>data</code>, and <code>cov_ranef</code>. <code>random.effect</code> allows a list of
-pre-generated random effects terms to increase flexibility; for example, this makes it
-possible to construct models with both phylogenetic correlation and spatio-temporal autocorrelation.
-In preparing <code>random.effect</code>, make sure that the orders of rows and columns of
+in <code>formula</code>, <code>data</code>, and <code>cov_ranef</code>. <code>random.effects</code> allows a list of
+pre-generated random terms, for covariance matrices that a formula cannot describe (for
+autocorrelation in space and time, terms of the formula with <code><a href="pglmm_mesh.html">pglmm_mesh()</a></code> and
+<code><a href="pglmm_ar1.html">pglmm_ar1()</a></code> in <code>cov_ranef</code> are easier, and estimate the range and <code>rho</code>).
+In preparing <code>random.effects</code>, make sure that the orders of rows and columns of
 covariance matrices in the list are the same as their corresponding group variables
 in the data. Also, this should be <em>a list of lists</em>, e.g.
 <code>random.effects = list(re1 = list(matrix_a), re2 = list(1, sp = sp, covar = Vsp))</code>.
@@ -324,7 +329,7 @@ will be black-white, otherwise, it will be red/blue.</p></li>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A hidden list, including the covariance matrices and simulated site by species matrices.
+    <p>A list, returned invisibly, with the covariance matrices and simulated site by species matrices.
 Individual plots are saved as <code>plt_re_list</code> and <code>plt_sim_list</code>. If <code>show.image</code> or
 <code>show.sim.image</code> is TRUE, the corresponding final plot (<code>plt_re_all_in_one</code> or
 <code>plt_sim_all_in_one</code>) can be saved as external file using <code><a href="https://ggplot2.tidyverse.org/reference/ggsave.html" class="external-link">ggplot2::ggsave</a></code> as

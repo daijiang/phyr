@@ -7,7 +7,11 @@ comparative data. The main functions are:
   [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md):
   phylogenetic generalized linear mixed models for communities and for
   comparative data, fitted by maximum likelihood (with sparse matrices
-  for large phylogenies) or by Bayesian inference with INLA.
+  for large phylogenies) or by Bayesian inference with INLA, also with
+  terms for autocorrelation in space
+  ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))
+  and time
+  ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)).
 
 - [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md):
   correlations among traits that account for the phylogeny and
@@ -30,7 +34,8 @@ comparative data. The main functions are:
 
 These options change messages and methods of the package (set them with
 [`options()`](https://rdrr.io/r/base/options.html), e.g.
-`options(phyr.blas.hint = FALSE)`); all are `TRUE` by default.
+`options(phyr.blas.hint = FALSE)`). The hints, `phyr.boundary.message`
+and `phyr.fast_refit` are `TRUE` by default.
 
 - `phyr.blas.hint`:
 
@@ -69,6 +74,24 @@ These options change messages and methods of the package (set them with
   refits the models to the simulated responses by reusing their
   matrices; with `FALSE`, it refits them from their calls (slower, for
   checks).
+
+- `phyr.ncores`:
+
+  the default of the argument `ncores` of
+  [confint()](https://daijiang.github.io/phyr/reference/confint.communityPGLMM.md),
+  [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  and
+  [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
+  (1 if not set).
+
+- `phyr.dense`:
+
+  whether
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) uses
+  dense factorizations for models whose sparse factorizations are nearly
+  dense (up to `phyr.dense.max` columns, 4000 by default): by default,
+  when a timing at the start of the fit shows them to be faster; `TRUE`
+  or `FALSE` forces the choice. The estimates are the same.
 
 ## References
 

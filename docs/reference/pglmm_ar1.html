@@ -37,6 +37,7 @@ among levels."><meta property="og:image" content="https://daijiang.github.io/phy
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -84,7 +85,7 @@ among levels.</p>
 
 
 <dl><dt id="arg-times">times<a class="anchor" aria-label="anchor" href="#arg-times"></a></dt>
-<dd><p>The time of each level of the grouping variable: <code>NULL</code>
+<dd><p>The time (or the position along a line) of each level of the grouping variable: <code>NULL</code>
 (default) when the levels are numbers (e.g. years), which are then the
 times; a named numeric vector (names: the levels); or a one-sided formula
 such as <code>~ week</code>, with <code>data</code> and <code>group</code>. Times without data (e.g.
@@ -121,10 +122,14 @@ and of INLA). Gaps and unequal steps are allowed (a continuous-time AR1,
 or Ornstein-Uhlenbeck process); <code>rho</code> can be negative only when the
 smallest step is one unit and the others are whole numbers. Times can be
 in any unit (e.g. dates in days for yearly surveys): <code>rho</code> is then per
-unit (per day; <code>rho^365.25</code> per year), estimated as the correlation over
-the smallest step, so that its start and bounds do not depend on the
+unit (per day; <code>rho^365.25</code> per year), and the fit does not depend on the
 units. The precision matrix of the process is
 tridiagonal, so that long series are fast.</p>
+<p>The "times" can also be positions along a line, for a spatial term of
+sites on a transect, a coast, a river without branches, or a gradient of
+elevation or depth: <code>cov_ranef = list(site = pglmm_ar1(~ km, data = d, group = "site"))</code> with <code>(1 | site__)</code>. The correlation <code>rho^distance</code> is the
+exponential one, <code>exp(-distance / scale)</code> with <code>scale = -1 / log(rho)</code>. For
+sites on a map (two coordinates), use <code><a href="pglmm_mesh.html">pglmm_mesh()</a></code>.</p>
 <p>It works for gaussian models, the other families with the Laplace
 approximation, and <code>bayes = TRUE</code> (INLA's <code>"ar1"</code> model, for times that
 are whole numbers; the prior of <code>rho</code> is INLA's default). Not yet with
@@ -167,6 +172,10 @@ years without a nested effect, 15% instead of 10% of the tests of
 <code><a href="pglmm-profile-LRT.html">pglmm_profile_LRT()</a></code>, look at the profile interval of <code>rho</code>
 (<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>), and fix <code>rho</code> when the data say little about it. INLA cannot
 share <code>rho</code> between terms: with <code>bayes = TRUE</code>, each term has its own.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
+    <div class="dont-index"><p>The vignette "Phylogenetic, spatial and temporal models with pglmm()"</p></div>
     </div>
 
     <div class="section level2">

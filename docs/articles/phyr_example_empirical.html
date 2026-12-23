@@ -45,6 +45,7 @@
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -122,20 +123,20 @@ phylogeny and data.</p>
 <p><img src="phyr_example_empirical_files/figure-html/init_plots-1.png" class="r-plt" alt="" width="80%"></p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">oldfield</span><span class="op">$</span><span class="va">data</span>, <span class="fl">40</span><span class="op">)</span></span>
-<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 40 × 7</span></span></span>
+<span><span class="co">#&gt; # A tibble: 40 × 7</span></span>
 <span><span class="co">#&gt;    site_orig habitat_type sp            abundance disturbance site          pres</span></span>
-<span><span class="co">#&gt;        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>             <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span>         1 undisturbed  Daucus_carota         0           0 1_undisturb…     0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span>         6 undisturbed  Daucus_carota         0           0 6_undisturb…     0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span>         7 undisturbed  Daucus_carota         0           0 7_undisturb…     0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span>         9 undisturbed  Daucus_carota         0           0 9_undisturb…     0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span>        10 undisturbed  Daucus_carota         0           0 10_undistur…     0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span>        11 undisturbed  Daucus_carota         0           0 11_undistur…     0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span>        13 undisturbed  Daucus_carota         1           0 13_undistur…     1</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span>        15 undisturbed  Daucus_carota         0           0 15_undistur…     0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span>        16 undisturbed  Daucus_carota         0           0 16_undistur…     0</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span>        18 undisturbed  Daucus_carota         0           0 18_undistur…     0</span></span>
-<span><span class="co">#&gt; <span style="color: #949494;"># ℹ 30 more rows</span></span></span></code></pre></div>
+<span><span class="co">#&gt;        &lt;int&gt; &lt;chr&gt;        &lt;chr&gt;             &lt;int&gt;       &lt;dbl&gt; &lt;chr&gt;        &lt;int&gt;</span></span>
+<span><span class="co">#&gt;  1         1 undisturbed  Daucus_carota         0           0 1_undisturb…     0</span></span>
+<span><span class="co">#&gt;  2         6 undisturbed  Daucus_carota         0           0 6_undisturb…     0</span></span>
+<span><span class="co">#&gt;  3         7 undisturbed  Daucus_carota         0           0 7_undisturb…     0</span></span>
+<span><span class="co">#&gt;  4         9 undisturbed  Daucus_carota         0           0 9_undisturb…     0</span></span>
+<span><span class="co">#&gt;  5        10 undisturbed  Daucus_carota         0           0 10_undistur…     0</span></span>
+<span><span class="co">#&gt;  6        11 undisturbed  Daucus_carota         0           0 11_undistur…     0</span></span>
+<span><span class="co">#&gt;  7        13 undisturbed  Daucus_carota         1           0 13_undistur…     1</span></span>
+<span><span class="co">#&gt;  8        15 undisturbed  Daucus_carota         0           0 15_undistur…     0</span></span>
+<span><span class="co">#&gt;  9        16 undisturbed  Daucus_carota         0           0 16_undistur…     0</span></span>
+<span><span class="co">#&gt; 10        18 undisturbed  Daucus_carota         0           0 18_undistur…     0</span></span>
+<span><span class="co">#&gt; # ℹ 30 more rows</span></span></code></pre></div>
 <p>With these data we are interested in asking whether there is
 phylogenetic structure in the distribution of these species, as well as
 whether disturbance has any overall effects. To do this we will specify
@@ -169,14 +170,14 @@ this example, however, we will stick to one phylogeny to cover the
 basics of how to run <code>pglmm</code> models. We use the same
 phylogeny to model a second phylogenetic random effect, which is
 specified as <code>sp__@site</code>. This is a “nested” phylogenetic
-effect. This means that we are fitting an effect that had covariance
+effect. This means that we are fitting an effect that has a covariance
 proportional to the species phylogeny, but independently for each site
 (or “nested” in sites). We’ve also included a
 disturbance-by-phylogenetic species effect
 (<code>(disturbance | sp__)</code>), which estimates the degree to which
 occurrence in disturbed vs. undisturbed habitat has a phylogenetic
 signal. Like the main <code>sp__</code> effect, the
-disturbance-by-<code>sp__</code> effect also includes an nonphylogenetic
+disturbance-by-<code>sp__</code> effect also includes a nonphylogenetic
 species-by-disturbance interaction. Let’s look at the results:</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">mod</span><span class="op">)</span></span>
@@ -204,16 +205,16 @@ species-by-disturbance interaction. Let’s look at the results:</p>
 <span><span class="co">#&gt; disturbance  0.8303    0.3428  2.422   0.0154 *  </span></span>
 <span><span class="co">#&gt; ---</span></span>
 <span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span></code></pre></div>
-<p>The results of the random effects imply that the strongest effect is
-an overall nonphylogenetic species effect, followed closely by a
-disturbance-by-species effect. This implies that species vary strongly
-in their occurrence in disturbed or undisturbed sites, that there is a
-clear community difference between these treatments. The next strongest
-effect is the nested phylogenetic effect. But how can we know if this
-effect is strong enough to take seriously? One way to get an idea is
-with confidence intervals: <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> gives Wald intervals
-for the fixed effects and profile likelihood intervals for the variances
-of the random terms.</p>
+<p>The two largest variances, about equal, are those of the
+nonphylogenetic species effect and of the nonphylogenetic
+disturbance-by-species effect. This implies that some species are much
+more common than others, and that species respond differently to
+disturbance: there is a clear community difference between these
+treatments. The next strongest effect is the nested phylogenetic effect.
+But how can we know if this effect is strong enough to take seriously?
+One way to get an idea is with confidence intervals:
+<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> gives Wald intervals for the fixed effects and
+profile likelihood intervals for the variances of the random terms.</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">mod</span><span class="op">)</span></span>
 <span><span class="co">#&gt;                       2.5 %     97.5 %</span></span>
@@ -281,11 +282,12 @@ statistically significant. What does this mean? A model where the
 within-site distributions of species are explained by the phylogenetic
 covariance of species implies a ‘phylogenetic attraction’ or
 ‘phylogenetic clustering’ effect, in which closely related species are
-more likely to be found together in the same community. In the original
-analysis of these data using traditional community phylogenetics methods
-(null model based) found that the disturbed sites were phylogenetically
-clustered but undisturbed sites were not. If the data are split in this
-way, and each split modeled separately, does this result hold up?</p>
+more likely to be found together in the same community. The original
+analysis of these data, using traditional community phylogenetics
+methods (null model based), found that the disturbed sites were
+phylogenetically clustered but undisturbed sites were not. If the data
+are split in this way, and each split modeled separately, does this
+result hold up?</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mod_disturbed</span> <span class="op">&lt;-</span> <span class="fu">phyr</span><span class="fu">::</span><span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">pres</span> <span class="op">~</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">@</span><span class="va">site</span><span class="op">)</span> <span class="op">+</span> </span>
 <span>                               <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, </span>
@@ -363,27 +365,27 @@ posterior distribution of our random effect variance terms.</p>
 <span><span class="co">#&gt; Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; marginal logLik             DIC            WAIC </span></span>
-<span><span class="co">#&gt;          -611.8          1121.8          1101.2 </span></span>
+<span><span class="co">#&gt;          -611.8          1121.7          1101.2 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Random effects:</span></span>
 <span><span class="co">#&gt;                  Variance Std.Dev  lower.CI upper.CI</span></span>
-<span><span class="co">#&gt; 1|sp              2.68246  1.6378 1.3778620   4.8090</span></span>
-<span><span class="co">#&gt; 1|sp__            0.67852  0.8237 0.0073445   3.9731</span></span>
-<span><span class="co">#&gt; 1|site            0.03705  0.1925 0.0005996   0.1909</span></span>
-<span><span class="co">#&gt; disturbance|sp    2.48494  1.5764 1.0620296   4.9185</span></span>
-<span><span class="co">#&gt; disturbance|sp__  0.71103  0.8432 0.0049615   4.6310</span></span>
-<span><span class="co">#&gt; 1|sp__@site       0.45200  0.6723 0.1479022   1.0030</span></span>
+<span><span class="co">#&gt; 1|sp              2.68028  1.6372 1.3758201   4.8097</span></span>
+<span><span class="co">#&gt; 1|sp__            0.68269  0.8263 0.0074748   3.9981</span></span>
+<span><span class="co">#&gt; 1|site            0.03676  0.1917 0.0006157   0.1888</span></span>
+<span><span class="co">#&gt; disturbance|sp    2.48501  1.5764 1.0625641   4.9208</span></span>
+<span><span class="co">#&gt; disturbance|sp__  0.68755  0.8292 0.0048786   4.4529</span></span>
+<span><span class="co">#&gt; 1|sp__@site       0.45195  0.6723 0.1475794   1.0041</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Number of observations: 1786; groups: sp, 47; site, 38</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed effects:</span></span>
 <span><span class="co">#&gt;                Value Std.Error lower.CI upper.CI</span></span>
-<span><span class="co">#&gt; (Intercept) -3.28101   0.47229 -4.32295 -2.43694</span></span>
-<span><span class="co">#&gt; disturbance  0.94841   0.44144  0.08784  1.84456</span></span></code></pre></div>
+<span><span class="co">#&gt; (Intercept) -3.27884   0.46768 -4.30381 -2.44006</span></span>
+<span><span class="co">#&gt; disturbance  0.94737   0.43918  0.09105  1.83670</span></span></code></pre></div>
 <p>“pc.prior.auto” is the default prior of <code><a href="../reference/pglmm.html">pglmm()</a></code> (since
-the version after phyr 1.9.7), for all families; we give it explicitly
-here. If you are interested in the details of this kind of prior (known
-as a penalizing complexity prior), check out this paper: <a href="https://arxiv.org/abs/1403.4630" class="external-link uri">https://arxiv.org/abs/1403.4630</a>.</p>
+phyr 1.9.8), for all families; we give it explicitly here. If you are
+interested in the details of this kind of prior (known as a penalized
+complexity prior), check out this paper: <a href="https://arxiv.org/abs/1403.4630" class="external-link uri">https://arxiv.org/abs/1403.4630</a>.</p>
 <p>The results of this model are consistent with the ML model, which is
 good to see. Now we also have lower and upper credible intervals. We can
 look at the full approximate marginal posterior distributions of the
@@ -396,7 +398,7 @@ function.</p>
 well away from zero, and that it looks relatively symmetrical. If it
 were skewed and crammed up against the left side of the plot, near zero,
 we would conclude that the effect is weak (remembering that variance
-components cannot be less than or equal zero, so there will always be
+components cannot be less than or equal to zero, so there will always be
 some positive probability mass). The most obvious effects (well away
 from zero) are again the species random effect, the
 species-by-disturbance random effect, and the nested phylogenetic
@@ -418,7 +420,7 @@ species effects.</p>
 model are met by the data. The typical way to do this is by plotting
 and/or analyzing the model residuals. In non-Gaussian models such as
 this one, this can be less straightforward. However, <code>phyr</code>
-output supports the <code>DHARMa</code> package, which can generated a
+output supports the <code>DHARMa</code> package, which can generate a
 generalized type of residual known as randomized quantile residuals (or
 sometimes Dunn-Smyth residuals). These can be calculated and inspected
 for nearly any error distribution. We can produce standard diagnostic
@@ -431,22 +433,22 @@ plots for our <code>pglmm</code> model by simply calling
 <span><span class="va">resids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings</a></span><span class="op">(</span><span class="fu">DHARMa</span><span class="fu">::</span><span class="fu"><a href="https://florianhartig.github.io/DHARMa/reference/simulateResiduals.html" class="external-link">simulateResiduals</a></span><span class="op">(</span><span class="va">mod_bayes</span>, plot <span class="op">=</span> <span class="cn">FALSE</span>, ntry <span class="op">=</span> <span class="fl">50</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">resids</span><span class="op">)</span></span></code></pre></div>
 <p><img src="phyr_example_empirical_files/figure-html/call_dharma-1.png" class="r-plt" alt="" width="90%"></p>
-<p>The residual plots look pretty good, though some of the tests failed.
-Specifically the residual quantiles are not quite as flat with respect
-to the model predictions as we would like them to be. There is a slight
-curvature, and the residuals are overall increasing slightly with higher
-predictions. Visually, however, this looks like a weak effect, and for
-large datasets such as this, it is easy for the tests to fail. Thus, it
-is likely that the statistical inference we get from the model is pretty
-good. Given that we are interested in the effect of disturbance, we may
-also want to check that the residuals do not show any strong patterns
-with the disturbance treatment. This is simple to do with
-<code>DHARMa</code> as follows:</p>
+<p>The residual plots look pretty good: the points of the QQ plot are
+close to the line, and the residuals have the same distribution for low
+and high predictions (which take only two values here, those of the two
+treatments, without the random effects). The tests of uniformity (KS)
+and dispersion can nevertheless be significant, as here: for large
+datasets such as this, tests detect small deviations. Thus, it is likely
+that the statistical inference we get from the model is pretty good.
+Given that we are interested in the effect of disturbance, we may also
+want to check that the residuals do not show any strong patterns with
+the disturbance treatment. This is simple to do with <code>DHARMa</code>
+as follows:</p>
 <div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">DHARMa</span><span class="fu">::</span><span class="fu"><a href="https://florianhartig.github.io/DHARMa/reference/plotResiduals.html" class="external-link">plotResiduals</a></span><span class="op">(</span><span class="va">resids</span>, <span class="va">mod_bayes</span><span class="op">$</span><span class="va">data</span><span class="op">$</span><span class="va">disturbance</span><span class="op">)</span></span></code></pre></div>
 <p><img src="phyr_example_empirical_files/figure-html/some_other_plots-1.png" class="r-plt" alt="" width="85%"></p>
-<p>Obviously no problems there. This is also the case for the model
-fitted by Maximum Likelihood method (<code>mod</code>).</p>
+<p>No problems there. For the model fitted by maximum likelihood
+(<code>mod</code>), no test is significant:</p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">resids_mod</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/warning.html" class="external-link">suppressWarnings</a></span><span class="op">(</span><span class="fu">DHARMa</span><span class="fu">::</span><span class="fu"><a href="https://florianhartig.github.io/DHARMa/reference/simulateResiduals.html" class="external-link">simulateResiduals</a></span><span class="op">(</span><span class="va">mod</span>, plot <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">resids_mod</span><span class="op">)</span></span></code></pre></div>
@@ -460,12 +462,12 @@ A metric appealing in its simplicity is the classic R<sup>2</sup>
 metric, which purports to estimate the proportion of the variance in the
 response explained by the model predictors. Once again, though, when
 using non-Gaussian errors this can become a bit tricky. An additional
-complication is created by model with random effects. Given that random
+complication is created by models with random effects. Given that random
 effects are very flexible model components (for example, nothing stops
 you from fitting a random effect for each observation in your dataset),
-a straight-up calculation of variance explains isn’t meaningful. That
-said, methods that can produce a useful R<sup>2</sup> metric in the
-complex situation have been developed. The <a href="https://github.com/arives/rr2" class="external-link">package <code>rr2</code></a> is
+a straight-up calculation of the variance explained isn’t meaningful.
+That said, methods that can produce a useful R<sup>2</sup> metric in
+this complex situation have been developed. The <a href="https://github.com/arives/rr2" class="external-link">package <code>rr2</code></a> is
 able to calculate several flavors of R<sup>2</sup>, and supports
 <code>phyr</code>’s <code>pglmm</code> model object. Let’s try it!</p>
 <div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
@@ -477,12 +479,12 @@ able to calculate several flavors of R<sup>2</sup>, and supports
 <span><span class="co">#&gt; Models of class pglmm do not have a R2_resid method.</span></span>
 <span><span class="co">#&gt; Models of class pglmm with bayes = TRUE do not have a R2_lik method.</span></span>
 <span><span class="co">#&gt;   R2_pred </span></span>
-<span><span class="co">#&gt; 0.4534324</span></span></code></pre></div>
+<span><span class="co">#&gt; 0.4534316</span></span></code></pre></div>
 <p>There we go! R<sup>2</sup><sub>pred</sub> = 0.47 for <code>mod</code>
 and 0.45 for <code>mod_bayes</code>! We can think of this as saying
 roughly 47% (or 45%) of our response’s variance has been explained by
 our model, taking into account the various sources of covariance we
-modeled, subject to a boatload of assumption and caveats of course.
+modeled, subject to a boatload of assumptions and caveats of course.
 That’s handy! See <a href="https://academic.oup.com/sysbio/article/68/2/234/5098616" class="external-link">Ives
 (2018)</a> for the full description of how this R<sup>2</sup> works.</p>
 </div>
@@ -519,7 +521,7 @@ calculate such measures to evaluate the performance of our models.</p>
 fitted with maximum likelihood framework (<code>mod</code>). True
 positive rates and true negative rates are also both reasonably high.
 What about the model fitted with Bayesian framework
-(<code>mod_bayes</code>)? Not surprising, the results are similar to
+(<code>mod_bayes</code>)? Not surprisingly, the results are similar to
 those of <code>mod</code>.</p>
 <div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">pred_mod_bayes</span> <span class="op">=</span> <span class="fu">phyr</span><span class="fu">::</span><span class="fu"><a href="../reference/pglmm-predicted-values.html">pglmm_predicted_values</a></span><span class="op">(</span><span class="va">mod_bayes</span><span class="op">)</span><span class="op">$</span><span class="va">Y_hat</span></span>
@@ -537,9 +539,8 @@ those of <code>mod</code>.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu">ROCR</span><span class="fu">::</span><span class="fu"><a href="https://ipa-tys.github.io/ROCR/reference/performance.html" class="external-link">performance</a></span><span class="op">(</span><span class="fu">ROCR</span><span class="fu">::</span><span class="fu"><a href="https://ipa-tys.github.io/ROCR/reference/prediction.html" class="external-link">prediction</a></span><span class="op">(</span><span class="va">pred_mod_bayes</span>, <span class="va">obs_mod_bayes</span><span class="op">)</span>, measure <span class="op">=</span> <span class="st">"tpr"</span>, </span>
 <span>                        x.measure <span class="op">=</span> <span class="st">"fpr"</span><span class="op">)</span>, main <span class="op">=</span> <span class="st">"ROC Curve"</span><span class="op">)</span> <span class="co"># ROC curve</span></span></code></pre></div>
 <p><img src="phyr_example_empirical_files/figure-html/perfBayes-1.png" class="r-plt" alt="" width="672"></p>
-<p>Now let’s compare the model that does not account for phylogenetic
-relationships, that is, the regular joint species distribution
-models.</p>
+<p>Now let’s compare with a model that does not account for phylogenetic
+relationships.</p>
 <div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">mod_bayes_no_phy</span> <span class="op">&lt;-</span> <span class="fu">phyr</span><span class="fu">::</span><span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">pres</span> <span class="op">~</span> <span class="va">disturbance</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp</span><span class="op">)</span> <span class="op">+</span> </span>
 <span>                                  <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="va">disturbance</span> <span class="op">|</span> <span class="va">sp</span><span class="op">)</span>, </span>
@@ -563,10 +564,14 @@ models.</p>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu">ROCR</span><span class="fu">::</span><span class="fu"><a href="https://ipa-tys.github.io/ROCR/reference/performance.html" class="external-link">performance</a></span><span class="op">(</span><span class="fu">ROCR</span><span class="fu">::</span><span class="fu"><a href="https://ipa-tys.github.io/ROCR/reference/prediction.html" class="external-link">prediction</a></span><span class="op">(</span><span class="va">pred_mod_bayes_no_phy</span>, <span class="va">obs_mod_bayes_no_phy</span><span class="op">)</span>, </span>
 <span>                       measure <span class="op">=</span> <span class="st">"tpr"</span>, x.measure <span class="op">=</span> <span class="st">"fpr"</span><span class="op">)</span>, main <span class="op">=</span> <span class="st">"ROC Curve"</span><span class="op">)</span> <span class="co"># ROC curve</span></span></code></pre></div>
 <p><img src="phyr_example_empirical_files/figure-html/perfBayesNoPhy-1.png" class="r-plt" alt="" width="672"></p>
-<p>Including species’ phylogenetic relationships in the model indeed
-improved the model performance. After dropping the phylogenetic random
-terms from the model, <code>AUC</code> decreased from 0.9322 to 0.9033
-and <code>TSS</code> decreased from 0.7152 to 0.6648.</p>
+<p>Including species’ phylogenetic relationships in the model improved
+these measures. After dropping the phylogenetic random terms from the
+model, <code>AUC</code> decreased from 0.9322 to 0.9033 and
+<code>TSS</code> decreased from 0.7152 to 0.6648. Note that they are
+calculated with the data used to fit the models, and that a model with
+more random terms follows these data more closely; data left out of the
+fit (cross-validation) would be needed to compare how well the models
+predict new observations.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

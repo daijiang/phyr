@@ -4,7 +4,7 @@ This function calculates Pearson correlation coefficients for multiple
 continuous variates that may have phylogenetic signal, allowing users to
 specify measurement error as the standard error of variate values at the
 tips of the phylogenetic tree. Phylogenetic signal for each variate is
-estimated from the data assuming that variate evolution is given by a
+estimated from the data assuming that variate evolution is given by an
 Ornstein-Uhlenbeck process. Thus, the function allows the estimation of
 phylogenetic signal in multiple variates while incorporating
 correlations among variates. It is also possible to include independent
@@ -69,7 +69,7 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
   Either a phylogeny of class `phylo` or a prepared variance-covariance
   matrix (symmetric, with the species as row and column names). If it is
   a phylogeny, we will coerce tip labels to a character vector, and
-  convert it to a variance-covariance matrix assuming brownian motion
+  convert it to a variance-covariance matrix assuming Brownian motion
   evolution. We will also standardize all var-cov matrices to have
   determinant of one. Species of the phylogeny (or rows and columns of
   the matrix) without data are dropped, with a message.
@@ -228,8 +228,8 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
   a given bootstrap replicate, the original fit's estimates will be used
   when the fit converged. If multiple `cp_refits` objects are input and
   more than one converged for a given replicate, the estimates from the
-  first `cp_refits` object contain a converged fit for that replicate
-  will be used. Defaults to `NULL`.
+  first `cp_refits` object that contains a converged fit for that
+  replicate will be used. Defaults to `NULL`.
 
 - alpha:
 
@@ -308,7 +308,7 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 
 - `convcode`:
 
-  Conversion code for the optimizer. This number is `0` on success and
+  Convergence code for the optimizer. This number is `0` on success and
   positive on failure. With `restart = TRUE`, it is `0` if the last
   restart converged without improving the fit, and otherwise the code of
   the best fit.
@@ -478,7 +478,7 @@ M <- cbind(par1 = data_df$se1, par2 = data_df$se2)
 
 # ... you can also use those directly
 # (notice that I'm inputting an object for `species`
-# bc I ommitted `data`):
+# because I omitted `data`):
 cp2 <- cor_phylo(variates = X, species = data_df$species,
                  phy = phy, covariates = U,
                  meas_errors = M)

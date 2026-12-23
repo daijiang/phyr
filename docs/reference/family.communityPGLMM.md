@@ -1,6 +1,6 @@
-# Family Objects for communityPGLMM objects
+# Family of a fitted pglmm
 
-Family Objects for communityPGLMM objects
+Family of a fitted pglmm
 
 ## Usage
 

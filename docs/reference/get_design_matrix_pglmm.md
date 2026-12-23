@@ -1,7 +1,9 @@
-# `get_design_matrix` gets design matrix for gaussian, binomial, and poisson models
+# Design matrices of a model
 
-`get_design_matrix` gets design matrix for gaussian, binomial, and
-poisson models
+The response, the design matrix of the fixed effects and those of the
+random terms, for the dense code of
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
+(gaussian, binomial and poisson models).
 
 ## Usage
 
@@ -49,6 +51,10 @@ get_design_matrix(formula, data, random.effects, na.action = NULL)
   (equal variance in both groups) unless zero is a meaningful reference.
   Covariates of random slopes must be numeric columns of `data`.
 
+  Non-linear effects of a covariate are fixed effects such as
+  `poly(x, 2)` or `splines::ns(x, 3)` (a natural spline); the smooth
+  terms `s(x)` of mgcv are not available.
+
   Grouping factors are columns of `data`. Their interactions as in
   `lme4`, e.g. `(1|sp:site)`, are fitted as the nested terms
   `(1|sp@site)`, and `(1|site/sp)` as `(1|site) + (1|sp@site)`. With
@@ -88,15 +94,19 @@ get_design_matrix(formula, data, random.effects, na.action = NULL)
 
 - random.effects:
 
-  Optional pre-build list of random effects. If `NULL` (the default),
+  Optional pre-built list of random effects. If `NULL` (the default),
   the function
   [`prep_dat_pglmm`](https://daijiang.github.io/phyr/reference/prep_dat_pglmm.md)
   will prepare the random effects for you from the information in
-  `formula`, `data`, and `cov_ranef`. `random.effect` allows a list of
-  pre-generated random effects terms to increase flexibility; for
-  example, this makes it possible to construct models with both
-  phylogenetic correlation and spatio-temporal autocorrelation. In
-  preparing `random.effect`, make sure that the orders of rows and
+  `formula`, `data`, and `cov_ranef`. `random.effects` allows a list of
+  pre-generated random terms, for covariance matrices that a formula
+  cannot describe (for autocorrelation in space and time, terms of the
+  formula with
+  [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  and
+  [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  in `cov_ranef` are easier, and estimate the range and `rho`). In
+  preparing `random.effects`, make sure that the orders of rows and
   columns of covariance matrices in the list are the same as their
   corresponding group variables in the data. Also, this should be *a
   list of lists*, e.g.
@@ -118,7 +128,8 @@ get_design_matrix(formula, data, random.effects, na.action = NULL)
 
 - na.action:
 
-  What to do with NAs?
+  What to do with missing values, as in
+  [`stats::model.frame()`](https://rdrr.io/r/stats/model.frame.html).
 
 ## Value
 

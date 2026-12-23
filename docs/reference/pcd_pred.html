@@ -25,6 +25,7 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -60,7 +61,7 @@
 
 
 <dl><dt id="arg-comm-">comm_1<a class="anchor" aria-label="anchor" href="#arg-comm-"></a></dt>
-<dd><p>A site by species dataframe or matrix, with sites as rows and species as columns.</p></dd>
+<dd><p>A site by species data frame or matrix, with sites as rows and species as columns.</p></dd>
 
 
 <dt id="arg-comm-">comm_2<a class="anchor" aria-label="anchor" href="#arg-comm-"></a></dt>
@@ -85,11 +86,11 @@ communities (at least 30) give estimates at least as precise as <code>reps</code
 
 
 <dt id="arg-cpp">cpp<a class="anchor" aria-label="anchor" href="#arg-cpp"></a></dt>
-<dd><p>Whether to use loops written with c++, default is TRUE. If you came across with errors, try to
-set cpp = FALSE. This normally will run without errors, but slower. The random draws of the
+<dd><p>Whether to use loops written with c++, default is TRUE. <code>FALSE</code> uses R
+code, which is slower. The random draws of the
 two differ, so that the same seed gives different (equally valid) estimates of <code>psv_bar</code>.
-With <code>cpp = TRUE</code> and more than 500 species, so do a phylogeny (the fastest) and its
-var-cov matrix.</p></dd>
+With <code>cpp = TRUE</code> and more than 500 species, a phylogeny (the fastest) and its
+var-cov matrix also give different estimates for the same seed.</p></dd>
 
 </dl></div>
     <div class="section level2">

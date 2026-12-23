@@ -45,6 +45,7 @@ will be helpful."><meta property="og:image" content="https://daijiang.github.io/
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -166,7 +167,7 @@ response is an extra zero; the rest of the parameters of the model then reflect 
 
 
 <dt id="arg-data">data<a class="anchor" aria-label="anchor" href="#arg-data"></a></dt>
-<dd><p>A data frame containing the variables named in formula. It must has
+<dd><p>A data frame containing the variables named in formula. It must have
 the tip labels of the phylogeny as row names; if they are not in the same order,
 the model is fitted with the rows in the order of the tip labels (the element <code>data</code> of
 the fit), but <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code>, <code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code>, <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> (without <code>newdata</code>), <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> and
@@ -214,9 +215,9 @@ role) or binary data. Earlier versions ignored this argument, so set
 
 
 <dt id="arg-verbose">verbose<a class="anchor" aria-label="anchor" href="#arg-verbose"></a></dt>
-<dd><p>If <code>TRUE</code>, the model deviance and running
-estimates of <code>s2</code> and <code>B</code> are plotted each iteration
-during optimization.</p></dd>
+<dd><p>If <code>TRUE</code>, the function minimized (from the log-likelihood) and the
+running estimates of the parameters are printed at each evaluation during the
+optimization.</p></dd>
 
 
 <dt id="arg-cpp">cpp<a class="anchor" aria-label="anchor" href="#arg-cpp"></a></dt>
@@ -592,7 +593,7 @@ accepting more than just binary data, implementing Bayesian analyses, etc.</p>
 <p>where \(V\) is a covariance matrix derived from a phylogeny
 (typically under the assumption of Brownian motion evolution). Although
 mathematically there is no requirement for \(V\) to be ultrametric,
-forcing \(V\) into ultrametric form can aide in the interpretation of the
+forcing \(V\) into ultrametric form can aid in the interpretation of the
 model. This is especially true for binary data, because in regression for
 binary dependent variables, only the off-diagonal elements (i.e., covariances)
 of matrix \(V\) are biologically meaningful (see Ives &amp; Garland 2014).
@@ -805,7 +806,7 @@ package <span class="pkg">phylolm</span> and its function <code>phyloglm</code>;
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Call:Y ~ X1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x7918243620&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x7af12b2820&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effect (phylogenetic signal s2):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     s2       Pr</span>

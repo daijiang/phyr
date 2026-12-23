@@ -27,6 +27,7 @@ for new data."><meta property="og:image" content="https://daijiang.github.io/phy
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -111,8 +112,8 @@ logit (<code>bayes = FALSE</code>; these two do not depend on <code>re.form</cod
 <dt id="arg-allow-new-levels">allow.new.levels<a class="anchor" aria-label="anchor" href="#arg-allow-new-levels"></a></dt>
 <dd><p>Whether to allow levels of grouping variables in
 <code>newdata</code> that were not in the data used to fit the model. If <code>TRUE</code>,
-their random effects are set to zero (also for missing levels, <code>NA</code>, as
-<code>lme4</code>); if <code>FALSE</code> (default), they give an error (and missing levels give
+their random effects are set to zero, unless they can be predicted from the
+phylogeny (see Details; zero also for missing levels, <code>NA</code>, as <code>lme4</code>); if <code>FALSE</code> (default), they give an error (and missing levels give
 <code>NA</code>). Only used with <code>newdata</code>.</p></dd>
 
 
@@ -151,7 +152,8 @@ with <code>bayes = TRUE</code>, credible intervals from samples of the posterior
 <dd><p>A named list as <code>cov_ranef</code> of <code><a href="pglmm.html">pglmm()</a></code>, with phylogenies (or
 covariance matrices) that include species of <code>newdata</code> that are not in the data
 used to fit the model, to predict their random effects from the phylogeny (see
-Details).</p></dd>
+Details). Not needed for species of the data (e.g. at new sites or in new
+combinations of nested terms): the phylogeny of the fit is used.</p></dd>
 
 
 <dt id="arg-nsamp">nsamp<a class="anchor" aria-label="anchor" href="#arg-nsamp"></a></dt>
@@ -194,11 +196,15 @@ the combinations of levels (e.g. of <code>sp</code> and <code>site</code>) in <c
 data used to fit the model have no estimate. They give an error, unless
 <code>allow.new.levels = TRUE</code>, in which case their random effects are set to
 zero (the predictions for them are then unconditional on these random
-terms). This also applies to species that are in the phylogeny but not in
-the data used to fit the model, unless <code>cov_ranef</code> is given (see below).</p></li>
-<li><p>New species of phylogenetic terms (e.g. <code>(1 | sp__)</code>, and new combinations of
-nested terms such as <code>(1 | sp__@site)</code>) are predicted from the phylogeny when
-<code>cov_ranef</code> gives a phylogeny (or covariance matrix) that includes them: their
+terms), except the levels of phylogenetic terms that can be predicted from
+the phylogeny (next two points).</p></li>
+<li><p>Combinations of nested terms with one phylogeny, such as <code>(1 | sp__@site)</code>,
+that were not in the data (a species at a site where it was not observed) are
+predicted from the phylogeny used to fit the model, from the estimates of the
+other species at the same site.</p></li>
+<li><p>New species of phylogenetic terms (e.g. <code>(1 | sp__)</code> and <code>(1 | sp__@site)</code>) are
+predicted from the phylogeny when <code>cov_ranef</code> gives a phylogeny (or covariance
+matrix) that includes them (the fit only keeps the species of its data): their
 random effects are the best linear unbiased predictions from the estimates of
 the species of the data, \(u_s = C_{sS} C_{SS}^{-1} u_S\), with \(S\) the species of the data (at the same site for
 <code>(1 | sp__@site)</code>), and their standard errors (<code>se.fit</code>) include the variance of

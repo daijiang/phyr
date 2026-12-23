@@ -27,6 +27,7 @@ covariance matrix structure (V) when you specify random effects."><meta property
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -97,6 +98,9 @@ than in the control by construction. Center continuous covariates of random slop
 (e.g. <code>x - mean(x)</code>) and code two-level factors as -1/+1 (equal variance in both
 groups) unless zero is a meaningful reference. Covariates of random slopes must be
 numeric columns of <code>data</code>.</p>
+<p>Non-linear effects of a covariate are fixed effects such as <code>poly(x, 2)</code> or
+<code>splines::ns(x, 3)</code> (a natural spline); the smooth terms <code>s(x)</code> of mgcv are not
+available.</p>
 <p>Grouping factors are columns of <code>data</code>. Their interactions as in <code>lme4</code>,
 e.g. <code>(1|sp:site)</code>, are fitted as the nested terms <code>(1|sp@site)</code>, and
 <code>(1|site/sp)</code> as <code>(1|site) + (1|sp@site)</code>. With more than two grouping
@@ -210,7 +214,7 @@ package (CHOLMOD).</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A design matrix.</p>
+    <p>The covariance matrix of the observations, with one row and one column per row of the data.</p>
     </div>
 
     <div class="section level2">

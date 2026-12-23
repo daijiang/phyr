@@ -64,7 +64,8 @@ predict(
 
   Whether to allow levels of grouping variables in `newdata` that were
   not in the data used to fit the model. If `TRUE`, their random effects
-  are set to zero (also for missing levels, `NA`, as `lme4`); if `FALSE`
+  are set to zero, unless they can be predicted from the phylogeny (see
+  Details; zero also for missing levels, `NA`, as `lme4`); if `FALSE`
   (default), they give an error (and missing levels give `NA`). Only
   used with `newdata`.
 
@@ -113,7 +114,9 @@ predict(
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md), with
   phylogenies (or covariance matrices) that include species of `newdata`
   that are not in the data used to fit the model, to predict their
-  random effects from the phylogeny (see Details).
+  random effects from the phylogeny (see Details). Not needed for
+  species of the data (e.g. at new sites or in new combinations of
+  nested terms): the phylogeny of the fit is used.
 
 - nsamp:
 
@@ -165,18 +168,23 @@ levels of the grouping variables in `newdata`:
   the data used to fit the model have no estimate. They give an error,
   unless `allow.new.levels = TRUE`, in which case their random effects
   are set to zero (the predictions for them are then unconditional on
-  these random terms). This also applies to species that are in the
-  phylogeny but not in the data used to fit the model, unless
-  `cov_ranef` is given (see below).
+  these random terms), except the levels of phylogenetic terms that can
+  be predicted from the phylogeny (next two points).
 
-- New species of phylogenetic terms (e.g. `(1 | sp__)`, and new
-  combinations of nested terms such as `(1 | sp__@site)`) are predicted
-  from the phylogeny when `cov_ranef` gives a phylogeny (or covariance
-  matrix) that includes them: their random effects are the best linear
-  unbiased predictions from the estimates of the species of the data,
-  \\u_s = C\_{sS} C\_{SS}^{-1} u_S\\, with \\S\\ the species of the data
-  (at the same site for `(1 | sp__@site)`), and their standard errors
-  (`se.fit`) include the variance of \\u_s\\ given \\u_S\\. The
+- Combinations of nested terms with one phylogeny, such as
+  `(1 | sp__@site)`, that were not in the data (a species at a site
+  where it was not observed) are predicted from the phylogeny used to
+  fit the model, from the estimates of the other species at the same
+  site.
+
+- New species of phylogenetic terms (e.g. `(1 | sp__)` and
+  `(1 | sp__@site)`) are predicted from the phylogeny when `cov_ranef`
+  gives a phylogeny (or covariance matrix) that includes them (the fit
+  only keeps the species of its data): their random effects are the best
+  linear unbiased predictions from the estimates of the species of the
+  data, \\u_s = C\_{sS} C\_{SS}^{-1} u_S\\, with \\S\\ the species of
+  the data (at the same site for `(1 | sp__@site)`), and their standard
+  errors (`se.fit`) include the variance of \\u_s\\ given \\u_S\\. The
   non-phylogenetic term `(1 | sp)` of a new species still needs
   `allow.new.levels = TRUE`.
 

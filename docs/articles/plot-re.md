@@ -24,8 +24,9 @@ args(phyr::pglmm_plot_re)
 
 Some brief explanation of arguments:
 
-- `x`: a model with class communityPGLMM, if it is specified, then all
-  other argument before x will be ignored.
+- `x`: a model with class communityPGLMM, if it is specified, the
+  arguments that describe a model (`formula`, `data`, `family`,
+  `cov_ranef`, etc.) are ignored.
 - `show.image` (`TRUE` or `FALSE`): whether to plot the var-cov matrix
   of random terms?
 - `show.sim.image` (`TRUE` or `FALSE`): whether to plot simulated site
@@ -39,24 +40,24 @@ Some brief explanation of arguments:
 - `tree.size` (default is 3): the height of the phylogenies to plot,
   unit is number of lines.
 
-This function will return a hidden list, which includes all the var-cov
-matrices of random terms, simulated site by species matrices, individual
-plots, and all plots in one figure for both var-cov matrices and
-simulated ones. Therefore, we can extract specific plots and then update
-them or generate new figure with
+This function will return (invisibly) a list, which includes all the
+var-cov matrices of random terms, simulated site by species matrices,
+individual plots, and all plots in one figure for both var-cov matrices
+and simulated ones. Therefore, we can extract specific plots and then
+update them or generate new figures with
 [`gridExtra::grid.arrange()`](https://rdrr.io/pkg/gridExtra/man/arrangeGrob.html).
 This is because all generated plots are based on `lattice` package and
-are all `grid` object. Therefore, we can also use
+are all `grid` objects. Therefore, we can also use
 [`gridExtra::arrangeGrob()`](https://rdrr.io/pkg/gridExtra/man/arrangeGrob.html)
 to put multiple plots in one figure and then use
 [`ggplot2::ggsave()`](https://ggplot2.tidyverse.org/reference/ggsave.html)
-to save it as external file (e.g. PDF). Of course,
+to save it as an external file (e.g. PDF). Of course,
 [`pdf()`](https://rdrr.io/r/grDevices/pdf.html) and
 [`dev.off()`](https://rdrr.io/r/grDevices/dev.html) will also work.
 
 ## Simulate data
 
-Now, let’s show how to use this function to help us understanding better
+Now, let’s show how to use this function to help us better understand
 the random terms.
 
 ``` r
@@ -99,44 +100,46 @@ d <- data.frame(sp = rep(phy$tip.label, times = nsite),
                 site = rep(1:nsite, each = nspp),
                 env = rep(env, each = nspp))
 # Simulate abundance data
-d$Y <- Y.sp + Y.attract + trait * d$env + Y.e
+d$Y <- Y.sp + Y.site + Y.attract + trait * d$env + Y.e
 head(d)
 ##   sp site       env          Y
-## 1 t4    1 -1.060266 -1.0602761
-## 2 t2    1 -1.060266  1.8082359
-## 3 t5    1 -1.060266 -0.7740624
-## 4 t3    1 -1.060266  0.4563490
-## 5 t6    1 -1.060266  0.3071180
-## 6 t7    1 -1.060266 -0.3924501
+## 1 t4    1 -1.060266 -2.7223264
+## 2 t2    1 -1.060266  0.1461856
+## 3 t5    1 -1.060266 -2.4361126
+## 4 t3    1 -1.060266 -1.2057012
+## 5 t6    1 -1.060266 -1.3549322
+## 6 t7    1 -1.060266 -2.0545003
 
 # fit a model
 mod_1 = pglmm(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
               data = d, cov_ranef = list(sp = phy))
-## boundary (singular) fit: the variances of 1|sp, 1|site, env|sp are (close to) zero; see ?pglmm_is_singular
+## boundary (singular) fit: the variances of 1|sp, env|sp are (close to) zero; see ?pglmm_is_singular
 summary(mod_1)
 ## Linear mixed model fit by restricted maximum likelihood
 ## 
 ## Formula: Y ~ 1 + env + (1 | sp__) + (1 | site) + (env | sp__) + (1 | sp__@site)
 ## 
 ## logLik    AIC    BIC 
-## -65.81 149.61 163.61 
+## -67.67 153.33 167.33 
 ## 
 ## Random effects:
 ##             Variance Std.Dev
-## 1|sp          0.0000   0.000
-## 1|sp__        1.0254   1.013
-## 1|site        0.0000   0.000
-## env|sp        0.0000   0.000
-## env|sp__      1.0926   1.045
-## 1|sp__@site   0.4238   0.651
-## residual      1.4605   1.208
+## 1|sp         0.00000  0.0000
+## 1|sp__       0.91482  0.9565
+## 1|site       0.09007  0.3001
+## env|sp       0.00000  0.0000
+## env|sp__     1.04035  1.0200
+## 1|sp__@site  1.27055  1.1272
+## residual     1.23660  1.1120
 ## 
 ## Number of observations: 35; groups: sp, 7; site, 5
 ## 
 ## Fixed effects:
-##              Value Std.Error Zscore Pvalue
-## (Intercept) 0.6568    0.6669  0.985  0.325
-## env         0.7334    0.6675  1.099  0.272
+##              Value Std.Error Zscore  Pvalue   
+## (Intercept) 0.2443    0.6904  0.354 0.72347   
+## env         2.0207    0.6918  2.921 0.00349 **
+## ---
+## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
 
 ## Var-cov matrices of random terms
@@ -216,7 +219,7 @@ pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
 ### Individual plots for var-cov matrices
 
 Instead of plotting all var-cov matrices in one figure, we can also
-select the ones we are interested and then work from there.
+select the ones we are interested in and then work from there.
 
 ``` r
 
@@ -250,9 +253,8 @@ mod1re$plt_re_list[[6]]
 ![](plot-re_files/figure-html/unnamed-chunk-9-1.png)
 
 The individual plots were generated using
-[`Matrix::image()`](https://rdrr.io/r/graphics/image.html), which used
-[`lattice::levelplot()`](https://rdrr.io/pkg/lattice/man/levelplot.html)
-as the back bone function.
+[`Matrix::image()`](https://rdrr.io/r/graphics/image.html), which uses
+[`lattice::levelplot()`](https://rdrr.io/pkg/lattice/man/levelplot.html).
 
 ``` r
 
@@ -281,8 +283,8 @@ To save this plot, we can wrap the above line of code within
 
 For each random term, we can simulate some values for all data points.
 We can reshape this long format into a site by species matrix. By
-plotting this site by species matrix, we can see what does “closely
-related species have similar abundance (within or across sites)” mean.
+plotting this site by species matrix, we can see what “closely related
+species have similar abundance (within or across sites)” means.
 
 ### Plot simulated matrices of all random terms in one figure
 
@@ -297,8 +299,8 @@ mod1sim = pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__
 ![](plot-re_files/figure-html/unnamed-chunk-12-1.png)
 
 For the `1|sp__` panel, we can see that closely related species have
-similar value across all sites. While the `1|sp__@site` panel shows that
-closely related species within each site have similar values.
+similar values across all sites. While the `1|sp__@site` panel shows
+that closely related species within each site have similar values.
 
 By default, we added a phylogeny for species at the top of each panel
 when we show the simulated site by species matrices. This can be
@@ -366,10 +368,10 @@ gridExtra::grid.arrange(grobs = lapply(mod1sim$plt_sim_list[c(2, 6)],
 ### Fitted model as input
 
 If you don’t have the model fitted, then the above way with specified
-formula, data, etc. can save you lots of time. Because it won’t actually
-fit the model, instead, it only return and plot the variance-cov
-matrices of random terms. However, if you already have the model fitted,
-you can just use the model as the input.
+formula, data, etc. can save you lots of time, because it does not fit
+the model: it only returns and plots the var-cov matrices of random
+terms. However, if you already have the model fitted, you can just use
+the model as the input.
 
 ``` r
 
@@ -385,3 +387,10 @@ pglmm_plot_ranef(x = mod_1, show.image = TRUE, show.sim.image = FALSE, useAbs = 
 ```
 
 ![](plot-re_files/figure-html/unnamed-chunk-17-2.png)
+
+Fitted models with spatial
+([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))
+or temporal
+([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md))
+terms work as well: the matrices of these terms are those at the
+estimated range or `rho`.

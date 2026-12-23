@@ -26,11 +26,11 @@ pglmm_ar1(
 
 - times:
 
-  The time of each level of the grouping variable: `NULL` (default) when
-  the levels are numbers (e.g. years), which are then the times; a named
-  numeric vector (names: the levels); or a one-sided formula such as
-  `~ week`, with `data` and `group`. Times without data (e.g. future
-  years to predict) can be included.
+  The time (or the position along a line) of each level of the grouping
+  variable: `NULL` (default) when the levels are numbers (e.g. years),
+  which are then the times; a named numeric vector (names: the levels);
+  or a one-sided formula such as `~ week`, with `data` and `group`.
+  Times without data (e.g. future years to predict) can be included.
 
 - data, group:
 
@@ -62,10 +62,18 @@ is the correlation from one year to the next, the AR1 of
 continuous-time AR1, or Ornstein-Uhlenbeck process); `rho` can be
 negative only when the smallest step is one unit and the others are
 whole numbers. Times can be in any unit (e.g. dates in days for yearly
-surveys): `rho` is then per unit (per day; `rho^365.25` per year),
-estimated as the correlation over the smallest step, so that its start
-and bounds do not depend on the units. The precision matrix of the
+surveys): `rho` is then per unit (per day; `rho^365.25` per year), and
+the fit does not depend on the units. The precision matrix of the
 process is tridiagonal, so that long series are fast.
+
+The "times" can also be positions along a line, for a spatial term of
+sites on a transect, a coast, a river without branches, or a gradient of
+elevation or depth:
+`cov_ranef = list(site = pglmm_ar1(~ km, data = d, group = "site"))`
+with `(1 | site__)`. The correlation `rho^distance` is the exponential
+one, `exp(-distance / scale)` with `scale = -1 / log(rho)`. For sites on
+a map (two coordinates), use
+[`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md).
 
 It works for gaussian models, the other families with the Laplace
 approximation, and `bayes = TRUE` (INLA's `"ar1"` model, for times that
@@ -126,6 +134,10 @@ look at the profile interval of `rho`
 ([`confint()`](https://rdrr.io/r/stats/confint.html)), and fix `rho`
 when the data say little about it. INLA cannot share `rho` between
 terms: with `bayes = TRUE`, each term has its own.
+
+## See also
+
+The vignette "Phylogenetic, spatial and temporal models with pglmm()"
 
 ## Examples
 

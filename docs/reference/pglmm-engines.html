@@ -29,6 +29,7 @@ sparse), and the Laplace approximation and penalized quasi-likelihood
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -94,7 +95,8 @@ weights change only the values of the sparse matrix, and the observation-level t
 <code>1|obs</code> is folded into the weights. A covariance matrix in <code>cov_ranef</code> (or in
 <code>random.effects</code>) that is the covariance matrix of a phylogeny (e.g. from
 <code>ape::vcv(tree)</code>, to numerical precision) is converted back to that phylogeny, whose
-precision matrix is sparse; other covariance matrices (e.g. spatial ones) are used through
+precision matrix is sparse; other covariance matrices (e.g. one made from distances; for sites on
+a map, <code><a href="pglmm_mesh.html">pglmm_mesh()</a></code> has a sparse precision matrix) are used through
 their inverse, which is dense, so their time grows with the cube of the number of levels
 (e.g. about 35 s versus 1 s with the phylogeny for 1000 species and 10 sites). Give the
 phylogeny itself when there is one. With <code>bayes = TRUE</code>, the model is given to INLA

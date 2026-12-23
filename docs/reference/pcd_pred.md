@@ -13,7 +13,7 @@ pcd_pred(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE)
 
 - comm_1:
 
-  A site by species dataframe or matrix, with sites as rows and species
+  A site by species data frame or matrix, with sites as rows and species
   as columns.
 
 - comm_2:
@@ -42,12 +42,11 @@ pcd_pred(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE)
 
 - cpp:
 
-  Whether to use loops written with c++, default is TRUE. If you came
-  across with errors, try to set cpp = FALSE. This normally will run
-  without errors, but slower. The random draws of the two differ, so
-  that the same seed gives different (equally valid) estimates of
-  `psv_bar`. With `cpp = TRUE` and more than 500 species, so do a
-  phylogeny (the fastest) and its var-cov matrix.
+  Whether to use loops written with c++, default is TRUE. `FALSE` uses R
+  code, which is slower. The random draws of the two differ, so that the
+  same seed gives different (equally valid) estimates of `psv_bar`. With
+  `cpp = TRUE` and more than 500 species, a phylogeny (the fastest) and
+  its var-cov matrix also give different estimates for the same seed.
 
 ## Value
 

@@ -13,11 +13,9 @@ the other families fitted by the Laplace approximation
 (`method = "Laplace"`, the default; e.g. poisson, binomial, negative
 binomial) can use it, and the Bayesian fits of INLA (`bayes = TRUE`, see
 below); not yet `method = "PQL"`, sampling variances (`samp_var`), or
-repulsion in nested terms with the mesh. For the Laplace approximation,
-the standard errors of the fixed effects include the uncertainty of the
-range (as that of the variances); for gaussian models, they are those
-for the estimated variances and range (as usual for linear mixed
-models).
+repulsion in nested terms with the mesh. The standard errors of the
+fixed effects include the uncertainty of the variances and the range, as
+those of sdmTMB.
 
 ## Usage
 
@@ -176,6 +174,26 @@ one range between terms: with `bayes = TRUE`, each spatial term has its
 own range (with a message when `share_range = TRUE`). Spatial terms and
 `sparse_method = "flow"` can be used together.
 
+## Coordinates and distances
+
+The coordinates should be in the same unit of distance in the two
+directions, e.g. km. Do not give longitudes and latitudes: away from the
+equator, a degree of longitude is shorter than one of latitude (79 and
+111 km at 45 degrees). Project them first, e.g. to the UTM zone of the
+sites:
+`xy <- sf::st_coordinates(sf::st_transform(sf::st_as_sf(d, coords = c("long", "lat"), crs = 4326), 32616)) / 1000`.
+
+For distances that are not those of a map (along the branches of a
+river, or travel times), `cov_ranef` can have a covariance matrix of the
+sites made from the matrix `D` of their distances,
+`cov_ranef = list(site = exp(-D / scale))`, with the names of the sites
+as row and column names. `D` itself is not a covariance matrix. `scale`
+is not estimated: compare the log-likelihoods of several values (and
+count it as a parameter in AIC). With such distances, the matrix may not
+be a valid covariance matrix: check that its eigenvalues are positive.
+For sites along a line, see
+[`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md).
+
 ## References
 
 Lindgren F, Rue H, Lindstrom J (2011). An explicit link between Gaussian
@@ -186,6 +204,10 @@ B 73: 423-498.
 Fuglstad GA, Simpson D, Lindgren F, Rue H (2019). Constructing priors
 that penalize the complexity of Gaussian random fields. Journal of the
 American Statistical Association 114: 445-452.
+
+## See also
+
+The vignette "Phylogenetic, spatial and temporal models with pglmm()"
 
 ## Examples
 
