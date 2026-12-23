@@ -127,15 +127,18 @@ pglmm_mesh_reduced <- function(tree.info, levels) {
 
 # The setup (pglmm_sparse_setup(), from the function make.setup of the terms)
 # and the terms with the fields reduced to the sites, for the estimation of
-# the parameters of a model with nested terms of a mesh; NULL when there are
-# none, or when it would not be faster than the setup of the meshes (setup;
+# the parameters of a model with nested terms of a mesh or few sites
+# (pglmm_field_reducible()); NULL when there are none, or when it would not be faster than the setup of the meshes (setup;
 # NULL: not checked), from the numbers of operations of their factorizations
 # (e.g. with more sites than nodes), or would need too much memory
 # (full: a function that gives the setup of the meshes, without its
 # factorization)
 pglmm_field_reduce <- function(terms, full, make.setup, cache = new.env(parent = emptyenv())) {
   if (!pglmm_field_reducible(terms)) return(NULL)
-  terms.reduced <- lapply(terms, function(z) {
+  # (the nested terms of a phylogeny without the mesh, e.g. sp__@site, are
+  # pruned as in models without fields)
+  pruned <- pglmm_prune_terms(terms)
+  terms.reduced <- lapply(if (is.null(pruned)) terms else pruned, function(z) {
     if (is.null(z$reduce)) return(z)
     parts <- z$reduce()
     if (is.null(parts)) return(NULL)
@@ -146,6 +149,8 @@ pglmm_field_reduce <- function(terms, full, make.setup, cache = new.env(parent =
   # (changed: terms with less values than those of terms)
   changed <- vapply(seq_along(terms), function(k) !is.null(terms[[k]]$reduce) && ncol(terms.reduced[[k]]$Z) < ncol(terms[[k]]$Z), TRUE)
   if (!any(changed)) return(NULL)
+  # (few sites: always faster)
+  if (pglmm_field_few_sites(terms)) full <- NULL
   # pruned temporal terms have a subset of the values of the whole terms, with
   # the same kind of sparse matrix: always faster
   if (all(vapply(terms.reduced[changed], function(z) isTRUE(z$pruned), TRUE))) full <- NULL

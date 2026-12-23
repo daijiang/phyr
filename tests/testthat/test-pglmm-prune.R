@@ -50,7 +50,8 @@ test_that("pruned terms: the same fits, profiles, refits and predictions", {
   coords <- data.frame(site = unique(s$d$site), X = runif(20, 0, 10), Y = runif(20, 0, 10))
   check <- function(formula, family = "gaussian", cov_ranef = list(sp = s$phy), REML = FALSE, profile = FALSE) {
     results <- function(prune) {
-      if (!prune) local_mocked_bindings(pglmm_prune_terms = function(...) NULL, .package = "phyr")
+      if (!prune) local_mocked_bindings(pglmm_prune_terms = function(...) NULL,
+                                         pglmm_field_few_sites = function(...) FALSE, .package = "phyr")
       m <- suppressWarnings(suppressMessages(pglmm(formula, data = s$d, family = family, cov_ranef = cov_ranef,
                                                    REML = REML, add.obs.re = FALSE)))
       expect_identical(isTRUE(m$sparse$reduced), prune)

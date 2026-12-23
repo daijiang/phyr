@@ -905,9 +905,20 @@ pglmm_field_not_reduced <- function(full, cache) {
   pglmm_dense_choose(if (is.null(cache$setup)) pglmm_sparse_with_L(full()) else cache$setup)
 }
 
-# whether a model has nested terms with a mesh (pglmm_field_reduce())
+# Whether the fields of a model are reduced to the sites (pglmm_field_reduce()):
+# if it has nested terms with a mesh, or, when it has no nested terms with
+# fields, if the mesh has at least fifteen times more nodes than there are sites
+# (1.3 to 2.4 times faster with 20 to 30 sites and the default mesh of 540 to
+# 590 nodes; with 60 sites or more, the matrix of the sites, which is not
+# sparse, takes as long)
 pglmm_field_reducible <- function(terms) {
-  any(vapply(terms, function(z) isTRUE(z$nested) && !is.null(z$reduce), TRUE))
+  if (any(vapply(terms, function(z) isTRUE(z$nested) && !is.null(z$reduce), TRUE))) return(TRUE)
+  pglmm_field_few_sites(terms)
+}
+
+pglmm_field_few_sites <- function(terms) {
+  if (any(vapply(terms, function(z) isTRUE(z$nested) && !is.null(z$field), TRUE))) return(FALSE)
+  any(vapply(terms, function(z) !is.null(z$reduce) && 15 * z$n.levels <= ncol(z$Z), TRUE))
 }
 
 # The random effects of setup, with all the nodes of the meshes, from those u
