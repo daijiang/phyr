@@ -49,7 +49,7 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
   # print(p)
   
   if(predicted){
-    W2 <- cell.means(pglmm_predicted_values(x))
+    W2 <- cell.means(pglmm_predicted_values(x)$Y_hat)
     Y2 <- reshape(W2, v.names = "Y", idvar = "sp", timevar = "site", direction = "wide")
     row.names(Y2) = Y2$sp
     Y2 <- Y2[, -1]

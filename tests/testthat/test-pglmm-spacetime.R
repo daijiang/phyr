@@ -197,6 +197,8 @@ test_that("plots, messages and predictions for data with several years", {
   pdf(NULL)
   on.exit(dev.off())
   expect_no_warning(plot_data(m0))
+  skip_if_not_installed("gridExtra")
+  expect_no_warning(plot_data(m0, predicted = TRUE))
   expect_no_warning(pglmm_plot_ranef(y ~ x + (1 | sp) + (1 | site), data = d, show.image = FALSE, show.sim.image = FALSE))
   m <- suppressWarnings(suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | site__) + (1 | sp__@site), data = d, cov_ranef = cr[1:2])))
   # new sites: with coordinates, or a warning; the variance of the nested term
