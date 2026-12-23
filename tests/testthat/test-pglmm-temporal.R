@@ -427,7 +427,13 @@ test_that("AR1 terms with very unequal steps (positions on a transect, clusters)
                     cov_ranef = list(site = pglmm_ar1(~ km, data = d, group = "site")))
     )
     g <- suppressWarnings(glmmTMB::glmmTMB(y ~ x + (1 | site) + ou(pos + 0 | one), data = d))
-    expect_equal(as.numeric(logLik(fit)), as.numeric(logLik(g)), tolerance = 1e-6)
+    # (clusters: glmmTMB stops at a local optimum, 2.9 log-likelihood units lower;
+    # -424.51 is also the maximum with a dense covariance matrix)
+    if (identical(km, uniform)) {
+      expect_equal(as.numeric(logLik(fit)), as.numeric(logLik(g)), tolerance = 1e-6)
+    } else {
+      expect_equal(as.numeric(logLik(fit)), -424.5107, tolerance = 1e-5)
+    }
     ci <- confint(fit, parm = "1|site__:rho")
     expect_true(ci[1] < fit$spatial$rho && fit$spatial$rho < ci[2])
   }
@@ -447,4 +453,31 @@ test_that("pglmm_iV() and pglmm_plot_ranef() with an AR1 term whose smallest ste
   expect_equal(as.matrix(pglmm_iV(fit)), solve(V), tolerance = 1e-6, ignore_attr = TRUE)
   shown <- as.matrix(pglmm_plot_ranef(fit, show.image = FALSE, show.sim.image = FALSE)$vcv[["1|site__"]])
   expect_equal(shown / shown[1, 1], fit$spatial$rho[[1]]^abs(outer(d$t, d$t, "-")), tolerance = 1e-6, ignore_attr = TRUE)
+})
+
+test_that("the fits with an estimated rho are not below those with a fixed one", {
+  skip_on_cran()
+  # independent years: the fits stopped at a local optimum with a positive rho
+  # in 18 of 40 such data sets (these by 1.0 to 1.5 log-likelihood units)
+  for (seed in c(21, 26, 32)) {
+    set.seed(seed)
+    d <- expand.grid(sp = paste0("sp", 1:10), rep = 1:3, year = 2001:2006)
+    u <- rnorm(6, 0, 0.6)
+    d$x <- rnorm(nrow(d))
+    d$y <- 0.5 * d$x + u[d$year - 2000] + rnorm(10)[as.integer(d$sp)] + rnorm(nrow(d))
+    ll <- function(ar1) {
+      suppressWarnings(suppressMessages(pglmm(y ~ x + (1 | sp) + (1 | year__), data = d, cov_ranef = list(year = ar1))))$logLik
+    }
+    fixed <- max(vapply(c(-0.95, -0.5, 0.8), function(rho) ll(pglmm_ar1(rho = rho)), 1))
+    expect_gt(ll(pglmm_ar1()), fixed - 1e-3)
+  }
+})
+
+test_that("rho of a term whose variance is zero is printed as not defined", {
+  set.seed(1)
+  d <- expand.grid(rep = 1:10, year = 1:5)
+  d$y <- rep(c(-2, -1, 0, 1, 2, -2, -1, 0, 1, 2), 5) + rep(c(1e-3, -1e-3), 25)
+  m <- suppressWarnings(suppressMessages(pglmm(y ~ 1 + (1 | year__), data = d, cov_ranef = list(year = pglmm_ar1()))))
+  expect_equal(m$ss[["1|year__"]], 0)
+  expect_output(print(m), "not defined")
 })

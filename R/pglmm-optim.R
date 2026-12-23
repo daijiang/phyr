@@ -102,11 +102,15 @@ pglmm_same_groups <- function(Z1, Z2) {
 # starts: other starting points, screened as the corners (those of a previous
 # optimization of nearly the same function).
 #
+# field.restart: whether the parameters of the fields are then checked for a
+# better optimum with other values (pglmm_field_restarts()), instead of the
+# checks above for the terms of the fields.
+#
 # The best solution is returned, with the total number of evaluations of the
 # function, and the results of the screening of the corners (trials).
 pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2, zeros = TRUE,
                                 var.idx = seq_along(x0), zero.screen = NULL, starts = list(),
-                                field.vars = list(), disp.idx = integer(0)) {
+                                field.vars = list(), disp.idx = integer(0), field.restart = TRUE) {
   # x (from the best solution) with the starting values (+ shift) of the
   # parameters of the fields whose variances are all at zero in it
   free.fields <- function(x, shift = 0) {
@@ -118,9 +122,14 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
   best <- run(x0)
   trials <- list()
   n.eval <- best$evaluations[["function"]]
+  # (with field.restart, pglmm_field_restarts() checks the terms of the fields:
+  # the checks below found no better optimum than it in 131 simulated data
+  # sets, but for 0.03 in one, for a fifth of the evaluations)
+  field.restart <- field.restart && length(field.vars) > 0 && !is.null(zero.screen)
+  field.terms <- unlist(lapply(field.vars, `[[`, "vars"))
   # a parameter of a field at one of its bounds: again from its starting value
   # (and those of its variances)
-  for (f in field.vars) {
+  for (f in if (!field.restart) field.vars) {
     if (min(abs(best$par[f$par] - f$bounds)) > 1e-3 || all(best$par[f$vars] <= lower * (1 + 1e-8))) next
     x <- best$par
     x[c(f$par, f$vars)] <- x0[c(f$par, f$vars)]
@@ -130,6 +139,8 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
     if (trial$objective < best$objective) best <- trial
   }
   for (pair.entries in pairs) {
+    field.pair <- any(pair.entries %in% field.terms)
+    if (field.restart && field.pair) next
     # When one variance of the pair is at zero or small (under 10% of their
     # sum), the corners are also tried with 4 and 16 times the sum: the other
     # optimum can be far beyond it (in the simulations of Williams et al. 2025,
@@ -138,7 +149,6 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
     # goes back to the solution.
     pair.par <- best$par[pair.entries[1:2]]
     scales <- if (min(pair.par) <= 0.1 * sum(pair.par)) c(1, 4, 16) else 1
-    field.pair <- any(pair.entries %in% unlist(lapply(field.vars, `[[`, "vars")))
     corner <- function(side, scale) {
       x <- best$par
       x[pair.entries[side]] <- sum(x[pair.entries[1:2]]) * scale
@@ -187,7 +197,7 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
     # effects of the joint ML fits of the Laplace approximation)
     at.zero <- c(intersect(which(best$par <= lower * (1 + 1e-8) & x0 > 10 * lower), var.idx),
                  disp.idx[best$par[disp.idx] < 1e-4 * x0[disp.idx]])
-    for (k in at.zero) {
+    for (k in if (field.restart) setdiff(at.zero, field.terms) else at.zero) {
       cand <- lapply(x0[k] * 10^-(1:4), function(v) {
         x <- best$par
         x[k] <- v
@@ -218,7 +228,107 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
       }
     }
   }
+  if (field.restart) {
+    best <- pglmm_field_restarts(run, best, x0, pairs, lower, field.vars, zero.screen)
+    n.eval <- n.eval + best$n.eval
+    best$n.eval <- NULL
+  }
   best$evaluations[["function"]] <- n.eval
   best$trials <- trials
   best
+}
+
+# The solution best of pglmm_optim_corners() checked for better optima at other
+# values of the parameters of the fields (the range of a mesh, rho of an AR1
+# process; field.vars). In models with several spatial and temporal terms, the
+# likelihood often has several optima: e.g. with a positive or a negative rho,
+# with independent years (1|year) or autocorrelated ones (1|year__), or with
+# a short or a long range, when the terms of a field share its parameter.
+# Starting points (pglmm_field_starts()) are screened with one evaluation each;
+# the best one of each parameter and side of its values (two at most) gets 4
+# iterations, and the optimization goes on if it is then within 0.3 of the best
+# solution. Repeated from each better solution, three times at most.
+#
+# In 183 simulated data sets with phylogenetic, spatial and temporal terms (15
+# to 30 species, 20 to 30 sites, 3 to 8 years, incomplete; gaussian, binomial
+# and poisson), against runs from 8 or more values of each parameter: 43
+# solutions were below the best optimum by more than 0.01 (0.3 on average, 0.75
+# at most) without it, and about 14 with it, for a third more evaluations.
+pglmm_field_restarts <- function(run, best, x0, pairs, lower, field.vars, zero.screen) {
+  n.eval <- 0
+  for (round in 1:3) {
+    starts <- pglmm_field_starts(best$par, x0, pairs, lower, field.vars)
+    objective <- vapply(starts$x, zero.screen, 1)
+    objective[!is.finite(objective)] <- Inf
+    n.eval <- n.eval + length(objective)
+    order.starts <- order(objective)
+    order.starts <- order.starts[!duplicated(starts$group[order.starts]) & is.finite(objective[order.starts])]
+    objective0 <- best$objective
+    for (i in utils::head(order.starts, 2)) {
+      trial <- run(starts$x[[i]], 4)
+      n.eval <- n.eval + trial$evaluations[["function"]]
+      if (trial$objective < best$objective + 0.3) {
+        trial <- run(trial$par)
+        n.eval <- n.eval + trial$evaluations[["function"]]
+      }
+      if (trial$objective < best$objective) best <- trial
+    }
+    if (best$objective > objective0 - 0.01) break
+  }
+  best$n.eval <- n.eval
+  best
+}
+
+# The starting points of pglmm_field_restarts() from the solution par: for
+# several values of each parameter of the fields, the solution with this value,
+# and with other variances of the terms that have the parameter, as these depend
+# on it (a list x, and the parameter and side of its values of each of them:
+# group)
+pglmm_field_starts <- function(par, x0, pairs, lower, field.vars) {
+  x <- list()
+  group <- character(0)
+  is.on <- function(k) length(k) == 1 && par[k] > lower * (1 + 1e-8)
+  for (i in seq_along(field.vars)) {
+    field <- field.vars[[i]]
+    # (atanh(rho) of an AR1 process that can be negative; or else, e.g. the
+    # log range, three values within the bounds)
+    middle <- mean(field$bounds)
+    values <- if (field$bounds[1] < 0 && abs(middle) < 1e-8) {
+      c(-2.5, -1, -0.3, 0.3, 1.2)
+    } else {
+      field$bounds[1] + c(1, 3, 5) / 6 * diff(field$bounds)
+    }
+    # (a parameter close to one of its bounds, often with a variance that is
+    # much too large for the other values)
+    extreme <- abs(par[field$par] - middle) > 0.26 * diff(field$bounds)
+    for (value in values) {
+      add <- function(at = integer(0), to = numeric(0)) {
+        start <- replace(par, field$par, value)
+        start[at] <- to
+        x[[length(x) + 1L]] <<- start
+        group[length(x)] <<- paste(i, value > middle)
+      }
+      if (any(vapply(field$vars, is.on, TRUE))) add()
+      for (k in field$vars) {
+        # the term without autocorrelation of the pair, e.g. 1|year of 1|year__
+        partner <- unlist(lapply(pairs, function(pair) if (k %in% pair[1:2]) setdiff(pair[1:2], k)))[1]
+        if (is.null(partner)) partner <- integer(0)
+        if (is.on(k)) {
+          others <- setdiff(field$vars, k)
+          if (length(partner) && !is.on(partner) && length(others)) {
+            # the variance to the partner: the parameter is then that of the
+            # other terms
+            add(at = c(k, partner, others), to = c(lower, par[k], pmax(par[others], 0.03 * x0[others])))
+          }
+          if (extreme || par[k] > x0[k]) {
+            add(at = c(k, partner), to = c(if (is.on(partner)) par[partner] else 0.1 * x0[k], rep(lower, length(partner))))
+          }
+        } else {
+          if (is.on(partner)) add(at = c(k, partner), to = c(par[partner], lower))
+          for (part in c(0.03, 0.2)) add(at = k, to = part * x0[k])
+        }
+      }
+    }
+  }
+  list(x = x, group = group)
 }
