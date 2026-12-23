@@ -2,12 +2,12 @@
 % Please edit documentation in R/utils.R
 \name{rm_site_noobs}
 \alias{rm_site_noobs}
-\title{Remove site that has no observations of any species}
+\title{Remove sites that have no observations of any species}
 \usage{
 rm_site_noobs(df, warn = FALSE)
 }
 \arguments{
-\item{df}{A data frame in wide form, i.e. site by species data frame, with site names as row name.}
+\item{df}{A data frame in wide form, i.e. site by species data frame, with site names as row names.}
 
 \item{warn}{Whether to warn when any site has no species? Default is \code{FALSE}.}
 }
@@ -15,7 +15,7 @@ rm_site_noobs(df, warn = FALSE)
 A site by species data frame.
 }
 \description{
-This function will remove site that has no observations in a site by species data frame.
+Removes the sites (rows) that have no observations of any species.
 }
 \examples{
 comm <- comm_a

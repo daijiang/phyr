@@ -172,12 +172,13 @@ argument).}
 \item{show.sim.image}{Whether to show the images of simulated site by sp matrix.
 This can be useful to see how the phylogenetic information were included.}
 
-\item{random.effects}{Optional pre-build list of random effects. If \code{NULL} (the default),
+\item{random.effects}{Optional pre-built list of random effects. If \code{NULL} (the default),
 the function \code{\link{prep_dat_pglmm}} will prepare the random effects for you from the information
-in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effect} allows a list of
-pre-generated random effects terms to increase flexibility; for example, this makes it
-possible to construct models with both phylogenetic correlation and spatio-temporal autocorrelation.
-In preparing \code{random.effect}, make sure that the orders of rows and columns of
+in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effects} allows a list of
+pre-generated random terms, for covariance matrices that a formula cannot describe (for
+autocorrelation in space and time, terms of the formula with \code{\link[=pglmm_mesh]{pglmm_mesh()}} and
+\code{\link[=pglmm_ar1]{pglmm_ar1()}} in \code{cov_ranef} are easier, and estimate the range and \code{rho}).
+In preparing \code{random.effects}, make sure that the orders of rows and columns of
 covariance matrices in the list are the same as their corresponding group variables
 in the data. Also, this should be \emph{a list of lists}, e.g.
 \code{random.effects = list(re1 = list(matrix_a), re2 = list(1, sp = sp, covar = Vsp))}.
@@ -234,7 +235,7 @@ will be black-white, otherwise, it will be red/blue.
 }}
 }
 \value{
-A hidden list, including the covariance matrices and simulated site by species matrices.
+A list, returned invisibly, with the covariance matrices and simulated site by species matrices.
 Individual plots are saved as \code{plt_re_list} and \code{plt_sim_list}. If \code{show.image} or
 \code{show.sim.image} is TRUE, the corresponding final plot (\code{plt_re_all_in_one} or
 \code{plt_sim_all_in_one}) can be saved as external file using \code{ggplot2::ggsave} as

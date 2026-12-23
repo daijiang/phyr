@@ -34,10 +34,9 @@
 #' approximation (`method = "Laplace"`, the default; e.g. poisson, binomial,
 #' negative binomial) can use it, and the Bayesian fits of INLA (`bayes =
 #' TRUE`, see below); not yet `method = "PQL"`, sampling variances
-#' (`samp_var`), or repulsion in nested terms with the mesh. For the Laplace approximation, the standard errors of the fixed
-#' effects include the uncertainty of the range (as that of the variances);
-#' for gaussian models, they are those for the estimated variances and range
-#' (as usual for linear mixed models).
+#' (`samp_var`), or repulsion in nested terms with the mesh. The standard errors of the fixed
+#' effects include the uncertainty of the variances and the range, as those of
+#' sdmTMB.
 #'
 #' In the fitted model, `summary()` gives the range (the distance at which the
 #' correlation of the field is about 0.13), `ranef()` the values of the field

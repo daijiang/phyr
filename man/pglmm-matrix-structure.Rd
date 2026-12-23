@@ -148,7 +148,7 @@ these models are fitted with R code, with the sparse Cholesky factorizations of 
 package (CHOLMOD).}
 }
 \value{
-A design matrix.
+The covariance matrix of the observations, with one row and one column per row of the data.
 }
 \description{
 \code{pglmm_matrix_structure} produces the entire

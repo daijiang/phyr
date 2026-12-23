@@ -155,12 +155,13 @@ An element can also be a mesh of the locations of the sites (\code{\link[=pglmm_
 term, or the times of the levels (\code{\link[=pglmm_ar1]{pglmm_ar1()}}), for an AR1 temporal term, whose
 parameters (range, rho) are estimated with the variance of the term.}
 
-\item{random.effects}{Optional pre-build list of random effects. If \code{NULL} (the default),
+\item{random.effects}{Optional pre-built list of random effects. If \code{NULL} (the default),
 the function \code{\link{prep_dat_pglmm}} will prepare the random effects for you from the information
-in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effect} allows a list of
-pre-generated random effects terms to increase flexibility; for example, this makes it
-possible to construct models with both phylogenetic correlation and spatio-temporal autocorrelation.
-In preparing \code{random.effect}, make sure that the orders of rows and columns of
+in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effects} allows a list of
+pre-generated random terms, for covariance matrices that a formula cannot describe (for
+autocorrelation in space and time, terms of the formula with \code{\link[=pglmm_mesh]{pglmm_mesh()}} and
+\code{\link[=pglmm_ar1]{pglmm_ar1()}} in \code{cov_ranef} are easier, and estimate the range and \code{rho}).
+In preparing \code{random.effects}, make sure that the orders of rows and columns of
 covariance matrices in the list are the same as their corresponding group variables
 in the data. Also, this should be \emph{a list of lists}, e.g.
 \code{random.effects = list(re1 = list(matrix_a), re2 = list(1, sp = sp, covar = Vsp))}.
@@ -227,9 +228,9 @@ gaussian data (it is confounded with the residual variance) and binary data: wit
 families with a dispersion parameter (e.g. negative binomial, Gamma, beta), it overlaps
 that parameter, with a warning.}
 
-\item{verbose}{If \code{TRUE}, the model deviance and running
-estimates of \code{s2} and \code{B} are plotted each iteration
-during optimization.}
+\item{verbose}{If \code{TRUE}, the function minimized (from the log-likelihood) and the
+running estimates of the parameters are printed at each evaluation during the
+optimization.}
 
 \item{cpp}{Whether to use C++ function for optim. Default is TRUE. Only used by the dense
 code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
@@ -697,7 +698,9 @@ if \code{bayes = TRUE}}
 This function fits (phylogenetic) generalized linear mixed models for binary, count,
 proportion and continuous data, estimating regression coefficients with
 approximate standard errors. It is specifically designed for community data
-in which species occur within multiple sites (locations).
+in which species occur within multiple sites (locations). The random terms can follow
+phylogenies, other covariance matrices, and autocorrelation in space (\code{\link[=pglmm_mesh]{pglmm_mesh()}}) and
+time (\code{\link[=pglmm_ar1]{pglmm_ar1()}}).
 A Bayesian version of PGLMM (\code{bayes = TRUE}) uses the package \code{INLA},
 which is not on CRAN. If you wish to use this option,
 you must first install \code{INLA} (see \url{https://www.r-inla.org/}) by running
@@ -872,6 +875,25 @@ zero, which the default optimizer of \code{sparse = TRUE} and
 \code{method = "Laplace"} checks (see \code{sparse}). The one case where the
 non-phylogenetic term cannot be estimated is comparative data, with one row
 per species (next section).
+}
+
+\section{Spatial and temporal terms}{
+
+Random terms can also be autocorrelated in space or time, with the two underscores of
+phylogenetic terms and an element of \code{cov_ranef} that describes the locations or the times:
+\itemize{
+\item \code{(1 | site__)} with \code{cov_ranef = list(site = pglmm_mesh(~ X + Y, data = d, group = "site"))}:
+a spatial field, whose variance and range are estimated (\code{\link[=pglmm_mesh]{pglmm_mesh()}});
+\item \code{(1 | year__)} with \code{cov_ranef = list(year = pglmm_ar1())}: an AR1 process over time, whose
+variance and correlation \code{rho} are estimated (\code{\link[=pglmm_ar1]{pglmm_ar1()}}, also for sites along a line);
+\item nested terms: a field or a process for each species (\code{(1 | sp@site__)}, \code{(1 | sp@year__)}),
+similar for closely related species with a phylogeny for \code{sp} (\code{(1 | sp__@site__)},
+\code{(1 | sp__@year__)}), and a field that changes over time (\code{(1 | site__@year__)}).
+}
+
+As phylogenetic terms, \code{(1 | site__)} and \code{(1 | year__)} also add the independent terms
+\code{(1 | site)} and \code{(1 | year)}. The vignette "Phylogenetic, spatial and temporal models with
+pglmm()" has examples.
 }
 
 \section{Comparative data}{
@@ -1059,9 +1081,8 @@ d <- data.frame(sp = rep(phy.sp$tip.label, times = nsite),
 d$Y <- Y.sp + Y.site + Y.sp.attract + Y.site.attract + Y.sp.site.attract + Y.e
 
 # Plot random effects covariance matrices and then add phylogenies
-# Note that, if show.image and show.sim are not specified, pglmm_plot_ranef() shows
-# the covariance matrices if nspp * nsite < 200 and shows simulations
-# if nspp * nsite > 100. The images need the packages gridExtra and latticeExtra.
+# By default, pglmm_plot_ranef() shows the covariance matrices; show.sim.image = TRUE
+# shows simulated data. The images need the packages gridExtra and latticeExtra.
 if (requireNamespace("gridExtra", quietly = TRUE) &&
     requireNamespace("latticeExtra", quietly = TRUE)) {
   re <- pglmm_plot_ranef(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) +

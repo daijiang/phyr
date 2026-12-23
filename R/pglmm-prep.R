@@ -126,7 +126,7 @@ pglmm_standardize_matrix <- function(V, standardize) {
 #' @param x A named list of var-cov matrices of random terms. The names should be the
 #' group variables that are used as random terms and must be presented. The actual object
 #' can be a phylogeny with class "phylo" or a prepared var-cov matrix. If it is a phylogeny,
-#' we will prune it and then convert it to a var-cov matrix assuming brownian motion evolution.
+#' we will prune it and then convert it to a var-cov matrix assuming Brownian motion evolution.
 #' The var-cov matrices are then standardized as \code{standardize} says (see
 #' \code{pglmm_standardize_matrix()}).
 #' @param df A data frame that includes the group variables, i.e., names of \code{x}.

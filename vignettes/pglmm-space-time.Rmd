@@ -83,7 +83,7 @@ predict(fit_sp, newdata = new_sites, allow.new.levels = TRUE)
 confint(fit_sp, parm = c("1|site__", "1|site__:range"))
 ```
 
-The other families are fitted by the Laplace approximation (`method = "Laplace"`, the default), whose standard errors of the fixed effects include the uncertainty of the range (as those of sdmTMB):
+The other families are fitted by the Laplace approximation (`method = "Laplace"`, the default), with the same estimates and standard errors as sdmTMB:
 
 ```{r spatial-poisson}
 fit_sp_pois <- pglmm(count ~ x + (1 | sp__) + (1 | site__), data = d2, family = "poisson",

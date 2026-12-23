@@ -75,10 +75,9 @@ approach of Lindgren et al. 2011). Each site has one location. Gaussian
 models (\code{sparse = TRUE}) and the other families fitted by the Laplace
 approximation (\code{method = "Laplace"}, the default; e.g. poisson, binomial,
 negative binomial) can use it, and the Bayesian fits of INLA (\code{bayes = TRUE}, see below); not yet \code{method = "PQL"}, sampling variances
-(\code{samp_var}), or repulsion in nested terms with the mesh. For the Laplace approximation, the standard errors of the fixed
-effects include the uncertainty of the range (as that of the variances);
-for gaussian models, they are those for the estimated variances and range
-(as usual for linear mixed models).
+(\code{samp_var}), or repulsion in nested terms with the mesh. The standard errors of the fixed
+effects include the uncertainty of the variances and the range, as those of
+sdmTMB.
 }
 \details{
 In the fitted model, \code{summary()} gives the range (the distance at which the

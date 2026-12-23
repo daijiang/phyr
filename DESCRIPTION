@@ -13,8 +13,10 @@ Description: Model-based phylogenetic analysis of ecological communities
     It fits phylogenetic generalized linear mixed models for communities
     and comparative data, by maximum likelihood with sparse matrices that
     scale to tens of thousands of species (gaussian, binomial, poisson,
-    negative binomial, Gamma, beta and zero-inflated families) or by
-    Bayesian inference with the 'INLA' package (<https://www.r-inla.org>).
+    negative binomial, Gamma, beta, beta-binomial and zero-inflated
+    families) or by Bayesian inference with the 'INLA' package
+    (<https://www.r-inla.org>), with random terms that can follow
+    phylogenies and autocorrelation in space and time.
     It also estimates correlations among functional traits while
     accounting for phylogenetic relationships, measures the phylogenetic
     signal of traits (lambda and K), and computes phylogenetic diversity

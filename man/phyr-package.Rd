@@ -12,7 +12,9 @@ comparative data. The main functions are:
 \item \code{\link{pglmm}()} and \code{\link{pglmm_compare}()}:
 phylogenetic generalized linear mixed models for communities and for
 comparative data, fitted by maximum likelihood (with sparse matrices for
-large phylogenies) or by Bayesian inference with INLA.
+large phylogenies) or by Bayesian inference with INLA, also with terms for
+autocorrelation in space (\code{\link{pglmm_mesh}()}) and time
+(\code{\link{pglmm_ar1}()}).
 \item \code{\link{cor_phylo}()}: correlations among traits that account for
 the phylogeny and measurement error.
 \item \code{\link{phylo_signal}()}: phylogenetic signal of traits (lambda
@@ -26,7 +28,8 @@ other bounded metrics, \code{\link{pd}()}, \code{\link{mpd}()},
 \section{Options}{
 
 These options change messages and methods of the package (set them with
-\code{\link[=options]{options()}}, e.g. \code{options(phyr.blas.hint = FALSE)}); all are \code{TRUE} by default.
+\code{\link[=options]{options()}}, e.g. \code{options(phyr.blas.hint = FALSE)}). The hints, \code{phyr.boundary.message} and
+\code{phyr.fast_refit} are \code{TRUE} by default.
 \describe{
 \item{\code{phyr.blas.hint}}{a message, once per session, when a large model is fitted
 on a Mac whose R uses the slow reference BLAS (see the section Speed of \code{\link[=pglmm]{pglmm()}}).}
@@ -42,6 +45,12 @@ variance is estimated at (or close to) zero (see \code{\link[=pglmm_is_singular]
 \item{\code{phyr.fast_refit}}{\code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}} refits the models to the simulated responses
 by reusing their matrices; with \code{FALSE}, it refits them from their calls (slower, for
 checks).}
+\item{\code{phyr.ncores}}{the default of the argument \code{ncores} of \link[=confint.communityPGLMM]{confint()},
+\code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}} and \code{\link[=cor_phylo]{cor_phylo()}} (1 if not set).}
+\item{\code{phyr.dense}}{whether \code{\link[=pglmm]{pglmm()}} uses dense factorizations for models whose sparse
+factorizations are nearly dense (up to \code{phyr.dense.max} columns, 4000 by default): by
+default, when a timing at the start of the fit shows them to be faster; \code{TRUE} or \code{FALSE}
+forces the choice. The estimates are the same.}
 }
 }
 

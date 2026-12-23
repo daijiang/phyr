@@ -11,7 +11,7 @@
 #' the whole phylogeny (from its root), so that a phylogeny and its var-cov
 #' matrix give the same results.
 #'
-#' @param comm_1 A site by species dataframe or matrix, with sites as rows and species as columns.
+#' @param comm_1 A site by species data frame or matrix, with sites as rows and species as columns.
 #' @param comm_2 An optional second site by species data frame. It should have the same number of rows as comm_1.
 #'   This can be useful if we want to calculate temporal beta diversity, i.e. changes of the same site over time.
 #'   Because data of the same site are not independent, setting comm_2 will use both communities as species pool
@@ -24,11 +24,11 @@
 #'   With \code{cpp = TRUE}, the average over all the pairs of species is computed for each random
 #'   community, with the same expected value and much less variation, so that fewer
 #'   communities (at least 30) give estimates at least as precise as \code{reps} draws.
-#' @param cpp Whether to use loops written with c++, default is TRUE. If you came across with errors, try to
-#'   set cpp = FALSE. This normally will run without errors, but slower. The random draws of the
+#' @param cpp Whether to use loops written with c++, default is TRUE. \code{FALSE} uses R
+#'   code, which is slower. The random draws of the
 #'   two differ, so that the same seed gives different (equally valid) estimates of \code{psv_bar}.
-#'   With \code{cpp = TRUE} and more than 500 species, so do a phylogeny (the fastest) and its
-#'   var-cov matrix.
+#'   With \code{cpp = TRUE} and more than 500 species, a phylogeny (the fastest) and its
+#'   var-cov matrix also give different estimates for the same seed.
 #' @return A list with species richness of the pool (`nsp_pool`), expected PSV (`psv_bar`),
 #'   PSV of the pool (`psv_pool`), the unique numbers of species richness across sites
 #'   (`nsr`), and the species of the pool (`sp_pool`, used by [pcd()] to check its

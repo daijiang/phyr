@@ -2,7 +2,7 @@
 % Please edit documentation in R/pglmm-dense.R
 \name{get_design_matrix}
 \alias{get_design_matrix}
-\title{\code{get_design_matrix} gets design matrix for gaussian, binomial, and poisson models}
+\title{Design matrices of a model}
 \usage{
 get_design_matrix(formula, data, random.effects, na.action = NULL)
 }
@@ -68,12 +68,13 @@ result, \code{pglmm(data_with_NAs)} and \code{pglmm(na.omit(data[, vars]))} (wit
 \code{random.effects}, the rows with missing values in the response or the fixed
 effects are dropped, together with their values in \code{random.effects}.}
 
-\item{random.effects}{Optional pre-build list of random effects. If \code{NULL} (the default),
+\item{random.effects}{Optional pre-built list of random effects. If \code{NULL} (the default),
 the function \code{\link{prep_dat_pglmm}} will prepare the random effects for you from the information
-in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effect} allows a list of
-pre-generated random effects terms to increase flexibility; for example, this makes it
-possible to construct models with both phylogenetic correlation and spatio-temporal autocorrelation.
-In preparing \code{random.effect}, make sure that the orders of rows and columns of
+in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effects} allows a list of
+pre-generated random terms, for covariance matrices that a formula cannot describe (for
+autocorrelation in space and time, terms of the formula with \code{\link[=pglmm_mesh]{pglmm_mesh()}} and
+\code{\link[=pglmm_ar1]{pglmm_ar1()}} in \code{cov_ranef} are easier, and estimate the range and \code{rho}).
+In preparing \code{random.effects}, make sure that the orders of rows and columns of
 covariance matrices in the list are the same as their corresponding group variables
 in the data. Also, this should be \emph{a list of lists}, e.g.
 \code{random.effects = list(re1 = list(matrix_a), re2 = list(1, sp = sp, covar = Vsp))}.
@@ -90,13 +91,14 @@ if \code{V} is still singular, the dense code is used (\code{sparse = NULL}, not
 with the Laplace approximation by default; no
 observation-level term is added, as \code{random.effects} gives all the random terms.}
 
-\item{na.action}{What to do with NAs?}
+\item{na.action}{What to do with missing values, as in \code{\link[stats:model.frame]{stats::model.frame()}}.}
 }
 \value{
 A list of design matrices.
 }
 \description{
-\code{get_design_matrix} gets design matrix for gaussian, binomial, and poisson models
+The response, the design matrix of the fixed effects and those of the random terms, for
+the dense code of \code{\link[=pglmm]{pglmm()}} (gaussian, binomial and poisson models).
 }
 \examples{
 dat <- data.frame(

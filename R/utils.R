@@ -20,7 +20,7 @@ utils::globalVariables(c("effect_type", "lower", "upper", "key",
 #' Removes the species (columns) that have no observations in any site.
 #'
 #' @author Daijiang Li
-#' @param df A data frame in wide form, i.e. site by species data frame, with site names as row name.
+#' @param df A data frame in wide form, i.e. site by species data frame, with site names as row names.
 #' @param warn Whether to warn when any species does not occur in at least one site? Default is `FALSE`.
 #' @examples
 #' comm <- comm_a
@@ -37,13 +37,13 @@ rm_sp_noobs = function(df, warn = FALSE) {
   df
 }
 
-#' Remove site that has no observations of any species
+#' Remove sites that have no observations of any species
 #'
-#' This function will remove site that has no observations in a site by species data frame.
+#' Removes the sites (rows) that have no observations of any species.
 #'
 #' @author Daijiang Li
 #'
-#' @param df A data frame in wide form, i.e. site by species data frame, with site names as row name.
+#' @param df A data frame in wide form, i.e. site by species data frame, with site names as row names.
 #' @param warn Whether to warn when any site has no species? Default is `FALSE`.
 #' @examples
 #' comm <- comm_a

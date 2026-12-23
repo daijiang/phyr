@@ -45,13 +45,13 @@ mod <- phyr::pglmm(pres ~ disturbance + (1 | sp__) + (1 | site) +
                    family = "binomial")
 ```
 
-Here, we specified an overall phylogenetic effect using `sp__`, which also automatically includes a nonphylogenetic i.i.d. effect of species. `phyr` finds the linked phylogenetic data because we specified the phylogeny in the `cov_ranef` argument, giving it the name `sp` which matches `sp__` but without the underscores. We can include any number of phylogenies or covariance matrices in this way, allowing us to model multiple sources of covariance in one model. In this example, however, we will stick to one phylogeny to cover the basics of how to run `pglmm` models. We use the same phylogeny to model a second phylogenetic random effect, which is specified as `sp__@site`. This is a "nested" phylogenetic effect. This means that we are fitting an effect that had covariance proportional to the species phylogeny, but independently for each site (or "nested" in sites). We've also included a disturbance-by-phylogenetic species effect (`(disturbance | sp__)`), which estimates the degree to which occurrence in disturbed vs. undisturbed habitat has a phylogenetic signal. Like the main `sp__` effect, the disturbance-by-`sp__` effect also includes an nonphylogenetic species-by-disturbance interaction. Let's look at the results:
+Here, we specified an overall phylogenetic effect using `sp__`, which also automatically includes a nonphylogenetic i.i.d. effect of species. `phyr` finds the linked phylogenetic data because we specified the phylogeny in the `cov_ranef` argument, giving it the name `sp` which matches `sp__` but without the underscores. We can include any number of phylogenies or covariance matrices in this way, allowing us to model multiple sources of covariance in one model. In this example, however, we will stick to one phylogeny to cover the basics of how to run `pglmm` models. We use the same phylogeny to model a second phylogenetic random effect, which is specified as `sp__@site`. This is a "nested" phylogenetic effect. This means that we are fitting an effect that has a covariance proportional to the species phylogeny, but independently for each site (or "nested" in sites). We've also included a disturbance-by-phylogenetic species effect (`(disturbance | sp__)`), which estimates the degree to which occurrence in disturbed vs. undisturbed habitat has a phylogenetic signal. Like the main `sp__` effect, the disturbance-by-`sp__` effect also includes a nonphylogenetic species-by-disturbance interaction. Let's look at the results:
 
 ```{r mod_res}
 summary(mod)
 ```
 
-The results of the random effects imply that the strongest effect is an overall nonphylogenetic species effect, followed closely by a disturbance-by-species effect. This implies that species vary strongly in their occurrence in disturbed or undisturbed sites, that there is a clear community difference between these treatments. The next strongest effect is the nested phylogenetic effect. But how can we know if this effect is strong enough to take seriously? One way to get an idea is with confidence intervals: `confint()` gives Wald intervals for the fixed effects and profile likelihood intervals for the variances of the random terms.
+The two largest variances, about equal, are those of the nonphylogenetic species effect and of the nonphylogenetic disturbance-by-species effect. This implies that some species are much more common than others, and that species respond differently to disturbance: there is a clear community difference between these treatments. The next strongest effect is the nested phylogenetic effect. But how can we know if this effect is strong enough to take seriously? One way to get an idea is with confidence intervals: `confint()` gives Wald intervals for the fixed effects and profile likelihood intervals for the variances of the random terms.
 
 ```{r confint}
 confint(mod)
@@ -77,7 +77,7 @@ colnames(LRTs) <- names(mod$ss)
 t(LRTs)
 ```
 
-This result shows that the nested phylogenetic effect is statistically significant. What does this mean? A model where the within-site distributions of species are explained by the phylogenetic covariance of species implies a 'phylogenetic attraction' or 'phylogenetic clustering' effect, in which closely related species are more likely to be found together in the same community. In the original analysis of these data using traditional community phylogenetics methods (null model based) found that the disturbed sites were phylogenetically clustered but undisturbed sites were not. If the data are split in this way, and each split modeled separately, does this result hold up?
+This result shows that the nested phylogenetic effect is statistically significant. What does this mean? A model where the within-site distributions of species are explained by the phylogenetic covariance of species implies a 'phylogenetic attraction' or 'phylogenetic clustering' effect, in which closely related species are more likely to be found together in the same community. The original analysis of these data, using traditional community phylogenetics methods (null model based), found that the disturbed sites were phylogenetically clustered but undisturbed sites were not. If the data are split in this way, and each split modeled separately, does this result hold up?
 
 ```{r split_model)}
 mod_disturbed <- phyr::pglmm(pres ~ (1 | sp__) + (1 | sp__@site) + 
@@ -123,7 +123,7 @@ mod_bayes <- phyr::pglmm(pres ~ disturbance + (1 | sp__) + (1 | site) +
 summary(mod_bayes)
 ```
 
-"pc.prior.auto" is the default prior of `pglmm()` (since the version after phyr 1.9.7), for all families; we give it explicitly here. If you are interested in the details of this kind of prior (known as a penalizing complexity prior), check out this paper: <https://arxiv.org/abs/1403.4630>.
+"pc.prior.auto" is the default prior of `pglmm()` (since phyr 1.9.8), for all families; we give it explicitly here. If you are interested in the details of this kind of prior (known as a penalized complexity prior), check out this paper: <https://arxiv.org/abs/1403.4630>.
 
 The results of this model are consistent with the ML model, which is good to see. Now we also have lower and upper credible intervals. We can look at the full approximate marginal posterior distributions of the random effects and fixed effects with the `plot_bayes` function.
 
@@ -131,11 +131,11 @@ The results of this model are consistent with the ML model, which is good to see
 plot_bayes(mod_bayes, sort = TRUE)
 ```
 
-What we are looking for is that the posterior distribution mode is well away from zero, and that it looks relatively symmetrical. If it were skewed and crammed up against the left side of the plot, near zero, we would conclude that the effect is weak (remembering that variance components cannot be less than or equal zero, so there will always be some positive probability mass). The most obvious effects (well away from zero) are again the species random effect, the species-by-disturbance random effect, and the nested phylogenetic effect. In this plot, the 95% credible interval is also plotted, along with the posterior mean (the point and bar at the bottom of each density). For the random effects these aren't too meaningful, but they can help distinguish genuine effects in the fixed effects. If these credible intervals overlap zero in the fixed effects, the density will be plotted with a lighter color to suggest it is not a strong effect. Here, the credible interval of `disturbance` (`r round(mod_bayes$B.ci["disturbance", 1], 2)` to `r round(mod_bayes$B.ci["disturbance", 2], 2)`) is wider than its Wald interval from the maximum likelihood fit, and the evidence for an effect of disturbance is weaker than that for the species effects. 
+What we are looking for is that the posterior distribution mode is well away from zero, and that it looks relatively symmetrical. If it were skewed and crammed up against the left side of the plot, near zero, we would conclude that the effect is weak (remembering that variance components cannot be less than or equal to zero, so there will always be some positive probability mass). The most obvious effects (well away from zero) are again the species random effect, the species-by-disturbance random effect, and the nested phylogenetic effect. In this plot, the 95% credible interval is also plotted, along with the posterior mean (the point and bar at the bottom of each density). For the random effects these aren't too meaningful, but they can help distinguish genuine effects in the fixed effects. If these credible intervals overlap zero in the fixed effects, the density will be plotted with a lighter color to suggest it is not a strong effect. Here, the credible interval of `disturbance` (`r round(mod_bayes$B.ci["disturbance", 1], 2)` to `r round(mod_bayes$B.ci["disturbance", 2], 2)`) is wider than its Wald interval from the maximum likelihood fit, and the evidence for an effect of disturbance is weaker than that for the species effects. 
 
 ## Model Assumption Checks
 
-The next thing we might want to check is whether assumptions of the model are met by the data. The typical way to do this is by plotting and/or analyzing the model residuals. In non-Gaussian models such as this one, this can be less straightforward. However, `phyr` output supports the `DHARMa` package, which can generated a generalized type of residual known as randomized quantile residuals (or sometimes Dunn-Smyth residuals). These can be calculated and inspected for nearly any error distribution. We can produce standard diagnostic plots for our `pglmm` model by simply calling `DHARMa::simulateResiduals` on the model object.
+The next thing we might want to check is whether assumptions of the model are met by the data. The typical way to do this is by plotting and/or analyzing the model residuals. In non-Gaussian models such as this one, this can be less straightforward. However, `phyr` output supports the `DHARMa` package, which can generate a generalized type of residual known as randomized quantile residuals (or sometimes Dunn-Smyth residuals). These can be calculated and inspected for nearly any error distribution. We can produce standard diagnostic plots for our `pglmm` model by simply calling `DHARMa::simulateResiduals` on the model object.
 
 ```{r call_dharma, fig.width=16, fig.height=9, out.width="90%"}
 # DHARMa warns that the class of the model is not among those it lists, and the
@@ -145,13 +145,13 @@ resids <- suppressWarnings(DHARMa::simulateResiduals(mod_bayes, plot = FALSE, nt
 plot(resids)
 ```
 
-The residual plots look pretty good, though some of the tests failed. Specifically the residual quantiles are not quite as flat with respect to the model predictions as we would like them to be. There is a slight curvature, and the residuals are overall increasing slightly with higher predictions. Visually, however, this looks like a weak effect, and for large datasets such as this, it is easy for the tests to fail. Thus, it is likely that the statistical inference we get from the model  is pretty good. Given that we are interested in the effect of disturbance, we may also want to check that the residuals do not show any strong patterns with the disturbance treatment. This is simple to do with `DHARMa` as follows:
+The residual plots look pretty good: the points of the QQ plot are close to the line, and the residuals have the same distribution for low and high predictions (which take only two values here, those of the two treatments, without the random effects). The tests of uniformity (KS) and dispersion can nevertheless be significant, as here: for large datasets such as this, tests detect small deviations. Thus, it is likely that the statistical inference we get from the model is pretty good. Given that we are interested in the effect of disturbance, we may also want to check that the residuals do not show any strong patterns with the disturbance treatment. This is simple to do with `DHARMa` as follows:
 
 ```{r some_other_plots, fig.width=12, fig.height=10, out.width="85%"}
 DHARMa::plotResiduals(resids, mod_bayes$data$disturbance)
 ```
 
-Obviously no problems there. This is also the case for the model fitted by Maximum Likelihood method (`mod`).
+No problems there. For the model fitted by maximum likelihood (`mod`), no test is significant:
 
 ```{r call_dharma_mod, fig.width=16, fig.height=9, out.width="90%"}
 resids_mod <- suppressWarnings(DHARMa::simulateResiduals(mod, plot = FALSE))
@@ -160,14 +160,14 @@ plot(resids_mod)
 
 ## Goodness of Fit
 
-Another question about our model is simply how well it fits the data. A metric appealing in its simplicity is the classic R^2^ metric, which purports to estimate the proportion of the variance in the response explained by the model predictors. Once again, though, when using non-Gaussian errors this can become a bit tricky. An additional complication is created by model with random effects. Given that random effects are very flexible model components (for example, nothing stops you from fitting a random effect for each observation in your dataset), a straight-up calculation of variance explains isn't meaningful. That said, methods that can produce a useful R^2^ metric in the complex situation have been developed. The [package `rr2`](https://github.com/arives/rr2) is able to calculate several flavors of R^2^, and supports `phyr`'s `pglmm` model object. Let's try it!
+Another question about our model is simply how well it fits the data. A metric appealing in its simplicity is the classic R^2^ metric, which purports to estimate the proportion of the variance in the response explained by the model predictors. Once again, though, when using non-Gaussian errors this can become a bit tricky. An additional complication is created by models with random effects. Given that random effects are very flexible model components (for example, nothing stops you from fitting a random effect for each observation in your dataset), a straight-up calculation of the variance explained isn't meaningful. That said, methods that can produce a useful R^2^ metric in this complex situation have been developed. The [package `rr2`](https://github.com/arives/rr2) is able to calculate several flavors of R^2^, and supports `phyr`'s `pglmm` model object. Let's try it!
 
 ```{r calc_r2}
 (r2_mod <- rr2::R2(mod))
 (r2_bayes <- rr2::R2(mod_bayes))
 ```
 
-There we go! R^2^~pred~ = `r round(r2_mod[["R2_pred"]], 2)` for `mod` and `r round(r2_bayes[["R2_pred"]], 2)` for `mod_bayes`! We can think of this as saying roughly `r round(100 * r2_mod[["R2_pred"]])`% (or `r round(100 * r2_bayes[["R2_pred"]])`%) of our response's variance has been explained by our model, taking into account the various sources of covariance we modeled, subject to a boatload of assumption and caveats of course. That's handy! See [Ives (2018)](https://academic.oup.com/sysbio/article/68/2/234/5098616) for the full description of how this R^2^ works.
+There we go! R^2^~pred~ = `r round(r2_mod[["R2_pred"]], 2)` for `mod` and `r round(r2_bayes[["R2_pred"]], 2)` for `mod_bayes`! We can think of this as saying roughly `r round(100 * r2_mod[["R2_pred"]])`% (or `r round(100 * r2_bayes[["R2_pred"]])`%) of our response's variance has been explained by our model, taking into account the various sources of covariance we modeled, subject to a boatload of assumptions and caveats of course. That's handy! See [Ives (2018)](https://academic.oup.com/sysbio/article/68/2/234/5098616) for the full description of how this R^2^ works.
 
 ## AUC, Specificity, and True Skill Statistics (TSS)
 
@@ -184,7 +184,7 @@ plot(ROCR::performance(ROCR::prediction(pred_mod, obs_mod), measure = "tpr",
                         x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
 
-We can see that the AUC is pretty high (`r as.numeric(AUC)/100`) with the model fitted with maximum likelihood framework (`mod`). True positive rates and true negative rates are also both reasonably high. What about the model fitted with Bayesian framework (`mod_bayes`)? Not surprising, the results are similar to those of `mod`.
+We can see that the AUC is pretty high (`r as.numeric(AUC)/100`) with the model fitted with maximum likelihood framework (`mod`). True positive rates and true negative rates are also both reasonably high. What about the model fitted with Bayesian framework (`mod_bayes`)? Not surprisingly, the results are similar to those of `mod`.
 
 ```{r perfBayes}
 pred_mod_bayes = phyr::pglmm_predicted_values(mod_bayes)$Y_hat
@@ -199,7 +199,7 @@ plot(ROCR::performance(ROCR::prediction(pred_mod_bayes, obs_mod_bayes), measure 
                         x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
 
-Now let's compare the model that does not account for phylogenetic relationships, that is, the regular joint species distribution models.
+Now let's compare with a model that does not account for phylogenetic relationships.
 
 ```{r perfBayesNoPhy}
 mod_bayes_no_phy <- phyr::pglmm(pres ~ disturbance + (1 | sp) + 
@@ -221,5 +221,5 @@ plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_
                        measure = "tpr", x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
 
-Including species' phylogenetic relationships in the model indeed improved the model performance. After dropping the phylogenetic random terms from the model, `AUC` decreased from `r round(as.numeric(AUC_bayes)/100, 4)` to `r round(as.numeric(AUC_bayes_no_phy)/100, 4)` and `TSS` decreased from `r round(TSS_bayes, 4)` to `r round(TSS_bayes_no_phy, 4)`.
+Including species' phylogenetic relationships in the model improved these measures. After dropping the phylogenetic random terms from the model, `AUC` decreased from `r round(as.numeric(AUC_bayes)/100, 4)` to `r round(as.numeric(AUC_bayes_no_phy)/100, 4)` and `TSS` decreased from `r round(TSS_bayes, 4)` to `r round(TSS_bayes_no_phy, 4)`. Note that they are calculated with the data used to fit the models, and that a model with more random terms follows these data more closely; data left out of the fit (cross-validation) would be needed to compare how well the models predict new observations.
 

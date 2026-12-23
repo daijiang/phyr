@@ -43,7 +43,8 @@ weights change only the values of the sparse matrix, and the observation-level t
 \code{1|obs} is folded into the weights. A covariance matrix in \code{cov_ranef} (or in
 \code{random.effects}) that is the covariance matrix of a phylogeny (e.g. from
 \code{ape::vcv(tree)}, to numerical precision) is converted back to that phylogeny, whose
-precision matrix is sparse; other covariance matrices (e.g. spatial ones) are used through
+precision matrix is sparse; other covariance matrices (e.g. one made from distances; for sites on
+a map, \code{\link[=pglmm_mesh]{pglmm_mesh()}} has a sparse precision matrix) are used through
 their inverse, which is dense, so their time grows with the cube of the number of levels
 (e.g. about 35 s versus 1 s with the phylogeny for 1000 species and 10 sites). Give the
 phylogeny itself when there is one. With \code{bayes = TRUE}, the model is given to INLA

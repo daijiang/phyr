@@ -78,8 +78,8 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
 #' \code{tidyr} to be installed.
 #' 
 #' @param x A communityPGLMM object fit with \code{bayes = TRUE}.
-#' @param n_samp Number of sample from the marginal posterior to take in order to estimate the posterior density.
-#' @param sort Whether to plot different terms in the order of their estimations. Default is 'TRUE'.
+#' @param n_samp Number of samples of the marginal posterior to take in order to estimate the posterior density.
+#' @param sort Whether to plot different terms in the order of their estimates. Default is 'TRUE'.
 #' @param ... Further arguments to pass to or from other methods.
 #'
 #' @return A ggplot object
@@ -256,7 +256,7 @@ plot_bayes <- function(x, ...) {
 #'     this will be set to TRUE if not specified. When \code{useAbs = TRUE} the color scheme
 #'      will be black-white, otherwise, it will be red/blue. 
 #'   - \code{colorkey} whether to draw the scale legend at the right side of each plot?
-#' @return A hidden list, including the covariance matrices and simulated site by species matrices.
+#' @return A list, returned invisibly, with the covariance matrices and simulated site by species matrices.
 #'  Individual plots are saved as \code{plt_re_list} and \code{plt_sim_list}. If \code{show.image} or 
 #'  \code{show.sim.image} is TRUE, the corresponding final plot (\code{plt_re_all_in_one} or 
 #'  \code{plt_sim_all_in_one}) can be saved as external file using \code{ggplot2::ggsave} as 

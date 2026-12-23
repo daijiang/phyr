@@ -1,5 +1,7 @@
 # phyr 1.9.8
 
+This version includes the changes of phyr 1.5.0 to 1.9.7 below, which were released on GitHub only (the previous version on CRAN is 1.1.3).
+
 ## Changes in results
 
 * `pglmm_ar1()` with unequal steps between the times (e.g. dates): `rho` could stop at an upper limit far below its estimate, with a lower log-likelihood and a warning, when two times were much closer than the others. The limit was `rho = 0.999` over the smallest step; it now depends on the average step and the span of the times. The starting value of `rho` depends on the typical step as well. The log-likelihoods are those of `ou()` of glmmTMB. Fits to equal steps do not change, except for `rho` above 0.999 in series of more than 100 times.
@@ -94,6 +96,7 @@
 
 ## Documentation
 
+* `?pglmm` has a section on spatial and temporal terms, and `?phyr` lists all the options of the package (`phyr.ncores` and `phyr.dense` were missing). `?pglmm_mesh` said that the standard errors of gaussian models leave out the uncertainty of the range: they include it.
 * `?pglmm` is shorter: the details of the families, of how models are fitted and of the Bayesian fits are in the new topics `?"pglmm-families"`, `?"pglmm-engines"` and `?"pglmm-bayes"`. All help pages have examples.
 * The vignette "Performance benchmark" has the times of this version, compared with those of phyr 1.9.1, and new comparisons with glmmTMB and sdmTMB for small data, all families, and models of space and time.
 * New vignette, "Phylogenetic, spatial and temporal models with pglmm()": the spatial, temporal and space-time terms (moved from "Usage of pglmm()"), and a model with phylogeny, space and time in incomplete data, with the choice of its terms, predictions at new sites and maps. "Usage of pglmm()" is in the order of an analysis: fitting models, using the fitted models, special cases.
@@ -102,7 +105,7 @@
 
 # phyr 1.9.7
 
-phyr 1.9.7 is the first release on CRAN since phyr 1.1.3; it includes the changes of phyr 1.5.0 to 1.9.3 below (which were released on GitHub only). This section lists the changes since 1.9.3. Some results change: see "Changes in results" first.
+phyr 1.9.7 was released on GitHub only, as phyr 1.5.0 to 1.9.3 below. This section lists the changes since 1.9.3. Some results change: see "Changes in results" first.
 
 ## Changes in results
 

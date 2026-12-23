@@ -605,10 +605,13 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
   list(xout)
 }
 
-#' \code{get_design_matrix} gets design matrix for gaussian, binomial, and poisson models
+#' Design matrices of a model
+#'
+#' The response, the design matrix of the fixed effects and those of the random terms, for
+#' the dense code of [pglmm()] (gaussian, binomial and poisson models).
 #'
 #' @rdname get_design_matrix_pglmm
-#' @param na.action What to do with NAs?
+#' @param na.action What to do with missing values, as in [stats::model.frame()].
 #' @inheritParams pglmm
 #' @return A list of design matrices.
 #' @examples
@@ -1040,7 +1043,7 @@ pglmm_phylo_only_re <- function(random.effects, terms) {
 #'   cov_ranef = list(sp = phy))
 #' dim(V)
 #' @export
-#' @return A design matrix.
+#' @return The covariance matrix of the observations, with one row and one column per row of the data.
 #'
 pglmm_matrix_structure <- function(formula, data = list(), family = "binomial",
                                    cov_ranef, repulsion = FALSE, ss = 1, cpp = TRUE) {

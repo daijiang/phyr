@@ -496,7 +496,7 @@ generics::tidy
 #' @export
 generics::glance
 
-#' Family Objects for communityPGLMM objects
+#' Family of a fitted pglmm
 #'
 #' @inheritParams stats::family
 #' @return An object of class `family` (see [stats::family()]), with the
@@ -582,7 +582,7 @@ deviance.communityPGLMM <- function(object, ...) {
   -2 * as.numeric(object$logLik)
 }
 
-#' Number of Observation in a communityPGLMM Model
+#' Number of observations of a fitted pglmm
 #'
 #' @inheritParams stats::nobs
 #' @return The number of observations used to fit the model (an integer).

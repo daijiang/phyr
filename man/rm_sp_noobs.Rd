@@ -7,7 +7,7 @@
 rm_sp_noobs(df, warn = FALSE)
 }
 \arguments{
-\item{df}{A data frame in wide form, i.e. site by species data frame, with site names as row name.}
+\item{df}{A data frame in wide form, i.e. site by species data frame, with site names as row names.}
 
 \item{warn}{Whether to warn when any species does not occur in at least one site? Default is \code{FALSE}.}
 }

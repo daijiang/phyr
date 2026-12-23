@@ -5,7 +5,9 @@
 #' This function fits (phylogenetic) generalized linear mixed models for binary, count,
 #' proportion and continuous data, estimating regression coefficients with
 #' approximate standard errors. It is specifically designed for community data
-#' in which species occur within multiple sites (locations).
+#' in which species occur within multiple sites (locations). The random terms can follow
+#' phylogenies, other covariance matrices, and autocorrelation in space ([pglmm_mesh()]) and
+#' time ([pglmm_ar1()]).
 #' A Bayesian version of PGLMM (\code{bayes = TRUE}) uses the package \code{INLA},
 #' which is not on CRAN. If you wish to use this option,
 #' you must first install \code{INLA} (see \url{https://www.r-inla.org/}) by running
@@ -222,12 +224,13 @@
 #'   An element can also be a mesh of the locations of the sites ([pglmm_mesh()]), for a spatial
 #'   term, or the times of the levels ([pglmm_ar1()]), for an AR1 temporal term, whose
 #'   parameters (range, rho) are estimated with the variance of the term.
-#' @param random.effects Optional pre-build list of random effects. If \code{NULL} (the default),
+#' @param random.effects Optional pre-built list of random effects. If \code{NULL} (the default),
 #'   the function \code{\link{prep_dat_pglmm}} will prepare the random effects for you from the information
-#'   in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effect} allows a list of
-#'   pre-generated random effects terms to increase flexibility; for example, this makes it
-#'   possible to construct models with both phylogenetic correlation and spatio-temporal autocorrelation.
-#'   In preparing \code{random.effect}, make sure that the orders of rows and columns of
+#'   in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effects} allows a list of
+#'   pre-generated random terms, for covariance matrices that a formula cannot describe (for
+#'   autocorrelation in space and time, terms of the formula with [pglmm_mesh()] and
+#'   [pglmm_ar1()] in \code{cov_ranef} are easier, and estimate the range and \code{rho}).
+#'   In preparing \code{random.effects}, make sure that the orders of rows and columns of
 #'   covariance matrices in the list are the same as their corresponding group variables
 #'   in the data. Also, this should be _a list of lists_, e.g.
 #'   `random.effects = list(re1 = list(matrix_a), re2 = list(1, sp = sp, covar = Vsp))`.
@@ -289,9 +292,9 @@
 #'   \code{bayes = FALSE}, it is dropped from the model, with a warning and a message; for the
 #'   families with a dispersion parameter (e.g. negative binomial, Gamma, beta), it overlaps
 #'   that parameter, with a warning.
-#' @param verbose If \code{TRUE}, the model deviance and running
-#'   estimates of \code{s2} and \code{B} are plotted each iteration
-#'   during optimization.
+#' @param verbose If \code{TRUE}, the function minimized (from the log-likelihood) and the
+#'   running estimates of the parameters are printed at each evaluation during the
+#'   optimization.
 #' @param cpp Whether to use C++ function for optim. Default is TRUE. Only used by the dense
 #'   code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
 #'   not support, see \code{sparse}); ignored if \code{bayes = TRUE}, \code{sparse = TRUE} or
@@ -802,6 +805,22 @@
 #' non-phylogenetic term cannot be estimated is comparative data, with one row
 #' per species (next section).
 #'
+#' @section Spatial and temporal terms:
+#' Random terms can also be autocorrelated in space or time, with the two underscores of
+#' phylogenetic terms and an element of `cov_ranef` that describes the locations or the times:
+#'
+#' * `(1 | site__)` with `cov_ranef = list(site = pglmm_mesh(~ X + Y, data = d, group = "site"))`:
+#'   a spatial field, whose variance and range are estimated ([pglmm_mesh()]);
+#' * `(1 | year__)` with `cov_ranef = list(year = pglmm_ar1())`: an AR1 process over time, whose
+#'   variance and correlation `rho` are estimated ([pglmm_ar1()], also for sites along a line);
+#' * nested terms: a field or a process for each species (`(1 | sp@site__)`, `(1 | sp@year__)`),
+#'   similar for closely related species with a phylogeny for `sp` (`(1 | sp__@site__)`,
+#'   `(1 | sp__@year__)`), and a field that changes over time (`(1 | site__@year__)`).
+#'
+#' As phylogenetic terms, `(1 | site__)` and `(1 | year__)` also add the independent terms
+#' `(1 | site)` and `(1 | year)`. The vignette "Phylogenetic, spatial and temporal models with
+#' pglmm()" has examples.
+#'
 #' @section Comparative data:
 #' A phylogenetic term such as `(1 | sp__)` also adds the non-phylogenetic
 #' term `(1 | sp)`. With comparative data (one row per species), that term is
@@ -985,9 +1004,8 @@
 #' d$Y <- Y.sp + Y.site + Y.sp.attract + Y.site.attract + Y.sp.site.attract + Y.e
 #'
 #' # Plot random effects covariance matrices and then add phylogenies
-#' # Note that, if show.image and show.sim are not specified, pglmm_plot_ranef() shows
-#' # the covariance matrices if nspp * nsite < 200 and shows simulations
-#' # if nspp * nsite > 100. The images need the packages gridExtra and latticeExtra.
+#' # By default, pglmm_plot_ranef() shows the covariance matrices; show.sim.image = TRUE
+#' # shows simulated data. The images need the packages gridExtra and latticeExtra.
 #' if (requireNamespace("gridExtra", quietly = TRUE) &&
 #'     requireNamespace("latticeExtra", quietly = TRUE)) {
 #'   re <- pglmm_plot_ranef(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) +
@@ -1848,7 +1866,8 @@ NULL
 #'   \code{1|obs} is folded into the weights. A covariance matrix in \code{cov_ranef} (or in
 #'   \code{random.effects}) that is the covariance matrix of a phylogeny (e.g. from
 #'   \code{ape::vcv(tree)}, to numerical precision) is converted back to that phylogeny, whose
-#'   precision matrix is sparse; other covariance matrices (e.g. spatial ones) are used through
+#'   precision matrix is sparse; other covariance matrices (e.g. one made from distances; for sites on
+#'   a map, [pglmm_mesh()] has a sparse precision matrix) are used through
 #'   their inverse, which is dense, so their time grows with the cube of the number of levels
 #'   (e.g. about 35 s versus 1 s with the phylogeny for 1000 species and 10 sites). Give the
 #'   phylogeny itself when there is one. With \code{bayes = TRUE}, the model is given to INLA

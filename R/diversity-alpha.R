@@ -45,7 +45,7 @@
 #'
 #'   \code{psd} computes all the metrics from one var-cov matrix, so it is faster
 #'   than calling \code{psv}, \code{psc}, \code{psr} and \code{pse} one by one.
-#' @return Returns a dataframe of the respective phylogenetic species diversity metric values,
+#' @return Returns a data frame of the respective phylogenetic species diversity metric values,
 #'   one row per site, with species richness \code{SR} and, with
 #'   \code{compute.var = TRUE}, the expected variance \code{vars} of PSV (for
 #'   \code{psv}) or PSR (for \code{psr}); \code{psd} gives both, as \code{vars}
