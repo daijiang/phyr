@@ -42,6 +42,10 @@ precision matrix is used).}
 for data with one row per species.}
 \item{\code{phyr.boundary.message}}{the message of \code{\link[=pglmm]{pglmm()}} and \code{\link[=pglmm_compare]{pglmm_compare()}} when a
 variance is estimated at (or close to) zero (see \code{\link[=pglmm_is_singular]{pglmm_is_singular()}}).}
+\item{\code{phyr.color}}{whether errors, warnings and messages of the package start with a colored
+symbol (a red \code{x}, a yellow \code{!} or a cyan \code{i}): by default, when the package cli is installed
+and finds that the console supports colors (not in documents, or with the environment
+variable \code{NO_COLOR}); \code{TRUE} or \code{FALSE} forces the choice.}
 \item{\code{phyr.fast_refit}}{\code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}} refits the models to the simulated responses
 by reusing their matrices; with \code{FALSE}, it refits them from their calls (slower, for
 checks).}

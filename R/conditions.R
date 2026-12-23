@@ -8,7 +8,10 @@
 #   be caught or muffled with tryCatch() or withCallingHandlers();
 # - errors and warnings name the phyr function the user called (e.g.
 #   "Error in pglmm() :"), not the internal function where the check is (or
-#   nothing, as with call. = FALSE).
+#   nothing, as with call. = FALSE);
+# - where colors are supported (phyr_use_color()), the message starts with a
+#   colored symbol: a red x (errors), a yellow ! (warnings) or a cyan i
+#   (messages); elsewhere, the message is the text only.
 #
 # Classes of conditions users may want to muffle or catch:
 # - phyr_message_hint: hints shown once per session;
@@ -19,23 +22,44 @@
 # - phyr_warning_species_dropped: species of the phylogeny without data.
 
 phyr_abort <- function(..., class = NULL, call = phyr_call()) {
-  stop(errorCondition(phyr_msg(...), class = c(class, "phyr_error"), call = call))
+  stop(errorCondition(phyr_symbol(phyr_msg(...), "x", 31), class = c(class, "phyr_error"), call = call))
 }
 
 phyr_warn <- function(..., class = NULL, call = phyr_call()) {
-  warning(warningCondition(phyr_msg(...), class = c(class, "phyr_warning"), call = call))
+  warning(warningCondition(phyr_symbol(phyr_msg(...), "!", 33), class = c(class, "phyr_warning"), call = call))
 }
 
 phyr_inform <- function(..., class = NULL) {
-  cnd <- structure(list(message = paste0(phyr_msg(...), "\n"), call = NULL),
+  cnd <- structure(list(message = paste0(phyr_symbol(phyr_msg(...), "i", 36), "\n"), call = NULL),
                    class = c(class, "phyr_message", "message", "condition"))
   message(cnd)
 }
 
 # the message from its pieces, as stop() and message() paste them (vectors are
-# pasted without separators)
+# pasted without separators), without the symbols of the conditions of phyr
+# whose messages are among the pieces
 phyr_msg <- function(...) {
-  paste(unlist(lapply(list(...), as.character)), collapse = "")
+  text <- paste(unlist(lapply(list(...), as.character)), collapse = "")
+  if (!grepl("\033[", text, fixed = TRUE, useBytes = TRUE)) return(text)
+  gsub("\033\\[3[136]m[x!i]\033\\[39m ", "", text)
+}
+
+# text with a symbol in front, in the color of an ANSI code
+phyr_symbol <- function(text, symbol, color) {
+  if (phyr_use_color()) paste0("\033[", color, "m", symbol, "\033[39m ", text) else text
+}
+
+# Are colors used in the conditions? options(phyr.color = TRUE or FALSE), or
+# by default where cli (if installed) finds that stderr() supports them; not in
+# documents (knitr sets the first option, pkgdown the variable IN_PKGDOWN, with
+# colors turned on in cli) or with the variable NO_COLOR.
+phyr_use_color <- function() {
+  choice <- getOption("phyr.color")
+  if (isTRUE(choice) || isFALSE(choice)) return(choice)
+  if (isTRUE(getOption("knitr.in.progress")) || nzchar(Sys.getenv("IN_PKGDOWN")) ||
+      nzchar(Sys.getenv("NO_COLOR")) || !requireNamespace("cli", quietly = TRUE)) return(FALSE)
+  # (a problem with the colors must not replace the condition)
+  isTRUE(tryCatch(cli::num_ansi_colors("stderr") > 1, error = function(e) FALSE))
 }
 
 # The call shown with errors and warnings: the outermost function of phyr on

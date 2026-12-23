@@ -62,6 +62,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.7 below, which were relea
 * `confint()`, `pglmm_boot_LRT()` and `cor_phylo(boot = )` run in parallel with `ncores` (new for `confint()` and `cor_phylo()`; default `getOption("phyr.ncores", 1)`): forked processes on Linux, R sessions on macOS and Windows, or a plan of the future package. The results do not depend on how they are run.
 * Errors and warnings name the function you called, and all conditions have classes (`phyr_error`, `phyr_warning`, `phyr_message`, and `phyr_message_hint`, `phyr_message_rows_dropped`, `phyr_message_obs_term`, `phyr_message_boundary`, `phyr_warning_species_dropped` for routine notices), so they can be caught or muffled.
 * `pglmm()` checks the data before fitting, with clear errors for missing species, mismatched labels (e.g. "sp 1" vs "sp1"), malformed `cov_ranef`, infinite values, and responses that the family cannot take.
+* Errors, warnings and messages start with a colored symbol (a red `x`, a yellow `!` or a cyan `i`) in consoles that support colors, when the package cli is installed; `options(phyr.color = FALSE)` turns it off. Their text and classes do not change.
 
 ## Faster
 

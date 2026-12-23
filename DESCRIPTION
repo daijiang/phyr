@@ -46,6 +46,7 @@ LinkingTo:
     Rcpp, RcppArmadillo, nloptr
 Suggests: 
     testthat,
+    cli,
     knitr,
     rmarkdown,
     picante,

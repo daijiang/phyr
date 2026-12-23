@@ -35,6 +35,10 @@
 #'     for data with one row per species.}
 #'   \item{`phyr.boundary.message`}{the message of [pglmm()] and [pglmm_compare()] when a
 #'     variance is estimated at (or close to) zero (see [pglmm_is_singular()]).}
+#'   \item{`phyr.color`}{whether errors, warnings and messages of the package start with a colored
+#'     symbol (a red `x`, a yellow `!` or a cyan `i`): by default, when the package cli is installed
+#'     and finds that the console supports colors (not in documents, or with the environment
+#'     variable `NO_COLOR`); `TRUE` or `FALSE` forces the choice.}
 #'   \item{`phyr.fast_refit`}{[pglmm_boot_LRT()] refits the models to the simulated responses
 #'     by reusing their matrices; with `FALSE`, it refits them from their calls (slower, for
 #'     checks).}
