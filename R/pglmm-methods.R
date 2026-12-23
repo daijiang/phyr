@@ -182,6 +182,16 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
   nobs <- n[1]
   chisq <- c(NA, 2 * diff(ll.values))
   df <- c(NA, diff(npar))
+  # (a model with more terms cannot have a lower maximum of the likelihood)
+  for (i in which(chisq < -0.02 & df > 0)) {
+    small <- mods[[ord.npar[i - 1]]]
+    large <- mods[[ord.npar[i]]]
+    if (all(names(small$ss) %in% names(large$ss)) && all(colnames(small$X) %in% colnames(large$X))) {
+      phyr_warn("The log-likelihood of ", nms[ord.npar[i]], " is lower than that of ", nms[ord.npar[i - 1]],
+                ", a model with less terms: the fit of ", nms[ord.npar[i]], " is at a local optimum. Fit it again with ",
+                "other starting values (e.g. s2.init = 0.1), and keep the fit with the highest log-likelihood.")
+    }
+  }
   tab <- data.frame(
     npar = npar, AIC = -2 * ll.values + 2 * npar, BIC = -2 * ll.values + log(nobs) * npar,
     logLik = ll.values, deviance = -2 * ll.values, Chisq = chisq, Df = df,

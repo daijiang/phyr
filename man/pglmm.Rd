@@ -894,6 +894,16 @@ similar for closely related species with a phylogeny for \code{sp} (\code{(1 | s
 As phylogenetic terms, \code{(1 | site__)} and \code{(1 | year__)} also add the independent terms
 \code{(1 | site)} and \code{(1 | year)}. The vignette "Phylogenetic, spatial and temporal models with
 pglmm()" has examples.
+
+The likelihood of models with several of these terms can have more than one
+optimum, e.g. with a positive or a negative \code{rho}. The fits are checked from
+several values of each range and \code{rho}, but in small data sets with many terms
+some can still stop at a local optimum (in 14 of 196 simulated data sets of 15 to
+30 species, 20 to 30 sites and 3 to 8 years, 0.2 log-likelihood units below the
+best one on average, 0.6 at most). A model with a lower log-likelihood than the
+same model without one of its random terms is a sign of it (\code{\link[=anova]{anova()}} gives a warning):
+fit it again with other starting values (e.g. \code{s2.init = 0.1}), and keep the
+fit with the highest log-likelihood.
 }
 
 \section{Comparative data}{

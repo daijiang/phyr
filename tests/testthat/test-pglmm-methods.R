@@ -541,3 +541,14 @@ test_that("the results have the same form for all the code paths", {
     expect_identical(dimnames(m$B.cov), list(c("(Intercept)", "x"), c("(Intercept)", "x")))
   }
 })
+
+test_that("anova() warns when a model has a lower likelihood than one with less terms", {
+  set.seed(1)
+  d <- data.frame(g = rep(letters[1:8], each = 6), h = rep(LETTERS[1:6], 8), x = rnorm(48))
+  d$y <- d$x + rnorm(8)[rep(1:8, each = 6)] + rnorm(48)
+  m1 <- pglmm(y ~ x + (1 | g), data = d, REML = FALSE)
+  m2 <- suppressMessages(pglmm(y ~ x + (1 | g) + (1 | h), data = d, REML = FALSE))
+  expect_no_warning(anova(m1, m2))
+  m2$logLik <- m1$logLik - 0.5
+  expect_warning(anova(m1, m2), "local optimum")
+})
