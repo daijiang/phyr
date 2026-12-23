@@ -40,10 +40,16 @@
 #' or Ornstein-Uhlenbeck process); `rho` can be negative only when the
 #' smallest step is one unit and the others are whole numbers. Times can be
 #' in any unit (e.g. dates in days for yearly surveys): `rho` is then per
-#' unit (per day; `rho^365.25` per year), estimated as the correlation over
-#' the smallest step, so that its start and bounds do not depend on the
+#' unit (per day; `rho^365.25` per year), and the fit does not depend on the
 #' units. The precision matrix of the process is
 #' tridiagonal, so that long series are fast.
+#'
+#' The "times" can also be positions along a line, for a spatial term of
+#' sites on a transect, a coast, a river without branches, or a gradient of
+#' elevation or depth: `cov_ranef = list(site = pglmm_ar1(~ km, data = d,
+#' group = "site"))` with `(1 | site__)`. The correlation `rho^distance` is the
+#' exponential one, `exp(-distance / scale)` with `scale = -1 / log(rho)`. For
+#' sites on a map (two coordinates), use [pglmm_mesh()].
 #'
 #' It works for gaussian models, the other families with the Laplace
 #' approximation, and `bayes = TRUE` (INLA's `"ar1"` model, for times that
@@ -92,7 +98,7 @@
 #' (`confint()`), and fix `rho` when the data say little about it. INLA cannot
 #' share `rho` between terms: with `bayes = TRUE`, each term has its own.
 #'
-#' @param times The time of each level of the grouping variable: `NULL`
+#' @param times The time (or the position along a line) of each level of the grouping variable: `NULL`
 #'   (default) when the levels are numbers (e.g. years), which are then the
 #'   times; a named numeric vector (names: the levels); or a one-sided formula
 #'   such as `~ week`, with `data` and `group`. Times without data (e.g.
@@ -200,19 +206,29 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
     phyr_abort("A negative rho needs times whose smallest step is one unit and whose other steps are whole ",
                "numbers of units (rho^step is then defined); here the smallest step is ", format(unit), ".")
   }
+  # The start: a correlation of 0.5 over the typical (median) step, and the
+  # upper bound: exp(-1 / 1000) = 0.999 over the average step, or exp(-1 / 10)
+  # over the whole span if that is larger. Both are not over the smallest step,
+  # which can be much shorter than the others (dates, positions on a transect):
+  # rho would stop far below its estimate. (At most 1e8 smallest steps, for the
+  # accuracy of Q.)
+  start <- upper <- atanh(0.5)
+  if (length(steps)) {
+    typical <- stats::median(steps)
+    # (times in clusters: most of the steps are within them)
+    if (mean(steps) > 3 * typical) typical <- mean(steps)
+    start <- pglmm_ar1_atanh(log(0.5) / typical)
+    upper <- pglmm_ar1_atanh(min(max(log(0.999) / mean(steps), -0.1 / sum(steps)), -1e-8))
+    start <- min(start, upper - 1)
+  }
   # (0-based entries of the upper triangle: the diagonal, then the first
   # superdiagonal)
   i <- c(seq_len(n) - 1L, seq_len(n - 1) - 1L)
   j <- c(seq_len(n) - 1L, seq_len(n - 1))
-  rho.of <- function(par) tanh(par[[1]])
-  # phi_i = rho^step_i and d (with d_1 = 1), and their derivatives over rho
+  # phi_i = rho^step_i and d (with d_1 = 1), and their derivatives over par
   parts <- function(par) {
-    rho <- rho.of(par)
-    phi <- if (negative) rho^steps else sign(rho) * abs(rho)^steps
-    dphi <- steps * (if (negative) rho^(steps - 1) else abs(rho)^(steps - 1))
-    d <- c(1, 1 - phi^2)
-    dd <- c(0, -2 * phi * dphi)
-    list(rho = rho, phi = phi, dphi = dphi, d = d, dd = dd)
+    s <- pglmm_ar1_steps(par, steps, negative)
+    list(phi = s$phi, dphi = s$dphi, d = c(1, s$d), dd = c(0, s$dd))
   }
   values <- function(par) {
     s <- parts(par)
@@ -229,26 +245,25 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
       dd2 <- s$dd[-1]
       d.diag <- -s$dd / s$d^2 + c((2 * s$phi * s$dphi * d2 - s$phi^2 * dd2) / d2^2, 0)
       d.off <- -(s$dphi * d2 - s$phi * dd2) / d2^2
-      # (d / d par = d / d rho (1 - rho^2))
-      matrix(c(d.diag, d.off) * (1 - s$rho^2), ncol = 1)
+      matrix(c(d.diag, d.off), ncol = 1)
     },
-    par = c(atanh.rho = if (is.null(rho)) atanh(0.5) else atanh(sign(rho) * abs(rho)^unit)),
+    par = c(atanh.rho = if (is.null(rho)) start else atanh(sign(rho) * abs(rho)^unit)),
     # (rho_h > 0 when it cannot be negative; just above zero, where the
     # derivative of rho_h^step for step < 1 is finite: rho_h there is no
     # autocorrelation, not a poorly estimated rho, see
     # pglmm_field_warn_bound())
-    lower = c(atanh.rho = if (negative) atanh(-0.999) else atanh(1e-4)), upper = c(atanh.rho = atanh(0.999)),
+    lower = c(atanh.rho = if (negative) atanh(-0.999) else atanh(1e-4)), upper = c(atanh.rho = upper),
     lower.is.null = !negative,
     fixed = !is.null(rho),
     # the parameter reported (rho, per unit of the times), and its profile
     # scale s = exp(k par)
     what = "rho", natural = function(par) pglmm_ar1_rho(tanh(par[[1]]), unit),
-    unnatural = function(x) c(atanh.rho = atanh(sign(x) * abs(x)^unit)), k = 2
+    unnatural = function(x) c(atanh.rho = if (x > 0) pglmm_ar1_atanh(unit * log(x)) else atanh(x)), k = 2
   )
   # (closed forms: no factorization)
   field$factor <- function(par) parts(par)
   field$logdet <- function(state) -sum(log(state$d))
-  field$dlogdet <- function(par, state) -sum(state$dd / state$d) * (1 - state$rho^2)
+  field$dlogdet <- function(par, state) -sum(state$dd / state$d)
   field$sample <- function(par, nsim) {
     s <- parts(par)
     out <- matrix(0, n, nsim)
@@ -259,6 +274,24 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
   pglmm_field_pattern(field)
 }
 
+# For par = atanh(rho_h) and steps in units of h: phi = rho_h^steps and
+# d = 1 - phi^2, with their derivatives over par (dphi, dd). From log|rho_h|,
+# which is accurate for rho_h very close to one (1 - tanh(par)^2 is not): log
+# tanh(p) = log1p(-2 / (exp(2 p) + 1)), whose derivative is 2 / sinh(2 p).
+# negative: rho_h can be negative (whole steps)
+pglmm_ar1_steps <- function(par, steps, negative) {
+  p <- par[[1]]
+  if (abs(p) < 1e-10) p <- 1e-10 # (rho_h = 0)
+  log.rho <- log1p(-2 / (exp(2 * abs(p)) + 1))
+  phi <- exp(steps * log.rho)
+  if (p < 0) phi <- if (negative) phi * (-1)^steps else -phi
+  dphi <- phi * steps * 2 / sinh(2 * p)
+  list(phi = phi, dphi = dphi, d = -expm1(2 * steps * log.rho), dd = -2 * phi * dphi)
+}
+
+# atanh(rho) from log(rho), accurate for rho very close to one
+pglmm_ar1_atanh <- function(log.rho) 0.5 * (log1p(exp(log.rho)) - log(-expm1(log.rho)))
+
 # An AR1 field (pglmm_field_ar1()) as the reduced field of a mesh
 # (pglmm_field_reduced()), for the nested terms of data without all the
 # combinations (pglmm_field_pruned()): its values are those of its nodes, with
@@ -267,8 +300,9 @@ pglmm_ar1_reduced <- function(field) {
   C.of <- function(par) {
     gaps <- abs(outer(field$nodes, field$nodes, "-")) / field$unit
     if (field$negative) gaps <- round(gaps)
-    rho <- tanh(par[[1]])
-    if (field$negative) rho^gaps else sign(rho) * abs(rho)^gaps
+    C <- pglmm_ar1_steps(par, gaps, field$negative)$phi
+    dim(C) <- dim(gaps)
+    C
   }
   out <- field[c("par", "lower", "upper", "fixed", "what", "natural", "unnatural", "k", "share", "unit", "lower.is.null",
                  "nodes", "negative", "n")]
@@ -299,11 +333,10 @@ pglmm_ar1_blocks <- function(reduced, sets) {
   # x: one value per element, after that of the previous one of the same set
   following <- function(x) c(x[-1], 0)
   pieces <- function(par) {
-    rho <- tanh(par[[1]])
-    phi <- if (reduced$negative) rho^steps else sign(rho) * abs(rho)^steps
-    dphi <- steps * (if (reduced$negative) rho^(steps - 1) else abs(rho)^(steps - 1)) * (1 - rho^2)
-    phi[first] <- dphi[first] <- 0
-    list(phi = phi, dphi = dphi, d = 1 - phi^2, dd = -2 * phi * dphi)
+    s <- pglmm_ar1_steps(par, steps, reduced$negative)
+    s$phi[first] <- s$dphi[first] <- s$dd[first] <- 0
+    s$d[first] <- 1
+    s
   }
   list(
     n = 2 * n,

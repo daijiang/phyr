@@ -864,8 +864,9 @@ pglmm_field_obs_cov <- function(object) {
   lapply(terms, function(z) {
     par <- z$field$par
     what <- pglmm_field_pars(z$field)$what
-    if ("range" %in% what) par[what == "range"] <- log(object$spatial$range[[z$name]])
-    if ("rho" %in% what) par[what == "rho"] <- atanh(object$spatial$rho[[z$name]])
+    if (length(what)) {
+      par[] <- z$field$unnatural(vapply(what, function(w) object$spatial[[w]][[z$name]], 1, USE.NAMES = FALSE))
+    }
     Q <- if (identical(z$field$type, "kron")) {
       pglmm_kron_Q(lapply(1:2, function(side) pglmm_field_Q(z$field$factors[[side]], par[z$field$par.of[[side]]])))
     } else {

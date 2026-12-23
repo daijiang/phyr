@@ -13,7 +13,7 @@ pglmm_ar1(
 )
 }
 \arguments{
-\item{times}{The time of each level of the grouping variable: \code{NULL}
+\item{times}{The time (or the position along a line) of each level of the grouping variable: \code{NULL}
 (default) when the levels are numbers (e.g. years), which are then the
 times; a named numeric vector (names: the levels); or a one-sided formula
 such as \code{~ week}, with \code{data} and \code{group}. Times without data (e.g.
@@ -50,10 +50,15 @@ and of INLA). Gaps and unequal steps are allowed (a continuous-time AR1,
 or Ornstein-Uhlenbeck process); \code{rho} can be negative only when the
 smallest step is one unit and the others are whole numbers. Times can be
 in any unit (e.g. dates in days for yearly surveys): \code{rho} is then per
-unit (per day; \code{rho^365.25} per year), estimated as the correlation over
-the smallest step, so that its start and bounds do not depend on the
+unit (per day; \code{rho^365.25} per year), and the fit does not depend on the
 units. The precision matrix of the process is
 tridiagonal, so that long series are fast.
+
+The "times" can also be positions along a line, for a spatial term of
+sites on a transect, a coast, a river without branches, or a gradient of
+elevation or depth: \code{cov_ranef = list(site = pglmm_ar1(~ km, data = d, group = "site"))} with \code{(1 | site__)}. The correlation \code{rho^distance} is the
+exponential one, \code{exp(-distance / scale)} with \code{scale = -1 / log(rho)}. For
+sites on a map (two coordinates), use \code{\link[=pglmm_mesh]{pglmm_mesh()}}.
 
 It works for gaussian models, the other families with the Laplace
 approximation, and \code{bayes = TRUE} (INLA's \code{"ar1"} model, for times that

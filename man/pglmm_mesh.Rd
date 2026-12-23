@@ -130,6 +130,24 @@ range between terms: with \code{bayes = TRUE}, each spatial term has its own
 range (with a message when \code{share_range = TRUE}). Spatial terms and
 \code{sparse_method = "flow"} can be used together.
 }
+\section{Coordinates and distances}{
+
+The coordinates should be in the same unit of distance in the two
+directions, e.g. km. Do not give longitudes and latitudes: away from the
+equator, a degree of longitude is shorter than one of latitude (79 and 111
+km at 45 degrees). Project them first, e.g. to the UTM zone of the sites:
+\code{xy <- sf::st_coordinates(sf::st_transform(sf::st_as_sf(d, coords = c("long", "lat"), crs = 4326), 32616)) / 1000}.
+
+For distances that are not those of a map (along the branches of a river,
+or travel times), \code{cov_ranef} can have a covariance matrix of the sites
+made from the matrix \code{D} of their distances, \code{cov_ranef = list(site = exp(-D / scale))}, with the names of the sites as row and column names.
+\code{D} itself is not a covariance matrix. \code{scale} is not estimated: compare
+the log-likelihoods of several values (and count it as a parameter in AIC).
+With such distances, the matrix may not be a valid covariance matrix:
+check that its eigenvalues are positive. For sites along a line, see
+\code{\link[=pglmm_ar1]{pglmm_ar1()}}.
+}
+
 \examples{
 \donttest{
 if (requireNamespace("fmesher", quietly = TRUE)) {

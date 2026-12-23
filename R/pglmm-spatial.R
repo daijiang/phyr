@@ -151,6 +151,23 @@
 #'   Fuglstad GA, Simpson D, Lindgren F, Rue H (2019). Constructing priors that
 #'   penalize the complexity of Gaussian random fields. Journal of the American
 #'   Statistical Association 114: 445-452.
+#' @section Coordinates and distances:
+#' The coordinates should be in the same unit of distance in the two
+#' directions, e.g. km. Do not give longitudes and latitudes: away from the
+#' equator, a degree of longitude is shorter than one of latitude (79 and 111
+#' km at 45 degrees). Project them first, e.g. to the UTM zone of the sites:
+#' `xy <- sf::st_coordinates(sf::st_transform(sf::st_as_sf(d, coords =
+#' c("long", "lat"), crs = 4326), 32616)) / 1000`.
+#'
+#' For distances that are not those of a map (along the branches of a river,
+#' or travel times), `cov_ranef` can have a covariance matrix of the sites
+#' made from the matrix `D` of their distances, `cov_ranef = list(site =
+#' exp(-D / scale))`, with the names of the sites as row and column names.
+#' `D` itself is not a covariance matrix. `scale` is not estimated: compare
+#' the log-likelihoods of several values (and count it as a parameter in AIC).
+#' With such distances, the matrix may not be a valid covariance matrix:
+#' check that its eigenvalues are positive. For sites along a line, see
+#' [pglmm_ar1()].
 #' @seealso The vignette "Phylogenetic, spatial and temporal models with pglmm()"
 #' @export
 pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge = NULL, cutoff = NULL,

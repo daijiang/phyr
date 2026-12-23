@@ -390,3 +390,61 @@ test_that("bayes = TRUE: nested temporal terms; a star phylogeny is that of inde
   expect_gt(cor(ra$estimate, rb$estimate[match(paste(ra$sp, ra$year), paste(rb$sp, rb$year))]), 0.99)
   expect_true("1|sp__@year__:rho" %in% rownames(confint(bayes, level = 0.9)))
 })
+
+test_that("AR1 terms with very unequal steps (positions on a transect, clusters): rho is not at a bound", {
+  # (accurate for rho_h very close to one: the exact values from d = -expm1())
+  f <- pglmm_field_ar1(c(0, 1e-5, 1, 2.5, 4))
+  par <- f$unnatural(0.9)
+  expect_equal(f$natural(par), 0.9, tolerance = 1e-8)
+  expect_equal(f$logdet(f$factor(par)), -sum(log(-expm1(2 * c(1e-5, 1 - 1e-5, 1.5, 1.5) * log(0.9)))), tolerance = 1e-8)
+  h <- 1e-5
+  expect_equal(f$dlogdet(par, f$factor(par)),
+               (f$logdet(f$factor(par + h)) - f$logdet(f$factor(par - h))) / (2 * h), tolerance = 1e-6)
+  # (equal steps: the start and the bounds as before)
+  f <- pglmm_field_ar1(1:30)
+  expect_equal(unname(c(tanh(f$par), tanh(f$upper))), c(0.5, 0.999))
+  skip_if_not_installed("glmmTMB")
+  transect <- function(km, scale, seed) {
+    set.seed(seed)
+    n <- length(km)
+    u <- t(chol(exp(-as.matrix(dist(km)) / scale) + diag(1e-10, n))) %*% rnorm(n)
+    d <- expand.grid(k = seq_len(n), sp = factor(1:6))
+    d$site <- paste0("s", d$k)
+    d$km <- km[d$k]
+    d$x <- rnorm(nrow(d))
+    d$y <- 0.3 * d$x + u[d$k] + rnorm(nrow(d))
+    d$pos <- glmmTMB::numFactor(d$km)
+    d$one <- factor(1)
+    d
+  }
+  set.seed(3)
+  uniform <- sort(runif(50, 0, 100))
+  clusters <- sort(rep(runif(10, 0, 100), each = 5) + runif(50, 0, 0.05))
+  for (km in list(uniform, clusters)) {
+    d <- transect(km, 15, 4)
+    expect_no_warning(
+      fit <- qpglmm(y ~ x + (1 | site__), data = d, REML = FALSE,
+                    cov_ranef = list(site = pglmm_ar1(~ km, data = d, group = "site")))
+    )
+    g <- suppressWarnings(glmmTMB::glmmTMB(y ~ x + (1 | site) + ou(pos + 0 | one), data = d))
+    expect_equal(as.numeric(logLik(fit)), as.numeric(logLik(g)), tolerance = 1e-6)
+    ci <- confint(fit, parm = "1|site__:rho")
+    expect_true(ci[1] < fit$spatial$rho && fit$spatial$rho < ci[2])
+  }
+})
+
+test_that("pglmm_iV() and pglmm_plot_ranef() with an AR1 term whose smallest step is not one unit", {
+  set.seed(1)
+  t <- c(0, 0.5, 1.7, 3, 3.4, 6, 8, 9.1, 11, 13)
+  d <- expand.grid(k = 1:10, sp = 1:6)
+  d$t <- t[d$k]
+  d$site <- paste0("s", d$k)
+  d$y <- 2 * (t(chol(0.8^as.matrix(dist(t)))) %*% rnorm(10))[d$k] + rnorm(60)
+  fit <- qpglmm(y ~ 1 + (1 | site__), data = d, cov_ranef = list(site = pglmm_ar1(~ t, data = d, group = "site")))
+  v <- stats::setNames(VarCorr(fit)$Variance, rownames(VarCorr(fit)))
+  V <- v[["1|site"]] * outer(d$site, d$site, "==") + v[["1|site__"]] * fit$spatial$rho[[1]]^abs(outer(d$t, d$t, "-")) +
+    diag(v[["residual"]], 60)
+  expect_equal(as.matrix(pglmm_iV(fit)), solve(V), tolerance = 1e-6, ignore_attr = TRUE)
+  shown <- as.matrix(pglmm_plot_ranef(fit, show.image = FALSE, show.sim.image = FALSE)$vcv[["1|site__"]])
+  expect_equal(shown / shown[1, 1], fit$spatial$rho[[1]]^abs(outer(d$t, d$t, "-")), tolerance = 1e-6, ignore_attr = TRUE)
+})

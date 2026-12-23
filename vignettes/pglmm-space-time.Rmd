@@ -33,6 +33,7 @@ A name with two underscores, such as `sp__`, `site__` or `year__`, has a covaria
 |---|---|---|
 | `(1 | sp__)`, `(x | sp__)` | `sp = tree` | related species have similar means, or responses to `x` |
 | `(1 | site__)` | `site = pglmm_mesh()` | nearby sites are alike, for all the species |
+| `(1 | site__)` | `site = pglmm_ar1(~ km, ...)` | the same, for sites along a line |
 | `(1 | year__)` | `year = pglmm_ar1()` | successive years are alike, for all the species and sites |
 | `(1 | sp@site__)` | `site` | each species has its own spatial distribution |
 | `(1 | sp__@site__)` | `sp`, `site` | the same, and related species have similar distributions |
@@ -106,6 +107,51 @@ fit_sp_b <- pglmm(count ~ x + (1 | sp__) + (1 | site__), data = d2, family = "po
 summary(fit_sp_b)
 confint(fit_sp_b, parm = c("1|site__", "1|site__:range"), level = 0.9)
 ```
+
+## Longitudes and latitudes
+
+The coordinates of a mesh should be distances, e.g. in km. A degree of longitude is shorter than a degree of latitude away from the equator (79 and 111 km at 45 degrees), so project longitudes and latitudes first, e.g. to the UTM zone of the sites (here 16N, EPSG code 32616):
+
+```{r project, eval = FALSE}
+points <- sf::st_as_sf(d, coords = c("long", "lat"), crs = 4326)
+d[c("X", "Y")] <- sf::st_coordinates(sf::st_transform(points, 32616)) / 1000 # km
+```
+
+## Sites along a line {#transect}
+
+For sites on a transect, a coast, a river without branches, or a gradient of elevation or depth, no mesh is needed: `pglmm_ar1()`, made for times (see the next section), takes their positions instead. The correlation between two sites is `rho^distance`, the exponential covariance `exp(-distance / scale)` with `scale = -1 / log(rho)`:
+
+```{r transect, eval = TRUE}
+set.seed(7)
+transect <- data.frame(site = paste0("s", 1:60), km = sort(runif(60, 0, 100)))
+d6 <- merge(expand.grid(site = transect$site, sp = paste0("sp", 1:8), stringsAsFactors = FALSE), transect)
+along <- t(chol(exp(-as.matrix(dist(transect$km)) / 15))) %*% rnorm(60) # scale: 15 km
+d6$x <- rnorm(nrow(d6))
+d6$y <- 0.3 * d6$x + along[match(d6$site, transect$site)] + rnorm(nrow(d6))
+fit_line <- pglmm(y ~ x + (1 | sp) + (1 | site__), data = d6,
+                  cov_ranef = list(site = pglmm_ar1(~ km, data = d6, group = "site")))
+rho <- fit_line$spatial$rho
+c(rho = rho[[1]], scale = -1 / log(rho[[1]]))
+-1 / log(confint(fit_line, parm = "1|site__:rho")) # the interval of the scale
+```
+
+One transect of 60 sites says little about the scale, as the wide interval shows.
+
+## Distances of other kinds
+
+For distances along the branches of a river, or travel times, give a covariance matrix of the sites. A matrix of distances is not one: it is zero for a site with itself, and largest for the sites that are the least alike. Convert it, e.g. with `exp(-D / scale)`. The matrix is fixed, so choose `scale` by the log-likelihood:
+
+```{r distances, eval = TRUE}
+D <- as.matrix(dist(transect$km))
+dimnames(D) <- list(transect$site, transect$site)
+scales <- c(2, 5, 10, 15, 20, 40, 80)
+logliks <- sapply(scales, function(scale) {
+  logLik(pglmm(y ~ x + (1 | sp) + (1 | site__), data = d6, cov_ranef = list(site = exp(-D / scale)), REML = FALSE))
+})
+rbind(scale = scales, logLik = logliks)
+```
+
+The standard errors do not include the uncertainty of `scale`, and AIC does not count it. With such distances, also check that the eigenvalues of the matrix are positive (`eigen(V)$values`): not all of them give a valid covariance matrix. For ordinary distances, `pglmm_mesh()` and `pglmm_ar1()` are better, as they estimate the range.
 
 # Temporal terms (`pglmm_ar1()`)
 
