@@ -69,7 +69,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
     if (anyNA(k) || "residual" %in% k) {
       phyr_abort("re.number must give random terms (positions in x$ss, without the residual).")
     }
-    return(pglmm_lrt_result(prof$ll0 - prof$prof(k, pglmm_var_lb), df, "profile"))
+    return(pglmm_lrt_result(prof$ll0 - prof$prof(k, prof$zero[k]), df, "profile"))
   }
   # the other fits: the test is conditional on the estimates of the other
   # parameters, which are not estimated again; with other random terms that
@@ -600,13 +600,13 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
 pglmm_profile_ll_laplace <- function(object, setup, fields, field.info, v, scale.factors) {
   sparse.info <- object$sparse
   REML <- isTRUE(object$REML)
-  lap <- pglmm_laplace_prep(setup, object$X, object$Y, object$size, object$family, sparse.info$has.obs,
-                           object$offset, wt = pglmm_laplace_wt(object), Zz = object$sparse$Zz)
+  prep <- pglmm_laplace_prep_fit(object, setup)
+  lap <- prep$lap
   p <- lap$p
   tnames <- names(object$ss) # the terms in the order of the fit, then 1|obs
   n.terms <- length(tnames) - sparse.info$has.obs
   state <- new.env(parent = emptyenv())
-  state$beta <- state$beta0 <- as.vector(object$B)
+  state$beta <- state$beta0 <- prep$B
   state$v <- rep(0, setup$q)
   state$o <- rep(0, nrow(object$X))
   phi0 <- if (lap$has.disp) pglmm_phi_of(object, lap)
@@ -615,10 +615,10 @@ pglmm_profile_ll_laplace <- function(object, setup, fields, field.info, v, scale
   # gaussian fits)
   range.names <- field.info$names
   range.hat <- field.info$s.hat
-  par.hat <- c(if (!REML) as.vector(object$B), v[tnames], phi0, range.hat^2)
+  par.hat <- c(if (!REML) prep$B, v[tnames], phi0, range.hat^2)
   idx.var.par <- (if (REML) 0 else p) + seq_along(tnames)
   idx.range <- length(par.hat) - length(range.names) + seq_along(range.names)
-  par.scale <- c(if (!REML) as.vector(object$B.se), 1 / scale.factors[tnames], rep(1, lap$ndisp), range.hat^2)
+  par.scale <- c(if (!REML) prep$B.se, 1 / scale.factors[tnames], rep(1, lap$ndisp), range.hat^2)
   par.scale[!is.finite(par.scale) | par.scale <= 0] <- 1
   lower <- c(if (!REML) rep(-Inf, p), rep(pglmm_var_lb, length(tnames)),
              if (lap$has.disp) lap$disp.lower, field.info$s.lower^2)
@@ -641,7 +641,7 @@ pglmm_profile_ll_laplace <- function(object, setup, fields, field.info, v, scale
     }
     par <- y
     par[idx.var.par] <- sqrt(pmax(y[idx.var.par], 0))
-    pglmm_laplace_ll(par, lap.y, state, REML, fit.beta = REML, keep = last.eval)
+    pglmm_laplace_ll(par, lap.y, state, REML, fit.beta = REML, keep = last.eval) + (if (REML) prep$logdetA else 0)
   }
   grad <- function(y) {
     if (!identical(last.eval$y, y)) ll(y)
@@ -685,9 +685,10 @@ pglmm_profile_ll_gaussian <- function(object, setup, fields, field.info, v, scal
   range.names <- field.info$names
   range.hat <- field.info$s.hat
   par.hat <- c(v[tnames], s2.resid, range.hat^2)
-  par.scale <- c(1 / scale.factors[tnames], s2.resid, range.hat^2)
-  lower <- c(rep(pglmm_var_lb, n.terms), 1e-8,
-             field.info$s.lower^2)
+  # (relative to the residual variance, as in the fit: the likelihood ratios
+  # and the intervals depended on the units of the response)
+  par.scale <- c(s2.resid / scale.factors[tnames], s2.resid, range.hat^2)
+  lower <- c(pglmm_var_lb * par.scale[seq_len(n.terms)], 1e-8 * s2.resid, field.info$s.lower^2)
   upper <- c(rep(Inf, n.terms + 1), field.info$s.upper^2)
   idx.range <- n.terms + 1 + seq_along(range.names)
   n.eff <- if (REML) n - p else n
@@ -754,12 +755,15 @@ pglmm_profile_ll_sampvar <- function(object, setup, v, scale.factors) {
   has.resid <- isTRUE(object$samp_var.resid)
   x.scaling <- pglmm_x_cond(object$X)
   Y <- as.numeric(object$Y) - pglmm_offset(object)
-  yc <- if (!is.na(x.scaling$int)) mean(Y) else 0
+  yc <- if (!is.null(x.scaling$ones)) mean(Y) else 0
   XY <- cbind(object$X %*% x.scaling$A, Y - yc)
   w <- 1 / object$samp_var
   par.hat <- c(v[tnames], if (has.resid) object$s2resid[[1]])
-  par.scale <- c(1 / scale.factors[tnames], if (has.resid) mean(object$samp_var))
-  lower <- c(rep(pglmm_var_lb, n.terms), if (has.resid) 0)
+  # (relative to the variance of the response, as in the fit)
+  var.y <- stats::var(Y)
+  if (!is.finite(var.y) || var.y <= 0) var.y <- 1
+  par.scale <- c(var.y / scale.factors[tnames], if (has.resid) var.y)
+  lower <- c(pglmm_var_lb * par.scale[seq_len(n.terms)], if (has.resid) 0)
   upper <- rep(Inf, length(lower))
   const <- -0.5 * (if (REML) n - p else n) * log(2 * pi) + (if (REML) x.scaling$logdetA else 0)
   last.eval <- new.env(parent = emptyenv())
@@ -968,7 +972,8 @@ pglmm_profile_fun <- function(object) {
     v.x <- tryCatch(solve(env$curve.hat$H)[j, j], error = function(e) NA_real_)
     if (is.finite(v.x) && v.x > 0) sqrt(v.x) * par.scale[[j]] / (2 * sqrt(par.hat[[j]])) else NA_real_
   }
-  list(v = v[names(idx.var)], ll0 = ll.hat, prof = prof, env = env, reset = reset, curvature = curvature, se.sd = se.sd, fields = length(range.names) > 0, sf = scale.factors[names(idx.var)],
+  # (zero: the values of the parameters for a variance of zero, their lower bounds)
+  list(v = v[names(idx.var)], zero = stats::setNames(lower[idx.var], names(idx.var)), ll0 = ll.hat, prof = prof, env = env, reset = reset, curvature = curvature, se.sd = se.sd, fields = length(range.names) > 0, sf = scale.factors[names(idx.var)],
        scale = scale)
 }
 
@@ -1011,7 +1016,7 @@ pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
   s.hat <- sqrt(max(prof$v[[k]], 0))
   if (dir < 0 && s.hat <= 0) return(0)
   zeta <- function(s) {
-    val <- if (s <= 0) pglmm_var_lb else s^2
+    val <- if (s <= 0) prof$zero[[k]] else s^2
     prof$env$slope <- NULL
     drop <- max(prof$ll0 - prof$prof(k, val), 0)
     slope <- prof$env$slope

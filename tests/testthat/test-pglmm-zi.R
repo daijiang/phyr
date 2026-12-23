@@ -385,3 +385,11 @@ test_that("ziformula: offsets, and variables missing from newdata", {
   w <- 5
   expect_error(predict(p, newdata = nd, type = "response"), "variable of the ziformula: w")
 })
+
+test_that("degenerate solutions of the Laplace approximation give a warning", {
+  X <- cbind(`(Intercept)` = 1, x = rep(c(-1, 1), 50))
+  # (with known random effects and weights of one: 0.1)
+  expect_warning(pglmm_laplace_warn_degenerate(X, c(0.2, 3e-5), rep(1, 100)), "degenerate solution")
+  expect_no_warning(pglmm_laplace_warn_degenerate(X, c(0.2, 0.1), rep(1, 100)))
+  expect_no_warning(pglmm_laplace_warn_degenerate(X, c(NA, NA), rep(1, 100)))
+})

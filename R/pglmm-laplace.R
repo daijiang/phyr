@@ -1257,6 +1257,8 @@ pglmm_engine_laplace <- function(model) {
               "Check the data and the fixed effects, or simplify the model.")
   }
 
+  pglmm_laplace_warn_degenerate(X, B.se[, 1], mode$cur$w)
+
   current <- mode$cur
   theta <- unname(sd.terms[seq_len(n.terms)])
   u <- unname(theta[setup$term.of.col] * current$v)
@@ -1606,7 +1608,8 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
                           })
     }, c(state$beta, corner.fit$par) / par.scale, lapply(pairs.ml, function(pr) pr + p), var.idx = p + idx.var, disp.idx = p + q + disp.check, screen = if (zi) 10 else 4, starts = starts.ml,
     zero.screen = zero.screen.of(function(par) objective(par * par.scale, FALSE, FALSE), lower.ml, upper.ml),
-    field.vars = pglmm_field_vars(fields, p + n.par - n.field, p))
+    # (the parameters of the fields: checked in corner.fit)
+    field.vars = pglmm_field_vars(fields, p + n.par - n.field, p), field.restart = FALSE)
     nlminb.fit$par <- nlminb.fit$par * par.scale
     if (n.field) {
       set.fields(unname(nlminb.fit$par[p + at.field]))
@@ -1672,29 +1675,64 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
        field.par = if (n.field) stats::setNames(pglmm_field_par(fields)$par, names(field.par$par)) else numeric(0))
 }
 
+# A warning for degenerate solutions: the log density of zero-inflated models (and
+# of a few others) is not concave, and the Laplace approximation goes to
+# infinity where the Hessian of the random effects becomes singular. The
+# optimizer can converge there, with a log-likelihood that is too large and
+# standard errors near zero (3e-5 instead of 0.06, in 1 of 20 simulated
+# zero-inflated poisson models with nested terms). The standard errors
+# cannot be much smaller than those with known random effects, from X' W X
+# (w: the weights at the mode).
+pglmm_laplace_warn_degenerate <- function(X, B.se, w) {
+  if (!ncol(X) || !any(is.finite(B.se))) return(invisible(FALSE))
+  known <- tryCatch(sqrt(diag(solve(crossprod(X * sqrt(pmax(w, 0)))))), error = function(e) NULL)
+  if (is.null(known)) return(invisible(FALSE))
+  bad <- is.finite(B.se) & is.finite(known) & B.se < 0.1 * known
+  if (any(bad)) {
+    phyr_warn("The standard errors of the fixed effects ", paste(colnames(X)[bad], collapse = ", "),
+              " are smaller than possible: the fit is at a degenerate solution, where the Laplace approximation ",
+              "breaks down, and its log-likelihood, estimates and tests are not reliable. Simplify the random terms, ",
+              "or try other starting values (s2.init, e.g. 0.5) and check that the standard errors are plausible.")
+  }
+  invisible(any(bad))
+}
+
 # prior weights that multiply the log density (NULL for binomial models,
 # whose weights are numbers of trials, in size)
 pglmm_laplace_wt <- function(object) {
   if (pglmm_trials_family(object$family)) NULL else object$prior.weights
 }
 
+# The likelihood of a Laplace fit (lap, pglmm_laplace_prep()) with its fixed
+# effects centred and scaled as in the fit (pglmm_x_cond()): with the X of the
+# data, X' V^-1 X is singular with e.g. years and their squares. B, B.se: the
+# estimates of the fixed effects of the scaled X; logdetA: to be added to the
+# REML log-likelihood.
+pglmm_laplace_prep_fit <- function(object, setup) {
+  scaling <- pglmm_x_cond(object$X)
+  lap <- pglmm_laplace_prep(setup, object$X %*% scaling$A, object$Y, object$size, object$family,
+                            object$sparse$has.obs, object$offset, wt = pglmm_laplace_wt(object), Zz = object$sparse$Zz)
+  back <- if (ncol(object$X)) solve(scaling$A, tol = 0) else scaling$A
+  list(lap = lap, B = as.vector(back %*% as.vector(object$B)),
+       B.se = sqrt(pmax(diag(back %*% object$B.cov %*% t(back)), 0)), logdetA = scaling$logdetA)
+}
+
 # Laplace approximation of the log-likelihood of a fitted model at the
 # standard deviations sd.terms (and its fixed effects, for ML; for REML, b is
 # integrated out; and its dispersion, for families that have one)
 pglmm_laplace_logLik_at <- function(object, sd.terms) {
-  sparse.info <- object$sparse
   setup <- pglmm_likelihood_setup(object)
-  lap <- pglmm_laplace_prep(setup, object$X, object$Y, object$size, object$family, sparse.info$has.obs,
-                           object$offset, wt = pglmm_laplace_wt(object), Zz = sparse.info$Zz)
+  prep <- pglmm_laplace_prep_fit(object, setup)
+  lap <- prep$lap
   if (lap$has.disp) sd.terms <- c(sd.terms, pglmm_phi_of(object, lap))
   state <- new.env(parent = emptyenv())
-  state$beta <- state$beta0 <- as.vector(object$B)
+  state$beta <- state$beta0 <- prep$B
   state$v <- rep(0, setup$q)
   state$o <- rep(0, nrow(object$X))
   if (isTRUE(object$REML)) {
-    pglmm_laplace_ll(sd.terms, lap, state, REML = TRUE)
+    pglmm_laplace_ll(sd.terms, lap, state, REML = TRUE) + prep$logdetA
   } else {
-    pglmm_laplace_ll(c(as.vector(object$B), sd.terms), lap, state)
+    pglmm_laplace_ll(c(prep$B, sd.terms), lap, state)
   }
 }
 

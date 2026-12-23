@@ -82,7 +82,7 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
   q <- n.terms + has.resid
   x.scaling <- pglmm_x_cond(X)
   X.scaled <- X %*% x.scaling$A
-  Y.center <- if (!is.na(x.scaling$int)) mean(Y) else 0
+  Y.center <- if (!is.null(x.scaling$ones)) mean(Y) else 0
   sd.y <- stats::sd(Y)
   if (!is.finite(sd.y) || sd.y <= 0) sd.y <- 1
   Y.scaled <- (Y - Y.center) / sd.y
@@ -142,7 +142,7 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
   # back to the scale of the data
   cols.X <- seq_len(p)
   B <- as.vector(x.scaling$A %*% evaluation$Bs)
-  if (!is.na(x.scaling$int)) B[x.scaling$int] <- B[x.scaling$int] + Y.center / sd.y
+  if (!is.null(x.scaling$ones)) B <- B + x.scaling$ones * Y.center / sd.y
   # log-likelihood of the data: log|V| = log|V_s| + 2 n log(sd.y), and
   # log|X' V^-1 X| = log|X.scaled' V_s^-1 X.scaled| - 2 log|det A| - 2 p log(sd.y)
   logLik <- if (REML) {

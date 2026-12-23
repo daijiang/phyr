@@ -53,32 +53,48 @@
 # most one non-zero value for each term, so the map is built from the pairs of
 # terms, without forming Z' diag(w) Z for each value of the weights w.
 # Linear map A of the columns of X used for the computations, Xs = X A: the
-# columns other than the intercept are centred (when X has an intercept) and
-# scaled to a standard deviation of one (to a root mean square of one without
-# an intercept). The normal equations square the condition number of X, so
+# columns other than the intercept are centred (when X has an intercept, or
+# when some of its columns of 0 and 1 add up to one, as those of the factor g in
+# ~ 0 + g + x) and scaled to a standard deviation of one (those not centred: to
+# a root mean square of one). The normal equations square the condition number of X, so
 # that covariates with a large mean (e.g. years, or coordinates in metres) give
 # inaccurate or singular X' V^-1 X otherwise. The coefficients of X are A b,
 # with b those of Xs, and log|X' V^-1 X| = log|Xs' V^-1 Xs| - 2 log|det A|.
-# Returns A, logdetA (log|det A|) and intercept.col (the column of the intercept, NA if
-# none).
+# Returns A, logdetA (log|det A|) and ones (the coefficients that make a
+# constant of one, X %*% ones = 1; NULL if none).
 pglmm_x_cond <- function(X) {
   p <- ncol(X)
   A <- diag(p)
-  intercept.col <- NA_integer_
-  if (p == 0 || nrow(X) < 2) return(list(A = A, logdetA = 0, int = intercept.col))
-  ones <- which(apply(X, 2, function(x) all(x == 1)))
-  if (length(ones)) intercept.col <- ones[1]
+  if (p == 0 || nrow(X) < 2) return(list(A = A, logdetA = 0, ones = NULL))
+  ones <- pglmm_x_ones(X)
+  intercept.col <- if (sum(ones != 0) == 1) which(ones != 0)
   logdetA <- 0
   for (j in setdiff(seq_len(p), intercept.col)) {
     x <- X[, j]
-    center <- if (is.na(intercept.col)) 0 else mean(x)
+    # (the columns that add up to one are not centred)
+    center <- if (is.null(ones) || ones[j] != 0) 0 else mean(x)
     sd.x <- sqrt(mean((x - center)^2))
     if (!is.finite(sd.x) || sd.x <= 0) next
     A[j, j] <- 1 / sd.x
-    if (!is.na(intercept.col)) A[intercept.col, j] <- -center / sd.x
+    if (center != 0) A[, j] <- A[, j] - ones * center / sd.x
     logdetA <- logdetA - log(sd.x)
   }
-  list(A = A, logdetA = logdetA, int = intercept.col)
+  list(A = A, logdetA = logdetA, ones = ones)
+}
+
+# The coefficients with which the columns of X make a constant of one (NULL if
+# none): the intercept, or columns of 0 and 1
+pglmm_x_ones <- function(X) {
+  ones <- numeric(ncol(X))
+  constant <- which(apply(X, 2, function(x) all(x == 1)))
+  if (length(constant)) return(replace(ones, constant[1], 1))
+  binary <- which(apply(X, 2, function(x) all(x == 0 | x == 1)))
+  if (!length(binary)) return(NULL)
+  B <- X[, binary, drop = FALSE]
+  coefs <- qr.coef(qr(B), rep(1, nrow(X)))
+  coefs[is.na(coefs) | abs(coefs) < 1e-10] <- 0
+  if (max(abs(B %*% coefs - 1)) > 1e-10) return(NULL)
+  replace(ones, binary, coefs)
 }
 
 # Coefficients of X from those (bs) of the centred and scaled Xs and response
@@ -87,7 +103,11 @@ pglmm_x_cond <- function(X) {
 pglmm_sparse_B <- function(setup, bs) {
   if (is.null(setup$xA)) return(bs)
   B <- as.vector(setup$xA %*% bs)
-  if (!is.na(setup$xint)) B[setup$xint] <- B[setup$xint] + setup$yc
+  if (!is.null(setup$x.ones)) {
+    B <- B + setup$x.ones * setup$yc
+  } else if (length(setup$xint) && !is.na(setup$xint)) { # (fits of earlier versions)
+    B[setup$xint] <- B[setup$xint] + setup$yc
+  }
   B
 }
 
@@ -197,7 +217,7 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
   if (!is.null(Y)) {
     x.scaling <- pglmm_x_cond(X)
     X <- X %*% x.scaling$A
-    if (!is.na(x.scaling$int)) {
+    if (!is.null(x.scaling$ones)) {
       Y.center <- mean(Y)
       Y <- Y - Y.center
     }
@@ -223,7 +243,7 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
     logdetQ = sum(vapply(terms, function(z) z$logdetQ, 1)) + logdetB,
     ZtXY = as.matrix(Matrix::crossprod(Z, prior.w * XY)), XYtXY = crossprod(XY, prior.w * XY),
     prior.w = prior.weights, wconst = if (is.null(prior.weights)) 0 else 0.5 * sum(log(prior.weights)),
-    xA = x.scaling$A, xint = x.scaling$int, logdetA = if (is.null(x.scaling)) 0 else x.scaling$logdetA, yc = Y.center
+    xA = x.scaling$A, x.ones = x.scaling$ones, logdetA = if (is.null(x.scaling)) 0 else x.scaling$logdetA, yc = Y.center
   )
   # dense factorizations when they are faster (pglmm_dense_choose())
   if (factor) pglmm_dense_choose(setup) else setup
