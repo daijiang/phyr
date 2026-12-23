@@ -93,6 +93,7 @@
 
 * `?pglmm` is shorter: the details of the families, of how models are fitted and of the Bayesian fits are in the new topics `?"pglmm-families"`, `?"pglmm-engines"` and `?"pglmm-bayes"`. All help pages have examples.
 * The vignette "Performance benchmark" has the times of this version, compared with those of phyr 1.9.1, and new comparisons with glmmTMB and sdmTMB for small data, all families, and models of space and time.
+* New vignette, "Phylogenetic, spatial and temporal models with pglmm()": the spatial, temporal and space-time terms (moved from "Usage of pglmm()"), and a model with phylogeny, space and time in incomplete data, with the choice of its terms, predictions at new sites and maps. "Usage of pglmm()" is in the order of an analysis: fitting models, using the fitted models, special cases.
 * The vignette "Usage of pglmm()" starts with the data and a first model; the README no longer lists the changes of each version (see this file).
 * `?pglmm`, the vignette and the README say when to use `bayes = TRUE`: both fits give similar estimates, and `bayes = FALSE` is faster at all sizes, so use INLA for posterior distributions, not for large data.
 

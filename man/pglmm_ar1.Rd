@@ -118,3 +118,6 @@ fit2 <- pglmm(y ~ x + (1 | sp__) + (1 | year__) + (1 | sp__@year__), data = d,
 summary(fit2)
 }
 }
+\seealso{
+The vignette "Phylogenetic, spatial and temporal models with pglmm()"
+}

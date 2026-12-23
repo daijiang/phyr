@@ -151,6 +151,7 @@
 #'   Fuglstad GA, Simpson D, Lindgren F, Rue H (2019). Constructing priors that
 #'   penalize the complexity of Gaussian random fields. Journal of the American
 #'   Statistical Association 114: 445-452.
+#' @seealso The vignette "Phylogenetic, spatial and temporal models with pglmm()"
 #' @export
 pglmm_mesh <- function(coords, data = NULL, group = NULL, mesh = NULL, max.edge = NULL, cutoff = NULL,
                        offset = NULL, range = NULL, prior.range = NULL, share_range = TRUE) {

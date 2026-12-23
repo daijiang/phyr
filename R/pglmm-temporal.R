@@ -122,6 +122,7 @@
 #'               cov_ranef = list(sp = tree, year = pglmm_ar1()))
 #' summary(fit2)
 #' }
+#' @seealso The vignette "Phylogenetic, spatial and temporal models with pglmm()"
 #' @export
 pglmm_ar1 <- function(times = NULL, data = NULL, group = NULL, rho = NULL, share_rho = TRUE) {
   if (!isTRUE(share_rho) && !isFALSE(share_rho)) phyr_abort("share_rho should be TRUE or FALSE.")

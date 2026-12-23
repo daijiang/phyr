@@ -72,7 +72,7 @@ The phyr package has four groups of functions:
 
 We can also use a second phylogeny for bipartite questions. For example, `(1|parasite@host__)` will be converted to `kronecker(V_host, I_parasite)`; `(1|parasite__@host__)` will be converted to `kronecker(V_host, V_parasite)`.
 
-For details about model formula, see documentation `?phyr::pglmm` and the vignette "Usage of pglmm()". More application examples can be found in [Ives 2018 Chapter 4](https://leanpub.com/correlateddata).
+For details about model formula, see documentation `?phyr::pglmm` and the vignette "Usage of pglmm()". Models with spatial and temporal random terms are in the vignette "Phylogenetic, spatial and temporal models with pglmm()". More application examples can be found in [Ives 2018 Chapter 4](https://leanpub.com/correlateddata).
 
 ```{r message=FALSE}
 library(phyr)

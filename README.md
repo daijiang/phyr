@@ -113,7 +113,7 @@ We can also use a second phylogeny for bipartite questions. For example,
 converted to `kronecker(V_host, V_parasite)`.
 
 For details about model formula, see documentation `?phyr::pglmm` and
-the vignette “Usage of pglmm()”. More application examples can be found
+the vignette “Usage of pglmm()”. Models with spatial and temporal random terms are in the vignette "Phylogenetic, spatial and temporal models with pglmm()". More application examples can be found
 in [Ives 2018 Chapter 4](https://leanpub.com/correlateddata).
 
 ``` r
