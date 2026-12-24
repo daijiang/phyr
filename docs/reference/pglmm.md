@@ -1364,12 +1364,12 @@ at `x = 0`, and a mean of `x` more than 10 standard deviations from zero
 is an error), but its intercept variance and its correlation do: they
 are for species at `x = 0`. `pglmm()` does not center the covariates of
 random slopes (their units do not matter). Center `x` at a meaningful
-value, such as its mean, and report it with the correlation. `pglmm()`
-shows a message, once per session, for independent terms (with
-`bayes = TRUE`, also for correlated ones) with a covariate whose mean is
-more than one standard deviation from zero (except covariates with two
-values, such as 0/1); use `options(phyr.center.hint = FALSE)` to turn it
-off.
+value, such as its mean, for independent and correlated terms, with
+`bayes = FALSE` and `bayes = TRUE`, and report it with the correlation.
+`pglmm()` shows a message, once per session, for a covariate whose mean
+is more than one standard deviation from zero (except covariates with
+two values, such as 0/1); use `options(phyr.center.hint = FALSE)` to
+turn it off.
 
 **When to use the correlation.** Including the random slope of the
 covariate of interest and centering it matter more than the correlation.

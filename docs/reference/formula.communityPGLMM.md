@@ -49,5 +49,5 @@ fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 formula(fit)
 #> freq ~ shade + (1 | sp__) + (1 | site)
-#> <environment: 0x7c2cd2eb68>
+#> <environment: 0x74f4a84f58>
 ```

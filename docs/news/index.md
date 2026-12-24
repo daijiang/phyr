@@ -254,10 +254,12 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   “Correlated intercepts and slopes” of
   [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md).
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) shows
-  a message, once per session, for independent random intercepts and
-  slopes, `(1 | sp) + (x | sp)`, with a covariate far from zero (a mean
-  of more than one standard deviation): the fit depends on where `x` is
-  zero, so `x` should be centered. `options(phyr.center.hint = FALSE)`
+  a message, once per session, for random intercepts and slopes with a
+  covariate far from zero (a mean of more than one standard deviation),
+  which should be centered: the fit of independent terms,
+  `(1 | sp) + (x | sp)`, depends on where `x` is zero, and so do the
+  intercept variance and the correlation of `(1 + x | sp)` (with
+  `bayes = TRUE`, also its fit). `options(phyr.center.hint = FALSE)`
   turns it off.
 - [`anova()`](https://rdrr.io/r/stats/anova.html) warns when a model has
   a lower log-likelihood than the same model with less terms (a fit at a

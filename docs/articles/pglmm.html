@@ -211,7 +211,9 @@ includes zero is not evidence of no correlation.</p>
 <code><a href="../reference/pglmm.html">pglmm()</a></code> does not do it for random slopes. The fit of
 independent terms depends on where <code>x</code> is zero, and the
 correlation is between the slopes and the intercepts at
-<code>x = 0</code>. Then:</p>
+<code>x = 0</code>. This applies to <code>bayes = FALSE</code> and
+<code>bayes = TRUE</code>; <code><a href="../reference/pglmm.html">pglmm()</a></code> shows a message when the
+mean of <code>x</code> is far from zero. Then:</p>
 <table class="table">
 <colgroup>
 <col width="50%">

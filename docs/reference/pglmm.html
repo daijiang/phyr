@@ -1141,9 +1141,10 @@ likelihood fit of <code>(1 + x | sp)</code> does not depend on it (with <code>ba
 are those of the intercepts at <code>x = 0</code>, and a mean of <code>x</code> more than 10 standard deviations from zero is an
 error), but its intercept variance and its correlation do: they
 are for species at <code>x = 0</code>. <code>pglmm()</code> does not center the covariates of random slopes
-(their units do not matter). Center <code>x</code> at a meaningful value, such as its mean, and
+(their units do not matter). Center <code>x</code> at a meaningful value, such as its mean, for
+independent and correlated terms, with <code>bayes = FALSE</code> and <code>bayes = TRUE</code>, and
 report it with the correlation. <code>pglmm()</code> shows a message, once per session, for
-independent terms (with <code>bayes = TRUE</code>, also for correlated ones) with a covariate whose mean is more than one standard deviation from zero
+a covariate whose mean is more than one standard deviation from zero
 (except covariates with two values, such as 0/1); use <code>options(phyr.center.hint = FALSE)</code>
 to turn it off.</p>
 <p><strong>When to use the correlation.</strong> Including the random slope of the covariate of interest and

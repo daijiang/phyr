@@ -146,7 +146,10 @@ Center `x` first, at its mean or another meaningful value:
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) does not
 do it for random slopes. The fit of independent terms depends on where
 `x` is zero, and the correlation is between the slopes and the
-intercepts at `x = 0`. Then:
+intercepts at `x = 0`. This applies to `bayes = FALSE` and
+`bayes = TRUE`;
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) shows a
+message when the mean of `x` is far from zero. Then:
 
 | Situation | Random terms |
 |----|----|
