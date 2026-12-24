@@ -792,7 +792,29 @@ pglmm_field_solve <- function(field, state, B) {
 # is always a stationary point, where a gradient-based optimizer can stop.)
 # With grad (a function of x), the gradient is analytic, except for its NA
 # values (computed by finite differences).
-pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf, info = NULL, hessian = NULL) {
+pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf, info = NULL, hessian = NULL,
+                                stop.near = NULL) {
+  if (!is.null(stop.near)) {
+    # (a check of pglmm_field_restarts(): ends at the first point for which
+    # stop.near(x, f(x)) is TRUE, without its gradient)
+    n.eval <- 0L
+    f.checked <- function(x) {
+      n.eval <<- n.eval + 1L
+      value <- f(x)
+      if (stop.near(x, value)) {
+        signalCondition(structure(class = c("pglmm_near", "condition"),
+                                  list(message = "near", call = NULL, par = x, objective = value)))
+      }
+      value
+    }
+    return(tryCatch(
+      pglmm_laplace_optim(f.checked, x0, lower, control, grad, upper, info, hessian),
+      pglmm_near = function(near) {
+        list(par = near$par, objective = near$objective, convergence = 0L, iterations = 0L,
+             evaluations = c("function" = n.eval, gradient = 0L), message = "near the solution", near = TRUE)
+      }
+    ))
+  }
   last.x <- NULL
   last.f <- NULL
   obj.fun <- function(x) {
@@ -1509,14 +1531,14 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   if (!REML) ctrl1$rel.tol <- max(reltol, 1e-6)
   # with restarts from the corners of phylogenetic terms and their partners
   # (pglmm_optim_corners())
-  corner.fit <- pglmm_optim_corners(function(x, iter.max = maxit) {
+  corner.fit <- pglmm_optim_corners(function(x, iter.max = maxit, stop.near = NULL) {
     # (the short runs that screen the restarts need less accurate modes)
     if (iter.max <= 10) state$tol <- 1e-12
     on.exit(state$tol <- NULL)
     pglmm_laplace_optim(function(par) objective(par, REML, TRUE), pmin(pmax(x, lower), upper), lower,
                         modifyList(ctrl1, list(iter.max = iter.max)),
                         grad = function(par) gradient(par, REML, TRUE), upper = upper,
-                        info = function(par) information(par, TRUE))
+                        info = function(par) information(par, TRUE), stop.near = stop.near)
   }, var.init, pairs, var.idx = idx.var, disp.idx = q + disp.check,
   zero.screen = zero.screen.of(function(par) objective(par, REML, TRUE), lower, upper),
   field.vars = pglmm_field_vars(fields, n.par - n.field))

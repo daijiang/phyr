@@ -233,7 +233,7 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
     }
   }
   if (field.restart) {
-    best <- pglmm_field_restarts(run, best, x0, pairs, lower, field.vars, zero.screen)
+    best <- pglmm_field_restarts(run, best, x0, pairs, lower, field.vars, zero.screen, var.idx)
     n.eval <- n.eval + best$n.eval
     best$n.eval <- NULL
   }
@@ -258,7 +258,7 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
 # and poisson), against runs from 8 or more values of each parameter: 43
 # solutions were below the best optimum by more than 0.01 (0.3 on average, 0.75
 # at most) without it, and about 14 with it, for a third more evaluations.
-pglmm_field_restarts <- function(run, best, x0, pairs, lower, field.vars, zero.screen) {
+pglmm_field_restarts <- function(run, best, x0, pairs, lower, field.vars, zero.screen, var.idx) {
   n.eval <- 0
   for (round in 1:3) {
     starts <- pglmm_field_starts(best$par, x0, pairs, lower, field.vars)
@@ -269,10 +269,14 @@ pglmm_field_restarts <- function(run, best, x0, pairs, lower, field.vars, zero.s
     order.starts <- order.starts[!duplicated(starts$group[order.starts]) & is.finite(objective[order.starts])]
     objective0 <- best$objective
     for (i in utils::head(order.starts, 2)) {
-      trial <- run(starts$x[[i]], 4)
+      # (not with correlated intercepts and slopes, which the simulations of this
+      # rule did not have)
+      stop.near <- if (!any(vapply(field.vars, function(f) isTRUE(f$all), TRUE))) pglmm_field_near(best, x0, var.idx)
+      trial <- run(starts$x[[i]], 4, stop.near = stop.near)
       n.eval <- n.eval + trial$evaluations[["function"]]
+      if (isTRUE(trial$near)) next
       if (trial$objective < best$objective + 0.3) {
-        trial <- run(trial$par)
+        trial <- run(trial$par, stop.near = stop.near)
         n.eval <- n.eval + trial$evaluations[["function"]]
       }
       if (trial$objective < best$objective) best <- trial
@@ -281,6 +285,26 @@ pglmm_field_restarts <- function(run, best, x0, pairs, lower, field.vars, zero.s
   }
   best$n.eval <- n.eval
   best
+}
+
+# Whether a run of pglmm_field_restarts() returns to the solution best, which it
+# then does not need to reach (most of the runs do): a function of its point x and
+# the objective there, TRUE if x is close to best, but not better. Close: standard
+# deviations within 10% (plus 1% of those of the starting values, for variances
+# at zero), and ranges (log), rho (atanh) and dispersion parameters within 0.05
+# (also those of fields with variances at zero, which do not change the
+# likelihood there: at another rho, the variance can leave zero, and stopping
+# these runs missed better optima in 4 of 496 data sets). With twice these
+# limits, 2 of 1432 data sets had a log-likelihood 0.002 and 0.005 lower; with
+# these, none.
+pglmm_field_near <- function(best, x0, var.idx) {
+  sd.best <- sqrt(pmax(best$par[var.idx], 0))
+  sd.tol <- 0.1 * (sd.best + 0.1 * sqrt(pmax(x0[var.idx], 0)))
+  others <- setdiff(seq_along(x0), var.idx)
+  function(x, objective) {
+    is.finite(objective) && objective >= best$objective &&
+      all(abs(sqrt(pmax(x[var.idx], 0)) - sd.best) <= sd.tol) && all(abs(x[others] - best$par[others]) <= 0.05)
+  }
 }
 
 # The starting points of pglmm_field_restarts() from the solution par: for

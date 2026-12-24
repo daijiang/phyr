@@ -577,9 +577,9 @@ pglmm_field_optim_joint <- function(setup, fields, field.par, scale.factors, pai
   ctrl <- list(rel.tol = reltol, eval.max = maxit, iter.max = maxit)
   lower <- c(rep(pglmm_var_lb, n.terms), field.par$lower)
   upper <- c(rep(Inf, n.terms), field.par$upper)
-  run <- function(x, iter.max = maxit) {
+  run <- function(x, iter.max = maxit, stop.near = NULL) {
     pglmm_laplace_optim(fn, pmin(pmax(x, lower), upper), lower, modifyList(ctrl, list(iter.max = iter.max)),
-                        grad = gradient, upper = upper, info = information)
+                        grad = gradient, upper = upper, info = information, stop.near = stop.near)
   }
   # (each evaluation factors M for the fields too: the variances at zero are
   # checked with screened starting values, see pglmm_optim_corners())

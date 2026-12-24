@@ -481,3 +481,23 @@ test_that("rho of a term whose variance is zero is printed as not defined", {
   expect_equal(m$ss[["1|year__"]], 0)
   expect_output(print(m), "not defined")
 })
+
+test_that("the checks for other optima stop near the solution, but not at another rho of a term at zero", {
+  best <- list(par = c(0.5, 0, 1.2), objective = 10)
+  near <- phyr:::pglmm_field_near(best, x0 = c(1, 1, 0.5), var.idx = 1:2)
+  expect_true(near(c(0.52, 1e-5, 1.21), 10.01))
+  expect_false(near(c(0.52, 1e-5, 1.21), 9.99)) # better: goes on
+  expect_false(near(c(0.8, 1e-5, 1.21), 10.01))
+  expect_false(near(c(0.52, 0.01, 1.21), 10.01))
+  # (the second variance could leave zero at this rho)
+  expect_false(near(c(0.5, 0, -0.5), 10))
+  expect_false(near(c(0.5, 0, 1.2), Inf))
+  # the run ends there, with the point and the number of evaluations
+  f <- function(x) sum((x - 1)^2)
+  run <- phyr:::pglmm_laplace_optim(f, c(3, 3), c(0, 0), list(), grad = function(x) 2 * (x - 1),
+                                    stop.near = function(x, value) value < 0.5)
+  expect_true(run$near)
+  expect_lt(run$objective, 0.5)
+  expect_equal(run$objective, f(run$par))
+  expect_gte(run$evaluations[["function"]], 2)
+})
