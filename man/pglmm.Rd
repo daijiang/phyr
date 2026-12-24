@@ -976,12 +976,77 @@ only one row; use \code{options(phyr.compare.hint = FALSE)} to turn it off.
 
 \examples{
 ## Structure of examples:
-# First, a (brief) description of model types, and how they are specified
-# - these are *not* to be run 'as-is'; they show how models should be organised
-# Second, a run-through of how to simulate, and then analyse, data
-# - these *are* to be run 'as-is'; they show how to format and work with data
+# 1. Common models of species at sites: families, random slopes, tests,
+#    predictions, zero inflation, bayes = TRUE
+# 2. Models of published papers (not to be run as they are)
+# 3. How the covariance matrices are made, with simulated data
+# Spatial and temporal terms: see ?pglmm_mesh and ?pglmm_ar1
+
+#####################
+### Common models ###
+#####################
+# 50 species at 20 sites, with a covariate far from zero (temperature)
+set.seed(4)
+tree <- ape::rcoal(50, tip.label = paste0("sp", 1:50))
+comm <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:20),
+                    stringsAsFactors = FALSE)
+i <- match(comm$sp, tree$tip.label)
+j <- match(comm$site, paste0("s", 1:20))
+comm$temp <- rnorm(20, 15, 3)[j]
+comm$temp_c <- comm$temp - mean(comm$temp) # centered, for the random slopes
+# phylogenetic effects of the species, on the intercept and on the slope
+L <- t(chol(ape::vcv(tree, corr = TRUE)))
+u <- L \%*\% matrix(rnorm(100), 50)
+intercept <- 0.8 * u[, 1] + rnorm(50, 0, 0.4)
+slope <- 0.1 + 0.15 * (0.7 * u[, 1] + 0.7 * u[, 2]) + rnorm(50, 0, 0.08)
+eta <- 0.5 + intercept[i] + slope[i] * comm$temp_c + rnorm(20, 0, 0.5)[j] +
+  0.6 * (L \%*\% matrix(rnorm(1000), 50))[cbind(i, j)] # related species at a site
+comm$count <- rpois(nrow(comm), exp(eta))
+comm$biomass <- eta + rnorm(nrow(comm))
+
+# gaussian: phylogenetic (1|sp__) and non-phylogenetic (1|sp) variation of
+# the species, both from (1 | sp__), and of the sites
+m1 <- pglmm(biomass ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+            cov_ranef = list(sp = tree))
+summary(m1)
+
+# species that respond differently to temperature: random slopes
+m2 <- pglmm(biomass ~ temp_c + (1 | sp__) + (temp_c | sp__) + (1 | site),
+            data = comm, cov_ranef = list(sp = tree))
+anova(m1, m2)
+# the predicted value of a species, with its 95\% confidence interval
+predict(m2, newdata = data.frame(sp = "sp1", site = "s1", temp_c = 2),
+        interval = "confidence")
 
 \donttest{
+# slopes correlated with the intercepts, and a test of the correlations
+m3 <- pglmm(biomass ~ temp_c + (1 + temp_c | sp__) + (1 | site),
+            data = comm, cov_ranef = list(sp = tree))
+VarCorr(m3)
+anova(m2, m3)
+
+# poisson (Laplace approximation, as glmer() and glmmTMB()), and closely related
+# species that are similar at the same site (1 | sp__@site)
+m4 <- pglmm(count ~ temp_c + (1 | sp__) + (1 | site) + (1 | sp__@site),
+            data = comm, family = "poisson", cov_ranef = list(sp = tree))
+m4
+confint(m4, parm = "temp_c")
+
+# zero inflation that depends on a covariate
+comm$wet <- rnorm(nrow(comm))
+comm$count0 <- ifelse(runif(nrow(comm)) < plogis(-1 + comm$wet), 0, comm$count)
+m5 <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+            family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree))
+summary(m5)
+
+# the Bayesian fit of the same model, with credible intervals
+if (requireNamespace("INLA", quietly = TRUE)) {
+  m5b <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+               family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree),
+               bayes = TRUE)
+  print(summary(m5b))
+}
+
 #############################################
 ### Brief summary of models and their use ###
 #############################################

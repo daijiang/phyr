@@ -70,8 +70,8 @@ grid: those given in \code{terms} (e.g. \code{ggpredict(fit, c("x", "sp [sp1, sp
 \code{interval = "prediction"} adds the residual variance of gaussian models.
 Models fitted with \code{bayes = TRUE} get credible intervals, from samples of
 the posterior (see \code{\link[=predict.communityPGLMM]{predict.communityPGLMM()}}; with \code{type = "random"}, of
-the joint posterior, which takes a few seconds or more; \code{ci_level = NA}
-gives the predictions without intervals).
+the joint posterior; \code{ci_level = NA} gives the predictions without
+intervals).
 \code{ggeffects::ggemmeans()} (\code{margin = "marginalmeans"}) works through
 emmeans.
 

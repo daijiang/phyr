@@ -237,4 +237,16 @@ predict(fit_pa, newdata = newdat, type = "response")
 # standard errors and confidence intervals, without and with random effects
 predict(fit_pa, newdata = newdat, re.form = NA, se.fit = TRUE)
 predict(fit_pa, newdata = newdat, type = "response", interval = "confidence")
+
+# bayes = TRUE: posterior standard deviations and credible intervals
+\donttest{
+if (requireNamespace("INLA", quietly = TRUE)) {
+  fit_b <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
+    data = dat, family = "binomial", cov_ranef = list(sp = phy), bayes = TRUE
+  )
+  set.seed(1) # the intervals are from samples of the posterior
+  print(predict(fit_b, newdata = newdat, type = "response", interval = "credible"))
+  print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
+}
+}
 }

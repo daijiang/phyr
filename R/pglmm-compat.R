@@ -62,8 +62,8 @@
 #' `interval = "prediction"` adds the residual variance of gaussian models.
 #' Models fitted with `bayes = TRUE` get credible intervals, from samples of
 #' the posterior (see [predict.communityPGLMM()]; with `type = "random"`, of
-#' the joint posterior, which takes a few seconds or more; `ci_level = NA`
-#' gives the predictions without intervals).
+#' the joint posterior; `ci_level = NA` gives the predictions without
+#' intervals).
 #' `ggeffects::ggemmeans()` (`margin = "marginalmeans"`) works through
 #' emmeans.
 #'
