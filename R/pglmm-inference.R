@@ -1060,7 +1060,14 @@ pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
     if (dir * (s - bound) > 0) s <- bound
     for (i in 1:60) {
       z <- zeta(s)
-      if (!is.finite(z$value)) return(NA_real_)
+      if (!is.finite(z$value)) {
+        # (too far from the estimate for the likelihood, e.g. a first step from a
+        # standard error that is much too large: closer to it, from the fit)
+        if (abs(s - inside) < tol) return(NA_real_)
+        prof$reset()
+        s <- inside + (s - inside) / 4
+        next
+      }
       if (z$value == 0) return(s)
       # (the profile at the bound is above the cut: the limit is the bound)
       if (z$value < 0 && s == bound) return(s)
@@ -1080,7 +1087,7 @@ pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
       }
       move <- if (is.finite(slope) && slope > 0) -z$value / slope else NA_real_
       # (the error after a Newton step of this size is much smaller than tol)
-      if (is.finite(move) && abs(move) < tol) return(min(max(s + dir * move, bounds[1]), bounds[2]))
+      if (is.finite(move) && abs(move) < max(tol, 1e-4 * s)) return(min(max(s + dir * move, bounds[1]), bounds[2]))
       if (is.na(outside)) {
         move <- if (is.finite(move)) min(move, 10 * last.step) else 2 * last.step
         s <- s + dir * move
@@ -1098,7 +1105,9 @@ pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
         s <- inside + dir * at * width
       }
     }
-    NA_real_
+    # (small steps, with another parameter that changes slowly along the profile,
+    # e.g. a correlation close to 1: at the limit, to about 1%)
+    if (is.finite(z$value) && abs(z$value) < 0.01) s else NA_real_
   }
   if (dir < 0 && bounds[1] == 0 && (!isTRUE(s.hat > 6 * se) || (isTRUE(prof$fields) && k != "residual"))) {
     at.zero <- zeta(0)$value
