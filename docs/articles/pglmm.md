@@ -393,7 +393,10 @@ joint posterior of the fixed and random effects (with `re.form = NULL`,
 the default) or from the posterior of the fixed effects
 (`re.form = NA`);
 [`ggeffects::ggpredict()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)
-uses them:
+uses them. They take less than a second for hundreds of species, and a
+few seconds for thousands. The samples are random: use
+[`set.seed()`](https://rdrr.io/r/base/Random.html) for the same
+intervals.
 
 ``` r
 
@@ -693,7 +696,9 @@ those of
 which is several times slower. With `bayes = TRUE`, `ziformula` can have
 covariates with the poisson and binomial families (not with
 `"nbinomial"`, which INLA does not have), and the table has credible
-intervals.
+intervals. With 0/1 data, structural zeros are hard to tell from a low
+probability of presence: a warning says when the standard errors or
+credible intervals of these coefficients are too narrow to be right.
 
 ### Known sampling variances: phylogenetic meta-analysis (`samp_var`)
 

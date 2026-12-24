@@ -1491,12 +1491,204 @@ Anthony R. Ives, Daijiang Li, Russell Dinnage
 
 ``` r
 ## Structure of examples:
-# First, a (brief) description of model types, and how they are specified
-# - these are *not* to be run 'as-is'; they show how models should be organised
-# Second, a run-through of how to simulate, and then analyse, data
-# - these *are* to be run 'as-is'; they show how to format and work with data
+# 1. Common models of species at sites: families, random slopes, tests,
+#    predictions, zero inflation, bayes = TRUE
+# 2. Models of published papers (not to be run as they are)
+# 3. How the covariance matrices are made, with simulated data
+# Spatial and temporal terms: see ?pglmm_mesh and ?pglmm_ar1
+
+#####################
+### Common models ###
+#####################
+# 50 species at 20 sites, with a covariate far from zero (temperature)
+set.seed(4)
+tree <- ape::rcoal(50, tip.label = paste0("sp", 1:50))
+comm <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:20),
+                    stringsAsFactors = FALSE)
+i <- match(comm$sp, tree$tip.label)
+j <- match(comm$site, paste0("s", 1:20))
+comm$temp <- rnorm(20, 15, 3)[j]
+comm$temp_c <- comm$temp - mean(comm$temp) # centered, for the random slopes
+# phylogenetic effects of the species, on the intercept and on the slope
+L <- t(chol(ape::vcv(tree, corr = TRUE)))
+u <- L %*% matrix(rnorm(100), 50)
+intercept <- 0.8 * u[, 1] + rnorm(50, 0, 0.4)
+slope <- 0.1 + 0.15 * (0.7 * u[, 1] + 0.7 * u[, 2]) + rnorm(50, 0, 0.08)
+eta <- 0.5 + intercept[i] + slope[i] * comm$temp_c + rnorm(20, 0, 0.5)[j] +
+  0.6 * (L %*% matrix(rnorm(1000), 50))[cbind(i, j)] # related species at a site
+comm$count <- rpois(nrow(comm), exp(eta))
+comm$biomass <- eta + rnorm(nrow(comm))
+
+# gaussian: phylogenetic (1|sp__) and non-phylogenetic (1|sp) variation of
+# the species, both from (1 | sp__), and of the sites
+m1 <- pglmm(biomass ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+            cov_ranef = list(sp = tree))
+summary(m1)
+#> Linear mixed model fit by restricted maximum likelihood
+#> 
+#> Formula: biomass ~ temp_c + (1 | sp__) + (1 | site)
+#> 
+#> logLik    AIC    BIC 
+#>  -1570   3153   3182 
+#> 
+#> Random effects:
+#>          Variance Std.Dev
+#> 1|sp       0.1516  0.3893
+#> 1|sp__     0.5096  0.7139
+#> 1|site     0.3146  0.5609
+#> residual   1.1897  1.0907
+#> 
+#> Number of observations: 1000; groups: sp, 50; site, 20
+#> 
+#> Fixed effects:
+#>                Value Std.Error Zscore Pvalue    
+#> (Intercept) -0.64277   0.50807 -1.265 0.2058    
+#> temp_c      -0.15780   0.04365 -3.615 0.0003 ***
+#> ---
+#> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+#> 
+
+# species that respond differently to temperature: random slopes
+m2 <- pglmm(biomass ~ temp_c + (1 | sp__) + (temp_c | sp__) + (1 | site),
+            data = comm, cov_ranef = list(sp = tree))
+anova(m1, m2)
+#> m1: biomass ~ temp_c + (1 | sp__) + (1 | site)
+#> m2: biomass ~ temp_c + (1 | sp__) + (temp_c | sp__) + (1 | site)
+#> 
+#>    npar    AIC    BIC  logLik deviance Chisq Df Pr(>Chisq)    
+#> m1    6 3152.9 3182.4 -1570.5   3140.9                        
+#> m2    8 3130.3 3169.6 -1557.2   3114.3 26.65  2  1.634e-06 ***
+#> ---
+#> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+# the predicted value of a species, with its 95% confidence interval
+predict(m2, newdata = data.frame(sp = "sp1", site = "s1", temp_c = 2),
+        interval = "confidence")
+#>       Y_hat     lower      upper
+#> 1 -1.227137 -1.929866 -0.5244083
 
 # \donttest{
+# slopes correlated with the intercepts, and a test of the correlations
+m3 <- pglmm(biomass ~ temp_c + (1 + temp_c | sp__) + (1 | site),
+            data = comm, cov_ranef = list(sp = tree))
+VarCorr(m3)
+#>                Variance    Std.Dev        Corr
+#> 1|sp        0.147770461 0.38440924          NA
+#> temp_c|sp   0.004941769 0.07029772 -0.05752989
+#> 1|sp__      0.676299766 0.82237447          NA
+#> temp_c|sp__ 0.054457321 0.23336092  0.66168455
+#> 1|site      0.316326649 0.56242924          NA
+#> residual    1.103914089 1.05067316          NA
+anova(m2, m3)
+#> m2: biomass ~ temp_c + (1 | sp__) + (temp_c | sp__) + (1 | site)
+#> m3: biomass ~ temp_c + (1 + temp_c | sp__) + (1 | site)
+#> 
+#>    npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)
+#> m2    8 3130.3 3169.6 -1557.2   3114.3                     
+#> m3   10 3132.9 3182.0 -1556.5   3112.9 1.3517  2     0.5087
+
+# poisson (Laplace approximation, as glmer() and glmmTMB()), and closely related
+# species that are similar at the same site (1 | sp__@site)
+m4 <- pglmm(count ~ temp_c + (1 | sp__) + (1 | site) + (1 | sp__@site),
+            data = comm, family = "poisson", cov_ranef = list(sp = tree))
+#> We add an observation-level random term '1|obs' for poisson and binomial data.
+m4
+#> Generalized linear mixed model for poisson data fit by Laplace approximation (restricted maximum likelihood)
+#> 
+#> Formula: count ~ temp_c + (1 | sp__) + (1 | site) + (1 | sp__@site)
+#> 
+#> logLik    AIC    BIC 
+#>  -1112   2239   2273 
+#> 
+#> Random effects:
+#>             Variance Std.Dev
+#> 1|sp         0.22762  0.4771
+#> 1|sp__       0.23646  0.4863
+#> 1|site       0.14377  0.3792
+#> 1|sp__@site  0.40308  0.6349
+#> 1|obs        0.06294  0.2509
+#> 
+#> Number of observations: 1000; groups: sp, 50; site, 20
+#> 
+#> Fixed effects:
+#>                Value Std.Error Zscore   Pvalue    
+#> (Intercept) -0.67840   0.37044 -1.831 0.067049 .  
+#> temp_c      -0.16283   0.04731 -3.442 0.000578 ***
+#> ---
+#> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+#> 
+confint(m4, parm = "temp_c")
+#>            2.5 %      97.5 %
+#> temp_c -0.255556 -0.07010767
+
+# zero inflation that depends on a covariate
+comm$wet <- rnorm(nrow(comm))
+comm$count0 <- ifelse(runif(nrow(comm)) < plogis(-1 + comm$wet), 0, comm$count)
+m5 <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+            family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree))
+summary(m5)
+#> Generalized linear mixed model for zero-inflated poisson data fit by Laplace approximation (restricted maximum likelihood)
+#> 
+#> Formula: count0 ~ temp_c + (1 | sp__) + (1 | site)
+#> 
+#> logLik    AIC    BIC 
+#> -918.9 1851.8 1886.1 
+#> 
+#> Zero-inflation model (logit link): ~wet
+#>             Estimate Std.Error Zscore   Pvalue    
+#> (Intercept)  -0.4569    0.1669 -2.738  0.00618 ** 
+#> wet           0.6359    0.1419  4.480 7.46e-06 ***
+#> ---
+#> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+#> 
+#> Random effects:
+#>        Variance Std.Dev
+#> 1|sp     0.2154  0.4641
+#> 1|sp__   0.1506  0.3880
+#> 1|site   0.3972  0.6303
+#> 
+#> Number of observations: 1000; groups: sp, 50; site, 20
+#> 
+#> Fixed effects:
+#>                Value Std.Error Zscore   Pvalue    
+#> (Intercept) -0.55291   0.32317 -1.711 0.087097 .  
+#> temp_c      -0.18322   0.05236 -3.499 0.000467 ***
+#> ---
+#> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+#> 
+
+# the Bayesian fit of the same model, with credible intervals
+if (requireNamespace("INLA", quietly = TRUE)) {
+  m5b <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+               family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree),
+               bayes = TRUE)
+  print(summary(m5b))
+}
+#> Generalized linear mixed model for zero-inflated poisson data fit by Bayesian INLA
+#> 
+#> Formula: count0 ~ temp_c + (1 | sp__) + (1 | site)
+#> 
+#> marginal logLik             DIC            WAIC 
+#>          -937.1          1789.8          1793.1 
+#> 
+#> Zero-inflation model (logit link): ~wet
+#>               Value Std.Error lower.CI upper.CI
+#> (Intercept) -0.4822    0.1696  -0.8238  -0.1592
+#> wet          0.6490    0.1430   0.3731   0.9332
+#> 
+#> Random effects:
+#>        Variance Std.Dev lower.CI upper.CI
+#> 1|sp     0.2217  0.4708  0.10704   0.4046
+#> 1|sp__   0.2661  0.5158  0.01918   1.1991
+#> 1|site   0.4242  0.6513  0.17554   0.8820
+#> 
+#> Number of observations: 1000; groups: sp, 50; site, 20
+#> 
+#> Fixed effects:
+#>                Value Std.Error lower.CI upper.CI
+#> (Intercept) -0.59221   0.38182 -1.38004  0.17241
+#> temp_c      -0.18780   0.05388 -0.29627 -0.08264
+#> 
+
 #############################################
 ### Brief summary of models and their use ###
 #############################################
@@ -1598,27 +1790,27 @@ d$Y <- Y.sp + Y.site + Y.attract + Y.e
 
 # Analyze the model
 pglmm(Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d, cov_ranef = list(sp = phy))
-#> boundary (singular) fit: the variance of 1|sp__ is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> Linear mixed model fit by restricted maximum likelihood
 #> 
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site)
 #> 
 #> logLik    AIC    BIC 
-#> -46.06 104.12 111.19 
+#> -41.41  94.82 101.89 
 #> 
 #> Random effects:
 #>             Variance Std.Dev
-#> 1|sp          0.9327  0.9658
-#> 1|sp__        0.0000  0.0000
-#> 1|site        1.4648  1.2103
-#> 1|sp__@site   0.3639  0.6033
-#> residual      1.4643  1.2101
+#> 1|sp         0.21368  0.4623
+#> 1|sp__       0.00000  0.0000
+#> 1|site       0.00000  0.0000
+#> 1|sp__@site  2.50380  1.5823
+#> residual     0.07867  0.2805
 #> 
 #> Number of observations: 24; groups: sp, 6; site, 4
 #> 
 #> Fixed effects:
-#>              Value Std.Error Zscore Pvalue
-#> (Intercept) 0.3046    0.7880  0.387  0.699
+#>               Value Std.Error Zscore Pvalue
+#> (Intercept) 0.05978   0.51625  0.116  0.908
 #> 
 
 # Display random effects: the function `pglmm_plot_ranef()` does what
@@ -1713,7 +1905,7 @@ plot(rot.phy.site, main = "Site")
 
 mod.r <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__),
                data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
-#> boundary (singular) fit: the variance of 1|sp is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 mod.f <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
                (1|sp__@site__),
                data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
@@ -1724,24 +1916,24 @@ mod.f
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
 #> 
 #> logLik    AIC    BIC 
-#>   -671   1360   1393 
+#> -700.7 1419.3 1452.7 
 #> 
 #> Random effects:
 #>               Variance Std.Dev
 #> 1|sp            0.0000  0.0000
 #> 1|sp__          0.0000  0.0000
-#> 1|site          1.7408  1.3194
+#> 1|site          0.2687  0.5184
 #> 1|site__        0.0000  0.0000
-#> 1|sp__@site     3.9240  1.9809
-#> 1|sp@site__     5.6252  2.3717
-#> 1|sp__@site__  27.1002  5.2058
-#> residual        0.2435  0.4935
+#> 1|sp__@site     6.6241  2.5737
+#> 1|sp@site__     4.1412  2.0350
+#> 1|sp__@site__  36.3746  6.0311
+#> residual        0.1383  0.3719
 #> 
 #> Number of observations: 300; groups: sp, 20; site, 15
 #> 
 #> Fixed effects:
-#>              Value Std.Error Zscore Pvalue
-#> (Intercept) -1.738     1.950 -0.891  0.373
+#>             Value Std.Error Zscore Pvalue
+#> (Intercept) 1.421     1.986  0.716  0.474
 #> 
 
 # anova() compares the two fits (REML fits with the same fixed effects). Its
@@ -1752,8 +1944,8 @@ anova(mod.r, mod.f)
 #> mod.f: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
 #> 
 #>       npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)    
-#> mod.r    8 1385.6 1415.3 -684.82   1369.6                         
-#> mod.f    9 1360.0 1393.3 -670.98   1342.0 27.677  1  1.434e-07 ***
+#> mod.r    8 1481.7 1511.3 -732.84   1465.7                         
+#> mod.f    9 1419.3 1452.7 -700.67   1401.3 64.345  1  1.044e-15 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 
@@ -1763,13 +1955,13 @@ anova(mod.r, mod.f)
 # gives a parametric bootstrap p-value instead.
 pglmm_profile_LRT(mod.f, re.number = which(names(mod.f$ss) == "1|sp__@site__"))
 #> $LR
-#> [1] 27.67733
+#> [1] 64.34355
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 7.16665e-08
+#> [1] 5.2255e-16
 #> 
 #> $method
 #> [1] "profile"
@@ -1786,6 +1978,6 @@ mod.f.ml <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) 
                   REML = FALSE, s2.init = mod.f$ss^2)
 #> boundary (singular) fit: the variances of 1|sp, 1|sp__, 1|site__ are (close to) zero; see ?pglmm_is_singular
 mod.f.ml$logLik
-#> [1] -672.5558
+#> [1] -702.269
 # }
 ```

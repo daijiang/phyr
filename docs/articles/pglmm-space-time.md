@@ -16,7 +16,7 @@ pglmm()](https://daijiang.github.io/phyr/articles/pglmm.md).
 library(phyr)
 ```
 
-The spatial and temporal terms are new in phyr 1.9.8 and
+The spatial and temporal terms are new in phyr 1.9.9 and
 **experimental**: we compared their fits with those of sdmTMB and
 glmmTMB, but their defaults (e.g. of the mesh) and arguments may still
 change.
@@ -138,10 +138,10 @@ likelihood intervals of the variance and of the range:
 head(ranef(fit_sp)[["1|site__"]])
 #>   site   estimate
 #> 1   s1 -0.7386110
-#> 2  s10 -0.9527297
-#> 3 s100 -0.2042639
-#> 4  s11 -0.1293524
-#> 5  s12 -0.9524126
+#> 2  s10 -0.9527296
+#> 3 s100 -0.2042638
+#> 4  s11 -0.1293523
+#> 5  s12 -0.9524125
 #> 6  s13  0.6965336
 new_sites <- data.frame(sp = "sp1", site = c("a", "b"), X = c(2, 8), Y = c(2, 8), x = 0)
 predict(fit_sp, newdata = new_sites, allow.new.levels = TRUE)
@@ -441,7 +441,7 @@ summary(fit_ar2)
 #> Random effects:
 #>               Variance Std.Dev
 #> 1|sp           0.02584  0.1608
-#> 1|sp__         0.54854  0.7406
+#> 1|sp__         0.54853  0.7406
 #> 1|sp__@year__  1.19073  1.0912
 #> residual       0.43485  0.6594
 #> 

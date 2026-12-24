@@ -117,9 +117,8 @@ typical levels of the other grouping variables.
 Models fitted with `bayes = TRUE` get credible intervals, from samples
 of the posterior (see
 [`predict.communityPGLMM()`](https://daijiang.github.io/phyr/reference/predict.communityPGLMM.md);
-with `type = "random"`, of the joint posterior, which takes a few
-seconds or more; `ci_level = NA` gives the predictions without
-intervals).
+with `type = "random"`, of the joint posterior; `ci_level = NA` gives
+the predictions without intervals).
 [`ggeffects::ggemmeans()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)
 (`margin = "marginalmeans"`) works through emmeans.
 
@@ -162,7 +161,7 @@ terms(fit)
 #> attr(,"response")
 #> [1] 1
 #> attr(,".Environment")
-#> <environment: 0x74f218b348>
+#> <environment: 0x772db395e8>
 #> attr(,"predvars")
 #> list(freq, shade)
 #> attr(,"dataClasses")

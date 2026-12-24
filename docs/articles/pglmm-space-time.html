@@ -31,7 +31,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -94,7 +94,7 @@ the models are in the vignette <a href="pglmm.html">Usage of
 pglmm()</a>.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://daijiang.github.io/phyr/">phyr</a></span><span class="op">)</span></span></code></pre></div>
-<p>The spatial and temporal terms are new in phyr 1.9.8 and
+<p>The spatial and temporal terms are new in phyr 1.9.9 and
 <strong>experimental</strong>: we compared their fits with those of
 sdmTMB and glmmTMB, but their defaults (e.g. of the mesh) and arguments
 may still change.</p>
@@ -264,10 +264,10 @@ profile likelihood intervals of the variance and of the range:</p>
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="../reference/ranef.html">ranef</a></span><span class="op">(</span><span class="va">fit_sp</span><span class="op">)</span><span class="op">[[</span><span class="st">"1|site__"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   site   estimate</span></span>
 <span><span class="co">#&gt; 1   s1 -0.7386110</span></span>
-<span><span class="co">#&gt; 2  s10 -0.9527297</span></span>
-<span><span class="co">#&gt; 3 s100 -0.2042639</span></span>
-<span><span class="co">#&gt; 4  s11 -0.1293524</span></span>
-<span><span class="co">#&gt; 5  s12 -0.9524126</span></span>
+<span><span class="co">#&gt; 2  s10 -0.9527296</span></span>
+<span><span class="co">#&gt; 3 s100 -0.2042638</span></span>
+<span><span class="co">#&gt; 4  s11 -0.1293523</span></span>
+<span><span class="co">#&gt; 5  s12 -0.9524125</span></span>
 <span><span class="co">#&gt; 6  s13  0.6965336</span></span>
 <span><span class="va">new_sites</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="st">"sp1"</span>, site <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"a"</span>, <span class="st">"b"</span><span class="op">)</span>, X <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">8</span><span class="op">)</span>, Y <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">2</span>, <span class="fl">8</span><span class="op">)</span>, x <span class="op">=</span> <span class="fl">0</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_sp</span>, newdata <span class="op">=</span> <span class="va">new_sites</span>, allow.new.levels <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
@@ -543,7 +543,7 @@ the same <code>rho</code> by default
 <span><span class="co">#&gt; Random effects:</span></span>
 <span><span class="co">#&gt;               Variance Std.Dev</span></span>
 <span><span class="co">#&gt; 1|sp           0.02584  0.1608</span></span>
-<span><span class="co">#&gt; 1|sp__         0.54854  0.7406</span></span>
+<span><span class="co">#&gt; 1|sp__         0.54853  0.7406</span></span>
 <span><span class="co">#&gt; 1|sp__@year__  1.19073  1.0912</span></span>
 <span><span class="co">#&gt; residual       0.43485  0.6594</span></span>
 <span><span class="co">#&gt; </span></span>

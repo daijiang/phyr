@@ -326,23 +326,23 @@ summary(mod_bayes)
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -611.7          1121.6          1101.1 
+#>          -611.7          1121.8          1101.1 
 #> 
 #> Random effects:
-#>                  Variance Std.Dev lower.CI upper.CI
-#> 1|sp              2.68537  1.6387 1.385251   4.8083
-#> 1|sp__            0.63570  0.7973 0.006981   3.6623
-#> 1|site            0.03238  0.1800 0.000657   0.1548
-#> disturbance|sp    2.48429  1.5762 1.064376   4.9067
-#> disturbance|sp__  0.63296  0.7956 0.004942   4.0309
-#> 1|sp__@site       0.45251  0.6727 0.148350   1.0042
+#>                  Variance Std.Dev  lower.CI upper.CI
+#> 1|sp              2.68295  1.6380 1.3821172   4.8109
+#> 1|sp__            0.64636  0.8040 0.0071393   3.7355
+#> 1|site            0.03303  0.1817 0.0004006   0.1711
+#> disturbance|sp    2.48281  1.5757 1.0633525   4.9098
+#> disturbance|sp__  0.63565  0.7973 0.0053735   4.0233
+#> 1|sp__@site       0.45211  0.6724 0.1476234   1.0048
 #> 
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
-#>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -3.28101   0.46924 -4.30950 -2.44078
-#> disturbance  0.94642   0.43749  0.09569  1.83627
+#>               Value Std.Error lower.CI upper.CI
+#> (Intercept) -3.2806    0.4696  -4.3144  -2.4396
+#> disturbance  0.9471    0.4368   0.0986   1.8342
 ```
 
 “pc.prior.auto” is the default prior of
@@ -378,7 +378,7 @@ density). For the random effects these aren’t too meaningful, but they
 can help distinguish genuine effects in the fixed effects. If these
 credible intervals overlap zero in the fixed effects, the density will
 be plotted with a lighter color to suggest it is not a strong effect.
-Here, the credible interval of `disturbance` (0.1 to 1.84) is wider than
+Here, the credible interval of `disturbance` (0.1 to 1.83) is wider than
 its Wald interval from the maximum likelihood fit, and the evidence for
 an effect of disturbance is weaker than that for the species effects.
 
@@ -463,7 +463,7 @@ flavors of R², and supports `phyr`’s `pglmm` model object. Let’s try it!
 #> Models of class pglmm do not have a R2_resid method.
 #> Models of class pglmm with bayes = TRUE do not have a R2_lik method.
 #>   R2_pred 
-#> 0.4538241
+#> 0.4537029
 ```
 
 There we go! R²_(pred) = 0.47 for `mod` and 0.45 for `mod_bayes`! We can
@@ -526,9 +526,9 @@ roc_mod_bayes <- pROC::roc(obs_mod_bayes, pred_mod_bayes, percent = T,
 (roc_mod_bayes2 <- pROC::coords(roc_mod_bayes, "best", ret = c("sens", "spec"),
                            transpose = F) / 100)
 #>   sensitivity specificity
-#> 1   0.8807018   0.8347768
+#> 1   0.8807018    0.835443
 (TSS_bayes = roc_mod_bayes2[1, "sensitivity"] + roc_mod_bayes2[1, "specificity"] - 1)
-#> [1] 0.7154786
+#> [1] 0.7161448
 plot(ROCR::performance(ROCR::prediction(pred_mod_bayes, obs_mod_bayes), measure = "tpr", 
                         x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
@@ -555,10 +555,10 @@ roc_mod_bayes_no_phy <- pROC::roc(obs_mod_bayes_no_phy, pred_mod_bayes_no_phy,
 (roc_mod_bayes_no_phy2 <- pROC::coords(roc_mod_bayes_no_phy, "best", 
                                        ret = c("sens", "spec"), transpose = F) / 100)
 #>   sensitivity specificity
-#> 1   0.8666667   0.7981346
+#> 1   0.8666667   0.7988008
 (TSS_bayes_no_phy = roc_mod_bayes_no_phy2[1, "sensitivity"] + 
     roc_mod_bayes_no_phy2[1, "specificity"] - 1)
-#> [1] 0.6648012
+#> [1] 0.6654675
 plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_phy), 
                        measure = "tpr", x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
@@ -568,7 +568,7 @@ plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_
 Including species’ phylogenetic relationships in the model improved
 these measures. After dropping the phylogenetic random terms from the
 model, `AUC` decreased from 0.9323 to 0.9033 and `TSS` decreased from
-0.7155 to 0.6648. Note that they are calculated with the data used to
+0.7161 to 0.6655. Note that they are calculated with the data used to
 fit the models, and that a model with more random terms follows these
 data more closely; data left out of the fit (cross-validation) would be
 needed to compare how well the models predict new observations.

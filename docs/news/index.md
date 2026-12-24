@@ -1,8 +1,8 @@
 # Changelog
 
-## phyr 1.9.8
+## phyr 1.9.9
 
-This version includes the changes of phyr 1.5.0 to 1.9.7 below, which
+This version includes the changes of phyr 1.5.0 to 1.9.8 below, which
 were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Changes in results
@@ -146,23 +146,6 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   more false warnings that the optimizer did not converge when it is at
   the optimum but [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)
   reports a singular or false convergence.
-- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md): the
-  restarts for the local optima of a phylogenetic term and its
-  non-phylogenetic partner (e.g. `1|sp__` and `1|sp`) could miss a
-  better optimum when one of the two variances was at or near zero (in a
-  re-run of the simulations of Williams et al. 2025, 12 of 14,580 data
-  sets, with log-likelihoods lower than those of glmmTMB by up to 1.5).
-  These restarts now also start from larger variances, and a variance at
-  zero is checked with a few iterations instead of one evaluation.
-  Estimates can change in such data sets (always to a higher
-  likelihood); fits are up to 20% slower for small data sets.
-- `bayes = TRUE`: the default prior of the variances is now
-  `prior = "pc.prior.auto"`, a weakly informative penalized complexity
-  prior on their standard deviations, for all families (for random
-  slopes, per unit of the covariate). INLA’s default prior, which made
-  the posteriors of poorly identified variances collapse onto about
-  1e-4, is `prior = "inla.default"`; use it to reproduce earlier
-  results.
 - `bayes = TRUE`: the posterior means of the variances are computed from
   the marginals of the log precisions (INLA’s internal scale) instead of
   those of the precisions, whose long grids had inaccurate tails near
@@ -170,55 +153,6 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   spatial or phylogenetic partner) the means were too large, by a factor
   of about 3, and in rare fits by up to 1e6. Well identified variances
   change by about 1e-4 relative.
-- `bayes = TRUE`: the fixed effects no longer have shrinking priors: the
-  intercept has a flat prior, and the other coefficients a normal prior
-  with a standard deviation of `100 s / sd(x)`.
-  `bayes_options = list(control.fixed = list(prec = 0.001, prec.intercept = 1e-4))`
-  gives the former priors.
-- `bayes = TRUE`, non-gaussian families: the variational Bayes
-  correction of INLA applies to the same random variables with all code
-  paths (the levels of the terms with at most 30 levels), so the random
-  effects of these models can change slightly.
-- `bayes = TRUE`, zero-inflated families with `repulsion = TRUE`:
-  `ML.init = TRUE` and `control.inla = list(cmin = 0)` by default, which
-  makes these fits faster and more stable.
-- `REML = TRUE`, non-gaussian families: the standard errors of the fixed
-  effects include the uncertainty of the variances and dispersion
-  parameters, as glmmTMB (they were 3 to 4% too small for zero-inflated
-  models).
-- [`confint()`](https://rdrr.io/r/stats/confint.html): the profile
-  intervals are computed with a looser inner tolerance, and each limit
-  starts from the fit, so intervals can change in the last digits (in
-  our tests by less than 1e-4 relative). For zero-inflated models, whose
-  Laplace approximation can depend on the starting point, they can
-  change more, and the warning that the profile found a larger
-  log-likelihood may now appear.
-- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md):
-  the default optimizer is now `method = "lbfgs"`, with the analytic
-  gradient of the log-likelihood; estimates can change slightly (to as
-  high or higher log-likelihoods). The bootstrap data are drawn before
-  the replicates are fitted, so bootstrap results differ from earlier
-  versions for the same seed; `method = "bobyqa"` gives the earlier
-  fits.
-- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md):
-  the log-likelihood (and AIC, BIC) are those of the data in their
-  units, not of the standardized variates; the estimates do not change.
-- [`simulate()`](https://rdrr.io/r/stats/simulate.html) of
-  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
-  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  fits returns a data frame with one column per simulation, as for
-  [`lm()`](https://rdrr.io/r/stats/lm.html) and `lme4`, and restores the
-  random number generator when `seed` is given. Use
-  [`as.matrix()`](https://rdrr.io/r/base/matrix.html) for a matrix.
-- The results of
-  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) have
-  the same form for all code paths: `convcode` is 0 on success; `s2n`
-  and `s2r` are `numeric(0)` when there are no such terms; `B.se` and
-  `B.cov` are named; variances at the lower bound are reported as 0.
-- [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  no longer warns when the rows of the data are not in the order of the
-  tips (they are put in that order for the fit, and results are in the
-  order of the data).
 
 ### New features
 
@@ -367,69 +301,6 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   new sites and other times.
 - `bayes = TRUE` with `sparse_method = "flow"`:
   [`offset()`](https://rdrr.io/r/stats/offset.html) is now available.
-- `pglmm(ziformula = )`: the probability of zero inflation can depend on
-  covariates, as in `glmmTMB()`, for `poisson`, `nbinomial` and
-  `binomial` (logit link) models and the zero-inflated families (for
-  `bayes = TRUE`, see above). The coefficients are in `zi.coef`, with
-  `zi.se` and `zi.cov`;
-  [`predict()`](https://rdrr.io/r/stats/predict.html),
-  [`simulate()`](https://rdrr.io/r/stats/simulate.html),
-  [`confint()`](https://rdrr.io/r/stats/confint.html),
-  [`tidy()`](https://generics.r-lib.org/reference/tidy.html),
-  [`anova()`](https://rdrr.io/r/stats/anova.html), the likelihood ratio
-  tests, emmeans (`component = "zi"`) and ggeffects support them.
-- `family = "zeroinflated.binomial"` with `bayes = FALSE`.
-- `samp_var` argument: known sampling variances of gaussian
-  observations, for phylogenetic meta-analyses (as
-  [`metafor::rma.mv()`](https://wviechtb.github.io/metafor/reference/rma.mv.html),
-  and much faster with large phylogenies), and
-  [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
-  (I2 of each term, phylogenetic heritability, test of residual
-  heterogeneity), also shown by
-  [`summary()`](https://rdrr.io/r/base/summary.html).
-- `subset`, `na.action`, `contrasts`, `offset` and zero `weights`, as in
-  [`lm()`](https://rdrr.io/r/stats/lm.html),
-  [`glm()`](https://rdrr.io/r/stats/glm.html) and `lme4`.
-- Random terms with more than two grouping factors (`(1 | a/b/c)`,
-  `(1 | a:b:c)`), slopes without intercept written as in lme4
-  (`(x - 1 | sp)`), formulas given as strings, and
-  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
-  without `data` (variables from the environment of the formula).
-- glmmTMB family objects and names (`nbinom2()`, `beta_family()`,
-  `betabinomial()`, `Gamma(link = "log")`).
-- `bayes = TRUE`: all the families of `bayes = FALSE` (Gamma, beta,
-  beta-binomial, the probit and cloglog links), `ML.init = TRUE` and
-  prior `weights` for all families, repulsion with the sparse code,
-  `B.cov` as the posterior covariance matrix, `confint(level = )` at any
-  level, and [`predict()`](https://rdrr.io/r/stats/predict.html) with
-  posterior standard deviations and credible intervals
-  (`interval = "credible"`), also in
-  [`ggeffects::ggpredict()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html).
-- [`update()`](https://rdrr.io/r/stats/update.html) method,
-  [`weights()`](https://rdrr.io/r/stats/weights.html),
-  [`extractAIC()`](https://rdrr.io/r/stats/extractAIC.html) (so
-  [`drop1()`](https://rdrr.io/r/stats/add1.html) and
-  [`step()`](https://rdrr.io/r/stats/step.html) work with ML fits),
-  `as.data.frame(ranef())`, and ggeffects (`ggpredict()`,
-  `predict_response()`) and insight support.
-- [`confint()`](https://rdrr.io/r/stats/confint.html),
-  [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
-  and `cor_phylo(boot = )` run in parallel with `ncores` (new for
-  [`confint()`](https://rdrr.io/r/stats/confint.html) and
-  [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md);
-  default `getOption("phyr.ncores", 1)`): forked processes on Linux, R
-  sessions on macOS and Windows, or a plan of the future package. The
-  results do not depend on how they are run.
-- Errors and warnings name the function you called, and all conditions
-  have classes (`phyr_error`, `phyr_warning`, `phyr_message`, and
-  `phyr_message_hint`, `phyr_message_rows_dropped`,
-  `phyr_message_obs_term`, `phyr_message_boundary`,
-  `phyr_warning_species_dropped` for routine notices), so they can be
-  caught or muffled.
-- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) checks
-  the data before fitting, with clear errors for missing species,
-  mismatched labels (e.g. “sp 1” vs “sp1”), malformed `cov_ranef`,
-  infinite values, and responses that the family cannot take.
 - Errors, warnings and messages start with a colored symbol (a red `x`,
   a yellow `!` or a cyan `i`) in consoles that support colors, when the
   package cli is installed; `options(phyr.color = FALSE)` turns it off.
@@ -437,6 +308,15 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Faster
 
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  spatial
+  ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))
+  or temporal
+  ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md))
+  terms: the checks for better local optima of each range and `rho` stop
+  when they return to the solution already found, which makes these fits
+  about 5 to 25% faster with the same results (log-likelihoods within
+  0.001 in 2332 simulated data sets).
 - Models fitted with `bayes = TRUE`:
   [`predict()`](https://rdrr.io/r/stats/predict.html) with
   `se.fit = TRUE` or `interval`, `simulate(full = TRUE)` and
@@ -553,10 +433,6 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   observations: 177 to 80 MB for a binomial one). The methods that need
   them (e.g. standard errors of predictions) build them, which takes a
   fraction of a second for 300,000 observations.
-- [`confint()`](https://rdrr.io/r/stats/confint.html) is 1.2 to 1.6
-  times faster on one core, and about 2 to 3 times faster with 4 cores.
-- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
-  is 3 to 9 times faster with the new default `method = "lbfgs"`.
 
 ### Bug fixes
 
@@ -619,6 +495,173 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   simulated images were shown). The species and sites of these images
   are in the order of the tips of the phylogenies beside them (they were
   not when the tips of the phylogeny were numbered in another order).
+
+### Documentation
+
+- [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md) has a
+  section on spatial and temporal terms, and
+  [`?phyr`](https://daijiang.github.io/phyr/reference/phyr-package.md)
+  lists all the options of the package (`phyr.ncores` and `phyr.dense`
+  were missing).
+  [`?pglmm_mesh`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  said that the standard errors of gaussian models leave out the
+  uncertainty of the range: they include it.
+- The vignette “Performance benchmark” has the times of this version,
+  compared with those of phyr 1.9.1, and new comparisons with glmmTMB
+  and sdmTMB for small data, all families, and models of space and time.
+- New vignette, “Phylogenetic, spatial and temporal models with
+  pglmm()”: the spatial, temporal and space-time terms (moved from
+  “Usage of pglmm()”), and a model with phylogeny, space and time in
+  incomplete data, with the choice of its terms, predictions at new
+  sites and maps. “Usage of pglmm()” is in the order of an analysis:
+  fitting models, using the fitted models, special cases.
+
+## phyr 1.9.8
+
+### Changes in results
+
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md): the
+  restarts for the local optima of a phylogenetic term and its
+  non-phylogenetic partner (e.g. `1|sp__` and `1|sp`) could miss a
+  better optimum when one of the two variances was at or near zero (in a
+  re-run of the simulations of Williams et al. 2025, 12 of 14,580 data
+  sets, with log-likelihoods lower than those of glmmTMB by up to 1.5).
+  These restarts now also start from larger variances, and a variance at
+  zero is checked with a few iterations instead of one evaluation.
+  Estimates can change in such data sets (always to a higher
+  likelihood); fits are up to 20% slower for small data sets.
+- `bayes = TRUE`: the default prior of the variances is now
+  `prior = "pc.prior.auto"`, a weakly informative penalized complexity
+  prior on their standard deviations, for all families (for random
+  slopes, per unit of the covariate). INLA’s default prior, which made
+  the posteriors of poorly identified variances collapse onto about
+  1e-4, is `prior = "inla.default"`; use it to reproduce earlier
+  results.
+- `bayes = TRUE`: the fixed effects no longer have shrinking priors: the
+  intercept has a flat prior, and the other coefficients a normal prior
+  with a standard deviation of `100 s / sd(x)`.
+  `bayes_options = list(control.fixed = list(prec = 0.001, prec.intercept = 1e-4))`
+  gives the former priors.
+- `bayes = TRUE`, non-gaussian families: the variational Bayes
+  correction of INLA applies to the same random variables with all code
+  paths (the levels of the terms with at most 30 levels), so the random
+  effects of these models can change slightly.
+- `bayes = TRUE`, zero-inflated families with `repulsion = TRUE`:
+  `ML.init = TRUE` and `control.inla = list(cmin = 0)` by default, which
+  makes these fits faster and more stable.
+- `REML = TRUE`, non-gaussian families: the standard errors of the fixed
+  effects include the uncertainty of the variances and dispersion
+  parameters, as glmmTMB (they were 3 to 4% too small for zero-inflated
+  models).
+- [`confint()`](https://rdrr.io/r/stats/confint.html): the profile
+  intervals are computed with a looser inner tolerance, and each limit
+  starts from the fit, so intervals can change in the last digits (in
+  our tests by less than 1e-4 relative). For zero-inflated models, whose
+  Laplace approximation can depend on the starting point, they can
+  change more, and the warning that the profile found a larger
+  log-likelihood may now appear.
+- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md):
+  the default optimizer is now `method = "lbfgs"`, with the analytic
+  gradient of the log-likelihood; estimates can change slightly (to as
+  high or higher log-likelihoods). The bootstrap data are drawn before
+  the replicates are fitted, so bootstrap results differ from earlier
+  versions for the same seed; `method = "bobyqa"` gives the earlier
+  fits.
+- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md):
+  the log-likelihood (and AIC, BIC) are those of the data in their
+  units, not of the standardized variates; the estimates do not change.
+- [`simulate()`](https://rdrr.io/r/stats/simulate.html) of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  fits returns a data frame with one column per simulation, as for
+  [`lm()`](https://rdrr.io/r/stats/lm.html) and `lme4`, and restores the
+  random number generator when `seed` is given. Use
+  [`as.matrix()`](https://rdrr.io/r/base/matrix.html) for a matrix.
+- The results of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) have
+  the same form for all code paths: `convcode` is 0 on success; `s2n`
+  and `s2r` are `numeric(0)` when there are no such terms; `B.se` and
+  `B.cov` are named; variances at the lower bound are reported as 0.
+- [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  no longer warns when the rows of the data are not in the order of the
+  tips (they are put in that order for the fit, and results are in the
+  order of the data).
+
+### New features
+
+- `pglmm(ziformula = )`: the probability of zero inflation can depend on
+  covariates, as in `glmmTMB()`, for `poisson`, `nbinomial` and
+  `binomial` (logit link) models and the zero-inflated families (for
+  `bayes = TRUE`, since phyr 1.9.9). The coefficients are in `zi.coef`,
+  with `zi.se` and `zi.cov`;
+  [`predict()`](https://rdrr.io/r/stats/predict.html),
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html),
+  [`confint()`](https://rdrr.io/r/stats/confint.html),
+  [`tidy()`](https://generics.r-lib.org/reference/tidy.html),
+  [`anova()`](https://rdrr.io/r/stats/anova.html), the likelihood ratio
+  tests, emmeans (`component = "zi"`) and ggeffects support them.
+- `family = "zeroinflated.binomial"` with `bayes = FALSE`.
+- `samp_var` argument: known sampling variances of gaussian
+  observations, for phylogenetic meta-analyses (as
+  [`metafor::rma.mv()`](https://wviechtb.github.io/metafor/reference/rma.mv.html),
+  and much faster with large phylogenies), and
+  [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
+  (I2 of each term, phylogenetic heritability, test of residual
+  heterogeneity), also shown by
+  [`summary()`](https://rdrr.io/r/base/summary.html).
+- `subset`, `na.action`, `contrasts`, `offset` and zero `weights`, as in
+  [`lm()`](https://rdrr.io/r/stats/lm.html),
+  [`glm()`](https://rdrr.io/r/stats/glm.html) and `lme4`.
+- Random terms with more than two grouping factors (`(1 | a/b/c)`,
+  `(1 | a:b:c)`), slopes without intercept written as in lme4
+  (`(x - 1 | sp)`), formulas given as strings, and
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
+  without `data` (variables from the environment of the formula).
+- glmmTMB family objects and names (`nbinom2()`, `beta_family()`,
+  `betabinomial()`, `Gamma(link = "log")`).
+- `bayes = TRUE`: all the families of `bayes = FALSE` (Gamma, beta,
+  beta-binomial, the probit and cloglog links), `ML.init = TRUE` and
+  prior `weights` for all families, repulsion with the sparse code,
+  `B.cov` as the posterior covariance matrix, `confint(level = )` at any
+  level, and [`predict()`](https://rdrr.io/r/stats/predict.html) with
+  posterior standard deviations and credible intervals
+  (`interval = "credible"`), also in
+  [`ggeffects::ggpredict()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html).
+- [`update()`](https://rdrr.io/r/stats/update.html) method,
+  [`weights()`](https://rdrr.io/r/stats/weights.html),
+  [`extractAIC()`](https://rdrr.io/r/stats/extractAIC.html) (so
+  [`drop1()`](https://rdrr.io/r/stats/add1.html) and
+  [`step()`](https://rdrr.io/r/stats/step.html) work with ML fits),
+  `as.data.frame(ranef())`, and ggeffects (`ggpredict()`,
+  `predict_response()`) and insight support.
+- [`confint()`](https://rdrr.io/r/stats/confint.html),
+  [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  and `cor_phylo(boot = )` run in parallel with `ncores` (new for
+  [`confint()`](https://rdrr.io/r/stats/confint.html) and
+  [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md);
+  default `getOption("phyr.ncores", 1)`): forked processes on Linux, R
+  sessions on macOS and Windows, or a plan of the future package. The
+  results do not depend on how they are run.
+- Errors and warnings name the function you called, and all conditions
+  have classes (`phyr_error`, `phyr_warning`, `phyr_message`, and
+  `phyr_message_hint`, `phyr_message_rows_dropped`,
+  `phyr_message_obs_term`, `phyr_message_boundary`,
+  `phyr_warning_species_dropped` for routine notices), so they can be
+  caught or muffled.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) checks
+  the data before fitting, with clear errors for missing species,
+  mismatched labels (e.g. “sp 1” vs “sp1”), malformed `cov_ranef`,
+  infinite values, and responses that the family cannot take.
+
+### Faster
+
+- [`confint()`](https://rdrr.io/r/stats/confint.html) is 1.2 to 1.6
+  times faster on one core, and about 2 to 3 times faster with 4 cores.
+- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
+  is 3 to 9 times faster with the new default `method = "lbfgs"`.
+
+### Bug fixes
+
 - `pglmm_boot_LRT(ncores > 1)` crashed on macOS with Apple’s Accelerate
   BLAS (forked processes); it now uses R sessions there.
 - `cor_phylo(boot = )` gave different results depending on whether
@@ -677,14 +720,6 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Documentation
 
-- [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md) has a
-  section on spatial and temporal terms, and
-  [`?phyr`](https://daijiang.github.io/phyr/reference/phyr-package.md)
-  lists all the options of the package (`phyr.ncores` and `phyr.dense`
-  were missing).
-  [`?pglmm_mesh`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
-  said that the standard errors of gaussian models leave out the
-  uncertainty of the range: they include it.
 - [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md) is
   shorter: the details of the families, of how models are fitted and of
   the Bayesian fits are in the new topics
@@ -693,15 +728,6 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   and
   [`?"pglmm-bayes"`](https://daijiang.github.io/phyr/reference/pglmm-bayes.md).
   All help pages have examples.
-- The vignette “Performance benchmark” has the times of this version,
-  compared with those of phyr 1.9.1, and new comparisons with glmmTMB
-  and sdmTMB for small data, all families, and models of space and time.
-- New vignette, “Phylogenetic, spatial and temporal models with
-  pglmm()”: the spatial, temporal and space-time terms (moved from
-  “Usage of pglmm()”), and a model with phylogeny, space and time in
-  incomplete data, with the choice of its terms, predictions at new
-  sites and maps. “Usage of pglmm()” is in the order of an analysis:
-  fitting models, using the fitted models, special cases.
 - The vignette “Usage of pglmm()” starts with the data and a first
   model; the README no longer lists the changes of each version (see
   this file).

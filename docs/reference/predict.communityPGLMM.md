@@ -340,4 +340,30 @@ predict(fit_pa, newdata = newdat, type = "response", interval = "confidence")
 #> 1 0.3594783 0.1735678 0.5999582
 #> 2 0.4820189 0.2777127 0.6925195
 #> 3 0.4002902 0.1801850 0.6696455
+
+# bayes = TRUE: posterior standard deviations and credible intervals
+# \donttest{
+if (requireNamespace("INLA", quietly = TRUE)) {
+  fit_b <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
+    data = dat, family = "binomial", cov_ranef = list(sp = phy), bayes = TRUE
+  )
+  set.seed(1) # the intervals are from samples of the posterior
+  print(predict(fit_b, newdata = newdat, type = "response", interval = "credible"))
+  print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
+}
+#>       Y_hat     lower     upper
+#> 1 0.3167503 0.1302229 0.5674157
+#> 2 0.4901945 0.2637521 0.7375387
+#> 3 0.3725882 0.1259031 0.6840759
+#> $fit
+#>        Y_hat
+#> 1 -1.8267979
+#> 2 -1.2709353
+#> 3 -0.7150726
+#> 
+#> $se.fit
+#>         1         2         3 
+#> 0.5119753 0.4409759 0.5482071 
+#> 
+# }
 ```
