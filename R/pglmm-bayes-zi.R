@@ -98,7 +98,7 @@ pglmm_bayes_zi_ci <- function(fit, A, alpha) {
 # coefficients (posterior summaries), their covariance matrix and standard
 # deviations, 95% credible intervals (zi.coef.ci), and the probability of zero
 # inflation of each observation at these coefficients (zi)
-pglmm_bayes_zi_results <- function(out, zi.setup, marginal.summ) {
+pglmm_bayes_zi_results <- function(out, zi.setup, marginal.summ, weights = 1, priors.given = FALSE) {
   design <- zi.setup$design
   A <- zi.setup$A
   nm <- colnames(design$X)
@@ -109,7 +109,36 @@ pglmm_bayes_zi_results <- function(out, zi.setup, marginal.summ) {
   dimnames(V) <- list(nm, nm)
   ci <- pglmm_bayes_zi_ci(out, A, 0.025)
   dimnames(ci) <- list(nm, c("0.025quant", "0.975quant"))
-  list(zi = unname(stats::plogis(as.vector(design$X %*% coef) + design$offset)), zi.coef = coef, zi.cov = V,
+  zi <- unname(stats::plogis(as.vector(design$X %*% coef) + design$offset))
+  # (priors given by the user can be as narrow as they like)
+  if (!priors.given) pglmm_bayes_zi_warn(design$X %*% A, zi, s[, "sd"], zi.setup$hyper, weights, nm)
+  list(zi = zi, zi.coef = coef, zi.cov = V,
        zi.se = sqrt(diag(V)), zi.coef.ci = as.data.frame(ci), zi.scaling = A, ziformula = zi.setup$ziformula,
        zi.terms = design$terms, zi.xlevels = design$xlevels, zi.contrasts = design$contrasts)
+}
+
+# The standard errors of the coefficients of ziformula (se: of those of the columns
+# of Z) cannot be much smaller than if the zeros from zero inflation were known, a
+# logistic regression (prior.prec: with these precisions of the priors). Returns
+# whether each is: TRUE for some fits of 0/1 data, which hardly tell zero inflation
+# from a low probability, where the integration of INLA over the hyperparameters
+# fails, and of models with repulsion at a degenerate solution. (The ratio was at
+# least 1.05 for the other fits, and 0.1 to 0.54 for these.)
+pglmm_zi_se_impossible <- function(Z, zi, se, weights = 1, prior.prec = 0) {
+  known <- tryCatch(sqrt(diag(solve(crossprod(Z * sqrt(weights * zi * (1 - zi))) + diag(prior.prec, ncol(Z))))),
+                    error = function(e) NULL)
+  if (is.null(known)) return(rep(FALSE, ncol(Z)))
+  is.finite(se) & is.finite(known) & se < 0.6 * known
+}
+
+pglmm_bayes_zi_warn <- function(Z, zi, sd, hyper, weights, names) {
+  prior.prec <- vapply(hyper[seq_len(ncol(Z))], function(h) as.numeric(h$param[2]), 0)
+  bad <- pglmm_zi_se_impossible(Z, zi, sd, weights, prior.prec)
+  if (any(bad)) {
+    phyr_warn("The credible intervals of the coefficients of ziformula (", paste(names[bad], collapse = ", "),
+              ") are narrower than possible: INLA did not explore their posterior well, because the data hardly ",
+              "identify the zero inflation (e.g. with 0/1 data, a low probability gives the same zeros). Do not rely on them: ",
+              "compare with bayes = FALSE, or remove the zero inflation.")
+  }
+  invisible(any(bad))
 }

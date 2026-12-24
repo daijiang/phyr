@@ -1335,6 +1335,12 @@ pglmm_engine_laplace <- function(model) {
       zi.cov = zi.cov, zi.se = sqrt(diag(zi.cov)), ziformula = model$ziformula,
       zi.terms = zi.design$terms, zi.xlevels = zi.design$xlevels, zi.contrasts = zi.design$contrasts
     )
+    zi.weights <- if (is.null(model.data$prior.weights) || pglmm_trials_family(model$family)) 1 else model.data$prior.weights
+    if (any(bad.zi <- pglmm_zi_se_impossible(zi.design$X, zi$zi, zi$zi.se, zi.weights))) {
+      phyr_warn("The standard errors of the coefficients of ziformula (", paste(names(zi.coef)[bad.zi], collapse = ", "),
+                ") are smaller than possible: the fit is not reliable, e.g. at a degenerate solution, where the Laplace ",
+                "approximation breaks down. Simplify the random terms (e.g. without repulsion) or ziformula.")
+    }
     # (for refits and profiles: the model matrix of the estimated coefficients,
     # with phi)
     results$sparse$Zz <- zi.X

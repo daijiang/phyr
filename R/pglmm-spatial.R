@@ -460,3 +460,25 @@ pglmm_field_term_nested <- function(ctx, rt, term1, term2) {
     }
   )
 }
+
+# The names of the coordinates of a mesh (e.g. x and y) can be those of other
+# variables of the data (a covariate x): predict() then took these as the
+# locations of the sites. They are not used if their values in the data are others
+pglmm_mesh_check_vars <- function(cov_ranef, data) {
+  for (g in names(cov_ranef)) {
+    mesh <- cov_ranef[[g]]
+    if (!inherits(mesh, "pglmm_mesh") || is.null(mesh$coord.vars) || is.null(data[[g]])) next
+    vars <- intersect(mesh$coord.vars, names(data))
+    row <- match(as.character(data[[g]]), rownames(mesh$coords))
+    same <- vapply(vars, function(v) {
+      x <- data[[v]]
+      is.numeric(x) && all(abs(x - mesh$coords[row, match(v, mesh$coord.vars)]) <= 1e-8 * mesh$diameter, na.rm = TRUE)
+    }, TRUE)
+    if (all(same)) next
+    phyr_inform("The columns ", paste(vars[!same], collapse = ", "), " of the data are not the coordinates of ", g,
+                " given to pglmm_mesh() with the same names: predict() will not take the locations of new levels of ", g,
+                " from newdata. Give the coordinates other names (e.g. longitude and latitude) to predict them.")
+    cov_ranef[[g]]["coord.vars"] <- list(NULL)
+  }
+  cov_ranef
+}

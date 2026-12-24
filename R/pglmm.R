@@ -1352,6 +1352,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     data <- terms.info$data
     re.parsed <- terms.info$re.parsed
     pglmm_field_check_used(cov_ranef, re.parsed$terms)
+    cov_ranef <- pglmm_mesh_check_vars(cov_ranef, data)
     pglmm_cor_check_model(re.parsed$cor.pairs, family, bayes, sparse, has.sv, laplace)
     if (bayes) pglmm_cor_check_shift(re.parsed$cor.pairs, data)
   }

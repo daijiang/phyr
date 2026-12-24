@@ -171,7 +171,8 @@ linear predictor of the observations (with the observation-level term
 phylogeny that are not in the data (\code{allow.new.levels = TRUE}) are drawn
 with the variance of the term (of each sample), new species predicted
 from the phylogeny (\code{cov_ranef}) include their variance given the species
-of the data, and other new levels of phylogenetic terms give \code{NA}.
+of the data, new times or sites whose effect is not predicted (set to zero) are drawn
+with the variance of the term, and other new levels of phylogenetic terms give \code{NA}.
 \item Without random effects (\code{re.form = NA}), samples of the fixed effects
 from their posterior marginals with their posterior correlations (as
 \code{\link[=simulate]{simulate()}} with \code{re.form = NA}), so that the standard deviations are
@@ -189,8 +190,7 @@ each sample), not transformed standard errors. The predictions themselves
 are those without \code{se.fit} and \code{interval} (posterior summaries, not
 summaries of the samples). The samples are drawn with seeds from the
 random number generator of R: use \code{\link[=set.seed]{set.seed()}} for reproducible intervals.
-Samples of the joint posterior take a few seconds or more (one call of the
-inla program for each configuration of the hyperparameters).
+Samples of the joint posterior take a few seconds at most, except for large models.
 
 Predictions with \code{newdata} and random effects are only available for
 models with random terms specified in the formula (i.e. not via the

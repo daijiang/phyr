@@ -286,3 +286,48 @@ test_that("zero-inflated models with repulsion start from the ML fit, with cmin 
                                repulsion = TRUE, bayes = TRUE, bayes_options = bo))
   expect_identical(mp$inla.model$.args$control.inla$cmin, -Inf)
 })
+
+test_that("quantiles in bayes_options do not replace those of the results", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  m <- fit_bayes(y ~ x + (1 | sp__), s, bayes_options = list(num.threads = "1:1", quantiles = c(0.05, 0.5, 0.95)))
+  expect_equal(names(m$B.ci), c("0.025quant", "0.975quant"))
+  expect_true(all(c("0.05quant", "0.95quant") %in% names(m$inla.model$summary.fixed)))
+})
+
+test_that("ziformula with bayes = TRUE: warning for credible intervals narrower than possible, plot_bayes()", {
+  # (the check, for the se of a logistic regression with known zero inflation)
+  set.seed(1)
+  Z <- cbind(1, rnorm(300))
+  zi <- plogis(-0.7 + Z[, 2])
+  known <- sqrt(diag(solve(crossprod(Z * sqrt(zi * (1 - zi))))))
+  expect_equal(phyr:::pglmm_zi_se_impossible(Z, zi, known * c(1.05, 0.3)), c(FALSE, TRUE))
+  # (a narrow prior explains a small se)
+  expect_equal(phyr:::pglmm_zi_se_impossible(Z, zi, known * c(1.05, 0.3), prior.prec = c(0, 1e4)), c(FALSE, FALSE))
+
+  skip_if_no_inla()
+  skip_if_not_installed("ggridges")
+  s <- sim_bayes_data(nsp = 25, nsite = 8)
+  s$d$z <- rnorm(200)
+  s$d$count[rbinom(200, 1, plogis(-0.7 + s$d$z)) == 1] <- 0
+  expect_no_warning(m <- fit_bayes(count ~ x + (1 | sp__), s, family = "poisson", ziformula = ~z))
+  p <- plot_bayes(m, n_samp = 200)
+  expect_setequal(unique(p$data$var[p$data$effect_type == "Zero Inflation"]), c("(Intercept)", "z"))
+})
+
+test_that("bayes = TRUE: standard errors of the predictions at new times are those of bayes = FALSE", {
+  skip_if_no_inla()
+  s <- sim_bayes_data(nsp = 25, nsite = 12)
+  s$d$year <- as.integer(factor(s$d$site, levels = paste0("s", 1:12)))
+  s$d$y <- s$d$y + as.vector(stats::arima.sim(list(ar = 0.7), 12))[s$d$year]
+  train <- s$d[!s$d$year %in% c(6, 10), ]
+  new <- s$d[s$d$year == 6, ][1:3, ]
+  cov_ranef <- list(sp = s$phy, year = pglmm_ar1())
+  fit <- function(...) suppressWarnings(phyr::pglmm(y ~ x + (1 | sp__@year__), train, cov_ranef = cov_ranef, ...))
+  b <- fit(bayes = TRUE, bayes_options = list(num.threads = "1:1"))
+  m <- fit()
+  set.seed(1)
+  se <- lapply(list(b, m), function(z) predict(z, new, allow.new.levels = TRUE, se.fit = TRUE)$se.fit)
+  expect_true(all(is.finite(unlist(se[[1]]))))
+  expect_equal(unname(unlist(se[[1]])), unname(unlist(se[[2]])), tolerance = 0.25)
+})

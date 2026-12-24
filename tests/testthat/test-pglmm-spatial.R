@@ -744,3 +744,22 @@ test_that("the default mesh does not depend on the origin and the units of the c
     expect_equal(m$fit$B.se, ref$fit$B.se, tolerance = 1e-4)
   }
 })
+
+test_that("mesh coordinates with the names of other variables of the data", {
+  set.seed(3)
+  d <- expand.grid(rep = 1:8, site = paste0("s", 1:12), stringsAsFactors = FALSE)
+  d$x <- rnorm(96)
+  d$y <- d$x + rnorm(12)[as.integer(factor(d$site))] + rnorm(96)
+  xy <- data.frame(x = runif(12), y = runif(12), row.names = unique(d$site))
+  fit <- function(data, mesh) suppressWarnings(pglmm(y ~ x + (1 | site__), data, cov_ranef = list(site = mesh)))
+  # predict() took the covariate x and the response y as the locations
+  expect_message(m <- fit(d, pglmm_mesh(xy)), "are not the coordinates of site")
+  expect_equal(as.vector(predict(m, d[1:5, ])), as.vector(fitted(m))[1:5], tolerance = 1e-6)
+  # with their own names, new locations are predicted
+  d$lon <- xy[d$site, "x"]
+  d$lat <- xy[d$site, "y"]
+  msg <- testthat::capture_messages(m2 <- fit(d, pglmm_mesh(~ lon + lat, d, "site")))
+  expect_false(any(grepl("are not the coordinates", msg)))
+  expect_equal(m2$logLik, m$logLik)
+  expect_no_error(predict(m2, transform(d[1:2, ], site = "new", lon = 0.5, lat = 0.5), allow.new.levels = TRUE))
+})

@@ -442,7 +442,8 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   phylogeny that are not in the data (`allow.new.levels = TRUE`) are drawn
 #'   with the variance of the term (of each sample), new species predicted
 #'   from the phylogeny (`cov_ranef`) include their variance given the species
-#'   of the data, and other new levels of phylogenetic terms give `NA`.
+#'   of the data, new times or sites whose effect is not predicted (set to zero) are drawn
+#'   with the variance of the term, and other new levels of phylogenetic terms give `NA`.
 #' * Without random effects (`re.form = NA`), samples of the fixed effects
 #'   from their posterior marginals with their posterior correlations (as
 #'   [simulate()] with `re.form = NA`), so that the standard deviations are
@@ -459,8 +460,7 @@ fitted.communityPGLMM <- function(object, ...) {
 #' are those without `se.fit` and `interval` (posterior summaries, not
 #' summaries of the samples). The samples are drawn with seeds from the
 #' random number generator of R: use [set.seed()] for reproducible intervals.
-#' Samples of the joint posterior take a few seconds or more (one call of the
-#' inla program for each configuration of the hyperparameters).
+#' Samples of the joint posterior take a few seconds at most, except for large models.
 #'
 #' Predictions with `newdata` and random effects are only available for
 #' models with random terms specified in the formula (i.e. not via the
@@ -1290,7 +1290,12 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
         # (drawn with the variance of the term in each sample)
         est[new.level, ] <- draw_noise(term, sum(new.level)) * rep(sqrt(s2), each = sum(new.level))
       } else {
-        est[new.level, ] <- NA
+        # (a new time or site: with the variance of the term, as bayes = FALSE)
+        if (!is.null(field.term)) {
+          est[new.level, ] <- draw_noise(term, sum(new.level)) * sqrt(outer(field.new$var[new.level], s2))
+        } else {
+          est[new.level, ] <- NA
+        }
       }
     }
     # (missing levels: NA, or with allow.new.levels = TRUE, the random effect

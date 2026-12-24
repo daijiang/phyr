@@ -171,6 +171,8 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                                  bayes_options, calc.DIC, calc.WAIC, posterior.sample,
                                  return.fitted.marginals, y.scale)
   if (!is.null(zi.setup)) argus <- pglmm_bayes_zi_args(argus, zi.setup, base_family, Y, Ntrials)
+  # (the quantiles of the results)
+  if (!is.null(argus$quantiles)) argus$quantiles <- sort(unique(c(argus$quantiles, 0.025, 0.5, 0.975)))
   out <- do.call(INLA::inla, argus)
   if (any(is.cor)) out <- pglmm_bayes_cor_results(out, sparse_terms)
   if (y.scale != 1) {
@@ -225,7 +227,9 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   disp.name <- hyper.summ$disp.name
   disp <- hyper.summ$disp
   disp.ci <- hyper.summ$disp.ci
-  zi.results <- if (!is.null(zi.setup)) pglmm_bayes_zi_results(out, zi.setup, marginal.summ)
+  zi.results <- if (!is.null(zi.setup)) pglmm_bayes_zi_results(out, zi.setup, marginal.summ,
+                                                                  if (base_family == "poisson" && !is.null(prior.weights)) prior.weights else 1,
+                                                                  priors.given = !is.null(bayes_options$control.family$hyper))
   zeroinlated_param <- if (is.null(zi.setup)) hyper.summ$zi else zi.results$zi
   zeroinflated_param.ci <- hyper.summ$zi.ci
   hyper.terms <- hyper.summ$hyper.terms
@@ -1182,12 +1186,23 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
   }
   # (the warnings of this fit, e.g. at a variance of zero, are not those of
   # the model fitted: it only gives starting values)
-  ml <- try(suppressWarnings(suppressMessages(pglmm_fit(
+  degenerate <- FALSE
+  ml <- try(withCallingHandlers(suppressMessages(pglmm_fit(
     formula = formula, data = data, family = family, cov_ranef = cov_ranef,
     random.effects = random.effects, REML = REML, add.obs.re = add.obs.re, maxit = maxit,
     bayes = FALSE, sparse = TRUE, method = "Laplace", standardize_cov = standardize_cov,
     phylo_only = phylo_only, repulsion = repulsion, B.init = B.init, ziformula = ziformula
-  ))), silent = TRUE)
+  )), warning = function(w) {
+    if (grepl("degenerate solution|huge or not available|smaller than possible", conditionMessage(w))) degenerate <<- TRUE
+    tryInvokeRestart("muffleWarning")
+  }), silent = TRUE)
+  # (such a fit is a bad start: the posterior of the zero inflation of models with
+  # repulsion was then wrong)
+  if (degenerate) {
+    phyr_inform("The maximum likelihood fit of ML.init = TRUE is not reliable for these data: INLA starts from its default ",
+                "values.")
+    return(NULL)
+  }
   if (inherits(ml, "try-error")) {
     warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
             call. = FALSE)

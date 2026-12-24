@@ -142,14 +142,19 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
                         values_to = "val") |>
     dplyr::mutate(effect_type = "Fixed Effects")
   
+  zi_samps <- if (!is.null(x$zi.scaling)) {
+    draws <- pglmm_bayes_zi_draws(x$inla.model, x$zi.scaling, n_samp)
+    dplyr::tibble(var = rep(names(x$zi.coef), n_samp), val = as.vector(draws), effect_type = "Zero Inflation")
+  }
+
   # (key: the type of effect and the name, as a random term can have the name
   # of a fixed effect, e.g. a random slope x of a random.effects list; the
   # axis shows the name)
   sep <- "\u001f"
-  samps <- dplyr::bind_rows(random_samps, fixed_samps) |>
+  samps <- dplyr::bind_rows(random_samps, fixed_samps, zi_samps) |>
     dplyr::mutate(key = paste0(effect_type, sep, var),
                   effect_type = factor(effect_type, 
-                                   levels = c("Random Effects", "Fixed Effects")))
+                                   levels = c("Random Effects", "Fixed Effects", if (!is.null(zi_samps)) "Zero Inflation")))
   
   ci <- samps |>
     dplyr::group_by(key, var, effect_type) |>
@@ -191,7 +196,7 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
     ggplot2::geom_vline(xintercept = 0, linetype = 2, colour = "grey40") +
     ggplot2::scale_alpha_manual(values = c(0.8, 0.2)) +
     ggplot2::scale_fill_manual(values = rev(pal)) +
-    ggplot2::facet_wrap(~ effect_type, nrow = 2, scales = "free") +
+    ggplot2::facet_wrap(~ effect_type, nrow = if (is.null(zi_samps)) 2 else 3, scales = "free") +
     ggplot2::scale_y_discrete(labels = function(k) sub(paste0("^[^", sep, "]*", sep), "", k)) +
     ggplot2::ylab("") +
     ggplot2::xlab("Estimate") +

@@ -90,6 +90,9 @@ This version includes the changes of phyr 1.5.0 to 1.9.7 below, which were relea
 
 ## Bug fixes
 
+* `ziformula`: a warning when the standard errors of its coefficients are smaller than possible, i.e. smaller than if the zeros from zero inflation were known. With `bayes = TRUE`, the credible intervals were ten times too narrow, without a warning, for some 0/1 data; with `repulsion = TRUE`, some fits are at a degenerate solution. `ML.init = TRUE` does not start INLA from such fits.
+* `bayes = TRUE`: `bayes_options = list(quantiles = )` was an error after the fit; `predict(se.fit = TRUE)` and `interval` at new times or sites of `pglmm_ar1()` and `pglmm_mesh()` terms were `NA`; `marginal.summ = "mode"` gave warnings about `NaN`; `plot_bayes()` shows the coefficients of `ziformula`.
+* `pglmm_mesh()` with coordinates named as other variables of the data (e.g. a covariate `x` and a response `y`): `predict()` took these as the locations of the sites, an error. They are not used, with a message.
 * Gaussian models of `pglmm()` whose residual variance is estimated at (nearly) zero: the optimizer could stop short of the optimum (in 12 of 120 simulated data sets, by up to 1 log-likelihood unit); it now starts again from another scale.
 * `confint()` of gaussian models whose residual variance is estimated at (nearly) zero, e.g. with one observation for each level of a nested term, gave missing limits and a warning about a larger log-likelihood, from rounding errors.
 * `random.effects` taken from a model fitted with the sparse code (without covariance matrices): a clear error instead of "missing value where TRUE/FALSE needed".

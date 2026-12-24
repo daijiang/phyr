@@ -590,7 +590,10 @@ pglmm_bayes_inv_summary <- function(out, marginal.summ) {
         f.int <- internal.of(i)
         if (!is.null(f.int)) INLA::inla.emarginal(f.int, marg.int[[i]]) else INLA::inla.emarginal(to.var(i), marg[[i]])
       } else {
-        INLA::inla.mmarginal(INLA::inla.tmarginal(to.var(i), marg[[i]]))
+        # (from the internal scale too: the transformed marginals of the precisions
+        # had NaN in their tails)
+        f.int <- internal.of(i)
+        INLA::inla.mmarginal(if (is.null(f.int)) INLA::inla.tmarginal(to.var(i), marg[[i]]) else INLA::inla.tmarginal(f.int, marg.int[[i]]))
       }
     }, error = function(e) NA_real_)
     if (is.finite(v)) v else to.var(i)(hyper.ci[i])
