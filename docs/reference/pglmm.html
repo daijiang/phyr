@@ -233,6 +233,9 @@ group variables that are used as random terms with specified covariance matrices
 (without the two underscores, e.g. <code>list(sp = tree1, site = tree2)</code>). The actual object
 can be either a phylogeny with class "phylo" or a prepared covariance matrix. If it is a phylogeny,
 <code>pglmm</code> will prune it and then convert it to a covariance matrix assuming Brownian motion evolution.
+(The pruned tree starts at the most recent common ancestor of the species in the data. A covariance
+matrix is used as given: that of a larger tree also has the branch from the root of that tree to
+this ancestor, which can change the log-likelihood slightly.)
 <code>pglmm</code> then standardizes all covariance matrices as set by <code>standardize_cov</code> (by default,
 to a mean diagonal of one), and the estimated variances of these terms are on the scale of
 the standardized matrices (see "Standardization of the covariance matrices" in the
@@ -1133,12 +1136,14 @@ prior between -1 and 1), for one numeric covariate per term. Nested, spatial and
 models with <code>samp_var</code>, have independent terms only.</p>
 <p><strong>Center <code>x</code>.</strong> Independent terms assume that the correlation is zero where <code>x</code> is zero, so
 their fit depends on where that is: with a covariate far from zero (e.g. a temperature or a
-year), the variances and the standard error of the effect of <code>x</code> can be wrong. The fit of
-<code>(1 + x | sp)</code> does not depend on it, but its intercept variance and its correlation do: they
+year), the variances and the standard error of the effect of <code>x</code> can be wrong. The maximum
+likelihood fit of <code>(1 + x | sp)</code> does not depend on it (with <code>bayes = TRUE</code> it does, because the priors
+are those of the intercepts at <code>x = 0</code>, and a mean of <code>x</code> more than 10 standard deviations from zero is an
+error), but its intercept variance and its correlation do: they
 are for species at <code>x = 0</code>. <code>pglmm()</code> does not center the covariates of random slopes
 (their units do not matter). Center <code>x</code> at a meaningful value, such as its mean, and
 report it with the correlation. <code>pglmm()</code> shows a message, once per session, for
-independent terms with a covariate whose mean is more than one standard deviation from zero
+independent terms (with <code>bayes = TRUE</code>, also for correlated ones) with a covariate whose mean is more than one standard deviation from zero
 (except covariates with two values, such as 0/1); use <code>options(phyr.center.hint = FALSE)</code>
 to turn it off.</p>
 <p><strong>When to use the correlation.</strong> Including the random slope of the covariate of interest and
@@ -1502,13 +1507,13 @@ Methods in Ecology and Evolution 8:1192-1199. <a href="https://doi.org/10.1111/2
 <span class="r-in"><span><span class="co"># gives a parametric bootstrap p-value instead.</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="pglmm-profile-LRT.html">pglmm_profile_LRT</a></span><span class="op">(</span><span class="va">mod.f</span>, re.number <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/which.html" class="external-link">which</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">mod.f</span><span class="op">$</span><span class="va">ss</span><span class="op">)</span> <span class="op">==</span> <span class="st">"1|sp__@site__"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $LR</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 27.67719</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 27.67733</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $df</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $Pr</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 7.167157e-08</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 7.16665e-08</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $method</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "profile"</span>

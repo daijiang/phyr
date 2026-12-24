@@ -326,23 +326,23 @@ summary(mod_bayes)
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -611.7          1121.4          1101.2 
+#>          -611.8          1121.5          1101.1 
 #> 
 #> Random effects:
 #>                  Variance Std.Dev  lower.CI upper.CI
-#> 1|sp              2.68184  1.6376 1.3816205   4.8004
-#> 1|sp__            0.64839  0.8052 0.0072596   3.7453
-#> 1|site            0.03306  0.1818 0.0003839   0.1721
-#> disturbance|sp    2.48182  1.5754 1.0629315   4.9084
-#> disturbance|sp__  0.63709  0.7982 0.0054418   4.0307
-#> 1|sp__@site       0.45229  0.6725 0.1478951   1.0047
+#> 1|sp              2.67196  1.6346 1.3707268   4.7829
+#> 1|sp__            0.71771  0.8472 0.0086541   4.2095
+#> 1|site            0.03846  0.1961 0.0006713   0.1982
+#> disturbance|sp    2.48097  1.5751 1.0628866   4.8913
+#> disturbance|sp__  0.65486  0.8092 0.0065452   4.1119
+#> 1|sp__@site       0.45190  0.6722 0.1479196   1.0027
 #> 
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
-#>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -3.27957   0.46906 -4.31034 -2.44047
-#> disturbance  0.94582   0.43972  0.08936  1.83952
+#>               Value Std.Error lower.CI upper.CI
+#> (Intercept) -3.2749    0.4610  -4.2792  -2.4459
+#> disturbance  0.9459    0.4334   0.1058   1.8276
 ```
 
 “pc.prior.auto” is the default prior of
@@ -378,7 +378,7 @@ density). For the random effects these aren’t too meaningful, but they
 can help distinguish genuine effects in the fixed effects. If these
 credible intervals overlap zero in the fixed effects, the density will
 be plotted with a lighter color to suggest it is not a strong effect.
-Here, the credible interval of `disturbance` (0.09 to 1.84) is wider
+Here, the credible interval of `disturbance` (0.11 to 1.83) is wider
 than its Wald interval from the maximum likelihood fit, and the evidence
 for an effect of disturbance is weaker than that for the species
 effects.
@@ -464,7 +464,7 @@ flavors of R², and supports `phyr`’s `pglmm` model object. Let’s try it!
 #> Models of class pglmm do not have a R2_resid method.
 #> Models of class pglmm with bayes = TRUE do not have a R2_lik method.
 #>   R2_pred 
-#> 0.4534156
+#> 0.4536341
 ```
 
 There we go! R²_(pred) = 0.47 for `mod` and 0.45 for `mod_bayes`! We can
@@ -523,13 +523,13 @@ obs_mod_bayes = mod_bayes$data$pres
 roc_mod_bayes <- pROC::roc(obs_mod_bayes, pred_mod_bayes, percent = T,
                            direction = "<", levels = c(0,1))
 (AUC_bayes = pROC::auc(roc_mod_bayes))
-#> Area under the curve: 93.22%
+#> Area under the curve: 93.23%
 (roc_mod_bayes2 <- pROC::coords(roc_mod_bayes, "best", ret = c("sens", "spec"),
                            transpose = F) / 100)
 #>   sensitivity specificity
-#> 1   0.8877193   0.8267821
+#> 1   0.8807018    0.835443
 (TSS_bayes = roc_mod_bayes2[1, "sensitivity"] + roc_mod_bayes2[1, "specificity"] - 1)
-#> [1] 0.7145014
+#> [1] 0.7161448
 plot(ROCR::performance(ROCR::prediction(pred_mod_bayes, obs_mod_bayes), measure = "tpr", 
                         x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
@@ -568,8 +568,8 @@ plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_
 
 Including species’ phylogenetic relationships in the model improved
 these measures. After dropping the phylogenetic random terms from the
-model, `AUC` decreased from 0.9322 to 0.9033 and `TSS` decreased from
-0.7145 to 0.6648. Note that they are calculated with the data used to
+model, `AUC` decreased from 0.9323 to 0.9033 and `TSS` decreased from
+0.7161 to 0.6648. Note that they are calculated with the data used to
 fit the models, and that a model with more random terms follows these
 data more closely; data left out of the fit (cross-validation) would be
 needed to compare how well the models predict new observations.

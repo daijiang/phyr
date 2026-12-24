@@ -117,11 +117,15 @@ prep_dat_pglmm(
   `list(sp = tree1, site = tree2)`). The actual object can be either a
   phylogeny with class "phylo" or a prepared covariance matrix. If it is
   a phylogeny, `pglmm` will prune it and then convert it to a covariance
-  matrix assuming Brownian motion evolution. `pglmm` then standardizes
-  all covariance matrices as set by `standardize_cov` (by default, to a
-  mean diagonal of one), and the estimated variances of these terms are
-  on the scale of the standardized matrices (see "Standardization of the
-  covariance matrices" in the Details of
+  matrix assuming Brownian motion evolution. (The pruned tree starts at
+  the most recent common ancestor of the species in the data. A
+  covariance matrix is used as given: that of a larger tree also has the
+  branch from the root of that tree to this ancestor, which can change
+  the log-likelihood slightly.) `pglmm` then standardizes all covariance
+  matrices as set by `standardize_cov` (by default, to a mean diagonal
+  of one), and the estimated variances of these terms are on the scale
+  of the standardized matrices (see "Standardization of the covariance
+  matrices" in the Details of
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)).
   Group variables will be converted to factors and all covariance
   matrices will be rearranged so that rows and columns are in the same

@@ -196,15 +196,19 @@ pglmm(
   `list(sp = tree1, site = tree2)`). The actual object can be either a
   phylogeny with class "phylo" or a prepared covariance matrix. If it is
   a phylogeny, `pglmm` will prune it and then convert it to a covariance
-  matrix assuming Brownian motion evolution. `pglmm` then standardizes
-  all covariance matrices as set by `standardize_cov` (by default, to a
-  mean diagonal of one), and the estimated variances of these terms are
-  on the scale of the standardized matrices (see "Standardization of the
-  covariance matrices" in the Details of `pglmm()`). Group variables
-  will be converted to factors and all covariance matrices will be
-  rearranged so that rows and columns are in the same order as the
-  levels of their corresponding group variables. An element can also be
-  a mesh of the locations of the sites
+  matrix assuming Brownian motion evolution. (The pruned tree starts at
+  the most recent common ancestor of the species in the data. A
+  covariance matrix is used as given: that of a larger tree also has the
+  branch from the root of that tree to this ancestor, which can change
+  the log-likelihood slightly.) `pglmm` then standardizes all covariance
+  matrices as set by `standardize_cov` (by default, to a mean diagonal
+  of one), and the estimated variances of these terms are on the scale
+  of the standardized matrices (see "Standardization of the covariance
+  matrices" in the Details of `pglmm()`). Group variables will be
+  converted to factors and all covariance matrices will be rearranged so
+  that rows and columns are in the same order as the levels of their
+  corresponding group variables. An element can also be a mesh of the
+  locations of the sites
   ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)),
   for a spatial term, or the times of the levels
   ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)),
@@ -1353,15 +1357,19 @@ temporal terms, and models with `samp_var`, have independent terms only.
 **Center `x`.** Independent terms assume that the correlation is zero
 where `x` is zero, so their fit depends on where that is: with a
 covariate far from zero (e.g. a temperature or a year), the variances
-and the standard error of the effect of `x` can be wrong. The fit of
-`(1 + x | sp)` does not depend on it, but its intercept variance and its
-correlation do: they are for species at `x = 0`. `pglmm()` does not
-center the covariates of random slopes (their units do not matter).
-Center `x` at a meaningful value, such as its mean, and report it with
-the correlation. `pglmm()` shows a message, once per session, for
-independent terms with a covariate whose mean is more than one standard
-deviation from zero (except covariates with two values, such as 0/1);
-use `options(phyr.center.hint = FALSE)` to turn it off.
+and the standard error of the effect of `x` can be wrong. The maximum
+likelihood fit of `(1 + x | sp)` does not depend on it (with
+`bayes = TRUE` it does, because the priors are those of the intercepts
+at `x = 0`, and a mean of `x` more than 10 standard deviations from zero
+is an error), but its intercept variance and its correlation do: they
+are for species at `x = 0`. `pglmm()` does not center the covariates of
+random slopes (their units do not matter). Center `x` at a meaningful
+value, such as its mean, and report it with the correlation. `pglmm()`
+shows a message, once per session, for independent terms (with
+`bayes = TRUE`, also for correlated ones) with a covariate whose mean is
+more than one standard deviation from zero (except covariates with two
+values, such as 0/1); use `options(phyr.center.hint = FALSE)` to turn it
+off.
 
 **When to use the correlation.** Including the random slope of the
 covariate of interest and centering it matter more than the correlation.
@@ -1755,13 +1763,13 @@ anova(mod.r, mod.f)
 # gives a parametric bootstrap p-value instead.
 pglmm_profile_LRT(mod.f, re.number = which(names(mod.f$ss) == "1|sp__@site__"))
 #> $LR
-#> [1] 27.67719
+#> [1] 27.67733
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 7.167157e-08
+#> [1] 7.16665e-08
 #> 
 #> $method
 #> [1] "profile"

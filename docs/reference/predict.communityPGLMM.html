@@ -233,15 +233,16 @@ of an observation) is not the sum of the medians or modes of its parts.</p>
 standard deviations of the predictions, and <code>interval = "confidence"</code> (or
 its synonym <code>"credible"</code>) equal-tailed credible intervals, the quantiles
 \((1 - level) / 2\) and \((1 + level) / 2\), both from <code>nsamp</code> samples of the posterior:</p><ul><li><p>With the random effects (<code>re.form = NULL</code>), samples of the joint
-posterior distribution of the fixed and random effects
-(<code><a href="https://rdrr.io/pkg/INLA/man/posterior.sample.html" class="external-link">INLA::inla.posterior.sample()</a></code>, which needs a model fitted with
-<code>posterior.sample = TRUE</code>, the default), or with <code>newdata = NULL</code>, of the
+posterior distribution of the fixed and random effects (as those of
+<code><a href="https://rdrr.io/pkg/INLA/man/posterior.sample.html" class="external-link">INLA::inla.posterior.sample()</a></code>, but much faster; they need a model fitted
+with <code>posterior.sample = TRUE</code>, the default), or with <code>newdata = NULL</code>, of the
 linear predictor of the observations (with the observation-level term
 <code>1|obs</code>). As with <code>bayes = FALSE</code>, levels of random terms without
 phylogeny that are not in the data (<code>allow.new.levels = TRUE</code>) are drawn
 with the variance of the term (of each sample), new species predicted
 from the phylogeny (<code>cov_ranef</code>) include their variance given the species
-of the data, and other new levels of phylogenetic terms give <code>NA</code>.</p></li>
+of the data, new times or sites whose effect is not predicted (set to zero) are drawn
+with the variance of the term, and other new levels of phylogenetic terms give <code>NA</code>.</p></li>
 <li><p>Without random effects (<code>re.form = NA</code>), samples of the fixed effects
 from their posterior marginals with their posterior correlations (as
 <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> with <code>re.form = NA</code>), so that the standard deviations are
@@ -257,8 +258,7 @@ each sample), not transformed standard errors. The predictions themselves
 are those without <code>se.fit</code> and <code>interval</code> (posterior summaries, not
 summaries of the samples). The samples are drawn with seeds from the
 random number generator of R: use <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> for reproducible intervals.
-Samples of the joint posterior take a few seconds or more (one call of the
-inla program for each configuration of the hyperparameters).</p>
+Samples of the joint posterior take a few seconds at most, except for large models.</p>
 <p>Predictions with <code>newdata</code> and random effects are only available for
 models with random terms specified in the formula (i.e. not via the
 argument <code>random.effects</code> of <code><a href="pglmm.html">pglmm()</a></code>).</p>

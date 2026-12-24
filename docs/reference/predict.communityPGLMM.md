@@ -220,16 +220,18 @@ quantiles \\(1 - level) / 2\\ and \\(1 + level) / 2\\, both from `nsamp`
 samples of the posterior:
 
 - With the random effects (`re.form = NULL`), samples of the joint
-  posterior distribution of the fixed and random effects
-  ([`INLA::inla.posterior.sample()`](https://rdrr.io/pkg/INLA/man/posterior.sample.html),
-  which needs a model fitted with `posterior.sample = TRUE`, the
-  default), or with `newdata = NULL`, of the linear predictor of the
-  observations (with the observation-level term `1|obs`). As with
-  `bayes = FALSE`, levels of random terms without phylogeny that are not
-  in the data (`allow.new.levels = TRUE`) are drawn with the variance of
-  the term (of each sample), new species predicted from the phylogeny
-  (`cov_ranef`) include their variance given the species of the data,
-  and other new levels of phylogenetic terms give `NA`.
+  posterior distribution of the fixed and random effects (as those of
+  [`INLA::inla.posterior.sample()`](https://rdrr.io/pkg/INLA/man/posterior.sample.html),
+  but much faster; they need a model fitted with
+  `posterior.sample = TRUE`, the default), or with `newdata = NULL`, of
+  the linear predictor of the observations (with the observation-level
+  term `1|obs`). As with `bayes = FALSE`, levels of random terms without
+  phylogeny that are not in the data (`allow.new.levels = TRUE`) are
+  drawn with the variance of the term (of each sample), new species
+  predicted from the phylogeny (`cov_ranef`) include their variance
+  given the species of the data, new times or sites whose effect is not
+  predicted (set to zero) are drawn with the variance of the term, and
+  other new levels of phylogenetic terms give `NA`.
 
 - Without random effects (`re.form = NA`), samples of the fixed effects
   from their posterior marginals with their posterior correlations (as
@@ -250,9 +252,8 @@ those without `se.fit` and `interval` (posterior summaries, not
 summaries of the samples). The samples are drawn with seeds from the
 random number generator of R: use
 [`set.seed()`](https://rdrr.io/r/base/Random.html) for reproducible
-intervals. Samples of the joint posterior take a few seconds or more
-(one call of the inla program for each configuration of the
-hyperparameters).
+intervals. Samples of the joint posterior take a few seconds at most,
+except for large models.
 
 Predictions with `newdata` and random effects are only available for
 models with random terms specified in the formula (i.e. not via the

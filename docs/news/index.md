@@ -236,7 +236,10 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   correlated random intercepts and slopes, `(1 + x | sp)` (as `lme4`)
   and `(1 + x | sp__)` (one correlation for the phylogenetic values and
   one for the non-phylogenetic values), for all families, with
-  `bayes = FALSE` and `bayes = TRUE`.
+  `bayes = FALSE` and `bayes = TRUE`. With `bayes = FALSE`, the fit does
+  not depend on where the covariate is zero (e.g. raw years); with
+  `bayes = TRUE`, its mean should be near zero (an error over 10
+  standard deviations).
   [`VarCorr()`](https://daijiang.github.io/phyr/reference/VarCorr.md),
   [`summary()`](https://rdrr.io/r/base/summary.html),
   [`confint()`](https://rdrr.io/r/stats/confint.html),
@@ -432,6 +435,16 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Faster
 
+- Models fitted with `bayes = TRUE`:
+  [`predict()`](https://rdrr.io/r/stats/predict.html) with
+  `se.fit = TRUE` or `interval`, `simulate(full = TRUE)` and
+  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) of
+  spatial terms draw from the joint posterior with sparse matrices in R
+  instead of starting the INLA program for each of its 15 to 80
+  configurations, e.g. 0.1 instead of 12 seconds with 100 species, and 3
+  instead of 29 seconds with 1000 species and a nested term (6,000
+  observations). The draws have the same distribution, but are not the
+  same numbers for a given seed.
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with a
   mesh and a term such as `(1 | sp__@site__)`: the model with all the
   nodes of the mesh is no longer built only to decide that the one with
@@ -545,6 +558,38 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Bug fixes
 
+- `ziformula`: a warning when the standard errors of its coefficients
+  are smaller than possible, i.e. smaller than if the zeros from zero
+  inflation were known. With `bayes = TRUE`, the credible intervals were
+  ten times too narrow, without a warning, for some 0/1 data; with
+  `repulsion = TRUE`, some fits are at a degenerate solution.
+  `ML.init = TRUE` does not start INLA from such fits.
+- `bayes = TRUE`: `bayes_options = list(quantiles = )` was an error
+  after the fit; `predict(se.fit = TRUE)` and `interval` at new times or
+  sites of
+  [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  and
+  [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  terms were `NA`; `marginal.summ = "mode"` gave warnings about `NaN`;
+  [`plot_bayes()`](https://daijiang.github.io/phyr/reference/plot_bayes.md)
+  shows the coefficients of `ziformula`.
+- [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  with coordinates named as other variables of the data (e.g. a
+  covariate `x` and a response `y`):
+  [`predict()`](https://rdrr.io/r/stats/predict.html) took these as the
+  locations of the sites, an error. They are not used, with a message.
+- Gaussian models of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) whose
+  residual variance is estimated at (nearly) zero: the optimizer could
+  stop short of the optimum (in 12 of 120 simulated data sets, by up to
+  1 log-likelihood unit); it now starts again from another scale.
+- [`confint()`](https://rdrr.io/r/stats/confint.html) of gaussian models
+  whose residual variance is estimated at (nearly) zero, e.g. with one
+  observation for each level of a nested term, gave missing limits and a
+  warning about a larger log-likelihood, from rounding errors.
+- `random.effects` taken from a model fitted with the sparse code
+  (without covariance matrices): a clear error instead of “missing value
+  where TRUE/FALSE needed”.
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
   `family = "Gamma"` or `"beta"`: when a random term can take (nearly)
   all the residual variation (e.g. one observation per level of a nested
