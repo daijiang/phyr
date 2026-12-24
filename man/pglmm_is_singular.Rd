@@ -36,6 +36,9 @@ lower limit of zero).
 \code{pglmm()} and \code{pglmm_compare()} show a message when the fit is at the
 boundary (with \code{bayes = FALSE}), as \code{lme4::lmer()} does; use
 \code{options(phyr.boundary.message = FALSE)} to turn it off.
+
+The correlation of a random intercept and slope, \code{(1 + x | sp)}, estimated at -1 or 1 is
+also at the boundary; it is \code{"1+x|sp:cor"} in the terms.
 }
 \examples{
 set.seed(1)

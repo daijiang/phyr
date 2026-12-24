@@ -22,7 +22,9 @@
 #' of its range, the p-value is that of a mixture of chi-square distributions with 0 to
 #' `length(re.number)` degrees of freedom, with binomial weights (for one term, half the
 #' p-value of the chi-square test with one degree of freedom); a statistic of 0 gives a
-#' p-value of 1.
+#' p-value of 1. The correlation of an intercept and a slope, `(1 + x | sp)`, is not defined when one
+#' of the two variances is zero, and is tested with it: one more degree of freedom
+#' (for one term, the mixture of 1 and 2 degrees of freedom of Stram and Lee 1994).
 #'
 #' For the families other than gaussian, fitted with `method = "Laplace"` (the
 #' default), the
@@ -59,6 +61,8 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   par <- x$ss
   par[re.number] <- 0
   df <- length(re.number)
+  # the correlations with an intercept or slope whose variance is tested
+  n.cor <- sum(vapply(pglmm_cor_pairs(x), function(pair) any(pair %in% names(x$ss)[re.number]), TRUE))
 
   # sparse gaussian and Laplace fits: the profile likelihood, with the other
   # parameters optimized with the variances re.number at zero (as
@@ -69,7 +73,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
     if (anyNA(k) || "residual" %in% k) {
       phyr_abort("re.number must give random terms (positions in x$ss, without the residual).")
     }
-    return(pglmm_lrt_result(prof$ll0 - prof$prof(k, prof$zero[k]), df, "profile"))
+    return(pglmm_lrt_result(prof$ll0 - prof$prof(k, prof$zero[k]), df, "profile", n.cor))
   }
   # the other fits: the test is conditional on the estimates of the other
   # parameters, which are not estimated again; with other random terms that
@@ -174,15 +178,19 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
 # variances are on the boundary of their range; for df = 1, half the p-value of
 # the chi-square test with one degree of freedom). A statistic of (about) 0
 # gives a p-value of 1.
-pglmm_lrt_result <- function(lldiff, df, method) {
+# (with n.cor correlations that are not defined with these variances at zero,
+# n.cor more degrees of freedom in each part of the mixture: for one random
+# slope and its correlation, the mixture of 1 and 2 degrees of freedom of Stram
+# and Lee 1994)
+pglmm_lrt_result <- function(lldiff, df, method, n.cor = 0) {
   LR <- max(2 * lldiff, 0)
   Pr <- if (LR < 1e-8) {
     1
   } else {
-    k <- seq_len(df)
-    sum(stats::dbinom(k, df, 0.5) * stats::pchisq(LR, df = k, lower.tail = FALSE))
+    k <- (if (n.cor) 0 else 1):df
+    sum(stats::dbinom(k, df, 0.5) * stats::pchisq(LR, df = k + n.cor, lower.tail = FALSE))
   }
-  list(LR = LR, df = df, Pr = Pr, method = method)
+  list(LR = LR, df = df + n.cor, Pr = Pr, method = method)
 }
 
 #' Parametric bootstrap likelihood ratio test of nested models
@@ -436,6 +444,9 @@ print.pglmm_boot_LRT <- function(x, digits = 4, ...) {
 #' with `bayes = FALSE` (those of `ziformula`, or the intercept `logit(zi)` of a
 #' constant zi): Wald intervals on the logit scale, in rows named
 #' `"zi~(Intercept)"`, ... (as `glmmTMB`).
+#'
+#' The correlations of random intercepts and slopes, `(1 + x | sp)`, have profile
+#' likelihood intervals too, in rows named `"1+x|sp:cor"`.
 #'
 #' For models fitted with `bayes = TRUE`, the intervals are equal-tailed
 #' credible intervals: for `level = 0.95`, those reported by INLA (`B.ci`,
@@ -1134,7 +1145,7 @@ pglmm_bayes_ci <- function(object, bnames, vnames, alpha) {
     if (startsWith(internal, "log(Stdev)")) return(exp(2 * INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]])))
     if (startsWith(internal, "log(Range)")) return(exp(INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]])))
     # (AR1: log((1 + rho) / (1 - rho)))
-    if (startsWith(internal, "Rho_intern") || startsWith(internal, "Group rho_intern")) return(tanh(INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]]) / 2))
+    if (startsWith(internal, "Cor_intern") || startsWith(internal, "Rho_intern") || startsWith(internal, "Group rho_intern")) return(tanh(INLA::inla.qmarginal(c(alpha, 1 - alpha), marg.hyper[[k]]) / 2))
     exp(-INLA::inla.qmarginal(c(1 - alpha, alpha), marg.hyper[[k]]))
   }, c(0, 0)))
   rbind(parm.fixed, vr)

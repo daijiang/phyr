@@ -44,7 +44,9 @@ term with \code{\link[=anova]{anova()}}, or use \code{\link[=pglmm_boot_LRT]{pgl
 of its range, the p-value is that of a mixture of chi-square distributions with 0 to
 \code{length(re.number)} degrees of freedom, with binomial weights (for one term, half the
 p-value of the chi-square test with one degree of freedom); a statistic of 0 gives a
-p-value of 1.
+p-value of 1. The correlation of an intercept and a slope, \code{(1 + x | sp)}, is not defined when one
+of the two variances is zero, and is tested with it: one more degree of freedom
+(for one term, the mixture of 1 and 2 degrees of freedom of Stram and Lee 1994).
 
 For the families other than gaussian, fitted with \code{method = "Laplace"} (the
 default), the

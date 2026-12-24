@@ -140,11 +140,15 @@
 #'   be dropped by removing the \code{__} underscores. Thus, the form \code{(1|sp@site__)} excludes the phylogenetic
 #'   correlations among species, while the form \code{(1|sp__@site)} excludes the correlations among sites.
 #'
-#'   Note that correlated random terms are not allowed. For example,
-#'   \code{(x|g)} will be the same as \code{(0 + x|g)} in the \code{lme4::lmer} syntax. However,
-#'   \code{(x1 + x2|g)} won't work, so instead use  \code{(x1|g) + (x2|g)}, or
-#'   \code{(x1 + x2||g)}. As the random intercept and slope of \code{(1|g) + (x|g)} are
-#'   independent, the model depends on where \code{x} is zero: the variance among the levels
+#'   A random intercept and a random slope are correlated when they are written in one term,
+#'   \code{(1 + x|g)}, as in \code{lme4}, and independent in two, \code{(1|g) + (x|g)}. The
+#'   intercept must be written: \code{(x|g)} is the slope alone, \code{(0 + x|g)} in the
+#'   \code{lme4::lmer} syntax. \code{(1 + x|g__)} estimates two correlations, of the
+#'   phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
+#'   "Correlated intercepts and slopes". Terms with several covariates, \code{(x1 + x2|g)}, are
+#'   not available; use \code{(x1|g) + (x2|g)}, or \code{(x1 + x2||g)}.
+#'
+#'   With the independent random intercept and slope of \code{(1|g) + (x|g)}, the model depends on where \code{x} is zero: the variance among the levels
 #'   of \code{g} is that of the intercept plus \eqn{x^2} times that of the slope. With a 0/1
 #'   covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 #'   than in the control by construction. Center continuous covariates of random slopes
@@ -805,6 +809,27 @@
 #' non-phylogenetic term cannot be estimated is comparative data, with one row
 #' per species (next section).
 #'
+#' @section Correlated intercepts and slopes:
+#' With `(1 + x | sp)`, the intercept and the slope of `x` of each species have a correlation,
+#' which is estimated (e.g. positive when abundant species respond more to `x`). With
+#' `(1 + x | sp__)`, there are two: that of `1|sp__` and `x|sp__`, whose species values both
+#' follow the phylogeny, and that of `1|sp` and `x|sp`. The correlations are in `spatial$cor` of
+#' the fit, and in the results of [VarCorr()] and [confint()][confint.communityPGLMM()] (rows
+#' `"1+x|sp:cor"` and `"1+x|sp__:cor"`). They are available for all the families, with
+#' `bayes = FALSE` (`sparse = TRUE` or `method = "Laplace"`) and `bayes = TRUE` (with a uniform
+#' prior between -1 and 1), for one numeric covariate per term. Nested, spatial and temporal terms, and
+#' models with `samp_var`, have independent terms only.
+#'
+#' Independent terms assume that the correlation is zero where `x` is zero. If zero is far from
+#' the mean of `x`, this is seldom true, and the variances and the standard error of the
+#' effect of `x` can be wrong; the fit of `(1 + x | sp)` does not depend on where `x` is zero. When
+#' `x` is centered and there is no correlation, both models give similar results and
+#' the independent terms are faster. [anova()] of the two models tests the correlations.
+#'
+#' A correlation needs many species: with 30 species, the estimate of the phylogenetic one was at
+#' -1 or 1 in 19 to 29% of simulated data sets, so look at its interval, and
+#' prefer at least 50 species. It is not defined (`NA`) when one of the two variances is zero.
+#'
 #' @section Spatial and temporal terms:
 #' Random terms can also be autocorrelated in space or time, with the two underscores of
 #' phylogenetic terms and an element of `cov_ranef` that describes the locations or the times:
@@ -1301,6 +1326,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     data <- terms.info$data
     re.parsed <- terms.info$re.parsed
     pglmm_field_check_used(cov_ranef, re.parsed$terms)
+    pglmm_cor_check_model(re.parsed$cor.pairs, family, bayes, sparse, has.sv, laplace)
   }
   # the terms of the model, stored in the fitted model (named by term), so
   # that methods (ranef(), predict()) do not need to parse the term names
@@ -2033,6 +2059,10 @@ NULL
 #'   minutes instead of a few seconds for 500 species at 30 sites; see \code{ML.init}).
 #'
 #' @section Priors (`prior`):
+#'   The correlation of a random intercept and slope, \code{(1 + x|sp)}, has a uniform prior
+#'   between -1 and 1 with all the options; the priors of the two variances are those of
+#'   independent terms.
+#'
 #'   The prior of the variances of the random terms. Only used if
 #'   \code{bayes = TRUE}. There are currently four options:
 #'   "pc.prior.auto" (the default), a penalized complexity

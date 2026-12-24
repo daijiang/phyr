@@ -26,7 +26,10 @@
 # without parameters, e.g. that of a phylogeny); nested terms such as
 # 1|sp__@site__ have the Kronecker product of the fields of their two
 # variables (pglmm_field_kron()), with the parameters of both: a space-time
-# term 1|site__@year__, with a mesh and an AR1 field of time, has two.
+# term 1|site__@year__, with a mesh and an AR1 field of time, has two. The
+# correlation of the intercepts and slopes of (1 + x | sp) is the parameter of a
+# field over the columns of both terms (see pglmm_field_cor()), which has its
+# own name (name) and the number of its terms (n.terms).
 
 # The precision matrix (symmetric, sparse) of field for the parameters par
 pglmm_field_Q <- function(field, par = field$par) {
@@ -149,6 +152,7 @@ pglmm_field_spde <- function(mesh) {
 # phylogeny or the identity, with its log determinant logdetQ, as a factor of
 # the Kronecker products of nested terms
 pglmm_field_fixed <- function(Q, logdetQ) {
+  force(logdetQ) # (used by logdet() later, e.g. after a loop over terms)
   upper <- pglmm_field_upper(Q)
   n <- nrow(Q)
   values <- upper$x
@@ -297,7 +301,7 @@ pglmm_field_entry <- function(setup, k, name, field, logdetQ) {
   key.M <- setup$mi + as.numeric(setup$mj) * q.aux
   pos <- match((field$i + offset) + as.numeric(field$j + offset) * q.aux, key.M)
   if (anyNA(pos)) phyr_abort("internal error: the pattern of the spatial term ", name, " is not in that of M")
-  list(k = k, name = name, field = field, pos = pos, logdetQ = logdetQ,
+  list(k = k, name = if (is.null(field$name)) name else field$name, field = field, pos = pos, logdetQ = logdetQ,
        # (positions in setup$L of the entries of M^-1 needed)
        inv.pos = if (!is.null(setup$L)) pglmm_sparse_inv_pos(setup$L, setup$mi[pos], setup$mj[pos]),
        # (2 for the entries off the diagonal, in sums over all entries)
@@ -353,13 +357,15 @@ pglmm_field_par <- function(fields) {
 # For each parameter of pglmm_field_par(), its position after n.before other
 # parameters (par), and the positions of the variances of the terms that have
 # it (vars: those of the terms, after var.before other parameters), with its
-# bounds, for pglmm_optim_corners()
+# bounds, for pglmm_optim_corners() (all: whether it needs all of them, see
+# pglmm_field_defined())
 pglmm_field_vars <- function(fields, n.before, var.before = 0L) {
   index <- pglmm_field_index(fields)
   field.par <- pglmm_field_par(fields)
   lapply(seq_len(pglmm_field_n_par(index)), function(p) {
     list(par = n.before + p, bounds = c(field.par$lower[[p]], field.par$upper[[p]]),
-         vars = var.before + vapply(fields[pglmm_field_members(fields, index, p)$fields], function(f) f$k, 1L))
+         vars = var.before + unlist(lapply(fields[pglmm_field_members(fields, index, p)$fields], pglmm_field_ks)),
+         all = grepl(":atanh.cor$", names(field.par$par)[p]))
   })
 }
 
@@ -372,7 +378,7 @@ pglmm_field_directions <- function(fields, setup, v) {
   dQv <- Qi.dQv <- matrix(0, setup$q, pglmm_field_n_par(index))
   for (i in seq_along(fields)) {
     f <- fields[[i]]
-    cols.k <- setup$cols[[f$k]]
+    cols.k <- pglmm_field_cols(f, setup)
     for (l in which(!is.na(index[[i]]))) {
       direction <- pglmm_field_direction(f, v[cols.k], l)
       if (is.null(direction)) return(NULL)
@@ -455,7 +461,7 @@ pglmm_field_LL_grad <- function(setup, fields, evaluation, REML,
     dQ.values <- field$dvalues(field$par) # one column per parameter
     dlogdetQ <- field$dlogdet(field$par, f$state)
     tr.Minv.dQ <- as.vector(crossprod(f$mult * Minv.fields[[i.field]], dQ.values))
-    U.k <- evaluation$U[setup$cols[[f$k]], , drop = FALSE]
+    U.k <- evaluation$U[pglmm_field_cols(f, setup), , drop = FALSE]
     vapply(seq_len(ncol(dQ.values)), function(l) {
       dG <- crossprod(U.k, pglmm_field_dQ_mult(field, U.k, l, dQ.values))
       dG.X <- dG[cols.X, cols.X, drop = FALSE]
@@ -506,6 +512,9 @@ pglmm_field_warn_bound <- function(par, field.par) {
   at.lower <- abs(par - field.par$lower) < 1e-3 & !(field.par$null.lower %in% TRUE)
   at.upper <- abs(par - field.par$upper) < 1e-3
   at.bound <- at.lower | at.upper
+  # (a correlation of 1 or -1: a singular fit, as with lme4, for which
+  # another model may do; its message, pglmm_boundary_message())
+  at.bound <- at.bound & !grepl(":atanh.cor$", names(par))
   if (!any(at.bound)) return(invisible())
   # (the names of the parameters reported: "range of site", "rho of 1|year__")
   name <- names(par)
@@ -602,7 +611,7 @@ pglmm_field_bcov <- function(setup, fields, theta, par, scale.factors, REML) {
   field.par <- pglmm_field_par(fields)
   unit <- 1 / sqrt(scale.factors)
   on <- theta * sqrt(scale.factors) > 1e-4
-  used <- vapply(pglmm_field_vars(fields, 0L), function(f) any(on[f$vars]), TRUE)
+  used <- vapply(pglmm_field_vars(fields, 0L), pglmm_field_defined, TRUE, on = on)
   keep <- c(which(on), if (length(par)) {
     n.terms + which(par > field.par$lower + 1e-3 & par < field.par$upper - 1e-3 & used)
   })
@@ -689,8 +698,8 @@ pglmm_field_summary <- function(fields, par) {
     members <- pglmm_field_members(fields, index, p)
     if (length(members$fields) > 1) shared[[members$name]] <- vapply(fields[members$fields], function(f) f$name, "")
   }
-  list(range = of("range", natural), rho = of("rho", natural), par = par,
-       estimated = list(range = of("range", estimated), rho = of("rho", estimated)),
+  list(range = of("range", natural), rho = of("rho", natural), cor = of("cor", natural), par = par,
+       estimated = list(range = of("range", estimated), rho = of("rho", estimated), cor = of("cor", estimated)),
        shared = if (length(shared)) shared)
 }
 
@@ -859,7 +868,8 @@ pglmm_field_fit_terms <- function(object, lazy = FALSE) {
 # terms of a fit (bayes = FALSE or TRUE), Z Q^-1 Z' at the estimated (or fixed)
 # ranges and correlations, relative to the variances of the terms; named by term
 pglmm_field_obs_cov <- function(object) {
-  terms <- Filter(function(z) !is.null(z$field), pglmm_field_fit_terms(object))
+  # (not the correlated intercepts and slopes: each term has its own matrix)
+  terms <- Filter(function(z) !is.null(z$field) && is.null(z$field$n.terms), pglmm_field_fit_terms(object))
   names(terms) <- vapply(terms, function(z) z$name, "")
   lapply(terms, function(z) {
     par <- z$field$par
@@ -885,7 +895,7 @@ pglmm_field_restore <- function(object, setup, start = c("default", "fit")) {
   start <- match.arg(start)
   terms <- pglmm_field_fit_terms(object)
   lapply(object$sparse$fields, function(f) {
-    field <- terms[[f$name]]$field
+    field <- terms[[f$k]]$field
     if (is.null(f$pos)) { # (fits estimated with reduced terms, pglmm_setup_parts())
       par <- replace(field$par, seq_along(field$par), f$par)
       f <- pglmm_field_entry(setup, f$k, f$name, field, field$logdet(field$factor(par)))[c("k", "name", "pos", "logdetQ", "mult", "field")]
@@ -1026,10 +1036,10 @@ pglmm_field_profile_info <- function(object) {
        s.upper = exp(k * pick("upper", 1)), k = k, what = pick("what", ""), unit = pick("unit", 1))
 }
 
-# The parameter reported (range, rho) for the profile scale s = exp(k par) of
+# The parameter reported (range, rho, cor) for the profile scale s = exp(k par) of
 # pglmm_field_profile_info()
 pglmm_field_natural_of_s <- function(what, s, unit = 1) {
-  ifelse(what == "rho", pglmm_ar1_rho((s - 1) / (s + 1), unit), s)
+  ifelse(what == "rho", pglmm_ar1_rho((s - 1) / (s + 1), unit), ifelse(what == "cor", (s - 1) / (s + 1), s))
 }
 
 # nsim draws (columns) of the spatial term term_name (of variance s2) at the

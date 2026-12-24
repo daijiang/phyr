@@ -468,6 +468,20 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
         r$conf.high <- sqrt(pmax(r$conf.high, 0))
       }
     }
+    # (the correlations of random intercepts and slopes)
+    cor <- pglmm_cor_values(x)
+    if (length(cor)) {
+      r.cor <- r[rep(1, length(cor)), ]
+      r.cor$group <- names(cor)
+      r.cor$term <- "cor"
+      r.cor$estimate <- unname(cor)
+      if (conf.int) r.cor[c("conf.low", "conf.high")] <- ci[paste0(names(cor), ":cor"), , drop = FALSE]
+      if (labels == "broom.mixed") {
+        r.cor$group <- sub("^[^|]*[|]", "", names(cor))
+        r.cor$term <- paste0("cor__(Intercept).", sub("^1[+]", "", sub("[|].*$", "", names(cor))))
+      }
+      r <- rbind(r, r.cor)
+    }
     out$ran_pars <- r
   }
   comp <- if (!is.null(out$zi)) rep(ifelse(names(out) == "zi", "zi", "cond"), vapply(out, nrow, 1L))
@@ -1223,7 +1237,9 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
 #' @return A data frame with one row for each random term (and the residual
 #'   for gaussian models), with columns `Variance` and `Std.Dev`, and for
 #'   `bayes = TRUE`, `lower.CI` and `upper.CI` (95% credible interval of the
-#'   variance). The dispersion parameters of the other families are not
+#'   variance). With correlated random intercepts and slopes, `(1 + x | sp)`, the
+#'   column `Corr` has the correlation of each slope with its intercept (`NA` for
+#'   the other terms, and when one of the two variances is zero). The dispersion parameters of the other families are not
 #'   included (see `theta`, `shape`, `phi` and `zi` of the fitted model, and
 #'   [sigma.communityPGLMM()]).
 #' @seealso [ranef()] for the estimates of each level of the random terms.
@@ -1283,6 +1299,12 @@ VarCorr.communityPGLMM <- function(x, sigma = 1, ...) {
     w <- w[re.names, ] # print in the same order of random terms
   } else {
     row.names(w) <- re.names
+  }
+  # (the correlation of a random slope with its intercept, (1 + x | sp))
+  cor <- pglmm_cor_values(object)
+  if (length(cor)) {
+    w$Corr <- NA_real_
+    w[vapply(pglmm_cor_pairs(object), `[`, "", 2), "Corr"] <- cor
   }
 
   w
@@ -1378,6 +1400,7 @@ pglmm_print_summary <- function(x, digits) {
 
   cat("\nRandom effects:\n")
   w <- VarCorr(x)
+  w$Corr <- NULL # (in a table of their own, with their credible intervals)
   print(w, digits = digits)
   if (!is.null(x$spatial)) pglmm_print_fields(x, digits)
   # (I2 of the terms and test of residual heterogeneity, with known sampling variances)
@@ -1497,6 +1520,9 @@ pglmm_fit_title <- function(x) {
 #' boundary (with `bayes = FALSE`), as `lme4::lmer()` does; use
 #' `options(phyr.boundary.message = FALSE)` to turn it off.
 #'
+#' The correlation of a random intercept and slope, `(1 + x | sp)`, estimated at -1 or 1 is
+#' also at the boundary; it is `"1+x|sp:cor"` in the terms.
+#'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param tol Tolerance: a term is at the boundary when its standard deviation
 #'   (for an average level, i.e. with the mean diagonal of its covariance
@@ -1526,7 +1552,7 @@ pglmm_is_singular <- function(x, tol = 1e-4) {
 # the levels of the term (the scale factor), which is far from one for
 # covariance matrices that are not standardized or for large phylogenies
 # standardized to a determinant of one
-pglmm_boundary_terms <- function(x, tol = 1e-4) {
+pglmm_zero_terms <- function(x, tol = 1e-4) {
   if (pglmm_is_bayes(x) || is.null(x$ss)) return(character(0))
   sd.terms <- abs(x$ss)
   sd.terms <- sd.terms[names(sd.terms) != "residual"]
@@ -1543,14 +1569,28 @@ pglmm_boundary_terms <- function(x, tol = 1e-4) {
   names(sd.terms)[is.finite(sd.terms) & sd.terms * sqrt(scale.factors) < tol]
 }
 
+# These terms, and the correlations of intercepts and slopes at 1 or -1 (up to
+# the bound of their estimates): "1+x|sp:cor"
+pglmm_boundary_terms <- function(x, tol = 1e-4) {
+  cor <- pglmm_cor_values(x, tol)
+  if (!length(cor)) return(pglmm_zero_terms(x, tol))
+  c(pglmm_zero_terms(x, tol), paste0(names(cor), rep(":cor", length(cor)))[!is.na(cor) & abs(cor) > pglmm_cor_max - 1e-6])
+}
+
 # Message of pglmm() and pglmm_compare() for a fit at the boundary
 pglmm_boundary_message <- function(x) {
   if (!isTRUE(getOption("phyr.boundary.message", TRUE))) return(invisible(NULL))
   b <- pglmm_boundary_terms(x)
+  is.cor <- grepl(":cor$", b)
+  part <- function(b, what, value) {
+    if (length(b)) paste0("the ", what, if (length(b) > 1) "s", " of ", paste(b, collapse = ", "),
+                          if (length(b) > 1) " are" else " is", " (close to) ", value)
+  }
   if (length(b)) {
-    phyr_inform("boundary (singular) fit: the variance", if (length(b) > 1) "s", " of ",
-                paste(b, collapse = ", "), if (length(b) > 1) " are" else " is",
-                " (close to) zero; see ?pglmm_is_singular", class = "phyr_message_boundary")
+    phyr_inform("boundary (singular) fit: ",
+                paste(c(part(b[!is.cor], "variance", "zero"), part(sub(":cor$", "", b[is.cor]), "correlation", "1 or -1")),
+                      collapse = "; "),
+                "; see ?pglmm_is_singular", class = "phyr_message_boundary")
   }
   invisible(NULL)
 }
@@ -1559,7 +1599,7 @@ pglmm_boundary_message <- function(x) {
 # ranges and the AR1 correlations (rho), estimated or fixed, with the 95%
 # credible intervals of the estimated ones for bayes = TRUE
 pglmm_print_fields <- function(x, digits) {
-  for (what in c("range", "rho")) {
+  for (what in c("range", "rho", "cor")) {
     values <- x$spatial[[what]]
     if (!length(values)) next
     estimated <- if (pglmm_is_bayes(x)) {
@@ -1567,12 +1607,13 @@ pglmm_print_fields <- function(x, digits) {
     } else if (!is.null(x$spatial$estimated[[what]])) {
       x$spatial$estimated[[what]][names(values)]
     } else {
-      paste0(names(values), ":", if (what == "range") "log.range" else "atanh.rho") %in% names(x$spatial$par)
+      paste0(names(values), ":", if (what == "range") "log.range" else paste0("atanh.", what)) %in% names(x$spatial$par)
     }
-    cat("\n", if (what == "range") "Range of the spatial terms" else "Correlation of the AR1 terms (rho)",
-        if (all(estimated)) " (estimated)" else if (!any(estimated)) " (fixed)", ":\n", sep = "")
+    cat("\n", switch(what, range = "Range of the spatial terms", rho = "Correlation of the AR1 terms (rho)",
+                     cor = "Correlation of the random intercepts and slopes"),
+        if (what == "cor") "" else if (all(estimated)) " (estimated)" else if (!any(estimated)) " (fixed)", ":\n", sep = "")
     tab <- data.frame(values, row.names = names(values))
-    names(tab) <- if (what == "range") "Range" else "rho"
+    names(tab) <- c(range = "Range", rho = "rho", cor = "Corr")[[what]]
     if (!all(estimated) && any(estimated)) tab$estimated <- estimated
     if (pglmm_is_bayes(x)) {
       tab$lower.CI <- NA_real_
@@ -1586,12 +1627,15 @@ pglmm_print_fields <- function(x, digits) {
       undefined <- vapply(names(values), function(term) {
         members <- Filter(function(z) term %in% z, x$spatial$shared)
         members <- unique(c(term, unlist(members)))
+        if (what == "cor") return(is.na(pglmm_cor_values(x)[[term]]))
         isTRUE(estimated[[match(term, names(values))]]) && all(x$ss[members] <= 0)
       }, TRUE)
       tab[undefined, 1] <- NA
     }
     print(tab, digits = digits)
-    if (!pglmm_is_bayes(x) && any(undefined)) cat("(NA: not defined, the variance of the term is zero)\n")
+    if (!pglmm_is_bayes(x) && any(undefined)) {
+      cat("(NA: not defined, ", if (what == "cor") "a" else "the", " variance of the term is zero)\n", sep = "")
+    }
   }
   # (the terms that share their range or rho, pglmm_mesh(share_range = TRUE)
   # and pglmm_ar1(share_rho = TRUE))

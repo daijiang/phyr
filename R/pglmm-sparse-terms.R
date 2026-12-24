@@ -47,6 +47,8 @@ pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag
     else pglmm_sparse_term_simple(ctx, rt)
   })
   names(terms) <- vapply(terms, function(z) z$name, "")
+  # (the correlated intercepts and slopes)
+  terms <- pglmm_cor_join(terms, re.parsed$cor.pairs)
   # non-nested terms first, as the parameters (ss) of the default code
   ord <- order(vapply(terms, function(z) z$nested, TRUE))
   list(terms = terms[ord], formula.order = order(ord),

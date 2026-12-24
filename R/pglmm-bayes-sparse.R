@@ -68,7 +68,7 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
   }
   # (INLA does not share the range of several terms, see pglmm_mesh(share_range
   # = ): each has its own; the terms are fitted separately anyway)
-  share <- unlist(lapply(tm$terms, function(z) if (!is.null(z$field)) {
+  share <- unlist(lapply(tm$terms, function(z) if (!is.null(z$field) && is.null(z$field$n.terms)) {
     pars <- pglmm_field_pars(z$field)
     unique(pars$share[!pars$fixed & !is.na(pars$share)])
   }))
@@ -78,7 +78,15 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
                 " has its own range or rho (INLA cannot share one between terms; pglmm_mesh(share_range = FALSE) or ",
                 "pglmm_ar1(share_rho = FALSE) gives the same model without this message).")
   }
-  out <- lapply(tm$terms[tm$formula.order], function(z) {
+  terms <- tm$terms[tm$formula.order]
+  out <- lapply(seq_along(terms), function(k) {
+    z <- terms[[k]]
+    # (correlated intercepts and slopes, next to each other)
+    for (first in setdiff(c(k, k - 1L), 0L)) {
+      if (!is.null(terms[[first]]$field$n.terms)) {
+        return(pglmm_bayes_cor_terms(terms[[first]], terms[[first + 1L]], n, function(z) report(z, FALSE))[[k - first + 1L]])
+      }
+    }
     if (!is.null(z$field)) return(pglmm_bayes_field_term(z)) # (a spatial or temporal term)
     if (sparse_method == "flow" && !is.null(z$flow)) {
       n.flow.cols <- length(z$flow$C)
@@ -117,6 +125,8 @@ pglmm_bayes_sparse_latent <- function(out, sparse_terms, n) {
       labels.k <- if (is.data.frame(term.k$labels)) term.k$labels else data.frame(branch = term.k$labels)
       res[[term.k$name]] <- cbind(labels.k, s, row.names = NULL)
     } else if (!term.k$nested) {
+      # (correlated terms: the summaries have the values of both)
+      if (!is.null(term.k$latent.rows)) summ.random <- summ.random[term.k$latent.rows, , drop = FALSE]
       s <- summ.random[, intersect(cols, names(summ.random)), drop = FALSE]
       res[[term.k$name]] <- cbind(data.frame(node = term.k$labels), s, row.names = NULL)
     }
@@ -313,6 +323,7 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
   if (k == 1) latent <- matrix(latent, ncol = 1, dimnames = list(rownames(s[[1]]$latent), NULL))
   hyper <- do.call(cbind, lapply(s, function(x) x$hyperpar))
   if (k == 1) hyper <- matrix(hyper, ncol = 1, dimnames = list(names(s[[1]]$hyperpar), NULL))
+  rownames(hyper) <- pglmm_bayes_cor_draw_names(rownames(hyper))
   i <- zi.row(rownames(hyper))
   out <- list(zi = if (!is.na(i)) hyper[i, ])
   if (predictor) {
@@ -344,6 +355,11 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
     })
     prec <- hyper[match(paste0("Precision for ", sr.names), rownames(hyper)), , drop = FALSE]
     out$s2 <- 1 / prec
+    # (the correlations of intercepts and slopes, by pair)
+    pairs <- pglmm_cor_pairs(object)
+    out$cor <- lapply(pairs, function(pair) {
+      hyper[paste0("Cor for ", sr.names[match(pair[1], names(object$bayes_sparse$report))]), ]
+    })
     # (spatial terms: the squares of their standard deviations)
     sd.rows <- match(paste0("Stdev for ", sr.names), rownames(hyper))
     if (any(!is.na(sd.rows))) out$s2[!is.na(sd.rows), ] <- hyper[sd.rows[!is.na(sd.rows)], , drop = FALSE]^2
@@ -505,6 +521,16 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
     }
     if (length(z$aux)) {
       phyr_abort("simulate() with re.form = NA is not available yet for models with repulsion.")
+    }
+    # (correlated terms: the values of both, at once)
+    pair <- Filter(function(pair) nm %in% pair, pglmm_cor_pairs(object))
+    if (length(pair)) {
+      if (nm == pair[[1]][2]) next
+      v <- z$field$sample(c(atanh(object$spatial$cor[[names(pair)]])), nsim)
+      half <- seq_len(ncol(z$Z))
+      out <- out + as.matrix(z$Z %*% (sd.terms[[nm]] * v[half, , drop = FALSE])) +
+        as.matrix(terms[[pair[[1]][2]]]$Z %*% (sd.terms[[pair[[1]][2]]] * v[-half, , drop = FALSE]))
+      next
     }
     # (spatial and temporal terms: their precision matrix at the estimated
     # range or rho)

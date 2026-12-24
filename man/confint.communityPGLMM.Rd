@@ -66,6 +66,9 @@ with \code{bayes = FALSE} (those of \code{ziformula}, or the intercept \code{log
 constant zi): Wald intervals on the logit scale, in rows named
 \code{"zi~(Intercept)"}, ... (as \code{glmmTMB}).
 
+The correlations of random intercepts and slopes, \code{(1 + x | sp)}, have profile
+likelihood intervals too, in rows named \code{"1+x|sp:cor"}.
+
 For models fitted with \code{bayes = TRUE}, the intervals are equal-tailed
 credible intervals: for \code{level = 0.95}, those reported by INLA (\code{B.ci},
 \code{s2r.ci}, \code{s2n.ci} and \code{s2resid.ci}); for other levels, the quantiles of

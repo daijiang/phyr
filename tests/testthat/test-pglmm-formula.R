@@ -46,8 +46,9 @@ test_that("random terms with unknown or unsupported grouping variables stop clea
                  "grouping variable spp of the random term \\(1 \\| spp__\\) is not in the data")
     expect_error(pglmm(y ~ x + (1 | sp@sitee), s$d, cov_ranef = list(sp = s$phy), sparse = sp),
                  "grouping variable sitee")
-    expect_error(pglmm(y ~ x + (1 + x | sp), s$d, cov_ranef = list(sp = s$phy), sparse = sp),
-                 "\\(x \\|\\| sp\\)")
+    # (one covariate: test-pglmm-correlated.R)
+    expect_error(pglmm(y ~ x + (x + eff | sp), s$d, cov_ranef = list(sp = s$phy), sparse = sp),
+                 "\\(x1 \\+ x2 \\|\\| sp\\)")
   }
 })
 

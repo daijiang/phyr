@@ -68,3 +68,21 @@ sim_pglmm_data <- function(nsp = 20, nsite = 5, seed = 1, b0 = 0, b = 0.4, sd_ph
   d$fail <- d$n - d$succ
   list(d = d, phy = phy)
 }
+
+# Data with correlated intercepts and slopes of the species (rho), used by the
+# tests of (1 + x | sp)
+sim_cor_data <- function(nsp = 40, nsite = 15, rho = 0.6, seed = 2, phylo = TRUE, keep = 0.6) {
+  set.seed(seed)
+  phy <- ape::rcoal(nsp, tip.label = paste0("t", seq_len(nsp)))
+  L <- if (phylo) t(chol(ape::vcv(phy, corr = TRUE))) else diag(nsp)
+  z0 <- rnorm(nsp)
+  b0 <- as.vector(L %*% z0)
+  b1 <- 0.6 * as.vector(L %*% (rho * z0 + sqrt(1 - rho^2) * rnorm(nsp)))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", seq_len(nsite)), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  i <- match(d$sp, phy$tip.label)
+  d$eta <- 0.3 * d$x + b0[i] + b1[i] * d$x + rnorm(nsite, 0, 0.5)[match(d$site, unique(d$site))]
+  d$y <- d$eta + rnorm(nrow(d))
+  d$count <- rpois(nrow(d), exp(0.5 * d$eta + 0.3))
+  list(d = d[runif(nrow(d)) < keep, ], phy = phy)
+}

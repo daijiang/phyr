@@ -183,9 +183,9 @@ pglmm_bayes_ar1_hyper <- function(term, prec.prior, log.prec.init = NULL, rho.in
 # "range" or "rho", of each one); fixed ones (not
 # hyperparameters) are those given to pglmm_mesh() or pglmm_ar1()
 pglmm_bayes_field_par <- function(out, rows, terms, what, marginal.summ, sparse_terms) {
-  field.terms <- Filter(function(z) z$type %in% c("spde", "ar1"), sparse_terms)
+  field.terms <- pglmm_bayes_par_terms(sparse_terms)
   res <- list()
-  for (w in c("range", "rho")) {
+  for (w in c("range", "rho", "cor")) {
     f.w <- Filter(function(z) w %in% z$what, field.terms)
     if (!length(f.w)) next
     values <- stats::setNames(rep(NA_real_, length(f.w)), names(f.w))
@@ -201,8 +201,18 @@ pglmm_bayes_field_par <- function(out, rows, terms, what, marginal.summ, sparse_
   }
   # (the estimates on the scale of the optimization of bayes = FALSE)
   par <- vapply(seq_along(terms), function(k) {
-    if (what[k] == "range") log(res$range[[terms[k]]]) else atanh(res$rho[[terms[k]]])
+    if (what[k] == "range") log(res$range[[terms[k]]]) else atanh(res[[what[k]]][[terms[k]]])
   }, 1)
-  list(range = res$range, rho = res$rho, ci = ci,
-       par = stats::setNames(par, paste0(terms, ifelse(what == "range", ":log.range", ":atanh.rho"))))
+  list(range = res$range, rho = res$rho, cor = res$cor, ci = ci,
+       par = stats::setNames(par, paste0(terms, ifelse(what == "range", ":log.range", paste0(":atanh.", what)))))
+}
+
+# The terms of pglmm_bayes_sparse_terms() with other parameters than their
+# variances: the spatial and temporal terms, by name, and the pairs of correlated
+# terms, by the name of the pair
+pglmm_bayes_par_terms <- function(sparse_terms) {
+  # (NULL with sparse = FALSE)
+  out <- as.list(Filter(function(z) z$type %in% c("spde", "ar1", "cor"), sparse_terms))
+  names(out) <- vapply(out, function(z) if (z$type == "cor") pglmm_cor_name(z$pair) else z$name, "")
+  out
 }

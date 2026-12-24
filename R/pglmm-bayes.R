@@ -83,7 +83,10 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   field.type <- if (sparse) vapply(sparse_terms, function(z) z$type, "") else character(0)
   is.spde <- field.type == "spde"
   is.ar1 <- field.type == "ar1"
-  is.field <- is.spde | is.ar1
+  # (correlated intercepts and slopes: the first term of each pair has the
+  # latent model of both, see pglmm_bayes_cor_terms())
+  is.cor <- field.type %in% c("cor", "cor.copy")
+  is.field <- is.spde | is.ar1 | is.cor
   term.rms <- NULL
   if (prior != "inla.default" || any(is.field)) {
     term.rms <- if (sparse) {
@@ -139,6 +142,17 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     }
   }
 
+  # (each model and its effects in variables of their own: INLA names files
+  # after them)
+  for (i in which(field.type == "cor")) {
+    cor.model <- pglmm_bayes_cor_model(sparse_terms[[i]], if (!is.null(hyper)) hyper[c(i, i + 1)] else list(NULL, NULL), s2.init[c(i, i + 1)],
+                                       cor.init = if (!is.null(field.init$cor)) {
+                                         field.init$cor[pglmm_cor_name(sparse_terms[[i]]$pair)]
+                                       })
+    assign(paste0("phyr_inla_cor", i), cor.model)
+    for (k in c(i, i + 1)) assign(paste0("inla_effects_cor", k), inla_effects[[k]])
+  }
+
   f_form <- paste(f_form, collapse = " + ")
 
   # the objects of the f() terms, in one object with a reserved name: INLA
@@ -155,6 +169,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                                  bayes_options, calc.DIC, calc.WAIC, posterior.sample,
                                  return.fitted.marginals, y.scale)
   out <- do.call(INLA::inla, argus)
+  if (any(is.cor)) out <- pglmm_bayes_cor_results(out, sparse_terms)
   if (y.scale != 1) {
     out <- pglmm_bayes_unscale(out, y.scale, n = sum(!is.na(Y)),
                                n.flat = sum(pglmm_bayes_fixed_prec(X, Y, base_family) == 0))
@@ -246,7 +261,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     # likelihood (see pglmm_bayes_sparse_terms())
     logLik <- out$mlik[1, 1] + sum(vapply(sparse_terms, function(z) {
       if (!is.null(diagonal) && !is.null(z$groups)) return(inla_logdet_cmatrix(z$C, diagonal, max(z$groups)) / 2)
-      if (is.null(diagonal) || z$type %in% c("spde", "ar1")) z$logdetC / 2 else inla_logdet_cmatrix(z$C, diagonal) / 2
+      if (is.null(diagonal) || z$type %in% c("spde", "ar1", "cor", "cor.copy")) z$logdetC / 2 else inla_logdet_cmatrix(z$C, diagonal) / 2
     }, 1))
   } else {
     scale_factors <- compute_scale_factors(random.effects)
@@ -710,6 +725,17 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
                       },
                       ", vb.correct = phyr_inla$vb[[", i, "]])"))
       }
+      if (sparse_terms[[i]]$type %in% c("cor", "cor.copy")) {
+        # (correlated terms: the model of both, and a copy of its values for the
+        # slope, see pglmm_bayes_cor_terms())
+        effect <- paste0("f(inla_effects_cor", i,
+                         if (!is.null(sparse_terms[[i]]$w)) paste0(", phyr_inla$weights[[", i, "]]"))
+        return(if (sparse_terms[[i]]$type == "cor") {
+          paste0(effect, ", model = phyr_inla_cor", i, ", values = phyr_inla$values[[", i, "]], vb.correct = phyr_inla$vb[[", i, "]])")
+        } else {
+          paste0(effect, ", copy = 'inla_effects_cor", i - 1, "')")
+        })
+      }
       # all levels of the term (for phylogenies: all nodes but the root, or all
       # branches for the flow)
       paste0("f(inla_effects[['", names(sparse_terms)[i], "']]",
@@ -936,13 +962,14 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
   # apart (spatial), and their standard deviations ("Stdev for ...", spatial
   # terms) and precisions (temporal terms) are those of the other terms
   # (their variances)
-  field.terms <- Filter(function(z) z$type %in% c("spde", "ar1"), sparse_terms)
+  # (and the correlations of intercepts and slopes, "Cor for ...", by pair)
+  field.terms <- pglmm_bayes_par_terms(sparse_terms)
   spatial <- NULL
   is.range <- rep(FALSE, nrow(out$summary.hyperpar))
   if (length(field.terms)) {
     hyper.names <- rownames(out$summary.hyperpar)
     is.range <- startsWith(hyper.names, "Range for ") | startsWith(hyper.names, "Rho for ") |
-      startsWith(hyper.names, "GroupRho for ")
+      startsWith(hyper.names, "GroupRho for ") | startsWith(hyper.names, "Cor for ")
     estimated <- lapply(field.terms, function(z) z$what[vapply(z$what, function(w) is.null(z$fixed.value[[w]]), TRUE)])
     spatial <- pglmm_bayes_field_par(out, which(is.range), rep(names(estimated), lengths(estimated)),
                                      as.character(unlist(estimated)), marginal.summ, sparse_terms)

@@ -912,9 +912,12 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   ii <- jj <- xx <- list()
   ii.extra <- jj.extra <- xx.extra <- list()
   newvar <- numeric(n)
+  # (the part of each term in newvar, for the correlated ones)
+  newvar.of <- list()
   bad <- rep(FALSE, n)
   for (k in seq_along(sparse.info$terms)) {
     z <- sparse.info$terms[[k]]
+    newvar.before <- newvar
     if (!is.null(reduced) && is.null(z$A.levels)) z$pick <- reduced$terms[[k]]$pick
     info <- pglmm_term_info(object, z$name)
     groups <- if (is.null(info)) z$group else info$group
@@ -1010,6 +1013,14 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
       }
       theta.k <- iV.pieces$thc[offset[k] + 1L]
       if (!any(z$phy)) newvar[miss] <- newvar[miss] + theta.k^2 / iV.pieces$c * x[miss]^2 else bad[miss] <- TRUE
+    }
+    # a slope correlated (r) with its intercept: 2 r x s0 s1 c for the new levels, as
+    # their parts are s0^2 c and x^2 s1^2 c (c: the variance of the level given
+    # those of the fit, the same for both)
+    newvar.of[[z$name]] <- newvar - newvar.before
+    cor.with <- pglmm_cor_partner(object, z$name)
+    if (!is.null(cor.with)) {
+      newvar <- newvar + 2 * cor.with$cor * ifelse(is.na(x), 0, sign(x)) * sqrt(newvar.of[[cor.with$partner]] * newvar.of[[z$name]])
     }
     ok <- !is.na(col) & !is.na(x)
     ii[[k]] <- which(ok)
@@ -1162,6 +1173,20 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
             ". Use re.form = NA for predictions without random effects.")
   }
 
+  # the standard normal draws of the new levels (posterior draws): those of a
+  # slope correlated with its intercept have its correlation in each draw (the
+  # same levels are new in both terms)
+  noise <- list()
+  draw_noise <- function(term, n.new) {
+    z <- matrix(stats::rnorm(n.new * k), ncol = k)
+    cor.with <- pglmm_cor_partner(object, term)
+    if (!is.null(cor.with) && !is.null(noise[[cor.with$partner]])) {
+      cor.k <- rep(draws$cor[[cor.with$name]], each = n.new)
+      z <- cor.k * noise[[cor.with$partner]] + sqrt(1 - cor.k^2) * z
+    }
+    noise[[term]] <<- z
+    z
+  }
   for (i in which(use)) {
     term <- names(r)[i]
     e <- r[[i]]
@@ -1220,11 +1245,12 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
           cov.scale <- pglmm_new_level_scale(object, term, C, groups[is.phy], length(groups) > 1, e[[groups[is.phy]]])
         }
         rows.miss <- which(new.level)
+        noise.new <- draw_noise(term, length(rows.miss))
         for (j in seq_along(rows.miss)) {
           b <- blup[[j]]
           if (is.null(b)) next
           est[rows.miss[j], ] <- colSums(b$w * U[b$idx, , drop = FALSE]) +
-            sqrt(s2 * cov.scale * b$condvar) * stats::rnorm(k)
+            sqrt(s2 * cov.scale * b$condvar) * noise.new[j, ]
           new.level[rows.miss[j]] <- FALSE
         }
       }
@@ -1242,7 +1268,7 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
         est[new.level] <- 0
       } else if (!any(is.phy)) {
         # (drawn with the variance of the term in each sample)
-        est[new.level, ] <- matrix(stats::rnorm(sum(new.level) * k), ncol = k) * rep(sqrt(s2), each = sum(new.level))
+        est[new.level, ] <- draw_noise(term, sum(new.level)) * rep(sqrt(s2), each = sum(new.level))
       } else {
         est[new.level, ] <- NA
       }
@@ -1659,6 +1685,8 @@ pglmm_re_form_terms <- function(object, re.form) {
     phyr_abort("re.form should be ~0, or a formula with random terms such as ~ (1 | sp__).")
   }
   nm <- vapply(bars, function(b) gsub(" ", "", paste(deparse(b), collapse = "")), "")
+  # ((1 + x | sp): both terms)
+  nm <- pglmm_cor_split_names(nm)
   avail <- names(object$ss)[names(object$ss) != "residual"]
   bad <- setdiff(nm, avail)
   if (length(bad)) {
@@ -1692,6 +1720,12 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
                  type = "link", allow.new.levels = allow.new.levels, cov_ranef = cov_ranef)[, 1]
   sim <- eta %*% matrix(1, 1, nsim)
   draw <- setdiff(all.terms, c(cond, "1|obs"))
+  for (pair in pglmm_cor_pairs(object)) {
+    if (sum(pair %in% draw) == 1) {
+      phyr_abort("simulate() with re.form: the terms ", pair[1], " and ", pair[2], " are correlated; give both in ",
+                 "re.form, (1 + ", sub("|", " | ", pair[2], fixed = TRUE), "), or none.")
+    }
+  }
   if (length(draw)) sim <- sim + pglmm_sim_ranef_newdata(object, newdata, nsim, draw, cov_ranef)
   s2 <- c(object$s2r, object$s2n)
   if ("1|obs" %in% all.terms && object$family != "gaussian") {
@@ -1792,7 +1826,10 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
   out <- matrix(0, n, nsim)
   s2 <- c(object$s2r, object$s2n)
   r <- ranef(object)
-  for (t in terms) {
+  # (the draws of the levels, of variance one, for the slopes correlated with an
+  # intercept)
+  u.of <- list()
+  for (t in terms[order(!terms %in% vapply(pglmm_cor_pairs(object), `[`, "", 1))]) {
     info <- pglmm_term_info(object, t)
     if (is.null(info) || is.null(info$group)) {
       phyr_abort("simulate() with newdata is not available for the random term '", t, "' (random ",
@@ -1855,7 +1892,11 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
     }
     scale.factor <- object$scale_factors[t]
     cov.scale <- if (is.null(scale.factor) || is.na(scale.factor) || !any(is.finite(dfit))) 1 else scale.factor / mean(dfit, na.rm = TRUE)
-    u <- rmvnorm_cov(as.numeric(s2[[t]]) * cov.scale * K, nsim)
+    u <- rmvnorm_cov(cov.scale * K, nsim)
+    cor.with <- pglmm_cor_partner(object, t)
+    if (!is.null(cor.with)) u <- cor.with$cor * u.of[[cor.with$partner]] + sqrt(1 - cor.with$cor^2) * u
+    u.of[[t]] <- u
+    u <- sqrt(as.numeric(s2[[t]])) * u
     v <- matrix(0, n, nsim)
     v[ok, ] <- u[match(key[ok], keyL), , drop = FALSE]
     if (info$lhs != "1") v <- v * as.numeric(newdata[[info$lhs]])

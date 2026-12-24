@@ -115,7 +115,7 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
   # parameters of the fields whose variances are all at zero in it
   free.fields <- function(x, shift = 0) {
     for (f in field.vars) {
-      if (all(best$par[f$vars] <= lower * (1 + 1e-8))) x[f$par] <- x0[f$par] + shift
+      if (!pglmm_field_defined(f, best$par > lower * (1 + 1e-8))) x[f$par] <- x0[f$par] + shift
     }
     x
   }
@@ -126,11 +126,15 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
   # the checks below found no better optimum than it in 131 simulated data
   # sets, but for 0.03 in one, for a fifth of the evaluations)
   field.restart <- field.restart && length(field.vars) > 0 && !is.null(zero.screen)
-  field.terms <- unlist(lapply(field.vars, `[[`, "vars"))
+  # (not the correlated intercepts and slopes, whose evaluations take as long as
+  # those of independent terms, and which are checked by both: with the checks of
+  # pglmm_field_restarts() only, 5 of 100 small gaussian data sets were at a local
+  # optimum, 3 of them below the fit of the independent terms)
+  field.terms <- unlist(lapply(Filter(function(f) !isTRUE(f$all), field.vars), `[[`, "vars"))
   # a parameter of a field at one of its bounds: again from its starting value
   # (and those of its variances)
   for (f in if (!field.restart) field.vars) {
-    if (min(abs(best$par[f$par] - f$bounds)) > 1e-3 || all(best$par[f$vars] <= lower * (1 + 1e-8))) next
+    if (min(abs(best$par[f$par] - f$bounds)) > 1e-3 || !pglmm_field_defined(f, best$par > lower * (1 + 1e-8))) next
     x <- best$par
     x[c(f$par, f$vars)] <- x0[c(f$par, f$vars)]
     trial <- run(x, 5)
@@ -308,7 +312,7 @@ pglmm_field_starts <- function(par, x0, pairs, lower, field.vars) {
         x[[length(x) + 1L]] <<- start
         group[length(x)] <<- paste(i, value > middle)
       }
-      if (any(vapply(field$vars, is.on, TRUE))) add()
+      if (pglmm_field_defined(field, par > lower * (1 + 1e-8))) add()
       for (k in field$vars) {
         # the term without autocorrelation of the pair, e.g. 1|year of 1|year__
         partner <- unlist(lapply(pairs, function(pair) if (k %in% pair[1:2]) setdiff(pair[1:2], k)))[1]

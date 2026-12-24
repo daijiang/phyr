@@ -306,12 +306,15 @@ pglmm_add_group_cols_newdata <- function(object, newdata) {
 #   twice.
 # The checks: grouping variables and covariates of slopes are columns of data,
 # covariates are numeric, nested terms have two grouping variables, and terms
-# have one covariate (no x1 + x2 | g). Parsing a formula already in its
+# have one covariate (no x1 + x2 | g), with or without a correlated intercept:
+# (1 + x | sp) is the terms 1|sp and x|sp, next to each other in terms, and
+# (1 + x | sp__) also 1|sp__ and x|sp__; cor.pairs has the names of each of these
+# pairs (their specs have cor = TRUE). Parsing a formula already in its
 # standard form gives the same formula (no messages).
 pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
   bars <- unique(reformulas::findbars(formula))
   if (!length(bars)) {
-    return(list(formula = formula, specs = list(), terms = list(), vars = character(0)))
+    return(list(formula = formula, specs = list(), terms = list(), vars = character(0), cor.pairs = list()))
   }
   rewritten <- FALSE
   specs <- vector("list", length(bars))
@@ -328,12 +331,27 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
                  "digits, dots and underscores), unlike ", bad[1], " in ", term, ": rename the column ",
                  "(e.g. names(data) <- make.names(names(data))).")
     }
+    # (1 + x | sp): an intercept and a slope, correlated
+    cor <- FALSE
     if (grepl("+", lhs, fixed = TRUE)) {
-      phyr_abort("Random terms with several covariates, such as ", term, ", are not allowed yet. ",
-                 "Split them into terms with one covariate each (e.g. (1 | sp) + (x | sp), or ",
-                 "(x || sp)); the terms are independent.")
+      parts <- trimws(strsplit(lhs, "+", fixed = TRUE)[[1]])
+      if (length(parts) != 2 || sum(parts == "1") != 1) {
+        phyr_abort("Random terms with several covariates, such as ", term, ", are not allowed yet: a term has one ",
+                   "covariate, with or without a correlated intercept, e.g. (1 + x1 | sp) + (x2 | sp), or ",
+                   "(x1 + x2 || sp) for independent terms.")
+      }
+      if (grepl("[@:]", grp)) {
+        phyr_abort("Correlated intercepts and slopes of nested terms, such as ", term, ", are not available yet. ",
+                   "Split them into terms with one covariate each (e.g. (1 | g) + (x | g)); the terms are independent.")
+      }
+      cor <- TRUE
+      lhs <- setdiff(parts, "1")
+      if (x2[2] != paste("1 +", lhs)) {
+        bars[[k]][[2]] <- call("+", 1, str2lang(lhs))
+        rewritten <- TRUE
+      }
     }
-    if (lhs != x2[2]) {
+    if (!cor && lhs != x2[2]) {
       bars[[k]][[2]] <- str2lang(lhs)
       rewritten <- TRUE
     }
@@ -385,11 +403,16 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
       }
     }
     specs[[k]] <- list(lhs = lhs, group = g, phy = grepl("__$", groups), nested = length(groups) == 2,
-                       grp = grp, name = paste0(lhs, "|", grp))
+                       grp = grp, name = paste0(if (cor) "1+", lhs, "|", grp), cor = cor)
   }
   nm <- vapply(specs, `[[`, "", "name")
   partners <- unlist(lapply(specs, function(s) {
-    if (!s$nested && s$phy && !phylo_only) paste0(s$lhs, "|", s$group)
+    # (the non-phylogenetic term, and for a correlated intercept and slope, the
+    # terms of its parts)
+    if (s$nested) return(NULL)
+    groups <- unique(c(s$grp, if (s$phy && !phylo_only) s$group))
+    setdiff(c(paste0(if (s$cor) "1+", s$lhs, "|", groups), if (s$cor) outer(c("1|", paste0(s$lhs, "|")), groups, paste0)),
+            s$name)
   }))
   dup <- nm %in% partners
   if (any(dup)) {
@@ -397,7 +420,9 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
                 paste0("(", sub("|", " | ", nm[dup], fixed = TRUE), ")", collapse = " and "),
                 " ", if (sum(dup) > 1) "are" else "is", " dropped: ",
                 "a phylogenetic term such as (1 | sp__) already includes its non-phylogenetic ",
-                "term (1 | sp).")
+                "term (1 | sp)", if (any(vapply(specs, function(s) s$cor, TRUE))) {
+                  ", and (1 + x | sp) the terms (1 | sp) and (x | sp)"
+                }, ".")
   }
   # the same term twice (e.g. 1|sp:site and 1|sp@site): kept once
   dup <- dup | duplicated(nm)
@@ -411,7 +436,17 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
 
   # the terms of the model
   terms <- list()
+  cor.pairs <- list()
+  # (correlated intercepts and slopes: the terms of each)
+  specs <- unlist(lapply(specs, function(s) {
+    if (!s$cor) return(list(s))
+    lapply(c("1", s$lhs), function(l) replace(s, c("lhs", "name"), list(l, paste0(l, "|", s$grp))))
+  }), recursive = FALSE)
   for (s in specs) {
+    if (s$cor && s$lhs != "1") {
+      groups <- unique(c(if (!phylo_only) s$group, s$grp))
+      cor.pairs <- c(cor.pairs, lapply(groups, function(g) c(paste0("1|", g), paste0(s$lhs, "|", g))))
+    }
     if (!s$nested && s$phy) {
       if (!phylo_only) {
         terms[[length(terms) + 1]] <- c(s[c("lhs", "group")], list(
@@ -425,7 +460,21 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
     }
   }
   vars <- unique(unlist(lapply(specs, function(s) c(s$group, if (s$lhs != "1") s$lhs))))
-  list(formula = formula, specs = specs, terms = terms, vars = vars)
+  if (length(cor.pairs)) {
+    # (terms in two of the terms of the formula, e.g. 1|sp in (1 + x | sp) + (1 |
+    # sp__), once; and the slope of each pair after its intercept)
+    if (anyDuplicated(unlist(cor.pairs))) {
+      twice <- unlist(cor.pairs)[duplicated(unlist(cor.pairs))][1]
+      phyr_abort("The random term ", twice, " can be correlated with one slope only: write the other slopes as ",
+                 "independent terms, e.g. (1 + x1 | sp) + (x2 | sp).")
+    }
+    terms <- terms[!duplicated(vapply(terms, `[[`, "", "name"))]
+    nm <- vapply(terms, `[[`, "", "name")
+    slope.of <- stats::setNames(lapply(cor.pairs, `[`, 2), vapply(cor.pairs, `[`, "", 1))
+    ord <- unlist(lapply(setdiff(nm, unlist(slope.of)), function(z) c(z, slope.of[[z]])))
+    terms <- terms[match(ord, nm)]
+  }
+  list(formula = formula, specs = specs, terms = terms, vars = vars, cor.pairs = cor.pairs)
 }
 
 # Rows of data without missing values in the response, the fixed effects

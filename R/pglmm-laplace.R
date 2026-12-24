@@ -579,7 +579,7 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
   grad.field <- pglmm_field_sum_groups(fields, lapply(seq_along(free), function(i.free) {
     f <- fields[[free[i.free]]]
     field <- f$field
-    cols.k <- setup$cols[[f$k]]
+    cols.k <- pglmm_field_cols(f, setup)
     dQ.values <- field$dvalues(field$par)
     dlogdetQ <- field$dlogdet(field$par, f$state)
     tr.Minv.dQ <- as.vector(crossprod(f$mult * Minv$fields[[i.free]], dQ.values))
@@ -749,6 +749,17 @@ pglmm_field_direction <- function(f, v, l = 1L) {
   field <- f$field
   if (!field$type %in% c("spde", "ar1", "kron", "reduced", "pruned")) return(NULL)
   dQv <- as.vector(pglmm_field_dQ_mult(field, v, l))
+  if (identical(field$type, "kron")) {
+    # (Q2 x Q1)^-1 (Q2 x dQ1) v = vec(Q1^-1 dQ1 W), v = vec(W), and as well for
+    # a parameter of Q2: without a solve with the other factor
+    side <- which(vapply(field$par.of, function(z) l %in% z, TRUE))
+    z <- field$factors[[side]]
+    z$par <- field$par[field$par.of[[side]]]
+    W <- matrix(v, field$factors[[1]]$n)
+    if (side == 2) W <- t(W)
+    out <- as.matrix(pglmm_field_solve(z, f$state[[side]], pglmm_field_dQ_mult(z, W, match(l, field$par.of[[side]]))))
+    return(list(dQv = dQv, Qi.dQv = as.vector(if (side == 2) t(out) else out)))
+  }
   list(dQv = dQv, Qi.dQv = as.vector(pglmm_field_solve(field, f$state, dQv)))
 }
 
@@ -1514,7 +1525,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   field.at <- function(var.scaled) {
     est <- unname(pglmm_field_par(fields)$par)
     used <- vapply(pglmm_field_vars(fields, 0L), function(f) {
-      any(sqrt(var.scaled[f$vars]) > 1e-4)
+      pglmm_field_defined(f, sqrt(var.scaled) > 1e-4)
     }, TRUE)
     list(est = est, keep = which(est > field.par$lower + 1e-3 & est < field.par$upper - 1e-3 & used))
   }

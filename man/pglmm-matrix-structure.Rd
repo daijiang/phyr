@@ -32,11 +32,15 @@ all to the argument \code{cov_ranef = list(insects = insect_phylo, plants = plan
 be dropped by removing the \code{__} underscores. Thus, the form \code{(1|sp@site__)} excludes the phylogenetic
 correlations among species, while the form \code{(1|sp__@site)} excludes the correlations among sites.
 
-Note that correlated random terms are not allowed. For example,
-\code{(x|g)} will be the same as \code{(0 + x|g)} in the \code{lme4::lmer} syntax. However,
-\code{(x1 + x2|g)} won't work, so instead use  \code{(x1|g) + (x2|g)}, or
-\code{(x1 + x2||g)}. As the random intercept and slope of \code{(1|g) + (x|g)} are
-independent, the model depends on where \code{x} is zero: the variance among the levels
+A random intercept and a random slope are correlated when they are written in one term,
+\code{(1 + x|g)}, as in \code{lme4}, and independent in two, \code{(1|g) + (x|g)}. The
+intercept must be written: \code{(x|g)} is the slope alone, \code{(0 + x|g)} in the
+\code{lme4::lmer} syntax. \code{(1 + x|g__)} estimates two correlations, of the
+phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
+"Correlated intercepts and slopes". Terms with several covariates, \code{(x1 + x2|g)}, are
+not available; use \code{(x1|g) + (x2|g)}, or \code{(x1 + x2||g)}.
+
+With the independent random intercept and slope of \code{(1|g) + (x|g)}, the model depends on where \code{x} is zero: the variance among the levels
 of \code{g} is that of the intercept plus \eqn{x^2} times that of the slope. With a 0/1
 covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 than in the control by construction. Center continuous covariates of random slopes
