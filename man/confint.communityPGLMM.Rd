@@ -64,7 +64,8 @@ estimated again at each point of the profiles, but get no intervals here,
 except the coefficients of zero inflation of zero-inflated models fitted
 with \code{bayes = FALSE} (those of \code{ziformula}, or the intercept \code{logit(zi)} of a
 constant zi): Wald intervals on the logit scale, in rows named
-\code{"zi~(Intercept)"}, ... (as \code{glmmTMB}).
+\code{"zi~(Intercept)"}, ... (as \code{glmmTMB}). With \code{bayes = TRUE}, the coefficients of a
+\code{ziformula} with covariates have credible intervals.
 
 The correlations of random intercepts and slopes, \code{(1 + x | sp)}, have profile
 likelihood intervals too, in rows named \code{"1+x|sp:cor"}.

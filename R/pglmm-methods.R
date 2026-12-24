@@ -430,10 +430,12 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
     zi.coefs <- pglmm_zi_coefs(x)
     if (!is.null(zi.coefs)) {
       zi.se <- sqrt(diag(zi.coefs$cov))
+      # (bayes = TRUE: no tests, as for the fixed effects)
+      zi.z <- if (pglmm_is_bayes(x)) rep(NA_real_, length(zi.se)) else zi.coefs$coef / zi.se
       z <- data.frame(effect = "fixed", group = NA_character_, term = names(zi.coefs$coef),
                       estimate = unname(zi.coefs$coef), std.error = unname(zi.se),
-                      statistic = unname(zi.coefs$coef / zi.se),
-                      p.value = unname(2 * stats::pnorm(-abs(zi.coefs$coef / zi.se))),
+                      statistic = unname(zi.z),
+                      p.value = unname(2 * stats::pnorm(-abs(zi.z))),
                       stringsAsFactors = FALSE)
       if (conf.int) {
         zi.ci <- confint(x, parm = "zi", level = conf.level)
@@ -1471,6 +1473,11 @@ pglmm_print_disp <- function(x, digits) {
     if (nm == "zi" && !is.null(x$zi.coef)) {
       # a ziformula: its coefficients (logit scale), as glmmTMB
       cat("\nZero-inflation model (logit link): ", deparse1(x$ziformula), "\n", sep = "")
+      if (pglmm_is_bayes(x)) {
+        print(data.frame(Value = x$zi.coef, Std.Error = x$zi.se, lower.CI = x$zi.coef.ci[, 1],
+                         upper.CI = x$zi.coef.ci[, 2], row.names = names(x$zi.coef)), digits = digits)
+        next
+      }
       z <- x$zi.coef / x$zi.se
       tab <- cbind(Estimate = x$zi.coef, Std.Error = x$zi.se, Zscore = z,
                    Pvalue = 2 * stats::pnorm(abs(z), lower.tail = FALSE))

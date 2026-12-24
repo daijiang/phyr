@@ -946,10 +946,11 @@ pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
   zi.family <- paste0("zeroinflated.", base)
   # (~1 + offset(o): an intercept with the offset, as a formula with covariates)
   if (no.terms && !has.offset) return(list(family = zi.family, formula = NULL)) # ~1
-  if (bayes) {
-    phyr_abort("ziformula with covariates (or an offset) is only available with bayes = FALSE (the zero-inflated ",
-               "likelihoods of INLA have one probability of zero inflation); with bayes = TRUE, use ",
-               "ziformula = ~1.")
+  if (bayes && base == "nbinomial") {
+    phyr_abort("With bayes = TRUE, ziformula with covariates (or an offset) is available for the poisson and ",
+               "binomial families, not for \"", family, "\" (INLA has no such likelihood). Use bayes = FALSE, or ",
+               "ziformula = ~1, or family = \"poisson\" with a random term with one level per row for the ",
+               "overdispersion, e.g. (1 | row) with row = seq_len(nrow(data)).")
   }
   list(family = zi.family, formula = ziformula)
 }

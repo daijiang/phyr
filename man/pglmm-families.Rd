@@ -86,7 +86,8 @@ added.
 
 With \code{bayes = TRUE}, the zero-inflated families are the "zeroinflated...1" likelihoods
 of INLA, with the same parameters (with INLA's prior on \code{zi}, normal with mean -1 and
-standard deviation 2.2 on its logit). With \code{repulsion = TRUE}, these fits are slow (see
+standard deviation 2.2 on its logit); with covariates in \code{ziformula}, they are its
+"0poisson" and "0binomial" likelihoods. With \code{repulsion = TRUE}, these fits are slow (see
 \code{ML.init}).
 }
 \seealso{

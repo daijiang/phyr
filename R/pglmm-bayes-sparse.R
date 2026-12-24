@@ -297,6 +297,8 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
   fit <- object$inla.model
   fixed.names <- if (!is.null(fit$names.fixed)) fit$names.fixed else rownames(fit$summary.fixed)
   zi.row <- function(nm) grep("zero-probability", nm, fixed = TRUE)[1]
+  # (ziformula with covariates: draws of its coefficients, zi.coef, instead of zi)
+  zi.A <- object$zi.scaling
   configs <- !is.null(fit$misc$configs)
   if ((predictor || ranef) && !configs) {
     phyr_abort("se.fit and interval with the random effects (re.form = NULL) of models fitted with ",
@@ -309,7 +311,8 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
     if (!is.na(i) && !is.null(fit$marginals.hyperpar)) {
       zi <- INLA::inla.rmarginal(k, fit$marginals.hyperpar[[i]])
     }
-    return(list(beta = pglmm_bayes_draw_fixed(object, k), zi = zi))
+    return(list(beta = pglmm_bayes_draw_fixed(object, k), zi = zi,
+                zi.coef = if (!is.null(zi.A)) pglmm_bayes_zi_draws(fit, zi.A, k)))
   }
   sr.names <- names(fit$summary.random)
   sel <- if (predictor) {
@@ -325,7 +328,8 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
   if (k == 1) hyper <- matrix(hyper, ncol = 1, dimnames = list(names(s[[1]]$hyperpar), NULL))
   rownames(hyper) <- pglmm_bayes_cor_draw_names(rownames(hyper))
   i <- zi.row(rownames(hyper))
-  out <- list(zi = if (!is.na(i)) hyper[i, ])
+  out <- list(zi = if (!is.na(i)) hyper[i, ],
+              zi.coef = if (!is.null(zi.A)) zi.A %*% hyper[pglmm_bayes_zi_rows(rownames(hyper)), , drop = FALSE])
   if (predictor) {
     out$eta <- latent[seq_len(nrow(object$X)), , drop = FALSE]
     return(out)

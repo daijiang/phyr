@@ -472,15 +472,16 @@
 #'   of the conditional model; the `ziformula` can have its own `offset()` terms.
 #' @param ziformula Optional one-sided formula of the probability of zero inflation `zi`, as
 #'   in `glmmTMB()`: `zi = plogis(Z g)`, with `Z` the model matrix of `ziformula` (fixed
-#'   effects only) and coefficients `g` estimated with the other parameters (with the Laplace
-#'   approximation). Available for the families `"poisson"`, `"nbinomial"` and
+#'   effects only) and coefficients `g` estimated with the other parameters. Available for the families `"poisson"`, `"nbinomial"` and
 #'   `"binomial"` (logit link), which then become `"zeroinflated.poisson"`,
 #'   `"zeroinflated.nbinomial"` and `"zeroinflated.binomial"` (as `glmmTMB(family = poisson,
 #'   ziformula = ~ x)`), and for these zero-inflated families. `NULL` (default): the family as
 #'   given (a constant `zi` for the zero-inflated families); `~1`: a constant `zi` (the
 #'   zero-inflated family, also with `bayes = TRUE`); `~0`: no zero inflation (the count
 #'   family). Formulas with covariates (or an offset, e.g. `~ 1 + offset(o)`, a known part of
-#'   the logit of `zi`, as in `glmmTMB`) are only available with `bayes = FALSE`. The fitted
+#'   the logit of `zi`, as in `glmmTMB`) are available with `bayes = TRUE` for the poisson and
+#'   binomial families, not for `"nbinomial"`, and with 10 coefficients at most (see
+#'   [pglmm-bayes] for their priors). The fitted
 #'   model has the coefficients in `zi.coef` (logit scale; their covariance matrix in
 #'   `zi.cov`, standard errors in `zi.se`, shown by `summary()`) and the probability of each
 #'   observation in `zi`; `predict(newdata, type = "response")` (and `type = "zprob"`),
@@ -592,7 +593,8 @@
 #' \item{zi.coef, zi.cov, zi.se, ziformula}{with a \code{ziformula} that has covariates: the
 #'   coefficients of the probability of zero inflation (logit scale), their covariance matrix
 #'   and standard errors (as \code{fixef(m)$zi} and \code{vcov(m)$zi} of \code{glmmTMB}), and
-#'   the formula.}
+#'   the formula. For \code{bayes = TRUE}, their posterior summaries, with the credible intervals
+#'   in \code{zi.coef.ci}.}
 #' \item{zi.Bcov, zi.logit.var}{for zero-inflated models (\code{bayes = FALSE}): the covariance
 #'   matrix of the fixed effects and the coefficients of zero inflation (those of the
 #'   \code{ziformula}, or \code{logit(zi)} of a constant zi, whose variance is
@@ -1692,7 +1694,7 @@ pglmm_fit_bayes_sparse <- function(model) {
   sparse_terms <- pglmm_bayes_sparse_terms(model.terms, nrow(data), model$sparse_method, has.obs = glmm.data$has.obs)
   s2.init <- model$s2.init
   B.init <- model$B.init
-  field.init <- NULL
+  field.init <- zi.init <- NULL
   if (model$ML.init) {
     # initial values from the fit by (restricted) maximum likelihood with the
     # sparse code (the Laplace approximation for binomial and poisson models),
@@ -1701,12 +1703,13 @@ pglmm_fit_bayes_sparse <- function(model) {
       formula = model$formula, data = data, family = model$family, cov_ranef = model$cov_ranef,
       random.effects = model$random.effects, REML = model$REML, add.obs.re = model$add.obs.re, maxit = model$maxit,
       standardize_cov = model$standardize_cov, phylo_only = model$phylo_only, terms = names(sparse_terms),
-      repulsion = model$repulsion, B.init = B.init
+      repulsion = model$repulsion, B.init = B.init, ziformula = model$ziformula
     )
     if (!is.null(init)) {
       s2.init <- init$s2
       B.init <- init$B
       field.init <- init$field
+      zi.init <- init$zi.coef
     }
   }
   z <- pglmm_engine_bayes(
@@ -1716,7 +1719,7 @@ pglmm_fit_bayes_sparse <- function(model) {
     prior = model$prior, prior_alpha = model$prior_alpha, prior_mu = model$prior_mu,
     bayes_options = model$bayes_options, posterior.sample = model$posterior.sample,
     return.fitted.marginals = model$return.fitted.marginals, sparse_terms = sparse_terms,
-    field.init = field.init
+    field.init = field.init, ziformula = model$ziformula, zi.init = zi.init
   )
   z$bayes_sparse$method <- model$sparse_method
   list(z = z, cov_ranef = model.terms$cov_ranef_updated, random.effects = if (!model$prep_re) model$random.effects)
@@ -1763,7 +1766,7 @@ pglmm_fit_dense <- function(model, bayes) {
       marginal.summ = model$marginal.summ, calc.DIC = model$calc.DIC, calc.WAIC = model$calc.WAIC,
       prior = model$prior, prior_alpha = model$prior_alpha, prior_mu = model$prior_mu,
       bayes_options = model$bayes_options, posterior.sample = model$posterior.sample,
-      return.fitted.marginals = model$return.fitted.marginals
+      return.fitted.marginals = model$return.fitted.marginals, ziformula = model$ziformula
     )
   } else if (model$family == "gaussian") {
     z <- pglmm_engine_dense_gaussian(
@@ -1884,7 +1887,8 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'
 #'   With \code{bayes = TRUE}, the zero-inflated families are the "zeroinflated...1" likelihoods
 #'   of INLA, with the same parameters (with INLA's prior on \code{zi}, normal with mean -1 and
-#'   standard deviation 2.2 on its logit). With \code{repulsion = TRUE}, these fits are slow (see
+#'   standard deviation 2.2 on its logit); with covariates in \code{ziformula}, they are its
+#'   "0poisson" and "0binomial" likelihoods. With \code{repulsion = TRUE}, these fits are slow (see
 #'   \code{ML.init}).
 #' @seealso [pglmm()], [pglmm-engines], [pglmm-bayes]
 #' @name pglmm-families
@@ -2086,6 +2090,11 @@ NULL
 #'   minutes instead of a few seconds for 500 species at 30 sites; see \code{ML.init}).
 #'
 #' @section Priors (`prior`):
+#'   The coefficients of a \code{ziformula} with covariates (logit scale) have normal priors: with
+#'   mean -1 and standard deviation 2.2 for the intercept (at the means of the covariates), as
+#'   for a constant \code{zi}, and with mean 0 and standard deviation 2.5, per standard deviation of
+#'   the covariate, for the others.
+#'
 #'   The correlation of a random intercept and slope, \code{(1 + x|sp)}, has a uniform prior
 #'   between -1 and 1 with all the options; the priors of the two variances are those of
 #'   independent terms.

@@ -443,7 +443,8 @@ print.pglmm_boot_LRT <- function(x, digits = 4, ...) {
 #' except the coefficients of zero inflation of zero-inflated models fitted
 #' with `bayes = FALSE` (those of `ziformula`, or the intercept `logit(zi)` of a
 #' constant zi): Wald intervals on the logit scale, in rows named
-#' `"zi~(Intercept)"`, ... (as `glmmTMB`).
+#' `"zi~(Intercept)"`, ... (as `glmmTMB`). With `bayes = TRUE`, the coefficients of a
+#' `ziformula` with covariates have credible intervals.
 #'
 #' The correlations of random intercepts and slopes, `(1 + x | sp)`, have profile
 #' likelihood intervals too, in rows named `"1+x|sp:cor"`.
@@ -500,7 +501,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
   B <- setNames(as.vector(object$B), fixed.names)
   var.corr <- VarCorr(object)
   vnames <- rownames(var.corr)
-  # the coefficients of zero inflation (bayes = FALSE)
+  # the coefficients of zero inflation
   zi.coefs <- pglmm_zi_coefs(object)
   if (!is.null(zi.coefs)) names(zi.coefs$coef) <- paste0("zi~", names(zi.coefs$coef))
   znames <- names(zi.coefs$coef)
@@ -532,6 +533,13 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
     } else {
       rbind(as.matrix(object$B.ci), as.matrix(var.corr[, c("lower.CI", "upper.CI")]),
             if (length(rnames)) as.matrix(object$spatial$ci[rnames, , drop = FALSE]))
+    }
+    if (length(znames)) {
+      ci <- rbind(ci, if (abs(level - 0.95) > 1e-8) {
+        pglmm_bayes_zi_ci(object$inla.model, object$zi.scaling, alpha)
+      } else {
+        as.matrix(object$zi.coef.ci)
+      })
     }
     rownames(ci) <- all
     out[] <- ci[parm, , drop = FALSE]

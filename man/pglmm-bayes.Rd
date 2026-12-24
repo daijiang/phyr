@@ -44,6 +44,11 @@ minutes instead of a few seconds for 500 species at 30 sites; see \code{ML.init}
 
 \section{Priors (\code{prior})}{
 
+The coefficients of a \code{ziformula} with covariates (logit scale) have normal priors: with
+mean -1 and standard deviation 2.2 for the intercept (at the means of the covariates), as
+for a constant \code{zi}, and with mean 0 and standard deviation 2.5, per standard deviation of
+the covariate, for the others.
+
 The correlation of a random intercept and slope, \code{(1 + x|sp)}, has a uniform prior
 between -1 and 1 with all the options; the priors of the two variances are those of
 independent terms.

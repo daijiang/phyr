@@ -18,7 +18,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                                  prior_alpha = 0.1, prior_mu = 1, bayes_options = NULL,
                                  posterior.sample = TRUE,
                                  return.fitted.marginals = TRUE,
-                                 sparse_terms = NULL, field.init = NULL) {
+                                 sparse_terms = NULL, field.init = NULL, ziformula = NULL, zi.init = NULL) {
   mframe <- model.frame(formula = formula, data = data, na.action = NULL)
   X <- model.matrix(attr(mframe, "terms"), data = mframe)
   Y <- model.response(mframe)
@@ -41,6 +41,8 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   # gaussian models: INLA gets the response divided by y.scale, and its results
   # are converted back (see pglmm_bayes_y_scale())
   y.scale <- pglmm_bayes_y_scale(family, formula, data, prior.weights, bayes_options)
+  # zero inflation with covariates (see pglmm_bayes_zi_setup())
+  zi.setup <- if (!is.null(ziformula)) pglmm_bayes_zi_setup(ziformula, data, zi.init)
   init <- pglmm_bayes_init(formula, data, family, base_family, link, prior.weights, s2.init, B.init,
                            p, q, sparse, sparse_terms, random.effects, y.scale)
   B.init <- init$B.init
@@ -168,6 +170,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                                  mframe, n, p, f_form, sparse, inla_A, resid.init, Ntrials, link, prior.weights, verbose,
                                  bayes_options, calc.DIC, calc.WAIC, posterior.sample,
                                  return.fitted.marginals, y.scale)
+  if (!is.null(zi.setup)) argus <- pglmm_bayes_zi_args(argus, zi.setup, base_family, Y, Ntrials)
   out <- do.call(INLA::inla, argus)
   if (any(is.cor)) out <- pglmm_bayes_cor_results(out, sparse_terms)
   if (y.scale != 1) {
@@ -180,7 +183,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   # below: one fixed in bayes_options$control.family is not in it, and the
   # others were taken for it (e.g. zi = 156, a precision of a random term)
   n.lik <- (family == "gaussian") + (base_family %in% c("nbinomial", "Gamma", "beta", "betabinomial")) +
-    grepl("zeroinflated", family)
+    (if (!is.null(zi.setup)) zi.setup$k else grepl("zeroinflated", family))
   n.re <- sum(grepl("inla_effects", rownames(out$summary.hyperpar), fixed = TRUE))
   if (nrow(out$summary.hyperpar) - n.re != n.lik) {
     phyr_abort("pglmm(bayes = TRUE) needs the hyperparameters of the likelihood (the residual precision, ",
@@ -214,7 +217,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   }
 
   hyper.summ <- pglmm_bayes_hyperpar(out, family, base_family, marginal.summ, prior, random.effects,
-                                     if (sparse) sparse_terms, y.scale)
+                                     if (sparse) sparse_terms, y.scale, n.zi = zi.setup$k)
   variances <- hyper.summ$variances
   variances.ci <- hyper.summ$variances.ci
   resid_var <- hyper.summ$resid_var
@@ -222,7 +225,8 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   disp.name <- hyper.summ$disp.name
   disp <- hyper.summ$disp
   disp.ci <- hyper.summ$disp.ci
-  zeroinlated_param <- hyper.summ$zi
+  zi.results <- if (!is.null(zi.setup)) pglmm_bayes_zi_results(out, zi.setup, marginal.summ)
+  zeroinlated_param <- if (is.null(zi.setup)) hyper.summ$zi else zi.results$zi
   zeroinflated_param.ci <- hyper.summ$zi.ci
   hyper.terms <- hyper.summ$hyper.terms
 
@@ -293,6 +297,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     results[[disp.name]] <- disp
     results[[paste0(disp.name, ".ci")]] <- disp.ci
   }
+  results[setdiff(names(zi.results), "zi")] <- zi.results[setdiff(names(zi.results), "zi")]
   if (any(is.field)) results$spatial <- hyper.summ$spatial
   if (sparse) {
     results$bayes_sparse <- list(
@@ -954,7 +959,7 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
 # the residual variance, the dispersion parameter and the zero inflation, with
 # their credible intervals and the name of each hyperparameter (hyper.terms)
 pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior, random.effects,
-                                 sparse_terms = NULL, y.scale = 1) {
+                                 sparse_terms = NULL, y.scale = 1, n.zi = NULL) {
   # spatial and temporal terms (see pglmm_bayes_field_term()): their ranges
   # ("Range for ...") and AR1 correlations ("Rho for ...", and "GroupRho for ..." for nested
   # terms of a phylogeny or a mesh), in the order of the terms (the range
@@ -1031,7 +1036,12 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
     hyper.ci <- hyper.ci[-1, ]
   }
 
-  if (grepl("zeroinflated", family)) {
+  if (!is.null(n.zi)) {
+    # (the coefficients of a ziformula: see pglmm_bayes_zi_results())
+    variances <- variances[-seq_len(n.zi)]
+    variances.ci <- variances.ci[-seq_len(n.zi), ]
+    zeroinlated_param <- zeroinflated_param.ci <- NULL
+  } else if (grepl("zeroinflated", family)) {
     zeroinlated_param <- out$summary.hyperpar[if (base_family == "nbinomial") 2 else 1, marginal.summ]
     variances <- variances[-1]
     zeroinflated_param.ci <- hyper.ci[1, ]
@@ -1047,7 +1057,7 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
 
   # the name of each hyperparameter of INLA, in their order (for confint())
   hyper.terms <- c(if (family == "gaussian") "residual", disp.name,
-                   if (grepl("zeroinflated", family)) "zi",
+                   if (grepl("zeroinflated", family)) rep("zi", if (is.null(n.zi)) 1 else n.zi),
                    re_term_names(list(random.effects = random.effects)))
   if (length(hyper.terms) != nrow(out$summary.hyperpar)) {
     hyper.terms <- NULL
@@ -1163,7 +1173,7 @@ pglmm_inla_vb_limit <- function(bayes_options) {
 # NULL, with a warning, if this fit fails.
 pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects, REML,
                                 add.obs.re, maxit, standardize_cov, phylo_only, terms,
-                                repulsion = FALSE, B.init = NULL) {
+                                repulsion = FALSE, B.init = NULL, ziformula = NULL) {
   # (the families of bayes = FALSE)
   if (family %nin% c("gaussian", pglmm_laplace_families)) {
     phyr_warn("ML.init is not available for family = \"", family, "\" (it has no maximum likelihood ",
@@ -1176,7 +1186,7 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
     formula = formula, data = data, family = family, cov_ranef = cov_ranef,
     random.effects = random.effects, REML = REML, add.obs.re = add.obs.re, maxit = maxit,
     bayes = FALSE, sparse = TRUE, method = "Laplace", standardize_cov = standardize_cov,
-    phylo_only = phylo_only, repulsion = repulsion, B.init = B.init
+    phylo_only = phylo_only, repulsion = repulsion, B.init = B.init, ziformula = ziformula
   ))), silent = TRUE)
   if (inherits(ml, "try-error")) {
     warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
@@ -1190,5 +1200,5 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
   s2[is.na(s2)] <- 0.25
   # (see pglmm_bayes_init())
   # (spatial terms: the ranges, by term)
-  list(s2 = s2, B = ml$B[, 1, drop = TRUE], field = ml$spatial)
+  list(s2 = s2, B = ml$B[, 1, drop = TRUE], field = ml$spatial, zi.coef = ml$zi.coef)
 }

@@ -297,8 +297,56 @@ test_that("ziformula: ~1, ~0, the methods and the errors", {
   expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ z + (1 | sp)), "random terms")
   expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = y ~ z), "one-sided")
   expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ zz), "zz of ziformula")
-  expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ z, bayes = TRUE),
-               "only available with bayes = FALSE")
+  expect_error(qpglmm(yn ~ x + (1 | sp__), d, "nbinomial", cov_ranef = cr, ziformula = ~ z, bayes = TRUE),
+               "poisson and binomial families")
+  expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ poly(z, 5) + poly(x, 6), bayes = TRUE),
+               "10 coefficients at most")
+})
+
+test_that("bayes = TRUE: ziformula with covariates agrees with maximum likelihood", {
+  skip_if_no_inla()
+  zd <- zi_data(nsp = 30, nsite = 15)
+  d <- zd$d
+  d$yr <- 2000 + 10 * d$z
+  d$o <- 0.5 * d$z
+  cases <- list(poisson = yp ~ x + (1 | sp__), binomial = cbind(s, f) ~ x + (1 | sp__))
+  for (fam in names(cases)) {
+    fit <- function(ziformula, ...) {
+      quiet(pglmm(cases[[fam]], d, fam, cov_ranef = list(sp = zd$phy), ziformula = ziformula, add.obs.re = FALSE, ...))
+    }
+    bayes <- function(ziformula) fit(ziformula, bayes = TRUE, bayes_options = list(num.threads = "1:1"))
+    m <- fit(~ z + hab)
+    b <- bayes(~ z + hab)
+    expect_equal(b$family, m$family)
+    expect_named(b$zi.coef, c("(Intercept)", "z", "habb"))
+    # (relative to their standard errors)
+    expect_lt(max(abs(b$zi.coef - m$zi.coef) / m$zi.se), 0.15)
+    expect_equal(b$zi.se, m$zi.se, tolerance = 0.05)
+    expect_lt(max(abs(b$zi - m$zi)), 0.02)
+    expect_lt(max(abs(as.vector(b$B) - as.vector(m$B)) / as.vector(m$B.se)), 0.2)
+    expect_equal(as.vector(fitted(b)), (1 - b$zi) * as.vector(b$mu[, 1]))
+    expect_output(print(b), "Zero-inflation model (logit link): ~z + hab", fixed = TRUE)
+    zi.rows <- c("zi~(Intercept)", "zi~z", "zi~habb")
+    expect_equal(confint(b)[zi.rows, ], confint(m)[zi.rows, ], tolerance = 0.1)
+    expect_true(all(diff(t(confint(b, "zi", level = 0.5))) < diff(t(confint(b, "zi")))))
+    expect_equal(sum(tidy(b)$component == "zi", na.rm = TRUE), 3)
+    nd <- d[1:3, ]
+    for (type in c("zprob", "zlink", "response")) {
+      pb <- predict(b, nd, type = type, re.form = NA, se.fit = TRUE)
+      pm <- predict(m, nd, type = type, re.form = NA, se.fit = TRUE)
+      expect_equal(as.vector(pb$fit), as.vector(pm$fit), tolerance = 0.1)
+      if (type != "response") expect_equal(unname(pb$se.fit), unname(pm$se.fit), tolerance = 0.15)
+    }
+    s <- quiet(simulate(b, 300, seed = 1))
+    expect_equal(mean(s == 0), mean(model.response(model.frame(if (fam == "poisson") yp ~ 1 else s ~ 1, d)) == 0),
+                 tolerance = 0.06)
+    # the units of a covariate far from zero, and an offset: the same model
+    z <- bayes(~ z)
+    yr <- bayes(~ yr)
+    expect_equal(unname(yr$zi.coef), unname(c(z$zi.coef[1] - 200 * z$zi.coef[2], z$zi.coef[2] / 10)), tolerance = 0.01)
+    expect_equal(as.numeric(yr$logLik), as.numeric(z$logLik), tolerance = 1e-3)
+    expect_equal(unname(bayes(~ z + offset(o))$zi.coef), unname(z$zi.coef - c(0, 0.5)), tolerance = 0.03)
+  }
 })
 
 test_that("zero-inflated models: predictions of the mean with the uncertainty of zi, zprob, zlink, conditional (as glmmTMB)", {

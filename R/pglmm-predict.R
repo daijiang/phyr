@@ -721,11 +721,11 @@ pglmm_zi_joint <- function(object, newdata, X) {
        cov = rowSums((X %*% object$zi.Bcov) * Z$X))
 }
 
-# The coefficients of zero inflation (logit scale) of a fit with bayes = FALSE
-# and their covariance matrix: those of the ziformula, or for a constant zi,
-# the intercept logit(zi); NULL for other models
+# The coefficients of zero inflation (logit scale) of a fit and their covariance
+# matrix: those of the ziformula, or for a constant zi (bayes = FALSE), the
+# intercept logit(zi); NULL for other models
 pglmm_zi_coefs <- function(object) {
-  if (pglmm_is_bayes(object) || !pglmm_is_zi_family(object$family)) return(NULL)
+  if (!pglmm_is_zi_family(object$family) || (pglmm_is_bayes(object) && is.null(object$zi.coef))) return(NULL)
   if (!is.null(object$zi.coef)) {
     return(list(coef = object$zi.coef, cov = object$zi.cov))
   }
@@ -771,9 +771,9 @@ pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.lev
     if (!pglmm_is_zi_family(object$family)) {
       phyr_abort("type = \"", type, "\" is for zero-inflated models.")
     }
-    if (pglmm_is_bayes(object)) {
-      phyr_abort("type = \"", type, "\" is for models fitted with bayes = FALSE (with bayes = TRUE, zi ",
-                 "is constant: see the fit).")
+    if (pglmm_is_bayes(object) && is.null(object$zi.coef)) {
+      phyr_abort("type = \"", type, "\" is for models fitted with bayes = FALSE or with a ziformula ",
+                 "with covariates (here, zi is constant: see the fit).")
     }
     zi.coefs <- pglmm_zi_coefs(object)
     if (is.null(newdata)) {
@@ -792,6 +792,16 @@ pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.lev
     se <- sqrt(pmax(rowSums((Z$X %*% zi.coefs$cov) * Z$X), 0))
     trans <- if (type == "zprob") stats::plogis else identity
     fit <- matrix(trans(eta.zi), ncol = 1, dimnames = list(rownames(newdata), "Y_hat"))
+    if (pglmm_is_bayes(object) && (isTRUE(se.fit) || interval == "confidence")) {
+      # (posterior standard deviations and credible intervals)
+      samples <- trans(as.matrix(Z$X %*% pglmm_bayes_zi_draws(object$inla.model, object$zi.scaling, as.integer(nsamp))) + Z$offset)
+      if (interval == "confidence") {
+        fit <- cbind(fit, lower = apply(samples, 1, pglmm_quantile, (1 - level) / 2),
+                     upper = apply(samples, 1, pglmm_quantile, (1 + level) / 2))
+      }
+      if (!isTRUE(se.fit)) return(fit)
+      return(list(fit = fit, se.fit = stats::setNames(apply(samples, 1, stats::sd), rownames(newdata))))
+    }
     if (interval == "confidence") {
       z <- stats::qnorm(1 - (1 - level) / 2)
       fit <- cbind(fit, lower = trans(eta.zi - z * se), upper = trans(eta.zi + z * se))
@@ -836,15 +846,21 @@ pglmm_predict_bayes <- function(object, newdata, newX, eta, in.sample, no.re, ty
       samples <- spec$linkinv(samples)
       if (!is.null(spec$response)) {
         # the mean of the response, with zi of each sample
-        v <- pglmm_disp_value(object, spec)
-        zi <- if (is.null(draws$zi)) rep(v[length(v)], nsamp) else draws$zi
-        for (j in seq_len(nsamp)) samples[, j] <- spec$response(samples[, j], replace(v, length(v), zi[j]))
+        if (!is.null(draws$zi.coef)) {
+          # (ziformula: poisson and binomial models, whose value is zi)
+          Z <- pglmm_zi_newX(object, newdata)
+          samples <- spec$response(samples, stats::plogis(as.matrix(Z$X %*% draws$zi.coef) + Z$offset))
+        } else {
+          v <- pglmm_disp_value(object, spec)
+          zi <- if (is.null(draws$zi)) rep(v[length(v)], nsamp) else draws$zi
+          for (j in seq_len(nsamp)) samples[, j] <- spec$response(samples[, j], replace(v, length(v), zi[j]))
+        }
       }
     }
     fit <- if (pred.in) {
       pglmm_predicted_values(object, type = "response", ...)$Y_hat
     } else {
-      pglmm_linkinv(object$family, object)(eta)
+      pglmm_linkinv(object$family, object, newdata)(eta)
     }
   } else {
     fit <- eta
@@ -864,6 +880,9 @@ pglmm_predict_bayes <- function(object, newdata, newX, eta, in.sample, no.re, ty
   se[ok] <- apply(samples[ok, , drop = FALSE], 1, stats::sd)
   list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
 }
+
+# (a quantile that is NA with missing values)
+pglmm_quantile <- function(x, p) if (anyNA(x)) NA_real_ else stats::quantile(x, p, names = FALSE)
 
 # d mu / d eta of the link function of a fitted model (for the standard errors
 # on the scale of the response)

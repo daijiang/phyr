@@ -451,14 +451,15 @@ families by them (its \code{weights}, which INLA describes as experimental).}
 
 \item{ziformula}{Optional one-sided formula of the probability of zero inflation \code{zi}, as
 in \code{glmmTMB()}: \verb{zi = plogis(Z g)}, with \code{Z} the model matrix of \code{ziformula} (fixed
-effects only) and coefficients \code{g} estimated with the other parameters (with the Laplace
-approximation). Available for the families \code{"poisson"}, \code{"nbinomial"} and
+effects only) and coefficients \code{g} estimated with the other parameters. Available for the families \code{"poisson"}, \code{"nbinomial"} and
 \code{"binomial"} (logit link), which then become \code{"zeroinflated.poisson"},
 \code{"zeroinflated.nbinomial"} and \code{"zeroinflated.binomial"} (as \code{glmmTMB(family = poisson, ziformula = ~ x)}), and for these zero-inflated families. \code{NULL} (default): the family as
 given (a constant \code{zi} for the zero-inflated families); \code{~1}: a constant \code{zi} (the
 zero-inflated family, also with \code{bayes = TRUE}); \code{~0}: no zero inflation (the count
 family). Formulas with covariates (or an offset, e.g. \code{~ 1 + offset(o)}, a known part of
-the logit of \code{zi}, as in \code{glmmTMB}) are only available with \code{bayes = FALSE}. The fitted
+the logit of \code{zi}, as in \code{glmmTMB}) are available with \code{bayes = TRUE} for the poisson and
+binomial families, not for \code{"nbinomial"}, and with 10 coefficients at most (see
+\link{pglmm-bayes} for their priors). The fitted
 model has the coefficients in \code{zi.coef} (logit scale; their covariance matrix in
 \code{zi.cov}, standard errors in \code{zi.se}, shown by \code{summary()}) and the probability of each
 observation in \code{zi}; \code{predict(newdata, type = "response")} (and \code{type = "zprob"}),
@@ -560,7 +561,8 @@ For \code{bayes = TRUE}, its posterior summary, with the credible interval in
 \item{zi.coef, zi.cov, zi.se, ziformula}{with a \code{ziformula} that has covariates: the
 coefficients of the probability of zero inflation (logit scale), their covariance matrix
 and standard errors (as \code{fixef(m)$zi} and \code{vcov(m)$zi} of \code{glmmTMB}), and
-the formula.}
+the formula. For \code{bayes = TRUE}, their posterior summaries, with the credible intervals
+in \code{zi.coef.ci}.}
 \item{zi.Bcov, zi.logit.var}{for zero-inflated models (\code{bayes = FALSE}): the covariance
 matrix of the fixed effects and the coefficients of zero inflation (those of the
 \code{ziformula}, or \code{logit(zi)} of a constant zi, whose variance is
