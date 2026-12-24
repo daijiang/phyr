@@ -118,7 +118,7 @@ Notes:
 - For the zero-inflated families, `fitted()` and `predict(type = "response")` give the mean of the response, `(1 - zi) * mu`; the random terms act on the count part. `ziformula` (see [below](#zi)) lets `zi` depend on covariates; `family = "poisson"`, `"nbinomial"` or `"binomial"` with a `ziformula` are the zero-inflated families.
 - `family` also accepts the family objects and names of glmmTMB for these families (e.g. `glmmTMB::nbinom2()`, `glmmTMB::beta_family()`, `Gamma(link = "log")`).
 - Gaussian models can have known sampling variances (`samp_var`, for phylogenetic meta-analyses; see [below](#samp-var)).
-- All families take random slopes, nested terms (with `repulsion`), covariance matrices in `cov_ranef`, `random.effects` lists and `offset()` terms, and work with the methods listed at the end of this vignette.
+- All families take random slopes (also [correlated](#correlated) with the intercepts), nested terms (with `repulsion`), covariance matrices in `cov_ranef`, `random.effects` lists and `offset()` terms, and work with the methods listed at the end of this vignette.
 
 ## Overdispersion, offsets, trials and weights
 
@@ -177,7 +177,7 @@ When the model has phylogenies (`cov_ranef = list(sp = phy)`), `pglmm()` uses th
 
 ## Maximum likelihood or Bayesian fit (`bayes`)
 
-`bayes = FALSE` (the default) estimates the parameters by (restricted) maximum likelihood; `bayes = TRUE` fits the same model with INLA. Both are available for all the families, random slopes, nested terms (with `repulsion`), covariance matrices in `cov_ranef`, `random.effects` lists, offsets and prior weights, and give similar estimates. In simulations of `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)` (200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects agreed to about 0.02, the nested variance and the dispersion parameters to a few percent, and the posterior means of the phylogenetic and site variances were up to about 15% larger than the REML estimates (their posteriors are skewed to the right).
+`bayes = FALSE` (the default) estimates the parameters by (restricted) maximum likelihood; `bayes = TRUE` fits the same model with INLA. Both are available for all the families, random slopes (also correlated with the intercepts), nested terms (with `repulsion`), covariance matrices in `cov_ranef`, `random.effects` lists, offsets and prior weights, and give similar estimates. In simulations of `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)` (200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects agreed to about 0.02, the nested variance and the dispersion parameters to a few percent, and the posterior means of the phylogenetic and site variances were up to about 15% larger than the REML estimates (their posteriors are skewed to the right).
 
 Choose by what you need from the fit, not by the size of the data:
 

@@ -42,7 +42,8 @@ models, as \code{glmmTMB}: \code{"conditional"}, the mean of the count (or
 binomial) distribution, without the zero inflation (the inverse link of
 the linear predictor; for other models, the same as \code{"response"}),
 \code{"zprob"}, the probability of zero inflation \code{zi}, and \code{"zlink"}, its
-logit (\code{bayes = FALSE}; these two do not depend on \code{re.form}).}
+logit (these two do not depend on \code{re.form}; with \code{bayes = TRUE}, for
+models with covariates in \code{ziformula}).}
 
 \item{allow.new.levels}{Whether to allow levels of grouping variables in
 \code{newdata} that were not in the data used to fit the model. If \code{TRUE},

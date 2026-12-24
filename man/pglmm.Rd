@@ -451,22 +451,21 @@ families by them (its \code{weights}, which INLA describes as experimental).}
 
 \item{ziformula}{Optional one-sided formula of the probability of zero inflation \code{zi}, as
 in \code{glmmTMB()}: \verb{zi = plogis(Z g)}, with \code{Z} the model matrix of \code{ziformula} (fixed
-effects only) and coefficients \code{g} estimated with the other parameters. Available for the families \code{"poisson"}, \code{"nbinomial"} and
-\code{"binomial"} (logit link), which then become \code{"zeroinflated.poisson"},
+effects only) and coefficients \code{g} estimated with the other parameters. Available for the
+families \code{"poisson"}, \code{"nbinomial"} and \code{"binomial"} (logit link), which then become \code{"zeroinflated.poisson"},
 \code{"zeroinflated.nbinomial"} and \code{"zeroinflated.binomial"} (as \code{glmmTMB(family = poisson, ziformula = ~ x)}), and for these zero-inflated families. \code{NULL} (default): the family as
 given (a constant \code{zi} for the zero-inflated families); \code{~1}: a constant \code{zi} (the
 zero-inflated family, also with \code{bayes = TRUE}); \code{~0}: no zero inflation (the count
 family). Formulas with covariates (or an offset, e.g. \code{~ 1 + offset(o)}, a known part of
 the logit of \code{zi}, as in \code{glmmTMB}) are available with \code{bayes = TRUE} for the poisson and
 binomial families, not for \code{"nbinomial"}, and with 10 coefficients at most (see
-\link{pglmm-bayes} for their priors). The fitted
-model has the coefficients in \code{zi.coef} (logit scale; their covariance matrix in
+\link{pglmm-bayes} for their priors). The fitted model has the coefficients in \code{zi.coef} (logit scale; their covariance matrix in
 \code{zi.cov}, standard errors in \code{zi.se}, shown by \code{summary()}) and the probability of each
 observation in \code{zi}; \code{predict(newdata, type = "response")} (and \code{type = "zprob"}),
 \code{simulate(newdata)} and the ggeffects methods compute \code{zi} for the rows of \code{newdata},
 which must have the variables of \code{ziformula}. \code{tidy()}, \code{confint()} and
-\code{emmeans(component = "zi")} give the coefficients of zero inflation (of a constant zi
-too). Rows with missing values in the variables of \code{ziformula} are not used.}
+\code{emmeans(component = "zi")} (\code{bayes = FALSE}) give the coefficients of zero inflation (with
+\code{bayes = FALSE}, of a constant zi too). Rows with missing values in the variables of \code{ziformula} are not used.}
 
 \item{na.action}{What to do with the rows of \code{data} with missing values (in the
 response, the fixed effects, the variables of the random terms or the weights), as in

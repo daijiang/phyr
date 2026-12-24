@@ -472,8 +472,8 @@
 #'   of the conditional model; the `ziformula` can have its own `offset()` terms.
 #' @param ziformula Optional one-sided formula of the probability of zero inflation `zi`, as
 #'   in `glmmTMB()`: `zi = plogis(Z g)`, with `Z` the model matrix of `ziformula` (fixed
-#'   effects only) and coefficients `g` estimated with the other parameters. Available for the families `"poisson"`, `"nbinomial"` and
-#'   `"binomial"` (logit link), which then become `"zeroinflated.poisson"`,
+#'   effects only) and coefficients `g` estimated with the other parameters. Available for the
+#'   families `"poisson"`, `"nbinomial"` and `"binomial"` (logit link), which then become `"zeroinflated.poisson"`,
 #'   `"zeroinflated.nbinomial"` and `"zeroinflated.binomial"` (as `glmmTMB(family = poisson,
 #'   ziformula = ~ x)`), and for these zero-inflated families. `NULL` (default): the family as
 #'   given (a constant `zi` for the zero-inflated families); `~1`: a constant `zi` (the
@@ -481,14 +481,13 @@
 #'   family). Formulas with covariates (or an offset, e.g. `~ 1 + offset(o)`, a known part of
 #'   the logit of `zi`, as in `glmmTMB`) are available with `bayes = TRUE` for the poisson and
 #'   binomial families, not for `"nbinomial"`, and with 10 coefficients at most (see
-#'   [pglmm-bayes] for their priors). The fitted
-#'   model has the coefficients in `zi.coef` (logit scale; their covariance matrix in
+#'   [pglmm-bayes] for their priors). The fitted model has the coefficients in `zi.coef` (logit scale; their covariance matrix in
 #'   `zi.cov`, standard errors in `zi.se`, shown by `summary()`) and the probability of each
 #'   observation in `zi`; `predict(newdata, type = "response")` (and `type = "zprob"`),
 #'   `simulate(newdata)` and the ggeffects methods compute `zi` for the rows of `newdata`,
 #'   which must have the variables of `ziformula`. `tidy()`, `confint()` and
-#'   `emmeans(component = "zi")` give the coefficients of zero inflation (of a constant zi
-#'   too). Rows with missing values in the variables of `ziformula` are not used.
+#'   `emmeans(component = "zi")` (`bayes = FALSE`) give the coefficients of zero inflation (with
+#'   `bayes = FALSE`, of a constant zi too). Rows with missing values in the variables of `ziformula` are not used.
 #' @param na.action What to do with the rows of `data` with missing values (in the
 #'   response, the fixed effects, the variables of the random terms or the weights), as in
 #'   [lm()] and `lme4`: [na.omit] (or `NULL`, the default, which does not depend on

@@ -366,9 +366,9 @@ pglmm_update_env <- function(fit.call, envs) {
 #'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param effects The rows to return: `"fixed"`, `"ran_pars"` or both. For
-#'   zero-inflated models fitted with `bayes = FALSE`, the fixed effects include
-#'   the coefficients of zero inflation (logit scale; those of `ziformula`, or
-#'   the intercept of a constant zi), and a column `component` tells them
+#'   zero-inflated models, the fixed effects include the coefficients of zero
+#'   inflation (logit scale; those of `ziformula`, or with `bayes = FALSE` the
+#'   intercept of a constant zi), and a column `component` tells them
 #'   (`"zi"`) from the others (`"cond"`), as `broom.mixed` for `glmmTMB`.
 #' @param labels The labels of the random terms: `"phyr"` (variances, labeled by the
 #'   names of the terms) or `"broom.mixed"` (standard deviations, labeled as

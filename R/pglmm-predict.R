@@ -485,7 +485,8 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   binomial) distribution, without the zero inflation (the inverse link of
 #'   the linear predictor; for other models, the same as `"response"`),
 #'   `"zprob"`, the probability of zero inflation `zi`, and `"zlink"`, its
-#'   logit (`bayes = FALSE`; these two do not depend on `re.form`).
+#'   logit (these two do not depend on `re.form`; with `bayes = TRUE`, for
+#'   models with covariates in `ziformula`).
 #' @param cov_ranef A named list as `cov_ranef` of [pglmm()], with phylogenies (or
 #'   covariance matrices) that include species of `newdata` that are not in the data
 #'   used to fit the model, to predict their random effects from the phylogeny (see

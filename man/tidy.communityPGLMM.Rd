@@ -20,9 +20,9 @@
 \item{x}{A model fitted by \code{\link[=pglmm]{pglmm()}} or \code{\link[=pglmm_compare]{pglmm_compare()}}.}
 
 \item{effects}{The rows to return: \code{"fixed"}, \code{"ran_pars"} or both. For
-zero-inflated models fitted with \code{bayes = FALSE}, the fixed effects include
-the coefficients of zero inflation (logit scale; those of \code{ziformula}, or
-the intercept of a constant zi), and a column \code{component} tells them
+zero-inflated models, the fixed effects include the coefficients of zero
+inflation (logit scale; those of \code{ziformula}, or with \code{bayes = FALSE} the
+intercept of a constant zi), and a column \code{component} tells them
 (\code{"zi"}) from the others (\code{"cond"}), as \code{broom.mixed} for \code{glmmTMB}.}
 
 \item{conf.int}{Add confidence intervals (\code{conf.low}, \code{conf.high})?}
