@@ -893,15 +893,34 @@ the fit, and in the results of \code{\link[=VarCorr]{VarCorr()}} and \link[=conf
 prior between -1 and 1), for one numeric covariate per term. Nested, spatial and temporal terms, and
 models with \code{samp_var}, have independent terms only.
 
-Independent terms assume that the correlation is zero where \code{x} is zero. If zero is far from
-the mean of \code{x}, this is seldom true, and the variances and the standard error of the
-effect of \code{x} can be wrong; the fit of \code{(1 + x | sp)} does not depend on where \code{x} is zero. When
-\code{x} is centered and there is no correlation, both models give similar results and
-the independent terms are faster. \code{\link[=anova]{anova()}} of the two models tests the correlations.
+\strong{Center \code{x}.} Independent terms assume that the correlation is zero where \code{x} is zero, so
+their fit depends on where that is: with a covariate far from zero (e.g. a temperature or a
+year), the variances and the standard error of the effect of \code{x} can be wrong. The fit of
+\code{(1 + x | sp)} does not depend on it, but its intercept variance and its correlation do: they
+are for species at \code{x = 0}. \code{pglmm()} does not center the covariates of random slopes
+(their units do not matter). Center \code{x} at a meaningful value, such as its mean, and
+report it with the correlation.
 
-A correlation needs many species: with 30 species, the estimate of the phylogenetic one was at
--1 or 1 in 19 to 29\% of simulated data sets, so look at its interval, and
-prefer at least 50 species. It is not defined (\code{NA}) when one of the two variances is zero.
+\strong{When to use the correlation.} Including the random slope of the covariate of interest and
+centering it matter more than the correlation. With a centered \code{x}, both models usually give
+similar average effects of \code{x}, and \code{(1 | sp__) + (x | sp__)} is faster and
+a good default, in particular with few species. Use \code{(1 + x | sp__)} when the
+correlation is the question, when there is no meaningful zero for \code{x}, to predict new species
+far from the mean of \code{x} (independent terms have the same variation among species on both sides
+of zero), or for the slopes of the species when it may be strong. It
+needs many species, preferably at least 50: with 30, the phylogenetic
+correlation was estimated at about -1 or 1 in 19 to 29\% of simulated data sets.
+
+\strong{Testing the correlation.} Compare the two models, with the same fixed effects and \code{REML},
+with \code{\link[=anova]{anova()}} (one degree of freedom for each correlation; zero is not at the boundary of its
+range), or with \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}} when there are few species, and
+look at the interval of the correlation, \code{confint(fit, parm = "1+x|sp:cor")}. With
+\code{(1 + x | sp__)}, \code{\link[=anova]{anova()}} tests the two correlations together, and the intervals show which one
+differs from zero. An interval that includes zero but is wide is not evidence of no correlation.
+\code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}} tests a variance together with its correlation, not the correlation alone. Do not
+test the correlation of the values of \code{\link[=ranef]{ranef()}} instead: they are shrunken estimates, whose
+errors are related. The correlation is not defined (\code{NA}) when one of the two variances is
+zero.
 }
 
 \section{Spatial and temporal terms}{

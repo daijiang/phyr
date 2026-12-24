@@ -82,7 +82,17 @@ fit_ind <- pglmm(y ~ x + (1 | sp__) + (x | sp__) + (1 | site), data = d, cov_ran
 anova(fit_ind, fit_cor)
 ```
 
-Use the correlation when it is of interest, or when zero is not a natural reference for `x` (otherwise, center `x`). It needs many species, preferably at least 50; see the section "Correlated intercepts and slopes" of `?pglmm`.
+`anova()` tests the two correlations together, and their intervals show which one differs from zero; a wide interval that includes zero is not evidence of no correlation.
+
+Center `x` first, at its mean or another meaningful value: `pglmm()` does not do it for random slopes. The fit of independent terms depends on where `x` is zero, and the correlation is between the slopes and the intercepts at `x = 0`. Then:
+
+| Situation | Random terms |
+|---|---|
+| The average effect of `x` is of interest, or there are few species | `(1 | sp__) + (x | sp__)` |
+| About 50 species or more | fit both, and compare them with `anova()` |
+| The correlation is the question, or predictions are for new species far from the mean of `x` | `(1 + x | sp__)` |
+
+Leaving out the random slope of the covariate of interest, or not centering it, is usually a more serious problem than leaving out the correlation. See the section "Correlated intercepts and slopes" of `?pglmm`.
 
 ## Families
 
