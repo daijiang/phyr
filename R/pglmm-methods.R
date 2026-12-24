@@ -1521,7 +1521,14 @@ pglmm_fit_title <- function(x) {
 #' `options(phyr.boundary.message = FALSE)` to turn it off.
 #'
 #' The correlation of a random intercept and slope, `(1 + x | sp)`, estimated at -1 or 1 is
-#' also at the boundary; it is `"1+x|sp:cor"` in the terms.
+#' also at the boundary (over 0.999 in absolute value); it is `"1+x|sp:cor"` in the terms. It
+#' is common with few levels, and seldom means that the intercepts and the slopes are
+#' perfectly correlated: the likelihood is then flat over a wide range of correlations, as
+#' the interval of [confint()][confint.communityPGLMM()] shows. With `bayes = TRUE`, the estimate is
+#' the mean of the posterior distribution of the correlation, away from -1 and 1, with a credible
+#' interval; as the data say little, it also depends on the prior (uniform between
+#' -1 and 1). Independent terms, `(1 | sp) + (x | sp)`, are the simpler choice when the correlation
+#' is not of interest.
 #'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param tol Tolerance: a term is at the boundary when its standard deviation
@@ -1569,12 +1576,13 @@ pglmm_zero_terms <- function(x, tol = 1e-4) {
   names(sd.terms)[is.finite(sd.terms) & sd.terms * sqrt(scale.factors) < tol]
 }
 
-# These terms, and the correlations of intercepts and slopes at 1 or -1 (up to
-# the bound of their estimates): "1+x|sp:cor"
+# These terms, and the correlations of intercepts and slopes at 1 or -1 (over
+# 0.999 in absolute value: a few fits stop just before the bound of the
+# estimates, pglmm_cor_max): "1+x|sp:cor"
 pglmm_boundary_terms <- function(x, tol = 1e-4) {
   cor <- pglmm_cor_values(x, tol)
   if (!length(cor)) return(pglmm_zero_terms(x, tol))
-  c(pglmm_zero_terms(x, tol), paste0(names(cor), rep(":cor", length(cor)))[!is.na(cor) & abs(cor) > pglmm_cor_max - 1e-6])
+  c(pglmm_zero_terms(x, tol), paste0(names(cor), rep(":cor", length(cor)))[!is.na(cor) & abs(cor) > 0.999])
 }
 
 # Message of pglmm() and pglmm_compare() for a fit at the boundary
@@ -1590,6 +1598,11 @@ pglmm_boundary_message <- function(x) {
     phyr_inform("boundary (singular) fit: ",
                 paste(c(part(b[!is.cor], "variance", "zero"), part(sub(":cor$", "", b[is.cor]), "correlation", "1 or -1")),
                       collapse = "; "),
+                if (any(is.cor)) {
+                  paste0(". The data do not determine the correlation", if (sum(is.cor) > 1) "s",
+                         " well: bayes = TRUE gives estimates away from these limits, with credible intervals, or use ",
+                         "independent terms, (1 | g) + (x | g)")
+                },
                 "; see ?pglmm_is_singular", class = "phyr_message_boundary")
   }
   invisible(NULL)

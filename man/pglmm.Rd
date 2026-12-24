@@ -912,7 +912,8 @@ correlation is the question, when there is no meaningful zero for \code{x}, to p
 far from the mean of \code{x} (independent terms have the same variation among species on both sides
 of zero), or for the slopes of the species when it may be strong. It
 needs many species, preferably at least 50: with 30, the phylogenetic
-correlation was estimated at about -1 or 1 in 19 to 29\% of simulated data sets.
+correlation was estimated at about -1 or 1 in 19 to 29\% of simulated data sets. For such
+an estimate, \code{bayes = TRUE} describes the uncertainty better (see \code{\link[=pglmm_is_singular]{pglmm_is_singular()}}).
 
 \strong{Testing the correlation.} Compare the two models, with the same fixed effects and \code{REML},
 with \code{\link[=anova]{anova()}} (one degree of freedom for each correlation; zero is not at the boundary of its

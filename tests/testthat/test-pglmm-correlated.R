@@ -118,20 +118,28 @@ test_that("confint() and the likelihood ratio test of correlated terms are those
 })
 
 test_that("a correlation is not defined with a variance of zero, and at the boundary at 1 or -1", {
-  s <- sim_cor_data(rho = 1, seed = 5, phylo = FALSE)
-  # the slopes are exactly proportional to the intercepts
+  s <- sim_cor_data(phylo = FALSE)
   d <- s$d
-  b <- stats::setNames(rnorm(40), s$phy$tip.label)
-  d$y <- b[d$sp] * (1 + d$x) + rnorm(nrow(d), 0, 0.5)
-  fit <- qpglmm(y ~ x + (1 + x | sp), d)
-  if (abs(fit$spatial$cor) > 0.9998) expect_true("1+x|sp:cor" %in% attr(pglmm_is_singular(fit), "terms"))
-  expect_gt(fit$spatial$cor[["1+x|sp"]], 0.95)
-  # no variation of the slopes
   set.seed(1)
-  d$y <- b[d$sp] + stats::ave(rnorm(nrow(d)), d$sp, FUN = function(z) z - mean(z))
-  d$y <- d$y - stats::ave(d$y * d$x, d$sp, FUN = sum) / stats::ave(d$x^2, d$sp, FUN = sum) * d$x * 0.99
+  b <- stats::setNames(rnorm(40), s$phy$tip.label)
+  # (residuals without any variation of the intercepts and slopes of the species)
+  noise <- unname(stats::residuals(stats::lm(rnorm(nrow(d)) ~ sp * x, d)))
+  # slopes proportional to the intercepts
+  d$y <- b[d$sp] * (1 + d$x) + noise
   fit <- qpglmm(y ~ x + (1 + x | sp), d)
-  if ("x|sp" %in% attr(pglmm_is_singular(fit), "terms")) expect_true(is.na(VarCorr(fit)["x|sp", "Corr"]))
+  expect_gt(fit$spatial$cor[["1+x|sp"]], 0.999)
+  expect_true("1+x|sp:cor" %in% attr(pglmm_is_singular(fit), "terms"))
+  # the message points to bayes = TRUE (not for variances at zero)
+  old <- options(phyr.boundary.message = TRUE)
+  on.exit(options(old))
+  expect_message(phyr:::pglmm_boundary_message(fit), "correlation of 1\\+x\\|sp is \\(close to\\) 1 or -1.*bayes = TRUE")
+  # no differences among species (with intercepts only, the variance of the slopes
+  # is not zero: slopes proportional to the intercepts fit slightly better)
+  d$y <- noise
+  fit <- qpglmm(y ~ x + (1 + x | sp), d)
+  expect_equal(as.vector(attr(pglmm_is_singular(fit), "terms")), c("1|sp", "x|sp"))
+  expect_true(is.na(VarCorr(fit)["x|sp", "Corr"]))
+  expect_message(phyr:::pglmm_boundary_message(fit), "variances of 1\\|sp, x\\|sp are \\(close to\\) zero; see")
 })
 
 test_that("models without correlated terms give clear errors", {
