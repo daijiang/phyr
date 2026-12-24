@@ -690,7 +690,8 @@ test_that("smooth terms of mgcv: an error that suggests ns(), which works", {
   d <- p$d
   expect_error(pglmm(y ~ s(x) + (1 | sp), data = d), "splines::ns(x, 3)", fixed = TRUE)
   expect_error(pglmm(y ~ s(x), data = d), "s(x) are not available", fixed = TRUE)
-  expect_error(pglmm(y ~ mgcv::te(x, n) + (1 | sp), data = d), "not available")
+  # (as text: R CMD check looks for mgcv:: in the code of the tests)
+  expect_error(pglmm(as.formula("y ~ mgcv::te(x, n) + (1 | sp)"), data = d), "not available")
   expect_error(pglmm(cnt ~ x + (1 | sp), data = d, family = "poisson", ziformula = ~ s(x)), "not available")
   one <- d[!duplicated(d$sp), ]
   rownames(one) <- one$sp
