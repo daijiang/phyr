@@ -159,7 +159,7 @@ pglmm_field_reduce <- function(terms, full, make.setup, cache = new.env(parent =
   # the setup of the meshes is not built unless it is needed to decide: for the
   # Kronecker products of a mesh and a tree (or a covariance matrix), whose
   # factorizations take 0.6 to 1 times n1^3 n2 operations (n1 nodes of the
-  # mesh, n2 of the tree), a tenth of it is used; with independent levels, the
+  # mesh, n2 of the tree), a part of it is used (see below); with independent levels, the
   # factorizations of the mesh of each level
   estimated <- 0
   if (!is.null(full)) {
@@ -174,7 +174,12 @@ pglmm_field_reduce <- function(terms, full, make.setup, cache = new.env(parent =
         L <- Matrix::Cholesky(pglmm_field_Q(mesh), perm = TRUE, LDL = FALSE, super = TRUE)
         return(other$n * sum(as.numeric(L@colcount)^2))
       }
-      0.1 * as.numeric(z$field$factors[[which(is.mesh)]]$n)^3 * other$n
+      # (0.3 of it with trees of at least 20 nodes without many polytomies, i.e.
+      # with at most 60% of tips: 0.5 or more in 28 simulated cases, against
+      # 0.04 to 0.3 with few nodes or large polytomies)
+      n.neighbors <- tabulate(c(other$i, other$j)[rep(other$i != other$j, 2)] + 1L, other$n)
+      resolved <- other$n >= 20 && mean(n.neighbors <= 1) <= 0.6
+      (if (resolved) 0.3 else 0.1) * as.numeric(z$field$factors[[which(is.mesh)]]$n)^3 * other$n
     }, 1))
   }
   # (kept in cache$setup, for the models that are not reduced)
