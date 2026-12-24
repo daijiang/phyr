@@ -89,9 +89,9 @@ the fits of a model with several candidate phylogenies with Rubin's rules
 
 <dt id="arg-effects">effects<a class="anchor" aria-label="anchor" href="#arg-effects"></a></dt>
 <dd><p>The rows to return: <code>"fixed"</code>, <code>"ran_pars"</code> or both. For
-zero-inflated models fitted with <code>bayes = FALSE</code>, the fixed effects include
-the coefficients of zero inflation (logit scale; those of <code>ziformula</code>, or
-the intercept of a constant zi), and a column <code>component</code> tells them
+zero-inflated models, the fixed effects include the coefficients of zero
+inflation (logit scale; those of <code>ziformula</code>, or with <code>bayes = FALSE</code> the
+intercept of a constant zi), and a column <code>component</code> tells them
 (<code>"zi"</code>) from the others (<code>"cond"</code>), as <code>broom.mixed</code> for <code>glmmTMB</code>.</p></dd>
 
 

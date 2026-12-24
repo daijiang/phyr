@@ -149,11 +149,14 @@ the random effect <code>(1|insects__@plants__)</code>. If more than one phylogen
 all to the argument <code>cov_ranef = list(insects = insect_phylo, plants = plant_phylo)</code>. Phylogenetic correlations can
 be dropped by removing the <code>__</code> underscores. Thus, the form <code>(1|sp@site__)</code> excludes the phylogenetic
 correlations among species, while the form <code>(1|sp__@site)</code> excludes the correlations among sites.</p>
-<p>Note that correlated random terms are not allowed. For example,
-<code>(x|g)</code> will be the same as <code>(0 + x|g)</code> in the <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer</a></code> syntax. However,
-<code>(x1 + x2|g)</code> won't work, so instead use  <code>(x1|g) + (x2|g)</code>, or
-<code>(x1 + x2||g)</code>. As the random intercept and slope of <code>(1|g) + (x|g)</code> are
-independent, the model depends on where <code>x</code> is zero: the variance among the levels
+<p>A random intercept and a random slope are correlated when they are written in one term,
+<code>(1 + x|g)</code>, as in <code>lme4</code>, and independent in two, <code>(1|g) + (x|g)</code>. The
+intercept must be written: <code>(x|g)</code> is the slope alone, <code>(0 + x|g)</code> in the
+<code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer</a></code> syntax. <code>(1 + x|g__)</code> estimates two correlations, of the
+phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
+"Correlated intercepts and slopes". Terms with several covariates, <code>(x1 + x2|g)</code>, are
+not available; use <code>(x1|g) + (x2|g)</code>, or <code>(x1 + x2||g)</code>.</p>
+<p>With the independent random intercept and slope of <code>(1|g) + (x|g)</code>, the model depends on where <code>x</code> is zero: the variance among the levels
 of <code>g</code> is that of the intercept plus \(x^2\) times that of the slope. With a 0/1
 covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 than in the control by construction. Center continuous covariates of random slopes
@@ -596,21 +599,21 @@ families by them (its <code>weights</code>, which INLA describes as experimental
 <dt id="arg-ziformula">ziformula<a class="anchor" aria-label="anchor" href="#arg-ziformula"></a></dt>
 <dd><p>Optional one-sided formula of the probability of zero inflation <code>zi</code>, as
 in <code>glmmTMB()</code>: <code>zi = plogis(Z g)</code>, with <code>Z</code> the model matrix of <code>ziformula</code> (fixed
-effects only) and coefficients <code>g</code> estimated with the other parameters (with the Laplace
-approximation). Available for the families <code>"poisson"</code>, <code>"nbinomial"</code> and
-<code>"binomial"</code> (logit link), which then become <code>"zeroinflated.poisson"</code>,
+effects only) and coefficients <code>g</code> estimated with the other parameters. Available for the
+families <code>"poisson"</code>, <code>"nbinomial"</code> and <code>"binomial"</code> (logit link), which then become <code>"zeroinflated.poisson"</code>,
 <code>"zeroinflated.nbinomial"</code> and <code>"zeroinflated.binomial"</code> (as <code>glmmTMB(family = poisson, ziformula = ~ x)</code>), and for these zero-inflated families. <code>NULL</code> (default): the family as
 given (a constant <code>zi</code> for the zero-inflated families); <code>~1</code>: a constant <code>zi</code> (the
 zero-inflated family, also with <code>bayes = TRUE</code>); <code>~0</code>: no zero inflation (the count
 family). Formulas with covariates (or an offset, e.g. <code>~ 1 + offset(o)</code>, a known part of
-the logit of <code>zi</code>, as in <code>glmmTMB</code>) are only available with <code>bayes = FALSE</code>. The fitted
-model has the coefficients in <code>zi.coef</code> (logit scale; their covariance matrix in
+the logit of <code>zi</code>, as in <code>glmmTMB</code>) are available with <code>bayes = TRUE</code> for the poisson and
+binomial families, not for <code>"nbinomial"</code>, and with 10 coefficients at most (see
+<a href="pglmm-bayes.html">pglmm-bayes</a> for their priors). The fitted model has the coefficients in <code>zi.coef</code> (logit scale; their covariance matrix in
 <code>zi.cov</code>, standard errors in <code>zi.se</code>, shown by <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>) and the probability of each
 observation in <code>zi</code>; <code>predict(newdata, type = "response")</code> (and <code>type = "zprob"</code>),
 <code>simulate(newdata)</code> and the ggeffects methods compute <code>zi</code> for the rows of <code>newdata</code>,
 which must have the variables of <code>ziformula</code>. <code><a href="https://generics.r-lib.org/reference/tidy.html" class="external-link">tidy()</a></code>, <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> and
-<code>emmeans(component = "zi")</code> give the coefficients of zero inflation (of a constant zi
-too). Rows with missing values in the variables of <code>ziformula</code> are not used.</p></dd>
+<code>emmeans(component = "zi")</code> (<code>bayes = FALSE</code>) give the coefficients of zero inflation (with
+<code>bayes = FALSE</code>, of a constant zi too). Rows with missing values in the variables of <code>ziformula</code> are not used.</p></dd>
 
 
 <dt id="arg-na-action">na.action<a class="anchor" aria-label="anchor" href="#arg-na-action"></a></dt>
@@ -738,7 +741,8 @@ For <code>bayes = TRUE</code>, its posterior summary, with the credible interval
 <dd><p>with a <code>ziformula</code> that has covariates: the
 coefficients of the probability of zero inflation (logit scale), their covariance matrix
 and standard errors (as <code>fixef(m)$zi</code> and <code>vcov(m)$zi</code> of <code>glmmTMB</code>), and
-the formula.</p></dd>
+the formula. For <code>bayes = TRUE</code>, their posterior summaries, with the credible intervals
+in <code>zi.coef.ci</code>.</p></dd>
 
 <dt>zi.Bcov, zi.logit.var</dt>
 <dd><p>for zero-inflated models (<code>bayes = FALSE</code>): the covariance
@@ -1115,6 +1119,50 @@ non-phylogenetic term cannot be estimated is comparative data, with one row
 per species (next section).</p>
     </div>
     <div class="section level2">
+    <h2 id="correlated-intercepts-and-slopes">Correlated intercepts and slopes<a class="anchor" aria-label="anchor" href="#correlated-intercepts-and-slopes"></a></h2>
+
+
+<p>With <code>(1 + x | sp)</code>, the intercept and the slope of <code>x</code> of each species have a correlation,
+which is estimated (e.g. positive when abundant species respond more to <code>x</code>). With
+<code>(1 + x | sp__)</code>, there are two: that of <code>1|sp__</code> and <code>x|sp__</code>, whose species values both
+follow the phylogeny, and that of <code>1|sp</code> and <code>x|sp</code>. The correlations are in <code>spatial$cor</code> of
+the fit, and in the results of <code><a href="VarCorr.html">VarCorr()</a></code> and <a href="confint.communityPGLMM.html">confint()</a> (rows
+<code>"1+x|sp:cor"</code> and <code>"1+x|sp__:cor"</code>). They are available for all the families, with
+<code>bayes = FALSE</code> (<code>sparse = TRUE</code> or <code>method = "Laplace"</code>) and <code>bayes = TRUE</code> (with a uniform
+prior between -1 and 1), for one numeric covariate per term. Nested, spatial and temporal terms, and
+models with <code>samp_var</code>, have independent terms only.</p>
+<p><strong>Center <code>x</code>.</strong> Independent terms assume that the correlation is zero where <code>x</code> is zero, so
+their fit depends on where that is: with a covariate far from zero (e.g. a temperature or a
+year), the variances and the standard error of the effect of <code>x</code> can be wrong. The fit of
+<code>(1 + x | sp)</code> does not depend on it, but its intercept variance and its correlation do: they
+are for species at <code>x = 0</code>. <code>pglmm()</code> does not center the covariates of random slopes
+(their units do not matter). Center <code>x</code> at a meaningful value, such as its mean, and
+report it with the correlation. <code>pglmm()</code> shows a message, once per session, for
+independent terms with a covariate whose mean is more than one standard deviation from zero
+(except covariates with two values, such as 0/1); use <code>options(phyr.center.hint = FALSE)</code>
+to turn it off.</p>
+<p><strong>When to use the correlation.</strong> Including the random slope of the covariate of interest and
+centering it matter more than the correlation. With a centered <code>x</code>, both models usually give
+similar average effects of <code>x</code>, and <code>(1 | sp__) + (x | sp__)</code> is faster and
+a good default, in particular with few species. Use <code>(1 + x | sp__)</code> when the
+correlation is the question, when there is no meaningful zero for <code>x</code>, to predict new species
+far from the mean of <code>x</code> (independent terms have the same variation among species on both sides
+of zero), or for the slopes of the species when it may be strong. It
+needs many species, preferably at least 50: with 30, the phylogenetic
+correlation was estimated at about -1 or 1 in 19 to 29% of simulated data sets. For such
+an estimate, <code>bayes = TRUE</code> describes the uncertainty better (see <code><a href="pglmm_is_singular.html">pglmm_is_singular()</a></code>).</p>
+<p><strong>Testing the correlation.</strong> Compare the two models, with the same fixed effects and <code>REML</code>,
+with <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> (one degree of freedom for each correlation; zero is not at the boundary of its
+range), or with <code><a href="pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> when there are few species, and
+look at the interval of the correlation, <code>confint(fit, parm = "1+x|sp:cor")</code>. With
+<code>(1 + x | sp__)</code>, <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> tests the two correlations together, and the intervals show which one
+differs from zero. An interval that includes zero but is wide is not evidence of no correlation.
+<code><a href="pglmm-profile-LRT.html">pglmm_profile_LRT()</a></code> tests a variance together with its correlation, not the correlation alone. Do not
+test the correlation of the values of <code><a href="ranef.html">ranef()</a></code> instead: they are shrunken estimates, whose
+errors are related. The correlation is not defined (<code>NA</code>) when one of the two variances is
+zero.</p>
+    </div>
+    <div class="section level2">
     <h2 id="spatial-and-temporal-terms">Spatial and temporal terms<a class="anchor" aria-label="anchor" href="#spatial-and-temporal-terms"></a></h2>
 
 
@@ -1289,27 +1337,27 @@ Methods in Ecology and Evolution 8:1192-1199. <a href="https://doi.org/10.1111/2
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Analyze the model</span></span></span>
 <span class="r-in"><span><span class="fu">pglmm</span><span class="op">(</span><span class="va">Y</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">@</span><span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|sp is (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|sp__ is (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by restricted maximum likelihood</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -50.48 112.96 120.03 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -46.06 104.12 111.19 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>             Variance Std.Dev</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp          0.0000   0.000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__        2.8003   1.673</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site        2.1634   1.471</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@site   0.7708   0.878</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual      2.0198   1.421</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp          0.9327  0.9658</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__        0.0000  0.0000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site        1.4648  1.2103</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@site   0.3639  0.6033</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual      1.4643  1.2101</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 24; groups: sp, 6; site, 4</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>               Value Std.Error Zscore Pvalue</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.2043    1.3147 -0.155  0.877</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>              Value Std.Error Zscore Pvalue</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.3046    0.7880  0.387  0.699</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Display random effects: the function `pglmm_plot_ranef()` does what</span></span></span>
@@ -1404,35 +1452,35 @@ Methods in Ecology and Evolution 8:1192-1199. <a href="https://doi.org/10.1111/2
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">mod.r</span> <span class="op">&lt;-</span> <span class="fu">pglmm</span><span class="op">(</span><span class="va">Y</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">site__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">sp__</span><span class="op">@</span><span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">sp</span><span class="op">@</span><span class="va">site__</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>               data <span class="op">=</span> <span class="va">d</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy.sp</span>, site <span class="op">=</span> <span class="va">phy.site</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site, 1|site__ are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|sp is (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="va">mod.f</span> <span class="op">&lt;-</span> <span class="fu">pglmm</span><span class="op">(</span><span class="va">Y</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">site__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">sp__</span><span class="op">@</span><span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">sp</span><span class="op">@</span><span class="va">site__</span><span class="op">)</span> <span class="op">+</span></span></span>
 <span class="r-in"><span>               <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">sp__</span><span class="op">@</span><span class="va">site__</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>               data <span class="op">=</span> <span class="va">d</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy.sp</span>, site <span class="op">=</span> <span class="va">phy.site</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site, 1|site__ are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|sp__, 1|site__ are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="va">mod.f</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by restricted maximum likelihood</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -672.5 1362.9 1396.3 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   -671   1360   1393 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>               Variance Std.Dev</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp            0.0000  0.0000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__          3.1955  1.7876</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site          0.0000  0.0000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__          0.0000  0.0000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site          1.7408  1.3194</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1|site__        0.0000  0.0000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@site     5.7511  2.3981</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp@site__     4.6600  2.1587</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@site__  21.1989  4.6042</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual        0.1558  0.3947</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@site     3.9240  1.9809</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp@site__     5.6252  2.3717</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@site__  27.1002  5.2058</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual        0.2435  0.4935</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 300; groups: sp, 20; site, 15</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>              Value Std.Error Zscore Pvalue</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.1335    1.9122   0.07  0.944</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -1.738     1.950 -0.891  0.373</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># anova() compares the two fits (REML fits with the same fixed effects). Its</span></span></span>
@@ -1442,9 +1490,9 @@ Methods in Ecology and Evolution 8:1192-1199. <a href="https://doi.org/10.1111/2
 <span class="r-out co"><span class="r-pr">#&gt;</span> mod.r: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> mod.f: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       npar    AIC    BIC  logLik deviance  Chisq Df Pr(&gt;Chisq)   </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> mod.r    8 1368.0 1397.7 -676.03   1352.0                        </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> mod.f    9 1362.9 1396.3 -672.47   1344.9 7.1216  1   0.007616 **</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       npar    AIC    BIC  logLik deviance  Chisq Df Pr(&gt;Chisq)    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> mod.r    8 1385.6 1415.3 -684.82   1369.6                         </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> mod.f    9 1360.0 1393.3 -670.98   1342.0 27.677  1  1.434e-07 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-in"><span></span></span>
@@ -1454,13 +1502,13 @@ Methods in Ecology and Evolution 8:1192-1199. <a href="https://doi.org/10.1111/2
 <span class="r-in"><span><span class="co"># gives a parametric bootstrap p-value instead.</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="pglmm-profile-LRT.html">pglmm_profile_LRT</a></span><span class="op">(</span><span class="va">mod.f</span>, re.number <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/which.html" class="external-link">which</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">mod.f</span><span class="op">$</span><span class="va">ss</span><span class="op">)</span> <span class="op">==</span> <span class="st">"1|sp__@site__"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $LR</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 7.121633</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 27.67719</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $df</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $Pr</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.003807966</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 7.167157e-08</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $method</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "profile"</span>
@@ -1475,9 +1523,9 @@ Methods in Ecology and Evolution 8:1192-1199. <a href="https://doi.org/10.1111/2
 <span class="r-in"><span>                  <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">sp__</span><span class="op">@</span><span class="va">site__</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>                  data <span class="op">=</span> <span class="va">d</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy.sp</span>, site <span class="op">=</span> <span class="va">phy.site</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>                  REML <span class="op">=</span> <span class="cn">FALSE</span>, s2.init <span class="op">=</span> <span class="va">mod.f</span><span class="op">$</span><span class="va">ss</span><span class="op">^</span><span class="fl">2</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site, 1|site__ are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|sp__, 1|site__ are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="va">mod.f.ml</span><span class="op">$</span><span class="va">logLik</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] -673.9966</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] -672.5558</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>

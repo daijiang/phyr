@@ -130,7 +130,8 @@ approximation (element <code>zi</code> of the fitted model). No observation-leve
 added.</p>
 <p>With <code>bayes = TRUE</code>, the zero-inflated families are the "zeroinflated...1" likelihoods
 of INLA, with the same parameters (with INLA's prior on <code>zi</code>, normal with mean -1 and
-standard deviation 2.2 on its logit). With <code>repulsion = TRUE</code>, these fits are slow (see
+standard deviation 2.2 on its logit); with covariates in <code>ziformula</code>, they are its
+"0poisson" and "0binomial" likelihoods. With <code>repulsion = TRUE</code>, these fits are slow (see
 <code>ML.init</code>).</p>
     </div>
     <div class="section level2">

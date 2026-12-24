@@ -86,6 +86,8 @@ The phyr package has four groups of functions:
       ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)),
       and both (e.g. a spatial field that changes over years, or the
       distributions of related species), in one model.
+    - Random slopes, independent of the intercepts, `(x | sp__)`, or
+      correlated with them, `(1 + x | sp__)`.
     - Zero inflation that depends on covariates (`ziformula`), and known
       sampling variances for phylogenetic meta-analyses (`samp_var`).
     - Confidence intervals
@@ -206,7 +208,7 @@ confint(test1)
 ## 1|sp__       0.000000000 2.71511598
 ## 1|site       0.000000000 0.20698003
 ## 1|sp__@site  0.000000000 0.71705349
-## residual     2.542156344 3.97221208
+## residual     2.542156349 3.97221208
 # phy-GLMM (Laplace approximation)
 test2 <- pglmm(pa ~ 1 + shade + (1|sp__) + (1|site) + (1|sp__@site),
                data = dat, family = "binomial", REML = FALSE,

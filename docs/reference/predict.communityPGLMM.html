@@ -106,7 +106,8 @@ models, as <code>glmmTMB</code>: <code>"conditional"</code>, the mean of the cou
 binomial) distribution, without the zero inflation (the inverse link of
 the linear predictor; for other models, the same as <code>"response"</code>),
 <code>"zprob"</code>, the probability of zero inflation <code>zi</code>, and <code>"zlink"</code>, its
-logit (<code>bayes = FALSE</code>; these two do not depend on <code>re.form</code>).</p></dd>
+logit (these two do not depend on <code>re.form</code>; with <code>bayes = TRUE</code>, for
+models with covariates in <code>ziformula</code>).</p></dd>
 
 
 <dt id="arg-allow-new-levels">allow.new.levels<a class="anchor" aria-label="anchor" href="#arg-allow-new-levels"></a></dt>

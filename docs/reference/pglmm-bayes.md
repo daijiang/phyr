@@ -52,6 +52,16 @@ species at 30 sites; see `ML.init`).
 
 ## Priors (`prior`)
 
+The coefficients of a `ziformula` with covariates (logit scale) have
+normal priors: with mean -1 and standard deviation 2.2 for the intercept
+(at the means of the covariates), as for a constant `zi`, and with mean
+0 and standard deviation 2.5, per standard deviation of the covariate,
+for the others.
+
+The correlation of a random intercept and slope, `(1 + x|sp)`, has a
+uniform prior between -1 and 1 with all the options; the priors of the
+two variances are those of independent terms.
+
 The prior of the variances of the random terms. Only used if
 `bayes = TRUE`. There are currently four options: "pc.prior.auto" (the
 default), a penalized complexity prior ([Simpson et al.

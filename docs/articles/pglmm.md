@@ -120,6 +120,45 @@ with
 pglmm()](https://daijiang.github.io/phyr/articles/pglmm-space-time.md)
 for terms of sites and years.
 
+### Correlated intercepts and slopes
+
+`(1 + x | sp__)` also estimates the correlation between the intercepts
+and the slopes of the species, as `(1 + x | sp)` of lme4: one for the
+phylogenetic values and one for the non-phylogenetic values.
+`(1 | sp__) + (x | sp__)` has the same terms, independent.
+
+``` r
+
+fit_cor <- pglmm(y ~ x + (1 + x | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
+VarCorr(fit_cor)
+confint(fit_cor, parm = "1+x|sp__:cor")
+# are the correlations needed?
+fit_ind <- pglmm(y ~ x + (1 | sp__) + (x | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
+anova(fit_ind, fit_cor)
+```
+
+[`anova()`](https://rdrr.io/r/stats/anova.html) tests the two
+correlations together, and their intervals show which one differs from
+zero; a wide interval that includes zero is not evidence of no
+correlation.
+
+Center `x` first, at its mean or another meaningful value:
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) does not
+do it for random slopes. The fit of independent terms depends on where
+`x` is zero, and the correlation is between the slopes and the
+intercepts at `x = 0`. Then:
+
+| Situation | Random terms |
+|----|----|
+| The average effect of `x` is of interest, or there are few species | `(1 | sp__) + (x | sp__)` |
+| About 50 species or more | fit both, and compare them with [`anova()`](https://rdrr.io/r/stats/anova.html) |
+| The correlation is the question, or predictions are for new species far from the mean of `x` | `(1 + x | sp__)` |
+
+Leaving out the random slope of the covariate of interest, or not
+centering it, is usually a more serious problem than leaving out the
+correlation. See the section “Correlated intercepts and slopes” of
+[`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md).
+
 ### Families
 
 The families of
@@ -141,9 +180,9 @@ packages fit only with the full covariance matrix of the observations).
 | `"Gamma"` | positive continuous (e.g. biomass) | log | `shape` | Laplace | yes | `glmmTMB(family = Gamma(link = "log"))` |
 | `"betabinomial"` | overdispersed successes out of trials ([`cbind()`](https://rdrr.io/r/base/cbind.html), or proportions with `weights`) | logit | `phi` (precision) | Laplace | yes | `glmmTMB(family = betabinomial())` |
 | `"beta"` | proportions strictly between 0 and 1 (e.g. cover) | logit | `phi` (precision) | Laplace | yes | `glmmTMB(family = beta_family())` |
-| `"zeroinflated.poisson"` | counts with excess zeros | log | `zi` (probability of zero inflation: the same for all observations, or depending on covariates with `ziformula`) | Laplace | yes (constant `zi`) | `glmmTMB(family = poisson, ziformula = )` |
+| `"zeroinflated.poisson"` | counts with excess zeros | log | `zi` (probability of zero inflation: the same for all observations, or depending on covariates with `ziformula`) | Laplace | yes | `glmmTMB(family = poisson, ziformula = )` |
 | `"zeroinflated.nbinomial"` | overdispersed counts with excess zeros | log | `theta`, `zi` | Laplace | yes (constant `zi`) | `glmmTMB(family = nbinom2, ziformula = )` |
-| `"zeroinflated.binomial"` | successes out of trials (or 0/1) with excess zeros | logit | `zi` | Laplace | yes (constant `zi`) | `glmmTMB(family = binomial, ziformula = )` |
+| `"zeroinflated.binomial"` | successes out of trials (or 0/1) with excess zeros | logit | `zi` | Laplace | yes | `glmmTMB(family = binomial, ziformula = )` |
 
 Notes:
 
@@ -174,8 +213,9 @@ Notes:
   `Gamma(link = "log")`).
 - Gaussian models can have known sampling variances (`samp_var`, for
   phylogenetic meta-analyses; see [below](#samp-var)).
-- All families take random slopes, nested terms (with `repulsion`),
-  covariance matrices in `cov_ranef`, `random.effects` lists and
+- All families take random slopes (also [correlated](#correlated) with
+  the intercepts), nested terms (with `repulsion`), covariance matrices
+  in `cov_ranef`, `random.effects` lists and
   [`offset()`](https://rdrr.io/r/stats/offset.html) terms, and work with
   the methods listed at the end of this vignette.
 
@@ -308,15 +348,16 @@ of species.
 
 `bayes = FALSE` (the default) estimates the parameters by (restricted)
 maximum likelihood; `bayes = TRUE` fits the same model with INLA. Both
-are available for all the families, random slopes, nested terms (with
-`repulsion`), covariance matrices in `cov_ranef`, `random.effects`
-lists, offsets and prior weights, and give similar estimates. In
-simulations of `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)` (200
-species at 25 sites to 2000 species at 50 sites, all the families), the
-fixed effects agreed to about 0.02, the nested variance and the
-dispersion parameters to a few percent, and the posterior means of the
-phylogenetic and site variances were up to about 15% larger than the
-REML estimates (their posteriors are skewed to the right).
+are available for all the families, random slopes (also correlated with
+the intercepts), nested terms (with `repulsion`), covariance matrices in
+`cov_ranef`, `random.effects` lists, offsets and prior weights, and give
+similar estimates. In simulations of
+`y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)` (200 species at 25
+sites to 2000 species at 50 sites, all the families), the fixed effects
+agreed to about 0.02, the nested variance and the dispersion parameters
+to a few percent, and the posterior means of the phylogenetic and site
+variances were up to about 15% larger than the REML estimates (their
+posteriors are skewed to the right).
 
 Choose by what you need from the fit, not by the size of the data:
 
@@ -425,13 +466,13 @@ anova(fit0, fit)
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 pglmm_profile_LRT(fit, re.number = which(names(fit$ss) == "1|sp__"))
 #> $LR
-#> [1] 9.833294
+#> [1] 9.833295
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 0.0008569058
+#> [1] 0.0008569051
 #> 
 #> $method
 #> [1] "profile"
@@ -530,7 +571,8 @@ with these models.
   covariance matrix, on the scale of the standardized matrix: with the
   default `standardize_cov = "diag"`, the variance of an average level)
 - [`confint()`](https://rdrr.io/r/stats/confint.html): confidence
-  intervals of fixed effects and variances
+  intervals of fixed effects, variances, and correlations of intercepts
+  and slopes
 - [`logLik()`](https://rdrr.io/r/stats/logLik.html),
   [`AIC()`](https://rdrr.io/r/stats/AIC.html),
   [`BIC()`](https://rdrr.io/r/stats/AIC.html),
@@ -645,8 +687,10 @@ The table “Zero-inflation model (logit link)” has the coefficients of
 for new data. The estimates, standard errors and log-likelihood are
 those of
 `glmmTMB(abund ~ x + propto(0 + sp | g, C) + (1 | sp) + (1 | site), ziformula = ~ z + hab, family = poisson)`,
-which is several times slower. Covariates in `ziformula` need
-`bayes = FALSE`.
+which is several times slower. With `bayes = TRUE`, `ziformula` can have
+covariates with the poisson and binomial families (not with
+`"nbinomial"`, which INLA does not have), and the table has credible
+intervals.
 
 ### Known sampling variances: phylogenetic meta-analysis (`samp_var`)
 

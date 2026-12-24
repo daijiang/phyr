@@ -90,11 +90,14 @@ the random effect <code>(1|insects__@plants__)</code>. If more than one phylogen
 all to the argument <code>cov_ranef = list(insects = insect_phylo, plants = plant_phylo)</code>. Phylogenetic correlations can
 be dropped by removing the <code>__</code> underscores. Thus, the form <code>(1|sp@site__)</code> excludes the phylogenetic
 correlations among species, while the form <code>(1|sp__@site)</code> excludes the correlations among sites.</p>
-<p>Note that correlated random terms are not allowed. For example,
-<code>(x|g)</code> will be the same as <code>(0 + x|g)</code> in the <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer</a></code> syntax. However,
-<code>(x1 + x2|g)</code> won't work, so instead use  <code>(x1|g) + (x2|g)</code>, or
-<code>(x1 + x2||g)</code>. As the random intercept and slope of <code>(1|g) + (x|g)</code> are
-independent, the model depends on where <code>x</code> is zero: the variance among the levels
+<p>A random intercept and a random slope are correlated when they are written in one term,
+<code>(1 + x|g)</code>, as in <code>lme4</code>, and independent in two, <code>(1|g) + (x|g)</code>. The
+intercept must be written: <code>(x|g)</code> is the slope alone, <code>(0 + x|g)</code> in the
+<code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer</a></code> syntax. <code>(1 + x|g__)</code> estimates two correlations, of the
+phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
+"Correlated intercepts and slopes". Terms with several covariates, <code>(x1 + x2|g)</code>, are
+not available; use <code>(x1|g) + (x2|g)</code>, or <code>(x1 + x2||g)</code>.</p>
+<p>With the independent random intercept and slope of <code>(1|g) + (x|g)</code>, the model depends on where <code>x</code> is zero: the variance among the levels
 of <code>g</code> is that of the intercept plus \(x^2\) times that of the slope. With a 0/1
 covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 than in the control by construction. Center continuous covariates of random slopes

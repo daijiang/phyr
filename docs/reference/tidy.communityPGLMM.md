@@ -39,9 +39,9 @@ glance(x, ...)
 - effects:
 
   The rows to return: `"fixed"`, `"ran_pars"` or both. For zero-inflated
-  models fitted with `bayes = FALSE`, the fixed effects include the
-  coefficients of zero inflation (logit scale; those of `ziformula`, or
-  the intercept of a constant zi), and a column `component` tells them
+  models, the fixed effects include the coefficients of zero inflation
+  (logit scale; those of `ziformula`, or with `bayes = FALSE` the
+  intercept of a constant zi), and a column `component` tells them
   (`"zi"`) from the others (`"cond"`), as `broom.mixed` for `glmmTMB`.
 
 - conf.int:

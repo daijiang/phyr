@@ -7,6 +7,63 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Changes in results
 
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  spatial
+  ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))
+  or temporal
+  ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md))
+  terms: the fits stopped more often than they should at a local optimum
+  of the likelihood, with a positive `rho` instead of a negative one,
+  autocorrelated years instead of independent ones, or the wrong range
+  (in 35 of 120 simulated gaussian data sets with one temporal term, by
+  up to 2.9 log-likelihood units; in 42 of 193 small data sets with
+  phylogenetic, spatial and temporal terms, by up to 0.75). The fits are
+  now checked from other values of each range and `rho`, for about a
+  third more evaluations of the likelihood; the numbers are 0 of 120 and
+  about 14 of 193. Estimates can change in such data sets, always to a
+  higher likelihood.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with a
+  mesh and few sites (up to about 40 with the default mesh): non-nested
+  spatial terms are estimated with their values at the sites, as nested
+  ones, which makes these fits 1.3 to 2.4 times faster with the same
+  results.
+- [`confint()`](https://rdrr.io/r/stats/confint.html) and
+  [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
+  of gaussian models gave wrong results when the response had large or
+  small units (e.g. a likelihood ratio of 318 instead of 58 with a
+  residual standard deviation of 1000, and intervals of zero width with
+  1e-5). They no longer depend on its units.
+- `predict(se.fit = TRUE)`,
+  [`confint()`](https://rdrr.io/r/stats/confint.html) and
+  [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
+  failed (or gave missing limits) with covariates far from zero relative
+  to their variation, such as `year + I(year^2)` or coordinates in
+  metres. Without an intercept but with a factor (`y ~ 0 + g + x`), the
+  estimates of such covariates were inaccurate.
+- [`predict()`](https://rdrr.io/r/stats/predict.html): new species in
+  terms nested with a mesh or
+  [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  (`(1 | sp__@site__)`, `(1 | sp__@year__)`) are predicted from the
+  phylogeny in `cov_ranef`, as those of `(1 | sp__@site)`; their effects
+  were set to zero with `allow.new.levels = TRUE`, and an error
+  otherwise.
+- `predict(se.fit = TRUE)`: the standard errors of new combinations of
+  nested terms with a phylogeny that is not ultrametric were too large
+  or too small when the species had different numbers of observations
+  (by up to 17%). A species of the phylogeny at a new site of
+  `(1 | sp__@site)` has a standard error (it was `NA`), and rows with a
+  missing group have none.
+- [`simulate()`](https://rdrr.io/r/stats/simulate.html) with `newdata`
+  uses the prior weights of gaussian models (from the columns of
+  `newdata`, with a warning if they are not there).
+- [`plot_data()`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
+  and
+  [`pglmm_plot_ranef()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md)
+  with several observations of a species at a site (e.g. in several
+  years):
+  [`plot_data()`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
+  shows their mean (it showed the first one, with a warning for each
+  site).
 - [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
   with unequal steps between the times (e.g. dates): `rho` could stop at
   an upper limit far below its estimate, with a lower log-likelihood and
@@ -165,6 +222,56 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### New features
 
+- `pglmm(ziformula = )` with covariates (and offsets) is also available
+  with `bayes = TRUE`, for the poisson and binomial families (the
+  likelihoods `0poisson` and `0binomial` of INLA, up to 10 coefficients;
+  not for the negative binomial).
+  [`summary()`](https://rdrr.io/r/base/summary.html),
+  [`confint()`](https://rdrr.io/r/stats/confint.html),
+  [`tidy()`](https://generics.r-lib.org/reference/tidy.html),
+  [`predict()`](https://rdrr.io/r/stats/predict.html) (also
+  `type = "zprob"` and `"zlink"`) and
+  [`simulate()`](https://rdrr.io/r/stats/simulate.html) support it.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md):
+  correlated random intercepts and slopes, `(1 + x | sp)` (as `lme4`)
+  and `(1 + x | sp__)` (one correlation for the phylogenetic values and
+  one for the non-phylogenetic values), for all families, with
+  `bayes = FALSE` and `bayes = TRUE`.
+  [`VarCorr()`](https://daijiang.github.io/phyr/reference/VarCorr.md),
+  [`summary()`](https://rdrr.io/r/base/summary.html),
+  [`confint()`](https://rdrr.io/r/stats/confint.html),
+  [`tidy()`](https://generics.r-lib.org/reference/tidy.html),
+  [`predict()`](https://rdrr.io/r/stats/predict.html) (also for new
+  species), [`simulate()`](https://rdrr.io/r/stats/simulate.html),
+  [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
+  and [`anova()`](https://rdrr.io/r/stats/anova.html) include the
+  correlations. `(1 + x | sp)` was an error before; `(x | sp)` is still
+  the slope alone. When a correlation is estimated at -1 or 1, a message
+  suggests `bayes = TRUE` or independent terms. See the section
+  “Correlated intercepts and slopes” of
+  [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md).
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) shows
+  a message, once per session, for independent random intercepts and
+  slopes, `(1 | sp) + (x | sp)`, with a covariate far from zero (a mean
+  of more than one standard deviation): the fit depends on where `x` is
+  zero, so `x` should be centered. `options(phyr.center.hint = FALSE)`
+  turns it off.
+- [`anova()`](https://rdrr.io/r/stats/anova.html) warns when a model has
+  a lower log-likelihood than the same model with less terms (a fit at a
+  local optimum);
+  [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md) says
+  what to do.
+- New messages: a mesh or
+  [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  in `cov_ranef` that no term uses (`(1 | site)` instead of
+  `(1 | site__)`); new sites without coordinates in
+  `predict(allow.new.levels = TRUE)`; coordinates of
+  [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  that are not numbers or are infinite; and fits of zero-inflated models
+  at a degenerate solution of the Laplace approximation, with standard
+  errors near zero. [`summary()`](https://rdrr.io/r/base/summary.html)
+  shows `NA` for the range or `rho` of a term with a variance of zero,
+  which is not defined.
 - [`?pglmm_ar1`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
   and the vignette “Phylogenetic, spatial and temporal models with
   pglmm()” show
@@ -257,9 +364,10 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`offset()`](https://rdrr.io/r/stats/offset.html) is now available.
 - `pglmm(ziformula = )`: the probability of zero inflation can depend on
   covariates, as in `glmmTMB()`, for `poisson`, `nbinomial` and
-  `binomial` (logit link) models and the zero-inflated families
-  (`bayes = FALSE`). The coefficients are in `zi.coef`, with `zi.se` and
-  `zi.cov`; [`predict()`](https://rdrr.io/r/stats/predict.html),
+  `binomial` (logit link) models and the zero-inflated families (for
+  `bayes = TRUE`, see above). The coefficients are in `zi.coef`, with
+  `zi.se` and `zi.cov`;
+  [`predict()`](https://rdrr.io/r/stats/predict.html),
   [`simulate()`](https://rdrr.io/r/stats/simulate.html),
   [`confint()`](https://rdrr.io/r/stats/confint.html),
   [`tidy()`](https://generics.r-lib.org/reference/tidy.html),
@@ -317,9 +425,18 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   the data before fitting, with clear errors for missing species,
   mismatched labels (e.g. “sp 1” vs “sp1”), malformed `cov_ranef`,
   infinite values, and responses that the family cannot take.
+- Errors, warnings and messages start with a colored symbol (a red `x`,
+  a yellow `!` or a cyan `i`) in consoles that support colors, when the
+  package cli is installed; `options(phyr.color = FALSE)` turns it off.
+  Their text and classes do not change.
 
 ### Faster
 
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with a
+  mesh and a term such as `(1 | sp__@site__)`: the model with all the
+  nodes of the mesh is no longer built only to decide that the one with
+  the sites is faster (e.g. 25 instead of 30 seconds with 60 species, 80
+  sites and 7,680 observations); same results.
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
   nested terms and thousands of species: the matrices are ordered in two
   ways before the factorizations, and the one with fewer operations is

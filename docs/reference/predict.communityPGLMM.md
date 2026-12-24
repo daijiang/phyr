@@ -58,7 +58,8 @@ predict(
   distribution, without the zero inflation (the inverse link of the
   linear predictor; for other models, the same as `"response"`),
   `"zprob"`, the probability of zero inflation `zi`, and `"zlink"`, its
-  logit (`bayes = FALSE`; these two do not depend on `re.form`).
+  logit (these two do not depend on `re.form`; with `bayes = TRUE`, for
+  models with covariates in `ziformula`).
 
 - allow.new.levels:
 
@@ -84,15 +85,17 @@ predict(
   conditional modes of
   [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md)); a
   level of a random term without phylogeny that is not in the data
-  (`allow.new.levels = TRUE`) adds the variance of the term, and other
-  new levels give `NA`. With `type = "response"`, the standard errors
-  are on the scale of the response (delta method; for zero-inflated
-  models, they include the uncertainty of zi and its covariance with the
-  fixed effects, as `glmmTMB`). With `newdata = NULL`, the predictions
-  are those of the rows of the data used for the fit (the same as
-  without `se.fit`, with the estimates of the observation-level term
-  `1|obs` of binomial and poisson models), and the standard errors leave
-  out the uncertainty of the estimates of `1|obs`.
+  (`allow.new.levels = TRUE`) adds the variance of the term, as does a
+  new site of `(1 | sp__@site)` for a species of the phylogeny, and
+  other new levels give `NA`. With `type = "response"`, the standard
+  errors are on the scale of the response (delta method; for
+  zero-inflated models, they include the uncertainty of zi and its
+  covariance with the fixed effects, as `glmmTMB`). With
+  `newdata = NULL`, the predictions are those of the rows of the data
+  used for the fit (the same as without `se.fit`, with the estimates of
+  the observation-level term `1|obs` of binomial and poisson models),
+  and the standard errors leave out the uncertainty of the estimates of
+  `1|obs`.
 
 - interval:
 

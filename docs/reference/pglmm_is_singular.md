@@ -51,6 +51,19 @@ show a message when the fit is at the boundary (with `bayes = FALSE`),
 as [`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html) does; use
 `options(phyr.boundary.message = FALSE)` to turn it off.
 
+The correlation of a random intercept and slope, `(1 + x | sp)`,
+estimated at -1 or 1 is also at the boundary (over 0.999 in absolute
+value); it is `"1+x|sp:cor"` in the terms. It is common with few levels,
+and seldom means that the intercepts and the slopes are perfectly
+correlated: the likelihood is then flat over a wide range of
+correlations, as the interval of
+[confint()](https://daijiang.github.io/phyr/reference/confint.communityPGLMM.md)
+shows. With `bayes = TRUE`, the estimate is the mean of the posterior
+distribution of the correlation, away from -1 and 1, with a credible
+interval; as the data say little, it also depends on the prior (uniform
+between -1 and 1). Independent terms, `(1 | sp) + (x | sp)`, are the
+simpler choice when the correlation is not of interest.
+
 ## Examples
 
 ``` r

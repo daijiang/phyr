@@ -110,6 +110,15 @@ fitted with <code>bayes = TRUE</code>, which have posterior distributions instea
     <p><code><a href="pglmm.html">pglmm()</a></code> and <code><a href="pglmm_compare.html">pglmm_compare()</a></code> show a message when the fit is at the
 boundary (with <code>bayes = FALSE</code>), as <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer()</a></code> does; use
 <code>options(phyr.boundary.message = FALSE)</code> to turn it off.</p>
+<p>The correlation of a random intercept and slope, <code>(1 + x | sp)</code>, estimated at -1 or 1 is
+also at the boundary (over 0.999 in absolute value); it is <code>"1+x|sp:cor"</code> in the terms. It
+is common with few levels, and seldom means that the intercepts and the slopes are
+perfectly correlated: the likelihood is then flat over a wide range of correlations, as
+the interval of <a href="confint.communityPGLMM.html">confint()</a> shows. With <code>bayes = TRUE</code>, the estimate is
+the mean of the posterior distribution of the correlation, away from -1 and 1, with a credible
+interval; as the data say little, it also depends on the prior (uniform between
+-1 and 1). Independent terms, <code>(1 | sp) + (x | sp)</code>, are the simpler choice when the correlation
+is not of interest.</p>
     </div>
 
     <div class="section level2">

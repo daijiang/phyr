@@ -138,10 +138,10 @@ likelihood intervals of the variance and of the range:
 head(ranef(fit_sp)[["1|site__"]])
 #>   site   estimate
 #> 1   s1 -0.7386110
-#> 2  s10 -0.9527296
-#> 3 s100 -0.2042638
-#> 4  s11 -0.1293523
-#> 5  s12 -0.9524125
+#> 2  s10 -0.9527297
+#> 3 s100 -0.2042639
+#> 4  s11 -0.1293524
+#> 5  s12 -0.9524126
 #> 6  s13  0.6965336
 new_sites <- data.frame(sp = "sp1", site = c("a", "b"), X = c(2, 8), Y = c(2, 8), x = 0)
 predict(fit_sp, newdata = new_sites, allow.new.levels = TRUE)
@@ -441,7 +441,7 @@ summary(fit_ar2)
 #> Random effects:
 #>               Variance Std.Dev
 #> 1|sp           0.02584  0.1608
-#> 1|sp__         0.54853  0.7406
+#> 1|sp__         0.54854  0.7406
 #> 1|sp__@year__  1.19073  1.0912
 #> residual       0.43485  0.6594
 #> 
@@ -616,15 +616,15 @@ summary(fit2)
 #> 
 #> Random effects:
 #>               Variance Std.Dev
-#> 1|sp          0.001923 0.04385
-#> 1|sp__        0.310060 0.55683
+#> 1|sp          0.001923 0.04386
+#> 1|sp__        0.310051 0.55682
 #> temp|sp       0.000000 0.00000
 #> temp|sp__     0.089408 0.29901
 #> 1|site        0.007274 0.08529
-#> 1|site__      0.118084 0.34363
-#> 1|year        0.015987 0.12644
-#> 1|year__      0.229458 0.47902
-#> 1|sp__@site__ 0.464178 0.68131
+#> 1|site__      0.118083 0.34363
+#> 1|year        0.015991 0.12645
+#> 1|year__      0.229408 0.47897
+#> 1|sp__@site__ 0.464179 0.68131
 #> 1|obs         0.005446 0.07380
 #> 
 #> Range of the spatial terms (estimated):
@@ -641,7 +641,7 @@ summary(fit2)
 #> 
 #> Fixed effects:
 #>              Value Std.Error Zscore  Pvalue   
-#> (Intercept) 0.8590    0.5527  1.554 0.12015   
+#> (Intercept) 0.8590    0.5527  1.554 0.12012   
 #> temp        0.4920    0.1893  2.599 0.00934 **
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1

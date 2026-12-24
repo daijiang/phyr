@@ -57,7 +57,11 @@ As a variance of zero is at the boundary of its range, the p-value is
 that of a mixture of chi-square distributions with 0 to
 `length(re.number)` degrees of freedom, with binomial weights (for one
 term, half the p-value of the chi-square test with one degree of
-freedom); a statistic of 0 gives a p-value of 1.
+freedom); a statistic of 0 gives a p-value of 1. The correlation of an
+intercept and a slope, `(1 + x | sp)`, is not defined when one of the
+two variances is zero, and is tested with it: one more degree of freedom
+(for one term, the mixture of 1 and 2 degrees of freedom of Stram and
+Lee 1994).
 
 For the families other than gaussian, fitted with `method = "Laplace"`
 (the default), the log-likelihoods are the Laplace approximations of the
@@ -84,7 +88,7 @@ names(fit$ss)
 #> [1] "1|sp"     "1|sp__"   "1|site"   "residual"
 pglmm_profile_LRT(fit, re.number = 2)
 #> $LR
-#> [1] 0.8657666
+#> [1] 0.8657667
 #> 
 #> $df
 #> [1] 1

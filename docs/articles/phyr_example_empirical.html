@@ -123,20 +123,20 @@ phylogeny and data.</p>
 <p><img src="phyr_example_empirical_files/figure-html/init_plots-1.png" class="r-plt" alt="" width="80%"></p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">oldfield</span><span class="op">$</span><span class="va">data</span>, <span class="fl">40</span><span class="op">)</span></span>
-<span><span class="co">#&gt; # A tibble: 40 × 7</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 40 × 7</span></span></span>
 <span><span class="co">#&gt;    site_orig habitat_type sp            abundance disturbance site          pres</span></span>
-<span><span class="co">#&gt;        &lt;int&gt; &lt;chr&gt;        &lt;chr&gt;             &lt;int&gt;       &lt;dbl&gt; &lt;chr&gt;        &lt;int&gt;</span></span>
-<span><span class="co">#&gt;  1         1 undisturbed  Daucus_carota         0           0 1_undisturb…     0</span></span>
-<span><span class="co">#&gt;  2         6 undisturbed  Daucus_carota         0           0 6_undisturb…     0</span></span>
-<span><span class="co">#&gt;  3         7 undisturbed  Daucus_carota         0           0 7_undisturb…     0</span></span>
-<span><span class="co">#&gt;  4         9 undisturbed  Daucus_carota         0           0 9_undisturb…     0</span></span>
-<span><span class="co">#&gt;  5        10 undisturbed  Daucus_carota         0           0 10_undistur…     0</span></span>
-<span><span class="co">#&gt;  6        11 undisturbed  Daucus_carota         0           0 11_undistur…     0</span></span>
-<span><span class="co">#&gt;  7        13 undisturbed  Daucus_carota         1           0 13_undistur…     1</span></span>
-<span><span class="co">#&gt;  8        15 undisturbed  Daucus_carota         0           0 15_undistur…     0</span></span>
-<span><span class="co">#&gt;  9        16 undisturbed  Daucus_carota         0           0 16_undistur…     0</span></span>
-<span><span class="co">#&gt; 10        18 undisturbed  Daucus_carota         0           0 18_undistur…     0</span></span>
-<span><span class="co">#&gt; # ℹ 30 more rows</span></span></code></pre></div>
+<span><span class="co">#&gt;        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>             <span style="color: #949494; font-style: italic;">&lt;int&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>        <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span>         1 undisturbed  Daucus_carota         0           0 1_undisturb…     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span>         6 undisturbed  Daucus_carota         0           0 6_undisturb…     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span>         7 undisturbed  Daucus_carota         0           0 7_undisturb…     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span>         9 undisturbed  Daucus_carota         0           0 9_undisturb…     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span>        10 undisturbed  Daucus_carota         0           0 10_undistur…     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span>        11 undisturbed  Daucus_carota         0           0 11_undistur…     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span>        13 undisturbed  Daucus_carota         1           0 13_undistur…     1</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span>        15 undisturbed  Daucus_carota         0           0 15_undistur…     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span>        16 undisturbed  Daucus_carota         0           0 16_undistur…     0</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span>        18 undisturbed  Daucus_carota         0           0 18_undistur…     0</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># ℹ 30 more rows</span></span></span></code></pre></div>
 <p>With these data we are interested in asking whether there is
 phylogenetic structure in the distribution of these species, as well as
 whether disturbance has any overall effects. To do this we will specify
@@ -273,9 +273,9 @@ range.</p>
 <span><span class="co">#&gt;                  LR           df Pr           method   </span></span>
 <span><span class="co">#&gt; 1|sp             29.1596      1  3.332738e-08 "profile"</span></span>
 <span><span class="co">#&gt; 1|sp__           0.3435194    1  0.2789024    "profile"</span></span>
-<span><span class="co">#&gt; 1|site           6.366463e-12 1  1            "profile"</span></span>
+<span><span class="co">#&gt; 1|site           1.091394e-11 1  1            "profile"</span></span>
 <span><span class="co">#&gt; disturbance|sp   8.051238     1  0.002273628  "profile"</span></span>
-<span><span class="co">#&gt; disturbance|sp__ 6.366463e-12 1  1            "profile"</span></span>
+<span><span class="co">#&gt; disturbance|sp__ 1.091394e-11 1  1            "profile"</span></span>
 <span><span class="co">#&gt; 1|sp__@site      9.453843     1  0.001053536  "profile"</span></span></code></pre></div>
 <p>This result shows that the nested phylogenetic effect is
 statistically significant. What does this mean? A model where the
@@ -365,23 +365,23 @@ posterior distribution of our random effect variance terms.</p>
 <span><span class="co">#&gt; Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; marginal logLik             DIC            WAIC </span></span>
-<span><span class="co">#&gt;          -611.8          1121.7          1101.2 </span></span>
+<span><span class="co">#&gt;          -611.7          1121.4          1101.2 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Random effects:</span></span>
 <span><span class="co">#&gt;                  Variance Std.Dev  lower.CI upper.CI</span></span>
-<span><span class="co">#&gt; 1|sp              2.68028  1.6372 1.3758201   4.8097</span></span>
-<span><span class="co">#&gt; 1|sp__            0.68269  0.8263 0.0074748   3.9981</span></span>
-<span><span class="co">#&gt; 1|site            0.03676  0.1917 0.0006157   0.1888</span></span>
-<span><span class="co">#&gt; disturbance|sp    2.48501  1.5764 1.0625641   4.9208</span></span>
-<span><span class="co">#&gt; disturbance|sp__  0.68755  0.8292 0.0048786   4.4529</span></span>
-<span><span class="co">#&gt; 1|sp__@site       0.45195  0.6723 0.1475794   1.0041</span></span>
+<span><span class="co">#&gt; 1|sp              2.68184  1.6376 1.3816205   4.8004</span></span>
+<span><span class="co">#&gt; 1|sp__            0.64839  0.8052 0.0072596   3.7453</span></span>
+<span><span class="co">#&gt; 1|site            0.03306  0.1818 0.0003839   0.1721</span></span>
+<span><span class="co">#&gt; disturbance|sp    2.48182  1.5754 1.0629315   4.9084</span></span>
+<span><span class="co">#&gt; disturbance|sp__  0.63709  0.7982 0.0054418   4.0307</span></span>
+<span><span class="co">#&gt; 1|sp__@site       0.45229  0.6725 0.1478951   1.0047</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Number of observations: 1786; groups: sp, 47; site, 38</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed effects:</span></span>
 <span><span class="co">#&gt;                Value Std.Error lower.CI upper.CI</span></span>
-<span><span class="co">#&gt; (Intercept) -3.27884   0.46768 -4.30381 -2.44006</span></span>
-<span><span class="co">#&gt; disturbance  0.94737   0.43918  0.09105  1.83670</span></span></code></pre></div>
+<span><span class="co">#&gt; (Intercept) -3.27957   0.46906 -4.31034 -2.44047</span></span>
+<span><span class="co">#&gt; disturbance  0.94582   0.43972  0.08936  1.83952</span></span></code></pre></div>
 <p>“pc.prior.auto” is the default prior of <code><a href="../reference/pglmm.html">pglmm()</a></code> (since
 phyr 1.9.8), for all families; we give it explicitly here. If you are
 interested in the details of this kind of prior (known as a penalized
@@ -479,7 +479,7 @@ able to calculate several flavors of R<sup>2</sup>, and supports
 <span><span class="co">#&gt; Models of class pglmm do not have a R2_resid method.</span></span>
 <span><span class="co">#&gt; Models of class pglmm with bayes = TRUE do not have a R2_lik method.</span></span>
 <span><span class="co">#&gt;   R2_pred </span></span>
-<span><span class="co">#&gt; 0.4534316</span></span></code></pre></div>
+<span><span class="co">#&gt; 0.4534156</span></span></code></pre></div>
 <p>There we go! R<sup>2</sup><sub>pred</sub> = 0.47 for <code>mod</code>
 and 0.45 for <code>mod_bayes</code>! We can think of this as saying
 roughly 47% (or 45%) of our response’s variance has been explained by
@@ -533,9 +533,9 @@ those of <code>mod</code>.</p>
 <span><span class="op">(</span><span class="va">roc_mod_bayes2</span> <span class="op">&lt;-</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/coords.html" class="external-link">coords</a></span><span class="op">(</span><span class="va">roc_mod_bayes</span>, <span class="st">"best"</span>, ret <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"sens"</span>, <span class="st">"spec"</span><span class="op">)</span>,</span>
 <span>                           transpose <span class="op">=</span> <span class="cn">F</span><span class="op">)</span> <span class="op">/</span> <span class="fl">100</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   sensitivity specificity</span></span>
-<span><span class="co">#&gt; 1   0.8877193   0.8274484</span></span>
+<span><span class="co">#&gt; 1   0.8877193   0.8267821</span></span>
 <span><span class="op">(</span><span class="va">TSS_bayes</span> <span class="op">=</span> <span class="va">roc_mod_bayes2</span><span class="op">[</span><span class="fl">1</span>, <span class="st">"sensitivity"</span><span class="op">]</span> <span class="op">+</span> <span class="va">roc_mod_bayes2</span><span class="op">[</span><span class="fl">1</span>, <span class="st">"specificity"</span><span class="op">]</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 0.7151677</span></span>
+<span><span class="co">#&gt; [1] 0.7145014</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu">ROCR</span><span class="fu">::</span><span class="fu"><a href="https://ipa-tys.github.io/ROCR/reference/performance.html" class="external-link">performance</a></span><span class="op">(</span><span class="fu">ROCR</span><span class="fu">::</span><span class="fu"><a href="https://ipa-tys.github.io/ROCR/reference/prediction.html" class="external-link">prediction</a></span><span class="op">(</span><span class="va">pred_mod_bayes</span>, <span class="va">obs_mod_bayes</span><span class="op">)</span>, measure <span class="op">=</span> <span class="st">"tpr"</span>, </span>
 <span>                        x.measure <span class="op">=</span> <span class="st">"fpr"</span><span class="op">)</span>, main <span class="op">=</span> <span class="st">"ROC Curve"</span><span class="op">)</span> <span class="co"># ROC curve</span></span></code></pre></div>
 <p><img src="phyr_example_empirical_files/figure-html/perfBayes-1.png" class="r-plt" alt="" width="672"></p>
@@ -567,7 +567,7 @@ relationships.</p>
 <p>Including species’ phylogenetic relationships in the model improved
 these measures. After dropping the phylogenetic random terms from the
 model, <code>AUC</code> decreased from 0.9322 to 0.9033 and
-<code>TSS</code> decreased from 0.7152 to 0.6648. Note that they are
+<code>TSS</code> decreased from 0.7145 to 0.6648. Note that they are
 calculated with the data used to fit the models, and that a model with
 more random terms follows these data more closely; data left out of the
 fit (cross-validation) would be needed to compare how well the models

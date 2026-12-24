@@ -90,19 +90,26 @@ pglmm(
   correlations among species, while the form `(1|sp__@site)` excludes
   the correlations among sites.
 
-  Note that correlated random terms are not allowed. For example,
-  `(x|g)` will be the same as `(0 + x|g)` in the
+  A random intercept and a random slope are correlated when they are
+  written in one term, `(1 + x|g)`, as in `lme4`, and independent in
+  two, `(1|g) + (x|g)`. The intercept must be written: `(x|g)` is the
+  slope alone, `(0 + x|g)` in the
   [`lme4::lmer`](https://rdrr.io/pkg/lme4/man/lmer.html) syntax.
-  However, `(x1 + x2|g)` won't work, so instead use `(x1|g) + (x2|g)`,
-  or `(x1 + x2||g)`. As the random intercept and slope of
-  `(1|g) + (x|g)` are independent, the model depends on where `x` is
-  zero: the variance among the levels of `g` is that of the intercept
-  plus \\x^2\\ times that of the slope. With a 0/1 covariate (e.g. a
-  control and a treatment), the levels then vary more in the treatment
-  than in the control by construction. Center continuous covariates of
-  random slopes (e.g. `x - mean(x)`) and code two-level factors as -1/+1
-  (equal variance in both groups) unless zero is a meaningful reference.
-  Covariates of random slopes must be numeric columns of `data`.
+  `(1 + x|g__)` estimates two correlations, of the phylogenetic and of
+  the non-phylogenetic intercepts and slopes; see the section
+  "Correlated intercepts and slopes". Terms with several covariates,
+  `(x1 + x2|g)`, are not available; use `(x1|g) + (x2|g)`, or
+  `(x1 + x2||g)`.
+
+  With the independent random intercept and slope of `(1|g) + (x|g)`,
+  the model depends on where `x` is zero: the variance among the levels
+  of `g` is that of the intercept plus \\x^2\\ times that of the slope.
+  With a 0/1 covariate (e.g. a control and a treatment), the levels then
+  vary more in the treatment than in the control by construction. Center
+  continuous covariates of random slopes (e.g. `x - mean(x)`) and code
+  two-level factors as -1/+1 (equal variance in both groups) unless zero
+  is a meaningful reference. Covariates of random slopes must be numeric
+  columns of `data`.
 
   Non-linear effects of a covariate are fixed effects such as
   `poly(x, 2)` or `splines::ns(x, 3)` (a natural spline); the smooth
@@ -630,29 +637,32 @@ pglmm(
   Optional one-sided formula of the probability of zero inflation `zi`,
   as in `glmmTMB()`: `zi = plogis(Z g)`, with `Z` the model matrix of
   `ziformula` (fixed effects only) and coefficients `g` estimated with
-  the other parameters (with the Laplace approximation). Available for
-  the families `"poisson"`, `"nbinomial"` and `"binomial"` (logit link),
-  which then become `"zeroinflated.poisson"`, `"zeroinflated.nbinomial"`
-  and `"zeroinflated.binomial"` (as
+  the other parameters. Available for the families `"poisson"`,
+  `"nbinomial"` and `"binomial"` (logit link), which then become
+  `"zeroinflated.poisson"`, `"zeroinflated.nbinomial"` and
+  `"zeroinflated.binomial"` (as
   `glmmTMB(family = poisson, ziformula = ~ x)`), and for these
   zero-inflated families. `NULL` (default): the family as given (a
   constant `zi` for the zero-inflated families); `~1`: a constant `zi`
   (the zero-inflated family, also with `bayes = TRUE`); `~0`: no zero
   inflation (the count family). Formulas with covariates (or an offset,
   e.g. `~ 1 + offset(o)`, a known part of the logit of `zi`, as in
-  `glmmTMB`) are only available with `bayes = FALSE`. The fitted model
-  has the coefficients in `zi.coef` (logit scale; their covariance
-  matrix in `zi.cov`, standard errors in `zi.se`, shown by
-  [`summary()`](https://rdrr.io/r/base/summary.html)) and the
-  probability of each observation in `zi`;
+  `glmmTMB`) are available with `bayes = TRUE` for the poisson and
+  binomial families, not for `"nbinomial"`, and with 10 coefficients at
+  most (see
+  [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)
+  for their priors). The fitted model has the coefficients in `zi.coef`
+  (logit scale; their covariance matrix in `zi.cov`, standard errors in
+  `zi.se`, shown by [`summary()`](https://rdrr.io/r/base/summary.html))
+  and the probability of each observation in `zi`;
   `predict(newdata, type = "response")` (and `type = "zprob"`),
   `simulate(newdata)` and the ggeffects methods compute `zi` for the
   rows of `newdata`, which must have the variables of `ziformula`.
   [`tidy()`](https://generics.r-lib.org/reference/tidy.html),
   [`confint()`](https://rdrr.io/r/stats/confint.html) and
-  `emmeans(component = "zi")` give the coefficients of zero inflation
-  (of a constant zi too). Rows with missing values in the variables of
-  `ziformula` are not used.
+  `emmeans(component = "zi")` (`bayes = FALSE`) give the coefficients of
+  zero inflation (with `bayes = FALSE`, of a constant zi too). Rows with
+  missing values in the variables of `ziformula` are not used.
 
 - na.action:
 
@@ -828,7 +838,8 @@ An object (list) of class `communityPGLMM` with the following elements:
   with a `ziformula` that has covariates: the coefficients of the
   probability of zero inflation (logit scale), their covariance matrix
   and standard errors (as `fixef(m)$zi` and `vcov(m)$zi` of `glmmTMB`),
-  and the formula.
+  and the formula. For `bayes = TRUE`, their posterior summaries, with
+  the credible intervals in `zi.coef.ci`.
 
 - zi.Bcov, zi.logit.var:
 
@@ -1323,6 +1334,67 @@ them at zero, which the default optimizer of `sparse = TRUE` and
 non-phylogenetic term cannot be estimated is comparative data, with one
 row per species (next section).
 
+## Correlated intercepts and slopes
+
+With `(1 + x | sp)`, the intercept and the slope of `x` of each species
+have a correlation, which is estimated (e.g. positive when abundant
+species respond more to `x`). With `(1 + x | sp__)`, there are two: that
+of `1|sp__` and `x|sp__`, whose species values both follow the
+phylogeny, and that of `1|sp` and `x|sp`. The correlations are in
+`spatial$cor` of the fit, and in the results of
+[`VarCorr()`](https://daijiang.github.io/phyr/reference/VarCorr.md) and
+[confint()](https://daijiang.github.io/phyr/reference/confint.communityPGLMM.md)
+(rows `"1+x|sp:cor"` and `"1+x|sp__:cor"`). They are available for all
+the families, with `bayes = FALSE` (`sparse = TRUE` or
+`method = "Laplace"`) and `bayes = TRUE` (with a uniform prior between
+-1 and 1), for one numeric covariate per term. Nested, spatial and
+temporal terms, and models with `samp_var`, have independent terms only.
+
+**Center `x`.** Independent terms assume that the correlation is zero
+where `x` is zero, so their fit depends on where that is: with a
+covariate far from zero (e.g. a temperature or a year), the variances
+and the standard error of the effect of `x` can be wrong. The fit of
+`(1 + x | sp)` does not depend on it, but its intercept variance and its
+correlation do: they are for species at `x = 0`. `pglmm()` does not
+center the covariates of random slopes (their units do not matter).
+Center `x` at a meaningful value, such as its mean, and report it with
+the correlation. `pglmm()` shows a message, once per session, for
+independent terms with a covariate whose mean is more than one standard
+deviation from zero (except covariates with two values, such as 0/1);
+use `options(phyr.center.hint = FALSE)` to turn it off.
+
+**When to use the correlation.** Including the random slope of the
+covariate of interest and centering it matter more than the correlation.
+With a centered `x`, both models usually give similar average effects of
+`x`, and `(1 | sp__) + (x | sp__)` is faster and a good default, in
+particular with few species. Use `(1 + x | sp__)` when the correlation
+is the question, when there is no meaningful zero for `x`, to predict
+new species far from the mean of `x` (independent terms have the same
+variation among species on both sides of zero), or for the slopes of the
+species when it may be strong. It needs many species, preferably at
+least 50: with 30, the phylogenetic correlation was estimated at about
+-1 or 1 in 19 to 29% of simulated data sets. For such an estimate,
+`bayes = TRUE` describes the uncertainty better (see
+[`pglmm_is_singular()`](https://daijiang.github.io/phyr/reference/pglmm_is_singular.md)).
+
+**Testing the correlation.** Compare the two models, with the same fixed
+effects and `REML`, with [`anova()`](https://rdrr.io/r/stats/anova.html)
+(one degree of freedom for each correlation; zero is not at the boundary
+of its range), or with
+[`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+when there are few species, and look at the interval of the correlation,
+`confint(fit, parm = "1+x|sp:cor")`. With `(1 + x | sp__)`,
+[`anova()`](https://rdrr.io/r/stats/anova.html) tests the two
+correlations together, and the intervals show which one differs from
+zero. An interval that includes zero but is wide is not evidence of no
+correlation.
+[`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
+tests a variance together with its correlation, not the correlation
+alone. Do not test the correlation of the values of
+[`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) instead:
+they are shrunken estimates, whose errors are related. The correlation
+is not defined (`NA`) when one of the two variances is zero.
+
 ## Spatial and temporal terms
 
 Random terms can also be autocorrelated in space or time, with the two
@@ -1348,6 +1420,18 @@ describes the locations or the times:
 As phylogenetic terms, `(1 | site__)` and `(1 | year__)` also add the
 independent terms `(1 | site)` and `(1 | year)`. The vignette
 "Phylogenetic, spatial and temporal models with pglmm()" has examples.
+
+The likelihood of models with several of these terms can have more than
+one optimum, e.g. with a positive or a negative `rho`. The fits are
+checked from several values of each range and `rho`, but in small data
+sets with many terms some can still stop at a local optimum (in 14 of
+196 simulated data sets of 15 to 30 species, 20 to 30 sites and 3 to 8
+years, 0.2 log-likelihood units below the best one on average, 0.6 at
+most). A model with a lower log-likelihood than the same model without
+one of its random terms is a sign of it
+([`anova()`](https://rdrr.io/r/stats/anova.html) gives a warning): fit
+it again with other starting values (e.g. `s2.init = 0.1`), and keep the
+fit with the highest log-likelihood.
 
 ## Comparative data
 
@@ -1671,13 +1755,13 @@ anova(mod.r, mod.f)
 # gives a parametric bootstrap p-value instead.
 pglmm_profile_LRT(mod.f, re.number = which(names(mod.f$ss) == "1|sp__@site__"))
 #> $LR
-#> [1] 27.67508
+#> [1] 27.67719
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 7.174956e-08
+#> [1] 7.167157e-08
 #> 
 #> $method
 #> [1] "profile"
