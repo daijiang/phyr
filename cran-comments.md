@@ -1,6 +1,6 @@
 ## Submission
 
-phyr 1.9.8 updates phyr 1.1.3 (the last version on CRAN): faster
+phyr 1.9.9 updates phyr 1.1.3 (the last version on CRAN): faster
 sparse-matrix fits of phylogenetic generalized linear mixed models, new
 families, prediction and simulation methods, and new phylogenetic diversity
 functions (see NEWS.md). Three functions removed since 1.1.3 are defunct,

@@ -23,7 +23,7 @@ Observations of species at sites and in years are rarely independent: related sp
 library(phyr)
 ```
 
-The spatial and temporal terms are new in phyr 1.9.8 and **experimental**: we compared their fits with those of sdmTMB and glmmTMB, but their defaults (e.g. of the mesh) and arguments may still change.
+The spatial and temporal terms are new in phyr 1.9.9 and **experimental**: we compared their fits with those of sdmTMB and glmmTMB, but their defaults (e.g. of the mesh) and arguments may still change.
 
 # The terms
 
