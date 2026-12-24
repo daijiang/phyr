@@ -161,10 +161,7 @@ pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000, estimates.only = FALS
       phyr_abort("ranef() of terms fitted with sparse_method = \"flow\" and of spatial terms needs ",
                  "posterior samples: refit the model with posterior.sample = TRUE.")
     }
-    sel <- stats::setNames(as.list(rep(0, length(flow))), names(summ.random)[flow])
-    draws <- INLA::inla.posterior.sample(nsamp, object$inla.model, selection = sel,
-                                         num.threads = "1:1", seed = pglmm_inla_seed())
-    latent <- do.call(cbind, lapply(draws, function(x) x$latent))
+    latent <- pglmm_bayes_posterior_draws(object$inla.model, nsamp, names(summ.random)[flow])$latent
   }
   out <- lapply(seq_along(sparse.report), function(i) {
     r <- sparse.report[[i]]
@@ -277,7 +274,7 @@ pglmm_ranef_bayes <- function(object, rows = FALSE) {
 
 # Posterior draws for predict(se.fit, interval) of models fitted with bayes =
 # TRUE (k samples): with the random effects, from the joint posterior
-# (inla.posterior.sample(), which needs posterior.sample = TRUE), of the
+# (pglmm_bayes_posterior_draws(), which needs posterior.sample = TRUE), of the
 # linear predictor of the observations (predictor = TRUE: Predictor, or
 # APredictor for sparse_method = "flow", with the offset), or of the fixed
 # effects (beta, a p x k matrix, in the order of the columns of X) and the
@@ -288,8 +285,7 @@ pglmm_ranef_bayes <- function(object, rows = FALSE) {
 # Without the random effects, the fixed effects are drawn from their posterior
 # marginals with their posterior correlations (see pglmm_bayes_draw_fixed():
 # the posterior standard deviations of X beta are those of B.cov, while those
-# of inla.posterior.sample() differ by a few percent, and need a call of the
-# inla binary for each configuration of the hyperparameters), and zi from its
+# of the joint posterior draws differ by a few percent), and zi from its
 # marginal; zi.joint = TRUE (the mean of zero-inflated models): from the joint
 # posterior, with the correlation of zi and the fixed effects, if the fit has
 # the posterior samples.
@@ -320,12 +316,9 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
   } else {
     c(fixed.names, if (ranef) sr.names)
   }
-  s <- INLA::inla.posterior.sample(k, fit, selection = stats::setNames(as.list(rep(0, length(sel))), sel),
-                                   num.threads = "1:1", seed = pglmm_inla_seed())
-  latent <- do.call(cbind, lapply(s, function(x) x$latent[, 1]))
-  if (k == 1) latent <- matrix(latent, ncol = 1, dimnames = list(rownames(s[[1]]$latent), NULL))
-  hyper <- do.call(cbind, lapply(s, function(x) x$hyperpar))
-  if (k == 1) hyper <- matrix(hyper, ncol = 1, dimnames = list(names(s[[1]]$hyperpar), NULL))
+  draws <- pglmm_bayes_posterior_draws(fit, k, sel)
+  latent <- draws$latent
+  hyper <- draws$hyper
   rownames(hyper) <- pglmm_bayes_cor_draw_names(rownames(hyper))
   i <- zi.row(rownames(hyper))
   out <- list(zi = if (!is.na(i)) hyper[i, ],
@@ -377,7 +370,7 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
 # of the random effects drawn with their posterior mean variances), then
 # responses drawn from the family with these means (gaussian: plus the
 # residual errors). full = TRUE draws from the joint posterior
-# (inla.posterior.sample()), full = FALSE from the marginal posteriors of each
+# (pglmm_bayes_posterior_draws()), full = FALSE from the marginal posteriors of each
 # fitted value or fixed effect (fits without the marginals of the linear
 # predictor, return.fitted.marginals = FALSE: from the joint posterior). Columns
 # with missing values (e.g. from the tails of the marginals) are drawn again,
@@ -421,9 +414,8 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
   draw_mu <- function(k) {
     if (cond) {
       if (full) {
-        sel <- if (flow) list(APredictor = 0) else list(Predictor = 0)
-        s <- INLA::inla.posterior.sample(k, fit, selection = sel, num.threads = "1:1", seed = pglmm_inla_seed())
-        linkinv(do.call(cbind, lapply(s, function(x) x$latent[seq_len(n)])))
+        eta <- pglmm_bayes_posterior_draws(fit, k, if (flow) "APredictor" else "Predictor")$latent
+        linkinv(unname(eta[seq_len(n), , drop = FALSE]))
       } else if (!is.null(fit$marginals.linear.predictor)) {
         # draws of the linear predictor (those of the interpolated marginals of
         # the fitted values can be slightly negative near zero)
@@ -439,9 +431,7 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
         # (the names of INLA: inla_X1, ...; fits of phyr 1.9.7 or earlier
         # without sparse_method = "flow": those of the formula)
         fixed.names <- if (!is.null(fit$names.fixed)) fit$names.fixed else rownames(fit$summary.fixed)
-        s <- INLA::inla.posterior.sample(k, fit, selection = stats::setNames(as.list(rep(0, length(fixed.names))), fixed.names),
-                                         num.threads = "1:1", seed = pglmm_inla_seed())
-        do.call(cbind, lapply(s, function(x) as.numeric(x$latent)))
+        pglmm_bayes_posterior_draws(fit, k, fixed.names)$latent
       } else {
         pglmm_bayes_draw_fixed(object, k)
       }

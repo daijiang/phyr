@@ -163,9 +163,9 @@ its synonym \code{"credible"}) equal-tailed credible intervals, the quantiles
 level) / 2}, both from \code{nsamp} samples of the posterior:
 \itemize{
 \item With the random effects (\code{re.form = NULL}), samples of the joint
-posterior distribution of the fixed and random effects
-(\code{INLA::inla.posterior.sample()}, which needs a model fitted with
-\code{posterior.sample = TRUE}, the default), or with \code{newdata = NULL}, of the
+posterior distribution of the fixed and random effects (as those of
+\code{INLA::inla.posterior.sample()}, but much faster; they need a model fitted
+with \code{posterior.sample = TRUE}, the default), or with \code{newdata = NULL}, of the
 linear predictor of the observations (with the observation-level term
 \code{1|obs}). As with \code{bayes = FALSE}, levels of random terms without
 phylogeny that are not in the data (\code{allow.new.levels = TRUE}) are drawn

@@ -69,6 +69,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.7 below, which were relea
 
 ## Faster
 
+* Models fitted with `bayes = TRUE`: `predict()` with `se.fit = TRUE` or `interval`, `simulate(full = TRUE)` and `ranef()` of spatial terms draw from the joint posterior with sparse matrices in R instead of starting the INLA program for each of its 15 to 80 configurations, e.g. 0.1 instead of 12 seconds with 100 species, and 3 instead of 29 seconds with 1000 species and a nested term (6,000 observations). The draws have the same distribution, but are not the same numbers for a given seed.
 * `pglmm()` with a mesh and a term such as `(1 | sp__@site__)`: the model with all the nodes of the mesh is no longer built only to decide that the one with the sites is faster (e.g. 25 instead of 30 seconds with 60 species, 80 sites and 7,680 observations); same results.
 * `pglmm()` with nested terms and thousands of species: the matrices are ordered in two ways before the factorizations, and the one with fewer operations is used, with the same likelihood and estimates (2000 species at 20 sites: 10.7 s to 6 s for a binomial model, 6.2 s to 3.2 s for a gaussian one).
 * `pglmm()`: fits of small data sets are up to 8 times faster (560 observations of 40 species, `(1 | sp) + (1 | site)`: 0.11 s to 0.013 s for a gaussian model, 0.13 s to 0.03 s for a poisson one): the choice between sparse and dense factorizations ran garbage collections that took most of their time.

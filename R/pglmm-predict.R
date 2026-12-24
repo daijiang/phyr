@@ -434,9 +434,9 @@ fitted.communityPGLMM <- function(object, ...) {
 #' \eqn{(1 - level) / 2}{(1 - level) / 2} and \eqn{(1 + level) / 2}{(1 +
 #' level) / 2}, both from `nsamp` samples of the posterior:
 #' * With the random effects (`re.form = NULL`), samples of the joint
-#'   posterior distribution of the fixed and random effects
-#'   (`INLA::inla.posterior.sample()`, which needs a model fitted with
-#'   `posterior.sample = TRUE`, the default), or with `newdata = NULL`, of the
+#'   posterior distribution of the fixed and random effects (as those of
+#'   `INLA::inla.posterior.sample()`, but much faster; they need a model fitted
+#'   with `posterior.sample = TRUE`, the default), or with `newdata = NULL`, of the
 #'   linear predictor of the observations (with the observation-level term
 #'   `1|obs`). As with `bayes = FALSE`, levels of random terms without
 #'   phylogeny that are not in the data (`allow.new.levels = TRUE`) are drawn
