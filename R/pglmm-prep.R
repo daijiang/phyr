@@ -1137,8 +1137,10 @@ pglmm_compare_hint <- function(specs, data) {
 # Suggest centering the covariate of a random slope, (1 | sp) + (x | sp), whose
 # mean is more than one standard deviation from zero: the fit with an independent
 # intercept depends on where the covariate is zero. Not for covariates with two
-# values (e.g. 0/1), whose zero is a choice, and for slopes without an intercept or
-# correlated with it, (1 + x | sp), with bayes = FALSE. Shown once per session;
+# values (e.g. 0/1), whose zero is a choice, and for slopes without an intercept.
+# Correlated terms, (1 + x | sp), too: with bayes = TRUE, their priors depend on it;
+# with bayes = FALSE the fit does not, but the variance of the intercepts and the
+# correlation are those at zero, hard to interpret. Shown once per session;
 # options(phyr.center.hint = FALSE) turns it off. method.cor: whether the method of
 # the fit can have correlated terms
 pglmm_center_hint <- function(specs, data, cov_ranef = NULL, method.cor = TRUE, bayes = FALSE) {
@@ -1149,7 +1151,7 @@ pglmm_center_hint <- function(specs, data, cov_ranef = NULL, method.cor = TRUE, 
   with.intercept <- unlist(lapply(specs, function(s) if (s$lhs == "1") group.of(s)))
   for (s in specs) {
     is.cor <- isTRUE(s$cor)
-    if (s$lhs == "1" || (is.cor && !bayes) || group.of(s) %nin% with.intercept) next
+    if (s$lhs == "1" || group.of(s) %nin% with.intercept) next
     x <- as.numeric(data[[s$lhs]])
     x <- x[is.finite(x)]
     if (length(unique(x)) < 3 || abs(mean(x)) <= stats::sd(x)) next
@@ -1157,6 +1159,15 @@ pglmm_center_hint <- function(specs, data, cov_ranef = NULL, method.cor = TRUE, 
     # bayes = TRUE: the priors are those at x = 0, also for correlated terms)
     has.cor <- method.cor && !bayes && !s$nested && ".pglmm_samp_var" %nin% names(data) &&
       !inherits(cov_ranef[[s$group[1]]], "pglmm_field_spec")
+    if (is.cor && !bayes) {
+      return(pglmm_hint_show(
+        "phyr.center.hint", key = "center.hint.shown",
+        "The mean of ", s$lhs, " (", signif(mean(x), 3), ") is far from zero relative to its standard deviation (",
+        signif(stats::sd(x), 3), "). The variance of the random intercepts of (1 + ", s$lhs, " | ", s$grp,
+        ") and their correlation with the slopes are for ", s$lhs, " = 0: consider centering ", s$lhs, " (e.g. ",
+        s$lhs, " - mean(", s$lhs, ")) to interpret them. The slopes and the predictions are the same; see ?pglmm."
+      ))
+    }
     return(pglmm_hint_show(
       "phyr.center.hint", key = "center.hint.shown",
       "The mean of ", s$lhs, " (", signif(mean(x), 3), ") is far from zero relative to its standard deviation (",

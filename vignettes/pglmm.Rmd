@@ -84,7 +84,7 @@ anova(fit_ind, fit_cor)
 
 `anova()` tests the two correlations together, and their intervals show which one differs from zero; a wide interval that includes zero is not evidence of no correlation.
 
-Center `x` first, at its mean or another meaningful value: `pglmm()` does not do it for random slopes. The fit of independent terms depends on where `x` is zero, and the correlation is between the slopes and the intercepts at `x = 0`. Then:
+Center `x` first, at its mean or another meaningful value: `pglmm()` does not do it for random slopes. The fit of independent terms depends on where `x` is zero, and the correlation is between the slopes and the intercepts at `x = 0`. This applies to `bayes = FALSE` and `bayes = TRUE`; `pglmm()` shows a message when the mean of `x` is far from zero. Then:
 
 | Situation | Random terms |
 |---|---|

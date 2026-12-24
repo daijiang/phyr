@@ -158,7 +158,7 @@ test_that("models without correlated terms give clear errors", {
   expect_error(qpglmm(y ~ x + (1 + x | year__), s$d, cov_ranef = list(year = pglmm_ar1())), "spatial or temporal")
 })
 
-test_that("a message suggests to center the covariates of independent random slopes, once per session", {
+test_that("a message suggests to center the covariates of random slopes, once per session", {
   s <- sim_cor_data(nsp = 10, nsite = 6, keep = 1)
   d <- transform(s$d, x5 = x + 5, treatment = as.numeric(x > -1), year = 2000 + as.integer(factor(site)))
   old <- options(phyr.center.hint = NULL)
@@ -188,9 +188,12 @@ test_that("a message suggests to center the covariates of independent random slo
   pql <- hint(count ~ x5 + (1 | sp) + (x5 | sp), d, family = "poisson", method = "PQL")
   expect_match(pql, "centering x5")
   expect_no_match(pql, "correlated terms")
-  # centered, correlated or without intercept, and covariates with two values
+  # correlated: the fit is the same, not the variance of the intercepts
+  correlated <- hint(y ~ x5 + (1 + x5 | sp__), d, cov_ranef = cov)
+  expect_match(correlated, "intercepts of \\(1 \\+ x5 \\| sp__\\).*centering x5.*predictions are the same")
+  expect_null(hint(y ~ x + (1 + x | sp), d))
+  # centered or without intercept, and covariates with two values
   expect_null(hint(y ~ x + (1 | sp) + (x | sp), d))
-  expect_null(hint(y ~ x5 + (1 + x5 | sp), d))
   expect_null(hint(y ~ x5 + (x5 | sp), d))
   expect_null(hint(y ~ treatment + (1 | sp) + (treatment | sp), d))
   options(phyr.center.hint = FALSE)
