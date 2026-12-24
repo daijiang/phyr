@@ -69,6 +69,21 @@ With `standardize_cov = "det"` (as in Ives and Helmus 2011), the matrix has a de
 
 Nested terms are for combinations of two grouping variables. With `(1 | sp__@site)`, closely related species have similar abundances at the same site (phylogenetic attraction; with `repulsion = TRUE`, different ones), beyond what the other terms explain; `(1 | sp@site)` has independent values for the combinations. See `?pglmm` for all the forms, and the vignette [Phylogenetic, spatial and temporal models with pglmm()](pglmm-space-time.html) for terms of sites and years.
 
+## Correlated intercepts and slopes {#correlated}
+
+`(1 + x | sp__)` also estimates the correlation between the intercepts and the slopes of the species, as `(1 + x | sp)` of lme4: one for the phylogenetic values and one for the non-phylogenetic values. `(1 | sp__) + (x | sp__)` has the same terms, independent.
+
+```{r correlated}
+fit_cor <- pglmm(y ~ x + (1 + x | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
+VarCorr(fit_cor)
+confint(fit_cor, parm = "1+x|sp__:cor")
+# are the correlations needed?
+fit_ind <- pglmm(y ~ x + (1 | sp__) + (x | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
+anova(fit_ind, fit_cor)
+```
+
+Use the correlation when it is of interest, or when zero is not a natural reference for `x` (otherwise, center `x`). It needs many species, preferably at least 50; see the section "Correlated intercepts and slopes" of `?pglmm`.
+
 ## Families
 
 The families of `pglmm()` (and `pglmm_compare()`), with what each supports. With `bayes = FALSE` (the default), models are fitted by maximum likelihood (`REML = FALSE`) or restricted maximum likelihood (`REML = TRUE`, the default); the estimates are those of the package in the last column (checked in the tests of phyr, also for nested phylogenetic terms such as `(1 | sp__@site)`, which those packages fit only with the full covariance matrix of the observations).
@@ -240,7 +255,7 @@ All models fitted with `pglmm()` have class of `communityPGLMM`. Here is a list 
 - `fixef()`: estimates of fixed effects, with their standard errors and p-values; `coef()` and `vcov()`: the estimates as a vector and their covariance matrix
 - `ranef()`: estimates of each level of random terms (e.g. one value per species), optionally with their conditional standard deviations (`condVar = TRUE`); `as.data.frame(ranef(fit))` gives them in one long data frame, as for lme4
 - `VarCorr()`: variances and standard deviations of random terms (for terms with a covariance matrix, on the scale of the standardized matrix: with the default `standardize_cov = "diag"`, the variance of an average level)
-- `confint()`: confidence intervals of fixed effects and variances
+- `confint()`: confidence intervals of fixed effects, variances, and correlations of intercepts and slopes
 - `logLik()`, `AIC()`, `BIC()`, `anova()`: log-likelihood and model comparison
 - `pglmm_profile_LRT()`: likelihood ratio test of random terms
 - `pglmm_boot_LRT()`: parametric bootstrap likelihood ratio test of nested models
