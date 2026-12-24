@@ -899,7 +899,10 @@ year), the variances and the standard error of the effect of \code{x} can be wro
 \code{(1 + x | sp)} does not depend on it, but its intercept variance and its correlation do: they
 are for species at \code{x = 0}. \code{pglmm()} does not center the covariates of random slopes
 (their units do not matter). Center \code{x} at a meaningful value, such as its mean, and
-report it with the correlation.
+report it with the correlation. \code{pglmm()} shows a message, once per session, for
+independent terms with a covariate whose mean is more than one standard deviation from zero
+(except covariates with two values, such as 0/1); use \code{options(phyr.center.hint = FALSE)}
+to turn it off.
 
 \strong{When to use the correlation.} Including the random slope of the covariate of interest and
 centering it matter more than the correlation. With a centered \code{x}, both models usually give

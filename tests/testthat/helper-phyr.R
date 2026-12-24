@@ -4,6 +4,8 @@
 options(phyr.boundary.message = FALSE)
 # the message about covariance matrices and phylogenies is tested in test-pglmm-sparse.R
 options(phyr.matrix.hint = FALSE)
+# the message about covariates of random slopes is tested in test-pglmm-correlated.R
+options(phyr.center.hint = FALSE)
 
 # evaluate without messages and warnings
 quiet <- function(expr) suppressWarnings(suppressMessages(expr))

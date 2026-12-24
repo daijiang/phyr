@@ -1133,3 +1133,36 @@ pglmm_compare_hint <- function(specs, data) {
     "phylogenetic term only."
   )
 }
+
+# Suggest centering the covariate of a random slope, (1 | sp) + (x | sp), whose
+# mean is more than one standard deviation from zero: the fit with an independent
+# intercept depends on where the covariate is zero. Not for covariates with two
+# values (e.g. 0/1), whose zero is a choice, and for slopes without an intercept or
+# correlated with it, (1 + x | sp). Shown once per session;
+# options(phyr.center.hint = FALSE) turns it off. method.cor: whether the method of
+# the fit can have correlated terms
+pglmm_center_hint <- function(specs, data, cov_ranef = NULL, method.cor = TRUE) {
+  if (pglmm_hint_off("phyr.center.hint", "center.hint.shown")) {
+    return(invisible(FALSE))
+  }
+  group.of <- function(s) paste(sort(s$group), collapse = "@")
+  with.intercept <- unlist(lapply(specs, function(s) if (s$lhs == "1") group.of(s)))
+  for (s in specs) {
+    if (s$lhs == "1" || isTRUE(s$cor) || group.of(s) %nin% with.intercept) next
+    x <- as.numeric(data[[s$lhs]])
+    x <- x[is.finite(x)]
+    if (length(unique(x)) < 3 || abs(mean(x)) <= stats::sd(x)) next
+    # (nested, spatial and temporal terms, and samp_var: independent terms only)
+    has.cor <- method.cor && !s$nested && ".pglmm_samp_var" %nin% names(data) &&
+      !inherits(cov_ranef[[s$group[1]]], "pglmm_field_spec")
+    return(pglmm_hint_show(
+      "phyr.center.hint", key = "center.hint.shown",
+      "The mean of ", s$lhs, " (", signif(mean(x), 3), ") is far from zero relative to its standard deviation (",
+      signif(stats::sd(x), 3), "). The random intercepts and slopes of (1 | ", s$grp, ") + (", s$lhs, " | ", s$grp,
+      ") are independent where ", s$lhs, " is zero, so the variances and the standard error of the effect of ", s$lhs,
+      " depend on it: consider centering ", s$lhs, " (e.g. ", s$lhs, " - mean(", s$lhs, "))",
+      if (has.cor) paste0(", or correlated terms, (1 + ", s$lhs, " | ", s$grp, ")"), "; see ?pglmm."
+    ))
+  }
+  invisible(FALSE)
+}

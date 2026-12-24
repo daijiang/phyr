@@ -149,3 +149,42 @@ test_that("models without correlated terms give clear errors", {
   s$d$year <- as.integer(factor(s$d$site))
   expect_error(qpglmm(y ~ x + (1 + x | year__), s$d, cov_ranef = list(year = pglmm_ar1())), "spatial or temporal")
 })
+
+test_that("a message suggests to center the covariates of independent random slopes, once per session", {
+  s <- sim_cor_data(nsp = 10, nsite = 6, keep = 1)
+  d <- transform(s$d, x5 = x + 5, treatment = as.numeric(x > -1), year = 2000 + as.integer(factor(site)))
+  old <- options(phyr.center.hint = NULL)
+  state <- phyr:::.phyr_state
+  old.shown <- state$center.hint.shown
+  on.exit({
+    options(old)
+    state$center.hint.shown <- old.shown
+  })
+  # the hint shown by a new session, NULL if none
+  hint <- function(...) {
+    state$center.hint.shown <- NULL
+    out <- NULL
+    withCallingHandlers(suppressWarnings(pglmm(...)), message = function(m) {
+      if (grepl("consider centering", conditionMessage(m))) out <<- conditionMessage(m)
+      invokeRestart("muffleMessage")
+    })
+    out
+  }
+  cov <- list(sp = s$phy)
+  expect_match(hint(y ~ x5 + (1 | sp) + (x5 | sp), d), "mean of x5.*x5 - mean\\(x5\\).*\\(1 \\+ x5 \\| sp\\)")
+  # (shown once)
+  expect_no_message(suppressWarnings(pglmm(y ~ x5 + (1 | sp) + (x5 | sp), d)), message = "centering")
+  expect_match(hint(y ~ x5 + (x5 || sp), d), "centering x5")
+  expect_match(hint(y ~ x5 + (1 | sp__) + (x5 | sp__), d, cov_ranef = cov), "\\(1 \\+ x5 \\| sp__\\)")
+  # PQL has no correlated terms: centering only
+  pql <- hint(count ~ x5 + (1 | sp) + (x5 | sp), d, family = "poisson", method = "PQL")
+  expect_match(pql, "centering x5")
+  expect_no_match(pql, "correlated terms")
+  # centered, correlated or without intercept, and covariates with two values
+  expect_null(hint(y ~ x + (1 | sp) + (x | sp), d))
+  expect_null(hint(y ~ x5 + (1 + x5 | sp), d))
+  expect_null(hint(y ~ x5 + (x5 | sp), d))
+  expect_null(hint(y ~ treatment + (1 | sp) + (treatment | sp), d))
+  options(phyr.center.hint = FALSE)
+  expect_null(hint(y ~ x5 + (1 | sp) + (x5 | sp), d))
+})

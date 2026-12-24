@@ -826,7 +826,10 @@
 #' `(1 + x | sp)` does not depend on it, but its intercept variance and its correlation do: they
 #' are for species at `x = 0`. `pglmm()` does not center the covariates of random slopes
 #' (their units do not matter). Center `x` at a meaningful value, such as its mean, and
-#' report it with the correlation.
+#' report it with the correlation. `pglmm()` shows a message, once per session, for
+#' independent terms with a covariate whose mean is more than one standard deviation from zero
+#' (except covariates with two values, such as 0/1); use `options(phyr.center.hint = FALSE)`
+#' to turn it off.
 #'
 #' **When to use the correlation.** Including the random slope of the covariate of interest and
 #' centering it matter more than the correlation. With a centered `x`, both models usually give
@@ -1633,6 +1636,10 @@ pglmm_fit_hints <- function(formula, data, cov_ranef, family, bayes, sparse, lap
     pglmm_sparse_hint(nrow(data), cov_ranef)
   }
   if (!phylo_only && prep_re) pglmm_compare_hint(re.parsed$specs, data)
+  if (prep_re) {
+    pglmm_center_hint(re.parsed$specs, data, cov_ranef,
+                      method.cor = bayes || laplace || (family == "gaussian" && isTRUE(sparse)))
+  }
   invisible(NULL)
 }
 
