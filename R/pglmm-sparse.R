@@ -620,7 +620,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
   model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
                                  model$re.terms, model.data$re, lazy = TRUE)
-  terms <- model.terms$terms
+  terms <- pglmm_cor_terms(model.terms$terms, model)
   n.terms <- length(terms)
   nested <- model.terms$nested
   # (terms estimated with less random effects, see pglmm_reduce())
@@ -821,7 +821,7 @@ pglmm_sparse_gaussian_optim <- function(setup, scale.factors, pairs, REML, s2.in
       pglmm_grad_optim(fn, gradient, pmax(x, lower), lower, modifyList(ctrl, list(iter.max = iter.max)),
                        info = information)
     }
-    corner.fit <- pglmm_optim_corners(run, var.init, pairs)
+    corner.fit <- pglmm_optim_small_residual(run, pglmm_optim_corners(run, var.init, pairs))
     n.eval <- corner.fit$evaluations[["function"]]
     theta <- sqrt(pglmm_var_snap(corner.fit$par) / scale.factors)
     LL <- pglmm_sparse_LL(theta, setup, REML)

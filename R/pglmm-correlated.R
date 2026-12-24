@@ -127,6 +127,121 @@ pglmm_cor_check_model <- function(pairs, family, bayes, sparse, has.sv, laplace)
   invisible(TRUE)
 }
 
+# Covariates far from zero (e.g. raw years) ----
+#
+# (1 + x | sp) is the same model wherever x is zero, but the variance of the
+# intercept s0^2 and the correlation r, at x = 0, are those of an extrapolation
+# when x is far from zero: r is close to 1 or -1, beyond pglmm_cor_max for raw
+# years, and s0 and r are nearly confounded. These models are first fitted with
+# x - m (m: the mean of x) as the covariate of the slopes, with s0c and rc:
+#   s0^2 = s0c^2 - 2 m rc s0c s1 + m^2 s1^2,  r s0 s1 = rc s0c s1 - m s1^2,
+# and the fit of the model itself starts from these values, its optimum, with wider
+# bounds of r. The fixed effects are the same in both, with their covariance matrix,
+# which is taken from the first fit (its derivatives are more accurate).
+
+# |mean / sd| of the covariate of each pair (0 for covariates with one or two
+# values, e.g. 0/1, whose zero is a choice), and its mean
+pglmm_cor_shift <- function(pairs, data) {
+  out <- lapply(pairs, function(pair) {
+    x <- as.numeric(data[[sub("[|].*$", "", pair[2])]])
+    x <- x[is.finite(x)]
+    if (length(unique(x)) < 3) return(c(mean = 0, ratio = 0))
+    c(mean = mean(x), ratio = abs(mean(x)) / stats::sd(x))
+  })
+  list(mean = vapply(out, `[[`, 0, "mean"), ratio = vapply(out, `[[`, 0, "ratio"))
+}
+
+# The fit of an engine for bayes = FALSE, in two steps if it is needed
+pglmm_cor_fit <- function(engine, model) {
+  pairs <- model$re.parsed$cor.pairs
+  if (!length(pairs)) return(engine(model))
+  names(pairs) <- vapply(pairs, pglmm_cor_name, "")
+  shift <- pglmm_cor_shift(pairs, model$data)
+  if (!any(shift$ratio > 10)) {
+    # (its warnings, given only if this is the fit returned)
+    warnings.z <- list()
+    z <- withCallingHandlers(engine(model), warning = function(w) {
+      warnings.z[[length(warnings.z) + 1L]] <<- w
+      tryInvokeRestart("muffleWarning")
+    })
+    r <- z$spatial$cor[names(pairs)]
+    if (!any(shift$ratio > 1 & abs(r) > 0.99, na.rm = TRUE)) {
+      for (w in warnings.z) warning(w)
+      return(z)
+    }
+  }
+  first <- model
+  first$cor.center <- stats::setNames(shift$mean, names(pairs))
+  first["s2.init"] <- list(NULL) # (variances at x = 0)
+  first <- engine(first)
+  start <- first$ss^2
+  cor.start <- first$spatial$cor[names(pairs)]
+  for (nm in names(pairs)) {
+    pair <- pairs[[nm]]
+    at <- pglmm_cor_at_zero(start[[pair[1]]], start[[pair[2]]], cor.start[[nm]], shift$mean[[nm]])
+    start[[pair[1]]] <- at$v0
+    cor.start[[nm]] <- at$cor
+  }
+  model$s2.init <- unname(start)
+  model$cor.init <- cor.start
+  # (the warnings are those of the first fit: here, e.g. the standard deviation of
+  # the intercepts is large because x = 0 is far away)
+  z <- suppressWarnings(engine(model))
+  if (z$logLik < first$logLik - 0.01) {
+    phyr_warn("The fit is not at the optimum (its log-likelihood is ", signif(first$logLik - z$logLik, 2),
+              " too low), because the covariate of ", paste(names(pairs), collapse = ", "),
+              " is far from zero: center it, e.g. x - mean(x), and fit the model again.")
+  } else {
+    same <- c("B.se", "B.cov", "B.zscore", "B.pvalue", "convcode")
+    z[same] <- first[same]
+  }
+  # (whether the correlation is at 1 or -1: at the mean of x, see
+  # pglmm_boundary_terms())
+  z$sparse$cor.centered <- first$spatial$cor
+  z
+}
+
+# The variance of the intercept and the correlation at x = 0, from those at x = m
+pglmm_cor_at_zero <- function(v0, v1, r, m) {
+  covariance <- r * sqrt(v0 * v1) - m * v1
+  v <- v0 - 2 * m * r * sqrt(v0 * v1) + m^2 * v1
+  list(v0 = v, cor = if (v > 0 && v1 > 0) min(max(covariance / sqrt(v * v1), -1), 1) else 0)
+}
+
+# The terms for the steps of pglmm_cor_fit(): the covariate of the slopes minus
+# model$cor.center, or the starting values model$cor.init of the correlations
+pglmm_cor_terms <- function(terms, model) {
+  for (nm in names(model$cor.center)) {
+    k <- match(sub("^1[+]", "", nm), names(terms))
+    terms[[k]]$Z <- terms[[k]]$Z - model$cor.center[[nm]] * terms[[k - 1L]]$Z
+  }
+  for (nm in names(model$cor.init)) {
+    k <- match(sub("^1[+]", "", nm), names(terms)) - 1L
+    wide <- atanh(1 - 1e-10)
+    field <- terms[[k]]$field
+    field$par[["atanh.cor"]] <- pmin(pmax(atanh(model$cor.init[[nm]]), -wide + 0.01), wide - 0.01)
+    field$lower[["atanh.cor"]] <- -wide
+    field$upper[["atanh.cor"]] <- wide
+    terms[[k]]$field <- field
+  }
+  terms
+}
+
+# With bayes = TRUE, the priors are those of the intercepts at x = 0: an error for
+# a covariate far from zero, whose slopes had a variance near zero (raw years)
+pglmm_cor_check_shift <- function(pairs, data) {
+  if (!length(pairs)) return(invisible(TRUE))
+  ratio <- pglmm_cor_shift(pairs, data)$ratio
+  k <- which(ratio > 10)
+  if (length(k)) {
+    slope <- sub("[|].*$", "", pairs[[k[1]]][2])
+    phyr_abort("bayes = TRUE: the mean of ", slope, " is ", round(ratio[k[1]]), " standard deviations from zero, too far for ",
+               "the correlated intercepts and slopes of (1 + ", sub("|", " | ", pairs[[k[1]]][2], fixed = TRUE), "), whose priors ",
+               "are for species at ", slope, " = 0. Center it, e.g. ", slope, " - mean(", slope, ").")
+  }
+  invisible(TRUE)
+}
+
 # The random terms of re.form or of a formula with "1+x|g" as its two terms
 pglmm_cor_split_names <- function(nm) {
   unlist(lapply(nm, function(z) {

@@ -60,6 +60,11 @@ pglmm_re_list_prepare <- function(formula, data, random.effects, na.action = "om
       if (len == 4) re.i[[4]] <- rows(as_factor(re.i[[4]]), i)
       covar <- re.i[[3]]
       lev <- levels(re.i[[2]])
+      if (!inherits(covar, c("matrix", "Matrix"))) {
+        phyr_abort("random.effects[[", i, "]] should have a covariance matrix as its third element, e.g. ",
+                   "list(1, sp = sp, covar = Vsp) (the random.effects of models fitted with the sparse code do not ",
+                   "have it: give the terms in the formula, with cov_ranef).")
+      }
       if (nrow(covar) != length(lev) || ncol(covar) != length(lev)) {
         phyr_abort("the covariance matrix of random.effects[[", i, "]] should have one row and column ",
                    "per level of its grouping variable (", length(lev), ").")

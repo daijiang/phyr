@@ -896,12 +896,14 @@ models with \code{samp_var}, have independent terms only.
 
 \strong{Center \code{x}.} Independent terms assume that the correlation is zero where \code{x} is zero, so
 their fit depends on where that is: with a covariate far from zero (e.g. a temperature or a
-year), the variances and the standard error of the effect of \code{x} can be wrong. The fit of
-\code{(1 + x | sp)} does not depend on it, but its intercept variance and its correlation do: they
+year), the variances and the standard error of the effect of \code{x} can be wrong. The maximum
+likelihood fit of \code{(1 + x | sp)} does not depend on it (with \code{bayes = TRUE} it does, because the priors
+are those of the intercepts at \code{x = 0}, and a mean of \code{x} more than 10 standard deviations from zero is an
+error), but its intercept variance and its correlation do: they
 are for species at \code{x = 0}. \code{pglmm()} does not center the covariates of random slopes
 (their units do not matter). Center \code{x} at a meaningful value, such as its mean, and
 report it with the correlation. \code{pglmm()} shows a message, once per session, for
-independent terms with a covariate whose mean is more than one standard deviation from zero
+independent terms (with \code{bayes = TRUE}, also for correlated ones) with a covariate whose mean is more than one standard deviation from zero
 (except covariates with two values, such as 0/1); use \code{options(phyr.center.hint = FALSE)}
 to turn it off.
 

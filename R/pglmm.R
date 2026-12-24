@@ -823,12 +823,14 @@
 #'
 #' **Center `x`.** Independent terms assume that the correlation is zero where `x` is zero, so
 #' their fit depends on where that is: with a covariate far from zero (e.g. a temperature or a
-#' year), the variances and the standard error of the effect of `x` can be wrong. The fit of
-#' `(1 + x | sp)` does not depend on it, but its intercept variance and its correlation do: they
+#' year), the variances and the standard error of the effect of `x` can be wrong. The maximum
+#' likelihood fit of `(1 + x | sp)` does not depend on it (with `bayes = TRUE` it does, because the priors
+#' are those of the intercepts at `x = 0`, and a mean of `x` more than 10 standard deviations from zero is an
+#' error), but its intercept variance and its correlation do: they
 #' are for species at `x = 0`. `pglmm()` does not center the covariates of random slopes
 #' (their units do not matter). Center `x` at a meaningful value, such as its mean, and
 #' report it with the correlation. `pglmm()` shows a message, once per session, for
-#' independent terms with a covariate whose mean is more than one standard deviation from zero
+#' independent terms (with `bayes = TRUE`, also for correlated ones) with a covariate whose mean is more than one standard deviation from zero
 #' (except covariates with two values, such as 0/1); use `options(phyr.center.hint = FALSE)`
 #' to turn it off.
 #'
@@ -1351,6 +1353,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     re.parsed <- terms.info$re.parsed
     pglmm_field_check_used(cov_ranef, re.parsed$terms)
     pglmm_cor_check_model(re.parsed$cor.pairs, family, bayes, sparse, has.sv, laplace)
+    if (bayes) pglmm_cor_check_shift(re.parsed$cor.pairs, data)
   }
   # the terms of the model, stored in the fitted model (named by term), so
   # that methods (ranef(), predict()) do not need to parse the term names
@@ -1640,7 +1643,7 @@ pglmm_fit_hints <- function(formula, data, cov_ranef, family, bayes, sparse, lap
   if (!phylo_only && prep_re) pglmm_compare_hint(re.parsed$specs, data)
   if (prep_re) {
     pglmm_center_hint(re.parsed$specs, data, cov_ranef,
-                      method.cor = bayes || laplace || (family == "gaussian" && isTRUE(sparse)))
+                      bayes = bayes, method.cor = laplace || (family == "gaussian" && isTRUE(sparse)))
   }
   invisible(NULL)
 }
@@ -1669,7 +1672,7 @@ pglmm_sparse_optimizer <- function(model) if (model$optimizer.given) model$optim
 # code (also with sparse = FALSE): a phylogeny gives its sparse precision
 # matrix, and a covariance matrix its (dense) inverse
 pglmm_fit_laplace <- function(model) {
-  z <- pglmm_engine_laplace(model)
+  z <- pglmm_cor_fit(pglmm_engine_laplace, model)
   list(z = z, cov_ranef = z$cov_ranef_updated, random.effects = if (!model$prep_re) model$random.effects)
 }
 
@@ -1730,7 +1733,7 @@ pglmm_fit_sparse <- function(model, has.sv) {
   if (has.sv) {
     z <- pglmm_engine_sparse_sv(model)
   } else if (model$family == "gaussian") {
-    z <- pglmm_engine_sparse_gaussian(model)
+    z <- pglmm_cor_fit(pglmm_engine_sparse_gaussian, model)
   } else {
     z <- pglmm_engine_sparse_pql(model)
     z$method <- "PQL"

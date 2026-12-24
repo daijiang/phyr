@@ -434,3 +434,30 @@ test_that("simulate() with newdata uses the prior weights of gaussian fits", {
   expect_equal(unname(s[1] / s[2]), 10, tolerance = 0.15)
   expect_warning(simulate(m, nsim = 2, newdata = d[1:2, c("sp", "x")], re.form = NULL), "prior weights")
 })
+
+test_that("a residual variance of (nearly) zero: the fit is at the optimum, and confint() has its limits", {
+  # (one observation per species and site, all the variation in the random terms)
+  small_residual_data <- function(seed) {
+    set.seed(seed)
+    phy <- ape::rtree(10, tip.label = paste0("s", 1:10))
+    d <- expand.grid(sp = phy$tip.label, site = paste0("p", 1:8), stringsAsFactors = FALSE)
+    d$g <- sample(letters[1:3], 80, TRUE)
+    d$y <- as.vector(t(chol(ape::vcv(phy))) %*% matrix(rnorm(80), 10)) + rnorm(30)[as.integer(factor(paste(d$sp, d$g)))]
+    list(d = d, phy = phy)
+  }
+  form <- y ~ 1 + (1 | sp__@site) + (1 | sp@g)
+  # the optimizer stopped 0.8 log-likelihood units too low
+  z <- small_residual_data(18)
+  m <- qpglmm(form, z$d, cov_ranef = list(sp = z$phy))
+  expect_lt(m$s2resid, 1e-4)
+  expect_equal(m$logLik, -121.3527, tolerance = 1e-5) # (optim() with the dense likelihood)
+  # the profiles went to ratios of the variances where the likelihood is
+  # lost in rounding errors: missing limits, and "a larger log-likelihood"
+  z <- small_residual_data(4)
+  m <- qpglmm(form, z$d, cov_ranef = list(sp = z$phy))
+  expect_lt(m$s2resid, 1e-4)
+  expect_no_warning(ci <- confint(m))
+  expect_true(all(is.finite(ci)))
+  v <- m$s2n
+  expect_true(all(ci[names(v), 1] < v & v < ci[names(v), 2]))
+})

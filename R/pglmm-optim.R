@@ -336,3 +336,23 @@ pglmm_field_starts <- function(par, x0, pairs, lower, field.vars) {
   }
   list(x = x, group = group)
 }
+
+# Gaussian models with a residual variance near zero: the parameters, the ratios of
+# the variances to it, are then huge (e.g. 1e6), and nlminb() can stop on this
+# nearly flat ridge with wrong ratios between the variances. The optimizer starts
+# again from the same ratios between them, with a residual variance of a hundredth
+# of the largest one. k: the positions of the variances (of average levels, i.e.
+# multiplied by the scale factors)
+pglmm_optim_small_residual <- function(run, best, k = seq_along(best$par)) {
+  for (i in 1:3) {
+    largest <- max(best$par[k])
+    if (!is.finite(largest) || largest < 1e4) break
+    trial <- run(replace(best$par, k, best$par[k] * 100 / largest))
+    n.eval <- best$evaluations[["function"]] + trial$evaluations[["function"]]
+    gain <- best$objective - trial$objective
+    if (is.finite(gain) && gain > 0) best <- trial
+    best$evaluations[["function"]] <- n.eval
+    if (!is.finite(gain) || gain < 1e-3) break
+  }
+  best
+}

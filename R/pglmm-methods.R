@@ -1589,6 +1589,8 @@ pglmm_zero_terms <- function(x, tol = 1e-4) {
 pglmm_boundary_terms <- function(x, tol = 1e-4) {
   cor <- pglmm_cor_values(x, tol)
   if (!length(cor)) return(pglmm_zero_terms(x, tol))
+  # (covariates far from zero: the correlation at their means, pglmm_cor_fit())
+  if (!is.null(x$sparse$cor.centered)) cor <- ifelse(is.na(cor), NA, x$sparse$cor.centered[names(cor)]) |> stats::setNames(names(cor))
   c(pglmm_zero_terms(x, tol), paste0(names(cor), rep(":cor", length(cor)))[!is.na(cor) & abs(cor) > 0.999])
 }
 

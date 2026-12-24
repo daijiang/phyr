@@ -707,7 +707,10 @@ pglmm_profile_ll_gaussian <- function(object, setup, fields, field.info, v, scal
   # (relative to the residual variance, as in the fit: the likelihood ratios
   # and the intervals depended on the units of the response)
   par.scale <- c(s2.resid / scale.factors[tnames], s2.resid, range.hat^2)
-  lower <- c(pglmm_var_lb * par.scale[seq_len(n.terms)], 1e-8 * s2.resid, field.info$s.lower^2)
+  # (the residual variance: not below 1e-9 times the variance of the terms, where
+  # the likelihood, which depends on their ratio, is lost in rounding errors)
+  s2.lower <- max(1e-8 * s2.resid, min(s2.resid, 1e-9 * sum(v[tnames] * scale.factors[tnames])))
+  lower <- c(pglmm_var_lb * par.scale[seq_len(n.terms)], s2.lower, field.info$s.lower^2)
   upper <- c(rep(Inf, n.terms + 1), field.info$s.upper^2)
   idx.range <- n.terms + 1 + seq_along(range.names)
   n.eff <- if (REML) n - p else n

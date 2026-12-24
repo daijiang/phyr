@@ -196,3 +196,50 @@ test_that("a message suggests to center the covariates of independent random slo
   options(phyr.center.hint = FALSE)
   expect_null(hint(y ~ x5 + (1 | sp) + (x5 | sp), d))
 })
+
+test_that("(1 + x | sp) with a covariate far from zero (e.g. raw years) is the fit of the centered one", {
+  # (the correlation at x = 0 was beyond the bound of the optimizer, and the log-likelihood up to 30
+  # units too low)
+  for (phylo in c(FALSE, TRUE)) {
+    s <- sim_cor_data(phylo = phylo, seed = 3)
+    d <- s$d
+    d$x <- d$x - mean(d$x)
+    cov <- if (phylo) list(sp = s$phy)
+    bars <- if (phylo) "sp__" else "sp"
+    for (family in c("gaussian", "poisson")) {
+      response <- if (family == "poisson") "count" else "y"
+      form <- function(v) as.formula(paste0(response, " ~ ", v, " + (1 + ", v, " | ", bars, ") + (1 | site)"))
+      centered <- qpglmm(form("x"), d, family, cov_ranef = cov)
+      for (shift in c(4, 350)) {
+        d$z <- d$x + shift
+        # (without warnings, e.g. of a large variance of the intercepts at z = 0)
+        expect_no_warning(raw <- suppressMessages(pglmm(form("z"), d, family, cov_ranef = cov)))
+        # (slightly better for a correlation at 1 or -1, whose bound is wider)
+        expect_lt(abs(raw$logLik - centered$logLik), 0.02)
+        expect_equal(raw$B[2], centered$B[2], tolerance = 1e-2)
+        expect_equal(raw$B.se[2], centered$B.se[2], tolerance = 1e-4)
+        expect_equal(unname(fitted(raw)), unname(fitted(centered)), tolerance = 0.01)
+        expect_equal(raw$s2r[["z|sp"]], centered$s2r[["x|sp"]], tolerance = 0.02)
+        expect_equal(c(pglmm_is_singular(raw)), c(pglmm_is_singular(centered)), ignore_attr = TRUE)
+      }
+    }
+  }
+})
+
+test_that("the variance of the intercept and the correlation at x = 0 are those of the shifted covariate", {
+  V <- matrix(c(2, 0.4, 0.4, 0.5), 2)
+  A <- matrix(c(1, 0, -7, 1), 2) # b0 = c0 - 7 c1
+  W <- A %*% V %*% t(A)
+  at <- phyr:::pglmm_cor_at_zero(V[1, 1], V[2, 2], V[1, 2] / sqrt(V[1, 1] * V[2, 2]), 7)
+  expect_equal(at$v0, W[1, 1])
+  expect_equal(at$cor, W[1, 2] / sqrt(W[1, 1] * W[2, 2]))
+})
+
+test_that("bayes = TRUE: a covariate far from zero is an error with correlated terms", {
+  s <- sim_cor_data(phylo = FALSE)
+  s$d$year <- 2010 + s$d$x
+  expect_error(phyr:::pglmm_cor_check_shift(list(c("1|sp", "year|sp")), s$d), "year - mean(year)", fixed = TRUE)
+  expect_true(phyr:::pglmm_cor_check_shift(list(c("1|sp", "x|sp")), s$d))
+  skip_if_no_inla()
+  expect_error(pglmm(y ~ year + (1 + year | sp), s$d, bayes = TRUE), "standard deviations from zero")
+})
