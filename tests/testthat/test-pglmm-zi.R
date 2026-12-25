@@ -297,6 +297,8 @@ test_that("ziformula: ~1, ~0, the methods and the errors", {
   expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ z + (1 | sp)), "random terms")
   expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = y ~ z), "one-sided")
   expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ zz), "zz of ziformula")
+  # (bayes = TRUE without INLA: the error that it is not installed)
+  skip_if_not_installed("INLA")
   expect_error(qpglmm(yn ~ x + (1 | sp__), d, "nbinomial", cov_ranef = cr, ziformula = ~ z, bayes = TRUE),
                "poisson and binomial families")
   expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ poly(z, 5) + poly(x, 6), bayes = TRUE),

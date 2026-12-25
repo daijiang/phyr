@@ -2,7 +2,7 @@
 # test-pglmm-correlated.R)
 
 test_that("bayes = TRUE: correlated terms agree with maximum likelihood", {
-  skip_if_no_inla()
+  skip_if_no_rgeneric()
   s <- sim_cor_data(nsp = 40)
   cov <- list(sp = s$phy)
   form <- y ~ x + (1 + x | sp__) + (1 | site)
@@ -34,7 +34,7 @@ test_that("bayes = TRUE: correlated terms agree with maximum likelihood", {
 })
 
 test_that("bayes = TRUE: correlated terms with other families, options and ML.init", {
-  skip_if_no_inla()
+  skip_if_no_rgeneric()
   skip_slow()
   s <- sim_cor_data(phylo = FALSE)
   one <- list(num.threads = "1:1")
@@ -49,7 +49,7 @@ test_that("bayes = TRUE: correlated terms with other families, options and ML.in
 })
 
 test_that("bayes = TRUE: correlated intercepts and slopes with all the families and links", {
-  skip_if_no_inla()
+  skip_if_no_rgeneric()
   skip_slow()
   families <- list(binomial = "binomial", probit = binomial("probit"), cloglog = binomial("cloglog"), trials = "binomial",
                    poisson = "poisson", nbinomial = "nbinomial", Gamma = "Gamma", beta = "beta",
@@ -95,4 +95,14 @@ test_that("bayes = TRUE: correlated intercepts and slopes with all the families 
       expect_true(all(is.finite(as.matrix(simulate(fit, 2, re.form = NA)))))
     }
   }
+})
+
+test_that("correlated terms: the error says when INLA cannot run models defined in R", {
+  skip_if_not_installed("INLA")
+  argus <- list(formula = y ~ no.such.variable, data = list(y = 1:3))
+  local_mocked_bindings(pglmm_inla_rgeneric_works = function() FALSE)
+  expect_error(suppressWarnings(pglmm_bayes_cor_inla(argus)), "another version of R")
+  local_mocked_bindings(pglmm_inla_rgeneric_works = function() TRUE)
+  err <- expect_error(suppressWarnings(pglmm_bayes_cor_inla(argus)))
+  expect_no_match(conditionMessage(err), "another version of R")
 })

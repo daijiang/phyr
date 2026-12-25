@@ -173,7 +173,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   if (!is.null(zi.setup)) argus <- pglmm_bayes_zi_args(argus, zi.setup, base_family, Y, Ntrials)
   # (the quantiles of the results)
   if (!is.null(argus$quantiles)) argus$quantiles <- sort(unique(c(argus$quantiles, 0.025, 0.5, 0.975)))
-  out <- do.call(INLA::inla, argus)
+  out <- if (any(is.cor)) pglmm_bayes_cor_inla(argus) else do.call(INLA::inla, argus)
   if (any(is.cor)) out <- pglmm_bayes_cor_results(out, sparse_terms)
   if (y.scale != 1) {
     out <- pglmm_bayes_unscale(out, y.scale, n = sum(!is.na(Y)),

@@ -44,6 +44,17 @@ skip_if_no_inla <- function() {
   if (!inla_works()) testthat::skip("INLA is installed but its inla binary does not run here")
 }
 
+# The models of INLA defined in R (those of correlated intercepts and slopes) run in
+# the R inside its program, which does not load the packages of a newer R
+skip_if_no_rgeneric <- local({
+  ok <- NULL
+  function() {
+    skip_if_no_inla()
+    if (is.null(ok)) ok <<- pglmm_inla_rgeneric_works()
+    if (!ok) testthat::skip("the models of INLA defined in R (rgeneric) do not run here")
+  }
+})
+
 # Simulated community data for tests: nsp species of a coalescent tree phy
 # (tips sp1, sp2, ...) at nsite sites (s1, s2, ...), with a covariate x and the
 # linear predictor eta = b0 + b * x + a phylogenetic effect (sd_phy; the

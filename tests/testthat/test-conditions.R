@@ -39,9 +39,11 @@ test_that("by default, colors are used only where they are supported", {
   expect_true(phyr_use_color())
   options(cli.num_colors = 1L)
   expect_false(phyr_use_color())
+  # (the option is reset before the expectation, for which cli would need knitr)
   options(cli.num_colors = 256L, knitr.in.progress = TRUE)
-  expect_false(phyr_use_color())
+  in.knitr <- phyr_use_color()
   options(knitr.in.progress = NULL)
+  expect_false(in.knitr)
   for (v in variables) {
     do.call(Sys.setenv, stats::setNames(list("true"), v))
     expect_false(phyr_use_color())

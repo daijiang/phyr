@@ -342,6 +342,33 @@ pglmm_bayes_cor_model <- function(term, hyper, log.prec, cor.init = NULL) {
                              init = c(unname(log.prec), 2 * atanh(r)))
 }
 
+# INLA::inla() for a model with pairs of terms. INLA runs models defined in R in an
+# R of its own, inside its program, which cannot load the packages of an R that is
+# newer than the one it was built with (e.g. "unable to load shared object
+# stats.so"); its error does not say so. If INLA's own example of such a model
+# fails as well, the installation is the reason, not this model
+pglmm_bayes_cor_inla <- function(argus) {
+  tryCatch(do.call(INLA::inla, argus), error = function(e) {
+    if (pglmm_inla_rgeneric_works()) stop(e)
+    phyr_abort("pglmm(bayes = TRUE) with correlated intercepts and slopes, (1 + x | g), needs the models of INLA ",
+               "that are defined in R ('rgeneric'), which do not run on this computer: the installed INLA is ",
+               "probably built for another version of R (R here: ", as.character(getRversion()), "; INLA: ",
+               as.character(utils::packageVersion("INLA")), "). Install the INLA made for this version of R, use ",
+               "independent terms, (1 | g) + (x | g), or bayes = FALSE.")
+  })
+}
+
+pglmm_inla_rgeneric_works <- function() {
+  isTRUE(tryCatch({
+    model <- INLA::inla.rgeneric.define(INLA::inla.rgeneric.iid.model, n = 5)
+    utils::capture.output(fit <- suppressWarnings(suppressMessages(
+      INLA::inla(y ~ 1 + f(i, model = model), data = list(y = c(0.1, -0.3, 0.5, 1.2, 0.4), i = 1:5),
+                 num.threads = "1:1", safe = FALSE)
+    )))
+    is.numeric(fit$summary.fixed$mean)
+  }, error = function(e) FALSE))
+}
+
 # The results of INLA with the pairs of terms as the other terms: the summaries
 # and marginals of the random effects in the order of the terms (INLA has the
 # copies last), and the hyperparameters "Theta1", "Theta2" and "Theta3" of each

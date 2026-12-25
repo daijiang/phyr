@@ -161,7 +161,7 @@ test_that("predicted values, residuals and simulations of bayesian models", {
   bp <- quiet(pglmm(cnt ~ x + offset(log(size)) + (1 | sp) + (1 | site), data = d, family = "poisson",
                     bayes = TRUE))
   for (full in c(FALSE, TRUE)) {
-    s <- as.matrix(simulate(bp, nsim = 100, seed = 1, re.form = NA, full = full))
+    s <- as.matrix(simulate(bp, nsim = 1000, seed = 1, re.form = NA, full = full))
     expect_equal(mean(s), mean(d$cnt), tolerance = 0.3)
   }
 

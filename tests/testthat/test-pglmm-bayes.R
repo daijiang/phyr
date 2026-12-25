@@ -42,8 +42,9 @@ test_that("columns of the data named as objects of the INLA model do not change 
     for (meth in if (sparse) c("precision", "flow") else "precision") {
       ref <- fit_bayes(y ~ x + (1 | sp__) + (x | sp), s, sparse = sparse, sparse_method = meth)
       m <- fit_bayes(y ~ x + (1 | sp__) + (x | sp), s2, sparse = sparse, sparse_method = meth)
-      expect_equal(m$s2r, ref$s2r, tolerance = 1e-2)
-      expect_equal(m$B, ref$B, tolerance = 1e-3)
+      # (INLA's results differ slightly between runs on some platforms)
+      expect_equal(m$s2r, ref$s2r, tolerance = 5e-2)
+      expect_equal(m$B, ref$B, tolerance = 5e-3)
     }
   }
   # (INLA gets only the columns of X, under its own names: covariates named

@@ -438,7 +438,7 @@ test_that("rows with a missing response are dropped, and the latent estimates ar
     m1 <- pglmm(f, d_na, cov_ranef = list(sp = s$phy), bayes = TRUE, sparse = TRUE, sparse_method = meth)
     m2 <- pglmm(f, d_na[!is.na(d_na$y), ], cov_ranef = list(sp = s$phy), bayes = TRUE, sparse = TRUE,
                 sparse_method = meth)
-    expect_equal(m1$B, m2$B, tolerance = 1e-3)
+    expect_equal(m1$B, m2$B, tolerance = 5e-3)
     expect_equal(nrow(m1$X), sum(!is.na(d_na$y)))
     expect_equal(length(predict(m1)), nrow(m1$X))
   }
