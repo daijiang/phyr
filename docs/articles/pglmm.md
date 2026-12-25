@@ -196,15 +196,15 @@ Notes:
   (as [`glm()`](https://rdrr.io/r/stats/glm.html) and `glmmTMB()`), with
   `bayes = FALSE` and `bayes = TRUE`.
 - An observation-level random term `1|obs` is added to poisson models
-  and binomial models with trials (`add.obs.re = TRUE`) to account for
-  overdispersion. `glmer()` and `glmmTMB()` do not add it: use
-  `add.obs.re = FALSE` to fit the same model. Its variance is at zero,
-  with a message, when the data have no overdispersion; the families
-  with a dispersion parameter do not need it. A nested term without
-  phylogeny with one observation per combination of its grouping
-  variables (e.g. `(1 | sp@site)`) is such a term: it replaces `1|obs`,
-  and is dropped (with a warning) when it cannot be estimated (gaussian
-  and binary data).
+  and binomial models with trials, zero-inflated or not
+  (`add.obs.re = TRUE`), to account for overdispersion. `glmer()` and
+  `glmmTMB()` do not add it: use `add.obs.re = FALSE` to fit the same
+  model. Its variance is at zero, with a message, when the data have no
+  overdispersion; the families with a dispersion parameter do not need
+  it. A nested term without phylogeny with one observation per
+  combination of its grouping variables (e.g. `(1 | sp@site)`) is such a
+  term: it replaces `1|obs`, and is dropped (with a warning) when it
+  cannot be estimated (gaussian and binary data).
 - For the zero-inflated families,
   [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
   `predict(type = "response")` give the mean of the response,
@@ -212,6 +212,16 @@ Notes:
   (see [below](#zi)) lets `zi` depend on covariates;
   `family = "poisson"`, `"nbinomial"` or `"binomial"` with a `ziformula`
   are the zero-inflated families.
+- In zero-inflated poisson and binomial models, overdispersion that is
+  not modeled is taken for zero inflation. In simulated counts with an
+  observation-level standard deviation of 0.8 and `zi = 0.25`, models
+  without `1|obs` estimated `zi` as 0.34, and their 95% confidence
+  intervals of the slope covered the true value in 54% of the data sets;
+  with `1|obs`, 0.25 and 93%. With `bayes = FALSE`, let
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) add
+  `1|obs` rather than writing `(1 | sp@site)` in the formula: the term
+  is the same, but `1|obs` is integrated out exactly (by quadrature) in
+  these models, where the Laplace approximation can fail.
 - `family` also accepts the family objects and names of glmmTMB for
   these families
   (e.g. [`glmmTMB::nbinom2()`](https://rdrr.io/pkg/glmmTMB/man/nbinom2.html),
@@ -689,34 +699,37 @@ zi <- plogis(-1 + 0.8 * d$z + 1.2 * (d$hab == "open"))
 d$abund <- ifelse(runif(nrow(d)) < zi, 0, rpois(nrow(d), exp(0.5 + eta)))
 fit_zi <- pglmm(abund ~ x + (1 | sp__) + (1 | site), data = d, family = "poisson",
                 ziformula = ~ z + hab, cov_ranef = list(sp = phy))
+#> We add an observation-level random term '1|obs' for poisson and binomial data.
 summary(fit_zi)
 #> Generalized linear mixed model for zero-inflated poisson data fit by Laplace approximation (maximum likelihood)
 #> 
 #> Formula: abund ~ x + (1 | sp__) + (1 | site)
 #> 
 #> logLik    AIC    BIC 
-#>  -1071   2158   2196 
+#>  -1071   2160   2203 
 #> 
 #> Zero-inflation model (logit link): ~z + hab
 #>             Estimate Std.Error Zscore   Pvalue    
-#> (Intercept)  -0.9719    0.2133 -4.557 5.20e-06 ***
-#> z             0.7607    0.1135  6.701 2.07e-11 ***
-#> habopen       1.0584    0.2473  4.279 1.88e-05 ***
+#> (Intercept)  -0.9756    0.2225 -4.385 1.16e-05 ***
+#> z             0.7617    0.1149  6.630 3.35e-11 ***
+#> habopen       1.0604    0.2503  4.237 2.27e-05 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 #> 
 #> Random effects:
 #>        Variance Std.Dev
-#> 1|sp    0.19902  0.4461
-#> 1|sp__  0.07589  0.2755
-#> 1|site  0.37272  0.6105
+#> 1|sp   0.198710 0.44577
+#> 1|sp__ 0.075920 0.27554
+#> 1|site 0.372855 0.61062
+#> 1|obs  0.002447 0.04947
+#> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 
 #> Number of observations: 900; groups: sp, 60; site, 15
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore   Pvalue    
-#> (Intercept) 0.03812   0.25654  0.149    0.882    
-#> x           0.26674   0.03716  7.179 7.03e-13 ***
+#> (Intercept) 0.03625   0.25848  0.140    0.888    
+#> x           0.26700   0.03753  7.113 1.13e-12 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -724,8 +737,8 @@ summary(fit_zi)
 The table “Zero-inflation model (logit link)” has the coefficients of
 `zi`; `fit_zi$zi` has the probability of each observation, and
 `predict(newdata = , type = "response")` gives the mean `(1 - zi) * mu`
-for new data. The estimates, standard errors and log-likelihood are
-those of
+for new data. With `add.obs.re = FALSE`, the estimates, standard errors
+and log-likelihood are those of
 `glmmTMB(abund ~ x + propto(0 + sp | g, C) + (1 | sp) + (1 | site), ziformula = ~ z + hab, family = poisson)`,
 which is several times slower. With `bayes = TRUE`, `ziformula` can have
 covariates with the poisson and binomial families (not with

@@ -80,13 +80,17 @@ poisson models, for the families other than gaussian).</p>
 
 
 <dt id="arg-gaussian-pred">gaussian.pred<a class="anchor" aria-label="anchor" href="#arg-gaussian-pred"></a></dt>
-<dd><p>When family is gaussian and <code>bayes = FALSE</code>, which type
+<dd><p>When family is gaussian, which type
 of prediction to calculate? Option <code>nearest_node</code> (default) gives the
 fitted values conditional on the estimated random effects (i.e. Xb + Zu,
 with u from <code><a href="ranef.html">ranef()</a></code>), which is the same as <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> or <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> of
 <code>lme4</code>. Option <code>tip_rm</code> gives leave-one-out predictions: each data point is
 removed, then predicted with the remaining ones (i.e. Xb plus the
-prediction of its residual given the residuals of all other data points).</p></dd>
+prediction of its residual given the residuals of all other data points).
+With <code>bayes = TRUE</code>, these are the posterior means given the other data points,
+computed from the fit without refitting it (which needs <code>posterior.sample = TRUE</code>, the
+default of <code><a href="pglmm.html">pglmm()</a></code>). The other families have no <code>tip_rm</code> predictions: the
+argument is not used.</p></dd>
 
 
 <dt id="arg-re-form">re.form<a class="anchor" aria-label="anchor" href="#arg-re-form"></a></dt>

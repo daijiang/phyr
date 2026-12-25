@@ -131,16 +131,21 @@ grows about linearly with the number of species, and nested terms,
 `repulsion` and `random.effects` are supported (except a singular
 covariance matrix of the observations, see `random.effects`). The mode
 of the random effects (including the observation-level term `1|obs`) is
-found by Newton iterations. The variances of the random terms are
-estimated first with the fixed effects at the mode (as
-`glmer(nAGQ = 0)`); this is the final fit with `REML = TRUE`, where the
-fixed effects are integrated out (as `glmmTMB(REML = TRUE)`) and their
-covariance matrix includes the uncertainty of the variances. With
-`REML = FALSE`, the fixed effects and the variances are then estimated
-jointly (as `glmer(nAGQ = 1)` and `glmmTMB`), and the covariance matrix
-of the fixed effects is from the inverse of the (numerical) Hessian of
-the log-likelihood over the fixed effects and the standard deviations of
-the random terms, as in these packages. The optimizer is
+found by Newton iterations. (In the zero-inflated poisson and binomial
+families, `1|obs` is integrated out of the density of each observation
+by numerical quadrature instead: the effect of an observed zero can have
+two modes, an extra zero or a zero of the count distribution, where the
+Laplace approximation breaks down. `weights` then multiply the
+integrated log density.) The variances of the random terms are estimated
+first with the fixed effects at the mode (as `glmer(nAGQ = 0)`); this is
+the final fit with `REML = TRUE`, where the fixed effects are integrated
+out (as `glmmTMB(REML = TRUE)`) and their covariance matrix includes the
+uncertainty of the variances. With `REML = FALSE`, the fixed effects and
+the variances are then estimated jointly (as `glmer(nAGQ = 1)` and
+`glmmTMB`), and the covariance matrix of the fixed effects is from the
+inverse of the (numerical) Hessian of the log-likelihood over the fixed
+effects and the standard deviations of the random terms, as in these
+packages. The optimizer is
 [`nlminb()`](https://rdrr.io/r/stats/nlminb.html), on the scale of the
 variances multiplied by their `scale_factors` (the variances of an
 average level, with a lower bound of zero; the default starting values

@@ -25,16 +25,21 @@ pglmm_predicted_values(
 
 - gaussian.pred:
 
-  When family is gaussian and `bayes = FALSE`, which type of prediction
-  to calculate? Option `nearest_node` (default) gives the fitted values
-  conditional on the estimated random effects (i.e. Xb + Zu, with u from
+  When family is gaussian, which type of prediction to calculate? Option
+  `nearest_node` (default) gives the fitted values conditional on the
+  estimated random effects (i.e. Xb + Zu, with u from
   [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md)),
   which is the same as
   [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) or
   [`predict()`](https://rdrr.io/r/stats/predict.html) of `lme4`. Option
   `tip_rm` gives leave-one-out predictions: each data point is removed,
   then predicted with the remaining ones (i.e. Xb plus the prediction of
-  its residual given the residuals of all other data points).
+  its residual given the residuals of all other data points). With
+  `bayes = TRUE`, these are the posterior means given the other data
+  points, computed from the fit without refitting it (which needs
+  `posterior.sample = TRUE`, the default of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)). The
+  other families have no `tip_rm` predictions: the argument is not used.
 
 - re.form:
 

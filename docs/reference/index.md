@@ -114,6 +114,9 @@ Functions to fit PGLMMs.
 - [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
   : Mesh for a spatial random term of pglmm()
 
+- [`pglmm_posterior_draws()`](https://daijiang.github.io/phyr/reference/pglmm_posterior_draws.md)
+  : Posterior draws of the parameters of a Bayesian model
+
 - [`prep_dat_pglmm()`](https://daijiang.github.io/phyr/reference/prep_dat_pglmm.md)
   :
 

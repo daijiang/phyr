@@ -175,17 +175,19 @@ pglmm_plot_re(
   observation-level random term `1|obs` by default via
   `add.obs.re = TRUE` (not for binary data, where it cannot be
   estimated, nor for the other families, whose dispersion parameter
-  accounts for overdispersion). See
+  accounts for overdispersion). The same holds for the zero-inflated
+  poisson and binomial families: without `1|obs`, overdispersion of the
+  counts that are not extra zeros is taken for zero inflation, and the
+  standard errors are too small. See
   [pglmm-families](https://daijiang.github.io/phyr/reference/pglmm-families.md)
   for the parameters, links and likelihoods of each family.
 
-- sp.var:
+- sp.var, site.var:
 
-  The variable name of "species"; y-axis of the image.
-
-- site.var:
-
-  The variable name of "site"; x-axis of the image.
+  The names of the variables of the species (y-axis of the image) and of
+  the sites (x-axis). By default `"sp"` and `"site"`, or if the data do
+  not have these columns, the grouping variables of the random terms: of
+  `(1 | species__@plot)`, `species` and `plot`.
 
 - tree, tree_site:
 

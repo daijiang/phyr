@@ -166,7 +166,10 @@ pglmm(
   observation-level random term `1|obs` by default via
   `add.obs.re = TRUE` (not for binary data, where it cannot be
   estimated, nor for the other families, whose dispersion parameter
-  accounts for overdispersion). See
+  accounts for overdispersion). The same holds for the zero-inflated
+  poisson and binomial families: without `1|obs`, overdispersion of the
+  counts that are not extra zeros is taken for zero inflation, and the
+  standard errors are too small. See
   [pglmm-families](https://daijiang.github.io/phyr/reference/pglmm-families.md)
   for the parameters, links and likelihoods of each family.
 
@@ -278,19 +281,22 @@ pglmm(
 - add.obs.re:
 
   Whether to add an observation-level random term `1|obs` for poisson
-  models and binomial models with more than one trial (not for binary
-  data, nor for the other families, whose dispersion parameter accounts
-  for overdispersion). Normally it would be a good idea to add this to
-  account for overdispersion, so `add.obs.re = TRUE` by default. It is
-  not added when a nested term without phylogeny already has one level
-  per observation, e.g. `(1 | sp@site)` with one observation for each
-  species and site (it is then the observation-level term); a nested
-  term with a phylogeny, e.g. `(1 | sp__@site)`, does not add
-  `(1 | sp@site)`, so `1|obs` is added. Such an observation-level nested
-  term cannot be estimated with gaussian data (it is confounded with the
-  residual variance) and binary data: with `bayes = FALSE`, it is
-  dropped from the model, with a warning and a message; for the families
-  with a dispersion parameter (e.g. negative binomial, Gamma, beta), it
+  models and binomial models with more than one trial, zero-inflated or
+  not (not for binary data, nor for the other families, whose dispersion
+  parameter accounts for overdispersion). Normally it would be a good
+  idea to add this to account for overdispersion, so `add.obs.re = TRUE`
+  by default. It is not added when a nested term without phylogeny
+  already has one level per observation, e.g. `(1 | sp@site)` with one
+  observation for each species and site (it is then the
+  observation-level term); a nested term with a phylogeny, e.g.
+  `(1 | sp__@site)`, does not add `(1 | sp@site)`, so `1|obs` is added.
+  (In zero-inflated models with `bayes = FALSE`, leave such a term out
+  of the formula: `1|obs` is the same term, estimated more accurately,
+  see `method`.) Such an observation-level nested term cannot be
+  estimated with gaussian data (it is confounded with the residual
+  variance) and binary data: with `bayes = FALSE`, it is dropped from
+  the model, with a warning and a message; for the families with a
+  dispersion parameter (e.g. negative binomial, Gamma, beta), it
   overlaps that parameter, with a warning.
 
 - verbose:
@@ -1402,33 +1408,36 @@ comm$wet <- rnorm(nrow(comm))
 comm$count0 <- ifelse(runif(nrow(comm)) < plogis(-1 + comm$wet), 0, comm$count)
 m5 <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
             family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree))
+#> We add an observation-level random term '1|obs' for poisson and binomial data.
 summary(m5)
 #> Generalized linear mixed model for zero-inflated poisson data fit by Laplace approximation (maximum likelihood)
 #> 
 #> Formula: count0 ~ temp_c + (1 | sp__) + (1 | site)
 #> 
 #> logLik    AIC    BIC 
-#> -916.5 1847.0 1881.4 
+#> -915.4 1846.8 1886.1 
 #> 
 #> Zero-inflation model (logit link): ~wet
 #>             Estimate Std.Error Zscore   Pvalue    
-#> (Intercept)  -0.4498    0.1665 -2.701  0.00692 ** 
-#> wet           0.6352    0.1415  4.489 7.17e-06 ***
+#> (Intercept)  -0.6039    0.2333 -2.588  0.00965 ** 
+#> wet           0.6933    0.1678  4.133 3.59e-05 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
 #> Random effects:
 #>        Variance Std.Dev
-#> 1|sp    0.21581  0.4646
-#> 1|sp__  0.09834  0.3136
-#> 1|site  0.36120  0.6010
+#> 1|sp    0.20755  0.4556
+#> 1|sp__  0.09937  0.3152
+#> 1|site  0.37102  0.6091
+#> 1|obs   0.10072  0.3174
+#> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 
 #> Number of observations: 1000; groups: sp, 50; site, 20
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore   Pvalue    
-#> (Intercept) -0.58523   0.28097 -2.083 0.037263 *  
-#> temp_c      -0.18716   0.05055 -3.703 0.000213 ***
+#> (Intercept) -0.68177   0.29461 -2.314 0.020662 *  
+#> temp_c      -0.18501   0.05126 -3.609 0.000307 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
@@ -1440,30 +1449,33 @@ if (requireNamespace("INLA", quietly = TRUE)) {
                bayes = TRUE)
   print(summary(m5b))
 }
+#> We add an observation-level random term '1|obs' for poisson and binomial data.
 #> Generalized linear mixed model for zero-inflated poisson data fit by Bayesian INLA
 #> 
 #> Formula: count0 ~ temp_c + (1 | sp__) + (1 | site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -937.1          1789.7          1793.0 
+#>          -938.3          1787.1          1783.8 
 #> 
 #> Zero-inflation model (logit link): ~wet
 #>               Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.4821    0.1696  -0.8237  -0.1600
-#> wet          0.6490    0.1429   0.3732   0.9331
+#> (Intercept) -0.5628    0.2057  -0.9581  -0.1527
+#> wet          0.6884    0.1597   0.3755   1.0012
 #> 
 #> Random effects:
 #>        Variance Std.Dev lower.CI upper.CI
-#> 1|sp     0.2216  0.4707  0.10711   0.4040
-#> 1|sp__   0.2610  0.5109  0.01999   1.1537
-#> 1|site   0.4246  0.6516  0.17591   0.8858
+#> 1|sp    0.21298  0.4615 0.101262   0.3896
+#> 1|sp__  0.26040  0.5103 0.021082   1.1329
+#> 1|site  0.42946  0.6553 0.178221   0.8925
+#> 1|obs   0.06333  0.2517 0.005578   0.2066
+#> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 
 #> Number of observations: 1000; groups: sp, 50; site, 20
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.59204   0.38204 -1.38006  0.17273
-#> temp_c      -0.18777   0.05381 -0.29610 -0.08275
+#> (Intercept) -0.67398   0.39097 -1.48688  0.11318
+#> temp_c      -0.18588   0.05430 -0.29527 -0.07981
 #> 
 
 #############################################
@@ -1571,27 +1583,29 @@ d$Y <- Y.sp + Y.site + Y.attract + Y.e
 
 # Analyze the model
 pglmm(Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d, cov_ranef = list(sp = phy))
-#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp, 1|sp__ are (close to) zero; see ?pglmm_is_singular
 #> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site)
 #> 
 #> logLik    AIC    BIC 
-#> -41.65  95.30 102.37 
+#>  -42.8   97.6  104.7 
 #> 
 #> Random effects:
 #>             Variance Std.Dev
-#> 1|sp          0.1871  0.4326
+#> 1|sp          0.0000  0.0000
 #> 1|sp__        0.0000  0.0000
-#> 1|site        0.0000  0.0000
-#> 1|sp__@site   2.3564  1.5350
-#> residual      0.1046  0.3233
+#> 1|site        1.8290  1.3524
+#> 1|sp__@site   1.6433  1.2819
+#> residual      0.5869  0.7661
 #> 
 #> Number of observations: 24; groups: sp, 6; site, 4
 #> 
 #> Fixed effects:
-#>               Value Std.Error Zscore Pvalue
-#> (Intercept) 0.05847   0.49953  0.117  0.907
+#>               Value Std.Error Zscore Pvalue  
+#> (Intercept) -1.9183    0.8046 -2.384 0.0171 *
+#> ---
+#> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
 
 # Display random effects: the function `pglmm_plot_ranef()` does what
@@ -1690,31 +1704,31 @@ mod.r <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__),
 mod.f <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
                (1|sp__@site__),
                data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
-#> boundary (singular) fit: the variances of 1|sp, 1|sp__, 1|site__ are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 mod.f
 #> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
 #> 
 #> logLik    AIC    BIC 
-#> -702.3 1422.5 1455.9 
+#> -687.9 1393.8 1427.2 
 #> 
 #> Random effects:
 #>               Variance Std.Dev
 #> 1|sp            0.0000  0.0000
-#> 1|sp__          0.0000  0.0000
-#> 1|site          0.2506  0.5006
-#> 1|site__        0.0000  0.0000
-#> 1|sp__@site     6.6853  2.5856
-#> 1|sp@site__     4.1874  2.0463
-#> 1|sp__@site__  35.4235  5.9518
-#> residual        0.1350  0.3674
+#> 1|sp__          3.9444  1.9861
+#> 1|site          0.0000  0.0000
+#> 1|site__       24.0179  4.9008
+#> 1|sp__@site     7.3165  2.7049
+#> 1|sp@site__     5.3710  2.3175
+#> 1|sp__@site__  16.2059  4.0257
+#> residual        0.1511  0.3887
 #> 
 #> Number of observations: 300; groups: sp, 20; site, 15
 #> 
 #> Fixed effects:
-#>             Value Std.Error Zscore Pvalue
-#> (Intercept) 1.420     1.962  0.724  0.469
+#>              Value Std.Error Zscore Pvalue
+#> (Intercept) -1.404     3.427  -0.41  0.682
 #> 
 
 # anova() compares the two fits. Its
@@ -1725,8 +1739,8 @@ anova(mod.r, mod.f)
 #> mod.f: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
 #> 
 #>       npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)    
-#> mod.r    8 1485.0 1514.6 -734.48   1469.0                         
-#> mod.f    9 1422.5 1455.9 -702.27   1404.5 64.427  1  1.002e-15 ***
+#> mod.r    8 1402.8 1432.5 -693.41   1386.8                         
+#> mod.f    9 1393.8 1427.2 -687.92   1375.8 10.982  1  0.0009201 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 
@@ -1736,13 +1750,13 @@ anova(mod.r, mod.f)
 # gives a parametric bootstrap p-value instead.
 pglmm_profile_LRT(mod.f, re.number = which(names(mod.f$ss) == "1|sp__@site__"))
 #> $LR
-#> [1] 64.42834
+#> [1] 11.01158
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 5.005396e-16
+#> [1] 0.0004527213
 #> 
 #> $method
 #> [1] "profile"
@@ -1758,16 +1772,16 @@ mod.f.reml <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__
                   (1|sp__@site__),
                   data = d, cov_ranef = list(sp = phy.sp, site = phy.site),
                   REML = TRUE, control = pglmm_control(s2.init = mod.f$ss^2))
-#> boundary (singular) fit: the variances of 1|sp, 1|sp__, 1|site__ are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 VarCorr(mod.f.reml)
 #>                 Variance   Std.Dev
 #> 1|sp           0.0000000 0.0000000
-#> 1|sp__         0.0000000 0.0000000
-#> 1|site         0.2687104 0.5183728
-#> 1|site__       0.0000000 0.0000000
-#> 1|sp__@site    6.6240835 2.5737295
-#> 1|sp@site__    4.1412182 2.0349983
-#> 1|sp__@site__ 36.3746578 6.0311407
-#> residual       0.1382966 0.3718825
+#> 1|sp__         4.5289765 2.1281392
+#> 1|site         0.0000000 0.0000000
+#> 1|site__      27.6441087 5.2577665
+#> 1|sp__@site    7.3108072 2.7038504
+#> 1|sp@site__    5.3693504 2.3171859
+#> 1|sp__@site__ 16.0186482 4.0023303
+#> residual       0.1517439 0.3895432
 # }
 ```

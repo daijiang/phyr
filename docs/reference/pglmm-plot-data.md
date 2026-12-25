@@ -33,13 +33,12 @@ plot_bayes(x, n_samp = 1000, sort = TRUE, ...)
 
   A communityPGLMM object fit with `bayes = TRUE`.
 
-- sp.var:
+- sp.var, site.var:
 
-  The variable name of "species"; y-axis of the image.
-
-- site.var:
-
-  The variable name of "site"; x-axis of the image.
+  The names of the variables of the species (y-axis of the image) and of
+  the sites (x-axis). By default `"sp"` and `"site"`, or if the data do
+  not have these columns, the grouping variables of the random terms: of
+  `(1 | species__@plot)`, `species` and `plot`.
 
 - show.sp.names:
 

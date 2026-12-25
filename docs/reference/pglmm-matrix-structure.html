@@ -161,7 +161,9 @@ For poisson data, and binomial data with more than one trial (<code>cbind(succes
 failures)</code>, or proportions with the numbers of trials as <code>weights</code>), we add an
 observation-level random term <code>1|obs</code> by default via <code>add.obs.re = TRUE</code> (not
 for binary data, where it cannot be estimated, nor for the other families, whose
-dispersion parameter accounts for overdispersion).
+dispersion parameter accounts for overdispersion). The same holds for the zero-inflated poisson and
+binomial families: without <code>1|obs</code>, overdispersion of the counts that are not
+extra zeros is taken for zero inflation, and the standard errors are too small.
 See <a href="pglmm-families.html">pglmm-families</a> for the parameters, links and likelihoods of each family.</p></dd>
 
 

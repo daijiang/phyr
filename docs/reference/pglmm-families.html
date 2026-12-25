@@ -117,8 +117,11 @@ for all observations (as <code>glmmTMB(ziformula = ~1)</code>), or depends on co
 (<code>ziformula</code>), and is estimated with the other
 parameters (element <code>zi</code> of the fitted model, and <code>theta</code> for the negative
 binomial), with the Laplace approximation; <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> and <code>predict(type =
-  "response")</code> give the mean of \(y\), \((1 - zi) \mu\). No
-observation-level random term is added.</p>
+  "response")</code> give the mean of \(y\), \((1 - zi) \mu\). The
+observation-level term <code>1|obs</code> is added to zero-inflated poisson models, as to poisson models
+(<code>add.obs.re = FALSE</code> gives the model of <code>glmmTMB()</code>); it acts on the count
+part. With <code>bayes = TRUE</code>, it is not added to models with <code>weights</code> that are not all
+one, for which INLA is not reliable.</p>
 <p>"zeroinflated.binomial" is the binomial distribution (logit link) with zero inflation:
 \(y = 0\) with the probability <code>zi</code>, and from the binomial distribution with
 the probability \(p\) otherwise, so that \(P(y = 0) = zi + (1 - zi) (1 - p)^n\) for \(n\) trials and the mean proportion of successes
@@ -126,8 +129,8 @@ is \((1 - zi) p\) (as <code>glmmTMB(family = binomial, ziformula = ~1)</code>). 
 response is given as for binomial models; with 0/1 data, the zero inflation is hardly
 distinguishable from a lower \(p\). As for the other zero-inflated families, with
 <code>bayes = FALSE</code>, <code>zi</code> is estimated with the other parameters with the Laplace
-approximation (element <code>zi</code> of the fitted model). No observation-level random term is
-added.</p>
+approximation (element <code>zi</code> of the fitted model). The observation-level term
+<code>1|obs</code> is added when there is more than one trial, as to binomial models.</p>
 <p>With <code>bayes = TRUE</code>, the zero-inflated families are the "zeroinflated...1" likelihoods
 of INLA, with the same parameters (with INLA's prior on <code>zi</code>, normal with mean -1 and
 standard deviation 2.2 on its logit); with covariates in <code>ziformula</code>, they are its

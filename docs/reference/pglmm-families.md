@@ -85,7 +85,11 @@ is estimated with the other parameters (element `zi` of the fitted
 model, and `theta` for the negative binomial), with the Laplace
 approximation; [`fitted()`](https://rdrr.io/r/stats/fitted.values.html)
 and `predict(type = "response")` give the mean of \\y\\, \\(1 - zi)
-\mu\\. No observation-level random term is added.
+\mu\\. The observation-level term `1|obs` is added to zero-inflated
+poisson models, as to poisson models (`add.obs.re = FALSE` gives the
+model of `glmmTMB()`); it acts on the count part. With `bayes = TRUE`,
+it is not added to models with `weights` that are not all one, for which
+INLA is not reliable.
 
 "zeroinflated.binomial" is the binomial distribution (logit link) with
 zero inflation: \\y = 0\\ with the probability `zi`, and from the
@@ -97,7 +101,8 @@ for binomial models; with 0/1 data, the zero inflation is hardly
 distinguishable from a lower \\p\\. As for the other zero-inflated
 families, with `bayes = FALSE`, `zi` is estimated with the other
 parameters with the Laplace approximation (element `zi` of the fitted
-model). No observation-level random term is added.
+model). The observation-level term `1|obs` is added when there is more
+than one trial, as to binomial models.
 
 With `bayes = TRUE`, the zero-inflated families are the
 "zeroinflated...1" likelihoods of INLA, with the same parameters (with

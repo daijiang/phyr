@@ -42,7 +42,8 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   Arguments given by position after `REML` change: give them by name.
   The help page says which settings are for maximum likelihood, for INLA
   or for both, and a message says when one that is given has no effect
-  (e.g. `calc.DIC` with `bayes = FALSE`).
+  (e.g. `calc.DIC` with `bayes = FALSE`). Wrong values, such as
+  `maxit = 0` or a negative `reltol`, are errors.
 - The default of `reltol` is shown as `NULL` (`1e-10`, or `1e-8` with
   derivative-free optimizers): the value `1e-6` shown before was not
   used, except by `bayes = TRUE` with `ML.init = TRUE` and
@@ -61,6 +62,43 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   marginal effects, marginal means, effect plots and tables of
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) models
   with other packages.
+
+### Fixes of issues on GitHub
+
+- [`rr2::R2_resid()`](https://rdrr.io/pkg/rr2/man/R2_resid.html) of
+  gaussian models fitted by
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  no longer depends on the units of the branch lengths of the phylogeny:
+  `fit$phy` is on the scale of the standardized covariance matrix, to
+  which the phylogenetic variance refers
+  ([\#66](https://github.com/daijiang/phyr/issues/66)).
+- `pglmm_predicted_values(gaussian.pred = "tip_rm")` gives leave-one-out
+  predictions with `bayes = TRUE` too; it returned the fitted values
+  without a message
+  ([\#50](https://github.com/daijiang/phyr/issues/50)).
+- New function
+  [`pglmm_posterior_draws()`](https://daijiang.github.io/phyr/reference/pglmm_posterior_draws.md):
+  draws from the joint posterior of the parameters of models fitted with
+  `bayes = TRUE` ([\#90](https://github.com/daijiang/phyr/issues/90)).
+- [`pglmm_plot_ranef()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md)
+  and
+  [`plot_data()`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
+  find the species and site variables from the random terms when they
+  are not called `sp` and `site`
+  ([\#65](https://github.com/daijiang/phyr/issues/65)).
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  add the observation-level term `1|obs` to zero-inflated poisson models
+  and zero-inflated binomial models with trials, as to poisson and
+  binomial models ([\#48](https://github.com/daijiang/phyr/issues/48)).
+  Overdispersion was taken for zero inflation, with standard errors that
+  were too small. **The estimates of these models change**:
+  `add.obs.re = FALSE` gives the previous ones (and those of
+  `glmmTMB()`). With `bayes = FALSE`, the term is integrated out by
+  quadrature, as the Laplace approximation breaks down for it (15% of
+  the fits of simulated overdispersed binomial data failed with
+  `(1 | sp@site)`). With `bayes = TRUE`, it is not added to
+  zero-inflated poisson models with unequal `weights`.
 
 ### Changes in results
 

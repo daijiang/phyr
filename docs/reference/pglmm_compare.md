@@ -132,9 +132,10 @@ model.frame(formula, ...)
 - add.obs.re:
 
   Whether to add an observation-level random term `1|obs` for Poisson
-  data and binomial data with more than one trial (a non-phylogenetic
-  variance, which accounts for overdispersion). The default is `TRUE`,
-  as in [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md):
+  data and binomial data with more than one trial, zero-inflated or not
+  (a non-phylogenetic variance, which accounts for overdispersion). The
+  default is `TRUE`, as in
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md):
   without it, overdispersion is absorbed by the phylogenetic variance,
   which inflates the phylogenetic signal and its test. It is not used
   for gaussian data (the residual variance plays this role) or binary
@@ -373,7 +374,10 @@ Value section), and:
 
 - phy:
 
-  the phylogeny, with the tips not in the data dropped
+  the phylogeny, with the tips not in the data dropped, and with its
+  branch lengths on the scale of the standardized covariance matrix (see
+  `standardize_cov`), so that `s2n` times `ape::vcv(fit$phy)` is the
+  estimated phylogenetic covariance matrix
 
 - vcv.phy:
 
@@ -699,7 +703,7 @@ ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #> 
 #> 
 #> Call:Y ~ X1
-#> <environment: 0x77446f80b0>
+#> <environment: 0x7ac0267af0>
 #> 
 #> Random effect (phylogenetic signal s2):
 #>     s2       Pr

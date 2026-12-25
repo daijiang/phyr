@@ -402,8 +402,8 @@ response), and multiply the log-likelihood of each observation for the
 other families (as <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code> and <code>glmmTMB()</code>), with
 <code>bayes = FALSE</code> and <code>bayes = TRUE</code>.</li>
 <li>An observation-level random term <code>1|obs</code> is added to
-poisson models and binomial models with trials
-(<code>add.obs.re = TRUE</code>) to account for overdispersion.
+poisson models and binomial models with trials, zero-inflated or not
+(<code>add.obs.re = TRUE</code>), to account for overdispersion.
 <code>glmer()</code> and <code>glmmTMB()</code> do not add it: use
 <code>add.obs.re = FALSE</code> to fit the same model. Its variance is
 at zero, with a message, when the data have no overdispersion; the
@@ -419,6 +419,17 @@ estimated (gaussian and binary data).</li>
 <code>zi</code> depend on covariates; <code>family = "poisson"</code>,
 <code>"nbinomial"</code> or <code>"binomial"</code> with a
 <code>ziformula</code> are the zero-inflated families.</li>
+<li>In zero-inflated poisson and binomial models, overdispersion that is
+not modeled is taken for zero inflation. In simulated counts with an
+observation-level standard deviation of 0.8 and <code>zi = 0.25</code>,
+models without <code>1|obs</code> estimated <code>zi</code> as 0.34, and
+their 95% confidence intervals of the slope covered the true value in
+54% of the data sets; with <code>1|obs</code>, 0.25 and 93%. With
+<code>bayes = FALSE</code>, let <code><a href="../reference/pglmm.html">pglmm()</a></code> add
+<code>1|obs</code> rather than writing <code>(1 | sp@site)</code> in the
+formula: the term is the same, but <code>1|obs</code> is integrated out
+exactly (by quadrature) in these models, where the Laplace approximation
+can fail.</li>
 <li>
 <code>family</code> also accepts the family objects and names of
 glmmTMB for these families (e.g. <code><a href="https://rdrr.io/pkg/glmmTMB/man/nbinom2.html" class="external-link">glmmTMB::nbinom2()</a></code>,
@@ -874,41 +885,45 @@ family) and <code>~ 0</code> no zero inflation.</p>
 <span><span class="va">d</span><span class="op">$</span><span class="va">abund</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span><span class="op">)</span> <span class="op">&lt;</span> <span class="va">zi</span>, <span class="fl">0</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fl">0.5</span> <span class="op">+</span> <span class="va">eta</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">fit_zi</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">abund</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span>
 <span>                ziformula <span class="op">=</span> <span class="op">~</span> <span class="va">z</span> <span class="op">+</span> <span class="va">hab</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co">#&gt; We add an observation-level random term '1|obs' for poisson and binomial data.</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit_zi</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Generalized linear mixed model for zero-inflated poisson data fit by Laplace approximation (maximum likelihood)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Formula: abund ~ x + (1 | sp__) + (1 | site)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; logLik    AIC    BIC </span></span>
-<span><span class="co">#&gt;  -1071   2158   2196 </span></span>
+<span><span class="co">#&gt;  -1071   2160   2203 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Zero-inflation model (logit link): ~z + hab</span></span>
 <span><span class="co">#&gt;             Estimate Std.Error Zscore   Pvalue    </span></span>
-<span><span class="co">#&gt; (Intercept)  -0.9719    0.2133 -4.557 5.20e-06 ***</span></span>
-<span><span class="co">#&gt; z             0.7607    0.1135  6.701 2.07e-11 ***</span></span>
-<span><span class="co">#&gt; habopen       1.0584    0.2473  4.279 1.88e-05 ***</span></span>
+<span><span class="co">#&gt; (Intercept)  -0.9756    0.2225 -4.385 1.16e-05 ***</span></span>
+<span><span class="co">#&gt; z             0.7617    0.1149  6.630 3.35e-11 ***</span></span>
+<span><span class="co">#&gt; habopen       1.0604    0.2503  4.237 2.27e-05 ***</span></span>
 <span><span class="co">#&gt; ---</span></span>
 <span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Random effects:</span></span>
 <span><span class="co">#&gt;        Variance Std.Dev</span></span>
-<span><span class="co">#&gt; 1|sp    0.19902  0.4461</span></span>
-<span><span class="co">#&gt; 1|sp__  0.07589  0.2755</span></span>
-<span><span class="co">#&gt; 1|site  0.37272  0.6105</span></span>
+<span><span class="co">#&gt; 1|sp   0.198710 0.44577</span></span>
+<span><span class="co">#&gt; 1|sp__ 0.075920 0.27554</span></span>
+<span><span class="co">#&gt; 1|site 0.372855 0.61062</span></span>
+<span><span class="co">#&gt; 1|obs  0.002447 0.04947</span></span>
+<span><span class="co">#&gt; (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Number of observations: 900; groups: sp, 60; site, 15</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed effects:</span></span>
 <span><span class="co">#&gt;               Value Std.Error Zscore   Pvalue    </span></span>
-<span><span class="co">#&gt; (Intercept) 0.03812   0.25654  0.149    0.882    </span></span>
-<span><span class="co">#&gt; x           0.26674   0.03716  7.179 7.03e-13 ***</span></span>
+<span><span class="co">#&gt; (Intercept) 0.03625   0.25848  0.140    0.888    </span></span>
+<span><span class="co">#&gt; x           0.26700   0.03753  7.113 1.13e-12 ***</span></span>
 <span><span class="co">#&gt; ---</span></span>
 <span><span class="co">#&gt; Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span></code></pre></div>
 <p>The table “Zero-inflation model (logit link)” has the coefficients of
 <code>zi</code>; <code>fit_zi$zi</code> has the probability of each
 observation, and <code>predict(newdata = , type = "response")</code>
-gives the mean <code>(1 - zi) * mu</code> for new data. The estimates,
-standard errors and log-likelihood are those of
+gives the mean <code>(1 - zi) * mu</code> for new data. With
+<code>add.obs.re = FALSE</code>, the estimates, standard errors and
+log-likelihood are those of
 <code>glmmTMB(abund ~ x + propto(0 + sp | g, C) + (1 | sp) + (1 | site), ziformula = ~ z + hab, family = poisson)</code>,
 which is several times slower. With <code>bayes = TRUE</code>,
 <code>ziformula</code> can have covariates with the poisson and binomial

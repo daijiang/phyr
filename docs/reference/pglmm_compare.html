@@ -181,7 +181,7 @@ Ignored if <code>bayes = TRUE</code> (except by the fit of <code>ML.init</code>,
 
 <dt id="arg-add-obs-re">add.obs.re<a class="anchor" aria-label="anchor" href="#arg-add-obs-re"></a></dt>
 <dd><p>Whether to add an observation-level random term <code>1|obs</code>
-for Poisson data and binomial data with more than one trial (a
+for Poisson data and binomial data with more than one trial, zero-inflated or not (a
 non-phylogenetic variance, which accounts for overdispersion). The default
 is <code>TRUE</code>, as in <code><a href="pglmm.html">pglmm()</a></code>: without it, overdispersion is absorbed
 by the phylogenetic variance, which inflates the phylogenetic signal and its
@@ -365,7 +365,9 @@ the elements returned by <code><a href="pglmm.html">pglmm()</a></code> (see its 
 <dd><p>the formula for fixed effects, as given</p></dd>
 
 <dt>phy</dt>
-<dd><p>the phylogeny, with the tips not in the data dropped</p></dd>
+<dd><p>the phylogeny, with the tips not in the data dropped, and with its branch lengths on the
+scale of the standardized covariance matrix (see <code>standardize_cov</code>), so that <code>s2n</code> times
+<code>ape::vcv(fit$phy)</code> is the estimated phylogenetic covariance matrix</p></dd>
 
 <dt>vcv.phy</dt>
 <dd><p>a list with the (standardized) covariance matrix of the species
@@ -638,7 +640,7 @@ package <span class="pkg">phylolm</span> and its function <code>phyloglm</code>;
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Call:Y ~ X1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x77446f80b0&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x7ac0267af0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effect (phylogenetic signal s2):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     s2       Pr</span>

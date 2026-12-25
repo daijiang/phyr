@@ -94,12 +94,11 @@ function requires the packages <code>ggplot2</code>, <code>ggridges</code>, <cod
 <dd><p>A communityPGLMM object fit with <code>bayes = TRUE</code>.</p></dd>
 
 
-<dt id="arg-sp-var">sp.var<a class="anchor" aria-label="anchor" href="#arg-sp-var"></a></dt>
-<dd><p>The variable name of "species"; y-axis of the image.</p></dd>
-
-
-<dt id="arg-site-var">site.var<a class="anchor" aria-label="anchor" href="#arg-site-var"></a></dt>
-<dd><p>The variable name of "site"; x-axis of the image.</p></dd>
+<dt id="arg-sp-var-site-var">sp.var, site.var<a class="anchor" aria-label="anchor" href="#arg-sp-var-site-var"></a></dt>
+<dd><p>The names of the variables of the species (y-axis of the image) and of
+the sites (x-axis). By default <code>"sp"</code> and <code>"site"</code>, or if the data do not have
+these columns, the grouping variables of the random terms: of <code>(1 | species__@plot)</code>,
+<code>species</code> and <code>plot</code>.</p></dd>
 
 
 <dt id="arg-show-sp-names">show.sp.names<a class="anchor" aria-label="anchor" href="#arg-show-sp-names"></a></dt>

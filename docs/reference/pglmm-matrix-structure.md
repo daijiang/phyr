@@ -138,7 +138,10 @@ pglmm_matrix_structure(
   observation-level random term `1|obs` by default via
   `add.obs.re = TRUE` (not for binary data, where it cannot be
   estimated, nor for the other families, whose dispersion parameter
-  accounts for overdispersion). See
+  accounts for overdispersion). The same holds for the zero-inflated
+  poisson and binomial families: without `1|obs`, overdispersion of the
+  counts that are not extra zeros is taken for zero inflation, and the
+  standard errors are too small. See
   [pglmm-families](https://daijiang.github.io/phyr/reference/pglmm-families.md)
   for the parameters, links and likelihoods of each family.
 

@@ -197,26 +197,32 @@ prep_dat_pglmm(
   observation-level random term `1|obs` by default via
   `add.obs.re = TRUE` (not for binary data, where it cannot be
   estimated, nor for the other families, whose dispersion parameter
-  accounts for overdispersion). See
+  accounts for overdispersion). The same holds for the zero-inflated
+  poisson and binomial families: without `1|obs`, overdispersion of the
+  counts that are not extra zeros is taken for zero inflation, and the
+  standard errors are too small. See
   [pglmm-families](https://daijiang.github.io/phyr/reference/pglmm-families.md)
   for the parameters, links and likelihoods of each family.
 
 - add.obs.re:
 
   Whether to add an observation-level random term `1|obs` for poisson
-  models and binomial models with more than one trial (not for binary
-  data, nor for the other families, whose dispersion parameter accounts
-  for overdispersion). Normally it would be a good idea to add this to
-  account for overdispersion, so `add.obs.re = TRUE` by default. It is
-  not added when a nested term without phylogeny already has one level
-  per observation, e.g. `(1 | sp@site)` with one observation for each
-  species and site (it is then the observation-level term); a nested
-  term with a phylogeny, e.g. `(1 | sp__@site)`, does not add
-  `(1 | sp@site)`, so `1|obs` is added. Such an observation-level nested
-  term cannot be estimated with gaussian data (it is confounded with the
-  residual variance) and binary data: with `bayes = FALSE`, it is
-  dropped from the model, with a warning and a message; for the families
-  with a dispersion parameter (e.g. negative binomial, Gamma, beta), it
+  models and binomial models with more than one trial, zero-inflated or
+  not (not for binary data, nor for the other families, whose dispersion
+  parameter accounts for overdispersion). Normally it would be a good
+  idea to add this to account for overdispersion, so `add.obs.re = TRUE`
+  by default. It is not added when a nested term without phylogeny
+  already has one level per observation, e.g. `(1 | sp@site)` with one
+  observation for each species and site (it is then the
+  observation-level term); a nested term with a phylogeny, e.g.
+  `(1 | sp__@site)`, does not add `(1 | sp@site)`, so `1|obs` is added.
+  (In zero-inflated models with `bayes = FALSE`, leave such a term out
+  of the formula: `1|obs` is the same term, estimated more accurately,
+  see `method`.) Such an observation-level nested term cannot be
+  estimated with gaussian data (it is confounded with the residual
+  variance) and binary data: with `bayes = FALSE`, it is dropped from
+  the model, with a warning and a message; for the families with a
+  dispersion parameter (e.g. negative binomial, Gamma, beta), it
   overlaps that parameter, with a warning.
 
 - bayes:
