@@ -82,19 +82,19 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 # test of the phylogenetic term 1|sp__ (the second random term)
 names(fit$ss)
 #> [1] "1|sp"     "1|sp__"   "1|site"   "residual"
 pglmm_profile_LRT(fit, re.number = 2)
 #> $LR
-#> [1] 0.8657667
+#> [1] 4.604317e-11
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 0.176065
+#> [1] 1
 #> 
 #> $method
 #> [1] "profile"

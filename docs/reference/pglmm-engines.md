@@ -4,7 +4,8 @@ How [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) fits
 models with `bayes = FALSE`: the sparse code (argument `sparse`), and
 the Laplace approximation and penalized quasi-likelihood (argument
 `method`). The arguments named are those of
-[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md).
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
+[`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md).
 
 ## The sparse code (`sparse`)
 

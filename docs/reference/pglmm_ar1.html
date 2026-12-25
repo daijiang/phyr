@@ -189,70 +189,70 @@ share <code>rho</code> between terms: with <code>bayes = TRUE</code>, each term 
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">year__</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>year <span class="op">=</span> <span class="fu">pglmm_ar1</span><span class="op">(</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|year is (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by restricted maximum likelihood</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by maximum likelihood</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: y ~ x + (1 | sp) + (1 | year__)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -484.4  982.8 1008.7 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -482.7  979.4 1005.3 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          Variance Std.Dev</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp       0.9845  0.9922</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp       0.9263  0.9625</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1|year     0.0000  0.0000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year__   0.6496  0.8060</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual   1.1450  1.0700</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year__   0.5944  0.7709</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual   1.1409  1.0681</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Correlation of the AR1 terms (rho) (estimated):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>             rho</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year__ 0.6736</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year__ 0.6422</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 300; groups: sp, 10; year, 30</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>               Value Std.Error Zscore   Pvalue    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.70742   0.44848  1.577    0.115    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> x           0.51985   0.06673  7.790 6.71e-15 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.70284   0.42254  1.663   0.0962 .  </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x           0.52053   0.06662  7.813 5.56e-15 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span>, parm <span class="op">=</span> <span class="st">"1|year__:rho"</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                  2.5 % 97.5 %</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year__:rho 0.3215296  0.999</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                  2.5 %    97.5 %</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year__:rho 0.3027756 0.9198339</span>
 <span class="r-in"><span><span class="co"># the changes over time of each species, similar in related species</span></span></span>
 <span class="r-in"><span><span class="va">tree</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/rtree.html" class="external-link">rcoal</a></span><span class="op">(</span><span class="fl">10</span>, tip.label <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"sp"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">10</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">fit2</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">year__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">@</span><span class="va">year__</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>,</span></span>
 <span class="r-in"><span>              cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">tree</span>, year <span class="op">=</span> <span class="fu">pglmm_ar1</span><span class="op">(</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|year is (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|year are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit2</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by restricted maximum likelihood</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by maximum likelihood</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: y ~ x + (1 | sp__) + (1 | year__) + (1 | sp__@year__)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -482.5  983.0 1016.3 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -480.8  979.6 1013.0 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>               Variance Std.Dev</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp           0.94894  0.9741</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__         0.01552  0.1246</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year         0.00000  0.0000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year__       0.62592  0.7911</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@year__  0.18286  0.4276</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual       1.07175  1.0353</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp            0.9063  0.9520</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__          0.0000  0.0000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year          0.0000  0.0000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year__        0.5482  0.7404</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@year__   0.1759  0.4194</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual        1.0677  1.0333</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Correlation of the AR1 terms (rho) (estimated):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                 rho</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year__      0.709</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@year__ 0.709</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|year__      0.672</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__@year__ 0.672</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> (1|year__, 1|sp__@year__: one rho, year:rho in confint())</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 300; groups: sp, 10; year, 30</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>               Value Std.Error Zscore   Pvalue    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.74569   0.56443  1.321    0.186    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> x           0.53400   0.06657  8.021 1.05e-15 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.72753   0.43955  1.655   0.0979 .  </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x           0.53458   0.06646  8.043 8.76e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>

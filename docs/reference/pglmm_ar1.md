@@ -151,70 +151,70 @@ d$y <- 0.5 * d$x + u[d$year - 2000] + rnorm(10)[as.integer(d$sp)] + rnorm(nrow(d
 fit <- pglmm(y ~ x + (1 | sp) + (1 | year__), data = d, cov_ranef = list(year = pglmm_ar1()))
 #> boundary (singular) fit: the variance of 1|year is (close to) zero; see ?pglmm_is_singular
 summary(fit)
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: y ~ x + (1 | sp) + (1 | year__)
 #> 
 #> logLik    AIC    BIC 
-#> -484.4  982.8 1008.7 
+#> -482.7  979.4 1005.3 
 #> 
 #> Random effects:
 #>          Variance Std.Dev
-#> 1|sp       0.9845  0.9922
+#> 1|sp       0.9263  0.9625
 #> 1|year     0.0000  0.0000
-#> 1|year__   0.6496  0.8060
-#> residual   1.1450  1.0700
+#> 1|year__   0.5944  0.7709
+#> residual   1.1409  1.0681
 #> 
 #> Correlation of the AR1 terms (rho) (estimated):
 #>             rho
-#> 1|year__ 0.6736
+#> 1|year__ 0.6422
 #> 
 #> Number of observations: 300; groups: sp, 10; year, 30
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore   Pvalue    
-#> (Intercept) 0.70742   0.44848  1.577    0.115    
-#> x           0.51985   0.06673  7.790 6.71e-15 ***
+#> (Intercept) 0.70284   0.42254  1.663   0.0962 .  
+#> x           0.52053   0.06662  7.813 5.56e-15 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
 confint(fit, parm = "1|year__:rho")
-#>                  2.5 % 97.5 %
-#> 1|year__:rho 0.3215296  0.999
+#>                  2.5 %    97.5 %
+#> 1|year__:rho 0.3027756 0.9198339
 # the changes over time of each species, similar in related species
 tree <- ape::rcoal(10, tip.label = paste0("sp", 1:10))
 fit2 <- pglmm(y ~ x + (1 | sp__) + (1 | year__) + (1 | sp__@year__), data = d,
               cov_ranef = list(sp = tree, year = pglmm_ar1()))
-#> boundary (singular) fit: the variance of 1|year is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|year are (close to) zero; see ?pglmm_is_singular
 summary(fit2)
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: y ~ x + (1 | sp__) + (1 | year__) + (1 | sp__@year__)
 #> 
 #> logLik    AIC    BIC 
-#> -482.5  983.0 1016.3 
+#> -480.8  979.6 1013.0 
 #> 
 #> Random effects:
 #>               Variance Std.Dev
-#> 1|sp           0.94894  0.9741
-#> 1|sp__         0.01552  0.1246
-#> 1|year         0.00000  0.0000
-#> 1|year__       0.62592  0.7911
-#> 1|sp__@year__  0.18286  0.4276
-#> residual       1.07175  1.0353
+#> 1|sp            0.9063  0.9520
+#> 1|sp__          0.0000  0.0000
+#> 1|year          0.0000  0.0000
+#> 1|year__        0.5482  0.7404
+#> 1|sp__@year__   0.1759  0.4194
+#> residual        1.0677  1.0333
 #> 
 #> Correlation of the AR1 terms (rho) (estimated):
 #>                 rho
-#> 1|year__      0.709
-#> 1|sp__@year__ 0.709
+#> 1|year__      0.672
+#> 1|sp__@year__ 0.672
 #> (1|year__, 1|sp__@year__: one rho, year:rho in confint())
 #> 
 #> Number of observations: 300; groups: sp, 10; year, 30
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore   Pvalue    
-#> (Intercept) 0.74569   0.56443  1.321    0.186    
-#> x           0.53400   0.06657  8.021 1.05e-15 ***
+#> (Intercept) 0.72753   0.43955  1.655   0.0979 .  
+#> x           0.53458   0.06646  8.043 8.76e-16 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 

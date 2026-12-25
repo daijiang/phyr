@@ -134,18 +134,18 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 tidy(fit)
-#>     effect    group        term   estimate   std.error statistic      p.value
-#> 1    fixed     <NA> (Intercept) -0.2721731 0.567400732 -0.479684 0.6314520943
-#> 2    fixed     <NA>       shade  0.0226918 0.006730928  3.371274 0.0007482134
-#> 3 ran_pars     1|sp         var  0.0000000          NA        NA           NA
-#> 4 ran_pars   1|sp__         var  1.1729530          NA        NA           NA
-#> 5 ran_pars   1|site         var  0.0000000          NA        NA           NA
-#> 6 ran_pars residual         var  3.2656287          NA        NA           NA
+#>     effect    group        term   estimate   std.error  statistic      p.value
+#> 1    fixed     <NA> (Intercept) -0.1910424 0.392341396 -0.4869291 0.6263086111
+#> 2    fixed     <NA>       shade  0.0226918 0.006725212  3.3741393 0.0007404688
+#> 3 ran_pars     1|sp         var  0.7389079          NA         NA           NA
+#> 4 ran_pars   1|sp__         var  0.0000000          NA         NA           NA
+#> 5 ran_pars   1|site         var  0.0000000          NA         NA           NA
+#> 6 ran_pars residual         var  3.2600851          NA         NA           NA
 glance(fit)
 #>   nobs    sigma    logLik      AIC      BIC DIC WAIC df.residual
-#> 1  225 1.807105 -467.4094 946.8188 967.3154  NA   NA         219
+#> 1  225 1.805571 -463.3201 938.6402 959.1368  NA   NA         219
 # \donttest{
 # the same model with 10 candidate trees, combined with Rubin's rules
 if (requireNamespace("mice", quietly = TRUE)) {
@@ -156,18 +156,18 @@ fits <- lapply(trees, function(tr) {
 })
 summary(mice::pool(mice::as.mira(fits)))
 }
-#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #>          term   estimate   std.error  statistic      df      p.value
-#> 1 (Intercept) -0.1765986 1.162958550 -0.1518529 216.284 0.8794444982
-#> 2       shade  0.0226918 0.006736481  3.3684948 217.027 0.0008942001
+#> 1 (Intercept) -0.1910424 0.392341394 -0.4869291 217.027 0.6268000193
+#> 2       shade  0.0226918 0.006725212  3.3741393 217.027 0.0008769658
 # }
 ```

@@ -94,28 +94,28 @@ effects (<code>coefficients</code>) and <code>digits</code>.</p>
 <span class="r-in"><span><span class="va">d</span><span class="op">$</span><span class="va">y</span> <span class="op">&lt;-</span> <span class="fl">0.5</span> <span class="op">*</span> <span class="va">d</span><span class="op">$</span><span class="va">x</span> <span class="op">+</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/rTraitCont.html" class="external-link">rTraitCont</a></span><span class="op">(</span><span class="va">phy</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm_compare.html">pglmm_compare</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span>, data <span class="op">=</span> <span class="va">d</span>, phy <span class="op">=</span> <span class="va">phy</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by restricted maximum likelihood</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by maximum likelihood</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: y ~ x</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  logLik     AIC     BIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   99.33 -190.66 -183.01 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  107.0 -206.0 -198.4 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Phylogenetic random effects variance (s2):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           Variance   Std.Dev</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s2       2.620e-02 1.619e-01</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual 1.459e-10 1.208e-05</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s2       2.515e-02 1.586e-01</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual 8.407e-11 9.169e-06</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of species: 50</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Test of phylogenetic signal (H0: s2 = 0, likelihood ratio test):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        LR        df        Pr </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2.215e+02 1.000e+00 2.155e-50 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2.279e+02 1.000e+00 8.505e-52 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                 Value Std.Error  Zscore Pvalue    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.0478109 0.1001658   0.477  0.633    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> x           0.5005408 0.0007459 671.075 &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.0478109 0.0981419   0.487  0.626    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x           0.5005408 0.0007308 684.923 &lt;2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>

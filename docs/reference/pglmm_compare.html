@@ -88,29 +88,13 @@ will be helpful.</p>
 <span>  family <span class="op">=</span> <span class="st">"gaussian"</span>,</span>
 <span>  data <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  <span class="va">phy</span>,</span>
-<span>  REML <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  optimizer <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  REML <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  add.obs.re <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  cpp <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  bayes <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  reltol <span class="op">=</span> <span class="fl">10</span><span class="op">^</span><span class="op">-</span><span class="fl">6</span>,</span>
-<span>  maxit <span class="op">=</span> <span class="fl">500</span>,</span>
-<span>  tol.pql <span class="op">=</span> <span class="fl">10</span><span class="op">^</span><span class="op">-</span><span class="fl">6</span>,</span>
-<span>  maxit.pql <span class="op">=</span> <span class="fl">200</span>,</span>
-<span>  marginal.summ <span class="op">=</span> <span class="st">"mean"</span>,</span>
-<span>  calc.DIC <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  prior <span class="op">=</span> <span class="st">"pc.prior.auto"</span>,</span>
 <span>  prior_alpha <span class="op">=</span> <span class="fl">0.1</span>,</span>
 <span>  prior_mu <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  ML.init <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  s2.init <span class="op">=</span> <span class="fl">1</span>,</span>
-<span>  B.init <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  calc.WAIC <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  bayes_options <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  posterior.sample <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  return.fitted.marginals <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  sparse <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  standardize_cov <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"diag"</span>, <span class="st">"det"</span>, <span class="st">"none"</span><span class="op">)</span>,</span>
 <span>  method <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Laplace"</span>, <span class="st">"PQL"</span><span class="op">)</span>,</span>
 <span>  weights <span class="op">=</span> <span class="cn">NULL</span>,</span>
@@ -118,7 +102,9 @@ will be helpful.</p>
 <span>  subset <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  contrasts <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  samp_var <span class="op">=</span> <span class="cn">NULL</span>,</span>
-<span>  offset <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  offset <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  control <span class="op">=</span> <span class="fu"><a href="pglmm_control.html">pglmm_control</a></span><span class="op">(</span><span class="op">)</span>,</span>
+<span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'pglmm_compare'</span></span>
@@ -181,26 +167,16 @@ dropped, with their species from the phylogeny, and with a message.</p></dd>
 
 
 <dt id="arg-reml">REML<a class="anchor" aria-label="anchor" href="#arg-reml"></a></dt>
-<dd><p>Whether REML or ML is used for model fitting the random effects. Ignored if
-<code>bayes = TRUE</code>. For the families other than gaussian, with <code>method = "Laplace"</code>
-(the default), <code>REML = TRUE</code> integrates the fixed effects out of the likelihood with the Laplace
-approximation too (as <code>glmmTMB(REML = TRUE)</code>); use <code>REML = FALSE</code> for maximum
-likelihood estimates, comparable with <code><a href="https://rdrr.io/pkg/lme4/man/glmer.html" class="external-link">lme4::glmer()</a></code> and <code>glmmTMB()</code>.</p></dd>
-
-
-<dt id="arg-optimizer">optimizer<a class="anchor" aria-label="anchor" href="#arg-optimizer"></a></dt>
-<dd><p>Optimizer to use. Options: <code>"lbfgs"</code> (L-BFGS with analytic gradient;
-default for Gaussian, also available for binomial/Poisson), <code>"nelder-mead-nlopt"</code>
-(default for binomial/Poisson), <code>"bobyqa"</code>, <code>"Nelder-Mead"</code>, <code>"subplex"</code>,
-or <code>"nlminb"</code> (the same as <code>"lbfgs"</code>).
-<code>"Nelder-Mead"</code> is from the stats package; all others are from the nloptr package.
-With <code>sparse = TRUE</code>, the default (and <code>"lbfgs"</code>) is <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> with the
-analytic gradient of the likelihood (see <code>sparse</code>); <code>"subplex"</code>,
-<code>"nelder-mead-nlopt"</code>, <code>"Nelder-Mead"</code> (both the Nelder-Mead algorithm of nloptr)
-and <code>"bobyqa"</code> are derivative-free, and the optimizer is restarted from its solution
-until the likelihood does not improve (for gaussian models; for binomial and poisson
-models, each PQL iteration already starts the optimizer from the previous solution). Ignored
-if <code>bayes = TRUE</code> or <code>method = "Laplace"</code>.</p></dd>
+<dd><p>Whether to fit the model by restricted maximum likelihood (<code>TRUE</code>) or by maximum
+likelihood (<code>FALSE</code>, the default since phyr 1.9.9, as <code>glmmTMB()</code> and, for the families other than
+gaussian, <code><a href="https://rdrr.io/pkg/lme4/man/glmer.html" class="external-link">lme4::glmer()</a></code>; it was <code>TRUE</code> in earlier versions, as in <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer()</a></code>).
+Log-likelihoods, <code>AIC</code> and <code>BIC</code> by maximum likelihood can be compared between models
+with different fixed effects. <code>REML = TRUE</code> gives less biased variances (those by maximum
+likelihood are too small, mostly with few levels of the grouping variables or
+many fixed effects), and is a better choice when the variances are the question. For the families other
+than gaussian, with <code>method = "Laplace"</code> (the default), it integrates the fixed effects
+out of the likelihood with the Laplace approximation too (as <code>glmmTMB(REML = TRUE)</code>).
+Ignored if <code>bayes = TRUE</code> (except by the fit of <code>ML.init</code>, see <code><a href="pglmm_control.html">pglmm_control()</a></code>).</p></dd>
 
 
 <dt id="arg-add-obs-re">add.obs.re<a class="anchor" aria-label="anchor" href="#arg-add-obs-re"></a></dt>
@@ -220,68 +196,9 @@ running estimates of the parameters are printed at each evaluation during the
 optimization.</p></dd>
 
 
-<dt id="arg-cpp">cpp<a class="anchor" aria-label="anchor" href="#arg-cpp"></a></dt>
-<dd><p>Whether to use C++ function for optim. Default is TRUE. Only used by the dense
-code (<code>sparse = FALSE</code>, which is the default only for models that the sparse code does
-not support, see <code>sparse</code>); ignored if <code>bayes = TRUE</code>, <code>sparse = TRUE</code> or
-<code>method = "Laplace"</code> (and thus for the families other than gaussian, binomial and
-poisson):
-these models are fitted with R code, with the sparse Cholesky factorizations of the Matrix
-package (CHOLMOD).</p></dd>
-
-
 <dt id="arg-bayes">bayes<a class="anchor" aria-label="anchor" href="#arg-bayes"></a></dt>
 <dd><p>Whether to fit a Bayesian version of the PGLMM using <code>r-inla</code> (see the
 argument <code>bayes</code> of <code><a href="pglmm.html">pglmm()</a></code> for when to use it).</p></dd>
-
-
-<dt id="arg-reltol">reltol<a class="anchor" aria-label="anchor" href="#arg-reltol"></a></dt>
-<dd><p>A control parameter dictating the relative tolerance
-for convergence in the optimization; see <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">optim</a></code>. By default <code>1e-10</code>
-(<code>1e-8</code> with the derivative-free optimizers of <code>sparse = TRUE</code>; the value in the
-usage, <code>1e-6</code>, is not used unless given), for each run of the optimizer,
-including each PQL iteration of binomial and poisson models; with <code>bayes = TRUE</code>, the
-maximum likelihood fit of <code>ML.init</code> uses the default of <code>bayes = FALSE</code>. With <code>method = "Laplace"</code>, the relative tolerance
-of <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> (default <code>1e-10</code>); <code>maxit</code> is then its maximum number of
-iterations and evaluations.</p></dd>
-
-
-<dt id="arg-maxit">maxit<a class="anchor" aria-label="anchor" href="#arg-maxit"></a></dt>
-<dd><p>A control parameter dictating the maximum number of
-iterations in the optimization; see <code><a href="https://rdrr.io/r/stats/optim.html" class="external-link">optim</a></code>.</p></dd>
-
-
-<dt id="arg-tol-pql">tol.pql<a class="anchor" aria-label="anchor" href="#arg-tol-pql"></a></dt>
-<dd><p>A control parameter dictating the tolerance for
-convergence in the PQL estimates of the mean components of the
-GLMM. Ignored if <code>family = "gaussian"</code>, <code>bayes = TRUE</code>, or
-<code>method = "Laplace"</code>.</p></dd>
-
-
-<dt id="arg-maxit-pql">maxit.pql<a class="anchor" aria-label="anchor" href="#arg-maxit-pql"></a></dt>
-<dd><p>A control parameter dictating the maximum number
-of iterations in the PQL estimates of the mean components of the
-GLMM. Ignored if <code>family = "gaussian"</code>, <code>bayes = TRUE</code>, or
-<code>method = "Laplace"</code>.</p></dd>
-
-
-<dt id="arg-marginal-summ">marginal.summ<a class="anchor" aria-label="anchor" href="#arg-marginal-summ"></a></dt>
-<dd><p>Summary statistic to use for the estimate of coefficients when
-doing a Bayesian PGLMM (when <code>bayes = TRUE</code>). Options are: "mean",
-"median", or "mode", referring to different characterizations of the central
-tendency of the Bayesian posterior marginal distributions. Ignored if <code>bayes = FALSE</code>.
-With "median" or "mode", <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> of the data used for the fit (the summary of the
-linear predictor of each observation) differs from <code>predict(newdata = )</code> of the same
-data (the sum of the summaries of its parts: fixed and random effects), as the median and
-mode of a sum are not the sums of the medians and modes. With <code>sparse_method = "flow"</code>,
-the medians and modes of the random effects (<code><a href="ranef.html">ranef()</a></code>, and <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> with
-<code>newdata</code>) are those of samples of the posterior: use <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> to reproduce
-them.</p></dd>
-
-
-<dt id="arg-calc-dic">calc.DIC<a class="anchor" aria-label="anchor" href="#arg-calc-dic"></a></dt>
-<dd><p>Should the Deviance Information Criterion be calculated and returned
-when doing a Bayesian PGLMM? Ignored if <code>bayes = FALSE</code>.</p></dd>
 
 
 <dt id="arg-prior">prior<a class="anchor" aria-label="anchor" href="#arg-prior"></a></dt>
@@ -305,95 +222,6 @@ where sd is the standard deviation of the random effect.</p></dd>
 which case it sets the mu parameter of <code>INLA</code>'s complexity penalizing prior for the
 random effects. The prior is an exponential distribution where prob(sd &gt; mu) = alpha,
 where sd is the standard deviation of the random effect.</p></dd>
-
-
-<dt id="arg-ml-init">ML.init<a class="anchor" aria-label="anchor" href="#arg-ml-init"></a></dt>
-<dd><p>Only relevant if <code>bayes = TRUE</code>. Should maximum
-likelihood estimates be calculated and used as initial values for
-the Bayesian model fit? Sometimes this can be helpful, but it may not help (INLA can
-then find another mode of the posterior); thus, we set the default to <code>FALSE</code>. The
-estimates are those of the fit with <code>bayes = FALSE</code> and the sparse code (with the
-Laplace approximation for the families other than gaussian), for all families; with
-<code>sparse = FALSE</code>, of the dense code for gaussian models, of PQL for binomial and
-poisson models, and of the sparse code for the other families (only with random terms in
-the formula).
-Zero-inflated models with <code>repulsion</code> use it unless <code>ML.init</code> is given (see
-<a href="pglmm-bayes.html">pglmm-bayes</a>).</p></dd>
-
-
-<dt id="arg-s-init">s2.init<a class="anchor" aria-label="anchor" href="#arg-s-init"></a></dt>
-<dd><p>Initial estimate of s2 (default 1; <code>NULL</code> uses the
-defaults of <code><a href="pglmm.html">pglmm()</a></code>).</p></dd>
-
-
-<dt id="arg-b-init">B.init<a class="anchor" aria-label="anchor" href="#arg-b-init"></a></dt>
-<dd><p>Initial estimates of \(B\), a matrix containing
-regression coefficients in the model for the fixed effects. This
-matrix must have <code>dim(B.init) = c(p + 1, 1)</code>, where <code>p</code> is the
-number of predictor (independent) variables (an error is given otherwise); the first element of
-<code>B</code> corresponds to the intercept, and the remaining elements
-correspond in order to the predictor (independent) variables in the
-formula. If <code>B.init</code> is not provided, these are estimated
-using <code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm</a></code> or <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></code> assuming no phylogenetic signal.
-A better approach might be to run <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lmer</a></code> and use the
-output fixed effects for <code>B.init</code>. It is not used with <code>bayes = TRUE</code> (a warning
-is given): INLA starts the fixed effects from its own initial values (<code>s2.init</code> and
-<code>ML.init</code> give the initial values of the variances), except that with
-<code>ML.init = TRUE</code>, it starts the fit by maximum likelihood of binomial, gaussian and
-poisson models.</p></dd>
-
-
-<dt id="arg-calc-waic">calc.WAIC<a class="anchor" aria-label="anchor" href="#arg-calc-waic"></a></dt>
-<dd><p>Should the WAIC be calculated and returned
-when doing a Bayesian PGLMM? Ignored if <code>bayes = FALSE</code>.</p></dd>
-
-
-<dt id="arg-bayes-options">bayes_options<a class="anchor" aria-label="anchor" href="#arg-bayes-options"></a></dt>
-<dd><p>Additional options to pass to INLA when <code>bayes = TRUE</code>. A named list where the
-names correspond to parameters in the <code>inla</code> function. One special option is <code>diagonal</code>: if an
-element in the list is named <code>diagonal</code>, INLA adds its value to the diagonal of every random-effects
-precision matrix, which can help with numerical stability when the model is ill-conditioned (try
-<code>list(diagonal = 1e-4)</code> if you see many warnings). To use multiple CPU cores, pass
-<code>list(num.threads = 4)</code> (or however many cores are available); this is often the single most
-effective way to speed up INLA. Any <code>control.compute</code> entries supplied here override the defaults
-set by <code>posterior.sample</code> and <code>return.fitted.marginals</code>. The priors of the fixed effects
-(<code>control.fixed</code>) are normal: flat for the intercept, and for each other column \(x_j\) of
-the model matrix with a standard deviation of \(100 s / sd(x_j)\), with \(s\) the root mean
-square of the response for gaussian models and 1 (the scale of the link function) for the other
-families; this is flat compared with any plausible effect, whatever the units of the covariates,
-but proper, so that marginal likelihoods of models with different fixed effects can be compared.
-<code>control.fixed = list(prec = , prec.intercept = )</code> sets other precisions. For
-zero-inflated models with <code>repulsion</code>, <code>control.inla = list(cmin = 0)</code> is set
-unless <code>control.inla$cmin</code> is given (see <code>ML.init</code>).</p></dd>
-
-
-<dt id="arg-posterior-sample">posterior.sample<a class="anchor" aria-label="anchor" href="#arg-posterior-sample"></a></dt>
-<dd><p>Logical (default <code>TRUE</code>). Only used when <code>bayes = TRUE</code>. When
-<code>TRUE</code>, INLA stores the full joint posterior configuration
-(<code>control.compute = list(config = TRUE)</code>), which <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate</a></code> needs with
-<code>full = TRUE</code> (or without <code>return.fitted.marginals</code>), and <code><a href="ranef.html">ranef()</a></code> with
-<code>sparse_method = "flow"</code> for the summaries other than the posterior mean.
-Set to <code>FALSE</code> to skip this storage and speed up fitting when posterior simulation is not needed.</p></dd>
-
-
-<dt id="arg-return-fitted-marginals">return.fitted.marginals<a class="anchor" aria-label="anchor" href="#arg-return-fitted-marginals"></a></dt>
-<dd><p>Logical (default <code>TRUE</code>). Only used when <code>bayes = TRUE</code>. When
-<code>TRUE</code>, INLA computes and returns the marginal posterior distributions of all fitted values
-(<code>control.compute = list(return.marginals.predictor = TRUE)</code>), which
-<code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate</a></code> with <code>full = FALSE</code> draws from (without them, it draws from the joint
-posterior, as with <code>full = TRUE</code>). Set to <code>FALSE</code> to skip this computation and speed
-up fitting when simulation is not needed. If both <code>posterior.sample</code> and
-<code>return.fitted.marginals</code> are <code>FALSE</code>, INLA runs at maximum speed but <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> will
-not work on the fitted model.</p></dd>
-
-
-<dt id="arg-sparse">sparse<a class="anchor" aria-label="anchor" href="#arg-sparse"></a></dt>
-<dd><p>Whether to fit the model with the sparse precision matrix of the
-phylogeny, which is much faster for large phylogenies (see Details and
-<code><a href="pglmm.html">pglmm()</a></code>). The default, <code>NULL</code>, is <code>TRUE</code> (it was <code>FALSE</code> before phyr
-1.5.0); <code>sparse = FALSE</code> uses the dense covariance matrix, returned in
-<code>vcv.phy</code>, for gaussian models, <code>method = "PQL"</code> and <code>bayes = TRUE</code>
-(<code>method = "Laplace"</code> always uses the sparse precision matrix).</p></dd>
 
 
 <dt id="arg-standardize-cov">standardize_cov<a class="anchor" aria-label="anchor" href="#arg-standardize-cov"></a></dt>
@@ -505,6 +333,15 @@ fit shows it), so that <code>predict(newdata = )</code> uses the offset of the r
 of the conditional model; the <code>ziformula</code> can have its own <code><a href="https://rdrr.io/r/stats/offset.html" class="external-link">offset()</a></code> terms.</p></dd>
 
 
+<dt id="arg-control">control<a class="anchor" aria-label="anchor" href="#arg-control"></a></dt>
+<dd><p>The settings of the optimizer and of INLA, from <code><a href="pglmm_control.html">pglmm_control()</a></code>, e.g.
+<code>control = pglmm_control(optimizer = "bobyqa")</code>. Most models do not need them.</p></dd>
+
+
+<dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
+<dd><p>Additional arguments passed to <code><a href="predict.communityPGLMM.html">predict.communityPGLMM()</a></code>.</p></dd>
+
+
 <dt id="arg-object">object<a class="anchor" aria-label="anchor" href="#arg-object"></a></dt>
 <dd><p>A fitted model with class pglmm_compare.</p></dd>
 
@@ -514,10 +351,6 @@ of the conditional model; the <code>ziformula</code> can have its own <code><a h
 <code><a href="predict.communityPGLMM.html">predict.communityPGLMM()</a></code>. The species are the row names of <code>newdata</code> (or
 its column <code>sp</code>), which must be tip labels of <code>phy</code>; with <code>re.form = NA</code>,
 they are not needed.</p></dd>
-
-
-<dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Additional arguments passed to <code><a href="predict.communityPGLMM.html">predict.communityPGLMM()</a></code>.</p></dd>
 
 
 <dt id="arg-nsim-seed">nsim, seed<a class="anchor" aria-label="anchor" href="#arg-nsim-seed"></a></dt>
@@ -648,14 +481,13 @@ poisson models are fitted with the Laplace approximation of the likelihood
 instead of penalized quasi-likelihood (PQL), which underestimates the
 phylogenetic variance (and with it the phylogenetic signal) for binary data;
 see the argument <code>method</code> of <code><a href="pglmm.html">pglmm()</a></code>. The estimates are then the same as
-those of <code>glmmTMB()</code> with a phylogenetic covariance matrix (<code>propto()</code>),
-with <code>REML = FALSE</code>.</p>
+those of <code>glmmTMB()</code> with a phylogenetic covariance matrix (<code>propto()</code>).</p>
 <p><strong>Large phylogenies.</strong> With <code>sparse = TRUE</code>, the model is fitted with the
 sparse precision matrix of the phylogeny (including its internal nodes)
 instead of the dense covariance matrix of the species; the likelihood is
 the same, but time and memory grow about linearly with the number of
 species, so data with tens of thousands of species can be fitted. See the
-argument <code>sparse</code> of <code><a href="pglmm.html">pglmm()</a></code> for details. The covariance matrix
+argument <code>sparse</code> of <code><a href="pglmm_control.html">pglmm_control()</a></code> for details. The covariance matrix
 <code>vcv.phy</code> is then not formed (it is <code>NULL</code>); the same with <code>method = "Laplace"</code>.</p>
     </div>
     <div class="section level2">
@@ -703,78 +535,6 @@ package <span class="pkg">phylolm</span> and its function <code>phyloglm</code>;
 <span class="r-in"><span><span class="co"># Fit model</span></span></span>
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">pglmm_compare</span><span class="op">(</span><span class="va">Y</span> <span class="op">~</span> <span class="va">X1</span>, family <span class="op">=</span> <span class="st">"binomial"</span>, phy <span class="op">=</span> <span class="va">phy</span>, data <span class="op">=</span> <span class="va">sim.dat</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">fit</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Generalized linear mixed model for binomial data fit by Laplace approximation (restricted maximum likelihood)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Formula: Y ~ X1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -64.42 134.85 142.66 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Phylogenetic random effects variance (s2):</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    Variance Std.Dev</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s2    4.076   2.019</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Number of species: 100</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Test of phylogenetic signal (H0: s2 = 0, likelihood ratio test):</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>        LR        df        Pr </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1.220e+01 1.000e+00 2.387e-04 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>               Value Std.Error Zscore Pvalue</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.5566    1.0924 -0.509  0.610</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X1           0.8163    0.5208  1.567  0.117</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># test of phylogenetic signal (also printed above)</span></span></span>
-<span class="r-in"><span><span class="va">fit</span><span class="op">$</span><span class="va">LRT</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $LR</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 12.2021</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $df</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $Pr</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.0002386783</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $method</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "profile"</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-in"><span><span class="co"># methods of pglmm() models</span></span></span>
-<span class="r-in"><span><span class="fu"><a href="fixef.html">fixef</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                  Value Std.Error    Zscore    Pvalue</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.5565818  1.092421 -0.509494 0.6104060</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X1           0.8163082  0.520779  1.567475 0.1170036</span>
-<span class="r-in"><span><span class="fu"><a href="VarCorr.html">VarCorr</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>        Variance  Std.Dev</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__ 4.076217 2.018964</span>
-<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="ranef.html">ranef</a></span><span class="op">(</span><span class="va">fit</span>, condVar <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">[[</span><span class="st">"1|sp__"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    sp   estimate        se</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 t17 -1.0173818 0.7977098</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 t27 -1.0174330 0.7977095</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 t48 -0.4828661 0.7019497</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4 t50 -0.4426093 0.7020458</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5  t4 -0.4891126 0.7026035</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6 t35 -0.4485403 0.7026903</span>
-<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit</span>, newdata <span class="op">=</span> <span class="va">sim.dat</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">3</span>, <span class="op">]</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>         Y_hat</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> t17 0.4951525</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> t27 0.4963952</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> t48 0.5675239</span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># the same model fitted by PQL with the dense covariance matrix (the defaults</span></span></span>
-<span class="r-in"><span><span class="co"># before phyr 1.5.0; PQL underestimates the phylogenetic variance of binary data)</span></span></span>
-<span class="r-in"><span><span class="va">fit_pql</span> <span class="op">&lt;-</span> <span class="fu">pglmm_compare</span><span class="op">(</span><span class="va">Y</span> <span class="op">~</span> <span class="va">X1</span>, family <span class="op">=</span> <span class="st">"binomial"</span>, phy <span class="op">=</span> <span class="va">phy</span>, data <span class="op">=</span> <span class="va">sim.dat</span>,</span></span>
-<span class="r-in"><span>                         method <span class="op">=</span> <span class="st">"PQL"</span>, sparse <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span>Laplace <span class="op">=</span> <span class="va">fit</span><span class="op">$</span><span class="va">B</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span>, PQL <span class="op">=</span> <span class="va">fit_pql</span><span class="op">$</span><span class="va">B</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                Laplace        PQL</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.5565818 -0.5221819</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> X1           0.8163082  0.7609501</span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># maximum likelihood estimates (REML = FALSE), as glmmTMB()</span></span></span>
-<span class="r-in"><span><span class="va">fit_ml</span> <span class="op">&lt;-</span> <span class="fu">pglmm_compare</span><span class="op">(</span><span class="va">Y</span> <span class="op">~</span> <span class="va">X1</span>, family <span class="op">=</span> <span class="st">"binomial"</span>, phy <span class="op">=</span> <span class="va">phy</span>, data <span class="op">=</span> <span class="va">sim.dat</span>,</span></span>
-<span class="r-in"><span>                        REML <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="va">fit_ml</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Generalized linear mixed model for binomial data fit by Laplace approximation (maximum likelihood)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: Y ~ X1</span>
@@ -800,13 +560,85 @@ package <span class="pkg">phylolm</span> and its function <code>phyloglm</code>;
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># test of phylogenetic signal (also printed above)</span></span></span>
+<span class="r-in"><span><span class="va">fit</span><span class="op">$</span><span class="va">LRT</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $LR</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 7.333359</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $df</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $Pr</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.003384322</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $method</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] "profile"</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-in"><span><span class="co"># methods of pglmm() models</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="fixef.html">fixef</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                  Value Std.Error     Zscore     Pvalue</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.5641943 0.8948794 -0.6304696 0.52838735</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X1           0.8054733 0.4885699  1.6486346 0.09922251</span>
+<span class="r-in"><span><span class="fu"><a href="VarCorr.html">VarCorr</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        Variance  Std.Dev</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__ 2.572088 1.603773</span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="ranef.html">ranef</a></span><span class="op">(</span><span class="va">fit</span>, condVar <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">[[</span><span class="st">"1|sp__"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    sp   estimate        se</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 t17 -0.8111208 0.6980445</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 t27 -0.8111526 0.6980462</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 t48 -0.4393677 0.6285676</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 t50 -0.4138671 0.6286148</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5  t4 -0.4433155 0.6289703</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6 t35 -0.4176200 0.6290086</span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit</span>, newdata <span class="op">=</span> <span class="va">sim.dat</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">3</span>, <span class="op">]</span>, type <span class="op">=</span> <span class="st">"response"</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>         Y_hat</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> t17 0.5395730</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> t27 0.5407961</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> t48 0.5720544</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># the same model fitted by PQL with the dense covariance matrix (the defaults</span></span></span>
+<span class="r-in"><span><span class="co"># before phyr 1.5.0; PQL underestimates the phylogenetic variance of binary data)</span></span></span>
+<span class="r-in"><span><span class="va">fit_pql</span> <span class="op">&lt;-</span> <span class="fu">pglmm_compare</span><span class="op">(</span><span class="va">Y</span> <span class="op">~</span> <span class="va">X1</span>, family <span class="op">=</span> <span class="st">"binomial"</span>, phy <span class="op">=</span> <span class="va">phy</span>, data <span class="op">=</span> <span class="va">sim.dat</span>,</span></span>
+<span class="r-in"><span>                         method <span class="op">=</span> <span class="st">"PQL"</span>, sparse <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/cbind.html" class="external-link">cbind</a></span><span class="op">(</span>Laplace <span class="op">=</span> <span class="va">fit</span><span class="op">$</span><span class="va">B</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span>, PQL <span class="op">=</span> <span class="va">fit_pql</span><span class="op">$</span><span class="va">B</span><span class="op">[</span>, <span class="fl">1</span><span class="op">]</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                Laplace        PQL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.5641943 -0.4758757</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X1           0.8054733  0.6912391</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># restricted maximum likelihood estimates, whose variances are less biased</span></span></span>
+<span class="r-in"><span><span class="va">fit_reml</span> <span class="op">&lt;-</span> <span class="fu">pglmm_compare</span><span class="op">(</span><span class="va">Y</span> <span class="op">~</span> <span class="va">X1</span>, family <span class="op">=</span> <span class="st">"binomial"</span>, phy <span class="op">=</span> <span class="va">phy</span>, data <span class="op">=</span> <span class="va">sim.dat</span>,</span></span>
+<span class="r-in"><span>                          REML <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="va">fit_reml</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Generalized linear mixed model for binomial data fit by Laplace approximation (restricted maximum likelihood)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Formula: Y ~ X1</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -64.42 134.85 142.66 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Phylogenetic random effects variance (s2):</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    Variance Std.Dev</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s2    4.076   2.019</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Number of species: 100</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Test of phylogenetic signal (H0: s2 = 0, likelihood ratio test):</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        LR        df        Pr </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1.220e+01 1.000e+00 2.387e-04 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               Value Std.Error Zscore Pvalue</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.5566    1.0924 -0.509  0.610</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> X1           0.8163    0.5208  1.567  0.117</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Compare with `binaryPGLMM`, whose s2 is on the scale of a covariance matrix</span></span></span>
 <span class="r-in"><span><span class="co"># with a determinant of one (standardize_cov = "det")</span></span></span>
 <span class="r-in"><span><span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/binaryPGLMM.html" class="external-link">binaryPGLMM</a></span><span class="op">(</span><span class="va">Y</span> <span class="op">~</span> <span class="va">X1</span>, phy <span class="op">=</span> <span class="va">phy</span>, data <span class="op">=</span> <span class="va">sim.dat</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Call:Y ~ X1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x7a4571fc78&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x77446f80b0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effect (phylogenetic signal s2):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     s2       Pr</span>

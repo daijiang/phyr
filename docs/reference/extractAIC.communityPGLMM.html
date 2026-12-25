@@ -7,16 +7,16 @@
   };
 </script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="AIC of a communityPGLMM model for drop1() and step() — extractAIC.communityPGLMM"><meta name="description" content='extractAIC() gives the number of parameters and the AIC of a model fitted
 by maximum likelihood (REML = FALSE) with method = "Laplace" (the
-default), so that stats::drop1() and stats::step() can compare models
-with different fixed effects. Restricted likelihoods (REML = TRUE, the
-default of gaussian models) of models with different fixed effects cannot be
+defaults), so that stats::drop1() and stats::step() can compare models
+with different fixed effects. Restricted likelihoods (REML = TRUE)
+of models with different fixed effects cannot be
 compared, nor can the log-likelihoods of PQL fits: these fits, and those
 with bayes = TRUE, are an error. Refit REML fits by maximum likelihood to
 use these functions, e.g. fit &amp;lt;- update(fit, REML = FALSE).'><meta property="og:description" content='extractAIC() gives the number of parameters and the AIC of a model fitted
 by maximum likelihood (REML = FALSE) with method = "Laplace" (the
-default), so that stats::drop1() and stats::step() can compare models
-with different fixed effects. Restricted likelihoods (REML = TRUE, the
-default of gaussian models) of models with different fixed effects cannot be
+defaults), so that stats::drop1() and stats::step() can compare models
+with different fixed effects. Restricted likelihoods (REML = TRUE)
+of models with different fixed effects cannot be
 compared, nor can the log-likelihoods of PQL fits: these fits, and those
 with bayes = TRUE, are an error. Refit REML fits by maximum likelihood to
 use these functions, e.g. fit &amp;lt;- update(fit, REML = FALSE).'><meta property="og:image" content="https://daijiang.github.io/phyr/logo.png"></head><body>
@@ -64,9 +64,9 @@ use these functions, e.g. fit &amp;lt;- update(fit, REML = FALSE).'><meta proper
     <div class="ref-description section level2">
     <p><code><a href="https://rdrr.io/r/stats/extractAIC.html" class="external-link">extractAIC()</a></code> gives the number of parameters and the AIC of a model fitted
 by maximum likelihood (<code>REML = FALSE</code>) with <code>method = "Laplace"</code> (the
-default), so that <code><a href="https://rdrr.io/r/stats/add1.html" class="external-link">stats::drop1()</a></code> and <code><a href="https://rdrr.io/r/stats/step.html" class="external-link">stats::step()</a></code> can compare models
-with different fixed effects. Restricted likelihoods (<code>REML = TRUE</code>, the
-default of gaussian models) of models with different fixed effects cannot be
+defaults), so that <code><a href="https://rdrr.io/r/stats/add1.html" class="external-link">stats::drop1()</a></code> and <code><a href="https://rdrr.io/r/stats/step.html" class="external-link">stats::step()</a></code> can compare models
+with different fixed effects. Restricted likelihoods (<code>REML = TRUE</code>)
+of models with different fixed effects cannot be
 compared, nor can the log-likelihoods of PQL fits: these fits, and those
 with <code>bayes = TRUE</code>, are an error. Refit REML fits by maximum likelihood to
 use these functions, e.g. <code>fit &lt;- update(fit, REML = FALSE)</code>.</p>
@@ -117,14 +117,20 @@ BIC).</p></dd>
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="va">shade</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  data <span class="op">=</span> <span class="va">dat</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
-<span class="r-in"><span><span class="co"># (by maximum likelihood: REML fits are an error)</span></span></span>
-<span class="r-in"><span><span class="va">fit_ml</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/update.html" class="external-link">update</a></span><span class="op">(</span><span class="va">fit</span>, REML <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
-<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/extractAIC.html" class="external-link">extractAIC</a></span><span class="op">(</span><span class="va">fit_ml</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/extractAIC.html" class="external-link">extractAIC</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1]   6.0000 938.6402</span>
-<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC</a></span><span class="op">(</span><span class="va">fit_ml</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 938.6402</span>
+<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/add1.html" class="external-link">drop1</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|sp__ is (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Single term deletions</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Model:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> freq ~ shade + (1 | sp__) + (1 | site)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        Df    AIC</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;none&gt;    938.64</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> shade   1 946.06</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -42,28 +42,28 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 print(fit, digits = 3)
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: freq ~ shade + (1 | sp__) + (1 | site)
 #> 
 #> logLik    AIC    BIC 
-#>   -467    947    967 
+#>   -463    939    959 
 #> 
 #> Random effects:
 #>          Variance Std.Dev
-#> 1|sp         0.00    0.00
-#> 1|sp__       1.17    1.08
-#> 1|site       0.00    0.00
-#> residual     3.27    1.81
+#> 1|sp        0.739    0.86
+#> 1|sp__      0.000    0.00
+#> 1|site      0.000    0.00
+#> residual    3.260    1.81
 #> 
 #> Number of observations: 225; groups: sp, 15; site, 15
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore  Pvalue    
-#> (Intercept) -0.27217   0.56740  -0.48 0.63145    
-#> shade        0.02269   0.00673   3.37 0.00075 ***
+#> (Intercept) -0.19104   0.39234  -0.49 0.62631    
+#> shade        0.02269   0.00673   3.37 0.00074 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 

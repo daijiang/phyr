@@ -228,41 +228,41 @@ if (requireNamespace("fmesher", quietly = TRUE)) {
           allow.new.levels = TRUE)
 }
 #> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: y ~ x + (1 | sp) + (1 | site__)
 #> 
 #> logLik    AIC    BIC 
-#> -467.0  948.0  973.9 
+#> -466.0  946.1  972.0 
 #> 
 #> Random effects:
 #>          Variance Std.Dev
-#> 1|sp        2.349   1.533
-#> 1|site      0.000   0.000
-#> 1|site__    1.032   1.016
-#> residual    1.116   1.057
+#> 1|sp       2.0628  1.4363
+#> 1|site     0.0000  0.0000
+#> 1|site__   0.7249  0.8514
+#> residual   1.1109  1.0540
 #> 
 #> Range of the spatial terms (estimated):
 #>          Range
-#> 1|site__ 15.75
+#> 1|site__ 12.49
 #> 
 #> Number of observations: 300; groups: sp, 5; site, 60
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore   Pvalue    
-#> (Intercept) -0.71436   1.04870 -0.681    0.496    
-#> x            0.43048   0.06412  6.714 1.89e-11 ***
+#> (Intercept) -0.65108   0.88347 -0.737    0.461    
+#> x            0.42922   0.06398  6.708 1.97e-11 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
 #>   site   estimate
-#> 1   s1  1.0014821
-#> 2  s10  0.6823324
-#> 3  s11  0.8823491
-#> 4  s12  0.9942577
-#> 5  s13 -0.2131837
-#> 6  s14  1.1521465
+#> 1   s1  0.9378157
+#> 2  s10  0.6017229
+#> 3  s11  0.8168990
+#> 4  s12  0.9294140
+#> 5  s13 -0.2892578
+#> 6  s14  1.0986564
 #>       Y_hat
-#> 1 -2.317326
+#> 1 -2.311915
 # }
 ```

@@ -9,11 +9,11 @@
 pglmm() or pglmm_compare(), and model.matrix() its design matrix of the
 fixed effects. They are used, with vcov() and
 fixef(), by packages such as emmeans,
-marginaleffects and effects, which work with pglmm() models (see Details)."><meta property="og:description" content="terms() gives the terms object of the fixed effects of a model fitted by
+marginaleffects and effects (see pglmm-packages)."><meta property="og:description" content="terms() gives the terms object of the fixed effects of a model fitted by
 pglmm() or pglmm_compare(), and model.matrix() its design matrix of the
 fixed effects. They are used, with vcov() and
 fixef(), by packages such as emmeans,
-marginaleffects and effects, which work with pglmm() models (see Details)."><meta property="og:image" content="https://daijiang.github.io/phyr/logo.png"></head><body>
+marginaleffects and effects (see pglmm-packages)."><meta property="og:image" content="https://daijiang.github.io/phyr/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -60,7 +60,7 @@ marginaleffects and effects, which work with pglmm() models (see Details)."><met
 <code><a href="pglmm.html">pglmm()</a></code> or <code><a href="pglmm_compare.html">pglmm_compare()</a></code>, and <code><a href="https://rdrr.io/r/stats/model.matrix.html" class="external-link">model.matrix()</a></code> its design matrix of the
 fixed effects. They are used, with <a href="vcov.communityPGLMM.html">vcov()</a> and
 <a href="fixef.html">fixef()</a>, by packages such as emmeans,
-marginaleffects and effects, which work with <code><a href="pglmm.html">pglmm()</a></code> models (see Details).</p>
+marginaleffects and effects (see <a href="pglmm-packages.html">pglmm-packages</a>).</p>
     </div>
 
     <div class="section level2">
@@ -93,75 +93,6 @@ marginaleffects and effects, which work with <code><a href="pglmm.html">pglmm()<
     <p><code><a href="https://rdrr.io/r/stats/terms.html" class="external-link">terms()</a></code>: a terms object; <code><a href="https://rdrr.io/r/stats/model.matrix.html" class="external-link">model.matrix()</a></code>: the design matrix of the
 fixed effects, with one row per observation used in the fit.</p>
     </div>
-    <div class="section level2">
-    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Estimated marginal means and contrasts with <code><a href="https://rvlenth.github.io/emmeans/reference/emmeans.html" class="external-link">emmeans::emmeans()</a></code>, marginal
-effects and predictions with the marginaleffects package (e.g.
-<code><a href="https://rdrr.io/pkg/marginaleffects/man/slopes.html" class="external-link">marginaleffects::avg_slopes()</a></code>, <code><a href="https://rdrr.io/pkg/marginaleffects/man/predictions.html" class="external-link">marginaleffects::predictions()</a></code>), and
-effect plots with <code><a href="https://rdrr.io/pkg/effects/man/effect.html" class="external-link">effects::Effect()</a></code> and <code><a href="https://rdrr.io/pkg/effects/man/effect.html" class="external-link">effects::allEffects()</a></code> work with
-these models. They use the fixed effects and their
-covariance matrix, with the random effects at zero, as for <code>lme4</code> models;
-with marginaleffects, use <code>re.form = NA</code> for predictions without the random
-effects (the default, <code>re.form = NULL</code>, gives predictions conditional on the
-estimated random effects for the levels in the data). Degrees of freedom are
-asymptotic (z tests), as with <code>glmmTMB()</code>.</p>
-<p>For models fitted with <code>bayes = TRUE</code>, emmeans and marginaleffects use samples of the
-posterior, as for models of brms and rstanarm, and give credible
-intervals without p-values (emmeans: medians and highest posterior density
-intervals, which need the coda package; marginaleffects: with <code>re.form = NULL</code>, from the
-joint posterior of the fixed and random effects; more than the 1000 samples with
-e.g. <code>nsamp = 4000</code>; it needs the collapse package). The samples are the same ones each time. effects uses the
-posterior means and covariance matrix, so its intervals are symmetric on
-the scale of the link function.</p>
-<p>marginaleffects accepts only the model classes it knows: until it knows
-those of phyr, set <code>options(marginaleffects_model_classes = "communityPGLMM")</code>
-before using it with <code><a href="pglmm.html">pglmm()</a></code> models.</p>
-<p>Other packages that work with these models, through <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>,
-<code><a href="https://rdrr.io/r/stats/terms.html" class="external-link">terms()</a></code>, <code><a href="https://rdrr.io/r/stats/model.matrix.html" class="external-link">model.matrix()</a></code>, <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code>, <code><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs()</a></code> and <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code>: Wald tests
-of the terms with <code><a href="https://rdrr.io/pkg/car/man/Anova.html" class="external-link">car::Anova()</a></code> and of linear hypotheses with
-<code><a href="https://rdrr.io/pkg/car/man/linearHypothesis.html" class="external-link">car::linearHypothesis()</a></code>; multiple comparisons with <code><a href="https://rdrr.io/pkg/multcomp/man/glht.html" class="external-link">multcomp::glht()</a></code>;
-likelihood ratio tests with <code><a href="https://rdrr.io/pkg/lmtest/man/lrtest.html" class="external-link">lmtest::lrtest()</a></code>; model selection and
-averaging with <code><a href="https://rdrr.io/pkg/MuMIn/man/dredge.html" class="external-link">MuMIn::dredge()</a></code> (with <code>options(na.action = "na.fail")</code>),
-<code><a href="https://rdrr.io/pkg/MuMIn/man/model.sel.html" class="external-link">MuMIn::model.sel()</a></code> and <code><a href="https://rdrr.io/pkg/MuMIn/man/model.avg.html" class="external-link">MuMIn::model.avg()</a></code>, which keep the random terms
-of the global model in all the submodels. For models fitted with <code>bayes = TRUE</code>, <code><a href="https://rdrr.io/pkg/car/man/Anova.html" class="external-link">car::Anova()</a></code>, <code><a href="https://rdrr.io/pkg/car/man/linearHypothesis.html" class="external-link">car::linearHypothesis()</a></code>, <code><a href="https://rdrr.io/pkg/multcomp/man/glht.html" class="external-link">multcomp::glht()</a></code> and
-<code><a href="https://rdrr.io/pkg/lmtest/man/coeftest.html" class="external-link">lmtest::coeftest()</a></code> also run, but their p-values come from the posterior means and
-covariance matrix as if these were maximum likelihood estimates: use credible
-intervals (e.g. of <code>pairs(emmeans::emmeans(fit, "x"))</code>) instead. Tests and
-comparisons that need the likelihood stop.</p>
-<p>Plots and tables of predictions with ggeffects: <code><a href="https://strengejacke.github.io/ggeffects/reference/ggpredict.html" class="external-link">ggeffects::ggpredict()</a></code>
-and <code><a href="https://strengejacke.github.io/ggeffects/reference/predict_response.html" class="external-link">ggeffects::predict_response()</a></code> (with its default <code>margin = "mean_reference"</code>) use <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> (phyr has a method for the ggeffects
-generic <code>get_predictions()</code>, and for the insight generics <code>find_formula()</code>,
-<code>get_data()</code> and <code>model_info()</code> that ggeffects uses to find the random
-terms, as insight and ggeffects have for <code>glmmTMB()</code> models). With <code>type = "fixed"</code> (the default), the predictions are those of the fixed effects
-(<code>re.form = NA</code>), with confidence intervals from their covariance matrix,
-on the scale of the response; for zero-inflated models, they are the
-conditional mean, and with <code>type = "zero_inflated"</code>, the mean times
-\(1 - zi\). ggeffects gives the grouping variables of the random
-terms that are not in <code>terms</code> a typical level, which it lists under
-"Adjusted for" (it sets them to <code>NA</code>, the population level, only for the
-model classes that it knows): with <code>type = "fixed"</code>, these levels are not
-used. With <code>type = "random"</code> (or <code>"zero_inflated_random"</code>), the
-predictions are conditional on the random effects of the levels of the
-grid: those given in <code>terms</code> (e.g. <code>ggpredict(fit, c("x", "sp [sp1, sp2]"), type = "random")</code>), and the typical levels of the other grouping variables.
-<code>interval = "prediction"</code> adds the residual variance of gaussian models.
-Models fitted with <code>bayes = TRUE</code> get credible intervals, from samples of
-the posterior (see <code><a href="predict.communityPGLMM.html">predict.communityPGLMM()</a></code>; with <code>type = "random"</code>, of
-the joint posterior; <code>ci_level = NA</code> gives the predictions without
-intervals).
-<code><a href="https://strengejacke.github.io/ggeffects/reference/ggpredict.html" class="external-link">ggeffects::ggemmeans()</a></code> (<code>margin = "marginalmeans"</code>) works through
-emmeans.</p>
-<p>Tables of the estimates: with <a href="tidy.communityPGLMM.html">tidy()</a>, those of gtsummary, and with
-<code><a href="https://easystats.github.io/parameters/reference/model_parameters.html" class="external-link">parameters::model_parameters()</a></code>, those of modelsummary and <code><a href="https://strengejacke.github.io/sjPlot/reference/tab_model.html" class="external-link">sjPlot::tab_model()</a></code>.
-The random terms are standard deviations, with credible intervals for <code>bayes = TRUE</code>;
-<code>model_parameters(ci_random = TRUE)</code> adds the profile likelihood intervals of
-models fitted with <code>bayes = FALSE</code>, which need several fits. For zero-inflated models,
-modelsummary needs <code>shape = component + term ~ model</code>, as for <code>glmmTMB()</code>.</p>
-<p>performance does not know the variances of these models: <code><a href="https://easystats.github.io/performance/reference/icc.html" class="external-link">performance::icc()</a></code> gives
-<code>NA</code>, and <code><a href="https://easystats.github.io/performance/reference/r2.html" class="external-link">performance::r2()</a></code> an error. For R2 of these models, use <code><a href="https://rdrr.io/pkg/rr2/man/R2.html" class="external-link">rr2::R2()</a></code>.</p>
-<p>visreg does not work with these models, and <code>jtools::effect_plot()</code> shows the
-predictions for the first level of the random terms, not for the population: use
-ggeffects.</p>
-    </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
@@ -176,7 +107,7 @@ ggeffects.</p>
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="va">shade</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  data <span class="op">=</span> <span class="va">dat</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/terms.html" class="external-link">terms</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> freq ~ shade</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"variables")</span>
@@ -194,7 +125,7 @@ ggeffects.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"response")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,".Environment")</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x7a473cbd58&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x772bd7cfc8&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"predvars")</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> list(freq, shade)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> attr(,"dataClasses")</span>

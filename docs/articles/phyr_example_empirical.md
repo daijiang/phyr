@@ -88,7 +88,7 @@ mod <- phyr::pglmm(pres ~ disturbance + (1 | sp__) + (1 | site) +
                    data = oldfield$data, 
                    cov_ranef = list(sp = oldfield$phy),
                    family = "binomial")
-#> boundary (singular) fit: the variances of 1|site, disturbance|sp__ are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site, disturbance|sp__ are (close to) zero; see ?pglmm_is_singular
 ```
 
 Here, we specified an overall phylogenetic effect using `sp__`, which
@@ -113,28 +113,28 @@ species-by-disturbance interaction. Let’s look at the results:
 ``` r
 
 summary(mod)
-#> Generalized linear mixed model for binomial data fit by Laplace approximation (restricted maximum likelihood)
+#> Generalized linear mixed model for binomial data fit by Laplace approximation (maximum likelihood)
 #> 
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> logLik    AIC    BIC 
-#> -592.3 1200.7 1244.6 
+#> -591.1 1198.2 1242.1 
 #> 
 #> Random effects:
 #>                  Variance Std.Dev
-#> 1|sp               2.8424  1.6859
-#> 1|sp__             0.4795  0.6924
-#> 1|site             0.0000  0.0000
-#> disturbance|sp     2.8962  1.7018
-#> disturbance|sp__   0.0000  0.0000
-#> 1|sp__@site        0.5145  0.7173
+#> 1|sp                3.041  1.7439
+#> 1|sp__              0.000  0.0000
+#> 1|site              0.000  0.0000
+#> disturbance|sp      2.795  1.6718
+#> disturbance|sp__    0.000  0.0000
+#> 1|sp__@site         0.556  0.7456
 #> 
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
-#>               Value Std.Error Zscore   Pvalue    
-#> (Intercept) -2.8591    0.4498 -6.356 2.07e-10 ***
-#> disturbance  0.8303    0.3428  2.422   0.0154 *  
+#>               Value Std.Error Zscore  Pvalue    
+#> (Intercept) -3.1765    0.3505 -9.063 < 2e-16 ***
+#> disturbance  0.9146    0.3547  2.578 0.00993 ** 
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -155,14 +155,14 @@ of the random terms.
 
 confint(mod)
 #>                       2.5 %     97.5 %
-#> (Intercept)      -3.7407797 -1.9775077
-#> disturbance       0.1584310  1.5022586
-#> 1|sp              1.1975320  5.4521367
-#> 1|sp__            0.0000000  5.1120609
-#> 1|site            0.0000000  0.1601014
-#> disturbance|sp    0.9380265  6.0951261
-#> disturbance|sp__  0.0000000  5.8164802
-#> 1|sp__@site       0.1533509  1.1051758
+#> (Intercept)      -3.8634182 -2.4895325
+#> disturbance       0.2193138  1.6098304
+#> 1|sp              1.6256537  5.3140041
+#> 1|sp__            0.0000000  2.3504471
+#> 1|site            0.0000000  0.1521325
+#> disturbance|sp    1.2908422  5.8592992
+#> disturbance|sp__  0.0000000  2.1905504
+#> 1|sp__@site       0.1743658  1.1961609
 ```
 
 The interval of the nested phylogenetic effect (`1|sp__@site`) excludes
@@ -175,14 +175,14 @@ without the nested term with
 ``` r
 
 mod0 <- update(mod, . ~ . - (1 | sp__@site))
-#> boundary (singular) fit: the variance of disturbance|sp__ is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, disturbance|sp__ are (close to) zero; see ?pglmm_is_singular
 anova(mod0, mod)
 #> mod0: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__)
 #> mod: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #>      npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)   
-#> mod0    7 1208.1 1246.5 -597.07   1194.1                        
-#> mod     8 1200.7 1244.6 -592.34   1184.7 9.4538  1   0.002107 **
+#> mod0    7 1206.5 1244.9 -596.24   1192.5                        
+#> mod     8 1198.2 1242.1 -591.11   1182.2 10.265  1   0.001356 **
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -201,13 +201,13 @@ names(mod$ss)
 test_nested <- phyr::pglmm_profile_LRT(mod, re.number = 6) ## sp__@site is the 6th random effect
 test_nested
 #> $LR
-#> [1] 9.453843
+#> [1] 10.26518
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 0.001053536
+#> [1] 0.0006778235
 #> 
 #> $method
 #> [1] "profile"
@@ -216,13 +216,13 @@ test_nested
 LRTs <- sapply(1:6, FUN = function(x) phyr::pglmm_profile_LRT(mod, re.number = x))
 colnames(LRTs) <- names(mod$ss)
 t(LRTs)
-#>                  LR           df Pr           method   
-#> 1|sp             29.1596      1  3.332738e-08 "profile"
-#> 1|sp__           0.3435194    1  0.2789024    "profile"
-#> 1|site           1.091394e-11 1  1            "profile"
-#> disturbance|sp   8.051238     1  0.002273628  "profile"
-#> disturbance|sp__ 1.091394e-11 1  1            "profile"
-#> 1|sp__@site      9.453843     1  0.001053536  "profile"
+#>                  LR          df Pr           method   
+#> 1|sp             34.34424    1  2.308823e-09 "profile"
+#> 1|sp__           1.72804e-11 1  1            "profile"
+#> 1|site           1.72804e-11 1  1            "profile"
+#> disturbance|sp   12.81122    1  0.0001722735 "profile"
+#> disturbance|sp__ 1.72804e-11 1  1            "profile"
+#> 1|sp__@site      10.26518    1  0.0006778235 "profile"
 ```
 
 This result shows that the nested phylogenetic effect is statistically
@@ -244,7 +244,7 @@ mod_disturbed <- phyr::pglmm(pres ~ (1 | sp__) + (1 | sp__@site) +
                                dplyr::filter(disturbance == 1), 
                              cov_ranef = list(sp = oldfield$phy),
                              family = "binomial")
-#> boundary (singular) fit: the variance of 1|sp__ is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 
 mod_undisturbed <- phyr::pglmm(pres ~ (1 | sp__) + (1 | sp__@site) + 
                                  (1 | site), 
@@ -252,7 +252,7 @@ mod_undisturbed <- phyr::pglmm(pres ~ (1 | sp__) + (1 | sp__@site) +
                                  dplyr::filter(disturbance == 0), 
                                cov_ranef = list(sp = oldfield$phy),
                                family = "binomial")
-#> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 ```
 
 ``` r
@@ -261,13 +261,13 @@ cat("Disturbed phylogenetic clustering test:\n")
 #> Disturbed phylogenetic clustering test:
 phyr::pglmm_profile_LRT(mod_disturbed, re.number = 4)
 #> $LR
-#> [1] 8.921129
+#> [1] 9.599725
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 0.001409451
+#> [1] 0.0009730326
 #> 
 #> $method
 #> [1] "profile"
@@ -275,13 +275,13 @@ cat("Undisturbed phylogenetic clustering test:\n")
 #> Undisturbed phylogenetic clustering test:
 phyr::pglmm_profile_LRT(mod_undisturbed, re.number = 4)
 #> $LR
-#> [1] 0.06369078
+#> [1] 0.326269
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 0.4003774
+#> [1] 0.2839322
 #> 
 #> $method
 #> [1] "profile"
@@ -326,23 +326,23 @@ summary(mod_bayes)
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -611.8          1121.7          1101.2 
+#>          -611.8          1121.9          1101.0 
 #> 
 #> Random effects:
 #>                  Variance Std.Dev  lower.CI upper.CI
-#> 1|sp               2.6804  1.6372 1.3757810   4.8123
-#> 1|sp__             0.6832  0.8266 0.0074697   4.0027
-#> 1|site             0.0366  0.1913 0.0006101   0.1878
-#> disturbance|sp     2.4857  1.5766 1.0629609   4.9217
-#> disturbance|sp__   0.6863  0.8284 0.0048012   4.4478
-#> 1|sp__@site        0.4520  0.6723 0.1475938   1.0040
+#> 1|sp               2.6423  1.6255 1.3580406    4.685
+#> 1|sp__             0.7802  0.8833 0.0140281    4.472
+#> 1|site             0.0502  0.2241 0.0008363    0.282
+#> disturbance|sp     2.4867  1.5769 1.0662037    4.928
+#> disturbance|sp__   0.5503  0.7418 0.0032383    3.494
+#> 1|sp__@site        0.4522  0.6725 0.1476462    1.006
 #> 
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
-#>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -3.27866   0.46751 -4.30331 -2.44021
-#> disturbance  0.94731   0.43921  0.09099  1.83680
+#>               Value Std.Error lower.CI upper.CI
+#> (Intercept) -3.2646    0.4436  -4.2085  -2.4585
+#> disturbance  0.9426    0.4499   0.0641   1.8659
 ```
 
 “pc.prior.auto” is the default prior of
@@ -378,7 +378,7 @@ density). For the random effects these aren’t too meaningful, but they
 can help distinguish genuine effects in the fixed effects. If these
 credible intervals overlap zero in the fixed effects, the density will
 be plotted with a lighter color to suggest it is not a strong effect.
-Here, the credible interval of `disturbance` (0.09 to 1.84) is wider
+Here, the credible interval of `disturbance` (0.06 to 1.87) is wider
 than its Wald interval from the maximum likelihood fit, and the evidence
 for an effect of disturbance is weaker than that for the species
 effects.
@@ -459,16 +459,16 @@ flavors of R², and supports `phyr`’s `pglmm` model object. Let’s try it!
 (r2_mod <- rr2::R2(mod))
 #> Models of class pglmm do not have a R2_resid method.
 #>    R2_lik   R2_pred 
-#> 0.1931434 0.4713518
+#> 0.1942609 0.4752688
 (r2_bayes <- rr2::R2(mod_bayes))
 #> Models of class pglmm do not have a R2_resid method.
 #> Models of class pglmm with bayes = TRUE do not have a R2_lik method.
 #>   R2_pred 
-#> 0.4534437
+#> 0.4533069
 ```
 
-There we go! R²_(pred) = 0.47 for `mod` and 0.45 for `mod_bayes`! We can
-think of this as saying roughly 47% (or 45%) of our response’s variance
+There we go! R²_(pred) = 0.48 for `mod` and 0.45 for `mod_bayes`! We can
+think of this as saying roughly 48% (or 45%) of our response’s variance
 has been explained by our model, taking into account the various sources
 of covariance we modeled, subject to a boatload of assumptions and
 caveats of course. That’s handy! See [Ives
@@ -498,19 +498,19 @@ pred_mod = phyr::pglmm_predicted_values(mod)$Y_hat
 obs_mod = mod$data$pres
 roc_mod <- pROC::roc(obs_mod, pred_mod, percent = T, direction = "<", levels = c(0,1))
 (AUC = pROC::auc(roc_mod))
-#> Area under the curve: 93.61%
+#> Area under the curve: 93.71%
 (roc_mod_2 <- pROC::coords(roc_mod, "best", ret = c("sens", "spec"), transpose = F) / 100)
 #>   sensitivity specificity
-#> 1   0.8736842   0.8434377
+#> 1   0.9052632   0.8201199
 (TSS = roc_mod_2[1, "sensitivity"] + roc_mod_2[1, "specificity"] - 1)
-#> [1] 0.7171219
+#> [1] 0.7253831
 plot(ROCR::performance(ROCR::prediction(pred_mod, obs_mod), measure = "tpr", 
                         x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
 
 ![](phyr_example_empirical_files/figure-html/perfML-1.png)
 
-We can see that the AUC is pretty high (0.9360964) with the model fitted
+We can see that the AUC is pretty high (0.9371039) with the model fitted
 with maximum likelihood framework (`mod`). True positive rates and true
 negative rates are also both reasonably high. What about the model
 fitted with Bayesian framework (`mod_bayes`)? Not surprisingly, the
@@ -523,13 +523,13 @@ obs_mod_bayes = mod_bayes$data$pres
 roc_mod_bayes <- pROC::roc(obs_mod_bayes, pred_mod_bayes, percent = T,
                            direction = "<", levels = c(0,1))
 (AUC_bayes = pROC::auc(roc_mod_bayes))
-#> Area under the curve: 93.22%
+#> Area under the curve: 93.23%
 (roc_mod_bayes2 <- pROC::coords(roc_mod_bayes, "best", ret = c("sens", "spec"),
                            transpose = F) / 100)
 #>   sensitivity specificity
-#> 1   0.8877193   0.8274484
+#> 1   0.8877193   0.8267821
 (TSS_bayes = roc_mod_bayes2[1, "sensitivity"] + roc_mod_bayes2[1, "specificity"] - 1)
-#> [1] 0.7151677
+#> [1] 0.7145014
 plot(ROCR::performance(ROCR::prediction(pred_mod_bayes, obs_mod_bayes), measure = "tpr", 
                         x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
@@ -556,10 +556,10 @@ roc_mod_bayes_no_phy <- pROC::roc(obs_mod_bayes_no_phy, pred_mod_bayes_no_phy,
 (roc_mod_bayes_no_phy2 <- pROC::coords(roc_mod_bayes_no_phy, "best", 
                                        ret = c("sens", "spec"), transpose = F) / 100)
 #>   sensitivity specificity
-#> 1   0.8666667   0.7981346
+#> 1   0.8666667   0.7988008
 (TSS_bayes_no_phy = roc_mod_bayes_no_phy2[1, "sensitivity"] + 
     roc_mod_bayes_no_phy2[1, "specificity"] - 1)
-#> [1] 0.6648012
+#> [1] 0.6654675
 plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_phy), 
                        measure = "tpr", x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
@@ -568,8 +568,8 @@ plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_
 
 Including species’ phylogenetic relationships in the model improved
 these measures. After dropping the phylogenetic random terms from the
-model, `AUC` decreased from 0.9322 to 0.9033 and `TSS` decreased from
-0.7152 to 0.6648. Note that they are calculated with the data used to
+model, `AUC` decreased from 0.9323 to 0.9033 and `TSS` decreased from
+0.7145 to 0.6655. Note that they are calculated with the data used to
 fit the models, and that a model with more random terms follows these
 data more closely; data left out of the fit (cross-validation) would be
 needed to compare how well the models predict new observations.

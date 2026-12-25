@@ -99,8 +99,8 @@ pglmm_heterogeneity(m)
 #> Heterogeneity (known sampling variances; typical sampling variance 0.1263):
 #>          Variance    I2  share
 #> 1|sp      0.00000  0.0%   0.0%
-#> 1|sp__    0.35796 61.4%  78.3%
-#> residual  0.09905 17.0%  21.7%
-#> total     0.45701 78.4% 100.0%
+#> 1|sp__    0.31403 58.1%  75.9%
+#> residual  0.09996 18.5%  24.1%
+#> total     0.41398 76.6% 100.0%
 #> Test of residual heterogeneity: QE(df = 79) = 303, p-value < 2.2e-16
 ```

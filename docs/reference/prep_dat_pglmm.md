@@ -275,26 +275,28 @@ names(re$random.effects)
 # the list can be extended, then given to pglmm(random.effects = )
 fit <- pglmm(freq ~ 1, data = dat, random.effects = re$random.effects)
 #> The covariance matrix in random.effects[[2]] is that of a phylogeny: pglmm() recovered the phylogeny and uses its sparse precision matrix. If you have the phylogeny, give it instead (e.g. cov_ranef = list(sp = tree)): this gives the same model, without the conversion. This message is shown once per session; set options(phyr.matrix.hint = FALSE) to turn it off.
-#> boundary (singular) fit: the variance of 1|sp is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variance of 1|sp__ is (close to) zero; see ?pglmm_is_singular
 fit
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: freq ~ 1
 #> 
 #> logLik    AIC    BIC 
-#> -468.0  945.9  963.0 
+#> -468.0  946.1  963.1 
 #> 
 #> Random effects:
 #>          Variance Std.Dev
-#> 1|sp       0.0000  0.0000
-#> 1|sp__     1.1709  1.0821
-#> 1|site     0.1394  0.3733
-#> residual   3.2874  1.8131
+#> 1|sp       0.7438  0.8624
+#> 1|sp__     0.0000  0.0000
+#> 1|site     0.1304  0.3611
+#> residual   3.3016  1.8170
 #> 
 #> Number of observations: 225
 #> 
 #> Fixed effects:
-#>              Value Std.Error Zscore Pvalue
-#> (Intercept) 0.7411    0.4906  1.511  0.131
+#>              Value Std.Error Zscore  Pvalue   
+#> (Intercept) 0.8222    0.2701  3.044 0.00233 **
+#> ---
+#> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
 ```

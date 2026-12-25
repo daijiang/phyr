@@ -154,31 +154,31 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 
 # conditional on the estimates of random effects: one column per simulation
 sim <- simulate(fit, nsim = 3, seed = 1)
 dim(sim)
 #> [1] 225   3
 head(sim)
-#>      sim_1     sim_2      sim_3
-#> 1 1.752849 6.1433839 4.62280385
-#> 2 3.765921 2.8356683 2.34179784
-#> 3 2.237137 0.8458741 2.38667719
-#> 4 5.740527 3.2140361 0.04653327
-#> 5 4.290470 4.1706004 1.06767566
-#> 6 2.902173 2.6033528 4.48664273
+#>      sim_1     sim_2       sim_3
+#> 1 1.659146 6.0459524  4.52666362
+#> 2 3.670975 2.7415119  2.24806081
+#> 3 2.143755 0.7536732  2.29316795
+#> 4 5.643414 3.1190690 -0.04574418
+#> 5 4.195299 4.0755321  0.97524212
+#> 6 2.808767 2.5102010  4.39189178
 
 # with new values of random effects, drawn with their estimated variances
 sim <- simulate(fit, nsim = 3, seed = 1, re.form = NA)
 head(sim)
-#>        sim_1      sim_2      sim_3
-#> 1 -0.5456290  0.4014994  2.4475270
-#> 2  0.5443336  1.3287197 -0.2386654
-#> 3  2.3435816  3.1258862  3.3548289
-#> 4  3.7809011 -2.2789592  0.7287190
-#> 5  2.7246490 -1.0582914  1.4335571
-#> 6  3.7406911 -0.4142783  5.1637165
+#>       sim_1      sim_2      sim_3
+#> 1 0.3148163  2.0077230  1.3739918
+#> 2 1.4043197  2.9346223 -1.3094534
+#> 3 3.2023058  4.7305286  2.2812555
+#> 4 4.6376495 -0.6704827 -0.3433798
+#> 5 3.5830053  0.5498596  0.3615708
+#> 6 4.5987704  1.1939116  4.0891485
 
 # residual diagnostics with DHARMa (which warns that the class of the model
 # is not among those it lists)
@@ -195,7 +195,7 @@ if (requireNamespace("DHARMa", quietly = TRUE)) {
 #>  simulated
 #> 
 #> data:  simulationOutput
-#> dispersion = 1.0285, p-value = 0.752
+#> dispersion = 1.0417, p-value = 0.704
 #> alternative hypothesis: two.sided
 #> 
 # }

@@ -182,7 +182,7 @@ phylogenetic nested term:
 ``` r
 
 fit <- pglmm(biomass ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site),
-             data = dat, cov_ranef = list(sp = phy), REML = FALSE)
+             data = dat, cov_ranef = list(sp = phy))
 fit
 ## Linear mixed model fit by maximum likelihood
 ## 
@@ -219,7 +219,7 @@ confint(fit)
 ## residual    0.95141004 1.0839743
 # do related species have similar biomass at the same site? likelihood ratio test
 fit0 <- pglmm(biomass ~ shade + (1 | sp__) + (1 | site),
-              data = dat, cov_ranef = list(sp = phy), REML = FALSE)
+              data = dat, cov_ranef = list(sp = phy))
 anova(fit0, fit)
 ## fit0: biomass ~ shade + (1 | sp__) + (1 | site)
 ## fit: biomass ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site)
@@ -236,7 +236,7 @@ A generalized linear mixed model for the presences:
 ``` r
 
 pglmm(pres ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site),
-      data = dat, family = "binomial", cov_ranef = list(sp = phy), REML = FALSE)
+      data = dat, family = "binomial", cov_ranef = list(sp = phy))
 ## Generalized linear mixed model for binomial data fit by Laplace approximation (maximum likelihood)
 ## 
 ## Formula: pres ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site)
@@ -296,7 +296,7 @@ d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:20))
 d$x <- rnorm(nrow(d))
 d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x))
 fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
-             cov_ranef = list(sp = phy), REML = FALSE)
+             cov_ranef = list(sp = phy))
 ```
 
 # Citation

@@ -167,18 +167,18 @@ log-likelihood of INLA as <code>logLik</code>, with <code>DIC</code> and <code>W
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="va">shade</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  data <span class="op">=</span> <span class="va">dat</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="fu"><a href="https://generics.r-lib.org/reference/tidy.html" class="external-link">tidy</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>     effect    group        term   estimate   std.error statistic      p.value</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1    fixed     &lt;NA&gt; (Intercept) -0.2721731 0.567400732 -0.479684 0.6314520943</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2    fixed     &lt;NA&gt;       shade  0.0226918 0.006730928  3.371274 0.0007482134</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 ran_pars     1|sp         var  0.0000000          NA        NA           NA</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4 ran_pars   1|sp__         var  1.1729530          NA        NA           NA</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5 ran_pars   1|site         var  0.0000000          NA        NA           NA</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6 ran_pars residual         var  3.2656287          NA        NA           NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>     effect    group        term   estimate   std.error  statistic      p.value</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    fixed     &lt;NA&gt; (Intercept) -0.1910424 0.392341396 -0.4869291 0.6263086111</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2    fixed     &lt;NA&gt;       shade  0.0226918 0.006725212  3.3741393 0.0007404688</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 ran_pars     1|sp         var  0.7389079          NA         NA           NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 ran_pars   1|sp__         var  0.0000000          NA         NA           NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 ran_pars   1|site         var  0.0000000          NA         NA           NA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6 ran_pars residual         var  3.2600851          NA         NA           NA</span>
 <span class="r-in"><span><span class="fu"><a href="https://generics.r-lib.org/reference/glance.html" class="external-link">glance</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   nobs    sigma    logLik      AIC      BIC DIC WAIC df.residual</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1  225 1.807105 -467.4094 946.8188 967.3154  NA   NA         219</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1  225 1.805571 -463.3201 938.6402 959.1368  NA   NA         219</span>
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
 <span class="r-in"><span><span class="co"># the same model with 10 candidate trees, combined with Rubin's rules</span></span></span>
 <span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/ns-load.html" class="external-link">requireNamespace</a></span><span class="op">(</span><span class="st">"mice"</span>, quietly <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
@@ -189,19 +189,19 @@ log-likelihood of INLA as <code>logLik</code>, with <code>DIC</code> and <code>W
 <span class="r-in"><span><span class="op">}</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="fu">mice</span><span class="fu">::</span><span class="fu"><a href="https://amices.org/mice/reference/pool.html" class="external-link">pool</a></span><span class="op">(</span><span class="fu">mice</span><span class="fu">::</span><span class="fu"><a href="https://amices.org/mice/reference/as.mira.html" class="external-link">as.mira</a></span><span class="op">(</span><span class="va">fits</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          term   estimate   std.error  statistic      df      p.value</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 (Intercept) -0.1765986 1.162958550 -0.1518529 216.284 0.8794444982</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2       shade  0.0226918 0.006736481  3.3684948 217.027 0.0008942001</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 (Intercept) -0.1910424 0.392341394 -0.4869291 217.027 0.6268000193</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2       shade  0.0226918 0.006725212  3.3741393 217.027 0.0008769658</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>

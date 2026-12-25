@@ -128,15 +128,15 @@ effects), <code>.se.fit</code> (with <code>se_fit = TRUE</code>), and for the da
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="va">shade</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  data <span class="op">=</span> <span class="va">dat</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://generics.r-lib.org/reference/augment.html" class="external-link">augment</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   freq shade          sp  site  .fitted     .resid    .fixed</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1    0  20.9 Acer_rubrum s3293 2.884917 -2.8849170 0.2020856</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2    3  45.1 Acer_rubrum s3294 3.434059 -0.4340586 0.7512273</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3    8  58.9 Acer_rubrum s3295 3.747206  4.2527945 1.0643741</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4    0  19.7 Acer_rubrum s3296 2.857687 -2.8576868 0.1748555</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5    0  56.6 Acer_rubrum s3297 3.695014 -3.6950144 1.0121830</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6   15  87.0 Acer_rubrum s3299 4.384845 10.6151548 1.7020138</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    0  20.9 Acer_rubrum s3293 2.790252 -2.7902525 0.2832163</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2    3  45.1 Acer_rubrum s3294 3.339394 -0.3393941 0.8323579</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3    8  58.9 Acer_rubrum s3295 3.652541  4.3474590 1.1455048</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4    0  19.7 Acer_rubrum s3296 2.763022 -2.7630223 0.2559861</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5    0  56.6 Acer_rubrum s3297 3.600350 -3.6003499 1.0933136</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6   15  87.0 Acer_rubrum s3299 4.290181 10.7098193 1.7831444</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

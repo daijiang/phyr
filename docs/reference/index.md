@@ -51,6 +51,28 @@ relationships.
 
 Functions to fit PGLMMs.
 
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) :
+  Phylogenetic Generalized Linear Mixed Model for Community Data
+
+- [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)
+  : Settings of the optimizer and of INLA for pglmm()
+
+- [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`predict(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`residuals(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`fitted(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`simulate(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`model.frame(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  : Phylogenetic Generalized Linear Mixed Model for Comparative Data
+
+- [`pglmm-packages`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
+  [`pglmm-marginal-effects`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
+  [`pglmm-emmeans`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
+  [`pglmm-marginaleffects`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
+  [`pglmm-ggeffects`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
+  : Marginal effects, effect plots and tables of pglmm() models with
+  other packages
+
 - [`pglmm-bayes`](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)
   : Bayesian fits of pglmm() with INLA
 
@@ -73,22 +95,11 @@ Functions to fit PGLMMs.
 - [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
   : Testing statistical significance of random effect
 
-- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) :
-  Phylogenetic Generalized Linear Mixed Model for Community Data
-
 - [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
   : Autocorrelation in time (AR1) for a random term of pglmm()
 
 - [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
   : Parametric bootstrap likelihood ratio test of nested models
-
-- [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  [`predict(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  [`residuals(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  [`fitted(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  [`simulate(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  [`model.frame(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  : Phylogenetic Generalized Linear Mixed Model for Comparative Data
 
 - [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
   [`print(`*`<pglmm_heterogeneity>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)

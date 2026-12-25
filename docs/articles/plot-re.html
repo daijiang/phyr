@@ -197,31 +197,31 @@ the random terms.</p>
 <span><span class="co"># fit a model</span></span>
 <span><span class="va">mod_1</span> <span class="op">=</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">Y</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">+</span> <span class="va">env</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="va">env</span><span class="op">|</span><span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span><span class="op">|</span><span class="va">sp__</span><span class="op">@</span><span class="va">site</span><span class="op">)</span>,</span>
 <span>              data <span class="op">=</span> <span class="va">d</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">## boundary (singular) fit: the variances of 1|sp, env|sp are (close to) zero; see ?pglmm_is_singular</span></span>
+<span><span class="co">## boundary (singular) fit: the variances of 1|sp, 1|site, env|sp are (close to) zero; see ?pglmm_is_singular</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">mod_1</span><span class="op">)</span></span>
-<span><span class="co">## Linear mixed model fit by restricted maximum likelihood</span></span>
+<span><span class="co">## Linear mixed model fit by maximum likelihood</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Formula: Y ~ 1 + env + (1 | sp__) + (1 | site) + (env | sp__) + (1 | sp__@site)</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## logLik    AIC    BIC </span></span>
-<span><span class="co">## -67.67 153.33 167.33 </span></span>
+<span><span class="co">## -68.61 155.23 169.23 </span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Random effects:</span></span>
 <span><span class="co">##             Variance Std.Dev</span></span>
-<span><span class="co">## 1|sp         0.00000  0.0000</span></span>
-<span><span class="co">## 1|sp__       0.91482  0.9565</span></span>
-<span><span class="co">## 1|site       0.09007  0.3001</span></span>
-<span><span class="co">## env|sp       0.00000  0.0000</span></span>
-<span><span class="co">## env|sp__     1.04035  1.0200</span></span>
-<span><span class="co">## 1|sp__@site  1.27055  1.1272</span></span>
-<span><span class="co">## residual     1.23660  1.1120</span></span>
+<span><span class="co">## 1|sp          0.0000  0.0000</span></span>
+<span><span class="co">## 1|sp__        0.6189  0.7867</span></span>
+<span><span class="co">## 1|site        0.0000  0.0000</span></span>
+<span><span class="co">## env|sp        0.0000  0.0000</span></span>
+<span><span class="co">## env|sp__      0.7472  0.8644</span></span>
+<span><span class="co">## 1|sp__@site   1.3415  1.1582</span></span>
+<span><span class="co">## residual      1.2458  1.1161</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Number of observations: 35; groups: sp, 7; site, 5</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Fixed effects:</span></span>
-<span><span class="co">##              Value Std.Error Zscore  Pvalue   </span></span>
-<span><span class="co">## (Intercept) 0.2443    0.6904  0.354 0.72347   </span></span>
-<span><span class="co">## env         2.0207    0.6918  2.921 0.00349 **</span></span>
+<span><span class="co">##              Value Std.Error Zscore   Pvalue    </span></span>
+<span><span class="co">## (Intercept) 0.2282    0.5996  0.381 0.703572    </span></span>
+<span><span class="co">## env         2.0105    0.6052  3.322 0.000893 ***</span></span>
 <span><span class="co">## ---</span></span>
 <span><span class="co">## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span></code></pre></div>
 </div>

@@ -23,29 +23,13 @@ pglmm_compare(
   family = "gaussian",
   data = list(),
   phy,
-  REML = TRUE,
-  optimizer = NULL,
+  REML = FALSE,
   add.obs.re = TRUE,
   verbose = FALSE,
-  cpp = TRUE,
   bayes = FALSE,
-  reltol = 10^-6,
-  maxit = 500,
-  tol.pql = 10^-6,
-  maxit.pql = 200,
-  marginal.summ = "mean",
-  calc.DIC = TRUE,
   prior = "pc.prior.auto",
   prior_alpha = 0.1,
   prior_mu = 1,
-  ML.init = FALSE,
-  s2.init = 1,
-  B.init = NULL,
-  calc.WAIC = TRUE,
-  bayes_options = NULL,
-  posterior.sample = TRUE,
-  return.fitted.marginals = TRUE,
-  sparse = NULL,
   standardize_cov = c("diag", "det", "none"),
   method = c("Laplace", "PQL"),
   weights = NULL,
@@ -53,7 +37,9 @@ pglmm_compare(
   subset = NULL,
   contrasts = NULL,
   samp_var = NULL,
-  offset = NULL
+  offset = NULL,
+  control = pglmm_control(),
+  ...
 )
 
 # S3 method for class 'pglmm_compare'
@@ -126,31 +112,22 @@ model.frame(formula, ...)
 
 - REML:
 
-  Whether REML or ML is used for model fitting the random effects.
-  Ignored if `bayes = TRUE`. For the families other than gaussian, with
-  `method = "Laplace"` (the default), `REML = TRUE` integrates the fixed
-  effects out of the likelihood with the Laplace approximation too (as
-  `glmmTMB(REML = TRUE)`); use `REML = FALSE` for maximum likelihood
-  estimates, comparable with
-  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html) and
-  `glmmTMB()`.
-
-- optimizer:
-
-  Optimizer to use. Options: `"lbfgs"` (L-BFGS with analytic gradient;
-  default for Gaussian, also available for binomial/Poisson),
-  `"nelder-mead-nlopt"` (default for binomial/Poisson), `"bobyqa"`,
-  `"Nelder-Mead"`, `"subplex"`, or `"nlminb"` (the same as `"lbfgs"`).
-  `"Nelder-Mead"` is from the stats package; all others are from the
-  nloptr package. With `sparse = TRUE`, the default (and `"lbfgs"`) is
-  [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) with the analytic
-  gradient of the likelihood (see `sparse`); `"subplex"`,
-  `"nelder-mead-nlopt"`, `"Nelder-Mead"` (both the Nelder-Mead algorithm
-  of nloptr) and `"bobyqa"` are derivative-free, and the optimizer is
-  restarted from its solution until the likelihood does not improve (for
-  gaussian models; for binomial and poisson models, each PQL iteration
-  already starts the optimizer from the previous solution). Ignored if
-  `bayes = TRUE` or `method = "Laplace"`.
+  Whether to fit the model by restricted maximum likelihood (`TRUE`) or
+  by maximum likelihood (`FALSE`, the default since phyr 1.9.9, as
+  `glmmTMB()` and, for the families other than gaussian,
+  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html); it was
+  `TRUE` in earlier versions, as in
+  [`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html)).
+  Log-likelihoods, `AIC` and `BIC` by maximum likelihood can be compared
+  between models with different fixed effects. `REML = TRUE` gives less
+  biased variances (those by maximum likelihood are too small, mostly
+  with few levels of the grouping variables or many fixed effects), and
+  is a better choice when the variances are the question. For the
+  families other than gaussian, with `method = "Laplace"` (the default),
+  it integrates the fixed effects out of the likelihood with the Laplace
+  approximation too (as `glmmTMB(REML = TRUE)`). Ignored if
+  `bayes = TRUE` (except by the fit of `ML.init`, see
+  [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)).
 
 - add.obs.re:
 
@@ -170,76 +147,12 @@ model.frame(formula, ...)
   running estimates of the parameters are printed at each evaluation
   during the optimization.
 
-- cpp:
-
-  Whether to use C++ function for optim. Default is TRUE. Only used by
-  the dense code (`sparse = FALSE`, which is the default only for models
-  that the sparse code does not support, see `sparse`); ignored if
-  `bayes = TRUE`, `sparse = TRUE` or `method = "Laplace"` (and thus for
-  the families other than gaussian, binomial and poisson): these models
-  are fitted with R code, with the sparse Cholesky factorizations of the
-  Matrix package (CHOLMOD).
-
 - bayes:
 
   Whether to fit a Bayesian version of the PGLMM using `r-inla` (see the
   argument `bayes` of
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) for
   when to use it).
-
-- reltol:
-
-  A control parameter dictating the relative tolerance for convergence
-  in the optimization; see
-  [`optim`](https://rdrr.io/r/stats/optim.html). By default `1e-10`
-  (`1e-8` with the derivative-free optimizers of `sparse = TRUE`; the
-  value in the usage, `1e-6`, is not used unless given), for each run of
-  the optimizer, including each PQL iteration of binomial and poisson
-  models; with `bayes = TRUE`, the maximum likelihood fit of `ML.init`
-  uses the default of `bayes = FALSE`. With `method = "Laplace"`, the
-  relative tolerance of
-  [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) (default `1e-10`);
-  `maxit` is then its maximum number of iterations and evaluations.
-
-- maxit:
-
-  A control parameter dictating the maximum number of iterations in the
-  optimization; see [`optim`](https://rdrr.io/r/stats/optim.html).
-
-- tol.pql:
-
-  A control parameter dictating the tolerance for convergence in the PQL
-  estimates of the mean components of the GLMM. Ignored if
-  `family = "gaussian"`, `bayes = TRUE`, or `method = "Laplace"`.
-
-- maxit.pql:
-
-  A control parameter dictating the maximum number of iterations in the
-  PQL estimates of the mean components of the GLMM. Ignored if
-  `family = "gaussian"`, `bayes = TRUE`, or `method = "Laplace"`.
-
-- marginal.summ:
-
-  Summary statistic to use for the estimate of coefficients when doing a
-  Bayesian PGLMM (when `bayes = TRUE`). Options are: "mean", "median",
-  or "mode", referring to different characterizations of the central
-  tendency of the Bayesian posterior marginal distributions. Ignored if
-  `bayes = FALSE`. With "median" or "mode",
-  [`predict()`](https://rdrr.io/r/stats/predict.html) of the data used
-  for the fit (the summary of the linear predictor of each observation)
-  differs from `predict(newdata = )` of the same data (the sum of the
-  summaries of its parts: fixed and random effects), as the median and
-  mode of a sum are not the sums of the medians and modes. With
-  `sparse_method = "flow"`, the medians and modes of the random effects
-  ([`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md), and
-  [`predict()`](https://rdrr.io/r/stats/predict.html) with `newdata`)
-  are those of samples of the posterior: use
-  [`set.seed()`](https://rdrr.io/r/base/Random.html) to reproduce them.
-
-- calc.DIC:
-
-  Should the Deviance Information Criterion be calculated and returned
-  when doing a Bayesian PGLMM? Ignored if `bayes = FALSE`.
 
 - prior:
 
@@ -267,112 +180,6 @@ model.frame(formula, ...)
   random effects. The prior is an exponential distribution where prob(sd
   \> mu) = alpha, where sd is the standard deviation of the random
   effect.
-
-- ML.init:
-
-  Only relevant if `bayes = TRUE`. Should maximum likelihood estimates
-  be calculated and used as initial values for the Bayesian model fit?
-  Sometimes this can be helpful, but it may not help (INLA can then find
-  another mode of the posterior); thus, we set the default to `FALSE`.
-  The estimates are those of the fit with `bayes = FALSE` and the sparse
-  code (with the Laplace approximation for the families other than
-  gaussian), for all families; with `sparse = FALSE`, of the dense code
-  for gaussian models, of PQL for binomial and poisson models, and of
-  the sparse code for the other families (only with random terms in the
-  formula). Zero-inflated models with `repulsion` use it unless
-  `ML.init` is given (see
-  [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)).
-
-- s2.init:
-
-  Initial estimate of s2 (default 1; `NULL` uses the defaults of
-  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)).
-
-- B.init:
-
-  Initial estimates of \\B\\, a matrix containing regression
-  coefficients in the model for the fixed effects. This matrix must have
-  `dim(B.init) = c(p + 1, 1)`, where `p` is the number of predictor
-  (independent) variables (an error is given otherwise); the first
-  element of `B` corresponds to the intercept, and the remaining
-  elements correspond in order to the predictor (independent) variables
-  in the formula. If `B.init` is not provided, these are estimated using
-  [`lm`](https://rdrr.io/r/stats/lm.html) or
-  [`glm`](https://rdrr.io/r/stats/glm.html) assuming no phylogenetic
-  signal. A better approach might be to run
-  [`lmer`](https://rdrr.io/pkg/lme4/man/lmer.html) and use the output
-  fixed effects for `B.init`. It is not used with `bayes = TRUE` (a
-  warning is given): INLA starts the fixed effects from its own initial
-  values (`s2.init` and `ML.init` give the initial values of the
-  variances), except that with `ML.init = TRUE`, it starts the fit by
-  maximum likelihood of binomial, gaussian and poisson models.
-
-- calc.WAIC:
-
-  Should the WAIC be calculated and returned when doing a Bayesian
-  PGLMM? Ignored if `bayes = FALSE`.
-
-- bayes_options:
-
-  Additional options to pass to INLA when `bayes = TRUE`. A named list
-  where the names correspond to parameters in the `inla` function. One
-  special option is `diagonal`: if an element in the list is named
-  `diagonal`, INLA adds its value to the diagonal of every
-  random-effects precision matrix, which can help with numerical
-  stability when the model is ill-conditioned (try
-  `list(diagonal = 1e-4)` if you see many warnings). To use multiple CPU
-  cores, pass `list(num.threads = 4)` (or however many cores are
-  available); this is often the single most effective way to speed up
-  INLA. Any `control.compute` entries supplied here override the
-  defaults set by `posterior.sample` and `return.fitted.marginals`. The
-  priors of the fixed effects (`control.fixed`) are normal: flat for the
-  intercept, and for each other column \\x_j\\ of the model matrix with
-  a standard deviation of \\100 s / sd(x_j)\\, with \\s\\ the root mean
-  square of the response for gaussian models and 1 (the scale of the
-  link function) for the other families; this is flat compared with any
-  plausible effect, whatever the units of the covariates, but proper, so
-  that marginal likelihoods of models with different fixed effects can
-  be compared. `control.fixed = list(prec = , prec.intercept = )` sets
-  other precisions. For zero-inflated models with `repulsion`,
-  `control.inla = list(cmin = 0)` is set unless `control.inla$cmin` is
-  given (see `ML.init`).
-
-- posterior.sample:
-
-  Logical (default `TRUE`). Only used when `bayes = TRUE`. When `TRUE`,
-  INLA stores the full joint posterior configuration
-  (`control.compute = list(config = TRUE)`), which
-  [`simulate`](https://rdrr.io/r/stats/simulate.html) needs with
-  `full = TRUE` (or without `return.fitted.marginals`), and
-  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) with
-  `sparse_method = "flow"` for the summaries other than the posterior
-  mean. Set to `FALSE` to skip this storage and speed up fitting when
-  posterior simulation is not needed.
-
-- return.fitted.marginals:
-
-  Logical (default `TRUE`). Only used when `bayes = TRUE`. When `TRUE`,
-  INLA computes and returns the marginal posterior distributions of all
-  fitted values
-  (`control.compute = list(return.marginals.predictor = TRUE)`), which
-  [`simulate`](https://rdrr.io/r/stats/simulate.html) with
-  `full = FALSE` draws from (without them, it draws from the joint
-  posterior, as with `full = TRUE`). Set to `FALSE` to skip this
-  computation and speed up fitting when simulation is not needed. If
-  both `posterior.sample` and `return.fitted.marginals` are `FALSE`,
-  INLA runs at maximum speed but
-  [`simulate()`](https://rdrr.io/r/stats/simulate.html) will not work on
-  the fitted model.
-
-- sparse:
-
-  Whether to fit the model with the sparse precision matrix of the
-  phylogeny, which is much faster for large phylogenies (see Details and
-  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)). The
-  default, `NULL`, is `TRUE` (it was `FALSE` before phyr 1.5.0);
-  `sparse = FALSE` uses the dense covariance matrix, returned in
-  `vcv.phy`, for gaussian models, `method = "PQL"` and `bayes = TRUE`
-  (`method = "Laplace"` always uses the sparse precision matrix).
 
 - standardize_cov:
 
@@ -525,6 +332,18 @@ model.frame(formula, ...)
   It is the offset of the conditional model; the `ziformula` can have
   its own [`offset()`](https://rdrr.io/r/stats/offset.html) terms.
 
+- control:
+
+  The settings of the optimizer and of INLA, from
+  [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md),
+  e.g. `control = pglmm_control(optimizer = "bobyqa")`. Most models do
+  not need them.
+
+- ...:
+
+  Additional arguments passed to
+  [`predict.communityPGLMM()`](https://daijiang.github.io/phyr/reference/predict.communityPGLMM.md).
+
 - object:
 
   A fitted model with class pglmm_compare.
@@ -535,11 +354,6 @@ model.frame(formula, ...)
   [`predict.communityPGLMM()`](https://daijiang.github.io/phyr/reference/predict.communityPGLMM.md).
   The species are the row names of `newdata` (or its column `sp`), which
   must be tip labels of `phy`; with `re.form = NA`, they are not needed.
-
-- ...:
-
-  Additional arguments passed to
-  [`predict.communityPGLMM()`](https://daijiang.github.io/phyr/reference/predict.communityPGLMM.md).
 
 - nsim, seed:
 
@@ -723,7 +537,7 @@ underestimates the phylogenetic variance (and with it the phylogenetic
 signal) for binary data; see the argument `method` of
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md). The
 estimates are then the same as those of `glmmTMB()` with a phylogenetic
-covariance matrix (`propto()`), with `REML = FALSE`.
+covariance matrix (`propto()`).
 
 **Large phylogenies.** With `sparse = TRUE`, the model is fitted with
 the sparse precision matrix of the phylogeny (including its internal
@@ -731,8 +545,8 @@ nodes) instead of the dense covariance matrix of the species; the
 likelihood is the same, but time and memory grow about linearly with the
 number of species, so data with tens of thousands of species can be
 fitted. See the argument `sparse` of
-[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) for
-details. The covariance matrix `vcv.phy` is then not formed (it is
+[`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)
+for details. The covariance matrix `vcv.phy` is then not formed (it is
 `NULL`); the same with `method = "Laplace"`.
 
 ## References
@@ -782,78 +596,6 @@ sim.dat$Y <- ape::binaryPGLMM.sim(Y ~ X1, phy = phy, data=sim.dat, s2 = 1,
 # Fit model
 fit <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat)
 fit
-#> Generalized linear mixed model for binomial data fit by Laplace approximation (restricted maximum likelihood)
-#> 
-#> Formula: Y ~ X1
-#> 
-#> logLik    AIC    BIC 
-#> -64.42 134.85 142.66 
-#> 
-#> Phylogenetic random effects variance (s2):
-#>    Variance Std.Dev
-#> s2    4.076   2.019
-#> 
-#> Number of species: 100
-#> 
-#> Test of phylogenetic signal (H0: s2 = 0, likelihood ratio test):
-#>        LR        df        Pr 
-#> 1.220e+01 1.000e+00 2.387e-04 
-#> 
-#> Fixed effects:
-#>               Value Std.Error Zscore Pvalue
-#> (Intercept) -0.5566    1.0924 -0.509  0.610
-#> X1           0.8163    0.5208  1.567  0.117
-#> 
-
-# test of phylogenetic signal (also printed above)
-fit$LRT
-#> $LR
-#> [1] 12.2021
-#> 
-#> $df
-#> [1] 1
-#> 
-#> $Pr
-#> [1] 0.0002386783
-#> 
-#> $method
-#> [1] "profile"
-#> 
-# methods of pglmm() models
-fixef(fit)
-#>                  Value Std.Error    Zscore    Pvalue
-#> (Intercept) -0.5565818  1.092421 -0.509494 0.6104060
-#> X1           0.8163082  0.520779  1.567475 0.1170036
-VarCorr(fit)
-#>        Variance  Std.Dev
-#> 1|sp__ 4.076217 2.018964
-head(ranef(fit, condVar = TRUE)[["1|sp__"]])
-#>    sp   estimate        se
-#> 1 t17 -1.0173818 0.7977098
-#> 2 t27 -1.0174330 0.7977095
-#> 3 t48 -0.4828661 0.7019497
-#> 4 t50 -0.4426093 0.7020458
-#> 5  t4 -0.4891126 0.7026035
-#> 6 t35 -0.4485403 0.7026903
-predict(fit, newdata = sim.dat[1:3, ], type = "response")
-#>         Y_hat
-#> t17 0.4951525
-#> t27 0.4963952
-#> t48 0.5675239
-
-# the same model fitted by PQL with the dense covariance matrix (the defaults
-# before phyr 1.5.0; PQL underestimates the phylogenetic variance of binary data)
-fit_pql <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
-                         method = "PQL", sparse = FALSE)
-cbind(Laplace = fit$B[, 1], PQL = fit_pql$B[, 1])
-#>                Laplace        PQL
-#> (Intercept) -0.5565818 -0.5221819
-#> X1           0.8163082  0.7609501
-
-# maximum likelihood estimates (REML = FALSE), as glmmTMB()
-fit_ml <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
-                        REML = FALSE)
-fit_ml
 #> Generalized linear mixed model for binomial data fit by Laplace approximation (maximum likelihood)
 #> 
 #> Formula: Y ~ X1
@@ -879,13 +621,85 @@ fit_ml
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
 
+# test of phylogenetic signal (also printed above)
+fit$LRT
+#> $LR
+#> [1] 7.333359
+#> 
+#> $df
+#> [1] 1
+#> 
+#> $Pr
+#> [1] 0.003384322
+#> 
+#> $method
+#> [1] "profile"
+#> 
+# methods of pglmm() models
+fixef(fit)
+#>                  Value Std.Error     Zscore     Pvalue
+#> (Intercept) -0.5641943 0.8948794 -0.6304696 0.52838735
+#> X1           0.8054733 0.4885699  1.6486346 0.09922251
+VarCorr(fit)
+#>        Variance  Std.Dev
+#> 1|sp__ 2.572088 1.603773
+head(ranef(fit, condVar = TRUE)[["1|sp__"]])
+#>    sp   estimate        se
+#> 1 t17 -0.8111208 0.6980445
+#> 2 t27 -0.8111526 0.6980462
+#> 3 t48 -0.4393677 0.6285676
+#> 4 t50 -0.4138671 0.6286148
+#> 5  t4 -0.4433155 0.6289703
+#> 6 t35 -0.4176200 0.6290086
+predict(fit, newdata = sim.dat[1:3, ], type = "response")
+#>         Y_hat
+#> t17 0.5395730
+#> t27 0.5407961
+#> t48 0.5720544
+
+# the same model fitted by PQL with the dense covariance matrix (the defaults
+# before phyr 1.5.0; PQL underestimates the phylogenetic variance of binary data)
+fit_pql <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
+                         method = "PQL", sparse = FALSE)
+cbind(Laplace = fit$B[, 1], PQL = fit_pql$B[, 1])
+#>                Laplace        PQL
+#> (Intercept) -0.5641943 -0.4758757
+#> X1           0.8054733  0.6912391
+
+# restricted maximum likelihood estimates, whose variances are less biased
+fit_reml <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
+                          REML = TRUE)
+fit_reml
+#> Generalized linear mixed model for binomial data fit by Laplace approximation (restricted maximum likelihood)
+#> 
+#> Formula: Y ~ X1
+#> 
+#> logLik    AIC    BIC 
+#> -64.42 134.85 142.66 
+#> 
+#> Phylogenetic random effects variance (s2):
+#>    Variance Std.Dev
+#> s2    4.076   2.019
+#> 
+#> Number of species: 100
+#> 
+#> Test of phylogenetic signal (H0: s2 = 0, likelihood ratio test):
+#>        LR        df        Pr 
+#> 1.220e+01 1.000e+00 2.387e-04 
+#> 
+#> Fixed effects:
+#>               Value Std.Error Zscore Pvalue
+#> (Intercept) -0.5566    1.0924 -0.509  0.610
+#> X1           0.8163    0.5208  1.567  0.117
+#> 
+
 # Compare with `binaryPGLMM`, whose s2 is on the scale of a covariance matrix
 # with a determinant of one (standardize_cov = "det")
 ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #> 
 #> 
 #> Call:Y ~ X1
-#> <environment: 0x7a4571fc78>
+#> <environment: 0x77446f80b0>
 #> 
 #> Random effect (phylogenetic signal s2):
 #>     s2       Pr

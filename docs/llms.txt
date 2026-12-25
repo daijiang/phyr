@@ -182,7 +182,7 @@ phylogenetic nested term:
 ``` r
 
 fit <- pglmm(biomass ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site),
-             data = dat, cov_ranef = list(sp = phy), REML = FALSE)
+             data = dat, cov_ranef = list(sp = phy))
 fit
 ## Linear mixed model fit by maximum likelihood
 ## 
@@ -219,7 +219,7 @@ confint(fit)
 ## residual    0.95141004 1.0839743
 # do related species have similar biomass at the same site? likelihood ratio test
 fit0 <- pglmm(biomass ~ shade + (1 | sp__) + (1 | site),
-              data = dat, cov_ranef = list(sp = phy), REML = FALSE)
+              data = dat, cov_ranef = list(sp = phy))
 anova(fit0, fit)
 ## fit0: biomass ~ shade + (1 | sp__) + (1 | site)
 ## fit: biomass ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site)
@@ -236,7 +236,7 @@ A generalized linear mixed model for the presences:
 ``` r
 
 pglmm(pres ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site),
-      data = dat, family = "binomial", cov_ranef = list(sp = phy), REML = FALSE)
+      data = dat, family = "binomial", cov_ranef = list(sp = phy))
 ## Generalized linear mixed model for binomial data fit by Laplace approximation (maximum likelihood)
 ## 
 ## Formula: pres ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site)
@@ -296,7 +296,7 @@ d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:20))
 d$x <- rnorm(nrow(d))
 d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x))
 fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
-             cov_ranef = list(sp = phy), REML = FALSE)
+             cov_ranef = list(sp = phy))
 ```
 
 # Citation
@@ -378,6 +378,28 @@ relationships.
 
 Functions to fit PGLMMs.
 
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) :
+  Phylogenetic Generalized Linear Mixed Model for Community Data
+
+- [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)
+  : Settings of the optimizer and of INLA for pglmm()
+
+- [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`predict(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`residuals(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`fitted(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`simulate(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`model.frame(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  : Phylogenetic Generalized Linear Mixed Model for Comparative Data
+
+- [`pglmm-packages`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
+  [`pglmm-marginal-effects`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
+  [`pglmm-emmeans`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
+  [`pglmm-marginaleffects`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
+  [`pglmm-ggeffects`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
+  : Marginal effects, effect plots and tables of pglmm() models with
+  other packages
+
 - [`pglmm-bayes`](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)
   : Bayesian fits of pglmm() with INLA
 
@@ -400,22 +422,11 @@ Functions to fit PGLMMs.
 - [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
   : Testing statistical significance of random effect
 
-- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) :
-  Phylogenetic Generalized Linear Mixed Model for Community Data
-
 - [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
   : Autocorrelation in time (AR1) for a random term of pglmm()
 
 - [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
   : Parametric bootstrap likelihood ratio test of nested models
-
-- [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  [`predict(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  [`residuals(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  [`fitted(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  [`simulate(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  [`model.frame(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
-  : Phylogenetic Generalized Linear Mixed Model for Comparative Data
 
 - [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
   [`print(`*`<pglmm_heterogeneity>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)

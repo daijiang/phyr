@@ -113,31 +113,31 @@ head(d)
 # fit a model
 mod_1 = pglmm(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
               data = d, cov_ranef = list(sp = phy))
-## boundary (singular) fit: the variances of 1|sp, env|sp are (close to) zero; see ?pglmm_is_singular
+## boundary (singular) fit: the variances of 1|sp, 1|site, env|sp are (close to) zero; see ?pglmm_is_singular
 summary(mod_1)
-## Linear mixed model fit by restricted maximum likelihood
+## Linear mixed model fit by maximum likelihood
 ## 
 ## Formula: Y ~ 1 + env + (1 | sp__) + (1 | site) + (env | sp__) + (1 | sp__@site)
 ## 
 ## logLik    AIC    BIC 
-## -67.67 153.33 167.33 
+## -68.61 155.23 169.23 
 ## 
 ## Random effects:
 ##             Variance Std.Dev
-## 1|sp         0.00000  0.0000
-## 1|sp__       0.91482  0.9565
-## 1|site       0.09007  0.3001
-## env|sp       0.00000  0.0000
-## env|sp__     1.04035  1.0200
-## 1|sp__@site  1.27055  1.1272
-## residual     1.23660  1.1120
+## 1|sp          0.0000  0.0000
+## 1|sp__        0.6189  0.7867
+## 1|site        0.0000  0.0000
+## env|sp        0.0000  0.0000
+## env|sp__      0.7472  0.8644
+## 1|sp__@site   1.3415  1.1582
+## residual      1.2458  1.1161
 ## 
 ## Number of observations: 35; groups: sp, 7; site, 5
 ## 
 ## Fixed effects:
-##              Value Std.Error Zscore  Pvalue   
-## (Intercept) 0.2443    0.6904  0.354 0.72347   
-## env         2.0207    0.6918  2.921 0.00349 **
+##              Value Std.Error Zscore   Pvalue    
+## (Intercept) 0.2282    0.5996  0.381 0.703572    
+## env         2.0105    0.6052  3.322 0.000893 ***
 ## ---
 ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```

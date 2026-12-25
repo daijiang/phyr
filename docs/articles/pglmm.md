@@ -64,26 +64,26 @@ terms” of
 
 fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
 summary(fit)
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: y ~ x + (1 | sp__) + (1 | site)
 #> 
 #> logLik    AIC    BIC 
-#>  -1386   2784   2813 
+#>  -1383   2779   2807 
 #> 
 #> Random effects:
 #>          Variance Std.Dev
-#> 1|sp      0.12880  0.3589
-#> 1|sp__    0.09775  0.3126
-#> 1|site    0.40625  0.6374
-#> residual  1.11889  1.0578
+#> 1|sp      0.13018  0.3608
+#> 1|sp__    0.07834  0.2799
+#> 1|site    0.39328  0.6271
+#> residual  1.11761  1.0572
 #> 
 #> Number of observations: 900; groups: sp, 60; site, 15
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore Pvalue    
-#> (Intercept) -0.49407   0.26762 -1.846 0.0649 .  
-#> x            0.30553   0.03443  8.875 <2e-16 ***
+#> (Intercept) -0.48979   0.25082 -1.953 0.0508 .  
+#> x            0.30552   0.03441  8.880 <2e-16 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -101,7 +101,7 @@ species that is phylogenetic, a measure of phylogenetic signal, is then:
 v <- VarCorr(fit)
 v_sp <- v[c("1|sp", "1|sp__"), "Variance"]
 v_sp[2] / sum(v_sp)
-#> [1] 0.4314616
+#> [1] 0.3756919
 ```
 
 With `standardize_cov = "det"` (as in Ives and Helmus 2011), the matrix
@@ -168,8 +168,8 @@ The families of
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) (and
 [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)),
 with what each supports. With `bayes = FALSE` (the default), models are
-fitted by maximum likelihood (`REML = FALSE`) or restricted maximum
-likelihood (`REML = TRUE`, the default); the estimates are those of the
+fitted by maximum likelihood (`REML = FALSE`, the default) or restricted
+maximum likelihood (`REML = TRUE`); the estimates are those of the
 package in the last column (checked in the tests of phyr, also for
 nested phylogenetic terms such as `(1 | sp__@site)`, which those
 packages fit only with the full covariance matrix of the observations).
@@ -197,11 +197,14 @@ Notes:
   `bayes = FALSE` and `bayes = TRUE`.
 - An observation-level random term `1|obs` is added to poisson models
   and binomial models with trials (`add.obs.re = TRUE`) to account for
-  overdispersion; the families with a dispersion parameter do not need
-  it. A nested term without phylogeny with one observation per
-  combination of its grouping variables (e.g. `(1 | sp@site)`) is such a
-  term: it replaces `1|obs`, and is dropped (with a warning) when it
-  cannot be estimated (gaussian and binary data).
+  overdispersion. `glmer()` and `glmmTMB()` do not add it: use
+  `add.obs.re = FALSE` to fit the same model. Its variance is at zero,
+  with a message, when the data have no overdispersion; the families
+  with a dispersion parameter do not need it. A nested term without
+  phylogeny with one observation per combination of its grouping
+  variables (e.g. `(1 | sp@site)`) is such a term: it replaces `1|obs`,
+  and is dropped (with a warning) when it cannot be estimated (gaussian
+  and binary data).
 - For the zero-inflated families,
   [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
   `predict(type = "response")` give the mean of the response,
@@ -233,29 +236,29 @@ with the negative binomial family (`"nbinomial"`, with its dispersion
 fit_nb <- pglmm(count ~ x + offset(log(effort)) + (1 | sp__) + (1 | site),
                 data = d, family = "nbinomial", cov_ranef = list(sp = phy))
 fit_nb
-#> Generalized linear mixed model for negative binomial data fit by Laplace approximation (restricted maximum likelihood)
+#> Generalized linear mixed model for negative binomial data fit by Laplace approximation (maximum likelihood)
 #> 
 #> Formula: count ~ x + offset(log(effort)) + (1 | sp__) + (1 | site)
 #> 
 #> logLik    AIC    BIC 
-#>  -1244   2501   2529 
+#>  -1242   2495   2524 
 #> 
 #> Dispersion parameter of the negative binomial distribution (theta):
 #> theta 
-#> 2.271 
+#> 2.282 
 #> 
 #> Random effects:
 #>        Variance Std.Dev
-#> 1|sp     0.1542  0.3926
-#> 1|sp__   0.1284  0.3584
-#> 1|site   0.4073  0.6382
+#> 1|sp     0.1543  0.3929
+#> 1|sp__   0.1085  0.3294
+#> 1|site   0.3957  0.6291
 #> 
 #> Number of observations: 900; groups: sp, 60; site, 15
 #> 
 #> Fixed effects:
-#>                Value Std.Error Zscore   Pvalue    
-#> (Intercept) -0.48763   0.29487 -1.654   0.0982 .  
-#> x            0.21311   0.03973  5.364 8.15e-08 ***
+#>               Value Std.Error Zscore   Pvalue    
+#> (Intercept) -0.5042    0.2797 -1.802   0.0715 .  
+#> x            0.2162    0.0400  5.403 6.54e-08 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -296,9 +299,9 @@ set.seed(5)
 d5 <- data.frame(sp = rep(phy$tip.label, each = 8), temp = runif(8 * nsp, 0, 10))
 u5 <- as.vector(t(chol(ape::vcv(phy, corr = TRUE))) %*% rnorm(nsp, sd = 0.5))
 d5$y <- 2 * exp(-(d5$temp - 6)^2 / 8) + rep(u5, each = 8) + rnorm(nrow(d5), sd = 0.5)
-fit_line <- pglmm(y ~ temp + (1 | sp__), data = d5, cov_ranef = list(sp = phy), REML = FALSE)
+fit_line <- pglmm(y ~ temp + (1 | sp__), data = d5, cov_ranef = list(sp = phy))
 #> boundary (singular) fit: the variance of 1|sp__ is (close to) zero; see ?pglmm_is_singular
-fit_ns <- pglmm(y ~ ns(temp, 4) + (1 | sp__), data = d5, cov_ranef = list(sp = phy), REML = FALSE)
+fit_ns <- pglmm(y ~ ns(temp, 4) + (1 | sp__), data = d5, cov_ranef = list(sp = phy))
 # is the effect a straight line? (which ns() includes)
 anova(fit_line, fit_ns)
 #> fit_line: y ~ temp + (1 | sp__)
@@ -330,9 +333,26 @@ With `bayes = FALSE`, the binomial, poisson and other non-gaussian
 families are fitted with the Laplace approximation of the likelihood
 (see the table above for the packages with the same estimates).
 
-With `REML = TRUE` (the default), the standard errors of the fixed
-effects of these models include the uncertainty of the estimated
-variances and dispersion parameters (as glmmTMB).
+Models are fitted by maximum likelihood by default (`REML = FALSE`,
+since phyr 1.9.9; it was `REML = TRUE`), as in `glmmTMB()` and
+[`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html), so that the
+log-likelihoods and AIC of models with different fixed effects can be
+compared. The variances estimated by maximum likelihood are a bit too
+small, mostly with few levels of the grouping variables: use
+`REML = TRUE` when the variances are the question, e.g. to measure
+phylogenetic signal. It is the default of
+[`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html). The standard
+errors of the fixed effects include the uncertainty of the estimated
+variances and dispersion parameters for the non-gaussian families, with
+both (as glmmTMB).
+
+Few models need other settings of the optimizer or of INLA. They are the
+arguments of
+[`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md),
+e.g. `pglmm(..., control = pglmm_control(optimizer = "bobyqa", s2.init = 0.1))`,
+and can also be given directly to
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md), as in
+earlier versions.
 
 Binomial and poisson models can also be fitted by penalized
 quasi-likelihood with `method = "PQL"`, which underestimates the
@@ -439,13 +459,13 @@ are hard to separate, both intervals are wide, and include zero.
 ``` r
 
 confint(fit)
-#>                   2.5 %     97.5 %
-#> (Intercept) -1.01860989 0.03046052
-#> x            0.23805031 0.37299987
-#> 1|sp         0.06455979 0.23166409
-#> 1|sp__       0.01389962 0.59281220
-#> 1|site       0.20103914 0.97022062
-#> residual     1.01750269 1.23421302
+#>                   2.5 %      97.5 %
+#> (Intercept) -0.98139216 0.001805763
+#> x            0.23808157 0.372951640
+#> 1|sp         0.06627431 0.232958394
+#> 1|sp__       0.01145448 0.444627040
+#> 1|site       0.19707417 0.917457564
+#> residual     1.01638322 1.232725077
 ```
 
 ### Comparing models
@@ -466,19 +486,19 @@ anova(fit0, fit)
 #> fit: y ~ x + (1 | sp__) + (1 | site)
 #> 
 #>      npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)   
-#> fit0    5 2792.2 2816.2 -1391.1   2782.2                        
-#> fit     6 2784.4 2813.2 -1386.2   2772.4 9.8333  1   0.001714 **
+#> fit0    5 2785.7 2809.7 -1387.8   2775.7                        
+#> fit     6 2778.6 2807.4 -1383.3   2766.6 9.0584  1   0.002615 **
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 pglmm_profile_LRT(fit, re.number = which(names(fit$ss) == "1|sp__"))
 #> $LR
-#> [1] 9.833295
+#> [1] 9.05843
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 0.0008569051
+#> [1] 0.001307432
 #> 
 #> $method
 #> [1] "profile"
@@ -522,11 +542,11 @@ observed <- d[!(d$sp == "sp1" & d$site == "s1"), ]
 fit_nested <- pglmm(y_nested ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = observed, cov_ranef = list(sp = phy))
 new <- data.frame(sp = "sp1", site = "s1", x = 0)
 predict(fit_nested, newdata = new, interval = "confidence")
-#>      Y_hat     lower      upper
-#> 1 -1.39582 -2.625759 -0.1658819
-predict(fit_nested, newdata = new, re.form = NA, interval = "confidence")
 #>       Y_hat     lower      upper
-#> 1 -0.720679 -1.541196 0.09983827
+#> 1 -1.390621 -2.620329 -0.1609142
+predict(fit_nested, newdata = new, re.form = NA, interval = "confidence")
+#>        Y_hat     lower      upper
+#> 1 -0.7190386 -1.480759 0.04268225
 ```
 
 New species are predicted from the phylogeny too, when `cov_ranef` of
@@ -545,8 +565,15 @@ and their covariance matrix, with the random effects at zero, as for
 lme4 models (for marginaleffects, use `re.form = NA` for that; by
 default, its predictions include the estimated random effects). With
 `bayes = TRUE`, emmeans and marginaleffects give credible intervals from
-samples of the posterior, without p-values. Until marginaleffects knows
-the class of phyr models, set an option first:
+samples of the posterior, without p-values. Curves of predictions, as
+tables or plots, are given by
+[`ggeffects::ggpredict()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html),
+and, without other packages, by
+[`predict()`](https://rdrr.io/r/stats/predict.html) with `re.form = NA`;
+see
+[`` ?`pglmm-packages` ``](https://daijiang.github.io/phyr/reference/pglmm-packages.md).
+Until marginaleffects knows the class of phyr models, set an option
+first:
 
 ``` r
 
@@ -663,33 +690,33 @@ d$abund <- ifelse(runif(nrow(d)) < zi, 0, rpois(nrow(d), exp(0.5 + eta)))
 fit_zi <- pglmm(abund ~ x + (1 | sp__) + (1 | site), data = d, family = "poisson",
                 ziformula = ~ z + hab, cov_ranef = list(sp = phy))
 summary(fit_zi)
-#> Generalized linear mixed model for zero-inflated poisson data fit by Laplace approximation (restricted maximum likelihood)
+#> Generalized linear mixed model for zero-inflated poisson data fit by Laplace approximation (maximum likelihood)
 #> 
 #> Formula: abund ~ x + (1 | sp__) + (1 | site)
 #> 
 #> logLik    AIC    BIC 
-#>  -1074   2164   2202 
+#>  -1071   2158   2196 
 #> 
 #> Zero-inflation model (logit link): ~z + hab
 #>             Estimate Std.Error Zscore   Pvalue    
-#> (Intercept)  -0.9742    0.2134 -4.565 4.99e-06 ***
-#> z             0.7608    0.1136  6.699 2.10e-11 ***
-#> habopen       1.0590    0.2475  4.279 1.88e-05 ***
+#> (Intercept)  -0.9719    0.2133 -4.557 5.20e-06 ***
+#> z             0.7607    0.1135  6.701 2.07e-11 ***
+#> habopen       1.0584    0.2473  4.279 1.88e-05 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 #> 
 #> Random effects:
 #>        Variance Std.Dev
-#> 1|sp    0.19907  0.4462
-#> 1|sp__  0.09211  0.3035
-#> 1|site  0.38541  0.6208
+#> 1|sp    0.19902  0.4461
+#> 1|sp__  0.07589  0.2755
+#> 1|site  0.37272  0.6105
 #> 
 #> Number of observations: 900; groups: sp, 60; site, 15
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore   Pvalue    
-#> (Intercept) 0.06337   0.27014  0.235    0.815    
-#> x           0.26934   0.03719  7.241 4.44e-13 ***
+#> (Intercept) 0.03812   0.25654  0.149    0.882    
+#> x           0.26674   0.03716  7.179 7.03e-13 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -739,35 +766,35 @@ ma$yi <- 0.2 + 0.3 * ma$temp + u_phy[match(ma$sp, phy$tip.label)] + u_study[ma$s
 fit_ma <- pglmm(yi ~ temp + (1 | sp__) + (1 | study), data = ma,
                 cov_ranef = list(sp = phy), samp_var = vi)
 summary(fit_ma)
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: yi ~ temp + (1 | sp__) + (1 | study)
 #> 
 #> logLik    AIC    BIC 
-#> -123.0  257.9  276.4 
+#> -120.2  252.3  270.8 
 #> 
 #> Random effects:
-#>           Variance Std.Dev
-#> 1|sp     0.0009891 0.03145
-#> 1|sp__   0.2429275 0.49288
-#> 1|study  0.0436150 0.20884
-#> residual 0.0000000 0.00000
+#>          Variance Std.Dev
+#> 1|sp     0.001471 0.03836
+#> 1|sp__   0.207059 0.45504
+#> 1|study  0.043284 0.20805
+#> residual 0.000000 0.00000
 #> 
 #> Heterogeneity (known sampling variances; typical sampling variance 0.1274):
-#>           Variance    I2  share
-#> 1|sp     0.0009891  0.2%   0.3%
-#> 1|sp__   0.2429275 58.5%  84.5%
-#> 1|study  0.0436150 10.5%  15.2%
-#> residual 0.0000000  0.0%   0.0%
-#> total    0.2875317 69.3% 100.0%
+#>          Variance    I2  share
+#> 1|sp     0.001471  0.4%   0.6%
+#> 1|sp__   0.207059 54.6%  82.2%
+#> 1|study  0.043284 11.4%  17.2%
+#> residual 0.000000  0.0%   0.0%
+#> total    0.251814 66.4% 100.0%
 #> Test of residual heterogeneity: QE(df = 159) = 447.7, p-value < 2.2e-16
 #> 
 #> Number of observations: 161; groups: sp, 60; study, 25
 #> 
 #> Fixed effects:
-#>               Value Std.Error Zscore   Pvalue    
-#> (Intercept) -0.3381    0.3175 -1.065    0.287    
-#> temp         0.2087    0.0317  6.584 4.59e-11 ***
+#>                Value Std.Error Zscore   Pvalue    
+#> (Intercept) -0.33275   0.29411 -1.131    0.258    
+#> temp         0.20821   0.03163  6.583 4.61e-11 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -824,10 +851,10 @@ factors (also those of `ziformula`):
 fit_s <- pglmm(y ~ x + hab + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy),
                subset = x > -1, contrasts = list(hab = "contr.sum"))
 fixef(fit_s)
-#>                   Value  Std.Error     Zscore       Pvalue
-#> (Intercept) -0.51859971 0.25589901 -2.0265796 4.270542e-02
-#> x            0.31937957 0.04940846  6.4640659 1.019265e-10
-#> hab1        -0.09585104 0.16330464 -0.5869462 5.572399e-01
+#>                   Value  Std.Error    Zscore       Pvalue
+#> (Intercept) -0.51195127 0.23673797 -2.162523 3.057789e-02
+#> x            0.31922889 0.04937016  6.466029 1.006115e-10
+#> hab1        -0.09577954 0.15499987 -0.617933 5.366195e-01
 ```
 
 ### Phylogenetic uncertainty

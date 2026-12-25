@@ -725,13 +725,14 @@ within 3e-6, and standard errors within 5e-5 (relative).</p>
 <h3 id="large-phylogenies">Large phylogenies<a class="anchor" aria-label="anchor" href="#large-phylogenies"></a>
 </h3>
 <p>The full model of the simulated data,
-<code>y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)</code>, with the
-defaults of <code><a href="../reference/pglmm.html">pglmm()</a></code> (REML, the Laplace approximation for
-binomial and poisson models, and the sparse code):</p>
+<code>y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)</code>, fitted
+by REML (the default of <code><a href="../reference/pglmm.html">pglmm()</a></code> before phyr 1.9.9), with
+the Laplace approximation for binomial and poisson models and the sparse
+code:</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim_data</span><span class="op">(</span><span class="fl">10000</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">pa</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">@</span><span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">d</span>,</span>
-<span>      family <span class="op">=</span> <span class="st">"binomial"</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">phy</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<span>      family <span class="op">=</span> <span class="st">"binomial"</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">phy</span><span class="op">)</span>, REML <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
 <table class="table">
 <thead><tr class="header">
 <th align="right">Species</th>
@@ -1161,7 +1162,7 @@ bound (0.002 lower).</p>
 </h3>
 <p>The model
 <code>y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)</code>, fitted
-by REML (<code>bayes = FALSE</code>, the default) and with INLA
+by REML (<code>bayes = FALSE, REML = TRUE</code>) and with INLA
 (<code>bayes = TRUE</code>, with its defaults:
 <code>prior = "pc.prior.auto"</code>,
 <code>posterior.sample = TRUE</code> and

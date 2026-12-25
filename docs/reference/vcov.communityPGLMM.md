@@ -51,9 +51,9 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 vcov(fit)
 #>              (Intercept)         shade
-#> (Intercept)  0.321943591 -2.023037e-03
-#> shade       -0.002023037  4.530539e-05
+#> (Intercept)  0.153931771 -2.019602e-03
+#> shade       -0.002019602  4.522848e-05
 ```

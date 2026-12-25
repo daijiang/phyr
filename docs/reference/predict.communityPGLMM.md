@@ -274,17 +274,17 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 
 # predictions for the data used to fit the model
 head(predict(fit))
 #>      Y_hat
-#> 1 2.884917
-#> 2 3.434059
-#> 3 3.747206
-#> 4 2.857687
-#> 5 3.695014
-#> 6 4.384845
+#> 1 2.790252
+#> 2 3.339394
+#> 3 3.652541
+#> 4 2.763022
+#> 5 3.600350
+#> 6 4.290181
 
 # predictions for new data: the response is not needed
 newdat <- data.frame(
@@ -294,22 +294,22 @@ newdat <- data.frame(
 )
 predict(fit, newdata = newdat)
 #>      Y_hat
-#> 1 2.864494
-#> 2 3.545248
-#> 3 1.319520
+#> 1 2.769830
+#> 2 3.450584
+#> 3 1.298044
 # without random effects (the grouping variables are then not needed)
 predict(fit, newdata = newdat, re.form = NA)
 #>       Y_hat
-#> 1 0.1816630
-#> 2 0.8624171
-#> 3 1.5431712
+#> 1 0.2627936
+#> 2 0.9435477
+#> 3 1.6243018
 
 # a site (or species) that was not in the data used to fit the model gives
 # an error, unless allow.new.levels = TRUE: its random effect is then zero
 newdat2 <- data.frame(sp = "Acer_rubrum", site = "a_new_site", shade = 50)
 predict(fit, newdata = newdat2, allow.new.levels = TRUE)
 #>      Y_hat
-#> 1 3.545248
+#> 1 3.450584
 
 # binomial model: predicted probabilities
 dat$pa <- as.numeric(dat$freq > 0)
@@ -319,27 +319,27 @@ fit_pa <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 predict(fit_pa, newdata = newdat, type = "response")
 #>       Y_hat
-#> 1 0.3594783
-#> 2 0.4820189
-#> 3 0.4002902
+#> 1 0.3457004
+#> 2 0.4706441
+#> 3 0.4033581
 
 # standard errors and confidence intervals, without and with random effects
 predict(fit_pa, newdata = newdat, re.form = NA, se.fit = TRUE)
 #> $fit
 #>        Y_hat
-#> 1 -1.7947758
-#> 2 -1.2891021
-#> 3 -0.7834284
+#> 1 -1.8549299
+#> 2 -1.3344960
+#> 3 -0.8140621
 #> 
 #> $se.fit
 #>         1         2         3 
-#> 0.5235328 0.4631240 0.5426785 
+#> 0.5047554 0.4380605 0.5226272 
 #> 
 predict(fit_pa, newdata = newdat, type = "response", interval = "confidence")
 #>       Y_hat     lower     upper
-#> 1 0.3594783 0.1735678 0.5999582
-#> 2 0.4820189 0.2777127 0.6925195
-#> 3 0.4002902 0.1801850 0.6696455
+#> 1 0.3457004 0.1673849 0.5813432
+#> 2 0.4706441 0.2726181 0.6783636
+#> 3 0.4033581 0.1855731 0.6673116
 
 # bayes = TRUE: posterior standard deviations and credible intervals
 # \donttest{
@@ -352,18 +352,18 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
 }
 #>       Y_hat     lower     upper
-#> 1 0.3167506 0.1302134 0.5674200
-#> 2 0.4901939 0.2637546 0.7375362
-#> 3 0.3725886 0.1259029 0.6840785
+#> 1 0.3167503 0.1302123 0.5674173
+#> 2 0.4901955 0.2637535 0.7375361
+#> 3 0.3725881 0.1259027 0.6840768
 #> $fit
 #>        Y_hat
-#> 1 -1.8267957
-#> 2 -1.2709334
-#> 3 -0.7150711
+#> 1 -1.8268008
+#> 2 -1.2709372
+#> 3 -0.7150737
 #> 
 #> $se.fit
 #>         1         2         3 
-#> 0.5119734 0.4409741 0.5482052 
+#> 0.5119770 0.4409777 0.5482088 
 #> 
 # }
 ```

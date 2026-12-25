@@ -277,27 +277,29 @@ Not used when <code>random.effects</code> is given.</p></dd>
 <span class="r-in"><span><span class="co"># the list can be extended, then given to pglmm(random.effects = )</span></span></span>
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="fl">1</span>, data <span class="op">=</span> <span class="va">dat</span>, random.effects <span class="op">=</span> <span class="va">re</span><span class="op">$</span><span class="va">random.effects</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> The covariance matrix in random.effects[[2]] is that of a phylogeny: pglmm() recovered the phylogeny and uses its sparse precision matrix. If you have the phylogeny, give it instead (e.g. cov_ranef = list(sp = tree)): this gives the same model, without the conversion. This message is shown once per session; set options(phyr.matrix.hint = FALSE) to turn it off.</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|sp is (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|sp__ is (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="va">fit</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by restricted maximum likelihood</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by maximum likelihood</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: freq ~ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -468.0  945.9  963.0 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -468.0  946.1  963.1 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          Variance Std.Dev</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp       0.0000  0.0000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__     1.1709  1.0821</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site     0.1394  0.3733</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual   3.2874  1.8131</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp       0.7438  0.8624</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__     0.0000  0.0000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site     0.1304  0.3611</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual   3.3016  1.8170</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 225</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>              Value Std.Error Zscore Pvalue</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.7411    0.4906  1.511  0.131</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>              Value Std.Error Zscore  Pvalue   </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.8222    0.2701  3.044 0.00233 **</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 </code></pre></div>
     </div>

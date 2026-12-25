@@ -74,35 +74,35 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 
 # fitted values conditional on the estimates of random effects: Xb + Zu
 head(pglmm_predicted_values(fit))
 #>      Y_hat
-#> 1 2.884917
-#> 2 3.434059
-#> 3 3.747206
-#> 4 2.857687
-#> 5 3.695014
-#> 6 4.384845
+#> 1 2.790252
+#> 2 3.339394
+#> 3 3.652541
+#> 4 2.763022
+#> 5 3.600350
+#> 6 4.290181
 # leave-one-out predictions
 head(pglmm_predicted_values(fit, gaussian.pred = "tip_rm"))
 #>      Y_hat
-#> 1 3.049463
-#> 2 3.458816
-#> 3 3.504640
-#> 4 3.020680
-#> 5 3.905766
-#> 6 3.779392
+#> 1 2.941798
+#> 2 3.357827
+#> 3 3.416420
+#> 4 2.913088
+#> 5 3.795893
+#> 6 3.708506
 # without random effects: Xb
 head(pglmm_predicted_values(fit, re.form = NA))
 #>       Y_hat
-#> 1 0.2020856
-#> 2 0.7512273
-#> 3 1.0643741
-#> 4 0.1748555
-#> 5 1.0121830
-#> 6 1.7020138
+#> 1 0.2832163
+#> 2 0.8323579
+#> 3 1.1455048
+#> 4 0.2559861
+#> 5 1.0933136
+#> 6 1.7831444
 
 # binomial model: scale of the linear predictor (logit) or of the response
 dat$pa <- as.numeric(dat$freq > 0)
@@ -111,19 +111,19 @@ fit_pa <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
 )
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 head(pglmm_predicted_values(fit_pa))
-#>         Y_hat
-#> 1 -0.56245900
-#> 2 -0.15454888
-#> 3  0.07806103
-#> 4 -0.58268595
-#> 5  0.03929271
-#> 6  0.55170874
+#>          Y_hat
+#> 1 -0.622379784
+#> 2 -0.202563097
+#> 3  0.036836501
+#> 4 -0.643197141
+#> 5 -0.003063432
+#> 6  0.524309597
 head(pglmm_predicted_values(fit_pa, type = "response"))
 #>       Y_hat
-#> 1 0.3629787
-#> 2 0.4614395
-#> 3 0.5195054
-#> 4 0.3583148
-#> 5 0.5098219
-#> 6 0.6345319
+#> 1 0.3492404
+#> 2 0.4495317
+#> 3 0.5092081
+#> 4 0.3445242
+#> 5 0.4992341
+#> 6 0.6281549
 ```

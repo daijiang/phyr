@@ -24,43 +24,25 @@ pglmm(
   family = "gaussian",
   cov_ranef = NULL,
   random.effects = NULL,
-  REML = TRUE,
-  optimizer = NULL,
+  REML = FALSE,
   repulsion = FALSE,
   add.obs.re = TRUE,
   verbose = FALSE,
-  cpp = TRUE,
   bayes = FALSE,
-  s2.init = NULL,
-  B.init = NULL,
-  reltol = 10^-6,
-  maxit = 500,
-  tol.pql = 10^-6,
-  maxit.pql = 200,
-  marginal.summ = "mean",
-  calc.DIC = TRUE,
-  calc.WAIC = TRUE,
   prior = "pc.prior.auto",
   prior_alpha = 0.1,
   prior_mu = 1,
-  ML.init = FALSE,
-  tree = NULL,
-  tree_site = NULL,
-  bayes_options = NULL,
-  bayes_nested_matrix_as_list = FALSE,
-  posterior.sample = TRUE,
-  return.fitted.marginals = TRUE,
-  sparse = NULL,
   standardize_cov = c("diag", "det", "none"),
   method = c("Laplace", "PQL"),
-  sparse_method = c("precision", "flow"),
   weights = NULL,
   ziformula = NULL,
   na.action = NULL,
   subset = NULL,
   contrasts = NULL,
   samp_var = NULL,
-  offset = NULL
+  offset = NULL,
+  control = pglmm_control(),
+  ...
 )
 ```
 
@@ -240,42 +222,35 @@ pglmm(
   per combination of `g1` and `g2`, with covariance matrix
   `kronecker(I, covar1)`), or `list(V)` (one value per row of the data,
   with covariance matrix `V`). They are fitted with the sparse code (see
-  `sparse`), with the inverses of these matrices, which must be positive
-  definite; in `list(V)`, rows of `V` that are identical (e.g.
-  replicated observations of the same species at the same site) are
-  merged into one level, and if `V` is still singular, the dense code is
-  used (`sparse = NULL`, not with `method = "Laplace"`). Binomial and
-  poisson models with `random.effects` are fitted with the Laplace
-  approximation by default; no observation-level term is added, as
-  `random.effects` gives all the random terms.
+  `sparse` in
+  [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)),
+  with the inverses of these matrices, which must be positive definite;
+  in `list(V)`, rows of `V` that are identical (e.g. replicated
+  observations of the same species at the same site) are merged into one
+  level, and if `V` is still singular, the dense code is used
+  (`sparse = NULL`, not with `method = "Laplace"`). Binomial and poisson
+  models with `random.effects` are fitted with the Laplace approximation
+  by default; no observation-level term is added, as `random.effects`
+  gives all the random terms.
 
 - REML:
 
-  Whether REML or ML is used for model fitting the random effects.
-  Ignored if `bayes = TRUE`. For the families other than gaussian, with
-  `method = "Laplace"` (the default), `REML = TRUE` integrates the fixed
-  effects out of the likelihood with the Laplace approximation too (as
-  `glmmTMB(REML = TRUE)`); use `REML = FALSE` for maximum likelihood
-  estimates, comparable with
-  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html) and
-  `glmmTMB()`.
-
-- optimizer:
-
-  Optimizer to use. Options: `"lbfgs"` (L-BFGS with analytic gradient;
-  default for Gaussian, also available for binomial/Poisson),
-  `"nelder-mead-nlopt"` (default for binomial/Poisson), `"bobyqa"`,
-  `"Nelder-Mead"`, `"subplex"`, or `"nlminb"` (the same as `"lbfgs"`).
-  `"Nelder-Mead"` is from the stats package; all others are from the
-  nloptr package. With `sparse = TRUE`, the default (and `"lbfgs"`) is
-  [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) with the analytic
-  gradient of the likelihood (see `sparse`); `"subplex"`,
-  `"nelder-mead-nlopt"`, `"Nelder-Mead"` (both the Nelder-Mead algorithm
-  of nloptr) and `"bobyqa"` are derivative-free, and the optimizer is
-  restarted from its solution until the likelihood does not improve (for
-  gaussian models; for binomial and poisson models, each PQL iteration
-  already starts the optimizer from the previous solution). Ignored if
-  `bayes = TRUE` or `method = "Laplace"`.
+  Whether to fit the model by restricted maximum likelihood (`TRUE`) or
+  by maximum likelihood (`FALSE`, the default since phyr 1.9.9, as
+  `glmmTMB()` and, for the families other than gaussian,
+  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html); it was
+  `TRUE` in earlier versions, as in
+  [`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html)).
+  Log-likelihoods, `AIC` and `BIC` by maximum likelihood can be compared
+  between models with different fixed effects. `REML = TRUE` gives less
+  biased variances (those by maximum likelihood are too small, mostly
+  with few levels of the grouping variables or many fixed effects), and
+  is a better choice when the variances are the question. For the
+  families other than gaussian, with `method = "Laplace"` (the default),
+  it integrates the fixed effects out of the likelihood with the Laplace
+  approximation too (as `glmmTMB(REML = TRUE)`). Ignored if
+  `bayes = TRUE` (except by the fit of `ML.init`, see
+  [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)).
 
 - repulsion:
 
@@ -324,16 +299,6 @@ pglmm(
   running estimates of the parameters are printed at each evaluation
   during the optimization.
 
-- cpp:
-
-  Whether to use C++ function for optim. Default is TRUE. Only used by
-  the dense code (`sparse = FALSE`, which is the default only for models
-  that the sparse code does not support, see `sparse`); ignored if
-  `bayes = TRUE`, `sparse = TRUE` or `method = "Laplace"` (and thus for
-  the families other than gaussian, binomial and poisson): these models
-  are fitted with R code, with the sparse Cholesky factorizations of the
-  Matrix package (CHOLMOD).
-
 - bayes:
 
   Whether to fit the model with the package `INLA` (`TRUE`), or to
@@ -343,112 +308,6 @@ pglmm(
   posterior distributions. See
   [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)
   for when to use each, the priors and the other options.
-
-- s2.init:
-
-  An array of initial estimates of s2 for each random effect that scales
-  the variance. If `s2.init` is not provided, with `bayes = FALSE`, the
-  variances multiplied by their `scale_factors` start at 0.25
-  (`method = "Laplace"` and PQL with the sparse code) and, for gaussian
-  models with the sparse code, the ratios of the variances (multiplied
-  by their `scale_factors`) to the residual variance at 1 (with
-  `sparse = FALSE`, at `1 / q` for `q` random terms); with
-  `bayes = TRUE`, they are the variance of the residuals of
-  [`lm`](https://rdrr.io/r/stats/lm.html) (gaussian) or
-  [`glm`](https://rdrr.io/r/stats/glm.html) (the other families) without
-  random terms, divided by the number of random terms (see also
-  `ML.init`). A better approach might be to run
-  [`lmer`](https://rdrr.io/pkg/lme4/man/lmer.html) and use the output
-  random effects for `s2.init`. For `family = "gaussian"` and
-  `bayes = FALSE`, the model is parameterized with the variances of
-  random terms relative to the residual variance (see `ss` in the Value
-  section), and `s2.init` gives the starting values of these ratios, one
-  value or one per random term; it can also have a last value, which is
-  not used, so that `ss^2` of a fit (the ratios, then the residual
-  variance) can be given. The values must be finite and non-negative;
-  values below `1e-4` (e.g. 0) are raised to `1e-4`, since the
-  optimizers cannot move a variance away from 0. With `bayes = TRUE`,
-  `s2.init` has one value (used for all terms) or one per random term,
-  in the order of the formula (including `1|obs` when it is added), and
-  for gaussian models a last one for the residual variance.
-
-- B.init:
-
-  Initial estimates of \\B\\, a matrix containing regression
-  coefficients in the model for the fixed effects. This matrix must have
-  `dim(B.init) = c(p + 1, 1)`, where `p` is the number of predictor
-  (independent) variables (an error is given otherwise); the first
-  element of `B` corresponds to the intercept, and the remaining
-  elements correspond in order to the predictor (independent) variables
-  in the formula. If `B.init` is not provided, these are estimated using
-  [`lm`](https://rdrr.io/r/stats/lm.html) or
-  [`glm`](https://rdrr.io/r/stats/glm.html) assuming no phylogenetic
-  signal. A better approach might be to run
-  [`lmer`](https://rdrr.io/pkg/lme4/man/lmer.html) and use the output
-  fixed effects for `B.init`. It is not used with `bayes = TRUE` (a
-  warning is given): INLA starts the fixed effects from its own initial
-  values (`s2.init` and `ML.init` give the initial values of the
-  variances), except that with `ML.init = TRUE`, it starts the fit by
-  maximum likelihood of binomial, gaussian and poisson models.
-
-- reltol:
-
-  A control parameter dictating the relative tolerance for convergence
-  in the optimization; see
-  [`optim`](https://rdrr.io/r/stats/optim.html). By default `1e-10`
-  (`1e-8` with the derivative-free optimizers of `sparse = TRUE`; the
-  value in the usage, `1e-6`, is not used unless given), for each run of
-  the optimizer, including each PQL iteration of binomial and poisson
-  models; with `bayes = TRUE`, the maximum likelihood fit of `ML.init`
-  uses the default of `bayes = FALSE`. With `method = "Laplace"`, the
-  relative tolerance of
-  [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) (default `1e-10`);
-  `maxit` is then its maximum number of iterations and evaluations.
-
-- maxit:
-
-  A control parameter dictating the maximum number of iterations in the
-  optimization; see [`optim`](https://rdrr.io/r/stats/optim.html).
-
-- tol.pql:
-
-  A control parameter dictating the tolerance for convergence in the PQL
-  estimates of the mean components of the GLMM. Ignored if
-  `family = "gaussian"`, `bayes = TRUE`, or `method = "Laplace"`.
-
-- maxit.pql:
-
-  A control parameter dictating the maximum number of iterations in the
-  PQL estimates of the mean components of the GLMM. Ignored if
-  `family = "gaussian"`, `bayes = TRUE`, or `method = "Laplace"`.
-
-- marginal.summ:
-
-  Summary statistic to use for the estimate of coefficients when doing a
-  Bayesian PGLMM (when `bayes = TRUE`). Options are: "mean", "median",
-  or "mode", referring to different characterizations of the central
-  tendency of the Bayesian posterior marginal distributions. Ignored if
-  `bayes = FALSE`. With "median" or "mode",
-  [`predict()`](https://rdrr.io/r/stats/predict.html) of the data used
-  for the fit (the summary of the linear predictor of each observation)
-  differs from `predict(newdata = )` of the same data (the sum of the
-  summaries of its parts: fixed and random effects), as the median and
-  mode of a sum are not the sums of the medians and modes. With
-  `sparse_method = "flow"`, the medians and modes of the random effects
-  ([`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md), and
-  [`predict()`](https://rdrr.io/r/stats/predict.html) with `newdata`)
-  are those of samples of the posterior: use
-  [`set.seed()`](https://rdrr.io/r/base/Random.html) to reproduce them.
-
-- calc.DIC:
-
-  Should the Deviance Information Criterion be calculated and returned
-  when doing a Bayesian PGLMM? Ignored if `bayes = FALSE`.
-
-- calc.WAIC:
-
-  Should the WAIC be calculated and returned when doing a Bayesian
-  PGLMM? Ignored if `bayes = FALSE`.
 
 - prior:
 
@@ -476,98 +335,6 @@ pglmm(
   random effects. The prior is an exponential distribution where prob(sd
   \> mu) = alpha, where sd is the standard deviation of the random
   effect.
-
-- ML.init:
-
-  Only relevant if `bayes = TRUE`. Should maximum likelihood estimates
-  be calculated and used as initial values for the Bayesian model fit?
-  Sometimes this can be helpful, but it may not help (INLA can then find
-  another mode of the posterior); thus, we set the default to `FALSE`.
-  The estimates are those of the fit with `bayes = FALSE` and the sparse
-  code (with the Laplace approximation for the families other than
-  gaussian), for all families; with `sparse = FALSE`, of the dense code
-  for gaussian models, of PQL for binomial and poisson models, and of
-  the sparse code for the other families (only with random terms in the
-  formula). Zero-inflated models with `repulsion` use it unless
-  `ML.init` is given (see
-  [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)).
-
-- tree, tree_site:
-
-  Defunct: give the phylogenies in `cov_ranef`, e.g.
-  `cov_ranef = list(sp = tree, site = tree_site)`.
-
-- bayes_options:
-
-  Additional options to pass to INLA when `bayes = TRUE`. A named list
-  where the names correspond to parameters in the `inla` function. One
-  special option is `diagonal`: if an element in the list is named
-  `diagonal`, INLA adds its value to the diagonal of every
-  random-effects precision matrix, which can help with numerical
-  stability when the model is ill-conditioned (try
-  `list(diagonal = 1e-4)` if you see many warnings). To use multiple CPU
-  cores, pass `list(num.threads = 4)` (or however many cores are
-  available); this is often the single most effective way to speed up
-  INLA. Any `control.compute` entries supplied here override the
-  defaults set by `posterior.sample` and `return.fitted.marginals`. The
-  priors of the fixed effects (`control.fixed`) are normal: flat for the
-  intercept, and for each other column \\x_j\\ of the model matrix with
-  a standard deviation of \\100 s / sd(x_j)\\, with \\s\\ the root mean
-  square of the response for gaussian models and 1 (the scale of the
-  link function) for the other families; this is flat compared with any
-  plausible effect, whatever the units of the covariates, but proper, so
-  that marginal likelihoods of models with different fixed effects can
-  be compared. `control.fixed = list(prec = , prec.intercept = )` sets
-  other precisions. For zero-inflated models with `repulsion`,
-  `control.inla = list(cmin = 0)` is set unless `control.inla$cmin` is
-  given (see `ML.init`).
-
-- bayes_nested_matrix_as_list:
-
-  For `bayes = TRUE` and `sparse = FALSE`, prepare the nested terms as a
-  list of length 4 as the old way? Ignored with the sparse code (the
-  default); only used to reproduce results of the earlier dense code.
-
-- posterior.sample:
-
-  Logical (default `TRUE`). Only used when `bayes = TRUE`. When `TRUE`,
-  INLA stores the full joint posterior configuration
-  (`control.compute = list(config = TRUE)`), which
-  [`simulate`](https://rdrr.io/r/stats/simulate.html) needs with
-  `full = TRUE` (or without `return.fitted.marginals`), and
-  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) with
-  `sparse_method = "flow"` for the summaries other than the posterior
-  mean. Set to `FALSE` to skip this storage and speed up fitting when
-  posterior simulation is not needed.
-
-- return.fitted.marginals:
-
-  Logical (default `TRUE`). Only used when `bayes = TRUE`. When `TRUE`,
-  INLA computes and returns the marginal posterior distributions of all
-  fitted values
-  (`control.compute = list(return.marginals.predictor = TRUE)`), which
-  [`simulate`](https://rdrr.io/r/stats/simulate.html) with
-  `full = FALSE` draws from (without them, it draws from the joint
-  posterior, as with `full = TRUE`). Set to `FALSE` to skip this
-  computation and speed up fitting when simulation is not needed. If
-  both `posterior.sample` and `return.fitted.marginals` are `FALSE`,
-  INLA runs at maximum speed but
-  [`simulate()`](https://rdrr.io/r/stats/simulate.html) will not work on
-  the fitted model.
-
-- sparse:
-
-  Whether to fit the model with the sparse precision matrices of the
-  phylogenies (`TRUE`) or with the dense covariance matrices (`FALSE`).
-  The default, `NULL`, is `TRUE` for all models with random terms (in
-  the formula or in `random.effects`), except when a covariance matrix
-  of the observations in `random.effects` is singular (see
-  `random.effects`). Both give the same model; the time and memory of
-  the sparse code grow about linearly with the number of species, so
-  that models with thousands of species can be fitted. `sparse = FALSE`
-  is kept as a reference. See
-  [pglmm-engines](https://daijiang.github.io/phyr/reference/pglmm-engines.md)
-  for how the models are fitted.
 
 - standardize_cov:
 
@@ -601,15 +368,6 @@ pglmm(
   the probit or cloglog link, are always fitted with `"Laplace"`.
   Ignored for gaussian models and with `bayes = TRUE`. See
   [pglmm-engines](https://daijiang.github.io/phyr/reference/pglmm-engines.md).
-
-- sparse_method:
-
-  With `sparse = TRUE` and `bayes = TRUE`, how the phylogenetic terms
-  are given to INLA: `"precision"` (default), as a latent field over all
-  the nodes of the phylogeny, or `"flow"`, as independent rates of
-  evolution on the branches (the same model, with the posterior of the
-  rates). See
-  [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md).
 
 - weights:
 
@@ -764,6 +522,21 @@ pglmm(
   `newdata` (a vector of values is not known for `newdata`: an error).
   It is the offset of the conditional model; the `ziformula` can have
   its own [`offset()`](https://rdrr.io/r/stats/offset.html) terms.
+
+- control:
+
+  The settings of the optimizer and of INLA, from
+  [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md),
+  e.g. `control = pglmm_control(optimizer = "bobyqa")`. Most models do
+  not need them.
+
+- ...:
+
+  The arguments of
+  [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)
+  can also be given directly, as in earlier versions (e.g.
+  `pglmm(..., s2.init = 0.1)`); they then replace those of `control`.
+  Other arguments are an error.
 
 ## Value
 
@@ -1335,9 +1108,10 @@ tests whether a term is needed (its p-value is halved, as a variance of
 zero is at the boundary of its range). The likelihood can also have a
 local optimum with both variances positive and a better one with one of
 them at zero, which the default optimizer of `sparse = TRUE` and
-`method = "Laplace"` checks (see `sparse`). The one case where the
-non-phylogenetic term cannot be estimated is comparative data, with one
-row per species (next section).
+`method = "Laplace"` checks (see
+[pglmm-engines](https://daijiang.github.io/phyr/reference/pglmm-engines.md)).
+The one case where the non-phylogenetic term cannot be estimated is
+comparative data, with one row per species (next section).
 
 ## Correlated intercepts and slopes
 
@@ -1525,26 +1299,26 @@ comm$biomass <- eta + rnorm(nrow(comm))
 m1 <- pglmm(biomass ~ temp_c + (1 | sp__) + (1 | site), data = comm,
             cov_ranef = list(sp = tree))
 summary(m1)
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: biomass ~ temp_c + (1 | sp__) + (1 | site)
 #> 
 #> logLik    AIC    BIC 
-#>  -1570   3153   3182 
+#>  -1568   3149   3178 
 #> 
 #> Random effects:
 #>          Variance Std.Dev
-#> 1|sp       0.1516  0.3893
-#> 1|sp__     0.5096  0.7139
-#> 1|site     0.3146  0.5609
+#> 1|sp       0.1681  0.4100
+#> 1|sp__     0.2063  0.4542
+#> 1|site     0.2945  0.5427
 #> residual   1.1897  1.0907
 #> 
 #> Number of observations: 1000; groups: sp, 50; site, 20
 #> 
 #> Fixed effects:
-#>                Value Std.Error Zscore Pvalue    
-#> (Intercept) -0.64277   0.50807 -1.265 0.2058    
-#> temp_c      -0.15780   0.04365 -3.615 0.0003 ***
+#>                Value Std.Error Zscore   Pvalue    
+#> (Intercept) -0.68107   0.34141 -1.995 0.046056 *  
+#> temp_c      -0.15780   0.04233 -3.728 0.000193 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
@@ -1552,20 +1326,21 @@ summary(m1)
 # species that respond differently to temperature: random slopes
 m2 <- pglmm(biomass ~ temp_c + (1 | sp__) + (temp_c | sp__) + (1 | site),
             data = comm, cov_ranef = list(sp = tree))
+#> boundary (singular) fit: the variance of temp_c|sp__ is (close to) zero; see ?pglmm_is_singular
 anova(m1, m2)
 #> m1: biomass ~ temp_c + (1 | sp__) + (1 | site)
 #> m2: biomass ~ temp_c + (1 | sp__) + (temp_c | sp__) + (1 | site)
 #> 
-#>    npar    AIC    BIC  logLik deviance Chisq Df Pr(>Chisq)    
-#> m1    6 3152.9 3182.4 -1570.5   3140.9                        
-#> m2    8 3130.3 3169.6 -1557.2   3114.3 26.65  2  1.634e-06 ***
+#>    npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)    
+#> m1    6 3148.6 3178.0 -1568.3   3136.6                         
+#> m2    8 3127.4 3166.7 -1555.7   3111.4 25.134  2  3.486e-06 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 # the predicted value of a species, with its 95% confidence interval
 predict(m2, newdata = data.frame(sp = "sp1", site = "s1", temp_c = 2),
         interval = "confidence")
 #>       Y_hat     lower      upper
-#> 1 -1.227137 -1.929866 -0.5244083
+#> 1 -1.246379 -1.946224 -0.5465338
 
 # \donttest{
 # slopes correlated with the intercepts, and a test of the correlations
@@ -1573,19 +1348,19 @@ m3 <- pglmm(biomass ~ temp_c + (1 + temp_c | sp__) + (1 | site),
             data = comm, cov_ranef = list(sp = tree))
 VarCorr(m3)
 #>                Variance    Std.Dev        Corr
-#> 1|sp        0.147770461 0.38440924          NA
-#> temp_c|sp   0.004941769 0.07029772 -0.05752989
-#> 1|sp__      0.676299766 0.82237447          NA
-#> temp_c|sp__ 0.054457321 0.23336092  0.66168455
-#> 1|site      0.316326649 0.56242924          NA
-#> residual    1.103914089 1.05067316          NA
+#> 1|sp        0.158211866 0.39775855          NA
+#> temp_c|sp   0.005461864 0.07390442 -0.03495429
+#> 1|sp__      0.425868253 0.65258582          NA
+#> temp_c|sp__ 0.038483813 0.19617292  0.74729600
+#> 1|site      0.310585366 0.55730186          NA
+#> residual    1.103939893 1.05068544          NA
 anova(m2, m3)
 #> m2: biomass ~ temp_c + (1 | sp__) + (temp_c | sp__) + (1 | site)
 #> m3: biomass ~ temp_c + (1 + temp_c | sp__) + (1 | site)
 #> 
 #>    npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)
-#> m2    8 3130.3 3169.6 -1557.2   3114.3                     
-#> m3   10 3132.9 3182.0 -1556.5   3112.9 1.3517  2     0.5087
+#> m2    8 3127.4 3166.7 -1555.7   3111.4                     
+#> m3   10 3131.0 3180.1 -1555.5   3111.0 0.4327  2     0.8055
 
 # poisson (Laplace approximation, as glmer() and glmmTMB()), and closely related
 # species that are similar at the same site (1 | sp__@site)
@@ -1593,33 +1368,34 @@ m4 <- pglmm(count ~ temp_c + (1 | sp__) + (1 | site) + (1 | sp__@site),
             data = comm, family = "poisson", cov_ranef = list(sp = tree))
 #> We add an observation-level random term '1|obs' for poisson and binomial data.
 m4
-#> Generalized linear mixed model for poisson data fit by Laplace approximation (restricted maximum likelihood)
+#> Generalized linear mixed model for poisson data fit by Laplace approximation (maximum likelihood)
 #> 
 #> Formula: count ~ temp_c + (1 | sp__) + (1 | site) + (1 | sp__@site)
 #> 
 #> logLik    AIC    BIC 
-#>  -1112   2239   2273 
+#>  -1110   2234   2268 
 #> 
 #> Random effects:
 #>             Variance Std.Dev
-#> 1|sp         0.22762  0.4771
-#> 1|sp__       0.23646  0.4863
-#> 1|site       0.14377  0.3792
-#> 1|sp__@site  0.40308  0.6349
-#> 1|obs        0.06294  0.2509
+#> 1|sp          0.2337  0.4835
+#> 1|sp__        0.1089  0.3299
+#> 1|site        0.1102  0.3320
+#> 1|sp__@site   0.4096  0.6400
+#> 1|obs         0.0634  0.2518
+#> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 
 #> Number of observations: 1000; groups: sp, 50; site, 20
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore   Pvalue    
-#> (Intercept) -0.67840   0.37044 -1.831 0.067049 .  
-#> temp_c      -0.16283   0.04731 -3.442 0.000578 ***
+#> (Intercept) -0.79246   0.27560 -2.875 0.004036 ** 
+#> temp_c      -0.16764   0.04557 -3.678 0.000235 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
 confint(m4, parm = "temp_c")
-#>            2.5 %      97.5 %
-#> temp_c -0.255556 -0.07010767
+#>             2.5 %      97.5 %
+#> temp_c -0.2569592 -0.07831496
 
 # zero inflation that depends on a covariate
 comm$wet <- rnorm(nrow(comm))
@@ -1627,32 +1403,32 @@ comm$count0 <- ifelse(runif(nrow(comm)) < plogis(-1 + comm$wet), 0, comm$count)
 m5 <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
             family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree))
 summary(m5)
-#> Generalized linear mixed model for zero-inflated poisson data fit by Laplace approximation (restricted maximum likelihood)
+#> Generalized linear mixed model for zero-inflated poisson data fit by Laplace approximation (maximum likelihood)
 #> 
 #> Formula: count0 ~ temp_c + (1 | sp__) + (1 | site)
 #> 
 #> logLik    AIC    BIC 
-#> -918.9 1851.8 1886.1 
+#> -916.5 1847.0 1881.4 
 #> 
 #> Zero-inflation model (logit link): ~wet
 #>             Estimate Std.Error Zscore   Pvalue    
-#> (Intercept)  -0.4569    0.1669 -2.738  0.00618 ** 
-#> wet           0.6359    0.1419  4.480 7.46e-06 ***
+#> (Intercept)  -0.4498    0.1665 -2.701  0.00692 ** 
+#> wet           0.6352    0.1415  4.489 7.17e-06 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
 #> Random effects:
 #>        Variance Std.Dev
-#> 1|sp     0.2154  0.4641
-#> 1|sp__   0.1506  0.3880
-#> 1|site   0.3972  0.6303
+#> 1|sp    0.21581  0.4646
+#> 1|sp__  0.09834  0.3136
+#> 1|site  0.36120  0.6010
 #> 
 #> Number of observations: 1000; groups: sp, 50; site, 20
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore   Pvalue    
-#> (Intercept) -0.55291   0.32317 -1.711 0.087097 .  
-#> temp_c      -0.18322   0.05236 -3.499 0.000467 ***
+#> (Intercept) -0.58523   0.28097 -2.083 0.037263 *  
+#> temp_c      -0.18716   0.05055 -3.703 0.000213 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
@@ -1673,21 +1449,21 @@ if (requireNamespace("INLA", quietly = TRUE)) {
 #> 
 #> Zero-inflation model (logit link): ~wet
 #>               Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.4821    0.1696  -0.8238  -0.1598
-#> wet          0.6489    0.1429   0.3732   0.9332
+#> (Intercept) -0.4821    0.1696  -0.8237  -0.1600
+#> wet          0.6490    0.1429   0.3732   0.9331
 #> 
 #> Random effects:
 #>        Variance Std.Dev lower.CI upper.CI
-#> 1|sp     0.2217  0.4708   0.1072   0.4045
-#> 1|sp__   0.2610  0.5108   0.0201   1.1533
-#> 1|site   0.4246  0.6516   0.1751   0.8850
+#> 1|sp     0.2216  0.4707  0.10711   0.4040
+#> 1|sp__   0.2610  0.5109  0.01999   1.1537
+#> 1|site   0.4246  0.6516  0.17591   0.8858
 #> 
 #> Number of observations: 1000; groups: sp, 50; site, 20
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.59208   0.38185 -1.37966  0.17225
-#> temp_c      -0.18780   0.05387 -0.29625 -0.08265
+#> (Intercept) -0.59204   0.38204 -1.38006  0.17273
+#> temp_c      -0.18777   0.05381 -0.29610 -0.08275
 #> 
 
 #############################################
@@ -1702,19 +1478,22 @@ if (FALSE) {
   # Model 1 (Eq. 1)
   z <- pglmm(freq ~ sp + (1 | site) + (1 | sp__@site),
     data = dat, family = "binomial",
-    cov_ranef = list(sp = phy), REML = TRUE, verbose = TRUE, s2.init = .1
+    cov_ranef = list(sp = phy), verbose = TRUE,
+    control = pglmm_control(s2.init = .1)
   )
 
   # Model 2 (Eq. 2)
   z <- pglmm(freq ~ sp + X + (1 | site) + (X | sp__),
     data = dat, family = "binomial",
-    cov_ranef = list(sp = phy), REML = TRUE, verbose = TRUE, s2.init = .1
+    cov_ranef = list(sp = phy), verbose = TRUE,
+    control = pglmm_control(s2.init = .1)
   )
 
   # Model 3 (Eq. 3)
   z <- pglmm(freq ~ sp * X + (1 | site) + (1 | sp__@site),
     data = dat, family = "binomial",
-    cov_ranef = list(sp = phy), REML = TRUE, verbose = TRUE, s2.init = .1
+    cov_ranef = list(sp = phy), verbose = TRUE,
+    control = pglmm_control(s2.init = .1)
   )
 
   ## Model structure from Rafferty & Ives (2013) (Eq. 3)
@@ -1727,7 +1506,8 @@ if (FALSE) {
       (1 | pol@plt__) + (1 | pol__@plt__),
     data = dat, family = "binomial",
     cov_ranef = list(pol = phyPol, plt = phyPlt),
-    REML = TRUE, verbose = TRUE, s2.init = .1
+    verbose = TRUE,
+    control = pglmm_control(s2.init = .1)
   )
 }
 
@@ -1792,26 +1572,26 @@ d$Y <- Y.sp + Y.site + Y.attract + Y.e
 # Analyze the model
 pglmm(Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d, cov_ranef = list(sp = phy))
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site)
 #> 
 #> logLik    AIC    BIC 
-#> -41.41  94.82 101.89 
+#> -41.65  95.30 102.37 
 #> 
 #> Random effects:
 #>             Variance Std.Dev
-#> 1|sp         0.21368  0.4623
-#> 1|sp__       0.00000  0.0000
-#> 1|site       0.00000  0.0000
-#> 1|sp__@site  2.50380  1.5823
-#> residual     0.07867  0.2805
+#> 1|sp          0.1871  0.4326
+#> 1|sp__        0.0000  0.0000
+#> 1|site        0.0000  0.0000
+#> 1|sp__@site   2.3564  1.5350
+#> residual      0.1046  0.3233
 #> 
 #> Number of observations: 24; groups: sp, 6; site, 4
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore Pvalue
-#> (Intercept) 0.05978   0.51625  0.116  0.908
+#> (Intercept) 0.05847   0.49953  0.117  0.907
 #> 
 
 # Display random effects: the function `pglmm_plot_ranef()` does what
@@ -1912,32 +1692,32 @@ mod.f <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
                data = d, cov_ranef = list(sp = phy.sp, site = phy.site))
 #> boundary (singular) fit: the variances of 1|sp, 1|sp__, 1|site__ are (close to) zero; see ?pglmm_is_singular
 mod.f
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
 #> 
 #> logLik    AIC    BIC 
-#> -700.7 1419.3 1452.7 
+#> -702.3 1422.5 1455.9 
 #> 
 #> Random effects:
 #>               Variance Std.Dev
 #> 1|sp            0.0000  0.0000
 #> 1|sp__          0.0000  0.0000
-#> 1|site          0.2687  0.5184
+#> 1|site          0.2506  0.5006
 #> 1|site__        0.0000  0.0000
-#> 1|sp__@site     6.6241  2.5737
-#> 1|sp@site__     4.1412  2.0350
-#> 1|sp__@site__  36.3746  6.0311
-#> residual        0.1383  0.3719
+#> 1|sp__@site     6.6853  2.5856
+#> 1|sp@site__     4.1874  2.0463
+#> 1|sp__@site__  35.4235  5.9518
+#> residual        0.1350  0.3674
 #> 
 #> Number of observations: 300; groups: sp, 20; site, 15
 #> 
 #> Fixed effects:
 #>             Value Std.Error Zscore Pvalue
-#> (Intercept) 1.421     1.986  0.716  0.474
+#> (Intercept) 1.420     1.962  0.724  0.469
 #> 
 
-# anova() compares the two fits (REML fits with the same fixed effects). Its
+# anova() compares the two fits. Its
 # chi-square p-value with 1 df is conservative, since the variance tested is
 # 0 under the null hypothesis, at the boundary of its range.
 anova(mod.r, mod.f)
@@ -1945,8 +1725,8 @@ anova(mod.r, mod.f)
 #> mod.f: Y ~ 1 + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
 #> 
 #>       npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)    
-#> mod.r    8 1481.7 1511.3 -732.84   1465.7                         
-#> mod.f    9 1419.3 1452.7 -700.67   1401.3 64.345  1  1.044e-15 ***
+#> mod.r    8 1485.0 1514.6 -734.48   1469.0                         
+#> mod.f    9 1422.5 1455.9 -702.27   1404.5 64.427  1  1.002e-15 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 
@@ -1956,13 +1736,13 @@ anova(mod.r, mod.f)
 # gives a parametric bootstrap p-value instead.
 pglmm_profile_LRT(mod.f, re.number = which(names(mod.f$ss) == "1|sp__@site__"))
 #> $LR
-#> [1] 64.34355
+#> [1] 64.42834
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 5.2255e-16
+#> [1] 5.005396e-16
 #> 
 #> $method
 #> [1] "profile"
@@ -1971,14 +1751,23 @@ pglmm_profile_LRT(mod.f, re.number = which(names(mod.f$ss) == "1|sp__@site__"))
 # s2.init gives starting values of the variances, e.g. the estimates of a
 # related fit. For gaussian models, they are the variances of the random
 # terms relative to the residual variance, i.e. mod.f$ss^2 (its last element,
-# the residual variance, is not used). Here, the fit by maximum likelihood
-# starts from the estimates by REML.
-mod.f.ml <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
+# the residual variance, is not used). Here, the fit by restricted
+# maximum likelihood (less biased variances) starts from the estimates by maximum
+# likelihood.
+mod.f.reml <- pglmm(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) + (1|sp@site__) +
                   (1|sp__@site__),
                   data = d, cov_ranef = list(sp = phy.sp, site = phy.site),
-                  REML = FALSE, s2.init = mod.f$ss^2)
+                  REML = TRUE, control = pglmm_control(s2.init = mod.f$ss^2))
 #> boundary (singular) fit: the variances of 1|sp, 1|sp__, 1|site__ are (close to) zero; see ?pglmm_is_singular
-mod.f.ml$logLik
-#> [1] -702.269
+VarCorr(mod.f.reml)
+#>                 Variance   Std.Dev
+#> 1|sp           0.0000000 0.0000000
+#> 1|sp__         0.0000000 0.0000000
+#> 1|site         0.2687104 0.5183728
+#> 1|site__       0.0000000 0.0000000
+#> 1|sp__@site    6.6240835 2.5737295
+#> 1|sp@site__    4.1412182 2.0349983
+#> 1|sp__@site__ 36.3746578 6.0311407
+#> residual       0.1382966 0.3718825
 # }
 ```

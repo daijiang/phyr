@@ -47,10 +47,10 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 head(fitted(fit))
 #>        1        2        3        4        5        6 
-#> 2.884917 3.434059 3.747206 2.857687 3.695014 4.384845 
+#> 2.790252 3.339394 3.652541 2.763022 3.600350 4.290181 
 
 # binomial model: fitted probabilities
 fit_pa <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
@@ -59,5 +59,5 @@ fit_pa <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 head(fitted(fit_pa))
 #>         1         2         3         4         5         6 
-#> 0.3629787 0.4614395 0.5195054 0.3583148 0.5098219 0.6345319 
+#> 0.3492404 0.4495317 0.5092081 0.3445242 0.4992341 0.6281549 
 ```

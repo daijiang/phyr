@@ -36,7 +36,10 @@ update(object, formula., ..., evaluate = TRUE)
 
   Other arguments of
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) to
-  change.
+  change (also those of
+  [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md),
+  as `s2.init = 0.1`; a new `control` replaces all these settings of the
+  model).
 
 - evaluate:
 
@@ -60,29 +63,29 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 # without the phylogenetic term
 update(fit, . ~ . - (1 | sp__) + (1 | sp))
 #> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: freq ~ shade + (1 | site) + (1 | sp)
 #> 
 #> logLik    AIC    BIC 
-#> -467.8  945.7  962.8 
+#> -463.3  936.6  953.7 
 #> 
 #> Random effects:
 #>          Variance Std.Dev
 #> 1|site     0.0000  0.0000
-#> 1|sp       0.8062  0.8979
-#> residual   3.2757  1.8099
+#> 1|sp       0.7389  0.8596
+#> residual   3.2601  1.8056
 #> 
 #> Number of observations: 225; groups: site, 15; sp, 15
 #> 
 #> Fixed effects:
-#>                 Value Std.Error Zscore   Pvalue    
-#> (Intercept) -0.191042  0.398644 -0.479 0.631774    
-#> shade        0.022692  0.006741  3.366 0.000762 ***
+#>                 Value Std.Error Zscore  Pvalue    
+#> (Intercept) -0.191042  0.392341 -0.487 0.62631    
+#> shade        0.022692  0.006725  3.374 0.00074 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 

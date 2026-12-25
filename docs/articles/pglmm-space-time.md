@@ -94,31 +94,31 @@ mesh
 #> Mesh of 100 sites with 635 nodes; range estimated (shared by its terms)
 fit_sp <- pglmm(y ~ x + (1 | sp__) + (1 | site__), data = d2, cov_ranef = list(sp = phy2, site = mesh))
 summary(fit_sp)
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: y ~ x + (1 | sp__) + (1 | site__)
 #> 
 #> logLik    AIC    BIC 
-#>  -2993   6001   6046 
+#>  -2990   5996   6040 
 #> 
 #> Random effects:
 #>          Variance Std.Dev
-#> 1|sp      0.26408  0.5139
-#> 1|sp__    0.15906  0.3988
-#> 1|site    0.08594  0.2932
-#> 1|site__  0.76094  0.8723
-#> residual  1.00631  1.0032
+#> 1|sp      0.26845  0.5181
+#> 1|sp__    0.11096  0.3331
+#> 1|site    0.08464  0.2909
+#> 1|site__  0.72088  0.8490
+#> residual  1.00578  1.0029
 #> 
 #> Range of the spatial terms (estimated):
 #>          Range
-#> 1|site__ 3.471
+#> 1|site__ 3.317
 #> 
 #> Number of observations: 2000; groups: sp, 20; site, 100
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore Pvalue    
-#> (Intercept) 0.27164   0.41746  0.651  0.515    
-#> x           0.27766   0.02296 12.094 <2e-16 ***
+#> (Intercept) 0.24367   0.38271  0.637  0.524    
+#> x           0.27768   0.02295 12.098 <2e-16 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -137,21 +137,21 @@ likelihood intervals of the variance and of the range:
 
 head(ranef(fit_sp)[["1|site__"]])
 #>   site   estimate
-#> 1   s1 -0.7386110
-#> 2  s10 -0.9527296
-#> 3 s100 -0.2042638
-#> 4  s11 -0.1293523
-#> 5  s12 -0.9524125
-#> 6  s13  0.6965336
+#> 1   s1 -0.7156847
+#> 2  s10 -0.9377788
+#> 3 s100 -0.1922904
+#> 4  s11 -0.1175263
+#> 5  s12 -0.9362634
+#> 6  s13  0.7077234
 new_sites <- data.frame(sp = "sp1", site = c("a", "b"), X = c(2, 8), Y = c(2, 8), x = 0)
 predict(fit_sp, newdata = new_sites, allow.new.levels = TRUE)
 #>       Y_hat
-#> 1 0.4138334
-#> 2 0.4128312
+#> 1 0.4119659
+#> 2 0.4105136
 confint(fit_sp, parm = c("1|site__", "1|site__:range"))
 #>                    2.5 %   97.5 %
-#> 1|site__       0.4135395 2.103550
-#> 1|site__:range 2.1135071 7.511414
+#> 1|site__       0.4022139 1.700126
+#> 1|site__:range 2.0614301 6.485282
 ```
 
 The other families are fitted by the Laplace approximation
@@ -163,33 +163,34 @@ standard errors as sdmTMB:
 fit_sp_pois <- pglmm(count ~ x + (1 | sp__) + (1 | site__), data = d2, family = "poisson",
                      cov_ranef = list(sp = phy2, site = mesh))
 #> We add an observation-level random term '1|obs' for poisson and binomial data.
-#> boundary (singular) fit: the variance of 1|obs is (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variance of 1|obs is (close to) zero. 1|obs, the term that pglmm() adds for overdispersion, at zero means that the data have none (add.obs.re = FALSE leaves it out); see ?pglmm_is_singular
 summary(fit_sp_pois)
-#> Generalized linear mixed model for poisson data fit by Laplace approximation (restricted maximum likelihood)
+#> Generalized linear mixed model for poisson data fit by Laplace approximation (maximum likelihood)
 #> 
 #> Formula: count ~ x + (1 | sp__) + (1 | site__)
 #> 
 #> logLik    AIC    BIC 
-#>  -2292   4600   4645 
+#>  -2289   4594   4639 
 #> 
 #> Random effects:
 #>          Variance Std.Dev
-#> 1|sp       0.2449  0.4949
-#> 1|sp__     0.1268  0.3562
-#> 1|site     0.1108  0.3328
-#> 1|site__   0.5993  0.7741
-#> 1|obs      0.0000  0.0000
+#> 1|sp      0.25085  0.5009
+#> 1|sp__    0.07852  0.2802
+#> 1|site    0.10971  0.3312
+#> 1|site__  0.56580  0.7522
+#> 1|obs     0.00000  0.0000
+#> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 
 #> Range of the spatial terms (estimated):
 #>          Range
-#> 1|site__ 3.356
+#> 1|site__  3.19
 #> 
 #> Number of observations: 2000; groups: sp, 20; site, 100
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore Pvalue    
-#> (Intercept) -0.23163   0.37531 -0.617  0.537    
-#> x            0.29944   0.02171 13.790 <2e-16 ***
+#> (Intercept) -0.29646   0.33983 -0.872  0.383    
+#> x            0.29960   0.02172 13.793 <2e-16 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -289,11 +290,11 @@ fit_line <- pglmm(y ~ x + (1 | sp) + (1 | site__), data = d6,
 #> boundary (singular) fit: the variance of 1|sp is (close to) zero; see ?pglmm_is_singular
 rho <- fit_line$spatial$rho
 c(rho = rho[[1]], scale = -1 / log(rho[[1]]))
-#>        rho      scale 
-#>  0.9147443 11.2220008
+#>       rho     scale 
+#> 0.8922307 8.7695780
 -1 / log(confint(fit_line, parm = "1|site__:rho")) # the interval of the scale
 #>                 2.5 %   97.5 %
-#> 1|site__:rho 4.029039 1673.737
+#> 1|site__:rho 3.575589 47.14433
 ```
 
 One transect of 60 sites says little about the scale, as the wide
@@ -313,7 +314,7 @@ D <- as.matrix(dist(transect$km))
 dimnames(D) <- list(transect$site, transect$site)
 scales <- c(2, 5, 10, 15, 20, 40, 80)
 logliks <- sapply(scales, function(scale) {
-  logLik(pglmm(y ~ x + (1 | sp) + (1 | site__), data = d6, cov_ranef = list(site = exp(-D / scale)), REML = FALSE))
+  logLik(pglmm(y ~ x + (1 | sp) + (1 | site__), data = d6, cov_ranef = list(site = exp(-D / scale))))
 })
 #> The covariance matrix cov_ranef$site is not that of a phylogeny (to numerical precision), so pglmm() uses its dense inverse, which is slow with many levels. If it comes from a phylogeny (e.g. with transformed branch lengths), give the phylogeny instead (e.g. cov_ranef = list(sp = tree)), which is much faster. This message is shown once per session; set options(phyr.matrix.hint = FALSE) to turn it off.
 #> boundary (singular) fit: the variance of 1|sp is (close to) zero; see ?pglmm_is_singular
@@ -363,36 +364,36 @@ d3$x <- rnorm(nrow(d3))
 d3$y <- 0.3 * d3$x + v_year[d3$year - 1990] + rnorm(10, sd = 0.5)[match(d3$sp, paste0("sp", 1:10))] + rnorm(nrow(d3))
 fit_ar <- pglmm(y ~ x + (1 | sp) + (1 | year__), data = d3, cov_ranef = list(year = pglmm_ar1()))
 summary(fit_ar)
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: y ~ x + (1 | sp) + (1 | year__)
 #> 
 #> logLik    AIC    BIC 
-#> -461.7  937.5  963.4 
+#> -459.8  933.6  959.5 
 #> 
 #> Random effects:
 #>          Variance Std.Dev
-#> 1|sp       0.3200  0.5657
-#> 1|year     0.1437  0.3790
-#> 1|year__   0.7646  0.8744
-#> residual   0.9661  0.9829
+#> 1|sp      0.31003  0.5568
+#> 1|year    0.08248  0.2872
+#> 1|year__  0.71148  0.8435
+#> residual  0.96262  0.9811
 #> 
 #> Correlation of the AR1 terms (rho) (estimated):
 #>             rho
-#> 1|year__ 0.7286
+#> 1|year__ 0.6286
 #> 
 #> Number of observations: 300; groups: sp, 10; year, 30
 #> 
 #> Fixed effects:
-#>                 Value Std.Error Zscore   Pvalue    
-#> (Intercept) -0.001266  0.427361 -0.003    0.998    
-#> x            0.310063  0.059240  5.234 1.66e-07 ***
+#>               Value Std.Error Zscore   Pvalue    
+#> (Intercept) 0.01088   0.36346  0.030    0.976    
+#> x           0.31022   0.05912  5.247 1.55e-07 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 confint(fit_ar, parm = c("1|year__", "1|year__:rho"))
-#>                  2.5 %   97.5 %
-#> 1|year__     0.1744538 315.1331
-#> 1|year__:rho 0.2596110   0.9990
+#>                  2.5 %    97.5 %
+#> 1|year__     0.1508334 3.2111477
+#> 1|year__:rho 0.2227414 0.9703708
 ```
 
 With 30 years, `rho` and the variance are not well separated: the data
@@ -431,30 +432,30 @@ d4 <- d4[runif(nrow(d4)) < 0.6, ] # species are not observed every year
 fit_ar2 <- pglmm(y ~ x + (1 | sp__) + (1 | sp__@year__), data = d4,
                  cov_ranef = list(sp = tree3, year = pglmm_ar1()))
 summary(fit_ar2)
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: y ~ x + (1 | sp__) + (1 | sp__@year__)
 #> 
 #> logLik    AIC    BIC 
-#> -223.2  460.4  482.6 
+#> -221.8  457.6  479.8 
 #> 
 #> Random effects:
 #>               Variance Std.Dev
-#> 1|sp           0.02584  0.1608
-#> 1|sp__         0.54853  0.7406
-#> 1|sp__@year__  1.19073  1.0912
-#> residual       0.43485  0.6594
+#> 1|sp           0.02988  0.1729
+#> 1|sp__         0.35585  0.5965
+#> 1|sp__@year__  1.20843  1.0993
+#> residual       0.43203  0.6573
 #> 
 #> Correlation of the AR1 terms (rho) (estimated):
 #>                  rho
-#> 1|sp__@year__ 0.7854
+#> 1|sp__@year__ 0.7905
 #> 
 #> Number of observations: 177; groups: sp, 20; year, 15
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore Pvalue  
-#> (Intercept) 0.18215   0.68988  0.264 0.7918  
-#> x           0.14009   0.06056  2.313 0.0207 *
+#> (Intercept) 0.17472   0.62738  0.278 0.7806  
+#> x           0.14131   0.06037  2.341 0.0192 *
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -481,43 +482,43 @@ fit_st <- pglmm(y ~ x + (1 | site__@year__), data = d5,
                 cov_ranef = list(site = pglmm_mesh(~ X + Y, data = d5, group = "site"),
                                  year = pglmm_ar1(times = setNames(2001:2011, 2001:2011))))
 summary(fit_st)
-#> Linear mixed model fit by restricted maximum likelihood
+#> Linear mixed model fit by maximum likelihood
 #> 
 #> Formula: y ~ x + (1 | site__@year__)
 #> 
 #> logLik    AIC    BIC 
-#> -527.5 1067.1 1091.3 
+#> -524.3 1060.6 1084.8 
 #> 
 #> Random effects:
 #>                 Variance Std.Dev
-#> 1|site__@year__   0.8476  0.9207
-#> residual          0.2314  0.4811
+#> 1|site__@year__   0.8288  0.9104
+#> residual          0.2264  0.4758
 #> 
 #> Range of the spatial terms (estimated):
 #>                 Range
-#> 1|site__@year__ 26.21
+#> 1|site__@year__ 25.49
 #> 
 #> Correlation of the AR1 terms (rho) (estimated):
-#>                   rho
-#> 1|site__@year__ 0.726
+#>                    rho
+#> 1|site__@year__ 0.7182
 #> 
 #> Number of observations: 419; groups: site, 60; year, 10
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore Pvalue    
-#> (Intercept) 0.11105   0.17619   0.63  0.529    
-#> x           0.39469   0.03692  10.69 <2e-16 ***
+#> (Intercept) 0.11338   0.16967  0.668  0.504    
+#> x           0.39460   0.03686 10.706 <2e-16 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 # the next year, at a new location
 predict(fit_st, newdata = data.frame(site = "new", X = 50, Y = 50, year = 2011, x = 0), se.fit = TRUE)
 #> $fit
 #>         Y_hat
-#> 1 -0.09460806
+#> 1 -0.08948183
 #> 
 #> $se.fit
 #>         1 
-#> 0.7631962
+#> 0.7602445
 ```
 
 ## Phylogeny, space and time in one model
@@ -578,7 +579,7 @@ cov <- list(sp = tree,
             site = pglmm_mesh(~ X + Y, data = counts, group = "site"),
             year = pglmm_ar1(times = setNames(2011:2020, 2011:2020))) # with 2020, to predict it
 fit1 <- pglmm(count ~ temp + (1 | sp__) + (temp | sp__) + (1 | site__) + (1 | year__),
-              data = counts, family = "poisson", cov_ranef = cov, REML = FALSE)
+              data = counts, family = "poisson", cov_ranef = cov)
 #> We add an observation-level random term '1|obs' for poisson and binomial data.
 #> boundary (singular) fit: the variances of temp|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 fit2 <- update(fit1, . ~ . + (1 | sp__@site__))
@@ -626,6 +627,7 @@ summary(fit2)
 #> 1|year__      0.229408 0.47897
 #> 1|sp__@site__ 0.464179 0.68131
 #> 1|obs         0.005446 0.07380
+#> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 
 #> Range of the spatial terms (estimated):
 #>               Range
@@ -662,7 +664,7 @@ at the sampled sites, and the ten sites without any data. The model
 ``` r
 
 fit0 <- pglmm(count ~ temp + (1 | sp__) + (temp | sp__) + (1 | site) + (1 | year),
-              data = counts, family = "poisson", cov_ranef = cov["sp"], REML = FALSE)
+              data = counts, family = "poisson", cov_ranef = cov["sp"])
 #> We add an observation-level random term '1|obs' for poisson and binomial data.
 #> boundary (singular) fit: the variance of temp|sp is (close to) zero; see ?pglmm_is_singular
 # the mean poisson deviance of the predictions (smaller is better)

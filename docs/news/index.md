@@ -5,6 +5,63 @@
 This version includes the changes of phyr 1.5.0 to 1.9.8 below, which
 were released on GitHub only (the previous version on CRAN is 1.1.3).
 
+### Changes in defaults and arguments
+
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  fit models by maximum likelihood by default: `REML = FALSE` (it was
+  `REML = TRUE`), as `glmmTMB()` and
+  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html). **The
+  estimates of models fitted without the argument `REML` change**,
+  mostly the variances of random terms with few levels, which are
+  smaller by maximum likelihood; use `REML = TRUE` for those of earlier
+  versions. The log-likelihoods,
+  [`AIC()`](https://rdrr.io/r/stats/AIC.html) and
+  [`BIC()`](https://rdrr.io/r/stats/AIC.html) of models with different
+  fixed effects can now be compared without refitting them, and
+  [`drop1()`](https://rdrr.io/r/stats/add1.html) and
+  [`step()`](https://rdrr.io/r/stats/step.html) work with the default
+  fits. Fits with `bayes = TRUE` do not change, except those with
+  `ML.init = TRUE`, which start from the maximum likelihood estimates.
+  The default of
+  [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
+  is still `REML = TRUE`.
+- New function
+  [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md),
+  and argument `control` of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md),
+  for the settings of the optimizer and of INLA: `optimizer`, `reltol`,
+  `maxit`, `s2.init`, `B.init`, `sparse`, `cpp`, `tol.pql`, `maxit.pql`,
+  `ML.init`, `marginal.summ`, `calc.DIC`, `calc.WAIC`, `bayes_options`,
+  `posterior.sample`, `return.fitted.marginals`, `sparse_method` and
+  `bayes_nested_matrix_as_list`. These arguments still work when given
+  directly to
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md), by
+  their full names, but are no longer in its list of arguments.
+  Arguments given by position after `REML` change: give them by name.
+  The help page says which settings are for maximum likelihood, for INLA
+  or for both, and a message says when one that is given has no effect
+  (e.g. `calc.DIC` with `bayes = FALSE`).
+- The default of `reltol` is shown as `NULL` (`1e-10`, or `1e-8` with
+  derivative-free optimizers): the value `1e-6` shown before was not
+  used, except by `bayes = TRUE` with `ML.init = TRUE` and
+  `sparse = FALSE`, which now has the same default.
+- `tree` and `tree_site`, defunct since 1.9.0, are no longer arguments
+  of [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
+  (they still give an error that explains `cov_ranef`). A misspelled
+  argument gives an error with the closest name.
+- [`summary()`](https://rdrr.io/r/base/summary.html) says when the
+  observation-level term `1|obs` was added by
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
+  (`add.obs.re = TRUE`), and the message of singular fits explains its
+  variance of zero.
+- New help page
+  [`` ?`pglmm-packages` ``](https://daijiang.github.io/phyr/reference/pglmm-packages.md):
+  marginal effects, marginal means, effect plots and tables of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) models
+  with other packages.
+
 ### Changes in results
 
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
@@ -1431,7 +1488,8 @@ with the same estimates.
   [`lmtest::lrtest()`](https://rdrr.io/pkg/lmtest/man/lrtest.html),
   MuMIn’s `dredge()`, `model.sel()` and `model.avg()` (a `makeArgs()`
   method keeps the random terms of the global model in the submodels),
-  and ggeffects through emmeans (see `?pglmm-terms`).
+  and ggeffects through emmeans (see
+  [`` ?`pglmm-packages` ``](https://daijiang.github.io/phyr/reference/pglmm-packages.md)).
 
 - [`summary()`](https://rdrr.io/r/base/summary.html) of models fitted by
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and

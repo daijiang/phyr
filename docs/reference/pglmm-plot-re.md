@@ -254,14 +254,16 @@ pglmm_plot_re(
   per combination of `g1` and `g2`, with covariance matrix
   `kronecker(I, covar1)`), or `list(V)` (one value per row of the data,
   with covariance matrix `V`). They are fitted with the sparse code (see
-  `sparse`), with the inverses of these matrices, which must be positive
-  definite; in `list(V)`, rows of `V` that are identical (e.g.
-  replicated observations of the same species at the same site) are
-  merged into one level, and if `V` is still singular, the dense code is
-  used (`sparse = NULL`, not with `method = "Laplace"`). Binomial and
-  poisson models with `random.effects` are fitted with the Laplace
-  approximation by default; no observation-level term is added, as
-  `random.effects` gives all the random terms.
+  `sparse` in
+  [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)),
+  with the inverses of these matrices, which must be positive definite;
+  in `list(V)`, rows of `V` that are identical (e.g. replicated
+  observations of the same species at the same site) are merged into one
+  level, and if `V` is still singular, the dense code is used
+  (`sparse = NULL`, not with `method = "Laplace"`). Binomial and poisson
+  models with `random.effects` are fitted with the Laplace approximation
+  by default; no observation-level term is added, as `random.effects`
+  gives all the random terms.
 
 - add.tree.sp:
 

@@ -2,15 +2,14 @@
 
 [`extractAIC()`](https://rdrr.io/r/stats/extractAIC.html) gives the
 number of parameters and the AIC of a model fitted by maximum likelihood
-(`REML = FALSE`) with `method = "Laplace"` (the default), so that
+(`REML = FALSE`) with `method = "Laplace"` (the defaults), so that
 [`stats::drop1()`](https://rdrr.io/r/stats/add1.html) and
 [`stats::step()`](https://rdrr.io/r/stats/step.html) can compare models
-with different fixed effects. Restricted likelihoods (`REML = TRUE`, the
-default of gaussian models) of models with different fixed effects
-cannot be compared, nor can the log-likelihoods of PQL fits: these fits,
-and those with `bayes = TRUE`, are an error. Refit REML fits by maximum
-likelihood to use these functions, e.g.
-`fit <- update(fit, REML = FALSE)`.
+with different fixed effects. Restricted likelihoods (`REML = TRUE`) of
+models with different fixed effects cannot be compared, nor can the
+log-likelihoods of PQL fits: these fits, and those with `bayes = TRUE`,
+are an error. Refit REML fits by maximum likelihood to use these
+functions, e.g. `fit <- update(fit, REML = FALSE)`.
 
 ## Usage
 
@@ -58,12 +57,18 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
-# (by maximum likelihood: REML fits are an error)
-fit_ml <- update(fit, REML = FALSE)
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
-extractAIC(fit_ml)
+extractAIC(fit)
 #> [1]   6.0000 938.6402
-AIC(fit_ml)
+AIC(fit)
 #> [1] 938.6402
+drop1(fit)
+#> boundary (singular) fit: the variance of 1|sp__ is (close to) zero; see ?pglmm_is_singular
+#> Single term deletions
+#> 
+#> Model:
+#> freq ~ shade + (1 | sp__) + (1 | site)
+#>        Df    AIC
+#> <none>    938.64
+#> shade   1 946.06
 ```

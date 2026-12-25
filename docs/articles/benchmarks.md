@@ -282,16 +282,17 @@ The estimates are the same: log-likelihoods within 4e-7, slopes within
 ### Large phylogenies
 
 The full model of the simulated data,
-`y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)`, with the defaults
-of [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
-(REML, the Laplace approximation for binomial and poisson models, and
-the sparse code):
+`y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)`, fitted by REML (the
+default of
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) before
+phyr 1.9.9), with the Laplace approximation for binomial and poisson
+models and the sparse code:
 
 ``` r
 
 s <- sim_data(10000)
 pglmm(pa ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = s$d,
-      family = "binomial", cov_ranef = list(sp = s$phy))
+      family = "binomial", cov_ranef = list(sp = s$phy), REML = TRUE)
 ```
 
 | Species | Observations | gaussian | binomial | poisson | Memory (GB) |
@@ -403,7 +404,7 @@ bound (0.002 lower).
 ### Maximum likelihood and Bayesian fits
 
 The model `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)`, fitted by
-REML (`bayes = FALSE`, the default) and with INLA (`bayes = TRUE`, with
+REML (`bayes = FALSE, REML = TRUE`) and with INLA (`bayes = TRUE`, with
 its defaults: `prior = "pc.prior.auto"`, `posterior.sample = TRUE` and
 `return.fitted.marginals = TRUE`), for each family, with all the
 combinations of species and sites observed. These were run on the same

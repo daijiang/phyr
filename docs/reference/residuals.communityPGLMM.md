@@ -80,18 +80,18 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 
 # observed values minus fitted values (conditional on random effects)
 head(residuals(fit))
 #>          1          2          3          4          5          6 
-#> -2.8849170 -0.4340586  4.2527945 -2.8576868 -3.6950144 10.6151548 
+#> -2.7902525 -0.3393941  4.3474590 -2.7630223 -3.6003499 10.7098193 
 all.equal(residuals(fit), dat$freq - fitted(fit))
 #> [1] TRUE
 # divided by the residual standard deviation
 head(residuals(fit, scaled = TRUE))
 #>          1          2          3          4          5          6 
-#> -1.5964302 -0.2401956  2.3533742 -1.5813618 -2.0447148  5.8741216 
+#> -1.5453578 -0.1879706  2.4078034 -1.5302766 -1.9940233  5.9315429 
 
 # binomial model: deviance (default) or response residuals
 dat$pa <- as.numeric(dat$freq > 0)
@@ -101,17 +101,17 @@ fit_pa <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 head(residuals(fit_pa))
 #>          1          2          3          4          5          6 
-#> -0.9496864  1.2437076  1.1444459 -0.9419739 -1.1941411  0.9538005 
+#> -0.9269466  1.2645544  1.1618077 -0.9191233 -1.1761094  0.9643323 
 head(residuals(fit_pa, type = "response"))
 #>          1          2          3          4          5          6 
-#> -0.3629787  0.5385605  0.4804946 -0.3583148 -0.5098219  0.3654681 
+#> -0.3492404  0.5504683  0.4907919 -0.3445242 -0.4992341  0.3718451 
 
 # poisson model: a check of overdispersion with the Pearson residuals
 fit_p <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, family = "poisson", cov_ranef = list(sp = phy)
 )
 #> We add an observation-level random term '1|obs' for poisson and binomial data.
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 sum(residuals(fit_p, type = "pearson")^2) / df.residual(fit_p)
-#> [1] 0.180635
+#> [1] 0.1504429
 ```

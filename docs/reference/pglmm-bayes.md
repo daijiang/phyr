@@ -4,7 +4,8 @@ When to use `bayes = TRUE` in
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md), the
 priors of the variances, the starting values, and how phylogenies are
 given to INLA. The arguments named are those of
-[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md).
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
+[`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md).
 
 ## Maximum likelihood or Bayesian fit (`bayes`)
 

@@ -82,27 +82,27 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 
 v <- VarCorr(fit)
 v
-#>          Variance  Std.Dev
-#> 1|sp     0.000000 0.000000
-#> 1|sp__   1.172953 1.083030
-#> 1|site   0.000000 0.000000
-#> residual 3.265629 1.807105
+#>           Variance   Std.Dev
+#> 1|sp     0.7389079 0.8595975
+#> 1|sp__   0.0000000 0.0000000
+#> 1|site   0.0000000 0.0000000
+#> residual 3.2600851 1.8055706
 # proportion of the variance among species that is phylogenetic
 v_sp <- v[c("1|sp", "1|sp__"), "Variance"]
 v_sp[2] / sum(v_sp)
-#> [1] 1
+#> [1] 0
 # with standardize_cov = "det" (the default before phyr 1.9.7), the variance
 # of 1|sp__ is on another scale: multiply it by its scale factor first
 fit_det <- update(fit, standardize_cov = "det")
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 fit_det$scale_factors
 #>     1|sp   1|sp__   1|site 
 #> 1.000000 1.513857 1.000000 
 VarCorr(fit_det)[c("1|sp", "1|sp__"), "Variance"] * fit_det$scale_factors[c("1|sp", "1|sp__")]
-#>     1|sp   1|sp__ 
-#> 0.000000 1.172953 
+#>      1|sp    1|sp__ 
+#> 0.7389079 0.0000000 
 ```

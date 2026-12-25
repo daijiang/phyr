@@ -119,28 +119,28 @@ heterogeneity, also printed), and <code>digits</code>.</p>
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="va">shade</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  data <span class="op">=</span> <span class="va">dat</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by restricted maximum likelihood</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by maximum likelihood</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: freq ~ shade + (1 | sp__) + (1 | site)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -467.4  946.8  967.3 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -463.3  938.6  959.1 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          Variance Std.Dev</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp        0.000   0.000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__      1.173   1.083</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site      0.000   0.000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual    3.266   1.807</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp       0.7389  0.8596</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__     0.0000  0.0000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site     0.0000  0.0000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual   3.2601  1.8056</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 225; groups: sp, 15; site, 15</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                 Value Std.Error Zscore   Pvalue    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.272173  0.567401 -0.480 0.631452    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> shade        0.022692  0.006731  3.371 0.000748 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                 Value Std.Error Zscore  Pvalue    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.191042  0.392341 -0.487 0.62631    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> shade        0.022692  0.006725  3.374 0.00074 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>

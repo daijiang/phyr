@@ -142,7 +142,7 @@ factor <code>g</code>, with covariance matrix <code>covar</code>, times the cova
 intercepts), <code>list(x, g1, covar1, g2)</code> (one value per combination of <code>g1</code> and
 <code>g2</code>, with covariance matrix <code>kronecker(I, covar1)</code>), or <code>list(V)</code> (one value per
 row of the data, with covariance matrix <code>V</code>). They are fitted with the sparse code
-(see <code>sparse</code>), with the inverses of these matrices, which must be positive
+(see <code>sparse</code> in <code><a href="pglmm_control.html">pglmm_control()</a></code>), with the inverses of these matrices, which must be positive
 definite; in <code>list(V)</code>, rows of <code>V</code> that are identical (e.g. replicated
 observations of the same species at the same site) are merged into one level, and
 if <code>V</code> is still singular, the dense code is used (<code>sparse = NULL</code>, not with

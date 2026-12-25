@@ -136,7 +136,7 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 
 # one data frame for each random term; (1 | sp__) is fitted as two terms
 re <- ranef(fit)
@@ -144,6 +144,20 @@ names(re)
 #> [1] "1|sp"   "1|sp__" "1|site"
 re
 #> $`1|sp`
+#>                           sp   estimate
+#> 1                Acer_rubrum  2.5070362
+#> 2       Achillea_millefolium -0.3262581
+#> 3            Amelanchier_spp -0.1202004
+#> 4        Andropogon_gerardii -0.3777726
+#> 5       Anemone_quinquefolia -0.4292870
+#> 6  Apocynum_androsaemifolium  0.4464585
+#> 7       Aquilegia_canadensis -0.5323159
+#> 8          Aralia_nudicaulis  0.6010018
+#> 9          Betula_papyrifera -0.4808015
+#> 10      Chimaphila_umbellata -0.5838304
+#> # ... 5 more rows
+#> 
+#> $`1|sp__`
 #>                           sp estimate
 #> 1                Acer_rubrum        0
 #> 2       Achillea_millefolium        0
@@ -155,20 +169,6 @@ re
 #> 8          Aralia_nudicaulis        0
 #> 9          Betula_papyrifera        0
 #> 10      Chimaphila_umbellata        0
-#> # ... 5 more rows
-#> 
-#> $`1|sp__`
-#>                           sp    estimate
-#> 1                Acer_rubrum  2.68283138
-#> 2       Achillea_millefolium -0.22365137
-#> 3            Amelanchier_spp  0.04192377
-#> 4        Andropogon_gerardii -0.34587015
-#> 5       Anemone_quinquefolia -0.46194139
-#> 6  Apocynum_androsaemifolium  0.55004997
-#> 7       Aquilegia_canadensis -0.51448613
-#> 8          Aralia_nudicaulis  0.69886492
-#> 9          Betula_papyrifera -0.20822827
-#> 10      Chimaphila_umbellata -0.51091584
 #> # ... 5 more rows
 #> 
 #> $`1|site`
@@ -186,13 +186,13 @@ re
 #> # ... 5 more rows
 #> 
 head(re[["1|sp__"]])
-#>                          sp    estimate
-#> 1               Acer_rubrum  2.68283138
-#> 2      Achillea_millefolium -0.22365137
-#> 3           Amelanchier_spp  0.04192377
-#> 4       Andropogon_gerardii -0.34587015
-#> 5      Anemone_quinquefolia -0.46194139
-#> 6 Apocynum_androsaemifolium  0.55004997
+#>                          sp estimate
+#> 1               Acer_rubrum        0
+#> 2      Achillea_millefolium        0
+#> 3           Amelanchier_spp        0
+#> 4       Andropogon_gerardii        0
+#> 5      Anemone_quinquefolia        0
+#> 6 Apocynum_androsaemifolium        0
 
 # total effect of each species: non-phylogenetic plus phylogenetic
 data.frame(
@@ -200,47 +200,47 @@ data.frame(
   estimate = re[["1|sp"]]$estimate + re[["1|sp__"]]$estimate
 )
 #>                           sp    estimate
-#> 1                Acer_rubrum  2.68283138
-#> 2       Achillea_millefolium -0.22365137
-#> 3            Amelanchier_spp  0.04192377
-#> 4        Andropogon_gerardii -0.34587015
-#> 5       Anemone_quinquefolia -0.46194139
-#> 6  Apocynum_androsaemifolium  0.55004997
-#> 7       Aquilegia_canadensis -0.51448613
-#> 8          Aralia_nudicaulis  0.69886492
-#> 9          Betula_papyrifera -0.20822827
-#> 10      Chimaphila_umbellata -0.51091584
-#> 11        Clintonia_borealis -0.13127146
-#> 12        Comandra_umbellata -0.52051336
-#> 13       Comptonia_peregrina  0.23506938
-#> 14         Cornus_canadensis  0.01801886
-#> 15         Corylus_americana -0.09292072
+#> 1                Acer_rubrum  2.50703623
+#> 2       Achillea_millefolium -0.32625814
+#> 3            Amelanchier_spp -0.12020037
+#> 4        Andropogon_gerardii -0.37777258
+#> 5       Anemone_quinquefolia -0.42928703
+#> 6  Apocynum_androsaemifolium  0.44645851
+#> 7       Aquilegia_canadensis -0.53231591
+#> 8          Aralia_nudicaulis  0.60100184
+#> 9          Betula_papyrifera -0.48080147
+#> 10      Chimaphila_umbellata -0.58383035
+#> 11        Clintonia_borealis -0.17171481
+#> 12        Comandra_umbellata -0.58383035
+#> 13       Comptonia_peregrina  0.18888629
+#> 14         Cornus_canadensis -0.06868592
+#> 15         Corylus_americana -0.06868592
 
 # with conditional standard deviations of the estimates
 head(ranef(fit, condVar = TRUE)[["1|sp__"]])
-#>                          sp    estimate        se
-#> 1               Acer_rubrum  2.68283138 0.4197741
-#> 2      Achillea_millefolium -0.22365137 0.4196879
-#> 3           Amelanchier_spp  0.04192377 0.4152745
-#> 4       Andropogon_gerardii -0.34587015 0.4268867
-#> 5      Anemone_quinquefolia -0.46194139 0.3766951
-#> 6 Apocynum_androsaemifolium  0.55004997 0.4208974
+#>                          sp estimate se
+#> 1               Acer_rubrum        0  0
+#> 2      Achillea_millefolium        0  0
+#> 3           Amelanchier_spp        0  0
+#> 4       Andropogon_gerardii        0  0
+#> 5      Anemone_quinquefolia        0  0
+#> 6 Apocynum_androsaemifolium        0  0
 
 # variances of the random terms
 VarCorr(fit)
-#>          Variance  Std.Dev
-#> 1|sp     0.000000 0.000000
-#> 1|sp__   1.172953 1.083030
-#> 1|site   0.000000 0.000000
-#> residual 3.265629 1.807105
+#>           Variance   Std.Dev
+#> 1|sp     0.7389079 0.8595975
+#> 1|sp__   0.0000000 0.0000000
+#> 1|site   0.0000000 0.0000000
+#> residual 3.2600851 1.8055706
 
 # all the random terms in one data frame, as lme4
 head(as.data.frame(ranef(fit, condVar = TRUE)))
-#>   component grpvar        term                       grp condval condsd
-#> 1      1|sp     sp (Intercept)               Acer_rubrum       0      0
-#> 2      1|sp     sp (Intercept)      Achillea_millefolium       0      0
-#> 3      1|sp     sp (Intercept)           Amelanchier_spp       0      0
-#> 4      1|sp     sp (Intercept)       Andropogon_gerardii       0      0
-#> 5      1|sp     sp (Intercept)      Anemone_quinquefolia       0      0
-#> 6      1|sp     sp (Intercept) Apocynum_androsaemifolium       0      0
+#>   component grpvar        term                       grp    condval    condsd
+#> 1      1|sp     sp (Intercept)               Acer_rubrum  2.5070362 0.4098066
+#> 2      1|sp     sp (Intercept)      Achillea_millefolium -0.3262581 0.4098066
+#> 3      1|sp     sp (Intercept)           Amelanchier_spp -0.1202004 0.4098066
+#> 4      1|sp     sp (Intercept)       Andropogon_gerardii -0.3777726 0.4098066
+#> 5      1|sp     sp (Intercept)      Anemone_quinquefolia -0.4292870 0.4098066
+#> 6      1|sp     sp (Intercept) Apocynum_androsaemifolium  0.4464585 0.4098066
 ```

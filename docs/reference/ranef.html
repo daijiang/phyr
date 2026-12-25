@@ -169,7 +169,7 @@ posterior standard deviation of <code>bayes = TRUE</code>); for <code>bayes = TR
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="va">shade</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  data <span class="op">=</span> <span class="va">dat</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># one data frame for each random term; (1 | sp__) is fitted as two terms</span></span></span>
 <span class="r-in"><span><span class="va">re</span> <span class="op">&lt;-</span> <span class="fu">ranef</span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
@@ -177,6 +177,20 @@ posterior standard deviation of <code>bayes = TRUE</code>); for <code>bayes = TR
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "1|sp"   "1|sp__" "1|site"</span>
 <span class="r-in"><span><span class="va">re</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $`1|sp`</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                           sp   estimate</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                Acer_rubrum  2.5070362</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2       Achillea_millefolium -0.3262581</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3            Amelanchier_spp -0.1202004</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4        Andropogon_gerardii -0.3777726</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5       Anemone_quinquefolia -0.4292870</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6  Apocynum_androsaemifolium  0.4464585</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7       Aquilegia_canadensis -0.5323159</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8          Aralia_nudicaulis  0.6010018</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9          Betula_papyrifera -0.4808015</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10      Chimaphila_umbellata -0.5838304</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> # ... 5 more rows</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $`1|sp__`</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                           sp estimate</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1                Acer_rubrum        0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2       Achillea_millefolium        0</span>
@@ -188,20 +202,6 @@ posterior standard deviation of <code>bayes = TRUE</code>); for <code>bayes = TR
 <span class="r-out co"><span class="r-pr">#&gt;</span> 8          Aralia_nudicaulis        0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 9          Betula_papyrifera        0</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 10      Chimaphila_umbellata        0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> # ... 5 more rows</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> $`1|sp__`</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                           sp    estimate</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                Acer_rubrum  2.68283138</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2       Achillea_millefolium -0.22365137</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3            Amelanchier_spp  0.04192377</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4        Andropogon_gerardii -0.34587015</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5       Anemone_quinquefolia -0.46194139</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6  Apocynum_androsaemifolium  0.55004997</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7       Aquilegia_canadensis -0.51448613</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8          Aralia_nudicaulis  0.69886492</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9          Betula_papyrifera -0.20822827</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 10      Chimaphila_umbellata -0.51091584</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> # ... 5 more rows</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $`1|site`</span>
@@ -219,13 +219,13 @@ posterior standard deviation of <code>bayes = TRUE</code>); for <code>bayes = TR
 <span class="r-out co"><span class="r-pr">#&gt;</span> # ... 5 more rows</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="va">re</span><span class="op">[[</span><span class="st">"1|sp__"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                          sp    estimate</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               Acer_rubrum  2.68283138</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2      Achillea_millefolium -0.22365137</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3           Amelanchier_spp  0.04192377</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4       Andropogon_gerardii -0.34587015</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5      Anemone_quinquefolia -0.46194139</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6 Apocynum_androsaemifolium  0.55004997</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                          sp estimate</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               Acer_rubrum        0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2      Achillea_millefolium        0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3           Amelanchier_spp        0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4       Andropogon_gerardii        0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5      Anemone_quinquefolia        0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6 Apocynum_androsaemifolium        0</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># total effect of each species: non-phylogenetic plus phylogenetic</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span></span>
@@ -233,49 +233,49 @@ posterior standard deviation of <code>bayes = TRUE</code>); for <code>bayes = TR
 <span class="r-in"><span>  estimate <span class="op">=</span> <span class="va">re</span><span class="op">[[</span><span class="st">"1|sp"</span><span class="op">]</span><span class="op">]</span><span class="op">$</span><span class="va">estimate</span> <span class="op">+</span> <span class="va">re</span><span class="op">[[</span><span class="st">"1|sp__"</span><span class="op">]</span><span class="op">]</span><span class="op">$</span><span class="va">estimate</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                           sp    estimate</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1                Acer_rubrum  2.68283138</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2       Achillea_millefolium -0.22365137</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3            Amelanchier_spp  0.04192377</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4        Andropogon_gerardii -0.34587015</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5       Anemone_quinquefolia -0.46194139</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6  Apocynum_androsaemifolium  0.55004997</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7       Aquilegia_canadensis -0.51448613</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8          Aralia_nudicaulis  0.69886492</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9          Betula_papyrifera -0.20822827</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 10      Chimaphila_umbellata -0.51091584</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 11        Clintonia_borealis -0.13127146</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12        Comandra_umbellata -0.52051336</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 13       Comptonia_peregrina  0.23506938</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 14         Cornus_canadensis  0.01801886</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 15         Corylus_americana -0.09292072</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1                Acer_rubrum  2.50703623</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2       Achillea_millefolium -0.32625814</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3            Amelanchier_spp -0.12020037</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4        Andropogon_gerardii -0.37777258</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5       Anemone_quinquefolia -0.42928703</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6  Apocynum_androsaemifolium  0.44645851</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7       Aquilegia_canadensis -0.53231591</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8          Aralia_nudicaulis  0.60100184</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9          Betula_papyrifera -0.48080147</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10      Chimaphila_umbellata -0.58383035</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11        Clintonia_borealis -0.17171481</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12        Comandra_umbellata -0.58383035</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 13       Comptonia_peregrina  0.18888629</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 14         Cornus_canadensis -0.06868592</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 15         Corylus_americana -0.06868592</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># with conditional standard deviations of the estimates</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu">ranef</span><span class="op">(</span><span class="va">fit</span>, condVar <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">[[</span><span class="st">"1|sp__"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>                          sp    estimate        se</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1               Acer_rubrum  2.68283138 0.4197741</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2      Achillea_millefolium -0.22365137 0.4196879</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3           Amelanchier_spp  0.04192377 0.4152745</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4       Andropogon_gerardii -0.34587015 0.4268867</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5      Anemone_quinquefolia -0.46194139 0.3766951</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6 Apocynum_androsaemifolium  0.55004997 0.4208974</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>                          sp estimate se</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1               Acer_rubrum        0  0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2      Achillea_millefolium        0  0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3           Amelanchier_spp        0  0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4       Andropogon_gerardii        0  0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5      Anemone_quinquefolia        0  0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6 Apocynum_androsaemifolium        0  0</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># variances of the random terms</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="VarCorr.html">VarCorr</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>          Variance  Std.Dev</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp     0.000000 0.000000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__   1.172953 1.083030</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site   0.000000 0.000000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual 3.265629 1.807105</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>           Variance   Std.Dev</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp     0.7389079 0.8595975</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__   0.0000000 0.0000000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site   0.0000000 0.0000000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual 3.2600851 1.8055706</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># all the random terms in one data frame, as lme4</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu">ranef</span><span class="op">(</span><span class="va">fit</span>, condVar <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   component grpvar        term                       grp condval condsd</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1      1|sp     sp (Intercept)               Acer_rubrum       0      0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2      1|sp     sp (Intercept)      Achillea_millefolium       0      0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3      1|sp     sp (Intercept)           Amelanchier_spp       0      0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4      1|sp     sp (Intercept)       Andropogon_gerardii       0      0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5      1|sp     sp (Intercept)      Anemone_quinquefolia       0      0</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6      1|sp     sp (Intercept) Apocynum_androsaemifolium       0      0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   component grpvar        term                       grp    condval    condsd</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      1|sp     sp (Intercept)               Acer_rubrum  2.5070362 0.4098066</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2      1|sp     sp (Intercept)      Achillea_millefolium -0.3262581 0.4098066</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3      1|sp     sp (Intercept)           Amelanchier_spp -0.1202004 0.4098066</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4      1|sp     sp (Intercept)       Andropogon_gerardii -0.3777726 0.4098066</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5      1|sp     sp (Intercept)      Anemone_quinquefolia -0.4292870 0.4098066</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6      1|sp     sp (Intercept) Apocynum_androsaemifolium  0.4464585 0.4098066</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

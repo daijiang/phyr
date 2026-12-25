@@ -83,13 +83,13 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-#> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
+#> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 head(augment(fit))
 #>   freq shade          sp  site  .fitted     .resid    .fixed
-#> 1    0  20.9 Acer_rubrum s3293 2.884917 -2.8849170 0.2020856
-#> 2    3  45.1 Acer_rubrum s3294 3.434059 -0.4340586 0.7512273
-#> 3    8  58.9 Acer_rubrum s3295 3.747206  4.2527945 1.0643741
-#> 4    0  19.7 Acer_rubrum s3296 2.857687 -2.8576868 0.1748555
-#> 5    0  56.6 Acer_rubrum s3297 3.695014 -3.6950144 1.0121830
-#> 6   15  87.0 Acer_rubrum s3299 4.384845 10.6151548 1.7020138
+#> 1    0  20.9 Acer_rubrum s3293 2.790252 -2.7902525 0.2832163
+#> 2    3  45.1 Acer_rubrum s3294 3.339394 -0.3393941 0.8323579
+#> 3    8  58.9 Acer_rubrum s3295 3.652541  4.3474590 1.1455048
+#> 4    0  19.7 Acer_rubrum s3296 2.763022 -2.7630223 0.2559861
+#> 5    0  56.6 Acer_rubrum s3297 3.600350 -3.6003499 1.0933136
+#> 6   15  87.0 Acer_rubrum s3299 4.290181 10.7098193 1.7831444
 ```

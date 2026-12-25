@@ -266,42 +266,42 @@ Statistical Association 114: 445-452.</p>
 <span class="r-in"><span>          allow.new.levels <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of 1|site is (close to) zero; see ?pglmm_is_singular</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by restricted maximum likelihood</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Linear mixed model fit by maximum likelihood</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: y ~ x + (1 | sp) + (1 | site__)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> -467.0  948.0  973.9 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> -466.0  946.1  972.0 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          Variance Std.Dev</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp        2.349   1.533</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site      0.000   0.000</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site__    1.032   1.016</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual    1.116   1.057</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp       2.0628  1.4363</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site     0.0000  0.0000</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site__   0.7249  0.8514</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual   1.1109  1.0540</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Range of the spatial terms (estimated):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          Range</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site__ 15.75</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site__ 12.49</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 300; groups: sp, 5; site, 60</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                Value Std.Error Zscore   Pvalue    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.71436   1.04870 -0.681    0.496    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> x            0.43048   0.06412  6.714 1.89e-11 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.65108   0.88347 -0.737    0.461    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x            0.42922   0.06398  6.708 1.97e-11 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   site   estimate</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   s1  1.0014821</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2  s10  0.6823324</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3  s11  0.8823491</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4  s12  0.9942577</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5  s13 -0.2131837</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6  s14  1.1521465</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   s1  0.9378157</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2  s10  0.6017229</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3  s11  0.8168990</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4  s12  0.9294140</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5  s13 -0.2892578</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6  s14  1.0986564</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Y_hat</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -2.317326</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -2.311915</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>
