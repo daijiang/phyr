@@ -1221,7 +1221,9 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   family <- fam.info$family
   ziformula <- fam.info$ziformula
   method <- fam.info$method
-  sparse_method <- match.arg(sparse_method)
+  sparse_method <- pglmm_check_choice(if (length(sparse_method) > 1) sparse_method[1] else sparse_method,
+                                      c("precision", "flow"), "sparse_method")
+  pglmm_check_settings(reltol, maxit, tol.pql, maxit.pql, bayes_options)
   if (sparse_method == "flow" && !bayes) {
     phyr_abort("sparse_method = \"flow\" is only available with bayes = TRUE for now.")
   }
@@ -1240,9 +1242,16 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     phyr_abort("`data` should be a data frame; it is a matrix of ", typeof(data), " values (all the ",
                "columns of a matrix have the same type: numbers with text become text).")
   }
+  no.data <- is.null(data)
   data <- as.data.frame(data) # in case of tibbles
   data <- pglmm_add_env_vars(formula, data)
-  if (!nrow(data)) phyr_abort("`data` has no rows.")
+  if (!nrow(data)) {
+    phyr_abort(if (no.data) {
+      paste("Give the data frame with the variables as `data`, and their names in the formula (y, not d$y).")
+    } else {
+      "`data` has no rows."
+    })
+  }
   zi.data <- pglmm_fit_zi_data(ziformula, data, random.effects, na.action)
   data <- zi.data$data
   zi.vars <- zi.data$zi.vars
@@ -1260,7 +1269,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   if (is.null(optimizer)) {
     optimizer <- if (family == "gaussian") "lbfgs" else "nelder-mead-nlopt"
   } else {
-    optimizer <- match.arg(optimizer, valid_optimizers)
+    optimizer <- pglmm_check_choice(optimizer, valid_optimizers, "optimizer")
     # "nlminb" (the default of the sparse code) is "lbfgs", the optimizer with
     # the gradient, in the dense code
     if (optimizer == "nlminb" && !isTRUE(sparse)) optimizer <- "lbfgs"

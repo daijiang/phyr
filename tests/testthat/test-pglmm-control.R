@@ -114,3 +114,21 @@ test_that("settings of the other kind of fit give a message", {
   skip_if_no_inla()
   expect_message(pglmm(f, d, bayes = TRUE, optimizer = "bobyqa"), "optimizer is for maximum likelihood")
 })
+
+test_that("wrong values of the settings give clear errors", {
+  d <- control_data()$d
+  fit <- function(...) pglmm(y ~ x + (1 | sp), d, ...)
+  for (value in list(-1, 0, "a", NA_real_, Inf, c(1e-6, 1e-8))) {
+    expect_error(fit(reltol = value), "reltol should be a positive number")
+    expect_error(fit(tol.pql = value), "tol.pql should be a positive number")
+  }
+  for (value in list(0, "a", NULL, c(1, 2), Inf)) {
+    expect_error(fit(maxit = value), "maxit should be a number of iterations")
+    expect_error(fit(maxit.pql = value), "maxit.pql should be a number of iterations")
+  }
+  expect_error(fit(optimizer = "foo"), "optimizer should be one of")
+  expect_error(fit(sparse_method = "foo"), "sparse_method should be one of")
+  expect_error(fit(bayes_options = 3), "bayes_options should be a list")
+  sp <- d$sp
+  expect_error(pglmm(d$y ~ d$x + (1 | sp)), "Give the data frame with the variables")
+})

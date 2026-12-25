@@ -245,6 +245,25 @@ pglmm_control_merge <- function(control, dots = list(), arg.names = NULL, not.us
   control
 }
 
+# Checks of the settings that are numbers, and of bayes_options: other values
+# stopped with unclear errors in the optimizer, or were ignored
+pglmm_check_settings <- function(reltol, maxit, tol.pql, maxit.pql, bayes_options) {
+  positive <- function(x) is.numeric(x) && length(x) == 1 && is.finite(x) && x > 0
+  tolerances <- list(reltol = reltol, tol.pql = tol.pql)
+  for (a in names(tolerances)) {
+    if (!positive(tolerances[[a]])) phyr_abort(a, " should be a positive number, e.g. 1e-8.")
+  }
+  iterations <- list(maxit = maxit, maxit.pql = maxit.pql)
+  for (a in names(iterations)) {
+    if (!positive(iterations[[a]]) || iterations[[a]] < 1) {
+      phyr_abort(a, " should be a number of iterations, 1 or more.")
+    }
+  }
+  if (!is.null(bayes_options) && !is.list(bayes_options)) {
+    phyr_abort("bayes_options should be a list of arguments of INLA::inla().")
+  }
+}
+
 # The settings used only by maximum likelihood, and only by INLA (the others are used by both)
 pglmm_control_ml <- c("optimizer", "reltol", "maxit", "cpp", "tol.pql", "maxit.pql")
 pglmm_control_inla <- c("ML.init", "marginal.summ", "calc.DIC", "calc.WAIC", "bayes_options", "posterior.sample",
