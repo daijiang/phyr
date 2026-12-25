@@ -112,3 +112,26 @@ test_that("plot_bayes() works when a random term has the name of a fixed effect"
     expect_setequal(labs[[2]], c("(Intercept)", "x"))
   }
 })
+
+test_that("the variables of the species and the sites are found from the random terms (#65)", {
+  s <- sim_pglmm_data(nsp = 8, nsite = 4)
+  d <- s$d
+  renamed <- d
+  names(renamed)[match(c("sp", "site"), names(d))] <- c("species", "plot")
+  vcv <- function(...) unname(lapply(pglmm_plot_ranef(..., show.image = FALSE)$vcv, function(V) unname(as.matrix(V))))
+  expected <- vcv(y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d, cov_ranef = list(sp = s$phy))
+  expect_equal(vcv(y ~ 1 + (1 | species__) + (1 | plot) + (1 | species__@plot), data = renamed,
+                   cov_ranef = list(species = s$phy)), expected)
+  fit <- qpglmm(y ~ 1 + (1 | plot) + (1 | species__), renamed, cov_ranef = list(species = s$phy))
+  expect_length(vcv(fit), 3)
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off())
+  expect_no_error(plot_data(fit))
+  find <- function(formula, ...) phyr:::pglmm_plot_vars(formula, ...)
+  expect_equal(find(y ~ (1 | plot) + (1 | species__), renamed), c(sp = "species", site = "plot"))
+  expect_equal(find(y ~ (1 | plot) + (1 | species), renamed, sp.var = "species"), c(sp = "species", site = "plot"))
+  expect_equal(find(y ~ (1 | sp) + (1 | site), d), c(sp = "sp", site = "site"))
+  expect_equal(find(y ~ (1 | site) + (1 | species), cbind(renamed, site = d$site)), c(sp = "species", site = "site"))
+  expect_error(find(y ~ (1 | species), renamed), "not clear")
+  expect_error(pglmm_plot_ranef(fit, sp.var = "sp", show.image = FALSE), "is not in the data")
+})

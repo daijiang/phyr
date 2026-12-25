@@ -15,13 +15,17 @@ pglmm_predicted_values(
 \arguments{
 \item{x}{A fitted model with class communityPGLMM.}
 
-\item{gaussian.pred}{When family is gaussian and \code{bayes = FALSE}, which type
+\item{gaussian.pred}{When family is gaussian, which type
 of prediction to calculate? Option \code{nearest_node} (default) gives the
 fitted values conditional on the estimated random effects (i.e. Xb + Zu,
 with u from \code{\link[=ranef]{ranef()}}), which is the same as \code{fitted()} or \code{predict()} of
 \code{lme4}. Option \code{tip_rm} gives leave-one-out predictions: each data point is
 removed, then predicted with the remaining ones (i.e. Xb plus the
-prediction of its residual given the residuals of all other data points).}
+prediction of its residual given the residuals of all other data points).
+With \code{bayes = TRUE}, these are the posterior means given the other data points,
+computed from the fit without refitting it (which needs \code{posterior.sample = TRUE}, the
+default of \code{\link[=pglmm]{pglmm()}}). The other families have no \code{tip_rm} predictions: the
+argument is not used.}
 
 \item{re.form}{(formula, \code{NULL}, or \code{NA}) specify which random effects to condition on when predicting.
 If \code{NULL}, include all random effects (i.e Xb + Zu);

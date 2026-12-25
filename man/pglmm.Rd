@@ -122,8 +122,12 @@ Binomial data can be either presence/absence, or a two-column array of 'successe
 For poisson data, and binomial data with more than one trial (\code{cbind(successes,
 failures)}, or proportions with the numbers of trials as \code{weights}), we add an
 observation-level random term \code{1|obs} by default via \code{add.obs.re = TRUE} (not
-for binary data, where it cannot be estimated, nor for the other families, whose
-dispersion parameter accounts for overdispersion).
+for binary data, where it cannot be estimated, nor for the other families, most of which
+have a dispersion parameter that accounts for overdispersion). The zero-inflated poisson and
+binomial families have neither: when the counts that are not extra zeros are overdispersed, the
+zero inflation is overestimated and the standard errors are too small. Use
+\code{"zeroinflated.nbinomial"} for counts, or add an observation-level term to the
+formula, e.g. \code{(1 | sp@site)} with one observation for each species and site.
 See \link{pglmm-families} for the parameters, links and likelihoods of each family.}
 
 \item{cov_ranef}{A named list of covariance matrices of random terms. The names should be the
@@ -198,7 +202,7 @@ repulsion to be something like \code{c(TRUE, FALSE, TRUE, TRUE)} (length of 4).}
 
 \item{add.obs.re}{Whether to add an observation-level random term \code{1|obs} for poisson
 models and binomial models with more than one trial (not for binary data, nor for the
-other families, whose dispersion parameter accounts for overdispersion). Normally it would
+other families; see \code{family} for overdispersion in zero-inflated models). Normally it would
 be a good idea to add this to account for overdispersion, so \code{add.obs.re = TRUE} by
 default. It is not added when a nested term without
 phylogeny already has one level per observation, e.g. \code{(1 | sp@site)} with one

@@ -333,3 +333,30 @@ test_that("pglmm_compare() drops rows with missing predictors, with their tips",
   expect_equal(nrow(z$X), 19)
   expect_equal(ape::Ntip(z$phy), 19)
 })
+
+test_that("fit$phy is on the scale of the phylogenetic variance, whatever the units of the tree (#66)", {
+  set.seed(1)
+  phy <- ape::rcoal(20)
+  d <- data.frame(x = rnorm(20), row.names = phy$tip.label)
+  d$y <- 0.5 * d$x + drop(t(chol(ape::vcv(phy))) %*% rnorm(20)) + rnorm(20, 0, 0.3)
+  d$count <- rpois(20, exp(d$y))
+  long <- phy
+  long$edge.length <- phy$edge.length * 1000
+  covariance <- function(formula, tree, ...) {
+    z <- quiet(pglmm_compare(formula, data = d, phy = tree, ...))
+    z$s2n[["1|sp__"]] * ape::vcv(z$phy)[phy$tip.label, phy$tip.label]
+  }
+  # (without standardization, fit$phy is the tree given)
+  raw <- quiet(pglmm_compare(y ~ x, data = d, phy = phy, standardize_cov = "none"))
+  expect_equal(raw$phy$edge.length, phy$edge.length)
+  V <- raw$s2n[["1|sp__"]] * ape::vcv(phy)
+  for (standardize in c("diag", "det")) {
+    expect_equal(covariance(y ~ x, phy, standardize_cov = standardize), V, tolerance = 1e-4)
+    expect_equal(covariance(y ~ x, long, standardize_cov = standardize), V, tolerance = 1e-4)
+  }
+  expect_equal(covariance(count ~ x, long, family = "poisson"),
+               covariance(count ~ x, phy, family = "poisson", standardize_cov = "none"), tolerance = 1e-3)
+  skip_if_not_installed("rr2")
+  r2 <- function(tree) quiet(rr2::R2_resid(pglmm_compare(y ~ x, data = d, phy = tree)))
+  expect_equal(r2(long), r2(phy), tolerance = 1e-5)
+})

@@ -104,3 +104,79 @@ test_that("bayes = TRUE: predict() with the random effects agrees with the margi
   local_mocked_bindings(pglmm_bayes_draws_inla = function(fit, k, select) stop("draws of INLA"), .package = "phyr")
   expect_error(predict(not.definite, se.fit = TRUE), "draws of INLA")
 })
+
+test_that("tip_rm predictions with bayes = TRUE are those of refits without each observation (#50)", {
+  skip_if_no_inla()
+  s <- sim_bayes_data(nsp = 10, nsite = 4)
+  d <- s$d
+  set.seed(2)
+  d$y <- 2 + 0.5 * d$x + rnorm(10)[as.integer(factor(d$sp))] + rnorm(nrow(d), 0, 0.7)
+  cr <- list(sp = s$phy)
+  fit <- quiet(pglmm(y ~ x + (1 | sp__), d, cov_ranef = cr, bayes = TRUE))
+  loo <- pglmm_predicted_values(fit, gaussian.pred = "tip_rm")$Y_hat
+  expect_gt(max(abs(loo - pglmm_predicted_values(fit)$Y_hat)), 0.1)
+  for (i in c(3, 17, 30)) {
+    refit <- quiet(pglmm(y ~ x + (1 | sp__), d[-i, ], cov_ranef = cr, bayes = TRUE))
+    expect_equal(loo[i], predict(refit, newdata = d[i, ])[[1]], tolerance = 0.01)
+  }
+  # units of the response, and prior weights
+  d$large <- d$y * 1e4
+  fit.large <- quiet(pglmm(large ~ x + (1 | sp__), d, cov_ranef = cr, bayes = TRUE))
+  expect_equal(pglmm_predicted_values(fit.large, gaussian.pred = "tip_rm")$Y_hat / 1e4, loo, tolerance = 0.01)
+  d$w <- rep(c(1, 4), length.out = nrow(d))
+  weighted <- quiet(pglmm(y ~ x + (1 | sp__), d, cov_ranef = cr, bayes = TRUE, weights = w))
+  refit <- quiet(pglmm(y ~ x + (1 | sp__), d[-4, ], cov_ranef = cr, bayes = TRUE, weights = w))
+  expect_equal(pglmm_predicted_values(weighted, gaussian.pred = "tip_rm")$Y_hat[4],
+               predict(refit, newdata = d[4, ])[[1]], tolerance = 0.01)
+  no.samples <- quiet(pglmm(y ~ x + (1 | sp__), d, cov_ranef = cr, bayes = TRUE, posterior.sample = FALSE))
+  expect_error(pglmm_predicted_values(no.samples, gaussian.pred = "tip_rm"), "posterior.sample = TRUE")
+  expect_error(pglmm_posterior_draws(no.samples), "posterior.sample = TRUE")
+})
+
+test_that("pglmm_posterior_draws() has the posteriors of confint(), for all kinds of parameters (#90)", {
+  skip_if_no_inla()
+  s <- sim_bayes_data(nsp = 15, nsite = 8)
+  d <- s$d
+  set.seed(3)
+  d$year <- rep(1:6, length.out = nrow(d))
+  eta <- 0.4 * d$x + rnorm(15, 0, 0.6)[as.integer(factor(d$sp))]
+  d$y <- eta + rnorm(nrow(d))
+  d$count <- rnbinom(nrow(d), mu = exp(eta + 1), size = 2) * rbinom(nrow(d), 1, 0.8)
+  d$trials <- 8
+  d$success <- rbinom(nrow(d), 8, stats::rbeta(nrow(d), 5 * plogis(eta), 5 * (1 - plogis(eta))))
+  cr <- list(sp = s$phy)
+  check <- function(fit, extra = NULL) {
+    set.seed(1)
+    draws <- pglmm_posterior_draws(fit, 4000)
+    ci <- confint(fit, level = 0.8)
+    expect_equal(dim(draws), c(4000L, nrow(ci) + length(extra)))
+    expect_true(all(c(rownames(ci), names(extra)) %in% names(draws)))
+    q <- t(vapply(draws[rownames(ci)], quantile, c(0, 0), probs = c(0.1, 0.9), names = FALSE))
+    width <- ci[, 2] - ci[, 1]
+    expect_lt(max(abs(q - ci) / width), 0.04)
+    for (nm in names(extra)) {
+      q <- quantile(draws[[nm]], c(0.025, 0.975), names = FALSE)
+      expect_lt(max(abs(q - unlist(extra[[nm]])) / diff(unlist(extra[[nm]]))), 0.06)
+    }
+    draws
+  }
+  fit <- function(formula, ...) quiet(pglmm(formula, d, ..., bayes = TRUE))
+  gaussian <- fit(y ~ x + (1 | sp__) + (1 | year__), cov_ranef = c(cr, list(year = pglmm_ar1())))
+  draws <- check(gaussian)
+  # correlation of the fixed effects
+  raw <- d$x
+  d$x <- d$x + 3
+  shifted <- fit(y ~ x + (1 | sp))
+  draws <- check(shifted)
+  expect_equal(cor(draws[["(Intercept)"]], draws$x), stats::cov2cor(as.matrix(vcov(shifted)))[1, 2], tolerance = 0.05)
+  d$x <- raw
+  zinb <- fit(count ~ x + (1 | sp), family = "zeroinflated.nbinomial")
+  check(zinb, list(theta = zinb$theta.ci, zi = zinb$zi.ci))
+  bb <- fit(cbind(success, trials - success) ~ x + (1 | sp), family = "betabinomial")
+  check(bb, list(phi = bb$phi.ci))
+  zi <- fit(count ~ x + (1 | sp), family = "poisson", ziformula = ~ x)
+  check(zi)
+  expect_equal(nrow(pglmm_posterior_draws(gaussian, 1)), 1)
+  expect_error(pglmm_posterior_draws(gaussian, 0), "ndraws")
+  expect_error(pglmm_posterior_draws(qpglmm(y ~ x + (1 | sp), d)), "bayes = TRUE")
+})

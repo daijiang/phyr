@@ -142,7 +142,9 @@
 #' @return An object of class \code{c("pglmm_compare", "communityPGLMM")}: all
 #'   the elements returned by [pglmm()] (see its Value section), and:
 #' \item{formula}{the formula for fixed effects, as given}
-#' \item{phy}{the phylogeny, with the tips not in the data dropped}
+#' \item{phy}{the phylogeny, with the tips not in the data dropped, and with its branch lengths on the
+#'   scale of the standardized covariance matrix (see `standardize_cov`), so that `s2n` times
+#'   `ape::vcv(fit$phy)` is the estimated phylogenetic covariance matrix}
 #' \item{vcv.phy}{a list with the (standardized) covariance matrix of the species
 #'   in the order of the rows of the data, \code{covar}; \code{NULL} with \code{sparse = TRUE}}
 #' \item{LRT}{for \code{bayes = FALSE}, the test of phylogenetic signal: a list with the
@@ -354,7 +356,7 @@ pglmm_compare <- function(formula, family = "gaussian", data = list(), phy, REML
 
   # fields of earlier versions
   z$formula <- formula
-  z$phy <- phy
+  z$phy <- pglmm_compare_scale_phy(phy, z$scale_factors[[1]])
   z$sp_var <- sp_var
   z$sp_order <- sp_order[sp_order %in% rownames(data)]
   # (the species not used, in the order of the rows of the data given)
@@ -375,6 +377,17 @@ pglmm_compare <- function(formula, family = "gaussian", data = list(), phy, REML
   class(z) <- c("pglmm_compare", "communityPGLMM", "pglmm")
   pglmm_boundary_message(z)
   z
+}
+
+# The phylogeny with its branch lengths on the scale of the covariance matrix used
+# in the fit, whose mean diagonal is scale.factor (the first term is the
+# phylogenetic one): rr2::R2_resid() multiplies the branch lengths of fit$phy by
+# the phylogenetic variance, and depended on their units
+pglmm_compare_scale_phy <- function(phy, scale.factor) {
+  depth <- mean(ape::node.depth.edgelength(phy)[seq_along(phy$tip.label)])
+  ratio <- scale.factor / depth
+  if (is.finite(ratio) && ratio > 0) phy$edge.length <- phy$edge.length * ratio
+  phy
 }
 
 # name of the column of species added to the data by pglmm_compare(): "sp",

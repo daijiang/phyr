@@ -9,13 +9,17 @@
 #'
 #' @rdname pglmm-predicted-values
 #' @param x A fitted model with class communityPGLMM.
-#' @param gaussian.pred When family is gaussian and `bayes = FALSE`, which type
+#' @param gaussian.pred When family is gaussian, which type
 #'   of prediction to calculate? Option `nearest_node` (default) gives the
 #'   fitted values conditional on the estimated random effects (i.e. Xb + Zu,
 #'   with u from [ranef()]), which is the same as `fitted()` or `predict()` of
 #'   `lme4`. Option `tip_rm` gives leave-one-out predictions: each data point is
 #'   removed, then predicted with the remaining ones (i.e. Xb plus the
 #'   prediction of its residual given the residuals of all other data points).
+#'   With `bayes = TRUE`, these are the posterior means given the other data points,
+#'   computed from the fit without refitting it (which needs `posterior.sample = TRUE`, the
+#'   default of [pglmm()]). The other families have no `tip_rm` predictions: the
+#'   argument is not used.
 #' @param re.form (formula, `NULL`, or `NA`) specify which random effects to condition on when predicting.
 #' If `NULL`, include all random effects (i.e Xb + Zu);
 #' if `NA` or `~0`, include no random effects (i.e. Xb); a formula of some of
@@ -72,6 +76,8 @@ pglmm_predicted_values <- function(x,
   if (!is.null(re.terms)) { # re.form = NA or ~0: no random effects, Xb (+ offset)
     predicted.values <- as.vector(x$X %*% x$B) + pglmm_offset(x)
     if (type == "response") predicted.values <- linkinv(predicted.values)
+  } else if (pglmm_is_bayes(x) && x$family == "gaussian" && ptype == "tip_rm") {
+    predicted.values <- pglmm_bayes_leave_one_out(x)
   } else if (pglmm_is_bayes(x)) {
     marginal.summ <- x$marginal.summ
     if (marginal.summ == "median") marginal.summ <- "0.5quant"

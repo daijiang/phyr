@@ -11,6 +11,14 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `summary()` says when the observation-level term `1|obs` was added by `pglmm()` (`add.obs.re = TRUE`), and the message of singular fits explains its variance of zero.
 * New help page ``?`pglmm-packages` ``: marginal effects, marginal means, effect plots and tables of `pglmm()` models with other packages.
 
+## Fixes of issues on GitHub
+
+* `rr2::R2_resid()` of gaussian models fitted by `pglmm_compare()` no longer depends on the units of the branch lengths of the phylogeny: `fit$phy` is on the scale of the standardized covariance matrix, to which the phylogenetic variance refers (#66).
+* `pglmm_predicted_values(gaussian.pred = "tip_rm")` gives leave-one-out predictions with `bayes = TRUE` too; it returned the fitted values without a message (#50).
+* New function `pglmm_posterior_draws()`: draws from the joint posterior of the parameters of models fitted with `bayes = TRUE` (#90).
+* `pglmm_plot_ranef()` and `plot_data()` find the species and site variables from the random terms when they are not called `sp` and `site` (#65).
+* `?pglmm` and the vignette explain overdispersion in zero-inflated poisson and binomial models, to which `1|obs` is not added (#48).
+
 ## Changes in results
 
 * `pglmm()` with spatial (`pglmm_mesh()`) or temporal (`pglmm_ar1()`) terms: the fits stopped more often than they should at a local optimum of the likelihood, with a positive `rho` instead of a negative one, autocorrelated years instead of independent ones, or the wrong range (in 35 of 120 simulated gaussian data sets with one temporal term, by up to 2.9 log-likelihood units; in 42 of 193 small data sets with phylogenetic, spatial and temporal terms, by up to 0.75). The fits are now checked from other values of each range and `rho`, for about a third more evaluations of the likelihood; the numbers are 0 of 120 and about 14 of 193. Estimates can change in such data sets, always to a higher likelihood.

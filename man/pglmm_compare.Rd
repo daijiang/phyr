@@ -230,7 +230,9 @@ they are not needed.}
 An object of class \code{c("pglmm_compare", "communityPGLMM")}: all
 the elements returned by \code{\link[=pglmm]{pglmm()}} (see its Value section), and:
 \item{formula}{the formula for fixed effects, as given}
-\item{phy}{the phylogeny, with the tips not in the data dropped}
+\item{phy}{the phylogeny, with the tips not in the data dropped, and with its branch lengths on the
+scale of the standardized covariance matrix (see \code{standardize_cov}), so that \code{s2n} times
+\code{ape::vcv(fit$phy)} is the estimated phylogenetic covariance matrix}
 \item{vcv.phy}{a list with the (standardized) covariance matrix of the species
 in the order of the rows of the data, \code{covar}; \code{NULL} with \code{sparse = TRUE}}
 \item{LRT}{for \code{bayes = FALSE}, the test of phylogenetic signal: a list with the

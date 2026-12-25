@@ -88,3 +88,167 @@ pglmm_bayes_draws_cholesky <- function(fit, k, select) {
   }
   list(latent = latent, hyper = hyper)
 }
+
+# The leave-one-out predictions of a gaussian model fitted with bayes = TRUE: the posterior
+# mean of the linear predictor of each observation given the others. Given the
+# hyperparameters (a configuration of INLA), the linear predictor of observation i has mean
+# m and variance v, and without y[i], with s2 its residual variance,
+#   mean y - (y - m) / (1 - v / s2),  variance v / (1 - v / s2).
+# The weight of each configuration without y[i] is its posterior weight divided by the
+# density of y[i] given the others. (The same as refitting without each observation.)
+pglmm_bayes_leave_one_out <- function(x) {
+  fit <- x$inla.model
+  configs <- fit$misc$configs
+  if (!isTRUE(configs$.preopt) || !is.null(configs$constr) || is.null(configs$config[[1]]$Q)) {
+    phyr_abort("The leave-one-out predictions (gaussian.pred = \"tip_rm\") of models fitted with bayes = TRUE ",
+               "need the posterior samples: refit the model with posterior.sample = TRUE.")
+  }
+  n <- nrow(x$X)
+  y <- as.vector(x$Y)
+  rows <- seq_len(n)
+  if (pglmm_bayes_has_A(x)) {
+    A <- (configs$pA %*% configs$A)[rows, , drop = FALSE]
+    offset <- configs$offsets[rows]
+  } else {
+    A <- configs$A[rows, , drop = FALSE]
+    offset <- configs$offsets[nrow(configs$pA) + rows]
+  }
+  At <- Matrix::t(A)
+  weights <- if (is.null(x$prior.weights)) rep(1, n) else x$prior.weights
+  chunks <- split(rows, ceiling(rows / 1000)) # (to limit memory)
+  means <- log.weights <- matrix(NA_real_, n, length(configs$config))
+  for (i in seq_along(configs$config)) {
+    cf <- configs$config[[i]]
+    s2 <- 1 / as.numeric(fit$misc$from.theta[[1]](cf$theta[[1]])) / weights
+    L <- Matrix::Cholesky(Matrix::forceSymmetric(cf$Q, "U"), LDL = FALSE, perm = TRUE)
+    m <- as.vector(A %*% cf$improved.mean) + offset
+    v <- unlist(lapply(chunks, function(j) {
+      Matrix::colSums(At[, j, drop = FALSE] * Matrix::solve(L, At[, j, drop = FALSE], system = "A"))
+    }), use.names = FALSE)
+    ratio <- pmax(1 - v / s2, 1e-10)
+    means[, i] <- y - (y - m) / ratio
+    log.weights[, i] <- cf$log.posterior -
+      stats::dnorm(y, means[, i], sqrt(v / ratio + s2), log = TRUE)
+  }
+  w <- exp(log.weights - apply(log.weights, 1, max))
+  rowSums(means * w) / rowSums(w)
+}
+
+#' Posterior draws of the parameters of a Bayesian model
+#'
+#' Draws from the posterior of the fixed effects, the variances of the random terms and the
+#' other parameters of a model fitted by [pglmm()] or [pglmm_compare()] with `bayes = TRUE`, e.g. to
+#' compute the posterior of a function of several parameters.
+#'
+#' The values of a row are drawn together, so that correlations between the parameters are
+#' kept (those between the variances and other hyperparameters approximately: INLA explores them on
+#' a grid). The distribution of each parameter is its posterior in the fitted model,
+#' the one of [confint()] and [summary()]. INLA is not run again.
+#'
+#' For draws of the fitted values or predictions, use [simulate()][simulate.communityPGLMM] with
+#' `full = TRUE`, or the intervals of [predict()][predict.communityPGLMM]; for the credible intervals
+#' of the parameters with other levels, `confint(fit, level = 0.8)`.
+#'
+#' @param object A model fitted with `bayes = TRUE` (and `posterior.sample = TRUE`, the default).
+#' @param ndraws Number of draws.
+#' @return A data frame with one row per draw and one column per parameter, with the names of
+#'   [confint()]: the fixed effects, the variances of the random terms (and `residual`), and
+#'   if the model has them, ranges, `rho` and correlations of random terms, the dispersion parameter
+#'   (`theta`, `shape` or `phi`), and the probability of zero inflation `zi` (or the
+#'   coefficients of `ziformula`, `zi~...`). Use [set.seed()] for reproducible draws.
+#' @seealso [plot_bayes()], [confint.communityPGLMM()]
+#' @examples
+#' \donttest{
+#' if (requireNamespace("INLA", quietly = TRUE)) {
+#'   dat <- data.frame(
+#'     site = rep(rownames(comm_a), times = ncol(comm_a)),
+#'     sp = rep(colnames(comm_a), each = nrow(comm_a)),
+#'     freq = unlist(comm_a, use.names = FALSE)
+#'   )
+#'   dat$shade <- envi$shade[match(dat$site, envi$site)]
+#'   phy <- ape::keep.tip(phylotree, unique(dat$sp))
+#'   fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site), data = dat,
+#'     cov_ranef = list(sp = phy), bayes = TRUE)
+#'   draws <- pglmm_posterior_draws(fit, ndraws = 2000)
+#'   head(draws)
+#'   # an 80% credible interval
+#'   quantile(draws$shade, c(0.1, 0.9))
+#'   # the proportion of the variance among species that is phylogenetic
+#'   quantile(draws[["1|sp__"]] / (draws[["1|sp"]] + draws[["1|sp__"]]), c(0.025, 0.5, 0.975))
+#' }
+#' }
+#' @export
+pglmm_posterior_draws <- function(object, ndraws = 1000) {
+  if (!inherits(object, "communityPGLMM") || !pglmm_is_bayes(object)) {
+    phyr_abort("pglmm_posterior_draws() is for models fitted by pglmm() or pglmm_compare() with bayes = TRUE.")
+  }
+  if (!is.numeric(ndraws) || length(ndraws) != 1 || !is.finite(ndraws) || ndraws < 1) {
+    phyr_abort("ndraws should be a number of draws, 1 or more.")
+  }
+  ndraws <- as.integer(ndraws)
+  fit <- object$inla.model
+  if (is.null(fit$misc$configs)) {
+    phyr_abort("The model has no posterior samples: refit it with posterior.sample = TRUE.")
+  }
+  if (is.null(object$hyper.terms) || is.null(fit$internal.marginals.hyperpar)) {
+    phyr_abort("The model was fitted by an earlier version of phyr: refit it.")
+  }
+  # (at least 1000 draws, for the ranks below; ndraws of them are returned)
+  k <- max(ndraws, 1000L)
+  fixed.names <- if (!is.null(fit$names.fixed)) fit$names.fixed else rownames(fit$summary.fixed)
+  joint <- pglmm_bayes_posterior_draws(fit, k, fixed.names)
+  # each parameter: the quantiles of its marginal posterior at the ranks of its joint
+  # draws (a copula), as the joint draws are Gaussian mixtures over a few values of the
+  # hyperparameters
+  to.marginal <- function(x, marginal) {
+    u <- (rank(x, ties.method = "random") - stats::runif(k)) / k
+    INLA::inla.qmarginal(u, marginal)
+  }
+  latent <- joint$latent[match(paste0(fixed.names, ":1"), rownames(joint$latent)), , drop = FALSE]
+  fixed <- lapply(seq_along(fixed.names), function(j) to.marginal(latent[j, ], fit$marginals.fixed[[j]]))
+  names(fixed) <- colnames(object$X)
+  # (the hyperparameters on the internal scale of INLA)
+  hyper <- lapply(seq_len(nrow(joint$hyper)), function(j) {
+    to.marginal(joint$hyper[j, ], fit$internal.marginals.hyperpar[[j]])
+  })
+  is.zi.coef <- rep(FALSE, length(hyper))
+  if (!is.null(object$zi.scaling)) is.zi.coef[pglmm_bayes_zi_rows(rownames(fit$summary.hyperpar))] <- TRUE
+  natural <- lapply(seq_along(hyper), function(j) {
+    pglmm_bayes_natural(hyper[[j]], names(fit$internal.marginals.hyperpar)[j], object$hyper.terms[j], fit, j)
+  })
+  names(natural) <- object$hyper.terms
+  parts <- c(fixed, natural[!is.zi.coef])
+  if (any(is.zi.coef)) {
+    coefs <- object$zi.scaling %*% do.call(rbind, hyper[is.zi.coef])
+    zi.names <- paste0("zi~", names(object$zi.coef))
+    parts[zi.names] <- lapply(seq_len(nrow(coefs)), function(j) coefs[j, ])
+  }
+  # the order of confint(), then the dispersion parameter and zi
+  first <- c(names(fixed), rownames(VarCorr(object)), pglmm_field_range_names(object))
+  parts <- parts[c(intersect(first, names(parts)), setdiff(names(parts), first))]
+  draws <- as.data.frame(parts, optional = TRUE)
+  names(draws) <- names(parts)
+  draws <- draws[sample.int(k, ndraws), , drop = FALSE]
+  rownames(draws) <- NULL
+  draws
+}
+
+# Values of a hyperparameter on the internal scale of INLA as the parameter of phyr.
+# internal: its name in internal.marginals.hyperpar; term: that of object$hyper.terms;
+# j: its position
+pglmm_bayes_natural <- function(value, internal, term, fit, j) {
+  if (term %in% c("theta", "shape", "phi", "zi")) {
+    value <- vapply(value, function(v) as.numeric(fit$misc$from.theta[[j]](v)), 0)
+    # (beta-binomial models: phi from the overdispersion of INLA)
+    if (term == "phi" && grepl("overdispersion", internal, fixed = TRUE)) value <- (1 - value) / value
+    return(value)
+  }
+  if (startsWith(internal, "log(Stdev)")) return(exp(2 * value))
+  if (startsWith(internal, "log(Range)")) return(exp(value))
+  # (AR1: log((1 + rho) / (1 - rho)))
+  if (startsWith(internal, "Cor_intern") || startsWith(internal, "Rho_intern") ||
+      startsWith(internal, "Group rho_intern")) {
+    return(tanh(value / 2))
+  }
+  exp(-value) # log precisions
+}

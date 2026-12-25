@@ -5,8 +5,10 @@
 #' @rdname pglmm-plot-data
 #' @importFrom graphics image
 #' @param x A fitted model with class communityPGLMM.
-#' @param sp.var The variable name of "species"; y-axis of the image.
-#' @param site.var The variable name of "site"; x-axis of the image.
+#' @param sp.var,site.var The names of the variables of the species (y-axis of the image) and of
+#'   the sites (x-axis). By default `"sp"` and `"site"`, or if the data do not have
+#'   these columns, the grouping variables of the random terms: of `(1 | species__@plot)`,
+#'   `species` and `plot`.
 #' @param show.sp.names Whether to print species names as y-axis labels.
 #' @param show.site.names Whether to print site names as x-axis labels.
 #' @param digits Not used.
@@ -24,6 +26,10 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
                       digits = max(3, getOption("digits") - 3), 
                       predicted = FALSE, ...) {
   data = x$data
+  plot.vars <- pglmm_plot_vars(if (is.null(x$formula_original)) x$formula else x$formula_original, data,
+                               if (!missing(sp.var)) sp.var, if (!missing(site.var)) site.var)
+  sp.var <- plot.vars[["sp"]]
+  site.var <- plot.vars[["site"]]
   # (several observations of a species at a site, e.g. in different years: their
   # mean)
   cell.means <- function(y) {
@@ -235,6 +241,37 @@ plot_bayes <- function(x, ...) {
   UseMethod("plot_bayes", x)
 }
 
+# The variables of the species and the sites for the plots: those given, or "sp" and
+# "site", or the grouping variables of the random terms of the formula when the data do not
+# have these columns (those of a nested term first, then those with a phylogeny)
+pglmm_plot_vars <- function(formula, data, sp.var = NULL, site.var = NULL) {
+  given <- c(sp.var, site.var)
+  wrong <- setdiff(given, names(data))
+  if (length(wrong)) {
+    phyr_abort("The variable ", wrong[1], " (sp.var or site.var) is not in the data.")
+  }
+  groups <- if (inherits(formula, "formula")) {
+    vapply(reformulas::findbars(formula), function(b) paste(deparse(b[[3]]), collapse = ""), "")
+  }
+  groups <- strsplit(gsub("[[:space:]]", "", groups), "@", fixed = TRUE)
+  groups <- groups[order(-lengths(groups))]
+  candidates <- as.character(unlist(groups))
+  if (!any(lengths(groups) > 1)) candidates <- candidates[order(!endsWith(candidates, "__"))]
+  candidates <- intersect(sub("__$", "", candidates), names(data))
+  choose <- function(value, default, other) {
+    if (!is.null(value)) return(value)
+    if (default %in% names(data)) return(default)
+    setdiff(candidates, c(other, "obs"))[1]
+  }
+  sp <- choose(sp.var, "sp", if (is.null(site.var) && "site" %in% names(data)) "site" else site.var)
+  site <- choose(site.var, "site", sp)
+  if (is.na(sp) || is.na(site)) {
+    phyr_abort("The variables of the species and the sites are not clear from the random terms: give their ",
+               "names, e.g. sp.var = \"species\", site.var = \"plot\".")
+  }
+  c(sp = sp, site = site)
+}
+
 #' Visualize random terms of communityPGLMMs
 #' 
 #' Plot variance-cov matrix of random terms; also it is optional to simulate and 
@@ -315,6 +352,7 @@ pglmm_plot_ranef <- function(
   pglmm_need_pkgs(c(if (show.image || show.sim.image) "gridExtra",
                     if (add.tree.sp || add.tree.site) "latticeExtra"), "pglmm_plot_ranef")
   cov_ranef_update <- NULL
+  formula.given <- if (is.null(x)) formula else if (is.null(x$formula_original)) x$formula else x$formula_original
   if(!is.null(x)){ # model input
     random.effects <- x$random.effects
     formula <- x$formula
@@ -345,7 +383,11 @@ pglmm_plot_ranef <- function(
     }
   }
   
-  sp.site = data.frame(sp = as.factor(data[, sp.var]), site = as.factor(data[, site.var]))
+  plot.vars <- pglmm_plot_vars(formula.given, data, if (!missing(sp.var)) sp.var,
+                               if (!missing(site.var)) site.var)
+  sp.var <- plot.vars[["sp"]]
+  site.var <- plot.vars[["site"]]
+  sp.site <- data.frame(sp = as.factor(data[[sp.var]]), site = as.factor(data[[site.var]]))
   n.sp <- nlevels(sp.site$sp)
   nsite <- nlevels(sp.site$site)
   

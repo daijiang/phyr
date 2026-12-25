@@ -21,9 +21,10 @@ plot_data(
 \arguments{
 \item{x}{A communityPGLMM object fit with \code{bayes = TRUE}.}
 
-\item{sp.var}{The variable name of "species"; y-axis of the image.}
-
-\item{site.var}{The variable name of "site"; x-axis of the image.}
+\item{sp.var, site.var}{The names of the variables of the species (y-axis of the image) and of
+the sites (x-axis). By default \code{"sp"} and \code{"site"}, or if the data do not have
+these columns, the grouping variables of the random terms: of \code{(1 | species__@plot)},
+\code{species} and \code{plot}.}
 
 \item{show.sp.names}{Whether to print species names as y-axis labels.}
 
