@@ -181,6 +181,12 @@ test_that("pglmm_heterogeneity(): I2, typical sampling variance and QE as metafo
   expect_equal(h$QE, r$QE, tolerance = 1e-8)
   expect_equal(h$QE.df, r$k - r$p)
   expect_equal(h$QE.pvalue, r$QEp, tolerance = 1e-6)
+  # (a p-value that is not nearly zero: larger sampling variances)
+  b$d$v5 <- 5 * b$d$vi
+  h5 <- pglmm_heterogeneity(qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), samp_var = v5))
+  r5 <- metafor::rma(yi, v5, mods = ~x, data = b$d)
+  expect_gt(r5$QEp, 1e-3)
+  expect_equal(h5$QE.pvalue, r5$QEp, tolerance = 1e-6)
   # (rma.mv: sp is the phylogenetic term, sp2 the other one)
   i2 <- r$sigma2[c(2, 1, 3)] / (sum(r$sigma2) + vt)
   expect_equal(unname(h$table$I2), c(i2, sum(i2)), tolerance = 1e-4)

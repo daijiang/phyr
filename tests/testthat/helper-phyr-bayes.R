@@ -52,3 +52,52 @@ sim_bayes_sparse_data <- function(nsp = 25, nsite = 6) {
   d$yb <- rbinom(nrow(d), 1, plogis(d$y - 1))
   list(d = d[sample(nrow(d), round(0.8 * nrow(d))), ], phy = phy, phy_site = phy_site)
 }
+
+# Fits of correlated intercepts and slopes with all the families and links, against
+# maximum likelihood (phylo: with a phylogeny). The two halves are in files of
+# their own, test-pglmm-bayes-correlated-families.R and -phylo.R, which can run at
+# the same time: each takes about a minute.
+expect_cor_families <- function(phylo) {
+  families <- list(binomial = "binomial", probit = binomial("probit"), cloglog = binomial("cloglog"), trials = "binomial",
+                   poisson = "poisson", nbinomial = "nbinomial", Gamma = "Gamma", beta = "beta",
+                   betabinomial = "betabinomial", zeroinflated.poisson = "zeroinflated.poisson",
+                   zeroinflated.nbinomial = "zeroinflated.nbinomial", zeroinflated.binomial = "zeroinflated.binomial")
+  s <- sim_cor_data(nsp = 40, nsite = 20, rho = 0.7, seed = 4, phylo = phylo, keep = 0.7)
+  d <- s$d
+  n <- nrow(d)
+  set.seed(9)
+  d$size <- 8
+  mu <- exp(0.5 + 0.7 * d$eta)
+  p <- plogis(d$eta)
+  present <- rbinom(n, 1, 0.8)
+  beta <- function(phi) pmin(pmax(rbeta(n, p * phi, (1 - p) * phi), 1e-4), 1 - 1e-4)
+  for (name in names(families)) {
+    d$r <- switch(name,
+      binomial = , probit = , cloglog = rbinom(n, 1, p),
+      trials = rbinom(n, 8, p),
+      poisson = rpois(n, mu),
+      nbinomial = rnbinom(n, mu = mu, size = 2),
+      Gamma = rgamma(n, 3, 3 / mu),
+      beta = beta(8),
+      betabinomial = rbinom(n, 8, beta(6)),
+      zeroinflated.poisson = present * rpois(n, mu),
+      zeroinflated.nbinomial = present * rnbinom(n, mu = mu, size = 2),
+      zeroinflated.binomial = present * rbinom(n, 8, p))
+    trials <- name %in% c("trials", "betabinomial", "zeroinflated.binomial")
+    form <- if (trials) cbind(r, size - r) ~ x + (1 | site) else r ~ x + (1 | site)
+    form <- update(form, if (phylo) . ~ . + (1 + x | sp__) else . ~ . + (1 + x | sp))
+    cov <- if (phylo) list(sp = s$phy)
+    fit <- pglmm_no_prior_warning(form, d, family = families[[name]], cov_ranef = cov, bayes = TRUE,
+                                  bayes_options = list(num.threads = "1:1"))
+    ml <- qpglmm(form, d, family = families[[name]], cov_ranef = cov)
+    pair <- if (phylo) "1+x|sp__" else "1+x|sp"
+    # the correlation estimated by ML in the credible interval, and the
+    # fixed effects of ML (in their standard errors)
+    ci <- confint(fit, parm = paste0(pair, ":cor"))
+    r <- ml$spatial$cor[[pair]]
+    expect_true(ci[1] < r && r < ci[2] + 0.05, label = paste(name, pair, "interval has the ML estimate"))
+    expect_lt(max(abs(as.vector(fit$B) - as.vector(ml$B)) / as.vector(ml$B.se)), 0.5, label = paste(name, pair))
+    expect_true(all(is.finite(predict(fit, d[1:3, ], type = "response", se.fit = TRUE)$se.fit)))
+    expect_true(all(is.finite(as.matrix(simulate(fit, 2, re.form = NA)))))
+  }
+}

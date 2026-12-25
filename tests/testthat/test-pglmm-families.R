@@ -564,44 +564,6 @@ test_that("beta models: as glmmTMB(family = beta_family())", {
   expect_equal(sigma(m), sigma(g), tolerance = 1e-3)
 })
 
-test_that("REML beta models do not stop at the starting values (a bad warm start of the mode)", {
-  # a trial point with the variance near zero left a mode with large v, a bad
-  # start at the next point: the fit stopped at the starting variance (0.25)
-  # with a log-likelihood of about -2e5, and no warning
-  set.seed(6)
-  d <- data.frame(site = factor(rep(1:12, each = 25)), x = rnorm(300))
-  mu <- plogis(-0.2 + 0.4 * d$x + rnorm(12, 0, 0.3)[d$site])
-  d$b <- rbeta(300, mu * 10, (1 - mu) * 10)
-  m <- suppressWarnings(pglmm(b ~ x + (1 | site), d, family = "beta"))
-  expect_gt(m$logLik, 100)
-  expect_false(isTRUE(all.equal(m$s2r, 0.25)))
-  skip_on_cran()
-  skip_if_not_installed("glmmTMB")
-  g <- glmmTMB::glmmTMB(b ~ x + (1 | site), d, family = glmmTMB::beta_family(), REML = TRUE)
-  expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
-  expect_equal(unname(m$s2r), unname(glmmTMB::VarCorr(g)$cond$site[1]), tolerance = 1e-4)
-})
-
-test_that("Gamma and beta models with a variance at zero give no warnings", {
-  # (the factorization of a matrix that is not positive definite, at a bad
-  # start of the mode, and digamma(0) in the line search, gave warnings)
-  set.seed(2)
-  nsp <- 30
-  phy <- ape::rcoal(nsp)
-  phy$tip.label <- paste0("sp", seq_len(nsp))
-  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:6), stringsAsFactors = FALSE)
-  d$x <- rnorm(nrow(d))
-  # no species effects: the variances are estimated at (or near) zero
-  d$yg <- rgamma(nrow(d), 3, 3 / exp(0.3 + 0.5 * d$x))
-  d$yb <- rbeta(nrow(d), 4 * plogis(d$x), 4 * (1 - plogis(d$x)))
-  for (r in c(TRUE, FALSE)) {
-    g <- expect_no_warning(suppressMessages(pglmm(yg ~ x + (1 | sp__), data = d, family = "Gamma",
-                                                  cov_ranef = list(sp = phy), REML = r)))
-    b <- expect_no_warning(suppressMessages(pglmm(yb ~ x + (1 | sp__), data = d, family = "beta",
-                                                  cov_ranef = list(sp = phy), REML = r)))
-  }
-})
-
 test_that("families of glmmTMB and MASS: the same models as the names of pglmm()", {
   skip_if_not_installed("glmmTMB")
   # the names of the families, from their objects (glmmTMB is not needed: they

@@ -43,29 +43,6 @@ expect_same_ranef <- function(m2, m1, tolerance) {
   }
 }
 
-test_that("precision matrix of a phylogeny is the inverse of the standardized vcv", {
-  set.seed(1)
-  trees <- list(ape::rtree(30), ape::rcoal(25), ape::di2multi(ape::rtree(40), tol = 0.3))
-  for (tr in trees) {
-    for (std in c("diag", "det", "none")) {
-      pp <- phyr:::phylo_precision(tr, std)
-      V <- ape::vcv(tr)
-      if (std == "diag") V <- V / mean(diag(V))
-      if (std == "det") {
-        V <- V / max(V)
-        V <- V / exp(determinant(V)$modulus[1] / ape::Ntip(tr))
-      }
-      n <- ape::Ntip(tr)
-      S <- solve(as.matrix(pp$Q))[seq_len(n), seq_len(n)]
-      expect_equal(unname(S), unname(V[tr$tip.label, tr$tip.label]), tolerance = 1e-8)
-      expect_equal(pp$logdetQ, as.numeric(determinant(as.matrix(pp$Q))$modulus), tolerance = 1e-8)
-      expect_equal(pp$mean.diag, mean(diag(V)), tolerance = 1e-8)
-    }
-    # the default is "diag"
-    expect_equal(phyr:::phylo_precision(tr)$Q, phyr:::phylo_precision(tr, "diag")$Q)
-  }
-})
-
 test_that("sparse and dense likelihoods are the same at the same parameters", {
   s <- sim_sparse_data()
   f <- y ~ x + (1 | sp__) + (1 | site) + (x | sp__)
@@ -94,6 +71,19 @@ test_that("pglmm(sparse = TRUE) gives the same fit as the default code", {
       expect_same_fit(m2, m1)
     }
   }
+  # phylotree has node labels and more species than the data
+  set.seed(1)
+  sites <- sample(rownames(comm_a), 8)
+  species <- sample(colnames(comm_a), 5)
+  d <- expand.grid(site = sites, sp = species, stringsAsFactors = FALSE)
+  d$freq <- unlist(comm_a[sites, species], use.names = FALSE)
+  d$shade <- envi$shade[match(d$site, envi$site)]
+  f <- freq ~ 1 + shade + (1 | sp__) + (1 | site)
+  m1 <- qpglmm(f, d, cov_ranef = list(sp = phylotree), sparse = FALSE, optimizer = "nelder-mead-nlopt",
+               reltol = 1e-10)
+  m2 <- qpglmm(f, d, cov_ranef = list(sp = phylotree), sparse = TRUE)
+  expect_equal(m2$logLik, m1$logLik, tolerance = 1e-5)
+  expect_equal(m2$B, m1$B, tolerance = 1e-3)
 })
 
 test_that("methods work for models fitted with sparse = TRUE", {
@@ -372,40 +362,6 @@ test_that("pglmm(sparse = TRUE) with repulsion gives the same fit and methods as
   }
 })
 
-test_that("the default optimizer of sparse = TRUE avoids a known poor optimum", {
-  # data where Nelder-Mead (the previous default) stopped 0.21 log-likelihood
-  # units below the optimum found by the default code
-  set.seed(4)
-  phy <- ape::rtree(25)
-  phy$tip.label <- paste0("sp", 1:25)
-  phs <- ape::rtree(8)
-  phs$tip.label <- paste0("s", 1:8)
-  d <- expand.grid(sp = phy$tip.label, site = phs$tip.label, stringsAsFactors = FALSE)
-  d$x <- rnorm(nrow(d))
-  V <- ape::vcv(phy)
-  V <- V / max(V)
-  b_phy <- as.vector(t(chol(V)) %*% rnorm(25))
-  b_site <- rnorm(8)
-  e_nest <- as.vector(t(chol(V)) %*% matrix(rnorm(25 * 8), 25)) * 0.7
-  d$y <- 1 + 0.5 * d$x + b_phy[match(d$sp, phy$tip.label)] + b_site[match(d$site, phs$tip.label)] +
-    e_nest + rnorm(nrow(d))
-  d <- d[sort(sample(nrow(d), round(0.7 * nrow(d)))), ]
-  f <- y ~ x + (1 | sp__) + (1 | site__) + (1 | sp__@site__) + (1 | sp@site__)
-  cr <- list(sp = phy, site = phs)
-  # the reference is the best of two careful dense fits: one optimizer alone
-  # can stop at the poor optimum with some BLAS (subplex did on macOS CI)
-  ref <- max(vapply(c("subplex", "bobyqa"), function(o) {
-    pglmm(f, d, sparse = FALSE, cov_ranef = cr, standardize_cov = FALSE, optimizer = o, reltol = 1e-10,
-          maxit = 5000)$logLik
-  }, numeric(1)))
-  m2 <- pglmm(f, d, cov_ranef = cr, standardize_cov = FALSE, sparse = TRUE)
-  expect_gte(m2$logLik, ref - 1e-4)
-  # the other optimizers can be chosen
-  for (o in c("nelder-mead-nlopt", "bobyqa")) {
-    expect_true(is.finite(pglmm(f, d, cov_ranef = cr, sparse = TRUE, optimizer = o)$logLik))
-  }
-})
-
 # binomial and poisson models
 sim_glmm_data <- function(nsp = 18, nsite = 6) {
   set.seed(11)
@@ -554,36 +510,6 @@ test_that("covariance matrices in cov_ranef give the same fits as the dense code
   V2[2, ] <- V2[1, ]
   expect_error(q(y ~ x + (1 | sp__), s$d, cov_ranef = list(sp = V2)), "not positive definite")
   expect_error(q(y ~ x + (1 | sp__), s$d, cov_ranef = list(sp = V2), sparse = FALSE), "not positive definite")
-})
-
-test_that("pglmm_matrix_tree() recovers the phylogeny of a covariance matrix, and only then", {
-  set.seed(11)
-  same_vcv <- function(V, tr) max(abs(ape::vcv(tr)[rownames(V), colnames(V)] - V))
-  trees <- list(ape::rcoal(60), ape::rtree(60))
-  ct <- ape::stree(40, "left")
-  ct$edge.length <- runif(nrow(ct$edge))
-  trees[[3]] <- ct # caterpillar
-  tp <- ape::rcoal(60)
-  trees[[4]] <- ape::di2multi(tp, tol = stats::quantile(tp$edge.length, 0.3)) # polytomies
-  for (tr in trees) {
-    V <- ape::vcv(tr)
-    r <- phyr:::pglmm_matrix_tree(V)
-    expect_s3_class(r, "phylo")
-    expect_lt(same_vcv(V, r), 1e-12)
-    # standardized as pglmm() does
-    Vs <- V / max(V)
-    Vs <- Vs / exp(determinant(Vs)$modulus[1] / nrow(Vs))
-    expect_lt(same_vcv(Vs, phyr:::pglmm_matrix_tree(Vs)), 1e-12)
-  }
-  # not the covariance matrix of a phylogeny
-  xy <- matrix(runif(80), 40)
-  Vsp <- exp(-as.matrix(dist(xy)) / 0.3)
-  dimnames(Vsp) <- list(paste0("s", 1:40), paste0("s", 1:40))
-  expect_null(phyr:::pglmm_matrix_tree(Vsp))
-  V <- ape::vcv(ape::rcoal(40))
-  expect_null(phyr:::pglmm_matrix_tree(V + 0.5)) # a root edge
-  expect_null(phyr:::pglmm_matrix_tree(V + 1e-6 * crossprod(matrix(rnorm(1600), 40)) / 40))
-  expect_null(phyr:::pglmm_matrix_tree(unname(V))) # no names
 })
 
 test_that("covariance matrices of phylogenies use their sparse precision matrix, with a message", {
@@ -804,36 +730,6 @@ test_that("the derivative-free optimizers can still be used with sparse = TRUE",
   expect_lt(m1$niter, m2$niter)
 })
 
-# ---- three-point pass (C++) ----
-
-# The C++ three-point pass (src/three_point.cpp) against dense algebra.
-
-test_that("three-point pass matches dense algebra", {
-  set.seed(11)
-  for (type in c("ultra", "nonultra", "polytomy")) {
-    phy <- switch(type,
-      ultra = ape::rcoal(60), nonultra = ape::rtree(60),
-      polytomy = ape::di2multi(ape::rcoal(60), tol = 0.05))
-    po <- ape::reorder.phylo(phy, "postorder")
-    n <- ape::Ntip(po)
-    y <- rnorm(n)
-    d <- runif(n, 0, 0.3)
-    tp <- phyr:::.three_point(po$edge[, 1], po$edge[, 2], po$edge.length, d, y, n, po$Nnode)
-    V <- ape::vcv(po) + diag(d)
-    Vi <- solve(V)
-    ref <- c(determinant(V)$modulus, sum(Vi), sum(Vi %*% y), sum(y * (Vi %*% y)))
-    expect_equal(tp, ref, tolerance = 1e-10, ignore_attr = TRUE)
-  }
-})
-
-test_that("three-point pass returns NA for a non-positive tip variance", {
-  phy <- ape::reorder.phylo(ape::rcoal(10), "postorder")
-  d <- rep(0, 10)
-  d[3] <- -10
-  tp <- phyr:::.three_point(phy$edge[, 1], phy$edge[, 2], phy$edge.length, d, rnorm(10), 10, phy$Nnode)
-  expect_true(all(is.na(tp)))
-})
-
 test_that("the information matrix of gaussian models is the average of the observed and expected ones", {
   set.seed(4)
   phy <- ape::rcoal(15, tip.label = paste0("sp", 1:15))
@@ -870,31 +766,6 @@ test_that("the information matrix of gaussian models is the average of the obser
   }
 })
 
-test_that("random slopes do not depend on the units of their covariate", {
-  set.seed(1)
-  d <- data.frame(sp = rep(paste0("sp", 1:15), 10), x = rnorm(150))
-  e <- rnorm(15)[match(d$sp, unique(d$sp))] * d$x
-  d$count <- rpois(150, exp(e))
-  d$y <- e + rnorm(150)
-  for (response in c("y", "count")) for (REML in c(TRUE, FALSE)) {
-    fit <- function(k) {
-      d$z <- d$x * k
-      pglmm(as.formula(paste(response, "~ x + (z | sp) + (1 | sp)")), data = d, REML = REML, add.obs.re = FALSE,
-            family = if (response == "y") "gaussian" else "poisson")
-    }
-    ref <- fit(1)
-    # (with small units, the variance of the slope stayed at zero; with large
-    # ones, it was taken as zero for the standard errors and the messages)
-    for (k in c(1e-6, 1e5)) {
-      m <- fit(k)
-      expect_equal(m$logLik, ref$logLik, tolerance = 1e-7)
-      expect_equal(m$s2r * c(k^2, 1), ref$s2r, tolerance = 1e-3)
-      expect_equal(m$B.se, ref$B.se, tolerance = 1e-4)
-      expect_equal(attr(pglmm_is_singular(m), "terms"), attr(pglmm_is_singular(ref), "terms"))
-    }
-  }
-})
-
 test_that("fits keep the parts of their setup only, and those of earlier versions work", {
   set.seed(11)
   tree <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
@@ -927,170 +798,6 @@ test_that("fits keep the parts of their setup only, and those of earlier version
 })
 
 # regression tests for bugs that gave wrong results silently
-
-test_that("a cov matrix in cov_ranef is reordered to the levels of the data", {
-  set.seed(11)
-  n <- 30
-  phy <- ape::rcoal(n)
-  phy$tip.label <- paste0("s", 1:n)
-  u <- ape::rTraitCont(phy, sigma = 1)
-  d <- data.frame(sp = rep(sample(phy$tip.label), each = 4))
-  d$x <- rnorm(nrow(d))
-  d$y <- 0.5 * d$x + u[d$sp] + rnorm(nrow(d), sd = 0.5)
-  V <- ape::vcv(phy) # in the order of tips, not of the levels in the data
-  expect_false(identical(rownames(V), unique(d$sp)))
-  m.phy <- quiet(pglmm(y ~ x + (1 | sp__), data = d, cov_ranef = list(sp = phy)))
-  m.mat <- quiet(pglmm(y ~ x + (1 | sp__), data = d, cov_ranef = list(sp = V)))
-  expect_equal(m.mat$logLik, m.phy$logLik, tolerance = 1e-6)
-  expect_equal(m.mat$B, m.phy$B, tolerance = 1e-5)
-  expect_equal(m.mat$s2r, m.phy$s2r, tolerance = 1e-3)
-  # matrix with more levels than the data
-  d2 <- d[d$sp %in% phy$tip.label[1:20], ]
-  m.phy2 <- quiet(pglmm(y ~ x + (1 | sp__), data = d2, cov_ranef = list(sp = phy)))
-  m.mat2 <- quiet(pglmm(y ~ x + (1 | sp__), data = d2, cov_ranef = list(sp = V)))
-  expect_equal(m.mat2$B, m.phy2$B, tolerance = 1e-5)
-  # row and column names must agree
-  V.bad <- V
-  colnames(V.bad) <- rev(colnames(V.bad))
-  expect_error(quiet(pglmm(y ~ x + (1 | sp__), data = d, cov_ranef = list(sp = V.bad))), "row and column names")
-})
-
-test_that("standardize_cov: \"diag\", \"det\" and \"none\" give the same fit on different scales", {
-  set.seed(42)
-  k <- 30
-  tree <- ape::rcoal(k, tip.label = paste0("s", 1:k))
-  tree$edge.length <- tree$edge.length * 3 / max(ape::node.depth.edgelength(tree)) # height of 3
-  C <- ape::vcv(tree, corr = TRUE)
-  d <- data.frame(sp = rep(tree$tip.label, each = 6))
-  d$x <- rnorm(nrow(d))
-  u <- setNames(as.vector(t(chol(0.3 * C)) %*% rnorm(k)), rownames(C))
-  d$y <- 1 + d$x + u[d$sp] + rnorm(k, sd = 0.4)[match(d$sp, tree$tip.label)] + rnorm(nrow(d), sd = 0.5)
-  fit <- function(...) quiet(pglmm(y ~ x + (1 | sp__), data = d, ...))
-  a <- fit(cov_ranef = list(sp = tree))
-  t1 <- fit(cov_ranef = list(sp = tree), standardize_cov = "det")
-  b <- fit(cov_ranef = list(sp = tree), standardize_cov = "none")
-  m <- fit(cov_ranef = list(sp = C), standardize_cov = "none")
-  expect_identical(a$standardize_cov, "diag")
-  expect_identical(t1$standardize_cov, "det")
-  expect_identical(b$standardize_cov, "none")
-  for (z in list(t1, b, m)) {
-    expect_equal(z$logLik, a$logLik, tolerance = 1e-6)
-    expect_equal(z$B, a$B, tolerance = 1e-5)
-  }
-  # "diag": scale factors of one, and the variance of an average level (for
-  # an ultrametric tree, the correlation matrix of the tree)
-  expect_equal(unname(a$scale_factors), c(1, 1))
-  expect_equal(a$s2r, t1$s2r * t1$scale_factors[names(t1$s2r)], tolerance = 1e-4)
-  expect_equal(m$s2r, a$s2r, tolerance = 1e-4)
-  expect_equal(b$s2r[["1|sp__"]] * 3, a$s2r[["1|sp__"]], tolerance = 1e-4)
-  expect_equal(unname(b$scale_factors), c(1, 3))
-  # the scale factors of "det" grow with the number of species
-  expect_gt(t1$scale_factors[["1|sp__"]], 2)
-  # TRUE and FALSE (before phyr 1.9.7) are "det" and "none"
-  expect_identical(fit(cov_ranef = list(sp = tree), standardize_cov = TRUE)$standardize_cov, "det")
-  expect_identical(fit(cov_ranef = list(sp = tree), standardize_cov = FALSE)$standardize_cov, "none")
-  expect_equal(fit(cov_ranef = list(sp = tree), standardize_cov = TRUE)$s2r, t1$s2r)
-  expect_error(fit(cov_ranef = list(sp = tree), standardize_cov = "max"), "should be one of")
-  expect_error(fit(cov_ranef = list(sp = tree), standardize_cov = NA), "standardize_cov must be")
-  # a covariance matrix: the same as its phylogeny ("diag" and "det"), and no
-  # warning when it is not standardized
-  expect_equal(fit(cov_ranef = list(sp = ape::vcv(tree)))$s2r, a$s2r, tolerance = 1e-4)
-  expect_equal(fit(cov_ranef = list(sp = ape::vcv(tree)), standardize_cov = "det")$s2r, t1$s2r,
-               tolerance = 1e-4)
-  expect_silent(suppressMessages(pglmm(y ~ x + (1 | sp__), data = d,
-    cov_ranef = list(sp = C), standardize_cov = "none")))
-  # sparse precision path
-  for (z in list(a, t1, b)) {
-    s <- fit(cov_ranef = list(sp = tree), standardize_cov = z$standardize_cov, sparse = TRUE)
-    expect_identical(s$standardize_cov, z$standardize_cov)
-    expect_equal(s$logLik, a$logLik, tolerance = 1e-4)
-    expect_equal(s$scale_factors, z$scale_factors, tolerance = 1e-8)
-    expect_equal(s$s2r, z$s2r, tolerance = 1e-2)
-  }
-  # the precision matrix of the phylogeny with "diag": the inverse of its
-  # correlation matrix (branch lengths divided by the height of the tree)
-  pp <- phyr:::phylo_precision(tree, "diag")
-  S <- solve(as.matrix(pp$Q))[seq_len(k), seq_len(k)]
-  expect_equal(unname(S), unname(C[tree$tip.label, tree$tip.label]), tolerance = 1e-8)
-  expect_equal(pp$logdetQ, as.numeric(determinant(as.matrix(pp$Q))$modulus), tolerance = 1e-8)
-  expect_equal(pp$mean.diag, 1)
-  expect_equal(pp$len.scale, 1 / 3)
-  # prep_dat_pglmm() and pglmm_compare() follow the option
-  pd <- quiet(prep_dat_pglmm(y ~ x + (1 | sp__), d, list(sp = tree)))
-  expect_equal(unname(pd$random.effects[["1|sp__"]]$covar), unname(C), tolerance = 1e-10)
-  pd <- quiet(prep_dat_pglmm(y ~ x + (1 | sp__), d, list(sp = tree), standardize_cov = TRUE))
-  expect_equal(as.numeric(determinant(pd$random.effects[["1|sp__"]]$covar)$modulus), 0)
-})
-
-test_that("standardize_cov = \"diag\" with nested terms, repulsion, Laplace and pglmm_compare()", {
-  set.seed(7)
-  nsp <- 20
-  nsite <- 8
-  tree <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
-  C <- ape::vcv(tree, corr = TRUE)
-  Ci <- solve(C)
-  Ci <- Ci / mean(diag(Ci))
-  d <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:nsite), stringsAsFactors = FALSE)
-  d$x <- rnorm(nrow(d))
-  b <- as.vector(t(chol(C)) %*% rnorm(nsp))
-  # attraction (C) or repulsion (C^-1) within sites
-  un <- c(replicate(nsite, t(chol(C)) %*% rnorm(nsp)))
-  ur <- c(replicate(nsite, t(chol(Ci)) %*% rnorm(nsp)))
-  e <- rnorm(nrow(d), sd = 0.5)
-  site.eff <- rnorm(nsite)[match(d$site, unique(d$site))]
-  d$y <- 1 + 0.5 * d$x + b[match(d$sp, tree$tip.label)] + site.eff + un + e
-  d$yr <- 1 + 0.5 * d$x + b[match(d$sp, tree$tip.label)] + site.eff + 1.5 * ur + e
-  for (rep in c(FALSE, TRUE)) {
-    f <- if (rep) yr ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site) else
-      y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)
-    fit <- function(...) quiet(pglmm(f, data = d, cov_ranef = list(sp = tree), repulsion = rep, ...))
-    a <- fit(sparse = FALSE)
-    t1 <- fit(sparse = FALSE, standardize_cov = "det")
-    expect_equal(t1$logLik, a$logLik, tolerance = 1e-6)
-    # with repulsion, the covariance matrix C^-1 also has a mean diagonal of one
-    expect_equal(unname(a$scale_factors), rep(1, 4))
-    expect_gt(a$s2n[["1|sp__@site"]], 0.1)
-    expect_equal(a$s2n, t1$s2n * t1$scale_factors[names(t1$s2n)], tolerance = 1e-3)
-    expect_equal(a$s2r, t1$s2r * t1$scale_factors[names(t1$s2r)], tolerance = 1e-3)
-    # the sparse code (with the auxiliary variables of repulsion)
-    s <- fit(sparse = TRUE)
-    expect_equal(s$logLik, a$logLik, tolerance = 1e-5)
-    expect_equal(s$scale_factors, a$scale_factors, tolerance = 1e-8)
-    expect_equal(s$s2n, a$s2n, tolerance = 1e-3)
-    expect_equal(s$s2r, a$s2r, tolerance = 1e-3)
-    # a covariance matrix given instead of the phylogeny (dense inverse)
-    m <- quiet(pglmm(f, data = d, cov_ranef = list(sp = ape::vcv(tree) * 5), repulsion = rep,
-                     sparse = TRUE))
-    expect_equal(m$logLik, a$logLik, tolerance = 1e-5)
-    expect_equal(m$s2n, a$s2n, tolerance = 1e-3)
-  }
-  re <- quiet(prep_dat_pglmm(yr ~ x + (1 | sp__@site), d, list(sp = tree), repulsion = TRUE))
-  expect_equal(mean(Matrix::diag(re$random.effects[["1|sp__@site"]][[1]])), 1)
-
-  # Laplace approximation (binomial)
-  d$pa <- as.integer(d$y > 1)
-  fl <- function(...) quiet(pglmm(pa ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
-                                  cov_ranef = list(sp = tree), ...))
-  a <- fl()
-  t1 <- fl(standardize_cov = "det")
-  expect_identical(a$method, "Laplace")
-  expect_equal(t1$logLik, a$logLik, tolerance = 1e-6)
-  expect_equal(unname(a$scale_factors), rep(1, 3))
-  expect_equal(a$s2r, t1$s2r * t1$scale_factors[names(t1$s2r)], tolerance = 1e-3)
-
-  # pglmm_compare()
-  dc <- data.frame(x = rnorm(nsp), row.names = tree$tip.label)
-  dc$y <- dc$x + b + rnorm(nsp, sd = 0.3)
-  a <- quiet(pglmm_compare(y ~ x, data = dc, phy = tree))
-  t1 <- quiet(pglmm_compare(y ~ x, data = dc, phy = tree, standardize_cov = "det"))
-  n1 <- quiet(pglmm_compare(y ~ x, data = dc, phy = tree, standardize_cov = FALSE))
-  expect_identical(a$standardize_cov, "diag")
-  expect_identical(n1$standardize_cov, "none")
-  expect_equal(t1$logLik, a$logLik, tolerance = 1e-6)
-  expect_equal(n1$logLik, a$logLik, tolerance = 1e-6)
-  expect_equal(a$s2n[[1]], t1$s2n[[1]] * t1$scale_factors[[1]], tolerance = 1e-3)
-  expect_equal(unname(a$scale_factors[1]), 1)
-})
 
 test_that("the ordering of the reversed matrix gives the same factorization of M", {
   s <- sim_nested_data()

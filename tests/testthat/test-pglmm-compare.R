@@ -101,6 +101,12 @@ test_that("pglmm_compare is pglmm with (1 | sp__) but without (1 | sp)", {
   # with (1 | sp) fixed at zero, pglmm() gives the same likelihood
   z <- qfit(yg ~ x, data = cmp$d, phy = cmp$phy)
   m <- suppressMessages(pglmm(yg ~ x + (1 | sp__), data = d, cov_ranef = list(sp = cmp$phy)))
+  V <- ape::vcv(cmp$phy, corr = TRUE)[d$sp, d$sp]
+  same <- qpglmm(yg ~ x, d, random.effects = list(sp__ = list(1, sp = factor(d$sp, levels = d$sp), covar = V)))
+  expect_equal(z$logLik, same$logLik, tolerance = 1e-7)
+  expect_equal(as.vector(z$B), as.vector(same$B), tolerance = 1e-5)
+  expect_equal(as.vector(z$B.se), as.vector(same$B.se), tolerance = 1e-5)
+  expect_equal(unname(z$s2n), unname(same$s2r), tolerance = 1e-4)
   expect_named(VarCorr(z), c("Variance", "Std.Dev"))
   expect_equal(rownames(VarCorr(z)), c("1|sp__", "residual"))
   expect_true(m$logLik >= z$logLik - 1e-6) # one more parameter

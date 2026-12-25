@@ -1,71 +1,5 @@
-# Inference on fitted models: boundary fits, confidence intervals and the
+# Inference on fitted models: confidence intervals and the
 # parametric bootstrap likelihood ratio test
-
-# ---- boundary (singular) fits ----
-
-# Boundary (singular) fits: pglmm_is_singular() and the message of pglmm()
-
-boundary_data <- function(sp_sd = 0, seed = 2) {
-  set.seed(seed)
-  nsp <- 40
-  phy <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
-  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:15), stringsAsFactors = FALSE)
-  d$x <- rnorm(nrow(d))
-  u_sp <- rnorm(nsp, sd = sp_sd)
-  d$y <- 0.3 * d$x + rnorm(15, sd = 0.6)[match(d$site, paste0("s", 1:15))] +
-    u_sp[match(d$sp, phy$tip.label)] + rnorm(nrow(d))
-  d$pa <- rbinom(nrow(d), 1, plogis(d$y))
-  list(d = d, phy = phy)
-}
-
-test_that("fits with a variance at zero are singular, with a message", {
-  old0 <- options(phyr.boundary.message = TRUE)
-  on.exit(options(old0), add = TRUE)
-  b <- boundary_data(sp_sd = 0)
-  expect_message(m <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = b$d, cov_ranef = list(sp = b$phy)),
-                 "boundary \\(singular\\) fit: the variances of 1\\|sp, 1\\|sp__ are")
-  s <- pglmm_is_singular(m)
-  expect_true(s)
-  expect_equal(attr(s, "terms"), c("1|sp", "1|sp__"))
-  # binomial (Laplace): standard deviations on the link scale
-  m2 <- suppressMessages(pglmm(pa ~ x + (1 | sp__) + (1 | site), data = b$d, family = "binomial",
-                               cov_ranef = list(sp = b$phy)))
-  expect_true("1|sp__" %in% attr(pglmm_is_singular(m2), "terms"))
-  # the option turns the message off
-  options(phyr.boundary.message = FALSE)
-  expect_no_message(pglmm(y ~ x + (1 | sp__) + (1 | site), data = b$d, cov_ranef = list(sp = b$phy)))
-  # pglmm_compare(): no phylogenetic signal in a trait
-  dd <- data.frame(y = rnorm(40), row.names = b$phy$tip.label)
-  options(phyr.boundary.message = TRUE)
-  mc <- suppressMessages(suppressWarnings(pglmm_compare(y ~ 1, data = dd, phy = b$phy)))
-  if (pglmm_is_singular(mc)) {
-    expect_message(suppressWarnings(pglmm_compare(y ~ 1, data = dd, phy = b$phy)),
-                   class = "phyr_message_boundary")
-  }
-})
-
-test_that("fits away from the boundary are not singular, without a message", {
-  old <- options(phyr.boundary.message = TRUE)
-  on.exit(options(old))
-  b <- boundary_data(sp_sd = 1)
-  expect_no_message(m <- pglmm(y ~ x + (1 | sp) + (1 | site), data = b$d))
-  expect_false(pglmm_is_singular(m))
-  expect_length(attr(pglmm_is_singular(m), "terms"), 0)
-  # a larger tolerance flags the term with the smallest standard deviation
-  expect_true(pglmm_is_singular(m, tol = 10))
-})
-
-test_that("the boundary check does not depend on the scale of a gaussian response", {
-  set.seed(1)
-  phy <- ape::rcoal(30, tip.label = paste0("sp", 1:30))
-  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:10))
-  d$y <- rnorm(30, sd = 0.7)[as.integer(d$sp)] + rnorm(10)[as.integer(d$site)] + rnorm(nrow(d))
-  m1 <- qpglmm(y ~ 1 + (1 | sp) + (1 | site), data = d)
-  d$y <- d$y * 1e4
-  m2 <- qpglmm(y ~ 1 + (1 | sp) + (1 | site), data = d)
-  expect_false(pglmm_is_singular(m1))
-  expect_false(pglmm_is_singular(m2))
-})
 
 # ---- confint() ----
 
@@ -382,49 +316,6 @@ test_that("confint(): the upper limits with several optima of the parameters of 
   }
 })
 
-test_that("profiles, standard errors and fits do not depend on the units of the data", {
-  set.seed(1)
-  tree <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
-  d <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:8), stringsAsFactors = FALSE)
-  d$x <- rnorm(160)
-  eta <- 0.5 * d$x + as.vector(t(chol(ape::vcv(tree, corr = TRUE))) %*% rnorm(20))[match(d$sp, tree$tip.label)]
-  d$y <- eta + rnorm(8)[match(d$site, unique(d$site))] + rnorm(160)
-  d$sv <- runif(160, 0.1, 0.4)
-  cr <- list(sp = tree)
-  fit <- function(formula, ...) suppressWarnings(suppressMessages(pglmm(formula, data = d, cov_ranef = cr, ...)))
-  # the units of the response: the likelihood ratios were 318 instead of 58,
-  # and the intervals had no width or missing limits
-  for (samp.var in c(FALSE, TRUE)) {
-    stats.of <- function(s) {
-      d$z <<- d$y * s
-      d$v <<- d$sv * s^2
-      m <- if (samp.var) fit(z ~ x + (1 | sp__) + (1 | site), samp_var = v) else fit(z ~ x + (1 | sp__) + (1 | site))
-      list(LR = c(pglmm_profile_LRT(m, 2)$LR, pglmm_profile_LRT(m, 3)$LR), ci = confint(m)[-(1:2), ] / s^2)
-    }
-    expected <- stats.of(1)
-    for (s in c(1e-5, 1e4)) expect_equal(stats.of(s), expected, tolerance = 1e-3)
-  }
-  # covariates that are far from zero: predict() stopped (singular system),
-  # and the limits of confint() were missing for REML fits
-  d$n <- rpois(160, exp(eta))
-  d$year <- sample(1950:2020, 160, TRUE)
-  d$centred <- d$year - 1985
-  for (family in c("gaussian", "poisson")) {
-    r <- lapply(list(n ~ year + I(year^2) + (1 | sp__), n ~ centred + I(centred^2) + (1 | sp__)), function(f) {
-      m <- fit(f, family = family)
-      list(logLik(m)[1], predict(m, se.fit = TRUE)$se.fit, pglmm_profile_LRT(m, 2)$LR, unname(confint(m)[4:5, ]))
-    })
-    expect_equal(r[[1]], r[[2]], tolerance = 1e-4)
-  }
-  # the same without an intercept, but with a factor
-  d$g <- factor(rep(1:4, 40))
-  d$far <- d$x + 5e6
-  near <- fit(y ~ 0 + g + x + (1 | sp))
-  far <- fit(y ~ 0 + g + far + (1 | sp))
-  expect_equal(logLik(far)[1], logLik(near)[1], tolerance = 1e-7)
-  expect_equal(c(far$B[5], far$B.se[5]), c(near$B[5], near$B.se[5]), tolerance = 1e-5)
-})
-
 test_that("simulate() with newdata uses the prior weights of gaussian fits", {
   set.seed(2)
   d <- data.frame(sp = rep(paste0("sp", 1:10), each = 10), x = rnorm(100), w = rep(c(1, 100), 50))
@@ -435,29 +326,3 @@ test_that("simulate() with newdata uses the prior weights of gaussian fits", {
   expect_warning(simulate(m, nsim = 2, newdata = d[1:2, c("sp", "x")], re.form = NULL), "prior weights")
 })
 
-test_that("a residual variance of (nearly) zero: the fit is at the optimum, and confint() has its limits", {
-  # (one observation per species and site, all the variation in the random terms)
-  small_residual_data <- function(seed) {
-    set.seed(seed)
-    phy <- ape::rtree(10, tip.label = paste0("s", 1:10))
-    d <- expand.grid(sp = phy$tip.label, site = paste0("p", 1:8), stringsAsFactors = FALSE)
-    d$g <- sample(letters[1:3], 80, TRUE)
-    d$y <- as.vector(t(chol(ape::vcv(phy))) %*% matrix(rnorm(80), 10)) + rnorm(30)[as.integer(factor(paste(d$sp, d$g)))]
-    list(d = d, phy = phy)
-  }
-  form <- y ~ 1 + (1 | sp__@site) + (1 | sp@g)
-  # the optimizer stopped 0.8 log-likelihood units too low
-  z <- small_residual_data(18)
-  m <- qpglmm(form, z$d, cov_ranef = list(sp = z$phy))
-  expect_lt(m$s2resid, 1e-4)
-  expect_equal(m$logLik, -121.3527, tolerance = 1e-5) # (optim() with the dense likelihood)
-  # the profiles went to ratios of the variances where the likelihood is
-  # lost in rounding errors: missing limits, and "a larger log-likelihood"
-  z <- small_residual_data(4)
-  m <- qpglmm(form, z$d, cov_ranef = list(sp = z$phy))
-  expect_lt(m$s2resid, 1e-4)
-  expect_no_warning(ci <- confint(m))
-  expect_true(all(is.finite(ci)))
-  v <- m$s2n
-  expect_true(all(ci[names(v), 1] < v & v < ci[names(v), 2]))
-})

@@ -381,3 +381,20 @@ test_that("results of gaussian models do not depend on the units of the response
     num.threads = "1:1", control.fixed = list(prec = 1e-8, prec.intercept = 0))), "INLA in its units")
   expect_equal(m3$inla.model$.args$data$.pglmm_response, s$d$y)
 })
+
+test_that("marginal.summ = \"median\" and \"mode\": all the estimates are those of INLA", {
+  skip_if_no_inla()
+  s <- sim_bayes_data()
+  for (ms in c("median", "mode")) {
+    column <- c(median = "0.5quant", mode = "mode")[[ms]]
+    fit <- fit_bayes(y ~ x + (1 | sp) + (1 | site), s, marginal.summ = ms)
+    expect_equal(as.vector(fit$B), fit$inla.model$summary.fixed[[column]], info = ms)
+    estimates <- ranef(fit)[["1|sp"]]$estimate
+    expect_length(estimates, 20)
+    expect_equal(sort(estimates), sort(fit$inla.model$summary.random[[1]][[column]]), info = ms)
+    # predictions of new data are sums of these estimates
+    p <- predict(fit, newdata = s$d, type = "link", re.form = NA)
+    expect_equal(as.vector(p), as.vector(fit$X %*% as.vector(fit$B)), info = ms)
+    expect_output(print(summary(fit)), "x")
+  }
+})

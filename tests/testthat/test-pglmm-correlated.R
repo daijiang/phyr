@@ -95,6 +95,12 @@ test_that("the methods include the correlations", {
   sim <- as.matrix(simulate(fit, 20000, seed = 1, newdata = new, re.form = NA))
   K <- cor_dense_cov(fit, new, ape::vcv(s$phy, corr = TRUE))
   expect_equal(unname(cov(t(sim))), unname(K + fit$s2resid * diag(4)), tolerance = 0.05)
+  # (large values of x: the variance of the slopes and their covariance with the intercepts)
+  new$x <- 1000 * new$x
+  sim <- as.matrix(simulate(fit, 20000, seed = 1, newdata = new, re.form = NA))
+  K <- cor_dense_cov(fit, new, ape::vcv(s$phy, corr = TRUE))
+  expect_equal(var(sim[2, ]), K[2, 2], tolerance = 0.03)
+  expect_equal(cov(sim[1, ], sim[2, ]), K[1, 2], tolerance = 0.1)
   expect_error(simulate(fit, 1, re.form = ~ (1 | sp__)), "are correlated; give both")
   expect_equal(dim(simulate(fit, 2, re.form = ~ (1 + x | sp__))), c(nrow(s$d), 2))
 })

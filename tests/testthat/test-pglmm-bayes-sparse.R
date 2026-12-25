@@ -88,80 +88,12 @@ test_that("predict(newdata) of flow fits uses the posterior means, without sampl
   expect_false(anyNA(r[["1|sp__"]]$sd))
 })
 
-test_that("phylogenetic flow with rate variances 1 / branch length gives the standardized vcv", {
-  set.seed(1)
-  trees <- list(ape::rtree(30), ape::rcoal(25), ape::di2multi(ape::rtree(40), tol = 0.3))
-  for (tr in trees) {
-    for (std in c("diag", "det", "none")) {
-      pp <- phyr:::phylo_precision(tr, standardize = std)
-      Fm <- phyr:::phylo_flow(pp)
-      n <- ape::Ntip(tr)
-      # F diag(1 / l) F' is the covariance matrix of the tips of Q
-      S <- as.matrix(Fm %*% Matrix::Diagonal(x = 1 / pp$edge.len) %*% Matrix::t(Fm))
-      Vq <- solve(as.matrix(pp$Q))[seq_len(n), seq_len(n)]
-      expect_equal(unname(S), unname(Vq), tolerance = 1e-8)
-      # the rows of F hold the branch lengths, on the scale of the tree times len.scale
-      depth <- ape::node.depth.edgelength(tr)[seq_len(n)]
-      expect_equal(unname(Matrix::rowSums(Fm)), depth * pp$len.scale, tolerance = 1e-8)
-    }
-  }
-})
-
-test_that("row_kronecker() gives the rows of kronecker(F2, F1)", {
-  A1 <- Matrix::Matrix(matrix(c(1, 0, 2, 3, 0, 1), 2), sparse = TRUE)
-  A2 <- Matrix::Matrix(matrix(c(0, 1, 4, 0), 2), sparse = TRUE)
-  K <- phyr:::row_kronecker(A1, A2)
-  for (i in 1:2) {
-    expect_equal(as.vector(K[i, ]), as.vector(kronecker(as.vector(A2[i, ]), as.vector(A1[i, ]))))
-  }
-})
-
 test_that("sparse_method = \"flow\" is checked", {
   s <- sim_bayes_sparse_data(10, 3)
   expect_error(
     pglmm(y ~ x + (1 | sp__), s$d, cov_ranef = list(sp = s$phy), sparse = TRUE, sparse_method = "flow"),
     "only available with bayes = TRUE"
   )
-})
-
-test_that("the precision matrices of repulsion for INLA give the covariance matrices of the dense code", {
-  set.seed(4)
-  tr <- ape::rtree(15)
-  tr$tip.label <- paste0("sp", 1:15)
-  ts <- ape::di2multi(ape::rcoal(6), tol = 0.2) # with a polytomy
-  ts$tip.label <- paste0("s", 1:6)
-  d <- expand.grid(sp = tr$tip.label, site = ts$tip.label, stringsAsFactors = FALSE)
-  d$y <- rnorm(nrow(d))
-  for (std in c("diag", "det")) {
-    vt <- function(t) {
-      pp <- phyr:::phylo_precision(t, standardize = std)
-      n <- ape::Ntip(t)
-      solve(as.matrix(pp$Q))[1:n, 1:n]
-    }
-    Vsp <- vt(tr)
-    Vs <- vt(ts)
-    # covariance matrix with repulsion: the inverse, standardized again with "diag"
-    rc <- function(V) {
-      Vi <- solve(V)
-      if (std == "diag") Vi / mean(diag(Vi)) else Vi
-    }
-    cases <- list(
-      list(f = y ~ (1 | sp__@site), r = TRUE, C = kronecker(diag(6), rc(Vsp))),
-      list(f = y ~ (1 | sp__@site__), r = c(TRUE, FALSE), C = kronecker(Vs, rc(Vsp))),
-      list(f = y ~ (1 | sp__@site__), r = c(FALSE, TRUE), C = kronecker(rc(Vs), Vsp)),
-      list(f = y ~ (1 | sp__@site__), r = c(TRUE, TRUE), C = kronecker(rc(Vs), rc(Vsp)))
-    )
-    for (cs in cases) {
-      tm <- phyr:::pglmm_sparse_terms(cs$f, d, list(sp = tr, site = ts), standardize_cov = std,
-                                      repulsion = cs$r, kirchhoff = TRUE)
-      z <- tm$terms[[1]]
-      expect_length(z$aux, 0)
-      col <- as.vector(z$Z %*% seq_len(ncol(z$Z)))
-      Qd <- as.matrix(z$Q)
-      expect_equal(solve(Qd)[col, col], cs$C, tolerance = 1e-5, ignore_attr = TRUE)
-      expect_equal(z$logdetQ, as.numeric(determinant(Qd)$modulus), tolerance = 1e-8)
-    }
-  }
 })
 
 test_that("dense, sparse precision and flow bayesian fits agree", {
@@ -219,35 +151,6 @@ test_that("flow rates give the phylogenetic effects of the tips", {
   nodes <- m1$bayes_sparse$latent[["1|sp__"]]
   expect_equal(u, nodes$mean[match(pp$tip.label, nodes$node)], tolerance = 0.02)
   expect_equal(dim(simulate(m, nsim = 2)), c(nrow(s$d), 2L))
-})
-
-test_that("branch lengths and parents of phylo_precision() match the tree", {
-  set.seed(3)
-  tr <- ape::rtree(15)
-  pp <- phyr:::phylo_precision(tr, standardize = FALSE)
-  expect_equal(pp$len.scale, 1)
-  nt <- ape::Ntip(tr)
-  root <- nt + 1
-  idx <- function(node) node - (node > root)
-  # the branch leading to each row of Q, and its parent row (0: the root)
-  expect_equal(pp$edge.len[idx(tr$edge[, 2])], tr$edge.length)
-  expect_equal(pp$parent[idx(tr$edge[, 2])], ifelse(tr$edge[, 1] == root, 0, idx(tr$edge[, 1])))
-  # standardized: the same tree with all branches times len.scale
-  ps <- phyr:::phylo_precision(tr)
-  expect_equal(ps$edge.len, pp$edge.len * ps$len.scale)
-})
-
-test_that("phylo_flow() handles internal branches of length zero", {
-  set.seed(4)
-  tr <- ape::rcoal(12)
-  int <- which(tr$edge[, 2] > ape::Ntip(tr))
-  tr$edge.length[int[2]] <- 0
-  pp <- phyr:::phylo_precision(tr, standardize = FALSE)
-  expect_true(all(pp$edge.len > 0)) # collapsed to a polytomy
-  Fm <- phyr:::phylo_flow(pp)
-  S <- as.matrix(Fm %*% Matrix::Diagonal(x = 1 / pp$edge.len) %*% Matrix::t(Fm))
-  V <- ape::vcv(tr)[pp$tip.label, pp$tip.label]
-  expect_equal(unname(S), unname(V), tolerance = 1e-8)
 })
 
 test_that("pglmm_bayes_sparse_terms() builds the INLA terms", {

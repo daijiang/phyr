@@ -220,18 +220,6 @@ test_that("the number of parameters is stored in the fit, and nobs() counts the 
   expect_equal(attr(suppressWarnings(logLik(m)), "df"), round((m$AIC + 2 * m$logLik) / 2))
 })
 
-test_that("logLik() of PQL fits warns", {
-  set.seed(1)
-  d <- data.frame(sp = factor(rep(letters[1:10], each = 6)), x = rnorm(60))
-  d$b <- rbinom(60, 1, plogis(d$x))
-  m <- suppressMessages(pglmm(b ~ x + (1 | sp), d, family = "binomial", method = "PQL"))
-  expect_warning(logLik(m), "cannot be used to compare models")
-  expect_warning(AIC(m), "cannot be used to compare models")
-  expect_no_warning(df.residual(m))
-  ml <- suppressMessages(pglmm(b ~ x + (1 | sp), d, family = "binomial", method = "Laplace"))
-  expect_no_warning(logLik(ml))
-})
-
 test_that("tidy(labels = \"broom.mixed\") labels the random terms as broom.mixed", {
   set.seed(1)
   d <- data.frame(sp = factor(rep(letters[1:10], each = 6)), site = factor(rep(1:6, 10)))
@@ -284,15 +272,18 @@ test_that("weights() gives the prior weights, and extractAIC() lets drop1() and 
                "Laplace")
 })
 
-test_that("print() and glance() of PQL fits say that the log-likelihood cannot compare models", {
+test_that("logLik(), AIC(), glance() and print() of PQL fits say that the log-likelihood cannot compare models", {
   dd <- methods_data()
   pql <- qpglmm(pa ~ x + (1 | sp) + (1 | site), dd$d, family = "binomial", method = "PQL")
-  # (as logLik() and AIC(); they gave the values without a word)
   expect_output(print(pql), "PQL: the log-likelihood of the gaussian model of the working response")
   expect_warning(gl <- glance(pql), "cannot be used to compare models")
   expect_equal(gl$logLik, pql$logLik)
+  expect_warning(logLik(pql), "cannot be used to compare models")
+  expect_warning(AIC(pql), "cannot be used to compare models")
+  expect_no_warning(df.residual(pql))
   lap <- qpglmm(pa ~ x + (1 | sp) + (1 | site), dd$d, family = "binomial")
   expect_no_warning(glance(lap))
+  expect_no_warning(logLik(lap))
   expect_false(any(grepl("PQL:", capture.output(print(lap)))))
 })
 
@@ -579,6 +570,7 @@ test_that("tidy(exponentiate = TRUE) and tidy(effects = \"ran_vals\") give the v
   # (the standard deviations of lme4 leave out the uncertainty of the fixed effects)
   expect_true(all(rm$std.error[i] > 0.95 * rl$std.error))
   expect_equal(rm$conf.low, rm$estimate - qnorm(0.975) * rm$std.error)
+  expect_equal(rm$conf.high, rm$estimate + qnorm(0.975) * rm$std.error)
   expect_equal(nrow(tidy(m, effects = c("fixed", "ran_vals"))), 2 + 28)
 
   a <- augment(m)

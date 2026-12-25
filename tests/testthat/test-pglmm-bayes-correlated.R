@@ -48,53 +48,33 @@ test_that("bayes = TRUE: correlated terms with other families, options and ML.in
   expect_equal(fit$spatial$cor[["1+x|sp"]], ml$spatial$cor[["1+x|sp"]], tolerance = 0.4)
 })
 
-test_that("bayes = TRUE: correlated intercepts and slopes with all the families and links", {
-  skip_if_no_rgeneric()
-  skip_slow()
-  families <- list(binomial = "binomial", probit = binomial("probit"), cloglog = binomial("cloglog"), trials = "binomial",
-                   poisson = "poisson", nbinomial = "nbinomial", Gamma = "Gamma", beta = "beta",
-                   betabinomial = "betabinomial", zeroinflated.poisson = "zeroinflated.poisson",
-                   zeroinflated.nbinomial = "zeroinflated.nbinomial", zeroinflated.binomial = "zeroinflated.binomial")
-  for (phylo in c(FALSE, TRUE)) {
-    s <- sim_cor_data(nsp = 40, nsite = 20, rho = 0.7, seed = 4, phylo = phylo, keep = 0.7)
-    d <- s$d
-    n <- nrow(d)
-    set.seed(9)
-    d$size <- 8
-    mu <- exp(0.5 + 0.7 * d$eta)
-    p <- plogis(d$eta)
-    present <- rbinom(n, 1, 0.8)
-    beta <- function(phi) pmin(pmax(rbeta(n, p * phi, (1 - p) * phi), 1e-4), 1 - 1e-4)
-    for (name in names(families)) {
-      d$r <- switch(name,
-        binomial = , probit = , cloglog = rbinom(n, 1, p),
-        trials = rbinom(n, 8, p),
-        poisson = rpois(n, mu),
-        nbinomial = rnbinom(n, mu = mu, size = 2),
-        Gamma = rgamma(n, 3, 3 / mu),
-        beta = beta(8),
-        betabinomial = rbinom(n, 8, beta(6)),
-        zeroinflated.poisson = present * rpois(n, mu),
-        zeroinflated.nbinomial = present * rnbinom(n, mu = mu, size = 2),
-        zeroinflated.binomial = present * rbinom(n, 8, p))
-      trials <- name %in% c("trials", "betabinomial", "zeroinflated.binomial")
-      form <- if (trials) cbind(r, size - r) ~ x + (1 | site) else r ~ x + (1 | site)
-      form <- update(form, if (phylo) . ~ . + (1 + x | sp__) else . ~ . + (1 + x | sp))
-      cov <- if (phylo) list(sp = s$phy)
-      fit <- pglmm_no_prior_warning(form, d, family = families[[name]], cov_ranef = cov, bayes = TRUE,
-                                    bayes_options = list(num.threads = "1:1"))
-      ml <- qpglmm(form, d, family = families[[name]], cov_ranef = cov)
-      pair <- if (phylo) "1+x|sp__" else "1+x|sp"
-      # the correlation estimated by ML in the credible interval, and the
-      # fixed effects of ML (in their standard errors)
-      ci <- confint(fit, parm = paste0(pair, ":cor"))
-      r <- ml$spatial$cor[[pair]]
-      expect_true(ci[1] < r && r < ci[2] + 0.05, label = paste(name, pair, "interval has the ML estimate"))
-      expect_lt(max(abs(as.vector(fit$B) - as.vector(ml$B)) / as.vector(ml$B.se)), 0.5, label = paste(name, pair))
-      expect_true(all(is.finite(predict(fit, d[1:3, ], type = "response", se.fit = TRUE)$se.fit)))
-      expect_true(all(is.finite(as.matrix(simulate(fit, 2, re.form = NA)))))
-    }
-  }
+test_that("the model of INLA of correlated terms has the covariance matrix and priors of the pair", {
+  # (run here by R itself: also where INLA cannot run models defined in R)
+  tree <- ape::rcoal(8)
+  C <- ape::vcv(tree, corr = TRUE)
+  Q <- methods::as(Matrix::Matrix(solve(C), sparse = TRUE), "generalMatrix")
+  model <- pglmm_cor_rgeneric
+  environment(model) <- list2env(list(
+    Q.term = Q, logdetQ.term = -as.numeric(determinant(C)$modulus), init = c(0, 0, 0),
+    prior.prec = list(list(prior = "pc.prec", param = c(1, 0.1)), list(prior = "loggamma", param = c(2, 0.5)))
+  ), parent = baseenv())
+  v <- c(1.7, 0.4)
+  r <- -0.6
+  theta <- c(-log(v), log((1 + r) / (1 - r)))
+  S <- matrix(c(v[1], r * sqrt(prod(v)), r * sqrt(prod(v)), v[2]), 2)
+  expect_equal(unname(as.matrix(solve(model("Q", theta)))), unname(kronecker(S, C)), tolerance = 1e-8)
+  # the log density of the values at zero
+  expect_equal(model("log.norm.const", theta),
+               -8 * log(2 * pi) - as.numeric(determinant(kronecker(S, C))$modulus) / 2, tolerance = 1e-8)
+  # pc.prec(u, a): P(sd > u) = a, exponential density of the standard deviation; the
+  # gamma prior of the precision; r uniform (each on the scale of theta)
+  rate <- -log(0.1)
+  log.prior <- dexp(sqrt(v[1]), rate, log = TRUE) + log(sqrt(v[1]) / 2) +
+    dgamma(1 / v[2], 2, 0.5, log = TRUE) - log(v[2]) + log((1 - r^2) / 4)
+  expect_equal(model("log.prior", theta), log.prior, tolerance = 1e-8)
+  expect_equal(model("initial"), c(0, 0, 0))
+  expect_length(model("mu"), 0)
+  expect_true(all(as.matrix(model("graph"))[as.matrix(model("Q", theta)) != 0] != 0))
 })
 
 test_that("correlated terms: the error says when INLA cannot run models defined in R", {
