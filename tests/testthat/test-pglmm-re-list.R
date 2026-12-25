@@ -255,3 +255,34 @@ test_that("random.effects lists and cov_ranef together with the dense code", {
   ms <- qpglmm(y ~ 1, d, random.effects = re)
   expect_equal(m$logLik, ms$logLik, tolerance = 1e-6)
 })
+
+test_that("random.effects lists of two, list(covariate, V): slopes with the covariance matrix of the observations", {
+  s <- sim_pglmm_data(nsp = 10, nsite = 8)
+  slope <- rnorm(8)[match(s$d$site, unique(s$d$site))] * s$d$x
+  s$d$y <- s$d$y + slope
+  s$d$cnt <- rpois(80, exp(0.5 + slope))
+  V <- outer(s$d$site, s$d$site, "==") * 1
+  re <- list(list(1, sp = factor(s$d$sp), covar = diag(10)), list(s$d$x, V))
+  for (family in c("gaussian", "poisson")) {
+    f <- if (family == "gaussian") y ~ x else cnt ~ x
+    a <- qpglmm(f, s$d, family = family, random.effects = re, add.obs.re = FALSE)
+    b <- qpglmm(update(f, . ~ . + (1 | sp) + (x | site)), s$d, family = family, add.obs.re = FALSE)
+    expect_same_fit(a, b)
+  }
+  # the dense code (which dropped these terms before phyr 1.9.9)
+  for (family in c("gaussian", "poisson")) {
+    f <- if (family == "gaussian") y ~ x else cnt ~ x
+    fit <- function(...) qpglmm(f, s$d, family = family, random.effects = re, method = "PQL", ...)
+    a <- fit(sparse = TRUE)
+    b <- fit(sparse = FALSE)
+    expect_gt(b$s2n, 0.1)
+    expect_equal(b$logLik, a$logLik, tolerance = 1e-5)
+    expect_equal(as.vector(b$B), as.vector(a$B), tolerance = 1e-3)
+    expect_equal(unname(c(b$s2r, b$s2n)), unname(c(a$s2r, a$s2n)), tolerance = 1e-3)
+    # the values of ranef() are the slopes
+    ra <- ranef(a, condVar = TRUE)[[2]]
+    rb <- ranef(b, condVar = TRUE)[[2]]
+    expect_equal(rb$estimate, ra$estimate, tolerance = 1e-2)
+    expect_equal(rb$se, ra$se, tolerance = 1e-2)
+  }
+})

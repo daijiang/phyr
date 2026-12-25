@@ -119,7 +119,7 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
   if (!is.null(names(random.effects))) {
     re.len <- sapply(random.effects, length)
     if (length(out$sr)) names(out$sr) <- names(out$s2r) <- names(random.effects)[re.len == 3]
-    if (length(out$sn)) names(out$sn) <- names(out$s2n) <- names(random.effects)[re.len %in% c(1, 4)]
+    if (length(out$sn)) names(out$sn) <- names(out$s2n) <- names(random.effects)[re.len %in% c(1, 2, 4)]
     names(out$s2resid) <- "residual"
   }
   # variances that the optimizer (on the scale of the standard deviations,
@@ -339,7 +339,7 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
   if (!is.null(names(random.effects))) {
     re.len <- sapply(random.effects, length)
     if (length(sr)) names(sr) <- names(random.effects)[re.len == 3]
-    if (length(sn)) names(sn) <- names(random.effects)[re.len %in% c(1, 4)]
+    if (length(sn)) names(sn) <- names(random.effects)[re.len %in% c(1, 2, 4)]
     names(sd.terms) <- c(names(sr), names(sn))
   }
 
@@ -658,7 +658,7 @@ get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
 
   re.lengths <- sapply(re, length)
   q.nonNested <- sum(re.lengths == 3)
-  q.Nested <- sum(re.lengths %in% c(1, 4)) # make sure to put even just a matrix as a list of 1
+  q.Nested <- sum(re.lengths %in% c(1, 2, 4)) # make sure to put even just a matrix as a list of 1
   Ztt <- vector("list", length = q.nonNested)
   nested <- vector("list", length = q.Nested)
   St.lengths <- vector("numeric", length = q)
@@ -690,12 +690,16 @@ get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
     }
 
     # nested terms
-    if (length(re.i) %in% c(1, 4)) {
+    if (length(re.i) %in% c(1, 2, 4)) {
       jj <- jj + 1
-      if (length(re.i) == 1) { # a matrix as is
-        cov.i <- re.i[[1]]
+      if (length(re.i) <= 2) { # a matrix as is, or slopes, list(covariate, matrix)
+        cov.i <- re.i[[length(re.i)]]
         if (!inherits(cov.i, c("matrix", "Matrix"))) {
-          phyr_abort("random term with length 1 is not a cov matrix")
+          phyr_abort("random term with length ", length(re.i), " does not end with a cov matrix")
+        }
+        if (length(re.i) == 2) {
+          x.i <- rep_len(as.numeric(re.i[[1]]), nrow(data))
+          cov.i <- as(as(as(cov.i * tcrossprod(x.i), "CsparseMatrix"), "generalMatrix"), "CsparseMatrix")
         }
         # if(nrow(cov.i) != nrow(X)) stop("random term with length 1 has different number of rows") # Nas problems
         if (!inherits(cov.i, "Matrix")) cov.i <- as(cov.i, "dgCMatrix") # to make cpp work, as cpp use sp_mat type

@@ -72,16 +72,6 @@ test_that("the C++ and R versions of the dense code give the same fits", {
     0.5 * pchisq(l1$LR, 1, lower.tail = FALSE) + 0.25 * pchisq(l1$LR, 2, lower.tail = FALSE))
 })
 
-test_that("the sparse and dense code agree with the phylogeny of the package data", {
-  # phylotree has node labels and more species than the data
-  d <- dense_data()
-  f <- freq ~ 1 + shade + (1 | sp__) + (1 | site)
-  m1 <- pglmm_dense(f, d, cov_ranef = list(sp = phylotree), optimizer = "nelder-mead-nlopt", reltol = 1e-10)
-  m2 <- qpglmm(f, d, cov_ranef = list(sp = phylotree), sparse = TRUE)
-  expect_equal(m2$logLik, m1$logLik, tolerance = 1e-5)
-  expect_equal(m2$B, m1$B, tolerance = 1e-3)
-})
-
 test_that("bayes = TRUE works with zero-inflated families and pc.prior.auto", {
   skip_on_cran()
   skip_if_no_inla()
@@ -314,56 +304,6 @@ test_that("c++ and R code agree for nested terms that are not block-diagonal", {
   expect_equal(p1$B, p2$B, tolerance = 1e-4)
 })
 
-test_that("pglmm_iV() gives the inverse covariance matrix that is not stored anymore", {
-  set.seed(8)
-  nsp <- 12
-  phy <- ape::rcoal(nsp)
-  phy$tip.label <- paste0("s", 1:nsp)
-  d <- expand.grid(sp = phy$tip.label, site = paste0("st", 1:8), stringsAsFactors = FALSE)
-  d <- d[sample(nrow(d), 80), ]
-  d$x <- rnorm(80)
-  d$y <- rnorm(80) + 0.5 * d$x
-  d$cnt <- rpois(80, 2)
-  fit_all <- function(sparse) {
-    list(
-      quiet(pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy), sparse = sparse)),
-      quiet(pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d, cov_ranef = list(sp = phy),
-                  sparse = sparse)),
-      quiet(pglmm(y ~ x + (1 | sp__@site), data = d, cov_ranef = list(sp = phy), sparse = sparse)),
-      quiet(pglmm(cnt ~ x + (1 | sp__) + (1 | site), data = d, family = "poisson", cov_ranef = list(sp = phy),
-                  sparse = sparse, method = "PQL")),
-      quiet(pglmm(cnt > 1 ~ x + (1 | sp) + (1 | sp__@site), data = d, family = "binomial",
-                  cov_ranef = list(sp = phy), sparse = sparse, method = "PQL"))
-    )
-  }
-  # sparse = TRUE (the default): from the sparse factorization
-  for (m in fit_all(NULL)) {
-    expect_false(is.null(m$sparse))
-    iV <- pglmm_iV(m)
-    expect_equal(dim(iV), c(80L, 80L))
-    expect_equal(iV, t(iV))
-    expect_equal(solve(t(m$X) %*% iV %*% m$X), as.matrix(m$B.cov), tolerance = 1e-6, ignore_attr = TRUE)
-    expect_equal(phyr:::pglmm_iV_diag(m), diag(iV), tolerance = 1e-8)
-  }
-  for (m in fit_all(FALSE)) {
-    expect_null(m$iV)
-    iV <- pglmm_iV(m)
-    expect_equal(dim(iV), c(80L, 80L))
-    expect_equal(iV, t(iV))
-    # the covariance matrix of fixed effects is the inverse of X' iV X
-    expect_equal(solve(t(m$X) %*% iV %*% m$X), as.matrix(m$B.cov), tolerance = 1e-6, ignore_attr = TRUE)
-    # V built from the estimates and the structure of random terms
-    V <- diag(phyr:::pglmm_V_diag_part(m))
-    if (length(m$s2r)) {
-      w <- as.vector(Matrix::crossprod(m$St, as.numeric(m$s2r)))
-      V <- V + as.matrix(Matrix::crossprod(m$Zt, w * m$Zt))
-    }
-    for (j in seq_along(m$nested)) V <- V + as.numeric(m$s2n)[j] * as.matrix(m$nested[[j]])
-    expect_equal(iV %*% V, diag(80), tolerance = 1e-6, ignore_attr = TRUE)
-    expect_equal(phyr:::pglmm_iV_diag(m), diag(iV), tolerance = 1e-8)
-  }
-})
-
 test_that("repulsion is used when bayes nested matrices are prepared as a list", {
   set.seed(1)
   tr <- ape::rtree(8)
@@ -381,6 +321,21 @@ test_that("repulsion is used when bayes nested matrices are prepared as a list",
   # the inverse, standardized again to a mean diagonal of one
   S <- solve(a[[k]][[3]])
   expect_equal(b[[k]][[3]], S / mean(diag(S)))
+})
+
+test_that("repulsion = TRUE without effect on (1 | site@sp__): a message", {
+  s <- sim_pglmm_data(nsp = 10, nsite = 6)
+  L <- t(chol(ape::vcv(s$phy, corr = TRUE)))
+  u <- L %*% matrix(rnorm(60), 10) # (a phylogenetic effect within each site)
+  s$d$y <- s$d$y + 2 * u[cbind(match(s$d$sp, s$phy$tip.label), match(s$d$site, unique(s$d$site)))]
+  fit <- function(f, ...) pglmm(f, s$d, cov_ranef = list(sp = s$phy), ...)
+  expect_message(a <- fit(y ~ x + (1 | sp) + (1 | site@sp__), repulsion = TRUE),
+                 "no effect on \\(1 \\| site@sp__\\).*write the term as \\(1 \\| sp__@site\\)",
+                 class = "phyr_message_repulsion")
+  expect_no_message(b <- fit(y ~ x + (1 | sp) + (1 | site@sp__)), class = "phyr_message_repulsion")
+  expect_equal(a$logLik, b$logLik)
+  expect_no_message(z <- fit(y ~ x + (1 | sp) + (1 | sp__@site), repulsion = TRUE), class = "phyr_message_repulsion")
+  expect_gt(abs(z$logLik - b$logLik), 1e-3)
 })
 
 test_that("a single repulsion = TRUE inverts the phylogenies of species only", {

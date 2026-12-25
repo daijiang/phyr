@@ -107,7 +107,8 @@ This argument is a logical vector of length either 1 or >1.
 If its length is 1, it applies to the phylogenies of species only (the variable before
 \code{@}, e.g. \code{sp} in \code{sp__@site} and \code{sp__@site__}): their covariance
 matrices are either inverted (overdispersion) or not, while the phylogenies of sites
-(after \code{@}) are never inverted. This follows Ives and Helmus (2011, Appendix A),
+(after \code{@}) are never inverted (a message says when this leaves a term, such as
+\code{(1 | site@sp__)}, without repulsion). This follows Ives and Helmus (2011, Appendix A),
 where repulsion arises from competition among closely related species. If it has more
 than one element, then you can select
 which covariance matrix in the nested terms to be inverted. Make sure to get

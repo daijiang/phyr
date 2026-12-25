@@ -596,6 +596,21 @@ pglmm_re_repulsion <- function(terms, repulsion) {
   terms
 }
 
+# A message for the nested terms on which repulsion = TRUE has no effect: a single
+# value is for the variable before @ only, e.g. not for (1 | site@sp__).
+# terms: those of pglmm_re_repulsion()
+pglmm_repulsion_message <- function(terms, repulsion) {
+  if (length(repulsion) != 1 || !isTRUE(as.logical(repulsion))) return(invisible(NULL))
+  for (z in terms) {
+    if (!z$nested || !any(z$phy) || any(z$repulsion)) next
+    label <- function(g, phy) paste0("(", z$lhs, " | ", paste0(g, ifelse(phy, "__", ""), collapse = "@"), ")")
+    phyr_inform("repulsion = TRUE has no effect on ", label(z$group, z$phy), ": it is for the variable before @. ",
+                "For repulsion of ", z$group[z$phy], ", write the term as ", label(rev(z$group), rev(z$phy)), ".",
+                class = "phyr_message_repulsion")
+  }
+  invisible(NULL)
+}
+
 # Whether binomial data have numbers of trials larger than one:
 # cbind(successes, failures), or proportions with prior weights (the numbers
 # of trials, see pglmm_glmm_data()); not when all are 1 (binary data given as

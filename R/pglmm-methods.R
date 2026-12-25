@@ -1246,7 +1246,7 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
   }
   re.len <- vapply(re, length, 1L)
   i.nn <- which(re.len == 3) # non-nested terms, in the order of object$s2r and St
-  i.ne <- which(re.len %in% c(1, 4)) # nested terms, in the order of object$s2n and nested
+  i.ne <- which(re.len %in% c(1, 2, 4)) # nested terms, in the order of object$s2n and nested
   s2r <- as.numeric(object$s2r)
   s2n <- as.numeric(object$s2n)
   if (length(i.nn) != length(s2r) || length(i.ne) != length(s2n) ||
@@ -1307,10 +1307,13 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
       d <- pglmm_obs_labels(object, term.names[i], rownames(N), obs)
     }
     n.lab <- ncol(d)
-    d$estimate <- s2n[j] * as.vector(N %*% iVH)
+    # the covariance matrix of the values (slopes: list(covariate, V)), and with the
+    # linear predictor
+    V.dense <- as.matrix(if (re.len[i] == 2) re.i[[2]] else N)
+    N.dense <- if (re.len[i] == 2) V.dense * rep(rep_len(as.numeric(re.i[[1]]), n), each = n) else V.dense
+    d$estimate <- s2n[j] * as.vector(N.dense %*% iVH)
     if (condVar) {
-      N.dense <- as.matrix(N)
-      v <- s2n[j] * diag(N.dense) - s2n[j]^2 * rowSums(t(pglmm_iV_mult(object, N.dense, iV.factors)) * N.dense)
+      v <- s2n[j] * diag(V.dense) - s2n[j]^2 * rowSums(t(pglmm_iV_mult(object, t(N.dense), iV.factors)) * N.dense)
       d$se <- sqrt(pmax(v, 0))
     }
     if (names(d)[1] != "obs") d <- re_drop_repeated(d, n.lab)
