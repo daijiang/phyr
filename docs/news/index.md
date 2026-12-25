@@ -40,6 +40,15 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   to their variation, such as `year + I(year^2)` or coordinates in
   metres. Without an intercept but with a factor (`y ~ 0 + g + x`), the
   estimates of such covariates were inaccurate.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  correlated intercepts and slopes, e.g. `(1 + x | sp__)`: when their
+  variances went to zero, the optimization could end slightly too early
+  (up to 0.004 log-likelihood units too low, and the intercept off by
+  0.05 standard errors, in a gamma model).
+- `pglmm(random.effects = )` with `sparse = FALSE` and `bayes = FALSE`:
+  terms given as `list(covariate, V)` (random slopes with the covariance
+  matrix `V` of the observations) were left out of the model, without a
+  message.
 - [`predict()`](https://rdrr.io/r/stats/predict.html): new species in
   terms nested with a mesh or
   [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
@@ -203,6 +212,10 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   local optimum);
   [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md) says
   what to do.
+
+- `pglmm(repulsion = TRUE)` shows a message for terms on which it has no
+  effect, such as `(1 | site@sp__)` (a single value is for the variable
+  before `@`): write `(1 | sp__@site)`.
 
 - New messages: a mesh or
   [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
@@ -478,6 +491,9 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Bug fixes
 
+- `bayes = TRUE` with correlated intercepts and slopes: when the
+  installed INLA cannot run models defined in R (it is built for another
+  version of R), the error says so, with the alternatives.
 - [`performance::r2()`](https://easystats.github.io/performance/reference/r2.html)
   stops and points to
   [`rr2::R2()`](https://rdrr.io/pkg/rr2/man/R2.html): it gave the

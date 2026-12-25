@@ -201,15 +201,16 @@ pglmm_plot_re(
   only (the variable before `@`, e.g. `sp` in `sp__@site` and
   `sp__@site__`): their covariance matrices are either inverted
   (overdispersion) or not, while the phylogenies of sites (after `@`)
-  are never inverted. This follows Ives and Helmus (2011, Appendix A),
-  where repulsion arises from competition among closely related species.
-  If it has more than one element, then you can select which covariance
-  matrix in the nested terms to be inverted. Make sure to get the length
-  right: for all the terms with `@`, count the number of "\_\_" to
-  determine the length of repulsion. For example, `sp__@site` and
-  `sp@site__` will each require one element of `repulsion`, while
-  `sp__@site__` will take two elements (repulsion for sp and repulsion
-  for site). Therefore, if your nested terms are
+  are never inverted (a message says when this leaves a term, such as
+  `(1 | site@sp__)`, without repulsion). This follows Ives and Helmus
+  (2011, Appendix A), where repulsion arises from competition among
+  closely related species. If it has more than one element, then you can
+  select which covariance matrix in the nested terms to be inverted.
+  Make sure to get the length right: for all the terms with `@`, count
+  the number of "\_\_" to determine the length of repulsion. For
+  example, `sp__@site` and `sp@site__` will each require one element of
+  `repulsion`, while `sp__@site__` will take two elements (repulsion for
+  sp and repulsion for site). Therefore, if your nested terms are
   `(1|sp__@site) + (1|sp@site__) + (1|sp__@site__)`, then you should set
   the repulsion to be something like `c(TRUE, FALSE, TRUE, TRUE)`
   (length of 4).

@@ -302,7 +302,8 @@ This argument is a logical vector of length either 1 or &gt;1.
 If its length is 1, it applies to the phylogenies of species only (the variable before
 <code>@</code>, e.g. <code>sp</code> in <code>sp__@site</code> and <code>sp__@site__</code>): their covariance
 matrices are either inverted (overdispersion) or not, while the phylogenies of sites
-(after <code>@</code>) are never inverted. This follows Ives and Helmus (2011, Appendix A),
+(after <code>@</code>) are never inverted (a message says when this leaves a term, such as
+<code>(1 | site@sp__)</code>, without repulsion). This follows Ives and Helmus (2011, Appendix A),
 where repulsion arises from competition among closely related species. If it has more
 than one element, then you can select
 which covariance matrix in the nested terms to be inverted. Make sure to get
@@ -1413,25 +1414,25 @@ Methods in Ecology and Evolution 8:1192-1199. <a href="https://doi.org/10.1111/2
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: count0 ~ temp_c + (1 | sp__) + (1 | site)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> marginal logLik             DIC            WAIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>          -937.1          1789.8          1793.1 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          -937.1          1789.7          1793.0 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Zero-inflation model (logit link): ~wet</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>               Value Std.Error lower.CI upper.CI</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.4821    0.1696  -0.8235  -0.1591</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> wet          0.6489    0.1429   0.3731   0.9331</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.4821    0.1696  -0.8238  -0.1598</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> wet          0.6489    0.1429   0.3732   0.9332</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        Variance Std.Dev lower.CI upper.CI</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp     0.2216  0.4707  0.10700   0.4042</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__   0.2686  0.5183  0.01875   1.2223</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site   0.4245  0.6515  0.17613   0.8846</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp     0.2217  0.4708   0.1072   0.4045</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__   0.2610  0.5108   0.0201   1.1533</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site   0.4246  0.6516   0.1751   0.8850</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 1000; groups: sp, 50; site, 20</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                Value Std.Error lower.CI upper.CI</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.59211   0.38180 -1.38015  0.17266</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> temp_c      -0.18777   0.05381 -0.29613 -0.08274</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.59208   0.38185 -1.37966  0.17225</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> temp_c      -0.18780   0.05387 -0.29625 -0.08265</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co">#############################################</span></span></span>

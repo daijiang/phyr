@@ -286,15 +286,16 @@ pglmm(
   only (the variable before `@`, e.g. `sp` in `sp__@site` and
   `sp__@site__`): their covariance matrices are either inverted
   (overdispersion) or not, while the phylogenies of sites (after `@`)
-  are never inverted. This follows Ives and Helmus (2011, Appendix A),
-  where repulsion arises from competition among closely related species.
-  If it has more than one element, then you can select which covariance
-  matrix in the nested terms to be inverted. Make sure to get the length
-  right: for all the terms with `@`, count the number of "\_\_" to
-  determine the length of repulsion. For example, `sp__@site` and
-  `sp@site__` will each require one element of `repulsion`, while
-  `sp__@site__` will take two elements (repulsion for sp and repulsion
-  for site). Therefore, if your nested terms are
+  are never inverted (a message says when this leaves a term, such as
+  `(1 | site@sp__)`, without repulsion). This follows Ives and Helmus
+  (2011, Appendix A), where repulsion arises from competition among
+  closely related species. If it has more than one element, then you can
+  select which covariance matrix in the nested terms to be inverted.
+  Make sure to get the length right: for all the terms with `@`, count
+  the number of "\_\_" to determine the length of repulsion. For
+  example, `sp__@site` and `sp@site__` will each require one element of
+  `repulsion`, while `sp__@site__` will take two elements (repulsion for
+  sp and repulsion for site). Therefore, if your nested terms are
   `(1|sp__@site) + (1|sp@site__) + (1|sp__@site__)`, then you should set
   the repulsion to be something like `c(TRUE, FALSE, TRUE, TRUE)`
   (length of 4).
@@ -1668,25 +1669,25 @@ if (requireNamespace("INLA", quietly = TRUE)) {
 #> Formula: count0 ~ temp_c + (1 | sp__) + (1 | site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -937.1          1789.8          1793.1 
+#>          -937.1          1789.7          1793.0 
 #> 
 #> Zero-inflation model (logit link): ~wet
 #>               Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.4821    0.1696  -0.8235  -0.1591
-#> wet          0.6489    0.1429   0.3731   0.9331
+#> (Intercept) -0.4821    0.1696  -0.8238  -0.1598
+#> wet          0.6489    0.1429   0.3732   0.9332
 #> 
 #> Random effects:
 #>        Variance Std.Dev lower.CI upper.CI
-#> 1|sp     0.2216  0.4707  0.10700   0.4042
-#> 1|sp__   0.2686  0.5183  0.01875   1.2223
-#> 1|site   0.4245  0.6515  0.17613   0.8846
+#> 1|sp     0.2217  0.4708   0.1072   0.4045
+#> 1|sp__   0.2610  0.5108   0.0201   1.1533
+#> 1|site   0.4246  0.6516   0.1751   0.8850
 #> 
 #> Number of observations: 1000; groups: sp, 50; site, 20
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.59211   0.38180 -1.38015  0.17266
-#> temp_c      -0.18777   0.05381 -0.29613 -0.08274
+#> (Intercept) -0.59208   0.38185 -1.37966  0.17225
+#> temp_c      -0.18780   0.05387 -0.29625 -0.08265
 #> 
 
 #############################################
