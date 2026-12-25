@@ -120,7 +120,8 @@ This should be the most commonly used one and is equal to
 We can also use a second phylogeny for bipartite questions. For example,
 `(1|parasite@host__)` will be converted to
 `kronecker(V_host, I_parasite)`; `(1|parasite__@host__)` will be
-converted to `kronecker(V_host, V_parasite)`.
+converted to `kronecker(V_host, V_parasite)` (see the example of a
+bipartite model in `?phyr::pglmm`).
 
 For details about the model formula, see `?phyr::pglmm` and the vignette
 [“Usage of
@@ -135,141 +136,128 @@ More application examples can be found in [Ives 2018 Chapter
 library(phyr)
 ```
 
+As an example, we simulate the biomass and the presence of 60 species at
+40 sites, which depend on the shade of the sites. Related species have
+similar average values, and similar values at the same site. All the
+random terms have a standard deviation of 1, except the non-phylogenetic
+differences among species and the sites (0.7); the slope of shade is
+0.5.
+
 ``` r
-# community data: abundance of each species at each site, with environmental
-# variables of the sites
-dat <- data.frame(
-  site = rep(rownames(comm_a), times = ncol(comm_a)),
-  sp = rep(colnames(comm_a), each = nrow(comm_a)),
-  freq = unlist(comm_a, use.names = FALSE)
-)
-dat <- merge(dat, envi, by = "site")
-dat$pa <- as.numeric(dat$freq > 0)
-head(dat)
-##    site                   sp freq  sand shade   precip      tmin pa
-## 1 s3293          Acer_rubrum    0 80.75  20.9 1.902397 0.1288019  0
-## 2 s3293    Betula_papyrifera    0 80.75  20.9 1.902397 0.1288019  0
-## 3 s3293 Achillea_millefolium    0 80.75  20.9 1.902397 0.1288019  0
-## 4 s3293 Chimaphila_umbellata    0 80.75  20.9 1.902397 0.1288019  0
-## 5 s3293      Amelanchier_spp    0 80.75  20.9 1.902397 0.1288019  0
-## 6 s3293  Andropogon_gerardii    0 80.75  20.9 1.902397 0.1288019  0
-# the phylogeny of the species in the data
-phy <- ape::keep.tip(phylotree, unique(dat$sp))
-# phy-LMM
-test1 <- pglmm(freq ~ 1 + shade + (1|sp__) + (1|site) + (1|sp__@site),
-               data = dat, family = "gaussian", REML = FALSE,
-               cov_ranef = list(sp = phy))
-## boundary (singular) fit: the variances of 1|sp__, 1|site, 1|sp__@site are (close to) zero; see ?pglmm_is_singular
-test1
+set.seed(5)
+nsp <- 60
+nsite <- 40
+phy <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
+dat <- expand.grid(sp = phy$tip.label, site = paste0("site", 1:nsite))
+dat$shade <- rnorm(nsite)[dat$site]
+# random effects: species (phylogenetic and not), sites, and species within sites
+L <- t(chol(ape::vcv(phy, corr = TRUE)))
+species <- L %*% rnorm(nsp) + rnorm(nsp, sd = 0.7)
+site <- rnorm(nsite, sd = 0.7)
+sp_in_site <- L %*% matrix(rnorm(nsp * nsite), nsp)
+eta <- 0.5 * dat$shade + species[dat$sp] + site[dat$site] + c(sp_in_site)
+dat$biomass <- 1 + eta + rnorm(nrow(dat))
+dat$pres <- rbinom(nrow(dat), 1, plogis(eta))
+```
+
+A linear mixed model, with confidence intervals, and a test of the
+phylogenetic nested term:
+
+``` r
+fit <- pglmm(biomass ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site),
+             data = dat, cov_ranef = list(sp = phy), REML = FALSE)
+fit
 ## Linear mixed model fit by maximum likelihood
 ## 
-## Formula: freq ~ 1 + shade + (1 | sp__) + (1 | site) + (1 | sp__@site)
+## Formula: biomass ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site)
 ## 
 ## logLik    AIC    BIC 
-## -463.3  940.6  964.6 
+##  -3773   7559   7600 
 ## 
 ## Random effects:
 ##             Variance Std.Dev
-## 1|sp          0.7389  0.8596
-## 1|sp__        0.0000  0.0000
-## 1|site        0.0000  0.0000
-## 1|sp__@site   0.0000  0.0000
-## residual      3.2601  1.8056
+## 1|sp          0.5278  0.7265
+## 1|sp__        0.7319  0.8555
+## 1|site        0.3552  0.5960
+## 1|sp__@site   1.0206  1.0103
+## residual      1.0151  1.0075
 ## 
-## Number of observations: 225; groups: sp, 15; site, 15
+## Number of observations: 2400; groups: sp, 60; site, 40
 ## 
 ## Fixed effects:
-##                 Value Std.Error Zscore  Pvalue    
-## (Intercept) -0.191042  0.392341 -0.487 0.62631    
-## shade        0.022692  0.006725  3.374 0.00074 ***
+##              Value Std.Error Zscore  Pvalue    
+## (Intercept) 1.6826    0.5840  2.881 0.00396 ** 
+## shade       0.5137    0.1505  3.414 0.00064 ***
 ## ---
 ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-# confidence intervals: Wald for the fixed effects, profile likelihood for the variances
-confint(test1)
-##                    2.5 %     97.5 %
-## (Intercept) -0.960017430 0.57793258
-## shade        0.009510629 0.03587298
-## 1|sp         0.000000000 1.93744857
-## 1|sp__       0.000000000 2.71511595
-## 1|site       0.000000000 0.20698003
-## 1|sp__@site  0.000000000 0.71705349
-## residual     2.542156349 3.97221208
-# phy-GLMM (Laplace approximation)
-test2 <- pglmm(pa ~ 1 + shade + (1|sp__) + (1|site) + (1|sp__@site),
-               data = dat, family = "binomial", REML = FALSE,
-               cov_ranef = list(sp = phy))
-## boundary (singular) fit: the variances of 1|sp, 1|site, 1|sp__@site are (close to) zero; see ?pglmm_is_singular
-test2
-## Generalized linear mixed model for binomial data fit by Laplace approximation (maximum likelihood)
+# Wald intervals for the fixed effects, profile likelihood for the variances
+confint(fit)
+##                  2.5 %    97.5 %
+## (Intercept) 0.53792477 2.8272408
+## shade       0.21879460 0.8086626
+## 1|sp        0.33656438 0.8425152
+## 1|sp__      0.01626059 3.4348986
+## 1|site      0.04753343 0.8646775
+## 1|sp__@site 0.76530179 1.3461711
+## residual    0.95141004 1.0839743
+# do related species have similar biomass at the same site? likelihood ratio test
+fit0 <- pglmm(biomass ~ shade + (1 | sp__) + (1 | site),
+              data = dat, cov_ranef = list(sp = phy), REML = FALSE)
+anova(fit0, fit)
+## fit0: biomass ~ shade + (1 | sp__) + (1 | site)
+## fit: biomass ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site)
 ## 
-## Formula: pa ~ 1 + shade + (1 | sp__) + (1 | site) + (1 | sp__@site)
-## 
-## logLik    AIC    BIC 
-## -123.3  258.5  279.0 
-## 
-## Random effects:
-##             Variance Std.Dev
-## 1|sp          0.0000  0.0000
-## 1|sp__        0.7711  0.8781
-## 1|site        0.0000  0.0000
-## 1|sp__@site   0.0000  0.0000
-## 
-## Number of observations: 225; groups: sp, 15; site, 15
-## 
-## Fixed effects:
-##                 Value Std.Error Zscore   Pvalue    
-## (Intercept) -2.201886  0.613814 -3.587 0.000334 ***
-## shade        0.017348  0.008948  1.939 0.052536 .  
-## ---
-## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-# is the phylogenetic nested term needed? likelihood ratio test
-test2a <- pglmm(pa ~ 1 + shade + (1|sp__) + (1|site),
-                data = dat, family = "binomial", REML = FALSE,
-                cov_ranef = list(sp = phy))
-## boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
-anova(test2a, test2)
-## test2a: pa ~ 1 + shade + (1 | sp__) + (1 | site)
-## test2: pa ~ 1 + shade + (1 | sp__) + (1 | site) + (1 | sp__@site)
-## 
-##        npar    AIC    BIC  logLik deviance Chisq Df Pr(>Chisq)
-## test2a    5 256.51 273.59 -123.25   246.51                    
-## test2     6 258.51 279.00 -123.25   246.51     0  1          1
-# bipartite
-set.seed(42)
-tree_site <- ape::rtree(n = length(unique(dat$site)), tip.label = sort(unique(dat$site)))
-z_bipartite <- pglmm(freq ~ 1 + shade + (1|sp__) + (1|site__) +
-                       (1|sp__@site) + (1|sp@site__) + (1|sp__@site__),
-                     data = dat, family = "gaussian", REML = TRUE,
-                     cov_ranef = list(sp = phy, site = tree_site))
-## boundary (singular) fit: the variances of 1|sp, 1|site, 1|site__, 1|sp__@site, 1|sp@site__, 1|sp__@site__ are (close to) zero; see ?pglmm_is_singular
-z_bipartite
-## Linear mixed model fit by restricted maximum likelihood
-## 
-## Formula: freq ~ 1 + shade + (1 | sp__) + (1 | site__) + (1 | sp__@site) + (1 | sp@site__) + (1 | sp__@site__)
-## 
-## logLik    AIC    BIC 
-## -467.4  954.8  989.0 
-## 
-## Random effects:
-##               Variance Std.Dev
-## 1|sp             0.000   0.000
-## 1|sp__           1.173   1.083
-## 1|site           0.000   0.000
-## 1|site__         0.000   0.000
-## 1|sp__@site      0.000   0.000
-## 1|sp@site__      0.000   0.000
-## 1|sp__@site__    0.000   0.000
-## residual         3.266   1.807
-## 
-## Number of observations: 225; groups: sp, 15; site, 15
-## 
-## Fixed effects:
-##                 Value Std.Error Zscore   Pvalue    
-## (Intercept) -0.272173  0.567401 -0.480 0.631452    
-## shade        0.022692  0.006731  3.371 0.000748 ***
+##      npar    AIC    BIC  logLik deviance  Chisq Df Pr(>Chisq)    
+## fit0    6 7859.2 7893.9 -3923.6   7847.2                         
+## fit     7 7559.2 7599.7 -3772.6   7545.2 301.99  1  < 2.2e-16 ***
 ## ---
 ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
+
+A generalized linear mixed model for the presences:
+
+``` r
+pglmm(pres ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site),
+      data = dat, family = "binomial", cov_ranef = list(sp = phy), REML = FALSE)
+## Generalized linear mixed model for binomial data fit by Laplace approximation (maximum likelihood)
+## 
+## Formula: pres ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site)
+## 
+## logLik    AIC    BIC 
+##  -1366   2745   2780 
+## 
+## Random effects:
+##             Variance Std.Dev
+## 1|sp          0.4811  0.6936
+## 1|sp__        1.0104  1.0052
+## 1|site        0.3631  0.6026
+## 1|sp__@site   0.9290  0.9638
+## 
+## Number of observations: 2400; groups: sp, 60; site, 40
+## 
+## Fixed effects:
+##              Value Std.Error Zscore Pvalue  
+## (Intercept) 0.8280    0.6769  1.223 0.2213  
+## shade       0.4202    0.1648  2.549 0.0108 *
+## ---
+## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+```
+
+More examples are in the articles:
+
+- [“Usage of
+  pglmm()”](https://daijiang.github.io/phyr/articles/pglmm.html):
+  families, random slopes, Bayesian fits, model comparison, predictions
+  and residual diagnostics
+- [“Phylogenetic, spatial and temporal models with
+  pglmm()”](https://daijiang.github.io/phyr/articles/pglmm-space-time.html)
+- [“pglmm example with empirical
+  data”](https://daijiang.github.io/phyr/articles/phyr_example_empirical.html)
+- [“Plotting the random terms of pglmm()
+  models”](https://daijiang.github.io/phyr/articles/plot-re.html)
+- [“Performance
+  benchmark”](https://daijiang.github.io/phyr/articles/benchmarks.html):
+  speed, and comparisons with other packages
 
 # Large phylogenies
 
