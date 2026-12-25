@@ -22,9 +22,9 @@ The number of parameters and the AIC (or the criterion of \code{k}).
 \description{
 \code{extractAIC()} gives the number of parameters and the AIC of a model fitted
 by maximum likelihood (\code{REML = FALSE}) with \code{method = "Laplace"} (the
-default), so that \code{\link[stats:drop1]{stats::drop1()}} and \code{\link[stats:step]{stats::step()}} can compare models
-with different fixed effects. Restricted likelihoods (\code{REML = TRUE}, the
-default of gaussian models) of models with different fixed effects cannot be
+defaults), so that \code{\link[stats:drop1]{stats::drop1()}} and \code{\link[stats:step]{stats::step()}} can compare models
+with different fixed effects. Restricted likelihoods (\code{REML = TRUE})
+of models with different fixed effects cannot be
 compared, nor can the log-likelihoods of PQL fits: these fits, and those
 with \code{bayes = TRUE}, are an error. Refit REML fits by maximum likelihood to
 use these functions, e.g. \code{fit <- update(fit, REML = FALSE)}.
@@ -41,8 +41,7 @@ phy <- ape::keep.tip(phylotree, unique(dat$sp))
 fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
   data = dat, cov_ranef = list(sp = phy)
 )
-# (by maximum likelihood: REML fits are an error)
-fit_ml <- update(fit, REML = FALSE)
-extractAIC(fit_ml)
-AIC(fit_ml)
+extractAIC(fit)
+AIC(fit)
+drop1(fit)
 }

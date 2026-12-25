@@ -87,7 +87,7 @@ factor \code{g}, with covariance matrix \code{covar}, times the covariate \code{
 intercepts), \code{list(x, g1, covar1, g2)} (one value per combination of \code{g1} and
 \code{g2}, with covariance matrix \code{kronecker(I, covar1)}), or \code{list(V)} (one value per
 row of the data, with covariance matrix \code{V}). They are fitted with the sparse code
-(see \code{sparse}), with the inverses of these matrices, which must be positive
+(see \code{sparse} in \code{\link[=pglmm_control]{pglmm_control()}}), with the inverses of these matrices, which must be positive
 definite; in \code{list(V)}, rows of \code{V} that are identical (e.g. replicated
 observations of the same species at the same site) are merged into one level, and
 if \code{V} is still singular, the dense code is used (\code{sparse = NULL}, not with

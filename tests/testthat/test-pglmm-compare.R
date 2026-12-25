@@ -69,7 +69,7 @@ test_that("pglmm_compare gives the same estimates as the earlier implementation"
   # rows not in the order of the tips, and a tip without data
   d2 <- cmp$d[c(5:40, 1:4), ][-3, ]
   expect_warning(
-    z <- pglmm_compare(yg ~ x, data = d2, phy = cmp$phy, sparse = FALSE, standardize_cov = "det"),
+    z <- pglmm_compare(yg ~ x, data = d2, phy = cmp$phy, sparse = FALSE, standardize_cov = "det", REML = TRUE),
     class = "phyr_warning_species_dropped")
   expect_equal(as.vector(z$B), c(2.443433677, 0.4058866027), tolerance = 1e-5)
   expect_equal(unname(z$s2n), 0.1910847419, tolerance = 1e-5)

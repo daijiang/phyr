@@ -87,15 +87,14 @@
 #' instead of penalized quasi-likelihood (PQL), which underestimates the
 #' phylogenetic variance (and with it the phylogenetic signal) for binary data;
 #' see the argument `method` of [pglmm()]. The estimates are then the same as
-#' those of `glmmTMB()` with a phylogenetic covariance matrix (`propto()`),
-#' with `REML = FALSE`.
+#' those of `glmmTMB()` with a phylogenetic covariance matrix (`propto()`).
 #'
 #' **Large phylogenies.** With `sparse = TRUE`, the model is fitted with the
 #' sparse precision matrix of the phylogeny (including its internal nodes)
 #' instead of the dense covariance matrix of the species; the likelihood is
 #' the same, but time and memory grow about linearly with the number of
 #' species, so data with tens of thousands of species can be fitted. See the
-#' argument `sparse` of [pglmm()] for details. The covariance matrix
+#' argument `sparse` of [pglmm_control()] for details. The covariance matrix
 #' `vcv.phy` is then not formed (it is `NULL`); the same with `method = "Laplace"`.
 #' 
 #' @param formula A two-sided linear formula object describing the
@@ -135,14 +134,6 @@
 #'   \code{add.obs.re = FALSE} to get their estimates.
 #' @param bayes Whether to fit a Bayesian version of the PGLMM using \code{r-inla} (see the
 #'   argument \code{bayes} of [pglmm()] for when to use it).
-#' @param s2.init Initial estimate of s2 (default 1; \code{NULL} uses the
-#'   defaults of [pglmm()]).
-#' @param sparse Whether to fit the model with the sparse precision matrix of the
-#'   phylogeny, which is much faster for large phylogenies (see Details and
-#'   [pglmm()]). The default, \code{NULL}, is \code{TRUE} (it was \code{FALSE} before phyr
-#'   1.5.0); \code{sparse = FALSE} uses the dense covariance matrix, returned in
-#'   \code{vcv.phy}, for gaussian models, \code{method = "PQL"} and \code{bayes = TRUE}
-#'   (\code{method = "Laplace"} always uses the sparse precision matrix).
 #' @param method For binomial and poisson data, \code{"Laplace"} (default since
 #'   phyr 1.5.0) or \code{"PQL"} (the default of earlier versions): see Details and
 #'   [pglmm()]. The other families (negative binomial, Gamma, beta, beta-binomial and the
@@ -232,10 +223,10 @@
 #'                          method = "PQL", sparse = FALSE)
 #' cbind(Laplace = fit$B[, 1], PQL = fit_pql$B[, 1])
 #'
-#' # maximum likelihood estimates (REML = FALSE), as glmmTMB()
-#' fit_ml <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
-#'                         REML = FALSE)
-#' fit_ml
+#' # restricted maximum likelihood estimates, whose variances are less biased
+#' fit_reml <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
+#'                           REML = TRUE)
+#' fit_reml
 #'
 #' # Compare with `binaryPGLMM`, whose s2 is on the scale of a covariance matrix
 #' # with a determinant of one (standardize_cov = "det")
@@ -255,24 +246,16 @@
 #'   logistf::logistf(Y ~ X1, data = sim.dat)
 #' }
 #'
-pglmm_compare <- function(formula, family = "gaussian", 
-                          data = list(), 
-                          phy, 
-                          REML = TRUE, 
-                          optimizer = NULL,
-                          add.obs.re = TRUE,
-                          verbose = FALSE,
-                          cpp = TRUE,
-                          bayes = FALSE,
-                          reltol = 10^-6, 
-                          maxit = 500, tol.pql = 10^-6, maxit.pql = 200,  
-                          marginal.summ = "mean", calc.DIC = TRUE, prior = "pc.prior.auto", 
-                          prior_alpha = 0.1, prior_mu = 1, ML.init = FALSE, s2.init = 1, B.init = NULL,
-                          calc.WAIC = TRUE, bayes_options = NULL, posterior.sample = TRUE,
-                          return.fitted.marginals = TRUE,
-                          sparse = NULL, standardize_cov = c("diag", "det", "none"),
+pglmm_compare <- function(formula, family = "gaussian", data = list(), phy, REML = FALSE,
+                          add.obs.re = TRUE, verbose = FALSE, bayes = FALSE,
+                          prior = "pc.prior.auto", prior_alpha = 0.1, prior_mu = 1,
+                          standardize_cov = c("diag", "det", "none"),
                           method = c("Laplace", "PQL"), weights = NULL, na.action = NULL,
-                          subset = NULL, contrasts = NULL, samp_var = NULL, offset = NULL) {
+                          subset = NULL, contrasts = NULL, samp_var = NULL, offset = NULL,
+                          control = pglmm_control(), ...) {
+  dots <- list(...)
+  control <- pglmm_control_merge(control, dots, names(formals()),
+                                 not.used = c("sparse_method", "bayes_nested_matrix_as_list"))
   # method is matched by pglmm_fit() ("Laplace" for the families without PQL)
   if (!inherits(phy, "phylo")) phyr_abort("phy must be a phylogeny with class 'phylo'.")
   pglmm_check_dup_labels(phy, "sp", "phy")
@@ -297,11 +280,11 @@ pglmm_compare <- function(formula, family = "gaussian",
                             function() weights)
   # known sampling variances (pglmm()): the phylogenetic term and the residual
   # (unless add.obs.re = FALSE), with absolute variances, whose starting values
-  # are by default those of the fit (not s2.init = 1)
+  # are by default those of pglmm() (not s2.init = 1)
   vexpr <- substitute(samp_var)
   data <- pglmm_add_samp_var(data, vexpr, formula.env,
                              function() samp_var)
-  if (!is.null(pglmm_samp_var(data)) && missing(s2.init)) s2.init <- NULL
+  if (is.null(pglmm_samp_var(data)) && "s2.init" %nin% attr(control, "given")) control$s2.init <- 1
   oexpr <- substitute(offset)
   offset.info <- pglmm_add_offset(formula, data, oexpr, formula.env,
                          function() offset)
@@ -362,18 +345,12 @@ pglmm_compare <- function(formula, family = "gaussian",
   cov_ranef <- list(phy)
   names(cov_ranef) <- sp_var
 
-  # with sparse = TRUE, pglmm() uses reltol = 1e-8 when reltol is not given
-  z <- pglmm_fit(formula = fm, data = data, family = family, cov_ranef = cov_ranef,
-                 REML = REML, optimizer = optimizer, add.obs.re = add.obs.re,
-                 verbose = verbose, cpp = cpp, bayes = bayes,
-                 s2.init = s2.init, B.init = B.init, reltol = reltol,
-                 maxit = maxit, tol.pql = tol.pql, maxit.pql = maxit.pql,
-                 marginal.summ = marginal.summ, calc.DIC = calc.DIC, calc.WAIC = calc.WAIC,
-                 prior = prior, prior_alpha = prior_alpha, prior_mu = prior_mu, ML.init = ML.init,
-                 bayes_options = bayes_options, posterior.sample = posterior.sample,
-                 return.fitted.marginals = return.fitted.marginals,
-                 sparse = sparse, standardize_cov = standardize_cov, phylo_only = TRUE,
-                 method = method, reltol.given = !missing(reltol), contrasts = contrasts)
+  z <- do.call(pglmm_fit, c(list(
+    formula = fm, data = data, family = family, cov_ranef = cov_ranef, REML = REML,
+    add.obs.re = add.obs.re, verbose = verbose, bayes = bayes, prior = prior,
+    prior_alpha = prior_alpha, prior_mu = prior_mu, standardize_cov = standardize_cov,
+    phylo_only = TRUE, method = method, contrasts = contrasts
+  ), pglmm_control_args(control)), quote = TRUE)
 
   # fields of earlier versions
   z$formula <- formula
@@ -388,13 +365,13 @@ pglmm_compare <- function(formula, family = "gaussian",
   z$H <- as.matrix(z$H)
   if (!bayes) {
     # test of phylogenetic signal: the phylogenetic term is the first parameter
-    z$LRT <- tryCatch(pglmm_profile_LRT(z, re.number = 1, cpp = cpp), error = function(e) {
+    z$LRT <- tryCatch(pglmm_profile_LRT(z, re.number = 1, cpp = control$cpp), error = function(e) {
       phyr_warn("The test of phylogenetic signal failed: ", conditionMessage(e))
       NULL
     })
   }
   z$call <- pglmm_store_call(match.call(), environment(),
-                             list(weights = wexpr, subset = sexpr, samp_var = vexpr, offset = oexpr))
+                             c(list(weights = wexpr, subset = sexpr, samp_var = vexpr, offset = oexpr), dots))
   class(z) <- c("pglmm_compare", "communityPGLMM", "pglmm")
   pglmm_boundary_message(z)
   z

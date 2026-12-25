@@ -284,7 +284,8 @@ pglmm_refit_stored <- function(object) is.null(object$call$random.effects)
 #'
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param formula. Changes to the formula (see [stats::update.formula()]).
-#' @param ... Other arguments of [pglmm()] to change.
+#' @param ... Other arguments of [pglmm()] to change (also those of [pglmm_control()], as
+#'   `s2.init = 0.1`; a new `control` replaces all these settings of the model).
 #' @param evaluate If `FALSE`, the updated call is returned instead.
 #' @return The refitted model (or its call).
 #' @example inst/examples/pglmm-fit.R
@@ -306,6 +307,9 @@ update.communityPGLMM <- function(object, formula., ..., evaluate = TRUE) {
   } else {
     formula(object)
   }
+  # (a new control replaces the settings of the call given directly, which
+  # would replace those of control)
+  if ("control" %in% names(extras)) fit.call[names(formals(pglmm_control))] <- NULL
   for (a in names(extras)) fit.call[[a]] <- extras[[a]]
   if (!evaluate) return(fit.call)
   formula.env <- environment(formula(object))
@@ -790,9 +794,9 @@ pglmm_logLik <- function(object) {
 #'
 #' `extractAIC()` gives the number of parameters and the AIC of a model fitted
 #' by maximum likelihood (`REML = FALSE`) with `method = "Laplace"` (the
-#' default), so that [stats::drop1()] and [stats::step()] can compare models
-#' with different fixed effects. Restricted likelihoods (`REML = TRUE`, the
-#' default of gaussian models) of models with different fixed effects cannot be
+#' defaults), so that [stats::drop1()] and [stats::step()] can compare models
+#' with different fixed effects. Restricted likelihoods (`REML = TRUE`)
+#' of models with different fixed effects cannot be
 #' compared, nor can the log-likelihoods of PQL fits: these fits, and those
 #' with `bayes = TRUE`, are an error. Refit REML fits by maximum likelihood to
 #' use these functions, e.g. `fit <- update(fit, REML = FALSE)`.
@@ -805,10 +809,9 @@ pglmm_logLik <- function(object) {
 #' @return The number of parameters and the AIC (or the criterion of `k`).
 #' @example inst/examples/pglmm-fit.R
 #' @examples
-#' # (by maximum likelihood: REML fits are an error)
-#' fit_ml <- update(fit, REML = FALSE)
-#' extractAIC(fit_ml)
-#' AIC(fit_ml)
+#' extractAIC(fit)
+#' AIC(fit)
+#' drop1(fit)
 #' @method extractAIC communityPGLMM
 #' @export
 extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
@@ -818,7 +821,7 @@ extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
                "calc.WAIC).")
   }
   if (isTRUE(fit$REML)) {
-    phyr_abort("The model was fitted by REML (REML = TRUE, the default of gaussian models), whose ",
+    phyr_abort("The model was fitted by REML (REML = TRUE), whose ",
                "log-likelihoods cannot be compared between models with different fixed effects. To use ",
                "extractAIC(), drop1() or step(), refit it by maximum likelihood, e.g. ",
                "fit <- update(fit, REML = FALSE).")
@@ -1521,6 +1524,9 @@ pglmm_print_summary <- function(x, digits) {
   w <- VarCorr(x)
   w$Corr <- NULL # (in a table of their own, with their credible intervals)
   print(w, digits = digits)
+  if (pglmm_added_obs(x)) {
+    cat("(1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)\n")
+  }
   if (!is.null(x$spatial)) pglmm_print_fields(x, digits)
   # (I2 of the terms and test of residual heterogeneity, with known sampling variances)
   if (!is.null(x$samp_var)) {
@@ -1611,6 +1617,13 @@ pglmm_print_disp <- function(x, digits) {
     }
   }
   invisible(NULL)
+}
+
+# Whether pglmm() added the observation-level term 1|obs to the model (a term
+# that is not in its formula)
+pglmm_added_obs <- function(x) {
+  is.null(x$call$random.effects) && "1|obs" %in% names(x$random.effects) &&
+    x$family %in% c("poisson", "binomial")
 }
 
 # title of the summary of a model fitted with bayes = FALSE
@@ -1728,6 +1741,10 @@ pglmm_boundary_message <- function(x) {
                   paste0(". The data do not determine the correlation", if (sum(is.cor) > 1) "s",
                          " well: bayes = TRUE gives estimates away from these limits, with credible intervals, or use ",
                          "independent terms, (1 | g) + (x | g)")
+                },
+                if ("1|obs" %in% b && pglmm_added_obs(x)) {
+                  paste0(". 1|obs, the term that pglmm() adds for overdispersion, at zero means that the data ",
+                         "have none (add.obs.re = FALSE leaves it out)")
                 },
                 "; see ?pglmm_is_singular", class = "phyr_message_boundary")
   }

@@ -48,9 +48,9 @@ test_that("zero-inflated models fit from the default start (log densities not co
   d$x <- rnorm(nrow(d))
   eta <- 1.3 + 0.5 * d$x + rnorm(30, sd = 0.8)[d$sp] + rnorm(15, sd = 0.5)[d$site]
   d$y <- rpois(nrow(d), exp(eta)) * (runif(nrow(d)) > 0.6)
-  m <- pglmm(y ~ x + (1 | sp) + (1 | site), data = d, family = "zeroinflated.poisson")
+  m <- pglmm(y ~ x + (1 | sp) + (1 | site), data = d, family = "zeroinflated.poisson", REML = TRUE)
   # (the fit from a start where it worked)
-  m0 <- pglmm(y ~ x + (1 | sp) + (1 | site), data = d, family = "zeroinflated.poisson", s2.init = 0.05)
+  m0 <- pglmm(y ~ x + (1 | sp) + (1 | site), data = d, family = "zeroinflated.poisson", s2.init = 0.05, REML = TRUE)
   expect_equal(m$logLik, m0$logLik, tolerance = 1e-8)
   expect_equal(m$logLik, -668.6678, tolerance = 1e-6)
   # non-positive definite matrices are an error of phyr (Matrix 1.7 gives
@@ -187,7 +187,7 @@ test_that("REML beta models do not stop at the starting values (a bad warm start
   d <- data.frame(site = factor(rep(1:12, each = 25)), x = rnorm(300))
   mu <- plogis(-0.2 + 0.4 * d$x + rnorm(12, 0, 0.3)[d$site])
   d$b <- rbeta(300, mu * 10, (1 - mu) * 10)
-  m <- suppressWarnings(pglmm(b ~ x + (1 | site), d, family = "beta"))
+  m <- suppressWarnings(pglmm(b ~ x + (1 | site), d, family = "beta", REML = TRUE))
   expect_gt(m$logLik, 100)
   expect_false(isTRUE(all.equal(m$s2r, 0.25)))
   skip_on_cran()
@@ -407,13 +407,13 @@ test_that("a residual variance of (nearly) zero: the fit is at the optimum, and 
   form <- y ~ 1 + (1 | sp__@site) + (1 | sp@g)
   # the optimizer stopped 0.8 log-likelihood units too low
   z <- small_residual_data(18)
-  m <- qpglmm(form, z$d, cov_ranef = list(sp = z$phy))
+  m <- qpglmm(form, z$d, cov_ranef = list(sp = z$phy), REML = TRUE)
   expect_lt(m$s2resid, 1e-4)
   expect_equal(m$logLik, -121.3527, tolerance = 1e-5) # (optim() with the dense likelihood)
   # the profiles went to ratios of the variances where the likelihood is
   # lost in rounding errors: missing limits, and "a larger log-likelihood"
   z <- small_residual_data(4)
-  m <- qpglmm(form, z$d, cov_ranef = list(sp = z$phy))
+  m <- qpglmm(form, z$d, cov_ranef = list(sp = z$phy), REML = TRUE)
   expect_lt(m$s2resid, 1e-4)
   expect_no_warning(ci <- confint(m))
   expect_true(all(is.finite(ci)))

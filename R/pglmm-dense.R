@@ -416,6 +416,7 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
 #' prepare a list of random effects, which then can be updated by users for more complex models.
 #'
 #' @inheritParams pglmm
+#' @inheritParams pglmm_control
 #' @param prep.re.effects Whether to prepare random effects for users.
 #' @return A list with updated formula, random.effects, and updated cov_ranef.
 #' @examples
@@ -613,6 +614,7 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
 #' @rdname get_design_matrix_pglmm
 #' @param na.action What to do with missing values, as in [stats::model.frame()].
 #' @inheritParams pglmm
+#' @inheritParams pglmm_control
 #' @return A list of design matrices.
 #' @examples
 #' dat <- data.frame(
@@ -1036,6 +1038,7 @@ pglmm_phylo_only_re <- function(random.effects, terms) {
 #' @param ss Which of the \code{random.effects} to produce.
 #' @rdname pglmm-matrix-structure
 #' @inheritParams pglmm
+#' @inheritParams pglmm_control
 #' @examples
 #' dat <- data.frame(
 #'   site = rep(rownames(comm_a)[1:5], times = 6),

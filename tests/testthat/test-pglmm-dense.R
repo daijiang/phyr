@@ -228,11 +228,11 @@ test_that("unused factor levels are dropped; models without fixed effects stop c
   set.seed(2)
   d <- data.frame(sp = rep(letters[1:8], 6), site = rep(1:6, each = 8), y = rnorm(48), x = rnorm(48),
                   f = factor(sample(c("a", "b", "c"), 48, TRUE), levels = c("a", "b", "c", "z")))
-  m <- qpglmm(y ~ x + f + (1 | sp) + (1 | site), d)
+  m <- qpglmm(y ~ x + f + (1 | sp) + (1 | site), d, REML = TRUE)
   expect_equal(rownames(m$B), c("(Intercept)", "x", "fb", "fc"))
   # a level whose rows all have missing values
   d$x[d$f == "c"] <- NA
-  m <- qpglmm(y ~ x + f + (1 | sp) + (1 | site), d)
+  m <- qpglmm(y ~ x + f + (1 | sp) + (1 | site), d, REML = TRUE)
   expect_equal(rownames(m$B), c("(Intercept)", "x", "fb"))
   if (requireNamespace("lme4", quietly = TRUE)) {
     expect_equal(unname(m$B[, 1]), unname(lme4::fixef(lme4::lmer(y ~ x + f + (1 | sp) + (1 | site), d))),
@@ -241,7 +241,7 @@ test_that("unused factor levels are dropped; models without fixed effects stop c
   expect_error(pglmm(y ~ 0 + (1 | sp) + (1 | site), d), "without fixed effects")
   # a covariate with a large mean is not taken for a multiple of the intercept
   d$x2 <- d$x + 1e7
-  expect_s3_class(qpglmm(y ~ x2 + (1 | sp) + (1 | site), d), "communityPGLMM")
+  expect_s3_class(qpglmm(y ~ x2 + (1 | sp) + (1 | site), d, REML = TRUE), "communityPGLMM")
 })
 
 test_that("the dense PQL code with one random term and optimizer = \"Nelder-Mead\"", {

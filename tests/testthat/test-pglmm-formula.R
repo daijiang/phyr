@@ -280,7 +280,7 @@ test_that("the contrasts argument gives the fit of lmer(contrasts = ) with all c
   cr <- list(sp = s$phy)
   nm <- c("(Intercept)", "x", "f1", "f2")
   ctr <- list(f = "contr.sum")
-  m <- pglmm(y ~ x + f + (1 | sp), d, contrasts = ctr)
+  m <- pglmm(y ~ x + f + (1 | sp), d, contrasts = ctr, REML = TRUE)
   expect_equal(rownames(m$B), nm)
   expect_equal(colnames(model.matrix(m)), nm)
   skip_if_not_installed("lme4")
@@ -289,10 +289,10 @@ test_that("the contrasts argument gives the fit of lmer(contrasts = ) with all c
   expect_equal(unname(m$B.se[, 1]), unname(sqrt(diag(as.matrix(vcov(l))))), tolerance = 1e-4)
   expect_equal(m$logLik, as.numeric(logLik(l)), tolerance = 1e-6)
   # a function, a matrix, and a character variable: the same fit
-  expect_equal(pglmm(y ~ x + f + (1 | sp), d, contrasts = list(f = contr.sum))$B, m$B)
-  expect_equal(pglmm(y ~ x + f + (1 | sp), d, contrasts = list(f = contr.sum(3)))$B, m$B, ignore_attr = TRUE)
+  expect_equal(pglmm(y ~ x + f + (1 | sp), d, contrasts = list(f = contr.sum), REML = TRUE)$B, m$B)
+  expect_equal(pglmm(y ~ x + f + (1 | sp), d, contrasts = list(f = contr.sum(3)), REML = TRUE)$B, m$B, ignore_attr = TRUE)
   d$fc <- as.character(d$f)
-  mc <- pglmm(y ~ x + fc + (1 | sp), d, contrasts = list(fc = "contr.sum"))
+  mc <- pglmm(y ~ x + fc + (1 | sp), d, contrasts = list(fc = "contr.sum"), REML = TRUE)
   expect_equal(unname(mc$B), unname(m$B))
   # all the code paths
   fits <- list(
@@ -421,19 +421,19 @@ test_that("subset gives the fit of the rows given, as lm() and lme4", {
     expect_same_fit(m, m0)
   }
   # the forms of subset: an expression, a logical vector, indices, row names
-  m0 <- qpglmm(y ~ x + (1 | sp__) + (1 | site), dk, cov_ranef = cr)
-  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = site != "t1" & x > -1.5), m0)
-  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = keep), m0)
-  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = which(keep)), m0)
-  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = -which(!keep)), m0)
-  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = rownames(d)[keep]), m0)
+  m0 <- qpglmm(y ~ x + (1 | sp__) + (1 | site), dk, cov_ranef = cr, REML = TRUE)
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = site != "t1" & x > -1.5, REML = TRUE), m0)
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = keep, REML = TRUE), m0)
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = which(keep), REML = TRUE), m0)
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = -which(!keep), REML = TRUE), m0)
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = rownames(d)[keep], REML = TRUE), m0)
   # NA in a logical subset: the row is not used, as lm()
   kna <- keep
   kna[!keep][1] <- NA
-  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = kna), m0)
+  expect_same_fit(qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = cr, subset = kna, REML = TRUE), m0)
   # as lmer()
   skip_if_not_installed("lme4")
-  m <- qpglmm(y ~ x + (1 | sp) + (1 | site), d, subset = site != "t1" & x > -1.5)
+  m <- qpglmm(y ~ x + (1 | sp) + (1 | site), d, subset = site != "t1" & x > -1.5, REML = TRUE)
   l <- lme4::lmer(y ~ x + (1 | sp) + (1 | site), d, subset = site != "t1" & x > -1.5)
   expect_equal(unname(m$B[, 1]), unname(lme4::fixef(l)), tolerance = 1e-4)
   expect_equal(m$logLik, as.numeric(logLik(l)), tolerance = 1e-6)

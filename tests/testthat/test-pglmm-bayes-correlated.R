@@ -7,8 +7,8 @@ test_that("bayes = TRUE: correlated terms agree with maximum likelihood", {
   cov <- list(sp = s$phy)
   form <- y ~ x + (1 + x | sp__) + (1 | site)
   one <- list(num.threads = "1:1")
-  fit <- pglmm_no_prior_warning(form, s$d, cov_ranef = cov, bayes = TRUE, bayes_options = one)
-  ml <- qpglmm(form, s$d, cov_ranef = cov)
+  fit <- pglmm_no_prior_warning(form, s$d, cov_ranef = cov, bayes = TRUE, bayes_options = one, REML = TRUE)
+  ml <- qpglmm(form, s$d, cov_ranef = cov, REML = TRUE)
   expect_equal(as.vector(fit$B), as.vector(ml$B), tolerance = 0.15)
   expect_named(fit$spatial$cor, c("1+x|sp", "1+x|sp__"))
   expect_equal(cor(fitted(fit), fitted(ml)), 1, tolerance = 0.01)
@@ -28,7 +28,7 @@ test_that("bayes = TRUE: correlated terms agree with maximum likelihood", {
 
   # in other units
   s$d$y1000 <- 1000 * s$d$y
-  big <- pglmm_no_prior_warning(update(form, y1000 ~ .), s$d, cov_ranef = cov, bayes = TRUE, bayes_options = one)
+  big <- pglmm_no_prior_warning(update(form, y1000 ~ .), s$d, cov_ranef = cov, bayes = TRUE, bayes_options = one, REML = TRUE)
   expect_equal(big$spatial$cor[["1+x|sp__"]], fit$spatial$cor[["1+x|sp__"]], tolerance = 0.05)
   expect_equal(unname(big$s2r) / 1e6, unname(fit$s2r), tolerance = 0.05)
 })

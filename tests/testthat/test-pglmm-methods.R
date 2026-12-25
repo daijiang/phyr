@@ -74,9 +74,9 @@ test_that("anova() and pglmm_boot_LRT() refit with the data of the fits, not wit
   d$x[3] <- NA
   ext <- rnorm(nrow(d)) # a variable of the formula outside the data
   m1 <- qpglmm(y ~ x + ext + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy), weights = w,
-               subset = site != "s1", na.action = na.exclude)
+               subset = site != "s1", na.action = na.exclude, REML = TRUE)
   m0 <- qpglmm(y ~ ext + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy), weights = w,
-               subset = site != "s1" & !is.na(x))
+               subset = site != "s1" & !is.na(x), REML = TRUE)
   a <- suppressMessages(anova(m1, m0))
   ml <- qpglmm(y ~ x + ext + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy), weights = w,
                subset = site != "s1", REML = FALSE)
@@ -99,8 +99,8 @@ test_that("anova() and pglmm_boot_LRT() refit with the data of the fits, not wit
              site = list(1, site = factor(d$site), covar = diag(10)))
   # (pglmm() called directly: qpglmm() passes the data through ..., and its
   # call keeps their values)
-  r1 <- quiet(pglmm(y ~ x, d, random.effects = re))
-  r0 <- quiet(pglmm(y ~ 1, d, random.effects = re))
+  r1 <- quiet(pglmm(y ~ x, d, random.effects = re, REML = TRUE))
+  r0 <- quiet(pglmm(y ~ 1, d, random.effects = re, REML = TRUE))
   expect_true(is.finite(suppressMessages(anova(r1, r0))$Chisq[2]))
   d$y <- d$y + 1
   expect_error(suppressMessages(anova(r1, r0)), "changed since it was fitted")
@@ -110,8 +110,8 @@ test_that("anova() gives likelihood ratio tests, refitting REML fits when needed
   dd <- methods_data()
   d <- dd$d
   phy <- dd$phy
-  m <- qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy))
-  m1 <- qpglmm(y ~ x + (1 | sp) + (1 | site), d)
+  m <- qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy), REML = TRUE)
+  m1 <- qpglmm(y ~ x + (1 | sp) + (1 | site), d, REML = TRUE)
   a <- anova(m1, m)
   expect_s3_class(a, "anova")
   expect_identical(rownames(a), c("m1", "m"))
@@ -125,15 +125,15 @@ test_that("anova() gives likelihood ratio tests, refitting REML fits when needed
   lrt <- pglmm_profile_LRT(m, re.number = which(names(m$ss) == "1|sp__"))
   expect_equal(lrt$LR, max(a$Chisq[2], 0), tolerance = 1e-5)
   # different fixed effects: refitted by ML
-  m0 <- qpglmm(y ~ 1 + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy))
+  m0 <- qpglmm(y ~ 1 + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy), REML = TRUE)
   expect_message(a <- anova(m0, m), "refitting")
   ml <- qpglmm(y ~ x + (1 | sp__) + (1 | site), d, cov_ranef = list(sp = phy), REML = FALSE)
   expect_equal(a$logLik[2], ml$logLik, tolerance = 1e-6)
   expect_warning(anova(m0, m, refit = FALSE), "not comparable")
   expect_error(anova(m), "two or more")
   pql <- qpglmm(pa ~ x + (1 | sp__) + (1 | site), d, family = "binomial",
-                cov_ranef = list(sp = phy), method = "PQL")
-  lap <- qpglmm(pa ~ x + (1 | sp__) + (1 | site), d, family = "binomial", cov_ranef = list(sp = phy))
+                cov_ranef = list(sp = phy), method = "PQL", REML = TRUE)
+  lap <- qpglmm(pa ~ x + (1 | sp__) + (1 | site), d, family = "binomial", cov_ranef = list(sp = phy), REML = TRUE)
   expect_error(anova(pql, lap), "Laplace")
   expect_error(anova(lap, m), "same data")
 })
@@ -248,11 +248,11 @@ test_that("weights() gives the prior weights, and extractAIC() lets drop1() and 
   m <- qpglmm(y ~ x + x2 + (1 | sp) + (1 | site), d, weights = w, REML = FALSE)
   # (weights() was NULL)
   expect_equal(weights(m), w)
-  expect_equal(weights(qpglmm(y ~ x + (1 | sp) + (1 | site), d)), rep(1, nrow(d)))
+  expect_equal(weights(qpglmm(y ~ x + (1 | sp) + (1 | site), d, REML = TRUE)), rep(1, nrow(d)))
   # binomial proportions: the numbers of trials
   d$n <- rep(1:3, length.out = nrow(d))
   d$prop <- rbinom(nrow(d), d$n, 0.4) / d$n
-  mb <- qpglmm(prop ~ x + (1 | sp) + (1 | site), d, "binomial", weights = n)
+  mb <- qpglmm(prop ~ x + (1 | sp) + (1 | site), d, "binomial", weights = n, REML = TRUE)
   expect_equal(weights(mb), d$n)
   # (no applicable method for 'extractAIC')
   expect_equal(extractAIC(m), c(6, AIC(m)))
@@ -262,7 +262,7 @@ test_that("weights() gives the prior weights, and extractAIC() lets drop1() and 
   expect_equal(dr["x2", "AIC"], AIC(m1))
   expect_equal(dr["x2", "LRT"], 2 * (m$logLik - m1$logLik))
   expect_identical(attr(terms(formula(step(m, trace = 0))), "term.labels")[1], "x")
-  mr <- qpglmm(y ~ x + (1 | sp) + (1 | site), d)
+  mr <- qpglmm(y ~ x + (1 | sp) + (1 | site), d, REML = TRUE)
   expect_error(extractAIC(mr), "The model was fitted by REML.*update\\(fit, REML = FALSE\\)")
   expect_error(drop1(mr), "The model was fitted by REML")
   # the refit that the message suggests
@@ -416,14 +416,14 @@ test_that("lme4 conventions: names, weights(), predict(na.action), missing level
   d$k <- rbinom(80, d$n, 0.4)
   rownames(d) <- paste0("r", 1:80)
   d$x[3] <- NA
-  m <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d, na.action = na.exclude))
+  m <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d, na.action = na.exclude, REML = TRUE))
   # fitted values and residuals named by the rows of the data, padded
   expect_equal(names(fitted(m)), rownames(d))
   expect_equal(names(residuals(m)), rownames(d))
   expect_length(weights(m), 80)
   expect_true(is.na(weights(m)[3]))
   # binomial models: the numbers of trials (also of cbind())
-  b <- quiet(pglmm(cbind(k, n - k) ~ 1 + (1 | sp), d, family = "binomial"))
+  b <- quiet(pglmm(cbind(k, n - k) ~ 1 + (1 | sp), d, family = "binomial", REML = TRUE))
   expect_equal(unname(weights(b)), d$n)
   # predict(newdata): na.action, and missing levels with allow.new.levels
   nd <- d[1:6, ]
@@ -436,10 +436,10 @@ test_that("lme4 conventions: names, weights(), predict(na.action), missing level
   expect_error(model.matrix(m, type = "random"), "fixed effects only")
   expect_warning(confint(m, parm = "fixed", method = "Wald"), "method is not used")
   expect_warning(vcov(m, full = TRUE), "only the covariance matrix")
-  expect_equal(nobs(quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d, subset = TRUE))), 79)
+  expect_equal(nobs(quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d, subset = TRUE, REML = TRUE))), 79)
   # (logical variables with contrasts: no warning in predict())
   d$lg <- !is.na(d$x) & d$x > 0
-  mc <- quiet(pglmm(y ~ lg + (1 | sp) + (1 | site), d, contrasts = list(lg = "contr.sum")))
+  mc <- quiet(pglmm(y ~ lg + (1 | sp) + (1 | site), d, contrasts = list(lg = "contr.sum"), REML = TRUE))
   expect_silent(predict(mc, newdata = d[4:6, ], re.form = NA))
   skip_on_cran() # (compares with another package)
   skip_if_not_installed("lme4")

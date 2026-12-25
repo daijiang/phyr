@@ -6,7 +6,7 @@
 \description{
 How \code{\link[=pglmm]{pglmm()}} fits models with \code{bayes = FALSE}: the sparse code (argument
 \code{sparse}), and the Laplace approximation and penalized quasi-likelihood
-(argument \code{method}). The arguments named are those of \code{\link[=pglmm]{pglmm()}}.
+(argument \code{method}). The arguments named are those of \code{\link[=pglmm]{pglmm()}} and \code{\link[=pglmm_control]{pglmm_control()}}.
 }
 \section{The sparse code (\code{sparse})}{
 

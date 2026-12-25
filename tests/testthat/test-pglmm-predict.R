@@ -23,7 +23,7 @@ rownames(d) <- NULL
 test_that("fitted values and residuals of gaussian models agree with lme4", {
   skip_on_cran() # (compares with another package)
   skip_if_not_installed("lme4")
-  m <- pglmm(y ~ x + (1 | sp) + (1 | site), data = d)
+  m <- pglmm(y ~ x + (1 | sp) + (1 | site), data = d, REML = TRUE)
   l <- lme4::lmer(y ~ x + (1 | sp) + (1 | site), data = d)
   expect_lt(max(abs(fitted(m) - fitted(l))), 1e-3)
   expect_lt(max(abs(predict(m)[, 1] - predict(l))), 1e-3)
@@ -178,7 +178,7 @@ test_that("predict() with newdata agrees with lme4", {
   d2 <- d
   d2$g <- rep(c("a", "b", "c"), length.out = nrow(d2))
   d2$y <- d2$y + 0.4 * (d2$g == "b")
-  m <- pglmm(y ~ poly(x, 2) + g + (1 | sp) + (x | sp) + (1 | site), data = d2)
+  m <- pglmm(y ~ poly(x, 2) + g + (1 | sp) + (x | sp) + (1 | site), data = d2, REML = TRUE)
   l <- lme4::lmer(y ~ poly(x, 2) + g + (1 | sp) + (0 + x | sp) + (1 | site), data = d2)
 
   # the data used to fit the model
@@ -531,7 +531,7 @@ test_that("Pearson and working residuals agree with glmmTMB and lme4", {
   expect_equal(residuals(mb, type = "pearson"), (dd$bb - mu) / sqrt(v))
   # gaussian: as lme4 (Pearson residuals are not scaled)
   dd$w <- runif(nrow(dd), 0.5, 2)
-  m <- pglmm(y ~ x + (1 | sp) + (1 | site), data = dd, weights = w)
+  m <- pglmm(y ~ x + (1 | sp) + (1 | site), data = dd, weights = w, REML = TRUE)
   l <- lme4::lmer(y ~ x + (1 | sp) + (1 | site), data = dd, weights = w)
   near(residuals(m, type = "pearson"), residuals(l, type = "pearson"))
   near(residuals(m, type = "working"), residuals(l, type = "working"))

@@ -90,7 +90,7 @@ test_that("estimated AR1 terms are those of glmmTMB's ar1()", {
 test_that("AR1 terms: summary, confint, ranef, predictions and simulations at other times", {
   d <- temporal_data(drop = c(2010, 2011))
   ar <- pglmm_ar1(times = stats::setNames(2001:2035, 2001:2035))
-  fit <- pglmm(y ~ x + (1 | sp) + (1 | year__), data = d, cov_ranef = list(year = ar))
+  fit <- pglmm(y ~ x + (1 | sp) + (1 | year__), data = d, cov_ranef = list(year = ar), REML = TRUE)
   expect_output(print(summary(fit)), "Correlation of the AR1 terms \\(rho\\) \\(estimated\\)")
   ci <- confint(fit, parm = "1|year__:rho")
   expect_true(ci[1] < fit$spatial$rho && fit$spatial$rho < ci[2])

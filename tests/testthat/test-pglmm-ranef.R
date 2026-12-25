@@ -240,7 +240,7 @@ test_that("ranef() of phylogenetic terms agrees with glmmTMB", {
                            propto(0 + spf:x | g, Cx) + (1 | site), data = dp, REML = TRUE)
   for (sparse in c(FALSE, TRUE)) {
     m <- quiet(pglmm(y ~ x + (1 | sp__) + (x | sp__) + (1 | site), data = dp,
-                     cov_ranef = list(sp = phy), sparse = sparse))
+                     cov_ranef = list(sp = phy), sparse = sparse, REML = TRUE))
     expect_named(ranef(m), c("1|sp", "1|sp__", "x|sp", "x|sp__", "1|site"))
     expect_tmb(m, tm)
   }
@@ -254,7 +254,7 @@ test_that("ranef() of phylogenetic terms agrees with glmmTMB", {
   tm <- glmmTMB::glmmTMB(cnt ~ x + (1 | spf) + propto(0 + spf | g, C) + (1 | site) + (1 | obsid),
                          data = dp, family = poisson, REML = TRUE)
   m <- quiet(pglmm(cnt ~ x + (1 | sp__) + (1 | site), data = dp, family = "poisson",
-                   cov_ranef = list(sp = phy), method = "Laplace", sparse = TRUE))
+                   cov_ranef = list(sp = phy), method = "Laplace", sparse = TRUE, REML = TRUE))
   expect_named(ranef(m), c("1|sp", "1|sp__", "1|site", "1|obs"))
   expect_tmb(m, tm)
 
@@ -263,7 +263,7 @@ test_that("ranef() of phylogenetic terms agrees with glmmTMB", {
   dc$y <- 0.3 + dc$x + as.vector(Lc %*% rnorm(nsp)) + rnorm(nsp, sd = 0.3)
   dc$spf <- factor(rownames(dc), levels = phy$tip.label)
   dc$g <- factor(1)
-  z <- quiet(pglmm_compare(y ~ x, data = dc, phy = phy))
+  z <- quiet(pglmm_compare(y ~ x, data = dc, phy = phy, REML = TRUE))
   tm <- glmmTMB::glmmTMB(y ~ x + propto(0 + spf | g, C), data = dc, REML = TRUE)
   expect_named(ranef(z), "1|sp__")
   expect_tmb(z, tm)

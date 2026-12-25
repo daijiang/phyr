@@ -286,7 +286,7 @@ test_that("ggeffects::ggpredict() gives the predictions of lmer(), glmer() and g
   # (it failed with "replacement has 180 rows, data has 3": ggeffects did not
   # know that these are mixed models, and predict() without re.form = NA
   # needs the grouping variables)
-  m <- qpglmm(y ~ x + trt + (1 | sp) + (1 | site), data = d)
+  m <- qpglmm(y ~ x + trt + (1 | sp) + (1 | site), data = d, REML = TRUE)
   l <- lme4::lmer(y ~ x + trt + (1 | sp) + (1 | site), data = d)
   g <- glmmTMB::glmmTMB(y ~ x + trt + (1 | sp) + (1 | site), data = d, REML = TRUE)
   p <- q(m, "x [-1, 0, 1]")

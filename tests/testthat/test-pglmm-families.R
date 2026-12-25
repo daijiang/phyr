@@ -84,7 +84,7 @@ test_that("negative binomial pglmm agrees with glmmTMB", {
                   size = 3)
   dc$spf <- factor(rownames(dc), levels = phy$tip.label)
   dc$g <- factor(1)
-  z <- pglmm_compare(y ~ x, family = "nbinomial", data = dc, phy = phy)
+  z <- pglmm_compare(y ~ x, family = "nbinomial", data = dc, phy = phy, REML = TRUE)
   tm <- glmmTMB::glmmTMB(y ~ x + propto(0 + spf | g, C), data = dc, family = glmmTMB::nbinom2,
                          REML = TRUE)
   expect_gt(z$s2n[[1]], 0.1)
@@ -294,7 +294,7 @@ test_that("pglmm_compare fits Gamma models", {
   x <- rnorm(n)
   y <- rgamma(n, shape = 4, rate = 4 / exp(1 + 0.5 * x + as.vector(t(chol(C1)) %*% rnorm(n))))
   d <- data.frame(x = x, y = y, row.names = phy$tip.label)
-  z <- suppressMessages(pglmm_compare(y ~ x, family = "Gamma", data = d, phy = phy))
+  z <- suppressMessages(pglmm_compare(y ~ x, family = "Gamma", data = d, phy = phy, REML = TRUE))
   C <- C1 / mean(diag(C1))
   d$spf <- factor(rownames(d), levels = phy$tip.label)
   d$g <- factor(1)

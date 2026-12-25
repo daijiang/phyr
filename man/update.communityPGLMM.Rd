@@ -11,7 +11,8 @@
 
 \item{formula.}{Changes to the formula (see \code{\link[stats:update.formula]{stats::update.formula()}}).}
 
-\item{...}{Other arguments of \code{\link[=pglmm]{pglmm()}} to change.}
+\item{...}{Other arguments of \code{\link[=pglmm]{pglmm()}} to change (also those of \code{\link[=pglmm_control]{pglmm_control()}}, as
+\code{s2.init = 0.1}; a new \code{control} replaces all these settings of the model).}
 
 \item{evaluate}{If \code{FALSE}, the updated call is returned instead.}
 }

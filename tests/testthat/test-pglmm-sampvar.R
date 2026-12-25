@@ -112,24 +112,24 @@ test_that("several effect sizes per species: (1|sp__) and the residual, as rma.m
 test_that("samp_var: a column name, a string or a vector; scale of the response; methods", {
   b <- samp_var_data(3, nsp = 40, multi = TRUE)
   d <- b$d
-  p1 <- qpglmm(yi ~ x + (1 | sp__), data = d, cov_ranef = list(sp = b$phy), samp_var = vi)
-  p2 <- qpglmm(yi ~ x + (1 | sp__), data = d, cov_ranef = list(sp = b$phy), samp_var = "vi")
+  p1 <- qpglmm(yi ~ x + (1 | sp__), data = d, cov_ranef = list(sp = b$phy), samp_var = vi, REML = TRUE)
+  p2 <- qpglmm(yi ~ x + (1 | sp__), data = d, cov_ranef = list(sp = b$phy), samp_var = "vi", REML = TRUE)
   vv <- d$vi
-  p3 <- qpglmm(yi ~ x + (1 | sp__), data = d, cov_ranef = list(sp = b$phy), samp_var = vv)
+  p3 <- qpglmm(yi ~ x + (1 | sp__), data = d, cov_ranef = list(sp = b$phy), samp_var = vv, REML = TRUE)
   expect_equal(p2$logLik, p1$logLik)
   expect_equal(p3$logLik, p1$logLik)
   # the response in other units: the variances scale with it
   d$y1000 <- d$yi * 1000
   d$v1000 <- d$vi * 1e6
-  p4 <- qpglmm(y1000 ~ x + (1 | sp__), data = d, cov_ranef = list(sp = b$phy), samp_var = v1000)
+  p4 <- qpglmm(y1000 ~ x + (1 | sp__), data = d, cov_ranef = list(sp = b$phy), samp_var = v1000, REML = TRUE)
   expect_equal(p4$logLik, p1$logLik - (nrow(d) - 2) * log(1000), tolerance = 1e-7)
   expect_equal(unname(p4$B[, 1]), 1000 * unname(p1$B[, 1]), tolerance = 1e-6)
   expect_equal(unname(c(p4$s2r, p4$s2resid)), 1e6 * unname(c(p1$s2r, p1$s2resid)), tolerance = 1e-5)
   # rows with missing sampling variances are dropped
   d$vna <- d$vi
   d$vna[1:3] <- NA
-  p5 <- qpglmm(yi ~ x + (1 | sp__), data = d, cov_ranef = list(sp = b$phy), samp_var = vna)
-  p6 <- qpglmm(yi ~ x + (1 | sp__), data = d[-(1:3), ], cov_ranef = list(sp = b$phy), samp_var = vi)
+  p5 <- qpglmm(yi ~ x + (1 | sp__), data = d, cov_ranef = list(sp = b$phy), samp_var = vna, REML = TRUE)
+  p6 <- qpglmm(yi ~ x + (1 | sp__), data = d[-(1:3), ], cov_ranef = list(sp = b$phy), samp_var = vi, REML = TRUE)
   expect_equal(p5$logLik, p6$logLik)
   # the profile likelihood at the estimates, and refits to the response
   expect_equal(pglmm_profile_fun(p1)$ll0, p1$logLik, tolerance = 1e-8)
@@ -168,7 +168,7 @@ test_that("pglmm_heterogeneity(): I2, typical sampling variance and QE as metafo
   b <- samp_var_data(seed = 3, multi = TRUE)
   r <- metafor::rma.mv(yi, vi, mods = ~x, random = list(~ 1 | sp, ~ 1 | sp2, ~ 1 | obs),
                        R = list(sp = b$C), data = b$d, control = list(REMLf = FALSE))
-  p <- qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), samp_var = vi)
+  p <- qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), samp_var = vi, REML = TRUE)
   h <- pglmm_heterogeneity(p)
   expect_s3_class(h, "pglmm_heterogeneity")
   expect_equal(rownames(h$table), c("1|sp", "1|sp__", "residual", "total"))
@@ -183,7 +183,7 @@ test_that("pglmm_heterogeneity(): I2, typical sampling variance and QE as metafo
   expect_equal(h$QE.pvalue, r$QEp, tolerance = 1e-6)
   # (a p-value that is not nearly zero: larger sampling variances)
   b$d$v5 <- 5 * b$d$vi
-  h5 <- pglmm_heterogeneity(qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), samp_var = v5))
+  h5 <- pglmm_heterogeneity(qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), samp_var = v5, REML = TRUE))
   r5 <- metafor::rma(yi, v5, mods = ~x, data = b$d)
   expect_gt(r5$QEp, 1e-3)
   expect_equal(h5$QE.pvalue, r5$QEp, tolerance = 1e-6)
@@ -193,7 +193,7 @@ test_that("pglmm_heterogeneity(): I2, typical sampling variance and QE as metafo
   expect_equal(sum(h$table$share[1:3]), 1)
   expect_equal(h$table$share[2], h$table$Variance[2] / h$table$Variance[4])
   # with an intercept only: the typical sampling variance of Higgins and Thompson
-  p0 <- qpglmm(yi ~ 1 + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), samp_var = vi)
+  p0 <- qpglmm(yi ~ 1 + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), samp_var = vi, REML = TRUE)
   w <- 1 / b$d$vi
   expect_equal(pglmm_heterogeneity(p0)$typical.samp_var,
                (length(w) - 1) * sum(w) / (sum(w)^2 - sum(w^2)), tolerance = 1e-10)
@@ -204,7 +204,7 @@ test_that("pglmm_heterogeneity(): I2, typical sampling variance and QE as metafo
   expect_true(any(grepl("^Heterogeneity", out)))
   expect_true(any(grepl("QE\\(df = ", out)))
   # models without sampling variances: none
-  q <- qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy))
+  q <- qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), REML = TRUE)
   expect_null(summary(q)$heterogeneity)
   expect_false(any(grepl("^Heterogeneity", capture.output(summary(q)))))
   expect_error(pglmm_heterogeneity(q), "samp_var")

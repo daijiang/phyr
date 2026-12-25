@@ -94,8 +94,8 @@ test_that("ML.init with sparse = FALSE gives the ML variances to their terms", {
   set.seed(6)
   s$d$y <- s$d$y + rnorm(6, 0, 2)[as.integer(factor(s$d$site))]
   f <- y ~ x + (1 | sp__) + (1 | sp__@site) + (1 | site)
-  ml <- pglmm(f, data = s$d, cov_ranef = list(sp = s$phy), sparse = FALSE, reltol = 1e-6)
-  m <- fit_bayes(f, s, sparse = FALSE, ML.init = TRUE)
+  ml <- pglmm(f, data = s$d, cov_ranef = list(sp = s$phy), sparse = FALSE, REML = TRUE)
+  m <- fit_bayes(f, s, sparse = FALSE, ML.init = TRUE, REML = TRUE)
   ml.s2 <- c(ml$s2r, ml$s2n)[names(m$random.effects)]
   expect_false(anyNA(ml.s2))
   # (s2.init: the log precisions given to INLA, without the residual)

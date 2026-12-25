@@ -246,6 +246,8 @@ plot_bayes <- function(x, ...) {
 #' @rdname pglmm-plot-re
 #' @inheritParams pglmm
 #' @inheritParams plot_data
+#' @param tree,tree_site Defunct: give the phylogenies in
+#'   \code{cov_ranef}, e.g. \code{cov_ranef = list(sp = tree, site = tree_site)}.
 #' @param x A fitted model with class communityPGLMM (it can also be given as the first
 #'   argument).
 #' @param show.image Whether to show the images of random effects.

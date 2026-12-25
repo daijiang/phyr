@@ -37,6 +37,7 @@
 #' @param re.number Which random term to test: positions in `x$ss` (the standard deviations
 #'   of the random terms, in the order of the fit). Can be a vector with length >1.
 #' @inheritParams pglmm
+#' @inheritParams pglmm_control
 #' @return A list with the likelihood ratio statistic `LR` (twice the difference of the
 #'   log-likelihoods), its degrees of freedom `df`, the p-value `Pr`, and `method`:
 #'   `"profile"` (the other parameters estimated again) or `"conditional"`.

@@ -387,7 +387,7 @@ test_that("zero-inflated models: predictions of the mean with the uncertainty of
     expect_equal(td$estimate[td$component == "zi"], unname(glmmTMB::fixef(g)$zi), tolerance = 1e-4)
   }
   # REML: the delta method with the covariances of b and zi (J V)
-  p <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = ~mined)
+  p <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = ~mined, REML = TRUE)
   g <- glmmTMB::glmmTMB(count ~ spp + mined + (1 | site), S, family = poisson, ziformula = ~mined,
                         REML = TRUE)
   V <- vcov(g, full = TRUE)

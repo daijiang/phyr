@@ -44,6 +44,10 @@ reference:
   - title: "Phylogenetic Generalized Linear Mixed Models"
     desc: "Functions to fit PGLMMs."
     contents:
+      - pglmm
+      - pglmm_control
+      - pglmm_compare
+      - pglmm-packages
       - matches("pglmm")
       - matches("PGLMM")
       - get_design_matrix

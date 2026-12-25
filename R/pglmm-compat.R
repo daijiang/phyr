@@ -8,13 +8,22 @@
 # lme4 and glmmTMB models), on the scale of the link function or of the
 # response.
 
-#' Terms and model matrix of the fixed effects of a PGLMM
+#' Marginal effects, effect plots and tables of pglmm() models with other packages
 #'
-#' `terms()` gives the terms object of the fixed effects of a model fitted by
-#' [pglmm()] or [pglmm_compare()], and `model.matrix()` its design matrix of the
-#' fixed effects. They are used, with [vcov()][vcov.communityPGLMM()] and
-#' [fixef()][fixef.communityPGLMM()], by packages such as emmeans,
-#' marginaleffects and effects, which work with `pglmm()` models (see Details).
+#' phyr has no function of its own for marginal effects: `pglmm()` and [pglmm_compare()]
+#' models work with these packages, with `bayes = FALSE` and `bayes = TRUE`.
+#'
+#' | To get | Package | Example |
+#' |---|---|---|
+#' | Marginal means, contrasts between groups | emmeans | `emmeans(fit, "treatment")` |
+#' | Slopes and comparisons, averaged over the data | marginaleffects | `avg_slopes(fit, variables = "x", re.form = NA)` |
+#' | Curves of predictions, as tables or plots | ggeffects | `ggpredict(fit, "x")` |
+#' | Effect plots | effects | `plot(Effect("x", fit))` |
+#'
+#' Without other packages, [predict()][predict.communityPGLMM()] gives the same curves, with
+#' `re.form = NA`, `type = "response"` and `interval = "confidence"` (`"credible"` for `bayes = TRUE`),
+#' and [tidy()][tidy.communityPGLMM()], `glance()` and [augment()][augment.communityPGLMM()]
+#' work without broom or broom.mixed.
 #'
 #' @details
 #' Estimated marginal means and contrasts with `emmeans::emmeans()`, marginal
@@ -94,6 +103,31 @@
 #' visreg does not work with these models, and `jtools::effect_plot()` shows the
 #' predictions for the first level of the random terms, not for the population: use
 #' ggeffects.
+#'
+#' @name pglmm-packages
+#' @aliases pglmm-marginal-effects pglmm-emmeans pglmm-marginaleffects pglmm-ggeffects
+#' @seealso [terms.communityPGLMM()], [vcov.communityPGLMM()], [predict.communityPGLMM()]
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' # the fixed effect of shade, without other packages
+#' new <- data.frame(shade = seq(min(dat$shade), max(dat$shade), length.out = 5))
+#' cbind(new, predict(fit, newdata = new, re.form = NA, interval = "confidence"))
+#'
+#' if (requireNamespace("emmeans", quietly = TRUE)) {
+#'   emmeans::emmeans(fit, ~ shade, at = list(shade = range(dat$shade)))
+#' }
+#' if (requireNamespace("ggeffects", quietly = TRUE)) {
+#'   ggeffects::ggpredict(fit, "shade")
+#' }
+NULL
+
+#' Terms and model matrix of the fixed effects of a PGLMM
+#'
+#' `terms()` gives the terms object of the fixed effects of a model fitted by
+#' [pglmm()] or [pglmm_compare()], and `model.matrix()` its design matrix of the
+#' fixed effects. They are used, with [vcov()][vcov.communityPGLMM()] and
+#' [fixef()][fixef.communityPGLMM()], by packages such as emmeans,
+#' marginaleffects and effects (see [pglmm-packages]).
 #'
 #' @param x,object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param fixed.only Only `TRUE` (the fixed effects) is available.
@@ -373,7 +407,7 @@ model_info.communityPGLMM <- function(x, ...) {
 # Predictions of ggeffects::predict_response() and ggeffects::ggpredict()
 # (margin = "mean_reference"), as ggeffects makes them for glmmTMB models:
 # data_grid with the columns predicted, conf.low and conf.high, on the scale
-# of the response (see ?pglmm-terms)
+# of the response (see ?`pglmm-packages`)
 #' @exportS3Method ggeffects::get_predictions
 get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL, ci_level = 0.95,
                                            type = NULL, typical = NULL, vcov = NULL, vcov_args = NULL,

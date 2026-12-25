@@ -157,7 +157,7 @@ test_that("a range at its bound gives a warning", {
   skip_if_not_installed("fmesher")
   s <- spatial_data(range = NULL) # a large-scale trend: the range goes to its upper bound
   expect_warning(pglmm(y ~ x + (1 | sp) + (1 | site__), data = s$data,
-                       cov_ranef = list(site = pglmm_mesh(s$coords))), "range of 1|site__ is at its upper bound",
+                       cov_ranef = list(site = pglmm_mesh(s$coords)), REML = TRUE), "range of 1|site__ is at its upper bound",
                  fixed = TRUE)
 })
 

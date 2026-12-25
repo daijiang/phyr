@@ -89,7 +89,7 @@ expect_cor_families <- function(phylo) {
     cov <- if (phylo) list(sp = s$phy)
     fit <- pglmm_no_prior_warning(form, d, family = families[[name]], cov_ranef = cov, bayes = TRUE,
                                   bayes_options = list(num.threads = "1:1"))
-    ml <- qpglmm(form, d, family = families[[name]], cov_ranef = cov)
+    ml <- qpglmm(form, d, family = families[[name]], cov_ranef = cov, REML = TRUE)
     pair <- if (phylo) "1+x|sp__" else "1+x|sp"
     # the correlation estimated by ML in the credible interval, and the
     # fixed effects of ML (in their standard errors)

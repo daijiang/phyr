@@ -6,7 +6,7 @@
 \description{
 When to use \code{bayes = TRUE} in \code{\link[=pglmm]{pglmm()}}, the priors of the variances, the
 starting values, and how phylogenies are given to INLA. The arguments named
-are those of \code{\link[=pglmm]{pglmm()}}.
+are those of \code{\link[=pglmm]{pglmm()}} and \code{\link[=pglmm_control]{pglmm_control()}}.
 }
 \section{Maximum likelihood or Bayesian fit (\code{bayes})}{
 

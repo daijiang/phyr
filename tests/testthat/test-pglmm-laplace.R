@@ -176,9 +176,9 @@ test_that("Laplace fits match glmmTMB with a phylogeny (ML and REML)", {
 test_that("method = 'Laplace' gives the same fit with sparse = FALSE or TRUE, and with a matrix", {
   s <- sim_laplace_data(nsp = 20, nsite = 6, seed = 4)
   f <- y ~ x + (1 | sp__) + (1 | site)
-  m1 <- quiet(pglmm(f, s$d, "binomial", cov_ranef = list(sp = s$phy), method = "Laplace"))
-  m2 <- quiet(pglmm(f, s$d, "binomial", cov_ranef = list(sp = s$phy), method = "Laplace", sparse = TRUE))
-  m3 <- quiet(pglmm(f, s$d, "binomial", cov_ranef = list(sp = ape::vcv(s$phy)), method = "Laplace"))
+  m1 <- quiet(pglmm(f, s$d, "binomial", cov_ranef = list(sp = s$phy), method = "Laplace", REML = TRUE))
+  m2 <- quiet(pglmm(f, s$d, "binomial", cov_ranef = list(sp = s$phy), method = "Laplace", sparse = TRUE, REML = TRUE))
+  m3 <- quiet(pglmm(f, s$d, "binomial", cov_ranef = list(sp = ape::vcv(s$phy)), method = "Laplace", REML = TRUE))
   expect_equal(m2$B, m1$B)
   expect_equal(m2$logLik, m1$logLik)
   expect_equal(m3$B, m1$B, tolerance = 1e-5)
@@ -187,12 +187,12 @@ test_that("method = 'Laplace' gives the same fit with sparse = FALSE or TRUE, an
   expect_identical(m1$method, "Laplace")
   expect_true(m1$REML)
   # Laplace is the default (since phyr 1.5.0); PQL when given
-  expect_identical(quiet(pglmm(f, s$d, "binomial", cov_ranef = list(sp = s$phy)))$method, "Laplace")
-  p <- quiet(pglmm(f, s$d, "binomial", cov_ranef = list(sp = s$phy), method = "PQL"))
+  expect_identical(quiet(pglmm(f, s$d, "binomial", cov_ranef = list(sp = s$phy), REML = TRUE))$method, "Laplace")
+  p <- quiet(pglmm(f, s$d, "binomial", cov_ranef = list(sp = s$phy), method = "PQL", REML = TRUE))
   expect_identical(p$method, "PQL")
   # method is not used for gaussian models
   s$d$yg <- s$d$x + rnorm(nrow(s$d))
-  expect_equal(pglmm(yg ~ x + (1 | sp), s$d, method = "Laplace")$B, pglmm(yg ~ x + (1 | sp), s$d)$B)
+  expect_equal(pglmm(yg ~ x + (1 | sp), s$d, method = "Laplace", REML = TRUE)$B, pglmm(yg ~ x + (1 | sp), s$d, REML = TRUE)$B)
 })
 
 test_that("methods work for models fitted with method = 'Laplace'", {
@@ -227,12 +227,12 @@ test_that("methods work for models fitted with method = 'Laplace'", {
   expect_equal(dim(iv), c(nrow(m$X), nrow(m$X)))
   expect_equal(diag(iv), phyr:::pglmm_iV_diag(m), tolerance = 1e-10)
   # REML
-  mr <- quiet(pglmm(y ~ x + (1 | sp__), s$d, "binomial", cov_ranef = list(sp = s$phy), method = "Laplace"))
+  mr <- quiet(pglmm(y ~ x + (1 | sp__), s$d, "binomial", cov_ranef = list(sp = s$phy), method = "Laplace", REML = TRUE))
   expect_output(print(mr), "fit by Laplace approximation \\(restricted maximum likelihood\\)")
   expect_equal(phyr:::pglmm_laplace_logLik_at(mr, mr$ss), mr$logLik, tolerance = 1e-8)
   # repulsion
   mrep <- quiet(pglmm(y ~ x + (1 | sp) + (1 | sp__@site), s$d, "binomial", cov_ranef = list(sp = s$phy),
-                      repulsion = TRUE, method = "Laplace"))
+                      repulsion = TRUE, method = "Laplace", REML = TRUE))
   expect_true(is.finite(mrep$logLik))
   expect_error(simulate(mrep, re.form = NA), "repulsion")
 })
