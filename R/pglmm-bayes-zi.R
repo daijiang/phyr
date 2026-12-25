@@ -63,15 +63,20 @@ pglmm_bayes_zi_args <- function(argus, zi.setup, base_family, Y, Ntrials) {
 # the hyperparameters. fixed.seed: the same draws each time, without changing the
 # random numbers of R (for the summaries)
 pglmm_bayes_zi_draws <- function(fit, A, k, fixed.seed = FALSE) {
-  if (fixed.seed) {
-    env <- globalenv()
-    old <- if (exists(".Random.seed", env, inherits = FALSE)) get(".Random.seed", env, inherits = FALSE)
-    on.exit(if (is.null(old)) rm(".Random.seed", envir = env) else assign(".Random.seed", old, envir = env))
-    set.seed(1)
-  }
+  if (fixed.seed) return(pglmm_fixed_seed(pglmm_bayes_zi_draws(fit, A, k)))
   s <- INLA::inla.hyperpar.sample(k, fit, intern = TRUE, improve.marginals = !is.null(fit$internal.marginals.hyperpar))
   if (!is.matrix(s)) s <- matrix(s, nrow = k, dimnames = list(NULL, names(s)))
   A %*% t(s[, pglmm_bayes_zi_rows(colnames(s)), drop = FALSE])
+}
+
+# The value of expr with a fixed random seed (the same draws each time), without
+# changing the random numbers of R
+pglmm_fixed_seed <- function(expr) {
+  env <- globalenv()
+  old <- if (exists(".Random.seed", env, inherits = FALSE)) get(".Random.seed", env, inherits = FALSE)
+  on.exit(if (is.null(old)) rm(".Random.seed", envir = env) else assign(".Random.seed", old, envir = env))
+  set.seed(1)
+  expr
 }
 
 # The positions of the coefficients of the ziformula among the names of the

@@ -248,7 +248,7 @@ New species are predicted from the phylogeny too, when `cov_ranef` of `predict()
 
 ## Marginal means, marginal effects and effect plots
 
-Models fitted with `bayes = FALSE` work with the emmeans (estimated marginal means and contrasts), marginaleffects (slopes, comparisons and predictions averaged over the data) and effects (effect plots) packages. They use the fixed effects and their covariance matrix, with the random effects at zero, as for lme4 models (for marginaleffects, use `re.form = NA` for that; by default, its predictions include the estimated random effects). Until marginaleffects knows the class of phyr models, set an option first:
+Models fitted with `pglmm()` work with the emmeans (estimated marginal means and contrasts), marginaleffects (slopes, comparisons and predictions averaged over the data) and effects (effect plots) packages. They use the fixed effects and their covariance matrix, with the random effects at zero, as for lme4 models (for marginaleffects, use `re.form = NA` for that; by default, its predictions include the estimated random effects). With `bayes = TRUE`, emmeans and marginaleffects give credible intervals from samples of the posterior, without p-values. Until marginaleffects knows the class of phyr models, set an option first:
 
 ```{r marginal}
 emmeans::emmeans(fit, ~ 1, at = list(x = c(-1, 0, 1)))
@@ -276,8 +276,8 @@ All models fitted with `pglmm()` have class of `communityPGLMM`. Here is a list 
 - `residuals()`: residuals
 - `simulate()`: simulated responses (e.g. for DHARMa)
 - `update()`: refit with a changed formula or arguments
-- `tidy()`, `glance()`: data frames of the estimates and of the fit (broom and broom.mixed)
-- `terms()`, `model.matrix()`: terms and design matrix of the fixed effects; with them, the emmeans, marginaleffects and effects packages work with these models
+- `tidy()`, `glance()`, `augment()`: data frames of the estimates (with `exponentiate = TRUE`, odds ratios or ratios of means), of the fit, and of the data with fitted values and residuals (broom and broom.mixed)
+- `terms()`, `model.matrix()`: terms and design matrix of the fixed effects; with them, the emmeans, marginaleffects and effects packages work with these models (`bayes = FALSE` or `TRUE`)
 - `pglmm_iV()`: inverse of the covariance matrix of the observations
 - `pglmm_matrix_structure()`: the whole covariance matrix
 - `pglmm_plot_ranef()`, `pglmm_plot_re()`: plot images of the covariance matrices of random terms, see the vignette `plot-re`

@@ -838,38 +838,11 @@ pglmm_predict_bayes <- function(object, newdata, newX, eta, in.sample, no.re, ty
   if (!is.numeric(nsamp) || length(nsamp) != 1 || !is.finite(nsamp) || nsamp < 2) {
     phyr_abort("nsamp should be a number of posterior samples (2 or more, e.g. 1000).")
   }
-  nsamp <- as.integer(nsamp)
   n <- nrow(newdata)
   pred.in <- in.sample && !no.re
-  draws <- pglmm_bayes_predict_draws(object, nsamp, predictor = pred.in, ranef = !in.sample && !no.re,
-                                 zi.joint = type == "response" && pglmm_is_zi(object))
-  if (pred.in) {
-    samples <- draws$eta
-  } else {
-    offset.values <- if (in.sample) pglmm_offset(object) else if (!is.null(newX$offset)) newX$offset else 0
-    samples <- as.matrix(newX$X %*% draws$beta) + offset.values
-    if (!no.re) {
-      samples <- samples + pglmm_predict_ranef(object, newdata, allow.new.levels = allow.new.levels,
-                                       cov_ranef = cov_ranef, draws = draws)
-    }
-  }
+  samples <- pglmm_bayes_predict_samples(object, newdata, newX, in.sample, no.re, type, allow.new.levels,
+                                         cov_ranef, as.integer(nsamp))
   if (type == "response") {
-    spec <- pglmm_family_spec(object$family)
-    if (!is.null(spec)) {
-      samples <- spec$linkinv(samples)
-      if (!is.null(spec$response)) {
-        # the mean of the response, with zi of each sample
-        if (!is.null(draws$zi.coef)) {
-          # (ziformula: poisson and binomial models, whose value is zi)
-          Z <- pglmm_zi_newX(object, newdata)
-          samples <- spec$response(samples, stats::plogis(as.matrix(Z$X %*% draws$zi.coef) + Z$offset))
-        } else {
-          v <- pglmm_disp_value(object, spec)
-          zi <- if (is.null(draws$zi)) rep(v[length(v)], nsamp) else draws$zi
-          for (j in seq_len(nsamp)) samples[, j] <- spec$response(samples[, j], replace(v, length(v), zi[j]))
-        }
-      }
-    }
     fit <- if (pred.in) {
       pglmm_predicted_values(object, type = "response", ...)$Y_hat
     } else {
@@ -892,6 +865,40 @@ pglmm_predict_bayes <- function(object, newdata, newX, eta, in.sample, no.re, ty
   se <- rep(NA_real_, n)
   se[ok] <- apply(samples[ok, , drop = FALSE], 1, stats::sd)
   list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
+}
+
+# The samples (n x nsamp) of the posterior of the linear predictor (type =
+# "link") or of the mean of the response ("response") for the rows of newdata,
+# see pglmm_predict_bayes()
+pglmm_bayes_predict_samples <- function(object, newdata, newX, in.sample, no.re, type, allow.new.levels,
+                                        cov_ranef, nsamp) {
+  pred.in <- in.sample && !no.re
+  draws <- pglmm_bayes_predict_draws(object, nsamp, predictor = pred.in, ranef = !in.sample && !no.re,
+                                     zi.joint = type == "response" && pglmm_is_zi(object))
+  if (pred.in) {
+    samples <- draws$eta
+  } else {
+    offset.values <- if (in.sample) pglmm_offset(object) else if (!is.null(newX$offset)) newX$offset else 0
+    samples <- as.matrix(newX$X %*% draws$beta) + offset.values
+    if (!no.re) {
+      samples <- samples + pglmm_predict_ranef(object, newdata, allow.new.levels = allow.new.levels,
+                                               cov_ranef = cov_ranef, draws = draws)
+    }
+  }
+  spec <- pglmm_family_spec(object$family)
+  if (type != "response" || is.null(spec)) return(samples)
+  samples <- spec$linkinv(samples)
+  if (is.null(spec$response)) return(samples)
+  # the mean of the response, with zi of each sample
+  if (!is.null(draws$zi.coef)) {
+    # (ziformula: poisson and binomial models, whose value is zi)
+    Z <- pglmm_zi_newX(object, newdata)
+    return(spec$response(samples, stats::plogis(as.matrix(Z$X %*% draws$zi.coef) + Z$offset)))
+  }
+  v <- pglmm_disp_value(object, spec)
+  zi <- if (is.null(draws$zi)) rep(v[length(v)], nsamp) else draws$zi
+  for (j in seq_len(nsamp)) samples[, j] <- spec$response(samples[, j], replace(v, length(v), zi[j]))
+  samples
 }
 
 # (a quantile that is NA with missing values)

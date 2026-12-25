@@ -57,7 +57,7 @@ test_that("emmeans gives the same estimated marginal means as with lmer() and gl
   expect_equal(ebp$SE, ebl$SE, tolerance = 1e-2)
 })
 
-test_that("emmeans works with phylogenetic models, and not with bayes = TRUE", {
+test_that("emmeans works with phylogenetic models", {
   skip_if_not_installed("emmeans")
   skip_if_not_installed("estimability")
   b <- compat_data()
@@ -69,9 +69,93 @@ test_that("emmeans works with phylogenetic models, and not with bayes = TRUE", {
   expect_equal(e$emmean, unname(B[1] + B["x"] * mx + c(0, B["trtb"], B["trtc"])), tolerance = 1e-8)
   X <- cbind(1, mx, c(0, 1, 0), c(0, 0, 1))
   expect_equal(e$SE, sqrt(diag(X %*% vcov(m) %*% t(X))), tolerance = 1e-8)
+})
+
+test_that("emmeans, marginaleffects and effects work with bayes = TRUE", {
+  skip_on_cran()
   skip_if_no_inla()
-  mb <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = b$d, bayes = TRUE)
-  expect_error(emmeans::recover_data(mb), "bayes = FALSE")
+  b <- compat_data()
+  d <- b$d
+  m <- qpglmm(pa ~ x + trt + (1 | sp) + (1 | site), data = d, family = "binomial", bayes = TRUE,
+              bayes_options = list(num.threads = "1:1"))
+  grid <- data.frame(x = mean(d$x), trt = c("a", "b", "c"))
+  p <- predict(m, newdata = grid, re.form = NA, interval = "credible", nsamp = 4000)
+  test_that("emmeans: medians and HPD intervals, the same ones each time", {
+    skip_if_not_installed("emmeans")
+    skip_if_not_installed("estimability")
+    skip_if_not_installed("coda")
+    set.seed(3)
+    before <- .Random.seed
+    e <- emmeans::emmeans(m, ~ trt)
+    expect_identical(.Random.seed, before)
+    s <- as.data.frame(e)
+    expect_true(all(c("lower.HPD", "upper.HPD") %in% names(s)))
+    expect_equal(s$emmean, unname(p[, "Y_hat"]), tolerance = 0.05)
+    expect_equal(s$lower.HPD, unname(p[, "lower"]), tolerance = 0.15)
+    expect_equal(s$upper.HPD, unname(p[, "upper"]), tolerance = 0.15)
+    expect_identical(as.data.frame(emmeans::emmeans(m, ~ trt)), s)
+    expect_false("p.value" %in% names(as.data.frame(pairs(e))))
+  })
+  test_that("effects: posterior means and covariance matrix", {
+    skip_if_not_installed("effects")
+    e <- effects::Effect("trt", m)
+    X <- cbind(1, mean(d$x), c(0, 1, 0), c(0, 0, 1))
+    expect_equal(as.vector(e$fit), as.vector(X %*% as.vector(m$B)), tolerance = 1e-6)
+    expect_equal(as.vector(e$se), sqrt(diag(X %*% vcov(m) %*% t(X))), tolerance = 1e-6)
+  })
+  test_that("marginaleffects: posterior draws", {
+    skip_if_not_installed("marginaleffects")
+    skip_if_not_installed("collapse")
+    old.options <- options(marginaleffects_model_classes = "communityPGLMM")
+    on.exit(options(old.options))
+    q <- function(x) suppressWarnings(x)
+    pr <- as.data.frame(q(marginaleffects::predictions(m, newdata = grid, re.form = NA)))
+    expect_equal(pr$estimate, plogis(unname(p[, "Y_hat"])), tolerance = 0.05)
+    expect_equal(pr$conf.low, plogis(unname(p[, "lower"])), tolerance = 0.1)
+    # the slope on the scale of the link: that of the linear predictor
+    sl <- as.data.frame(q(marginaleffects::avg_slopes(m, variables = "x", type = "link", re.form = NA)))
+    expect_equal(sl$estimate, m$B[[2]], tolerance = 0.05)
+    expect_equal(c(sl$conf.low, sl$conf.high), unname(confint(m)["x", ]), tolerance = 0.1)
+    expect_false("p.value" %in% names(sl))
+    # conditional on the random effects
+    r <- q(marginaleffects::avg_slopes(m, variables = "x"))
+    expect_true(r$conf.low < r$estimate && r$estimate < r$conf.high)
+    # no tests of the coefficients
+    expect_true(all(is.na(as.data.frame(marginaleffects::hypotheses(m))$p.value)))
+  })
+})
+
+test_that("parameters::model_parameters() has the values of the summary", {
+  skip_on_cran()
+  skip_if_not_installed("parameters")
+  b <- compat_data()
+  d <- b$d
+  set.seed(4)
+  d$cnt <- ifelse(runif(nrow(d)) < 0.3, 0, rpois(nrow(d), exp(0.3 + 0.4 * d$x)))
+  m <- qpglmm(cnt ~ x + (1 | sp__) + (1 | site), data = d, family = "poisson", ziformula = ~ x,
+              cov_ranef = list(sp = b$phy))
+  p <- parameters::model_parameters(m)
+  expect_s3_class(p, "parameters_model")
+  expect_output(print(p), "Zero-Inflation")
+  p <- as.data.frame(p)
+  zi <- p$Component == "zero_inflated"
+  random <- p$Effects == "random"
+  expect_equal(p$Coefficient[!zi & !random], unname(m$B[, 1]))
+  expect_equal(p$p[!zi & !random], unname(m$B.pvalue[, 1]))
+  expect_equal(p$Coefficient[zi], unname(m$zi.coef))
+  expect_equal(p$Coefficient[random], sqrt(VarCorr(m)$Variance))
+  expect_equal(p$Group[random], c("sp", "sp__", "site"))
+  e <- as.data.frame(parameters::model_parameters(m, effects = "fixed", component = "conditional",
+                                                  exponentiate = TRUE, ci = 0.9))
+  expect_equal(e$Coefficient, unname(exp(m$B[, 1])))
+  expect_equal(e$CI_low, unname(exp(confint(m, parm = "fixed", level = 0.9)[, 1])))
+})
+
+test_that("performance::r2() stops", {
+  skip_if_not_installed("performance")
+  b <- compat_data()
+  m <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = b$d)
+  expect_error(performance::r2(m), "rr2")
 })
 
 test_that("marginaleffects gives the same slopes and predictions as with lmer() and glmer()", {

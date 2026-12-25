@@ -44,6 +44,11 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `bayes = TRUE` with `sparse_method = "flow"`: `offset()` is now available.
 * Errors, warnings and messages start with a colored symbol (a red `x`, a yellow `!` or a cyan `i`) in consoles that support colors, when the package cli is installed; `options(phyr.color = FALSE)` turns it off. Their text and classes do not change.
 
+* Models fitted with `bayes = TRUE` work with emmeans, marginaleffects and effects (also `ggeffects::ggemmeans()` and `ggeffects::ggeffect()`), which stopped before. emmeans and marginaleffects use samples of the posterior, the same ones each time, and give credible intervals without p-values, as for brms models (they need the coda and collapse packages for this).
+* `tidy(exponentiate = TRUE)` gives odds ratios or ratios of means, with their intervals, as broom.mixed. The argument was ignored without a message, so that e.g. `gtsummary::tbl_regression(fit, exponentiate = TRUE)` showed the coefficients on the scale of the link function.
+* `tidy(effects = "ran_vals")` gives the values of the random effects, and `augment()` the data with the fitted values and residuals, or predictions to new data, as broom.mixed.
+* `parameters::model_parameters()` works with `pglmm()` models, and with it `sjPlot::tab_model()` and `sjPlot::plot_model()`; modelsummary gives a name to each random term.
+
 ## Faster
 
 * `pglmm()` with spatial (`pglmm_mesh()`) or temporal (`pglmm_ar1()`) terms: the checks for better local optima of each range and `rho` stop when they return to the solution already found, which makes these fits about 5 to 25% faster with the same results (log-likelihoods within 0.001 in 2332 simulated data sets).
@@ -66,6 +71,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Bug fixes
 
+* `performance::r2()` stops and points to `rr2::R2()`: it gave the squared correlation of the data and the fitted values, as for a model without random terms.
 * `ziformula`: a warning when the standard errors of its coefficients are smaller than possible, i.e. smaller than if the zeros from zero inflation were known. With `bayes = TRUE`, the credible intervals were ten times too narrow, without a warning, for some 0/1 data; with `repulsion = TRUE`, some fits are at a degenerate solution. `ML.init = TRUE` does not start INLA from such fits.
 * `bayes = TRUE`: `bayes_options = list(quantiles = )` was an error after the fit; `predict(se.fit = TRUE)` and `interval` at new times or sites of `pglmm_ar1()` and `pglmm_mesh()` terms were `NA`; `marginal.summ = "mode"` gave warnings about `NaN`; `plot_bayes()` shows the coefficients of `ziformula`.
 * `pglmm_mesh()` with coordinates named as other variables of the data (e.g. a covariate `x` and a response `y`): `predict()` took these as the locations of the sites, an error. They are not used, with a message.

@@ -32,12 +32,21 @@ Estimated marginal means and contrasts with \code{emmeans::emmeans()}, marginal
 effects and predictions with the marginaleffects package (e.g.
 \code{marginaleffects::avg_slopes()}, \code{marginaleffects::predictions()}), and
 effect plots with \code{effects::Effect()} and \code{effects::allEffects()} work with
-models fitted with \code{bayes = FALSE}. They use the fixed effects and their
+these models. They use the fixed effects and their
 covariance matrix, with the random effects at zero, as for \code{lme4} models;
 with marginaleffects, use \code{re.form = NA} for predictions without the random
 effects (the default, \code{re.form = NULL}, gives predictions conditional on the
 estimated random effects for the levels in the data). Degrees of freedom are
 asymptotic (z tests), as with \code{glmmTMB()}.
+
+For models fitted with \code{bayes = TRUE}, emmeans and marginaleffects use samples of the
+posterior, as for models of brms and rstanarm, and give credible
+intervals without p-values (emmeans: medians and highest posterior density
+intervals, which need the coda package; marginaleffects: with \code{re.form = NULL}, from the
+joint posterior of the fixed and random effects; more than the 1000 samples with
+e.g. \code{nsamp = 4000}; it needs the collapse package). The samples are the same ones each time. effects uses the
+posterior means and covariance matrix, so its intervals are symmetric on
+the scale of the link function.
 
 marginaleffects accepts only the model classes it knows: until it knows
 those of phyr, set \code{options(marginaleffects_model_classes = "communityPGLMM")}
@@ -50,7 +59,11 @@ of the terms with \code{car::Anova()} and of linear hypotheses with
 likelihood ratio tests with \code{lmtest::lrtest()}; model selection and
 averaging with \code{MuMIn::dredge()} (with \code{options(na.action = "na.fail")}),
 \code{MuMIn::model.sel()} and \code{MuMIn::model.avg()}, which keep the random terms
-of the global model in all the submodels.
+of the global model in all the submodels. For models fitted with \code{bayes = TRUE}, \code{car::Anova()}, \code{car::linearHypothesis()}, \code{multcomp::glht()} and
+\code{lmtest::coeftest()} also run, but their p-values come from the posterior means and
+covariance matrix as if these were maximum likelihood estimates: use credible
+intervals (e.g. of \code{pairs(emmeans::emmeans(fit, "x"))}) instead. Tests and
+comparisons that need the likelihood stop.
 
 Plots and tables of predictions with ggeffects: \code{ggeffects::ggpredict()}
 and \code{ggeffects::predict_response()} (with its default \code{margin = "mean_reference"}) use \code{predict()} (phyr has a method for the ggeffects
@@ -75,9 +88,19 @@ intervals).
 \code{ggeffects::ggemmeans()} (\code{margin = "marginalmeans"}) works through
 emmeans.
 
-performance does not know these models: \code{performance::r2()} and
-\code{performance::icc()} do not give the values of mixed models. For R2 of these
-models, use \code{rr2::R2()}.
+Tables of the estimates: with \link[=tidy.communityPGLMM]{tidy()}, those of gtsummary, and with
+\code{parameters::model_parameters()}, those of modelsummary and \code{sjPlot::tab_model()}.
+The random terms are standard deviations, with credible intervals for \code{bayes = TRUE};
+\code{model_parameters(ci_random = TRUE)} adds the profile likelihood intervals of
+models fitted with \code{bayes = FALSE}, which need several fits. For zero-inflated models,
+modelsummary needs \code{shape = component + term ~ model}, as for \code{glmmTMB()}.
+
+performance does not know the variances of these models: \code{performance::icc()} gives
+\code{NA}, and \code{performance::r2()} an error. For R2 of these models, use \code{rr2::R2()}.
+
+visreg does not work with these models, and \code{jtools::effect_plot()} shows the
+predictions for the first level of the random terms, not for the population: use
+ggeffects.
 }
 \examples{
 # community data: abundance of each species at each site

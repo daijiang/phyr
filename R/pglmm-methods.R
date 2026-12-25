@@ -365,7 +365,10 @@ pglmm_update_env <- function(fit.call, envs) {
 #' log-likelihood of INLA as `logLik`, with `DIC` and `WAIC`.
 #'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].
-#' @param effects The rows to return: `"fixed"`, `"ran_pars"` or both. For
+#' @param effects The rows to return: `"fixed"`, `"ran_pars"` (variances and
+#'   correlations of the random terms), or both (default), and `"ran_vals"` (the values
+#'   of [ranef()] for each level, with their conditional, or posterior, standard deviations as
+#'   `std.error`, and a column `level`). For
 #'   zero-inflated models, the fixed effects include the coefficients of zero
 #'   inflation (logit scale; those of `ziformula`, or with `bayes = FALSE` the
 #'   intercept of a constant zi), and a column `component` tells them
@@ -375,6 +378,12 @@ pglmm_update_env <- function(fit.call, envs) {
 #'   `broom.mixed`, see Details).
 #' @param conf.int Add confidence intervals (`conf.low`, `conf.high`)?
 #' @param conf.level Their confidence level.
+#' @param exponentiate Exponentiate the fixed effects and their confidence
+#'   intervals (odds ratios of binomial models with the logit link, ratios of means with the
+#'   log link; for zero-inflated models, also the odds ratios of the coefficients of
+#'   zero inflation)? The standard errors are those of the exponentiated values (delta
+#'   method), the statistics and p-values those of the coefficients, as
+#'   `broom.mixed`. With `bayes = TRUE`, the exponential of the posterior mean.
 #' @param ... Ignored.
 #' @return A data frame.
 #' @examples
@@ -405,8 +414,9 @@ pglmm_update_env <- function(fit.call, envs) {
 #' @method tidy communityPGLMM
 #' @export
 tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = FALSE,
-                                conf.level = 0.95, labels = c("phyr", "broom.mixed"), ...) {
-  effects <- match.arg(effects, several.ok = TRUE)
+                                conf.level = 0.95, labels = c("phyr", "broom.mixed"),
+                                exponentiate = FALSE, ...) {
+  effects <- match.arg(effects, c("fixed", "ran_pars", "ran_vals"), several.ok = TRUE)
   labels <- match.arg(labels)
   out <- list()
   ci <- if (conf.int) {
@@ -443,6 +453,16 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
         z$conf.high <- unname(zi.ci[, 2])
       }
       out$zi <- z
+    }
+    if (isTRUE(exponentiate)) {
+      # (as broom.mixed: the standard errors by the delta method, and the
+      # statistics and p-values of the coefficients)
+      out <- lapply(out, function(d) {
+        d$estimate <- exp(d$estimate)
+        d$std.error <- d$std.error * d$estimate
+        for (v in intersect(c("conf.low", "conf.high"), names(d))) d[[v]] <- exp(d[[v]])
+        d
+      })
     }
   }
   if ("ran_pars" %in% effects) {
@@ -486,12 +506,106 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
     }
     out$ran_pars <- r
   }
+  if ("ran_vals" %in% effects) {
+    out$ran_vals <- pglmm_tidy_ran_vals(x, conf.int, conf.level, labels)
+    # (the column level, as broom.mixed: missing for the other rows)
+    out <- lapply(out, function(d) {
+      if (is.null(d$level)) d$level <- rep(NA_character_, nrow(d))
+      d[c("effect", "group", "level", setdiff(names(d), c("effect", "group", "level")))]
+    })
+  }
   comp <- if (!is.null(out$zi)) rep(ifelse(names(out) == "zi", "zi", "cond"), vapply(out, nrow, 1L))
   out <- do.call(rbind, unname(out))
   if (!is.null(comp)) out <- cbind(out[1], component = comp, out[-1], stringsAsFactors = FALSE)
   rownames(out) <- NULL
   out
 }
+
+# The rows of tidy(effects = "ran_vals"): the values of ranef(), with their
+# conditional (or posterior) standard deviations. The credible intervals of
+# ranef() are at 95%; those of other levels, and the confidence intervals, are
+# estimate +/- z sd
+pglmm_tidy_ran_vals <- function(x, conf.int, conf.level, labels) {
+  r <- as.data.frame(ranef(x, condVar = TRUE))
+  out <- data.frame(effect = rep("ran_vals", nrow(r)), group = if (labels == "phyr") r$component else r$grpvar,
+                    level = r$grp, term = r$term, estimate = r$condval,
+                    std.error = if (is.null(r$condsd)) rep(NA_real_, nrow(r)) else r$condsd,
+                    statistic = rep(NA_real_, nrow(r)), p.value = rep(NA_real_, nrow(r)),
+                    stringsAsFactors = FALSE)
+  if (conf.int) {
+    if (!is.null(r$lower) && isTRUE(all.equal(conf.level, 0.95))) {
+      out$conf.low <- r$lower
+      out$conf.high <- r$upper
+    } else {
+      z <- stats::qnorm((1 + conf.level) / 2)
+      out$conf.low <- out$estimate - z * out$std.error
+      out$conf.high <- out$estimate + z * out$std.error
+    }
+  }
+  out
+}
+
+#' Data with the fitted values and residuals of a pglmm
+#'
+#' `augment()` adds the fitted values and residuals to the data of a model fitted by
+#' [pglmm()] or [pglmm_compare()], or the predictions to new data, as
+#' `broom.mixed::augment()` for `lme4` and `glmmTMB` models.
+#'
+#' @param x A model fitted by [pglmm()] or [pglmm_compare()].
+#' @param data The data of the fit (one row for each observation used, e.g. to
+#'   keep columns that are not in the model). By default, the variables of the model.
+#' @param newdata New data to predict, instead of `data`.
+#' @param type.predict Scale of `.fitted` and `.fixed`, see `type` of
+#'   [predict()][predict.communityPGLMM()]: `"link"` (default, as `broom.mixed`) or
+#'   `"response"`.
+#' @param type.residuals Type of `.resid`, see
+#'   [residuals()][residuals.communityPGLMM()] (by default, its default).
+#' @param se_fit Add the standard errors of `.fitted` (`.se.fit`)?
+#' @param ... Other arguments of [predict()][predict.communityPGLMM()] for
+#'   `newdata`, e.g. `re.form` and `allow.new.levels`.
+#' @return A data frame: the data with the columns `.fitted` (with the random
+#'   effects), `.se.fit` (with `se_fit = TRUE`), and for the data of the fit, `.resid` and
+#'   `.fixed` (the fitted values without the random effects).
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' head(augment(fit))
+#' @importFrom generics augment
+#' @method augment communityPGLMM
+#' @export
+augment.communityPGLMM <- function(x, data = NULL, newdata = NULL, type.predict = c("link", "response"),
+                                   type.residuals = NULL, se_fit = FALSE, ...) {
+  type.predict <- match.arg(type.predict)
+  values <- function(p) as.numeric(if (is.list(p)) p$fit[, 1] else p[, 1])
+  if (!is.null(newdata)) {
+    p <- predict(x, newdata = newdata, type = type.predict, se.fit = se_fit, ...)
+    out <- as.data.frame(newdata)
+    out$.fitted <- values(p)
+    if (se_fit) out$.se.fit <- as.numeric(p$se.fit)
+    return(out)
+  }
+  x <- pglmm_na_strip(x)
+  n <- nrow(x$X)
+  if (is.null(data)) {
+    data <- get_data.communityPGLMM(x)
+    keep <- pglmm_kept_rows(x)
+    if (!is.null(keep) && nrow(data) != n) data <- data[keep, , drop = FALSE]
+  }
+  out <- as.data.frame(data)
+  if (nrow(out) != n) {
+    phyr_abort("data has ", nrow(out), " rows, but the model was fitted to ", n, " observations. To predict ",
+               "other data, use newdata.")
+  }
+  p <- predict(x, type = type.predict, se.fit = se_fit)
+  out$.fitted <- values(p)
+  if (se_fit) out$.se.fit <- as.numeric(p$se.fit)
+  out$.resid <- as.numeric(if (is.null(type.residuals)) residuals(x) else residuals(x, type = type.residuals))
+  out$.fixed <- values(predict(x, type = type.predict, re.form = NA))
+  out
+}
+
+#' @importFrom generics augment
+#' @export
+generics::augment
 
 #' @rdname tidy.communityPGLMM
 #' @method glance communityPGLMM
