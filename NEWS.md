@@ -17,7 +17,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `pglmm_predicted_values(gaussian.pred = "tip_rm")` gives leave-one-out predictions with `bayes = TRUE` too; it returned the fitted values without a message (#50).
 * New function `pglmm_posterior_draws()`: draws from the joint posterior of the parameters of models fitted with `bayes = TRUE` (#90).
 * `pglmm_plot_ranef()` and `plot_data()` find the species and site variables from the random terms when they are not called `sp` and `site` (#65).
-* `?pglmm` and the vignette explain overdispersion in zero-inflated poisson and binomial models, to which `1|obs` is not added (#48).
+* `pglmm()` and `pglmm_compare()` add the observation-level term `1|obs` to zero-inflated poisson models and zero-inflated binomial models with trials, as to poisson and binomial models (#48). Overdispersion was taken for zero inflation, with standard errors that were too small. **The estimates of these models change**: `add.obs.re = FALSE` gives the previous ones (and those of `glmmTMB()`). With `bayes = FALSE`, the term is integrated out by quadrature, as the Laplace approximation breaks down for it (15% of the fits of simulated overdispersed binomial data failed with `(1 | sp@site)`). With `bayes = TRUE`, it is not added to zero-inflated poisson models with unequal `weights`.
 
 ## Changes in results
 

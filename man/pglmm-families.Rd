@@ -70,8 +70,11 @@ for all observations (as \code{glmmTMB(ziformula = ~1)}), or depends on covariat
 (\code{ziformula}), and is estimated with the other
 parameters (element \code{zi} of the fitted model, and \code{theta} for the negative
 binomial), with the Laplace approximation; \code{fitted()} and \code{predict(type =
-  "response")} give the mean of \eqn{y}{y}, \eqn{(1 - zi) \mu}{(1 - zi) mu}. No
-observation-level random term is added.
+  "response")} give the mean of \eqn{y}{y}, \eqn{(1 - zi) \mu}{(1 - zi) mu}. The
+observation-level term \code{1|obs} is added to zero-inflated poisson models, as to poisson models
+(\code{add.obs.re = FALSE} gives the model of \code{glmmTMB()}); it acts on the count
+part. With \code{bayes = TRUE}, it is not added to models with \code{weights} that are not all
+one, for which INLA is not reliable.
 
 "zeroinflated.binomial" is the binomial distribution (logit link) with zero inflation:
 \eqn{y = 0}{y = 0} with the probability \code{zi}, and from the binomial distribution with
@@ -81,8 +84,8 @@ is \eqn{(1 - zi) p}{(1 - zi) p} (as \code{glmmTMB(family = binomial, ziformula =
 response is given as for binomial models; with 0/1 data, the zero inflation is hardly
 distinguishable from a lower \eqn{p}{p}. As for the other zero-inflated families, with
 \code{bayes = FALSE}, \code{zi} is estimated with the other parameters with the Laplace
-approximation (element \code{zi} of the fitted model). No observation-level random term is
-added.
+approximation (element \code{zi} of the fitted model). The observation-level term
+\code{1|obs} is added when there is more than one trial, as to binomial models.
 
 With \code{bayes = TRUE}, the zero-inflated families are the "zeroinflated...1" likelihoods
 of INLA, with the same parameters (with INLA's prior on \code{zi}, normal with mean -1 and

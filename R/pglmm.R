@@ -211,12 +211,10 @@
 #'   For poisson data, and binomial data with more than one trial (\code{cbind(successes,
 #'   failures)}, or proportions with the numbers of trials as \code{weights}), we add an
 #'   observation-level random term \code{1|obs} by default via \code{add.obs.re = TRUE} (not
-#'   for binary data, where it cannot be estimated, nor for the other families, most of which
-#'   have a dispersion parameter that accounts for overdispersion). The zero-inflated poisson and
-#'   binomial families have neither: when the counts that are not extra zeros are overdispersed, the
-#'   zero inflation is overestimated and the standard errors are too small. Use
-#'   \code{"zeroinflated.nbinomial"} for counts, or add an observation-level term to the
-#'   formula, e.g. \code{(1 | sp@site)} with one observation for each species and site.
+#'   for binary data, where it cannot be estimated, nor for the other families, whose
+#'   dispersion parameter accounts for overdispersion). The same holds for the zero-inflated poisson and
+#'   binomial families: without \code{1|obs}, overdispersion of the counts that are not
+#'   extra zeros is taken for zero inflation, and the standard errors are too small.
 #'   See [pglmm-families] for the parameters, links and likelihoods of each family.
 #' @param cov_ranef A named list of covariance matrices of random terms. The names should be the
 #'   group variables that are used as random terms with specified covariance matrices
@@ -285,14 +283,16 @@
 #'   \code{(1|sp__@site) + (1|sp@site__) + (1|sp__@site__)}, then you should set the
 #'   repulsion to be something like \code{c(TRUE, FALSE, TRUE, TRUE)} (length of 4).
 #' @param add.obs.re Whether to add an observation-level random term \code{1|obs} for poisson
-#'   models and binomial models with more than one trial (not for binary data, nor for the
-#'   other families; see \code{family} for overdispersion in zero-inflated models). Normally it would
+#'   models and binomial models with more than one trial, zero-inflated or not (not for binary data, nor for the
+#'   other families, whose dispersion parameter accounts for overdispersion). Normally it would
 #'   be a good idea to add this to account for overdispersion, so \code{add.obs.re = TRUE} by
 #'   default. It is not added when a nested term without
 #'   phylogeny already has one level per observation, e.g. \code{(1 | sp@site)} with one
 #'   observation for each species and site (it is then the observation-level term); a nested
 #'   term with a phylogeny, e.g. \code{(1 | sp__@site)}, does not add \code{(1 | sp@site)}, so
-#'   \code{1|obs} is added. Such an observation-level nested term cannot be estimated with
+#'   \code{1|obs} is added. (In zero-inflated models with \code{bayes = FALSE}, leave such a term out of the
+#'   formula: \code{1|obs} is the same term, estimated more accurately, see
+#'   \code{method}.) Such an observation-level nested term cannot be estimated with
 #'   gaussian data (it is confounded with the residual variance) and binary data: with
 #'   \code{bayes = FALSE}, it is dropped from the model, with a warning and a message; for the
 #'   families with a dispersion parameter (e.g. negative binomial, Gamma, beta), it overlaps
@@ -1298,6 +1298,14 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     pglmm_cor_check_model(re.parsed$cor.pairs, family, bayes, sparse, has.sv, laplace)
     if (bayes) pglmm_cor_check_shift(re.parsed$cor.pairs, data)
   }
+  # (INLA gives wrong estimates of 1|obs and of the zero inflation of
+  # zero-inflated poisson models with weights that are not all one: zi of 0.03
+  # instead of 0.27 in 8 of 12 simulated data sets, right without 1|obs)
+  if (bayes && prep_re && family == "zeroinflated.poisson" && isTRUE(add.obs.re) && pglmm_unequal_weights(data)) {
+    add.obs.re <- FALSE
+    phyr_inform("The observation-level term 1|obs is not added to zero-inflated poisson models with weights and ",
+                "bayes = TRUE, for which INLA is not reliable.", class = "phyr_message_obs_term")
+  }
   # the terms of the model, stored in the fitted model (named by term), so
   # that methods (ranef(), predict()) do not need to parse the term names
   data <- pglmm_drop_unused_levels(formula, data)
@@ -1818,8 +1826,11 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'   (\code{ziformula}), and is estimated with the other
 #'   parameters (element \code{zi} of the fitted model, and \code{theta} for the negative
 #'   binomial), with the Laplace approximation; \code{fitted()} and \code{predict(type =
-#'   "response")} give the mean of \eqn{y}{y}, \eqn{(1 - zi) \mu}{(1 - zi) mu}. No
-#'   observation-level random term is added.
+#'   "response")} give the mean of \eqn{y}{y}, \eqn{(1 - zi) \mu}{(1 - zi) mu}. The
+#'   observation-level term \code{1|obs} is added to zero-inflated poisson models, as to poisson models
+#'   (\code{add.obs.re = FALSE} gives the model of \code{glmmTMB()}); it acts on the count
+#'   part. With \code{bayes = TRUE}, it is not added to models with \code{weights} that are not all
+#'   one, for which INLA is not reliable.
 #'
 #'   "zeroinflated.binomial" is the binomial distribution (logit link) with zero inflation:
 #'   \eqn{y = 0}{y = 0} with the probability \code{zi}, and from the binomial distribution with
@@ -1829,8 +1840,8 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'   response is given as for binomial models; with 0/1 data, the zero inflation is hardly
 #'   distinguishable from a lower \eqn{p}{p}. As for the other zero-inflated families, with
 #'   \code{bayes = FALSE}, \code{zi} is estimated with the other parameters with the Laplace
-#'   approximation (element \code{zi} of the fitted model). No observation-level random term is
-#'   added.
+#'   approximation (element \code{zi} of the fitted model). The observation-level term
+#'   \code{1|obs} is added when there is more than one trial, as to binomial models.
 #'
 #'   With \code{bayes = TRUE}, the zero-inflated families are the "zeroinflated...1" likelihoods
 #'   of INLA, with the same parameters (with INLA's prior on \code{zi}, normal with mean -1 and
@@ -1945,7 +1956,11 @@ NULL
 #'   and nested terms, \code{repulsion} and \code{random.effects} are supported (except a
 #'   singular covariance matrix of the observations, see \code{random.effects}). The mode of
 #'   the random effects
-#'   (including the observation-level term \code{1|obs}) is found by Newton iterations. The
+#'   (including the observation-level term \code{1|obs}) is found by Newton iterations. (In the
+#'   zero-inflated poisson and binomial families, \code{1|obs} is integrated out of the density of each
+#'   observation by numerical quadrature instead: the effect of an observed zero can have two
+#'   modes, an extra zero or a zero of the count distribution, where the Laplace
+#'   approximation breaks down. \code{weights} then multiply the integrated log density.) The
 #'   variances of the random terms are estimated first with the fixed effects at the mode
 #'   (as \code{glmer(nAGQ = 0)}); this is the final fit with \code{REML = TRUE}, where the
 #'   fixed effects are integrated out (as \code{glmmTMB(REML = TRUE)}) and their covariance

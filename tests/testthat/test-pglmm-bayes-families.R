@@ -200,14 +200,19 @@ test_that("ML.init and weights for the families other than gaussian, binomial an
     expect_equal(b1$B, b0$B, tolerance = 1e-2)
   }
   # (zero-inflated binomial models also have a maximum likelihood fit)
-  zb <- expect_silent(fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "zeroinflated.binomial",
-                                ML.init = TRUE))
+  expect_no_warning(suppressMessages(
+    zb <- fit_bayes(cbind(succ, fail) ~ x + (1 | sp__), s, family = "zeroinflated.binomial",
+                    ML.init = TRUE, add.obs.re = FALSE)))
   mlz <- suppressMessages(pglmm(cbind(succ, fail) ~ x + (1 | sp__), data = s$d, cov_ranef = list(sp = s$phy),
-                                family = "zeroinflated.binomial"))
+                                family = "zeroinflated.binomial", add.obs.re = FALSE))
   expect_equal(exp(-zb$s2.init), unname(pmax(mlz$s2r, 1e-4)), tolerance = 1e-6)
   # weights of zero-inflated models (they were an error): as with bayes = FALSE
   ml <- suppressMessages(pglmm(zi ~ x + (1 | sp__), data = s$d, cov_ranef = list(sp = s$phy),
-                               family = "zeroinflated.poisson", REML = FALSE, weights = w))
+                               family = "zeroinflated.poisson", REML = FALSE, weights = w,
+                               add.obs.re = FALSE))
+  # (1|obs is not added with weights, for which INLA is not reliable)
+  expect_message(pglmm(zi ~ x + (1 | sp__), data = s$d, cov_ranef = list(sp = s$phy), bayes = TRUE,
+                       family = "zeroinflated.poisson", weights = w), "1\\|obs is not added")
   bw <- fit_bayes(zi ~ x + (1 | sp__), s, family = "zeroinflated.poisson", weights = s$d$w)
   expect_equal(unname(bw$B), unname(ml$B[, 1]), tolerance = 0.15)
   expect_equal(bw$zi, ml$zi, tolerance = 0.1)
@@ -261,7 +266,7 @@ test_that("zero-inflated models with repulsion start from the ML fit, with cmin 
   bo <- list(num.threads = "1:1")
   fit <- function(...) {
     suppressMessages(pglmm(f, data = d, family = "zeroinflated.poisson", cov_ranef = list(sp = tr),
-                           repulsion = TRUE, ...))
+                           repulsion = TRUE, add.obs.re = FALSE, ...))
   }
   ml <- fit()
   m <- fit(bayes = TRUE, bayes_options = bo)

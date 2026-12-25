@@ -665,19 +665,26 @@ pglmm_is_obs_term <- function(t, terms, data) {
 
 # Whether the model has the observation-level term 1|obs (terms of
 # pglmm_parse_re()): poisson models and binomial models with more than one
-# trial (cbind(successes, failures)), with add.obs.re = TRUE, unless a nested
+# trial (cbind(successes, failures)), zero-inflated or not, with add.obs.re = TRUE, unless a nested
 # intercept without phylogeny (e.g. 1|sp@site) already has one level per
 # observation. Shows the messages of earlier versions.
 pglmm_re_obs <- function(terms, data, formula, family, add.obs.re = TRUE) {
   resp <- tryCatch(model.response(model.frame(pglmm_nobars(formula), data, na.action = NULL)),
                    error = function(e) NULL)
   trials <- pglmm_has_trials(resp, data)
-  if (!(family == "poisson" || (family == "binomial" && trials))) return(FALSE)
+  zi <- family %in% pglmm_obs_integrated_families
+  count <- sub("^zeroinflated.", "", family)
+  if (!(count == "poisson" || (count == "binomial" && trials))) return(FALSE)
   obs.term <- any(vapply(terms, pglmm_is_obs_term, TRUE, terms = terms, data = data))
   if (obs.term) {
     if (add.obs.re) {
       phyr_inform("It seems that you specified an observation-level random term already, e.g. ",
                   "(1|sp@site); we will set 'add.obs.re' to FALSE.",
+                  if (zi) {
+                    paste0(" For zero-inflated models, leave this term out of the formula instead: pglmm() then adds ",
+                           "the same term as 1|obs, and integrates it out more accurately (fits with ",
+                           "the term in the formula can fail).")
+                  },
                   class = "phyr_message_obs_term")
     }
     return(FALSE)
@@ -689,7 +696,7 @@ pglmm_re_obs <- function(terms, data, formula, family, add.obs.re = TRUE) {
   if (add.obs.re) {
     phyr_inform("We add an observation-level random term '1|obs' for poisson and binomial data.",
     class = "phyr_message_obs_term")
-  } else {
+  } else if (!(zi && pglmm_unequal_weights(data))) { # (see pglmm_fit())
     phyr_inform("For poisson and binomial data, it would be a good idea to add an observation-level random term (add.obs.re = TRUE).",
     class = "phyr_message_obs_term")
   }
@@ -800,6 +807,12 @@ pglmm_formula_env <- function(formula, env) {
 # The prior weights of the rows of data (after rows were dropped), or NULL
 pglmm_prior_weights <- function(data) {
   if (is.null(data) || ".pglmm_weights" %nin% names(data)) NULL else data$.pglmm_weights
+}
+
+# whether the data have prior weights that are not all one
+pglmm_unequal_weights <- function(data) {
+  w <- pglmm_prior_weights(data)
+  !is.null(w) && any(w != 1, na.rm = TRUE)
 }
 
 # The arguments tree and tree_site of pglmm() and pglmm_plot_ranef(),

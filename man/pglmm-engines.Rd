@@ -109,7 +109,11 @@ inverse. The time to fit a model thus grows about linearly with the number of sp
 and nested terms, \code{repulsion} and \code{random.effects} are supported (except a
 singular covariance matrix of the observations, see \code{random.effects}). The mode of
 the random effects
-(including the observation-level term \code{1|obs}) is found by Newton iterations. The
+(including the observation-level term \code{1|obs}) is found by Newton iterations. (In the
+zero-inflated poisson and binomial families, \code{1|obs} is integrated out of the density of each
+observation by numerical quadrature instead: the effect of an observed zero can have two
+modes, an extra zero or a zero of the count distribution, where the Laplace
+approximation breaks down. \code{weights} then multiply the integrated log density.) The
 variances of the random terms are estimated first with the fixed effects at the mode
 (as \code{glmer(nAGQ = 0)}); this is the final fit with \code{REML = TRUE}, where the
 fixed effects are integrated out (as \code{glmmTMB(REML = TRUE)}) and their covariance

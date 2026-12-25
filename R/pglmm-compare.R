@@ -125,7 +125,7 @@
 #'   "non-zero" part of the model.
 #' @param phy A phylogenetic tree as an object of class "phylo".
 #' @param add.obs.re Whether to add an observation-level random term `1|obs`
-#'   for Poisson data and binomial data with more than one trial (a
+#'   for Poisson data and binomial data with more than one trial, zero-inflated or not (a
 #'   non-phylogenetic variance, which accounts for overdispersion). The default
 #'   is \code{TRUE}, as in \code{pglmm()}: without it, overdispersion is absorbed
 #'   by the phylogenetic variance, which inflates the phylogenetic signal and its

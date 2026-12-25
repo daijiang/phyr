@@ -68,13 +68,22 @@ pglmm_laplace_prep <- function(setup, X, Y, size, family, has.obs, offset = NULL
   if (is.null(spec)) phyr_abort("internal error: no Laplace code for family ", family)
   # wt: prior weights (not for binomial models); Zz: the model matrix of the
   # ziformula of zero-inflated families (NULL: a constant zi)
-  fam.funs <- if (is.null(Zz)) spec$laplace(Y, size, wt) else spec$laplace(Y, size, wt, Zz)
+  # (obs.integrated: 1|obs is integrated out in the family, whose fam() and
+  # dphi() have its variance s2 as the last element of phi)
+  obs.integrated <- has.obs && family %in% pglmm_obs_integrated_families
+  fam.funs <- if (obs.integrated) {
+    spec$laplace(Y, size, wt, Zz, obs = TRUE)
+  } else if (is.null(Zz)) {
+    spec$laplace(Y, size, wt)
+  } else {
+    spec$laplace(Y, size, wt, Zz)
+  }
   disp.lower <- if (!is.null(spec$disp)) spec$disp$lower
   if (!is.null(Zz)) {
     # 1 / theta (negative binomial), then the coefficients of the ziformula
     disp.lower <- c(disp.lower[-length(disp.lower)], rep(-Inf, ncol(Zz)))
   }
-  list(pre = setup, X = X, Y = Y, size = size, family = family, has.obs = has.obs,
+  list(pre = setup, X = X, Y = Y, size = size, family = family, has.obs = has.obs, obs.integrated = obs.integrated,
        n = nrow(X), p = ncol(X), nt = max(setup$term.of.col), Qmult = Qmult, fam = fam.funs$fam,
        const = fam.funs$const, dphi = fam.funs$dphi, spec = spec, has.disp = !is.null(spec$disp),
        # the dispersion parameters (e.g. 1 / theta; for zero-inflated families,
@@ -82,6 +91,16 @@ pglmm_laplace_prep <- function(setup, X, Y, size, family, has.obs, offset = NULL
        ndisp = length(disp.lower), disp.lower = disp.lower,
        nzi = if (is.null(Zz)) 0L else ncol(Zz),
        offset = if (is.null(offset)) 0 else offset)
+}
+
+# The mode of a fit with 1|obs integrated out in the family, with the values that
+# the Laplace approximation has for 1|obs: o (its posterior mean, s2 g), eta with o, and the
+# weights w given o, such that w / (1 + s2 w) are those of the integrated density
+pglmm_laplace_obs_mode <- function(current, s2) {
+  current$o <- s2 * current$g
+  current$eta <- current$eta + current$o
+  current$w <- current$w / pmax(1 - s2 * current$w, 1e-10)
+  current
 }
 
 # Q v for the precision matrix Q of the random effects of setup (with
@@ -127,17 +146,20 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
   p <- lap$p
   n.terms <- lap$nt
   theta <- abs(unname(sd.terms[seq_len(n.terms)]))
-  s2 <- if (lap$has.obs) unname(sd.terms[n.terms + 1])^2 else 0
+  s2.obs <- if (lap$has.obs) unname(sd.terms[n.terms + 1])^2 else 0
+  # (1|obs integrated out in the family: s2 is one of its parameters, and there is no o)
+  s2 <- if (lap$obs.integrated) 0 else s2.obs
+  phi.fam <- if (lap$obs.integrated) c(phi, s2.obs) else phi
   theta.col <- theta[setup$term.of.col]
   point <- function(beta, v, o) {
     eta <- as.vector(X %*% beta) + pglmm_spmv(Z, theta.col * v) + o + lap$offset
-    fam.at <- lap$fam(eta, phi)
+    fam.at <- lap$fam(eta, phi.fam)
     Qv <- lap$Qmult(v)
     pen.logp <- fam.at$logp - 0.5 * sum(v * Qv) - (if (s2 > 0) 0.5 * sum(o^2) / s2 else 0)
     if (!is.finite(pen.logp)) pen.logp <- -Inf
     c(fam.at, list(eta = eta, Qv = Qv, pen = pen.logp, beta = beta, v = v, o = o))
   }
-  current <- pglmm_laplace_start(point, beta, theta, s2, phi, lap, state, fit.beta)
+  current <- pglmm_laplace_start(point, beta, theta, s2, phi.fam, lap, state, fit.beta)
   M <- setup$M
   G <- NULL
   converged <- FALSE
@@ -285,8 +307,11 @@ pglmm_laplace_start <- function(point, beta, theta, s2, phi, lap, state, fit.bet
   close.to <- function(theta0) !is.null(theta0) && all(abs(log(change.of(theta0))) < 0.7)
   path <- state$path
   if (!is.null(path) && path$fit.beta == fit.beta && close.to(path$theta)) {
-    change <- c(if (!fit.beta) beta - path$beta, theta - path$theta, if (lap$has.obs) s2 - path$s2,
-                if (lap$has.disp) phi - path$phi, lap$field.par - path$field.par)
+    # (phi: with s2 last when 1|obs is integrated out in the family)
+    idx.disp <- seq_len(lap$ndisp)
+    s2.obs <- if (lap$obs.integrated) phi[lap$ndisp + 1L] else s2
+    change <- c(if (!fit.beta) beta - path$beta, theta - path$theta, if (lap$has.obs) s2.obs - path$s2,
+                if (lap$has.disp) phi[idx.disp] - path$phi, lap$field.par - path$field.par)
     current <- point(if (fit.beta) path$beta + as.vector(path$d.beta %*% change) else beta,
                      path$v + as.vector(path$d.v %*% change),
                      if (s2 > 0) path$o + as.vector(path$d.o %*% change) else rep(0, lap$n))
@@ -504,7 +529,10 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
   Z <- setup$Z
   n.terms <- lap$nt
   theta <- abs(unname(sd.terms[seq_len(n.terms)]))
-  s2 <- if (lap$has.obs) unname(sd.terms[n.terms + 1])^2 else 0
+  s2.obs <- if (lap$has.obs) unname(sd.terms[n.terms + 1])^2 else 0
+  # (1|obs integrated out in the family: s2 is one of its parameters, and there is no o)
+  s2 <- if (lap$obs.integrated) 0 else s2.obs
+  phi.fam <- if (lap$obs.integrated) c(phi, s2.obs) else phi
   theta.col <- theta[setup$term.of.col]
   current <- mode$cur
   w <- current$w
@@ -596,7 +624,7 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
     }, 1)
   }))
   grad.s2 <- NULL
-  if (lap$has.obs) {
+  if (lap$has.obs && !lap$obs.integrated) {
     o <- current$o
     grad.s2 <- if (s2 > 0) {
       0.5 * sum(o^2) / s2^2 + sum(lo * o) / s2^2 + 0.5 * sum(w.tilde^2 * (dZ + qi)) - 0.5 * sum(w.tilde)
@@ -607,11 +635,15 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
   grad.phi <- NULL
   if (lap$has.disp) {
     # (one column of grad.phi and wphi for each dispersion parameter)
-    dg.dphi <- if (!is.null(lap$dphi)) lap$dphi(current$eta, phi)
+    dg.dphi <- if (!is.null(lap$dphi)) lap$dphi(current$eta, phi.fam)
     grad.phi <- if (is.null(dg.dphi)) {
       rep(NA_real_, lap$ndisp)
     } else {
       dg.dphi$lphi + colSums(dD.dw * as.matrix(dg.dphi$wphi)) + colSums(zeta * as.matrix(dg.dphi$gphi))
+    }
+    if (lap$obs.integrated) {
+      grad.s2 <- grad.phi[lap$ndisp + 1L]
+      grad.phi <- grad.phi[seq_len(lap$ndisp)]
     }
   }
   list(theta = grad.theta, s2 = grad.s2, beta = if (!fit.beta) as.vector(crossprod(X, u)), phi = grad.phi,
@@ -647,7 +679,10 @@ pglmm_laplace_curvature <- function(mode, sd.terms, lap, state, fit.beta, phi = 
   cols.X <- seq_len(p)
   n.terms <- lap$nt
   theta <- abs(unname(sd.terms[seq_len(n.terms)]))
-  s2 <- if (lap$has.obs) unname(sd.terms[n.terms + 1])^2 else 0
+  s2.obs <- if (lap$has.obs) unname(sd.terms[n.terms + 1])^2 else 0
+  # (1|obs integrated out in the family: s2 is one of its parameters, and there is no o)
+  s2 <- if (lap$obs.integrated) 0 else s2.obs
+  phi.fam <- if (lap$obs.integrated) c(phi, s2.obs) else phi
   theta.col <- theta[setup$term.of.col]
   current <- mode$cur
   v <- current$v
@@ -665,19 +700,25 @@ pglmm_laplace_curvature <- function(mode, sd.terms, lap, state, fit.beta, phi = 
   a <- lapply(seq_len(n.terms), function(k) pglmm_spmv(Z, only(k, v)))
   rhs <- lapply(seq_len(n.terms), function(k) only(k, Zg))
   q.columns <- lapply(a, function(x) 2 * x)
-  if (lap$has.obs) {
+  d.phi <- if (lap$has.disp && !is.null(lap$dphi)) lap$dphi(current$eta, phi.fam)
+  if (lap$obs.integrated) {
+    # (s2 changes the score at a given eta, as phi)
+    g.s2 <- d.phi$gphi[, lap$ndisp + 1L]
+    a <- c(a, list(numeric(lap$n)))
+    rhs <- c(rhs, list(theta.col * pglmm_sptmv(Z, g.s2)))
+    q.columns <- c(q.columns, list(g))
+  } else if (lap$has.obs) {
     a <- c(a, list(g))
     rhs <- c(rhs, list(0))
     q.columns <- c(q.columns, list(g))
   }
   info.phi <- NULL
   if (lap$has.disp) {
-    d.phi <- if (!is.null(lap$dphi)) lap$dphi(current$eta, phi)
     if (is.null(d.phi)) return(NULL)
-    g.phi <- as.matrix(d.phi$gphi)
+    g.phi <- as.matrix(d.phi$gphi)[, seq_len(lap$ndisp), drop = FALSE]
     for (k in seq_len(lap$ndisp)) {
       h <- 1e-4 * max(abs(phi[k]), 1e-2)
-      up <- lap$dphi(current$eta, replace(phi, k, phi[k] + h))
+      up <- lap$dphi(current$eta, replace(phi.fam, k, phi[k] + h))
       if (is.null(up)) return(NULL)
       info.phi <- c(info.phi, abs(up$lphi[k] - d.phi$lphi[k]) / h)
       a <- c(a, list(numeric(lap$n)))
@@ -714,6 +755,7 @@ pglmm_laplace_curvature <- function(mode, sd.terms, lap, state, fit.beta, phi = 
       idx.phi <- n.terms + lap$has.obs + seq_len(lap$ndisp)
       rhs.b[, idx.phi] <- rhs.b[, idx.phi] + crossprod(X, g.phi / denom)
     }
+    if (lap$obs.integrated) rhs.b[, n.terms + 1L] <- rhs.b[, n.terms + 1L] + crossprod(X, g.s2)
     G.solve <- tryCatch(solve(G, cbind(rhs.b, cross)), error = function(e) NULL)
     if (is.null(G.solve)) return(NULL)
     d.beta <- G.solve[, seq_len(n.par), drop = FALSE]
@@ -737,7 +779,7 @@ pglmm_laplace_curvature <- function(mode, sd.terms, lap, state, fit.beta, phi = 
     d.o[, at.s2] <- d.o[, at.s2] + g / denom
     if (lap$has.disp) d.o[, idx.phi] <- d.o[, idx.phi] + s2 * g.phi / denom
   }
-  state$path <- list(fit.beta = fit.beta, theta = theta, s2 = s2, phi = phi, field.par = lap$field.par,
+  state$path <- list(fit.beta = fit.beta, theta = theta, s2 = s2.obs, phi = phi, field.par = lap$field.par,
                      beta = current$beta, v = v, o = current$o, d.v = d.v, d.beta = d.beta, d.o = d.o)
   out
 }
@@ -1341,6 +1383,7 @@ pglmm_engine_laplace <- function(model) {
   pglmm_laplace_warn_degenerate(X, B.se[, 1], mode$cur$w)
 
   current <- mode$cur
+  if (lap$obs.integrated) current <- pglmm_laplace_obs_mode(current, unname(sd.terms[q])^2)
   theta <- unname(sd.terms[seq_len(n.terms)])
   u <- unname(theta[setup$term.of.col] * current$v)
   u.obs <- if (has.obs) unname(current$o)

@@ -133,7 +133,7 @@ test_that("parameters::model_parameters() has the values of the summary", {
   set.seed(4)
   d$cnt <- ifelse(runif(nrow(d)) < 0.3, 0, rpois(nrow(d), exp(0.3 + 0.4 * d$x)))
   m <- qpglmm(cnt ~ x + (1 | sp__) + (1 | site), data = d, family = "poisson", ziformula = ~ x,
-              cov_ranef = list(sp = b$phy))
+              cov_ranef = list(sp = b$phy), add.obs.re = FALSE)
   p <- parameters::model_parameters(m)
   expect_s3_class(p, "parameters_model")
   expect_output(print(p), "Zero-Inflation")
@@ -393,7 +393,7 @@ test_that("emmeans component = \"zi\" and ggeffects zero-inflated predictions of
     e$Salamanders
   })
   p <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = ~mined,
-              REML = FALSE)
+              REML = FALSE, add.obs.re = FALSE)
   g <- glmmTMB::glmmTMB(count ~ spp + mined + (1 | site), S, family = poisson, ziformula = ~mined)
   # (component was ignored: the means of the conditional model)
   e1 <- as.data.frame(emmeans::emmeans(p, ~mined, component = "zi"))
@@ -401,7 +401,8 @@ test_that("emmeans component = \"zi\" and ggeffects zero-inflated predictions of
   expect_equal(e1$emmean, e2$emmean, tolerance = 1e-4)
   expect_equal(e1$SE, e2$SE, tolerance = 1e-4)
   expect_error(suppressMessages(emmeans::emmeans(p, ~mined, component = "response")))
-  p1 <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", REML = FALSE)
+  p1 <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", REML = FALSE,
+               add.obs.re = FALSE)
   g1 <- glmmTMB::glmmTMB(count ~ spp + mined + (1 | site), S, family = poisson, ziformula = ~1)
   e <- as.data.frame(emmeans::emmeans(p1, ~1, component = "zi"))
   expect_equal(e$emmean, unname(glmmTMB::fixef(g1)$zi), tolerance = 1e-4)

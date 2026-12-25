@@ -140,12 +140,10 @@ Binomial data can be either presence/absence, or a two-column array of 'successe
 For poisson data, and binomial data with more than one trial (\code{cbind(successes,
 failures)}, or proportions with the numbers of trials as \code{weights}), we add an
 observation-level random term \code{1|obs} by default via \code{add.obs.re = TRUE} (not
-for binary data, where it cannot be estimated, nor for the other families, most of which
-have a dispersion parameter that accounts for overdispersion). The zero-inflated poisson and
-binomial families have neither: when the counts that are not extra zeros are overdispersed, the
-zero inflation is overestimated and the standard errors are too small. Use
-\code{"zeroinflated.nbinomial"} for counts, or add an observation-level term to the
-formula, e.g. \code{(1 | sp@site)} with one observation for each species and site.
+for binary data, where it cannot be estimated, nor for the other families, whose
+dispersion parameter accounts for overdispersion). The same holds for the zero-inflated poisson and
+binomial families: without \code{1|obs}, overdispersion of the counts that are not
+extra zeros is taken for zero inflation, and the standard errors are too small.
 See \link{pglmm-families} for the parameters, links and likelihoods of each family.}
 
 \item{sp.var, site.var}{The names of the variables of the species (y-axis of the image) and of

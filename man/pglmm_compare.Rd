@@ -87,7 +87,7 @@ out of the likelihood with the Laplace approximation too (as \code{glmmTMB(REML 
 Ignored if \code{bayes = TRUE} (except by the fit of \code{ML.init}, see \code{\link[=pglmm_control]{pglmm_control()}}).}
 
 \item{add.obs.re}{Whether to add an observation-level random term \code{1|obs}
-for Poisson data and binomial data with more than one trial (a
+for Poisson data and binomial data with more than one trial, zero-inflated or not (a
 non-phylogenetic variance, which accounts for overdispersion). The default
 is \code{TRUE}, as in \code{pglmm()}: without it, overdispersion is absorbed
 by the phylogenetic variance, which inflates the phylogenetic signal and its

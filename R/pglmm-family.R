@@ -630,8 +630,9 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
     zi = function(value) if (is.nb) value[-1] else value,
     # the mean of y, from the mean mu of the count distribution
     response = function(mu, value) (1 - (if (is.nb) value[-1] else value)) * mu,
-    laplace = function(Y, size, wt = NULL, Zz = NULL) {
+    laplace = function(Y, size, wt = NULL, Zz = NULL, obs = FALSE) {
       count.lap <- count.spec$laplace(Y, size, wt)
+      if (obs) return(pglmm_zi_laplace_obs(Zz, count, count.lap$const, Y, size, wt))
       w.prior <- if (is.null(wt)) rep(1, length(Y)) else wt
       rows.zero <- which(Y == 0)
       w.pos.sum <- sum(w.prior[Y > 0])
@@ -910,6 +911,80 @@ pglmm_zi_laplace_x <- function(Zz, kind, count.lap, w.prior, rows.zero, rows.pos
       list(lphi = c(dc$lphi + d$lq, lg), gphi = cbind(d$gq, gg), wphi = cbind(d$wq, wg))
     }
   )
+}
+
+# The families whose observation-level term 1|obs is integrated out of the
+# density of each observation (pglmm_zi_laplace_obs())
+pglmm_obs_integrated_families <- c("zeroinflated.poisson", "zeroinflated.binomial")
+
+# Laplace code of the zero-inflated poisson and binomial families with the
+# observation-level term 1|obs (o ~ N(0, s2)). The density of a zero as a
+# function of o can have two modes (an extra zero, o about 0; a zero of the
+# count distribution, o very negative), where the Laplace approximation of the
+# integral over o breaks down (the log-likelihood goes to infinity as
+# 1 + s2 w goes to 0: 15% of the fits of simulated overdispersed binomial data
+# failed, and glmmTMB gives NA). So o is integrated out by adaptive
+# quadrature in the density of each observation (family_zi_obs_cpp()), and s2
+# is a parameter of the family: the last element of phi in fam() and dphi(),
+# after the odds of zero inflation, or the coefficients of the ziformula (Zz).
+# The Laplace approximation is then only over the other random terms.
+# From the score g and w (minus the second derivative) of the integrated log
+# density, the posterior mean of o given eta is s2 g and its variance
+# s2 (1 - s2 w) (see pglmm_laplace_obs_mode()).
+# Prior weights multiply the integrated log density, as if the observation
+# were repeated, each time with its own o.
+pglmm_zi_laplace_obs <- function(Zz, count, const, Y, size, wt) {
+  kind <- match(count, c("poisson", "nbinomial", "binomial")) - 1L
+  Y <- as.numeric(Y)
+  size <- if (count == "binomial") as.numeric(size) else 1
+  if (is.null(wt)) wt <- 1
+  # (51 nodes: with 25, the errors for standard deviations of about 2 or more, 1e-4 of
+  # the log-likelihood, made it rough, and a few fits took hundreds of iterations)
+  quadrature <- pglmm_gauss_hermite(51)
+  constant <- is.null(Zz)
+  zi.offset <- attr(Zz, "zi.offset")
+  if (is.null(zi.offset)) zi.offset <- 0
+  if (!constant) Zz <- as.matrix(Zz)
+  evaluate <- function(eta, phi) {
+    last <- length(phi)
+    if (constant) { # (the odds z of zero inflation: dzi / dz = (1 - zi)^2)
+      z <- phi[1]
+      l1zi <- -log1p(z)
+      lzi <- if (z > 0) log(z) + l1zi else -Inf
+      ldz <- 2 * l1zi
+    } else {
+      eta.zi <- as.vector(Zz %*% phi[-last]) + zi.offset
+      lzi <- stats::plogis(eta.zi, log.p = TRUE)
+      l1zi <- stats::plogis(-eta.zi, log.p = TRUE)
+      ldz <- lzi + l1zi
+    }
+    family_zi_obs_cpp(kind, eta, Y, size, lzi, l1zi, ldz, wt, phi[last], quadrature$nodes, quadrature$lweights)
+  }
+  list(
+    fam = function(eta, phi) evaluate(eta, phi)[c("g", "w", "dw", "logp")],
+    const = const,
+    dphi = function(eta, phi) {
+      d <- evaluate(eta, phi)
+      if (constant) return(list(lphi = c(sum(d$lz), d$ls), gphi = cbind(d$gz, d$gs), wphi = cbind(d$wz, d$ws)))
+      list(lphi = c(as.vector(crossprod(Zz, d$lz)), d$ls), gphi = cbind(d$gz * Zz, d$gs), wphi = cbind(d$wz * Zz, d$ws))
+    }
+  )
+}
+
+# The K nodes of the Gauss-Hermite quadrature for N(0, 1), and the logs of
+# their weights (Golub and Welsch 1969: eigenvalues of the Jacobi matrix)
+pglmm_gauss_hermite <- function(K) {
+  J <- matrix(0, K, K)
+  k <- seq_len(K - 1)
+  J[cbind(k, k + 1)] <- J[cbind(k + 1, k)] <- sqrt(k)
+  e <- eigen(J, symmetric = TRUE)
+  # (the weights from the orthonormal polynomials at the nodes: the squares of
+  # the eigenvectors are inaccurate for the smallest ones)
+  polynomials <- matrix(1, K, K)
+  for (j in k) {
+    polynomials[, j + 1] <- (e$values * polynomials[, j] - (if (j > 1) sqrt(j - 1) * polynomials[, j - 1] else 0)) / sqrt(j)
+  }
+  list(nodes = e$values, lweights = -log(rowSums(polynomials^2)))
 }
 
 # The family and the ziformula of pglmm(ziformula = ), as in glmmTMB: NULL

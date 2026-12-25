@@ -457,7 +457,7 @@ test_that("vcov(full = TRUE) of zero-inflated models: with the coefficients of z
     e$Salamanders
   })
   p <- qpglmm(count ~ mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = ~mined,
-              REML = FALSE)
+              REML = FALSE, add.obs.re = FALSE)
   g <- glmmTMB::glmmTMB(count ~ mined + (1 | site), S, family = poisson, ziformula = ~mined)
   V <- vcov(p, full = TRUE)
   expect_equal(rownames(V), c("(Intercept)", "minedno", "zi~(Intercept)", "zi~minedno"))

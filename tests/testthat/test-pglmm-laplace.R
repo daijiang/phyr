@@ -301,8 +301,10 @@ test_that("nested phylogenetic terms give the same fits as glmmTMB for all famil
   cov2 <- list(sp = phy, site = phys)
 
   fit_both <- function(lab, f, fam, cov, rep = FALSE, std = "diag") {
+    # (1|obs of zero-inflated models is not estimated with the Laplace approximation)
+    add.obs <- !identical(fam, "zeroinflated.poisson")
     m <- quiet(pglmm(f, d, family = fam, cov_ranef = cov, repulsion = rep, REML = FALSE,
-                     standardize_cov = std))
+                     standardize_cov = std, add.obs.re = add.obs))
     # glmmTMB has no nested phylogenetic terms: the same model is given to it
     # with the covariance matrices of phyr's dense design (prep_dat_pglmm()),
     # each nested term as one random effect per observation with the n x n
@@ -310,7 +312,7 @@ test_that("nested phylogenetic terms give the same fits as glmmTMB for all famil
     # sp__@site: the phylogenetic covariance of the two species for two
     # observations at the same site, zero otherwise). N is dense, so this only
     # works for small data; it checks the likelihood of phyr's sparse code.
-    dp <- quiet(prep_dat_pglmm(f, d, cov, rep, TRUE, if (is.character(fam)) fam else fam$family,
+    dp <- quiet(prep_dat_pglmm(f, d, cov, rep, TRUE, if (is.character(fam)) fam else fam$family, add.obs.re = add.obs,
                                standardize_cov = std))
     re <- dp$random.effects
     env <- globalenv() # where glmmTMB finds the matrices of propto()

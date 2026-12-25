@@ -62,7 +62,7 @@ test_that("zero-inflated poisson and negative binomial models with bayes = FALSE
   d$g <- factor(1)
   for (cnt in c("poisson", "nbinomial")) {
     m <- qpglmm(y ~ x + (1 | sp__) + (1 | site), d, paste0("zeroinflated.", cnt), cov_ranef = list(sp = phy),
-                REML = FALSE)
+                REML = FALSE, add.obs.re = FALSE)
     g <- glmmTMB::glmmTMB(y ~ x + (1 | spf) + propto(0 + spf | g, C) + (1 | site), data = d, ziformula = ~1,
                           family = if (cnt == "poisson") poisson else glmmTMB::nbinom2)
     expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
@@ -90,13 +90,13 @@ test_that("zero-inflated binomial models give the estimates of glmmTMB(family = 
   d$f <- d$n - d$s
   d$p <- d$s / d$n
   m <- qpglmm(cbind(s, f) ~ x + (1 | sp__), d, "zeroinflated.binomial", cov_ranef = list(sp = phy),
-              REML = FALSE)
+              REML = FALSE, add.obs.re = FALSE)
   # (it was only available with bayes = TRUE)
   expect_equal(m$family, "zeroinflated.binomial")
   expect_gt(m$zi, 0.1)
   # proportions with the numbers of trials as weights: the same model
   mw <- qpglmm(p ~ x + (1 | sp__), d, "zeroinflated.binomial", cov_ranef = list(sp = phy),
-               REML = FALSE, weights = n)
+               REML = FALSE, weights = n, add.obs.re = FALSE)
   expect_equal(mw$logLik, m$logLik, tolerance = 1e-8)
   expect_equal(mw$zi, m$zi, tolerance = 1e-6)
   # methods: the mean proportion is (1 - zi) p
@@ -214,7 +214,7 @@ test_that("ziformula gives the estimates of glmmTMB(ziformula = )", {
   # the zero inflation, as glmmTMB (they were conditional on them: 3% smaller)
   expect_equal(unname(m$B.se[, 1]), unname(sqrt(diag(vcov(tm)$cond))), tolerance = 1e-3)
   m1 <- qpglmm(yp ~ x + (1 | sp__), d, "zeroinflated.poisson", cov_ranef = list(sp = zd$phy),
-               REML = TRUE)
+               REML = TRUE, add.obs.re = FALSE)
   t1 <- glmmTMB::glmmTMB(yp ~ x + propto(0 + spf | g, C) + (1 | spf), data = d, family = poisson(),
                          ziformula = ~1, REML = TRUE)
   expect_equal(unname(m1$B.se[, 1]), unname(sqrt(diag(vcov(t1)$cond))), tolerance = 1e-3)
@@ -362,7 +362,7 @@ test_that("zero-inflated models: predictions of the mean with the uncertainty of
   nd <- S[c(1, 100, 500, 640), ]
   for (zf in list(~mined, ~1)) {
     p <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = zf,
-                REML = FALSE)
+                REML = FALSE, add.obs.re = FALSE)
     g <- glmmTMB::glmmTMB(count ~ spp + mined + (1 | site), S, family = poisson, ziformula = zf)
     # (the standard errors of the mean (1 - zi) mu left out the uncertainty of
     # zi: up to 30% too small)
@@ -387,7 +387,8 @@ test_that("zero-inflated models: predictions of the mean with the uncertainty of
     expect_equal(td$estimate[td$component == "zi"], unname(glmmTMB::fixef(g)$zi), tolerance = 1e-4)
   }
   # REML: the delta method with the covariances of b and zi (J V)
-  p <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = ~mined, REML = TRUE)
+  p <- qpglmm(count ~ spp + mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = ~mined, REML = TRUE,
+              add.obs.re = FALSE)
   g <- glmmTMB::glmmTMB(count ~ spp + mined + (1 | site), S, family = poisson, ziformula = ~mined,
                         REML = TRUE)
   V <- vcov(g, full = TRUE)
@@ -418,7 +419,7 @@ test_that("ziformula: offsets, and variables missing from newdata", {
   S$o <- runif(nrow(S), -1, 1)
   for (zf in list(~ mined + offset(o), ~ 1 + offset(o))) {
     p <- qpglmm(count ~ mined + (1 | site), S, family = "zeroinflated.poisson", ziformula = zf,
-                REML = FALSE)
+                REML = FALSE, add.obs.re = FALSE)
     g <- glmmTMB::glmmTMB(count ~ mined + (1 | site), S, family = poisson, ziformula = zf)
     expect_equal(p$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
     expect_equal(unname(p$zi.coef), unname(glmmTMB::fixef(g)$zi), tolerance = 1e-4)
@@ -442,4 +443,98 @@ test_that("degenerate solutions of the Laplace approximation give a warning", {
   expect_warning(pglmm_laplace_warn_degenerate(X, c(0.2, 3e-5), rep(1, 100)), "degenerate solution")
   expect_no_warning(pglmm_laplace_warn_degenerate(X, c(0.2, 0.1), rep(1, 100)))
   expect_no_warning(pglmm_laplace_warn_degenerate(X, c(NA, NA), rep(1, 100)))
+})
+
+test_that("1|obs of zero-inflated models: the integrated log densities and their derivatives", {
+  set.seed(1)
+  n <- 24
+  eta <- rnorm(n, 0, 1.5)
+  Zz <- cbind(1, rnorm(n))
+  y <- list(poisson = c(rep(0, 10), rpois(n - 11, 3), 400), binomial = c(rep(0, 10), rbinom(n - 10, 8, 0.5)))
+  difference <- function(f, h = 1e-4) (f(h) - f(-h)) / (2 * h)
+  for (fam in names(y)) for (s2 in c(0.01, 0.5, 4)) {
+    Y <- y[[fam]]
+    phi <- c(-1, 0.3, s2)
+    zi <- plogis(as.vector(Zz %*% phi[1:2]))
+    lap <- phyr:::pglmm_family_spec(paste0("zeroinflated.", fam))$laplace(Y, rep(8, n), NULL, Zz, obs = TRUE)
+    exact <- vapply(seq_len(n), function(i) {
+      lf <- function(o) if (fam == "poisson") dpois(Y[i], exp(eta[i] + o), log = TRUE) else dbinom(Y[i], 8, plogis(eta[i] + o), log = TRUE)
+      # (a fine grid around the mode)
+      mode <- optimize(function(o) lf(o) - o^2 / (2 * s2), c(-30, 30), maximum = TRUE, tol = 1e-8)$maximum
+      o <- mode + seq(-12, 12, length.out = 4001) * min(sqrt(s2), if (Y[i] > 100) 0.05 else Inf)
+      l <- lf(o) + dnorm(o, 0, sqrt(s2), log = TRUE)
+      log.density <- max(l) + log(sum(exp(l - max(l))) * (o[2] - o[1]))
+      if (Y[i] == 0) log(zi[i] + (1 - zi[i]) * exp(log.density)) else log1p(-zi[i]) + log.density
+    }, 1)
+    # (the errors of the quadrature increase with s2, but are far smaller than those of the estimates)
+    tol <- if (s2 > 1) 1e-2 else 1e-4
+    f <- lap$fam(eta, phi)
+    expect_equal(f$logp + lap$const, sum(exact), tolerance = 1e-7)
+    at <- function(e = 0, k = 1, h = 0) lap$fam(eta + e, replace(phi, k, phi[k] + h))
+    expect_equal(sum(f$g), difference(function(h) at(h)$logp), tolerance = 1e-5)
+    expect_equal(f$w, -difference(function(h) at(h)$g), tolerance = 1e-5)
+    expect_equal(f$dw, difference(function(h) at(h)$w), tolerance = tol)
+    d <- lap$dphi(eta, phi)
+    for (k in 1:3) {
+      step <- if (k == 3) 1e-3 * s2 else 1e-4
+      expect_equal(d$lphi[k], difference(function(h) at(0, k, h)$logp, step), tolerance = 1e-4)
+      expect_equal(unname(d$gphi[, k]), difference(function(h) at(0, k, h)$g, step), tolerance = tol)
+      expect_equal(unname(d$wphi[, k]), difference(function(h) at(0, k, h)$w, step), tolerance = tol)
+    }
+    # without the term: the zero-inflated density
+    plain <- phyr:::pglmm_family_spec(paste0("zeroinflated.", fam))$laplace(Y, rep(8, n), NULL, Zz)$fam(eta, phi[1:2])
+    zero <- lap$fam(eta, c(phi[1:2], 0))
+    expect_equal(zero[c("g", "w", "dw", "logp")], plain[c("g", "w", "dw", "logp")], tolerance = 1e-10)
+  }
+})
+
+test_that("1|obs is added to zero-inflated poisson and binomial models (#48)", {
+  overdispersed <- function(seed, count) {
+    set.seed(seed)
+    d <- expand.grid(sp = paste0("p", 1:20), site = paste0("s", 1:15))
+    n <- nrow(d)
+    d$x <- rnorm(n)
+    eta <- 0.4 * d$x + rnorm(20, 0, 0.5)[d$sp] + rnorm(15, 0, 0.4)[d$site] + rnorm(n, 0, 0.8)
+    present <- rbinom(n, 1, 0.75)
+    d$y <- present * (if (count == "poisson") rpois(n, exp(0.7 + eta)) else rbinom(n, 8, plogis(eta)))
+    d$f <- 8 - d$y
+    d
+  }
+  f <- list(poisson = y ~ x + (1 | sp) + (1 | site), binomial = cbind(y, f) ~ x + (1 | sp) + (1 | site))
+  for (count in names(f)) {
+    # (seed 2002: the Laplace approximation of the term, as (1 | sp@site), fails for the binomial data)
+    d <- overdispersed(2002, count)
+    fam <- paste0("zeroinflated.", count)
+    expect_message(m <- pglmm(f[[count]], d, fam), "1\\|obs")
+    without <- qpglmm(f[[count]], d, fam, add.obs.re = FALSE)
+    expect_equal(m$convcode, 0)
+    expect_gt(m$logLik, without$logLik + 5)
+    expect_lt(m$zi, without$zi)
+    expect_equal(sqrt(m$s2n[["1|obs"]]), 0.8, tolerance = 0.25)
+    expect_equal(attr(logLik(m), "df"), attr(logLik(without), "df") + 1)
+    expect_output(print(m), "added by add.obs.re = TRUE")
+    # the same with REML, and other starting values
+    expect_equal(qpglmm(f[[count]], d, fam, s2.init = 1)$logLik, m$logLik, tolerance = 1e-7)
+    reml <- qpglmm(f[[count]], d, fam, REML = TRUE)
+    expect_equal(reml$B[, 1], m$B[, 1], tolerance = 0.1)
+    expect_true(all(is.finite(c(m$B.se, reml$B.se))))
+    # the effects of the observations: s2 times the score of the observation
+    re <- ranef(m, condVar = TRUE)[["1|obs"]]
+    expect_equal(nrow(re), nrow(d))
+    expect_true(all(re$se > 0))
+    expect_equal(as.vector(predict(m, type = "link")), log(m$mu[, 1]) - (if (count == "binomial") log1p(-m$mu[, 1]) else 0),
+                 tolerance = 1e-8, ignore_attr = TRUE)
+    # the profile of its variance has its maximum at the estimate
+    ci <- confint(m, parm = "1|obs")
+    expect_true(ci[1] < m$s2n[["1|obs"]] && ci[2] > m$s2n[["1|obs"]])
+    # with covariates of the zero inflation: the constant one is a special case
+    mz <- qpglmm(f[[count]], d, count, ziformula = ~x)
+    expect_gte(mz$logLik, m$logLik - 1e-6)
+    expect_true("1|obs" %in% names(mz$s2n))
+  }
+  # not for binary data; with the term in the formula, a message
+  d$b <- as.integer(d$y > 0)
+  expect_false("1|obs" %in% names(qpglmm(b ~ x + (1 | sp), d, "zeroinflated.binomial")$s2n))
+  expect_message(try(pglmm(y ~ x + (1 | sp) + (1 | sp@site), overdispersed(1, "poisson"), "zeroinflated.poisson"), silent = TRUE),
+                 "leave this term out")
 })

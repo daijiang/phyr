@@ -310,3 +310,140 @@ List family_zeros_dphi_cpp(int kind, const NumericVector& eta, double q, const I
   }
   return List::create(_["lz"] = outl, _["gz"] = outg, _["wz"] = outw, _["lq"] = lq, _["gq"] = gq, _["wq"] = wq);
 }
+
+// Zero-inflated poisson (kind 0) and binomial (kind 2) families with an
+// observation-level effect o ~ N(0, s2) integrated out of the density of each
+// observation (see pglmm_zi_laplace_obs()):
+//   P(y | eta) = zi 1(y = 0) + (1 - zi) I(eta),  I(eta) = int f(y | eta + o) N(o; 0, s2) do.
+// f is log-concave in o, so that I is computed by adaptive Gauss-Hermite
+// quadrature (nodes, lweights: of N(0, 1), the weights in logs), centred at the
+// mode of o and scaled by the curvature there. The derivatives a1 to a4 of log I
+// in eta are from M_k = I^(k) / I, the means over the nodes of f^(k) / f (with the
+// score of f minus its value c at the mode, i.e. for f exp(-c eta), which only
+// changes a1: without cancellation for counts far from their mean). As
+// dP / ds2 = P'' / 2 (the heat equation), with b_k the derivatives of log P,
+//   d log P / ds2 = (b2 + b1^2) / 2, and its derivatives in eta those of b1 and b2.
+// For y > 0, b_k = a_k. For a zero, with N_k = P^(k) / P = r M_k and r = (1 - zi) I / P,
+// they are N1, N2 - N1^2, N3 - 3 N1 N2 + 2 N1^3, and dN_k / ds2 = (N_(k+2) - N_k N2) / 2.
+// lzi, l1zi, ldz: log(zi), log(1 - zi), log(dzi / d parameter).
+// Returns g, w, dw, the sum logp (without the constants of f), and the
+// derivatives in the parameter of zi (lz, gz, wz) and in s2 (ls: sum; gs, ws).
+// [[Rcpp::export]]
+List family_zi_obs_cpp(int kind, const NumericVector& eta, const NumericVector& y, const NumericVector& size,
+                       const NumericVector& lzi, const NumericVector& l1zi, const NumericVector& ldz,
+                       const NumericVector& wt, double s2, const NumericVector& nodes,
+                       const NumericVector& lweights) {
+  const R_xlen_t n = eta.size();
+  const int K = nodes.size();
+  if (y.size() != n || lweights.size() != K) stop("family_zi_obs: lengths differ");
+  if (kind != 0 && kind != 2) stop("family_zi_obs: unknown family");
+  const Recycled sizes(size, n, "size"), lz(lzi, n, "lzi"), l1z(l1zi, n, "l1zi"), ld(ldz, n, "ldz"), wts(wt, n, "wt");
+  NumericVector g(n), w(n), dw(n), outl(n), gz(n), wz(n), gs(n), ws(n);
+  std::vector<double> h(K), m1(K), m2(K), m3(K), m4(K);
+  double logp = 0, ls = 0;
+  // log f and its derivatives in eta
+  double l0, l1, l2, l3, l4;
+  auto density = [&](double e, double yi, double ni) {
+    if (kind == 2) {
+      const double p = plogis1(e), v = p * plogis1(-e);
+      l0 = yi * e - ni * (std::max(e, 0.0) + std::log1p(std::exp(-std::fabs(e))));
+      l1 = yi - ni * p;
+      l2 = -ni * v;
+      l3 = l2 * (1 - 2 * p);
+      l4 = l2 * (1 - 6 * v);
+    } else {
+      const double m = std::exp(e);
+      l0 = yi * e - m;
+      l1 = yi - m;
+      l2 = l3 = l4 = -m;
+    }
+  };
+  for (R_xlen_t i = 0; i < n; i++) {
+    const double yi = y[i], ni = sizes[i], e = eta[i];
+    density(e, yi, ni);
+    if (!std::isfinite(l0)) { // (a trial point where eta overflows: rejected)
+      logp = R_NegInf;
+      g[i] = w[i] = dw[i] = R_NaN;
+      continue;
+    }
+    double a1, a2, a3, a4, logI;
+    if (s2 > 0) {
+      // the mode of o, where o = s2 l1(eta + o): between 0 and s2 l1(eta), by
+      // Newton steps kept in the bracket
+      double lo = std::min(0.0, s2 * l1), hi = std::max(0.0, s2 * l1), o = 0;
+      // (for counts larger than their mean, l1 = 0 at log(y): closer than s2 l1)
+      if (kind == 0 && l1 > 0) hi = std::min(hi, std::log(yi) - e);
+      for (int it = 0; it < 100; it++) {
+        const double d = l1 - o / s2;
+        if (d > 0) lo = o; else hi = o;
+        double next = o + d / (1 / s2 - l2);
+        if (!(next >= lo && next <= hi)) next = (lo + hi) / 2;
+        const double change = std::fabs(next - o);
+        o = next;
+        density(e + o, yi, ni);
+        if (change < 1e-10 * (1 + std::fabs(o))) break;
+      }
+      const double scale = 1 / std::sqrt(1 / s2 - l2), ref = l0 - o * o / (2 * s2);
+      const double center = l1;
+      double sum = 0, M1 = 0, M2 = 0, M3 = 0, M4 = 0;
+      for (int k = 0; k < K; k++) {
+        const double ok = o + scale * nodes[k];
+        density(e + ok, yi, ni);
+        const double p = std::exp(l0 - ok * ok / (2 * s2) - ref + nodes[k] * nodes[k] / 2 + lweights[k]);
+        l1 -= center;
+        const double l1s = l1 * l1;
+        sum += p;
+        M1 += p * l1;
+        M2 += p * (l2 + l1s);
+        M3 += p * (l3 + 3 * l1 * l2 + l1 * l1s);
+        M4 += p * (l4 + 4 * l1 * l3 + 3 * l2 * l2 + 6 * l1s * l2 + l1s * l1s);
+      }
+      M1 /= sum;
+      M2 /= sum;
+      M3 /= sum;
+      M4 /= sum;
+      a1 = M1 + center;
+      a2 = M2 - M1 * M1;
+      a3 = M3 - 3 * M1 * M2 + 2 * M1 * M1 * M1;
+      a4 = M4 - 4 * M1 * M3 - 3 * M2 * M2 + 12 * M1 * M1 * M2 - 6 * M1 * M1 * M1 * M1;
+      logI = ref + std::log(sum * scale) - 0.5 * std::log(s2);
+    } else {
+      a1 = l1;
+      a2 = l2;
+      a3 = l3;
+      a4 = l4;
+      logI = l0;
+    }
+    const double wi = wts[i], lc = l1z[i] + logI;
+    double L = lc;
+    if (yi == 0) {
+      const double a = std::max(lz[i], lc);
+      L = a + std::log(std::exp(lz[i] - a) + std::exp(lc - a));
+      const double r = std::exp(lc - L), M1 = a1, M2 = a2 + a1 * a1, M3 = a3 + 3 * a1 * a2 + a1 * a1 * a1,
+        M4 = a4 + 4 * a1 * a3 + 3 * a2 * a2 + 6 * a1 * a1 * a2 + a1 * a1 * a1 * a1;
+      // in zi: dL = (1 - I) / P, dN_k = - M_k I / P^2
+      const double dr = -std::exp(logI + ld[i] - 2 * L);
+      outl[i] = wi * (-std::expm1(logI)) * std::exp(ld[i] - L);
+      gz[i] = wi * M1 * dr;
+      wz[i] = -wi * dr * (M2 - 2 * r * M1 * M1);
+      const double N1 = r * M1, N2 = r * M2, N3 = r * M3, N4 = r * M4;
+      g[i] = wi * N1;
+      w[i] = -wi * (N2 - N1 * N1);
+      dw[i] = -wi * (N3 - 3 * N1 * N2 + 2 * N1 * N1 * N1);
+      ls += wi * N2 / 2;
+      gs[i] = wi * (N3 - N1 * N2) / 2;
+      ws[i] = -wi * ((N4 - N2 * N2) / 2 - N1 * (N3 - N1 * N2));
+    } else {
+      outl[i] = -wi * std::exp(ld[i] - l1z[i]);
+      g[i] = wi * a1;
+      w[i] = -wi * a2;
+      dw[i] = -wi * a3;
+      ls += wi * (a2 + a1 * a1) / 2;
+      gs[i] = wi * (a3 + 2 * a1 * a2) / 2;
+      ws[i] = -wi * (a4 + 2 * a2 * a2 + 2 * a1 * a3) / 2;
+    }
+    logp += wi * L;
+  }
+  return List::create(_["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = logp, _["lz"] = outl, _["gz"] = gz,
+                      _["wz"] = wz, _["ls"] = ls, _["gs"] = gs, _["ws"] = ws);
+}

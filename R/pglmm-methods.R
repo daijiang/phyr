@@ -1623,7 +1623,7 @@ pglmm_print_disp <- function(x, digits) {
 # that is not in its formula)
 pglmm_added_obs <- function(x) {
   is.null(x$call$random.effects) && "1|obs" %in% names(x$random.effects) &&
-    x$family %in% c("poisson", "binomial")
+    x$family %in% c("poisson", "binomial", pglmm_obs_integrated_families)
 }
 
 # title of the summary of a model fitted with bayes = FALSE
