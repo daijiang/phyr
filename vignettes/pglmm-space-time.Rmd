@@ -146,7 +146,7 @@ D <- as.matrix(dist(transect$km))
 dimnames(D) <- list(transect$site, transect$site)
 scales <- c(2, 5, 10, 15, 20, 40, 80)
 logliks <- sapply(scales, function(scale) {
-  logLik(pglmm(y ~ x + (1 | sp) + (1 | site__), data = d6, cov_ranef = list(site = exp(-D / scale)), REML = FALSE))
+  logLik(pglmm(y ~ x + (1 | sp) + (1 | site__), data = d6, cov_ranef = list(site = exp(-D / scale))))
 })
 rbind(scale = scales, logLik = logliks)
 ```
@@ -256,7 +256,7 @@ cov <- list(sp = tree,
             site = pglmm_mesh(~ X + Y, data = counts, group = "site"),
             year = pglmm_ar1(times = setNames(2011:2020, 2011:2020))) # with 2020, to predict it
 fit1 <- pglmm(count ~ temp + (1 | sp__) + (temp | sp__) + (1 | site__) + (1 | year__),
-              data = counts, family = "poisson", cov_ranef = cov, REML = FALSE)
+              data = counts, family = "poisson", cov_ranef = cov)
 fit2 <- update(fit1, . ~ . + (1 | sp__@site__))
 fit3 <- update(fit2, . ~ . + (1 | sp__@year__))
 anova(fit1, fit2, fit3)
@@ -276,7 +276,7 @@ To see what the spatial and temporal terms are worth, compare the predictions wi
 
 ```{r combined-predict}
 fit0 <- pglmm(count ~ temp + (1 | sp__) + (temp | sp__) + (1 | site) + (1 | year),
-              data = counts, family = "poisson", cov_ranef = cov["sp"], REML = FALSE)
+              data = counts, family = "poisson", cov_ranef = cov["sp"])
 # the mean poisson deviance of the predictions (smaller is better)
 prediction_error <- function(fit, new) {
   mu <- predict(fit, newdata = new, type = "response", allow.new.levels = TRUE)[, 1]

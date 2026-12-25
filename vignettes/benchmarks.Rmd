@@ -225,12 +225,12 @@ Time (seconds) and memory. glmmTMB works with the dense covariance matrix of the
 
 ## Large phylogenies
 
-The full model of the simulated data, `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)`, with the defaults of `pglmm()` (REML, the Laplace approximation for binomial and poisson models, and the sparse code):
+The full model of the simulated data, `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)`, fitted by REML (the default of `pglmm()` before phyr 1.9.9), with the Laplace approximation for binomial and poisson models and the sparse code:
 
 ```{r}
 s <- sim_data(10000)
 pglmm(pa ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = s$d,
-      family = "binomial", cov_ranef = list(sp = s$phy))
+      family = "binomial", cov_ranef = list(sp = s$phy), REML = TRUE)
 ```
 
 | Species | Observations | gaussian | binomial | poisson | Memory (GB) |
@@ -297,7 +297,7 @@ phyr was slower only for some models with a phylogenetic term of 40 species (by 
 
 ## Maximum likelihood and Bayesian fits
 
-The model `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)`, fitted by REML (`bayes = FALSE`, the default) and with INLA (`bayes = TRUE`, with its defaults: `prior = "pc.prior.auto"`, `posterior.sample = TRUE` and `return.fitted.marginals = TRUE`), for each family, with all the combinations of species and sites observed. These were run on the same computer with phyr 1.9.8, R 4.6.0, Matrix 1.7.6 and INLA 25.10.19 (with its default of 10 threads); the data were simulated with phylogenetic (variance 0.5), species (0.25), site (0.16) and nested phylogenetic (0.3) effects, a slope of 0.5, and the dispersion parameters `theta = 2`, `shape = 3`, `phi = 8` (beta) and 4 (beta-binomial), and `zi = 0.3`:
+The model `y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)`, fitted by REML (`bayes = FALSE, REML = TRUE`) and with INLA (`bayes = TRUE`, with its defaults: `prior = "pc.prior.auto"`, `posterior.sample = TRUE` and `return.fitted.marginals = TRUE`), for each family, with all the combinations of species and sites observed. These were run on the same computer with phyr 1.9.8, R 4.6.0, Matrix 1.7.6 and INLA 25.10.19 (with its default of 10 threads); the data were simulated with phylogenetic (variance 0.5), species (0.25), site (0.16) and nested phylogenetic (0.3) effects, a slope of 0.5, and the dispersion parameters `theta = 2`, `shape = 3`, `phi = 8` (beta) and 4 (beta-binomial), and `zi = 0.3`:
 
 ```{r}
 fit_reml <- pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d,

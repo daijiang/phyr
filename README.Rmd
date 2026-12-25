@@ -104,13 +104,13 @@ A linear mixed model, with confidence intervals, and a test of the phylogenetic 
 
 ```{r}
 fit <- pglmm(biomass ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site),
-             data = dat, cov_ranef = list(sp = phy), REML = FALSE)
+             data = dat, cov_ranef = list(sp = phy))
 fit
 # Wald intervals for the fixed effects, profile likelihood for the variances
 confint(fit)
 # do related species have similar biomass at the same site? likelihood ratio test
 fit0 <- pglmm(biomass ~ shade + (1 | sp__) + (1 | site),
-              data = dat, cov_ranef = list(sp = phy), REML = FALSE)
+              data = dat, cov_ranef = list(sp = phy))
 anova(fit0, fit)
 ```
 
@@ -118,7 +118,7 @@ A generalized linear mixed model for the presences:
 
 ```{r}
 pglmm(pres ~ shade + (1 | sp__) + (1 | site) + (1 | sp__@site),
-      data = dat, family = "binomial", cov_ranef = list(sp = phy), REML = FALSE)
+      data = dat, family = "binomial", cov_ranef = list(sp = phy))
 ```
 
 More examples are in the articles:
@@ -140,7 +140,7 @@ d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:20))
 d$x <- rnorm(nrow(d))
 d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x))
 fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
-             cov_ranef = list(sp = phy), REML = FALSE)
+             cov_ranef = list(sp = phy))
 ```
 
 # Citation

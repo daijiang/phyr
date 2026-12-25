@@ -96,7 +96,7 @@ Leaving out the random slope of the covariate of interest, or not centering it, 
 
 ## Families
 
-The families of `pglmm()` (and `pglmm_compare()`), with what each supports. With `bayes = FALSE` (the default), models are fitted by maximum likelihood (`REML = FALSE`) or restricted maximum likelihood (`REML = TRUE`, the default); the estimates are those of the package in the last column (checked in the tests of phyr, also for nested phylogenetic terms such as `(1 | sp__@site)`, which those packages fit only with the full covariance matrix of the observations).
+The families of `pglmm()` (and `pglmm_compare()`), with what each supports. With `bayes = FALSE` (the default), models are fitted by maximum likelihood (`REML = FALSE`, the default) or restricted maximum likelihood (`REML = TRUE`); the estimates are those of the package in the last column (checked in the tests of phyr, also for nested phylogenetic terms such as `(1 | sp__@site)`, which those packages fit only with the full covariance matrix of the observations).
 
 | `family =` | Response | Link | Estimated dispersion (element of the fit) | `bayes = FALSE` | `bayes = TRUE` | Same estimates as |
 |---|---|---|---|---|---|---|
@@ -114,7 +114,7 @@ The families of `pglmm()` (and `pglmm_compare()`), with what each supports. With
 Notes:
 
 - Prior `weights` divide the residual variance of gaussian models (as `lmer()`), are the numbers of trials of binomial, beta-binomial and zero-inflated binomial models (with proportions as response), and multiply the log-likelihood of each observation for the other families (as `glm()` and `glmmTMB()`), with `bayes = FALSE` and `bayes = TRUE`.
-- An observation-level random term `1|obs` is added to poisson models and binomial models with trials (`add.obs.re = TRUE`) to account for overdispersion; the families with a dispersion parameter do not need it. A nested term without phylogeny with one observation per combination of its grouping variables (e.g. `(1 | sp@site)`) is such a term: it replaces `1|obs`, and is dropped (with a warning) when it cannot be estimated (gaussian and binary data).
+- An observation-level random term `1|obs` is added to poisson models and binomial models with trials (`add.obs.re = TRUE`) to account for overdispersion. `glmer()` and `glmmTMB()` do not add it: use `add.obs.re = FALSE` to fit the same model. Its variance is at zero, with a message, when the data have no overdispersion; the families with a dispersion parameter do not need it. A nested term without phylogeny with one observation per combination of its grouping variables (e.g. `(1 | sp@site)`) is such a term: it replaces `1|obs`, and is dropped (with a warning) when it cannot be estimated (gaussian and binary data).
 - For the zero-inflated families, `fitted()` and `predict(type = "response")` give the mean of the response, `(1 - zi) * mu`; the random terms act on the count part. `ziformula` (see [below](#zi)) lets `zi` depend on covariates; `family = "poisson"`, `"nbinomial"` or `"binomial"` with a `ziformula` are the zero-inflated families.
 - `family` also accepts the family objects and names of glmmTMB for these families (e.g. `glmmTMB::nbinom2()`, `glmmTMB::beta_family()`, `Gamma(link = "log")`).
 - Gaussian models can have known sampling variances (`samp_var`, for phylogenetic meta-analyses; see [below](#samp-var)).
@@ -152,8 +152,8 @@ set.seed(5)
 d5 <- data.frame(sp = rep(phy$tip.label, each = 8), temp = runif(8 * nsp, 0, 10))
 u5 <- as.vector(t(chol(ape::vcv(phy, corr = TRUE))) %*% rnorm(nsp, sd = 0.5))
 d5$y <- 2 * exp(-(d5$temp - 6)^2 / 8) + rep(u5, each = 8) + rnorm(nrow(d5), sd = 0.5)
-fit_line <- pglmm(y ~ temp + (1 | sp__), data = d5, cov_ranef = list(sp = phy), REML = FALSE)
-fit_ns <- pglmm(y ~ ns(temp, 4) + (1 | sp__), data = d5, cov_ranef = list(sp = phy), REML = FALSE)
+fit_line <- pglmm(y ~ temp + (1 | sp__), data = d5, cov_ranef = list(sp = phy))
+fit_ns <- pglmm(y ~ ns(temp, 4) + (1 | sp__), data = d5, cov_ranef = list(sp = phy))
 # is the effect a straight line? (which ns() includes)
 anova(fit_line, fit_ns)
 # the curve of an average species, with its 95% confidence interval
@@ -169,7 +169,9 @@ The coefficients of a spline have no meaning one by one: test the curve as a who
 
 With `bayes = FALSE`, the binomial, poisson and other non-gaussian families are fitted with the Laplace approximation of the likelihood (see the table above for the packages with the same estimates).
 
-With `REML = TRUE` (the default), the standard errors of the fixed effects of these models include the uncertainty of the estimated variances and dispersion parameters (as glmmTMB).
+Models are fitted by maximum likelihood by default (`REML = FALSE`, since phyr 1.9.9; it was `REML = TRUE`), as in `glmmTMB()` and `lme4::glmer()`, so that the log-likelihoods and AIC of models with different fixed effects can be compared. The variances estimated by maximum likelihood are a bit too small, mostly with few levels of the grouping variables: use `REML = TRUE` when the variances are the question, e.g. to measure phylogenetic signal. It is the default of `lme4::lmer()`. The standard errors of the fixed effects include the uncertainty of the estimated variances and dispersion parameters for the non-gaussian families, with both (as glmmTMB).
+
+Few models need other settings of the optimizer or of INLA. They are the arguments of `pglmm_control()`, e.g. `pglmm(..., control = pglmm_control(optimizer = "bobyqa", s2.init = 0.1))`, and can also be given directly to `pglmm()`, as in earlier versions.
 
 Binomial and poisson models can also be fitted by penalized quasi-likelihood with `method = "PQL"`, which underestimates the variances of random terms for binary data and small counts. With `bayes = TRUE`, models are fitted by INLA.
 
@@ -248,7 +250,7 @@ New species are predicted from the phylogeny too, when `cov_ranef` of `predict()
 
 ## Marginal means, marginal effects and effect plots
 
-Models fitted with `pglmm()` work with the emmeans (estimated marginal means and contrasts), marginaleffects (slopes, comparisons and predictions averaged over the data) and effects (effect plots) packages. They use the fixed effects and their covariance matrix, with the random effects at zero, as for lme4 models (for marginaleffects, use `re.form = NA` for that; by default, its predictions include the estimated random effects). With `bayes = TRUE`, emmeans and marginaleffects give credible intervals from samples of the posterior, without p-values. Until marginaleffects knows the class of phyr models, set an option first:
+Models fitted with `pglmm()` work with the emmeans (estimated marginal means and contrasts), marginaleffects (slopes, comparisons and predictions averaged over the data) and effects (effect plots) packages. They use the fixed effects and their covariance matrix, with the random effects at zero, as for lme4 models (for marginaleffects, use `re.form = NA` for that; by default, its predictions include the estimated random effects). With `bayes = TRUE`, emmeans and marginaleffects give credible intervals from samples of the posterior, without p-values. Curves of predictions, as tables or plots, are given by `ggeffects::ggpredict()`, and, without other packages, by `predict()` with `re.form = NA`; see ``?`pglmm-packages` ``. Until marginaleffects knows the class of phyr models, set an option first:
 
 ```{r marginal}
 emmeans::emmeans(fit, ~ 1, at = list(x = c(-1, 0, 1)))
