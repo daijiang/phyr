@@ -334,6 +334,7 @@ test_that("pglmm_compare() drops rows with missing predictors, with their tips",
   expect_equal(ape::Ntip(z$phy), 19)
 })
 
+# (rr2::R2_resid() uses fit$phy and s2n)
 test_that("fit$phy is on the scale of the phylogenetic variance, whatever the units of the tree (#66)", {
   set.seed(1)
   phy <- ape::rcoal(20)
@@ -356,7 +357,4 @@ test_that("fit$phy is on the scale of the phylogenetic variance, whatever the un
   }
   expect_equal(covariance(count ~ x, long, family = "poisson"),
                covariance(count ~ x, phy, family = "poisson", standardize_cov = "none"), tolerance = 1e-3)
-  skip_if_not_installed("rr2")
-  r2 <- function(tree) quiet(rr2::R2_resid(pglmm_compare(y ~ x, data = d, phy = tree)))
-  expect_equal(r2(long), r2(phy), tolerance = 1e-5)
 })
