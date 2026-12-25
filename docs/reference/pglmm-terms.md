@@ -55,13 +55,22 @@ marginal effects and predictions with the marginaleffects package (e.g.
 and effect plots with
 [`effects::Effect()`](https://rdrr.io/pkg/effects/man/effect.html) and
 [`effects::allEffects()`](https://rdrr.io/pkg/effects/man/effect.html)
-work with models fitted with `bayes = FALSE`. They use the fixed effects
-and their covariance matrix, with the random effects at zero, as for
-`lme4` models; with marginaleffects, use `re.form = NA` for predictions
-without the random effects (the default, `re.form = NULL`, gives
-predictions conditional on the estimated random effects for the levels
-in the data). Degrees of freedom are asymptotic (z tests), as with
-`glmmTMB()`.
+work with these models. They use the fixed effects and their covariance
+matrix, with the random effects at zero, as for `lme4` models; with
+marginaleffects, use `re.form = NA` for predictions without the random
+effects (the default, `re.form = NULL`, gives predictions conditional on
+the estimated random effects for the levels in the data). Degrees of
+freedom are asymptotic (z tests), as with `glmmTMB()`.
+
+For models fitted with `bayes = TRUE`, emmeans and marginaleffects use
+samples of the posterior, as for models of brms and rstanarm, and give
+credible intervals without p-values (emmeans: medians and highest
+posterior density intervals, which need the coda package;
+marginaleffects: with `re.form = NULL`, from the joint posterior of the
+fixed and random effects; more than the 1000 samples with e.g.
+`nsamp = 4000`; it needs the collapse package). The samples are the same
+ones each time. effects uses the posterior means and covariance matrix,
+so its intervals are symmetric on the scale of the link function.
 
 marginaleffects accepts only the model classes it knows: until it knows
 those of phyr, set
@@ -90,6 +99,15 @@ selection and averaging with
 [`MuMIn::model.sel()`](https://rdrr.io/pkg/MuMIn/man/model.sel.html) and
 [`MuMIn::model.avg()`](https://rdrr.io/pkg/MuMIn/man/model.avg.html),
 which keep the random terms of the global model in all the submodels.
+For models fitted with `bayes = TRUE`,
+[`car::Anova()`](https://rdrr.io/pkg/car/man/Anova.html),
+[`car::linearHypothesis()`](https://rdrr.io/pkg/car/man/linearHypothesis.html),
+[`multcomp::glht()`](https://rdrr.io/pkg/multcomp/man/glht.html) and
+[`lmtest::coeftest()`](https://rdrr.io/pkg/lmtest/man/coeftest.html)
+also run, but their p-values come from the posterior means and
+covariance matrix as if these were maximum likelihood estimates: use
+credible intervals (e.g. of `pairs(emmeans::emmeans(fit, "x"))`)
+instead. Tests and comparisons that need the likelihood stop.
 
 Plots and tables of predictions with ggeffects:
 [`ggeffects::ggpredict()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)
@@ -117,18 +135,33 @@ typical levels of the other grouping variables.
 Models fitted with `bayes = TRUE` get credible intervals, from samples
 of the posterior (see
 [`predict.communityPGLMM()`](https://daijiang.github.io/phyr/reference/predict.communityPGLMM.md);
-with `type = "random"`, of the joint posterior, which takes a few
-seconds or more; `ci_level = NA` gives the predictions without
-intervals).
+with `type = "random"`, of the joint posterior; `ci_level = NA` gives
+the predictions without intervals).
 [`ggeffects::ggemmeans()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)
 (`margin = "marginalmeans"`) works through emmeans.
 
-performance does not know these models:
-[`performance::r2()`](https://easystats.github.io/performance/reference/r2.html)
-and
+Tables of the estimates: with
+[tidy()](https://daijiang.github.io/phyr/reference/tidy.communityPGLMM.md),
+those of gtsummary, and with
+[`parameters::model_parameters()`](https://easystats.github.io/parameters/reference/model_parameters.html),
+those of modelsummary and
+[`sjPlot::tab_model()`](https://strengejacke.github.io/sjPlot/reference/tab_model.html).
+The random terms are standard deviations, with credible intervals for
+`bayes = TRUE`; `model_parameters(ci_random = TRUE)` adds the profile
+likelihood intervals of models fitted with `bayes = FALSE`, which need
+several fits. For zero-inflated models, modelsummary needs
+`shape = component + term ~ model`, as for `glmmTMB()`.
+
+performance does not know the variances of these models:
 [`performance::icc()`](https://easystats.github.io/performance/reference/icc.html)
-do not give the values of mixed models. For R2 of these models, use
+gives `NA`, and
+[`performance::r2()`](https://easystats.github.io/performance/reference/r2.html)
+an error. For R2 of these models, use
 [`rr2::R2()`](https://rdrr.io/pkg/rr2/man/R2.html).
+
+visreg does not work with these models, and `jtools::effect_plot()`
+shows the predictions for the first level of the random terms, not for
+the population: use ggeffects.
 
 ## Examples
 
@@ -162,7 +195,7 @@ terms(fit)
 #> attr(,"response")
 #> [1] 1
 #> attr(,".Environment")
-#> <environment: 0x779d9bfcb0>
+#> <environment: 0x7511f06cb8>
 #> attr(,"predvars")
 #> list(freq, shade)
 #> attr(,"dataClasses")

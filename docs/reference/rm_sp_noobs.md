@@ -13,7 +13,7 @@ rm_sp_noobs(df, warn = FALSE)
 - df:
 
   A data frame in wide form, i.e. site by species data frame, with site
-  names as row name.
+  names as row names.
 
 - warn:
 

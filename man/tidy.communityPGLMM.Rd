@@ -11,6 +11,7 @@
   conf.int = FALSE,
   conf.level = 0.95,
   labels = c("phyr", "broom.mixed"),
+  exponentiate = FALSE,
   ...
 )
 
@@ -19,10 +20,13 @@
 \arguments{
 \item{x}{A model fitted by \code{\link[=pglmm]{pglmm()}} or \code{\link[=pglmm_compare]{pglmm_compare()}}.}
 
-\item{effects}{The rows to return: \code{"fixed"}, \code{"ran_pars"} or both. For
-zero-inflated models fitted with \code{bayes = FALSE}, the fixed effects include
-the coefficients of zero inflation (logit scale; those of \code{ziformula}, or
-the intercept of a constant zi), and a column \code{component} tells them
+\item{effects}{The rows to return: \code{"fixed"}, \code{"ran_pars"} (variances and
+correlations of the random terms), or both (default), and \code{"ran_vals"} (the values
+of \code{\link[=ranef]{ranef()}} for each level, with their conditional, or posterior, standard deviations as
+\code{std.error}, and a column \code{level}). For
+zero-inflated models, the fixed effects include the coefficients of zero
+inflation (logit scale; those of \code{ziformula}, or with \code{bayes = FALSE} the
+intercept of a constant zi), and a column \code{component} tells them
 (\code{"zi"}) from the others (\code{"cond"}), as \code{broom.mixed} for \code{glmmTMB}.}
 
 \item{conf.int}{Add confidence intervals (\code{conf.low}, \code{conf.high})?}
@@ -32,6 +36,13 @@ the intercept of a constant zi), and a column \code{component} tells them
 \item{labels}{The labels of the random terms: \code{"phyr"} (variances, labeled by the
 names of the terms) or \code{"broom.mixed"} (standard deviations, labeled as
 \code{broom.mixed}, see Details).}
+
+\item{exponentiate}{Exponentiate the fixed effects and their confidence
+intervals (odds ratios of binomial models with the logit link, ratios of means with the
+log link; for zero-inflated models, also the odds ratios of the coefficients of
+zero inflation)? The standard errors are those of the exponentiated values (delta
+method), the statistics and p-values those of the coefficients, as
+\code{broom.mixed}. With \code{bayes = TRUE}, the exponential of the posterior mean.}
 
 \item{...}{Ignored.}
 }

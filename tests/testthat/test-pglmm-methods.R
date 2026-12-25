@@ -541,3 +541,69 @@ test_that("the results have the same form for all the code paths", {
     expect_identical(dimnames(m$B.cov), list(c("(Intercept)", "x"), c("(Intercept)", "x")))
   }
 })
+
+test_that("anova() warns when a model has a lower likelihood than one with less terms", {
+  set.seed(1)
+  d <- data.frame(g = rep(letters[1:8], each = 6), h = rep(LETTERS[1:6], 8), x = rnorm(48))
+  d$y <- d$x + rnorm(8)[rep(1:8, each = 6)] + rnorm(48)
+  m1 <- pglmm(y ~ x + (1 | g), data = d, REML = FALSE)
+  m2 <- suppressMessages(pglmm(y ~ x + (1 | g) + (1 | h), data = d, REML = FALSE))
+  expect_no_warning(anova(m1, m2))
+  m2$logLik <- m1$logLik - 0.5
+  expect_warning(anova(m1, m2), "local optimum")
+})
+
+test_that("tidy(exponentiate = TRUE) and tidy(effects = \"ran_vals\") give the values of broom.mixed", {
+  skip_on_cran()
+  skip_if_not_installed("lme4")
+  skip_if_not_installed("broom.mixed")
+  set.seed(5)
+  d <- expand.grid(sp = paste0("t", 1:20), site = paste0("s", 1:8), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  d$n <- rpois(nrow(d), exp(0.5 + 0.3 * d$x + rnorm(20, 0, 0.5)[match(d$sp, unique(d$sp))] +
+                              rnorm(8, 0, 0.4)[match(d$site, unique(d$site))]))
+  m <- qpglmm(n ~ x + (1 | sp) + (1 | site), data = d, family = "poisson", REML = FALSE, add.obs.re = FALSE)
+  l <- lme4::glmer(n ~ x + (1 | sp) + (1 | site), data = d, family = poisson)
+  cols <- c("estimate", "std.error", "statistic", "p.value", "conf.low", "conf.high")
+  tm <- tidy(m, effects = "fixed", conf.int = TRUE, exponentiate = TRUE)
+  tl <- as.data.frame(broom.mixed::tidy(l, effects = "fixed", conf.int = TRUE, exponentiate = TRUE))
+  expect_equal(tm[cols], tl[cols], tolerance = 1e-3)
+  # the random terms are not exponentiated
+  expect_equal(tidy(m, exponentiate = TRUE)$estimate[3:4], VarCorr(m)$Variance[1:2])
+
+  rm <- tidy(m, effects = "ran_vals", conf.int = TRUE, labels = "broom.mixed")
+  rl <- as.data.frame(broom.mixed::tidy(l, effects = "ran_vals", conf.int = TRUE))
+  i <- match(paste(rl$group, rl$level), paste(rm$group, rm$level))
+  expect_false(anyNA(i))
+  expect_equal(rm$estimate[i], rl$estimate, tolerance = 1e-3)
+  # (the standard deviations of lme4 leave out the uncertainty of the fixed effects)
+  expect_true(all(rm$std.error[i] > 0.95 * rl$std.error))
+  expect_equal(rm$conf.low, rm$estimate - qnorm(0.975) * rm$std.error)
+  expect_equal(nrow(tidy(m, effects = c("fixed", "ran_vals"))), 2 + 28)
+
+  a <- augment(m)
+  al <- as.data.frame(suppressWarnings(broom.mixed::augment(l)))
+  expect_equal(a$.fitted, al$.fitted, tolerance = 1e-3)
+  expect_equal(a$.resid, al$.resid, tolerance = 1e-3)
+  expect_equal(a$.fixed, al$.fixed, tolerance = 1e-3)
+})
+
+test_that("augment() with missing values, other data and new data", {
+  d <- data.frame(sp = rep(paste0("t", 1:10), 4), site = rep(paste0("s", 1:4), each = 10))
+  set.seed(6)
+  d$x <- rnorm(40)
+  d$other <- seq_len(40)
+  d$y <- d$x + rnorm(10)[match(d$sp, unique(d$sp))] + rnorm(40)
+  d$y[3] <- NA
+  for (na in c("na.omit", "na.exclude")) {
+    m <- qpglmm(y ~ x + (1 | sp), data = d, na.action = na)
+    a <- augment(m, se_fit = TRUE)
+    expect_equal(a$y, d$y[-3])
+    expect_equal(a$.fitted + a$.resid, d$y[-3])
+    expect_true(all(a$.se.fit > 0))
+  }
+  expect_equal(augment(m, data = d[-3, ])$other, d$other[-3])
+  expect_error(augment(m, data = d), "newdata")
+  nd <- data.frame(sp = "t1", x = 0:1)
+  expect_equal(augment(m, newdata = nd)$.fitted, unname(predict(m, newdata = nd)[, 1]))
+})

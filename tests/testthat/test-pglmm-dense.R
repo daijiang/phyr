@@ -264,3 +264,142 @@ test_that("the dense PQL code with one random term and optimizer = \"Nelder-Mead
   expect_equal(m1$B, m2$B)
   expect_equal(m1$ss, m2$ss)
 })
+
+test_that("c++ and R code agree for nested terms that are not block-diagonal", {
+  set.seed(3)
+  nsp <- 8
+  ph <- ape::rcoal(nsp)
+  ph$tip.label <- paste0("s", 1:nsp)
+  # unbalanced data sorted by site; the size of the first site divides n
+  k <- c(3, 5, 8, 6, 4, 7, 8, 5, 6, 8, 3, 3)
+  set.seed(101)
+  dd <- do.call(rbind, lapply(seq_along(k), function(i) {
+    data.frame(site = paste0("st", i), sp = sample(ph$tip.label, k[i]))
+  }))
+  dd$x <- rnorm(nrow(dd))
+  dd$y <- rnorm(nrow(dd)) + 0.5 * dd$x
+  dd$pa <- rbinom(nrow(dd), 1, 0.5)
+  f <- y ~ x + (1 | sp__@site)
+  for (opt in c("lbfgs", "bobyqa")) {
+    m.cpp <- quiet(pglmm(f, data = dd, cov_ranef = list(sp = ph), cpp = TRUE, optimizer = opt))
+    m.r <- quiet(pglmm(f, data = dd, cov_ranef = list(sp = ph), cpp = FALSE, optimizer = opt))
+    expect_equal(m.cpp$logLik, m.r$logLik, tolerance = 1e-5)
+    expect_equal(m.cpp$B, m.r$B, tolerance = 1e-3)
+  }
+  b.cpp <- quiet(pglmm(pa ~ x + (1 | sp__@site), data = dd, family = "binomial", cov_ranef = list(sp = ph)))
+  b.r <- quiet(pglmm(pa ~ x + (1 | sp__@site), data = dd, family = "binomial", cov_ranef = list(sp = ph), cpp = FALSE))
+  expect_equal(b.cpp$B, b.r$B, tolerance = 1e-4)
+  expect_equal(b.cpp$B.se, b.r$B.se, tolerance = 1e-4)
+
+  # balanced data: the result does not depend on the order of nested terms
+  set.seed(4)
+  ns <- 6
+  ps <- ape::rcoal(ns)
+  ps$tip.label <- paste0("st", 1:ns)
+  db <- expand.grid(sp = ph$tip.label, site = ps$tip.label, stringsAsFactors = FALSE)
+  db$x <- rnorm(nrow(db))
+  db$y <- rnorm(nrow(db))
+  db$cnt <- rpois(nrow(db), 2)
+  cr <- list(sp = ph, site = ps)
+  g1 <- quiet(pglmm(y ~ x + (1 | sp__@site) + (1 | sp@site__), data = db, cov_ranef = cr))
+  g2 <- quiet(pglmm(y ~ x + (1 | sp@site__) + (1 | sp__@site), data = db, cov_ranef = cr))
+  g3 <- quiet(pglmm(y ~ x + (1 | sp__@site) + (1 | sp@site__), data = db, cov_ranef = cr, cpp = FALSE))
+  expect_equal(g1$logLik, g2$logLik, tolerance = 1e-5)
+  expect_equal(g1$logLik, g3$logLik, tolerance = 1e-5)
+  h1 <- quiet(pglmm(y ~ x + (1 | sp__@site) + (1 | sp@site), data = db, cov_ranef = cr))
+  h2 <- quiet(pglmm(y ~ x + (1 | sp@site) + (1 | sp__@site), data = db, cov_ranef = cr))
+  expect_equal(h1$logLik, h2$logLik, tolerance = 1e-5)
+  p1 <- quiet(pglmm(cnt ~ x + (1 | sp__@site), data = db, family = "poisson", cov_ranef = cr))
+  p2 <- quiet(pglmm(cnt ~ x + (1 | sp__@site), data = db, family = "poisson", cov_ranef = cr, cpp = FALSE))
+  expect_equal(p1$B, p2$B, tolerance = 1e-4)
+})
+
+test_that("pglmm_iV() gives the inverse covariance matrix that is not stored anymore", {
+  set.seed(8)
+  nsp <- 12
+  phy <- ape::rcoal(nsp)
+  phy$tip.label <- paste0("s", 1:nsp)
+  d <- expand.grid(sp = phy$tip.label, site = paste0("st", 1:8), stringsAsFactors = FALSE)
+  d <- d[sample(nrow(d), 80), ]
+  d$x <- rnorm(80)
+  d$y <- rnorm(80) + 0.5 * d$x
+  d$cnt <- rpois(80, 2)
+  fit_all <- function(sparse) {
+    list(
+      quiet(pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy), sparse = sparse)),
+      quiet(pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d, cov_ranef = list(sp = phy),
+                  sparse = sparse)),
+      quiet(pglmm(y ~ x + (1 | sp__@site), data = d, cov_ranef = list(sp = phy), sparse = sparse)),
+      quiet(pglmm(cnt ~ x + (1 | sp__) + (1 | site), data = d, family = "poisson", cov_ranef = list(sp = phy),
+                  sparse = sparse, method = "PQL")),
+      quiet(pglmm(cnt > 1 ~ x + (1 | sp) + (1 | sp__@site), data = d, family = "binomial",
+                  cov_ranef = list(sp = phy), sparse = sparse, method = "PQL"))
+    )
+  }
+  # sparse = TRUE (the default): from the sparse factorization
+  for (m in fit_all(NULL)) {
+    expect_false(is.null(m$sparse))
+    iV <- pglmm_iV(m)
+    expect_equal(dim(iV), c(80L, 80L))
+    expect_equal(iV, t(iV))
+    expect_equal(solve(t(m$X) %*% iV %*% m$X), as.matrix(m$B.cov), tolerance = 1e-6, ignore_attr = TRUE)
+    expect_equal(phyr:::pglmm_iV_diag(m), diag(iV), tolerance = 1e-8)
+  }
+  for (m in fit_all(FALSE)) {
+    expect_null(m$iV)
+    iV <- pglmm_iV(m)
+    expect_equal(dim(iV), c(80L, 80L))
+    expect_equal(iV, t(iV))
+    # the covariance matrix of fixed effects is the inverse of X' iV X
+    expect_equal(solve(t(m$X) %*% iV %*% m$X), as.matrix(m$B.cov), tolerance = 1e-6, ignore_attr = TRUE)
+    # V built from the estimates and the structure of random terms
+    V <- diag(phyr:::pglmm_V_diag_part(m))
+    if (length(m$s2r)) {
+      w <- as.vector(Matrix::crossprod(m$St, as.numeric(m$s2r)))
+      V <- V + as.matrix(Matrix::crossprod(m$Zt, w * m$Zt))
+    }
+    for (j in seq_along(m$nested)) V <- V + as.numeric(m$s2n)[j] * as.matrix(m$nested[[j]])
+    expect_equal(iV %*% V, diag(80), tolerance = 1e-6, ignore_attr = TRUE)
+    expect_equal(phyr:::pglmm_iV_diag(m), diag(iV), tolerance = 1e-8)
+  }
+})
+
+test_that("repulsion is used when bayes nested matrices are prepared as a list", {
+  set.seed(1)
+  tr <- ape::rtree(8)
+  d <- expand.grid(sp = tr$tip.label, site = paste0("s", 1:5))
+  d$y <- rbinom(nrow(d), 1, 0.5)
+  re <- function(rep) {
+    suppressMessages(prep_dat_pglmm(y ~ 1 + (1 | sp__@site), d, list(sp = tr),
+      repulsion = rep, family = "binomial", bayes = TRUE,
+      bayes_nested_matrix_as_list = TRUE
+    )$random.effects)
+  }
+  a <- re(FALSE)
+  b <- re(TRUE)
+  k <- length(a)
+  # the inverse, standardized again to a mean diagonal of one
+  S <- solve(a[[k]][[3]])
+  expect_equal(b[[k]][[3]], S / mean(diag(S)))
+})
+
+test_that("a single repulsion = TRUE inverts the phylogenies of species only", {
+  set.seed(2)
+  tr <- ape::rtree(6)
+  ts <- ape::rtree(4, tip.label = paste0("s", 1:4))
+  d <- expand.grid(sp = tr$tip.label, site = ts$tip.label)
+  d$y <- rnorm(nrow(d))
+  tm <- phyr:::pglmm_parse_re(y ~ (1 | sp__@site__) + (1 | sp@site__) + (1 | sp__@site) + (1 | sp@site),
+                              d)$terms
+  rr <- function(r) unlist(lapply(phyr:::pglmm_re_repulsion(tm, r), function(t) t$repulsion[t$phy]))
+  expect_equal(rr(TRUE), c(TRUE, FALSE, FALSE, TRUE))
+  expect_equal(rr(FALSE), rep(FALSE, 4))
+  re <- function(rep) {
+    r <- prep_dat_pglmm(y ~ 1 + (1 | sp__@site__), d, list(sp = tr, site = ts), repulsion = rep)$random.effects
+    as.matrix(r[[length(r)]][[1]])
+  }
+  expect_equal(re(TRUE), re(c(TRUE, FALSE)))
+  expect_false(isTRUE(all.equal(re(TRUE), re(c(TRUE, TRUE)))))
+  fit <- function(...) quiet(pglmm(y ~ 1 + (1 | sp__@site__), d, cov_ranef = list(sp = tr, site = ts), ...))
+  expect_equal(fit(repulsion = TRUE, sparse = TRUE)$logLik, fit(repulsion = TRUE)$logLik, tolerance = 1e-4)
+})

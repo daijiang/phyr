@@ -107,7 +107,7 @@ model.frame(formula, ...)
 
 - data:
 
-  A data frame containing the variables named in formula. It must has
+  A data frame containing the variables named in formula. It must have
   the tip labels of the phylogeny as row names; if they are not in the
   same order, the model is fitted with the rows in the order of the tip
   labels (the element `data` of the fit), but
@@ -166,8 +166,9 @@ model.frame(formula, ...)
 
 - verbose:
 
-  If `TRUE`, the model deviance and running estimates of `s2` and `B`
-  are plotted each iteration during optimization.
+  If `TRUE`, the function minimized (from the log-likelihood) and the
+  running estimates of the parameters are printed at each evaluation
+  during the optimization.
 
 - cpp:
 
@@ -636,13 +637,12 @@ For non-Gaussian data, the function estimates parameters for the model
 where \\V\\ is a covariance matrix derived from a phylogeny (typically
 under the assumption of Brownian motion evolution). Although
 mathematically there is no requirement for \\V\\ to be ultrametric,
-forcing \\V\\ into ultrametric form can aide in the interpretation of
-the model. This is especially true for binary data, because in
-regression for binary dependent variables, only the off-diagonal
-elements (i.e., covariances) of matrix \\V\\ are biologically meaningful
-(see Ives & Garland 2014). The function converts a phylo tree object
-into a covariance matrix, and standardizes it as set by
-`standardize_cov` (see
+forcing \\V\\ into ultrametric form can aid in the interpretation of the
+model. This is especially true for binary data, because in regression
+for binary dependent variables, only the off-diagonal elements (i.e.,
+covariances) of matrix \\V\\ are biologically meaningful (see Ives &
+Garland 2014). The function converts a phylo tree object into a
+covariance matrix, and standardizes it as set by `standardize_cov` (see
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)): by
 default (`"diag"`), to a mean diagonal of one (for an ultrametric tree,
 its correlation matrix), so that `s2` is the phylogenetic variance of an
@@ -885,7 +885,7 @@ ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #> 
 #> 
 #> Call:Y ~ X1
-#> <environment: 0x779d6bf7e0>
+#> <environment: 0x75108c5850>
 #> 
 #> Random effect (phylogenetic signal s2):
 #>     s2       Pr

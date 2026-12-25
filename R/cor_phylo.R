@@ -171,8 +171,6 @@ proper_formula <- function(formula, arg, data) {
 #' 
 cp_get_species <- function(species, data, Vphy) {
   
-  n <- nrow(Vphy)
-  
   if (inherits(species, "formula")) {
     spp_vec <- proper_formula(species, "species", data)
   } else {
@@ -208,7 +206,6 @@ cp_get_species <- function(species, data, Vphy) {
 #' 
 extract_variates <- function(variates, phy_order, data) {
   
-  n <- length(phy_order)
   
   if (inherits(variates, "formula")) {
     variates <- proper_formula(variates, "variates", data)
@@ -332,8 +329,6 @@ process_cov_me_list <- function(cov_me, variate_names, phy_order, data, arg) {
 extract_covariates <- function(covariates, phy_order, variate_names, data) {
   
   
-  n <- length(phy_order)
-  p <- length(variate_names)
   
   cov_mats <- process_cov_me_list(covariates, variate_names, phy_order, data, "covariates")
   
@@ -368,7 +363,6 @@ extract_covariates <- function(covariates, phy_order, variate_names, data) {
 extract_meas_errors <- function(meas_errors, phy_order, variate_names, data) {
   
   n <- length(phy_order)
-  p <- length(variate_names)
   
   if (inherits(meas_errors, "matrix")) {
     if (any(!colnames(meas_errors) %in% variate_names)) {
@@ -604,7 +598,7 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #' variates that may have phylogenetic signal, allowing users to specify measurement
 #' error as the standard error of variate values at the tips of the phylogenetic tree.
 #' Phylogenetic signal for each variate is estimated from the data assuming that variate
-#' evolution is given by a Ornstein-Uhlenbeck process.  Thus, the function allows the
+#' evolution is given by an Ornstein-Uhlenbeck process.  Thus, the function allows the
 #' estimation of phylogenetic signal in multiple variates while incorporating
 #' correlations among variates. It is also possible to include independent variables
 #' (covariates) for each variate to remove possible confounding effects.
@@ -654,7 +648,7 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #' @param phy Either a phylogeny of class `phylo` or a prepared variance-covariance
 #'   matrix (symmetric, with the species as row and column names).
 #'   If it is a phylogeny, we will coerce tip labels to a character vector, and
-#'   convert it to a variance-covariance matrix assuming brownian motion evolution.
+#'   convert it to a variance-covariance matrix assuming Brownian motion evolution.
 #'   We will also standardize all var-cov matrices to have determinant of one.
 #'   Species of the phylogeny (or rows and columns of the matrix) without data are dropped,
 #'   with a message.
@@ -776,7 +770,7 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'     `ape::corphylo()`).}
 #'   \item{`niter`}{Number of iterations the optimizer used (in all runs, with
 #'     `restart = TRUE`).}
-#'   \item{`convcode`}{Conversion code for the optimizer.
+#'   \item{`convcode`}{Convergence code for the optimizer.
 #'     This number is \code{0} on success and positive on failure. With
 #'     `restart = TRUE`, it is \code{0} if the last restart converged without
 #'     improving the fit, and otherwise the code of the best fit.
@@ -850,7 +844,7 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #' 
 #' # ... you can also use those directly
 #' # (notice that I'm inputting an object for `species`
-#' # bc I ommitted `data`):
+#' # because I omitted `data`):
 #' cp2 <- cor_phylo(variates = X, species = data_df$species,
 #'                  phy = phy, covariates = U,
 #'                  meas_errors = M)
@@ -1249,7 +1243,7 @@ boot_ci <- function(mod, ...) {
 #'     For a given bootstrap replicate, the original fit's estimates will be used
 #'     when the fit converged.
 #'     If multiple `cp_refits` objects are input and more than one converged for a given
-#'     replicate, the estimates from the first `cp_refits` object contain a converged
+#'     replicate, the estimates from the first `cp_refits` object that contains a converged
 #'     fit for that replicate will be used.
 #'     Defaults to `NULL`.
 #' @param alpha Alpha used for the confidence intervals. Defaults to `0.05`.

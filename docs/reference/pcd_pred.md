@@ -13,7 +13,7 @@ pcd_pred(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE)
 
 - comm_1:
 
-  A site by species dataframe or matrix, with sites as rows and species
+  A site by species data frame or matrix, with sites as rows and species
   as columns.
 
 - comm_2:
@@ -32,15 +32,21 @@ pcd_pred(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE)
 
 - reps:
 
-  Number of random draws, default is 1000 times.
+  Number of random draws, default is 1000 times. A draw is a random
+  community of each species richness and a random pair of species of the
+  pool, as in Ives & Helmus (2010). With `cpp = TRUE`, the average over
+  all the pairs of species is computed for each random community, with
+  the same expected value and much less variation, so that fewer
+  communities (at least 30) give estimates at least as precise as `reps`
+  draws.
 
 - cpp:
 
-  Whether to use loops written with c++, default is TRUE. If you came
-  across with errors, try to set cpp = FALSE. This normally will run
-  without errors, but slower. The random draws of the two differ, so
-  that the same seed gives different (equally valid) estimates of
-  `psv_bar`.
+  Whether to use loops written with c++, default is TRUE. `FALSE` uses R
+  code, which is slower. The random draws of the two differ, so that the
+  same seed gives different (equally valid) estimates of `psv_bar`. With
+  `cpp = TRUE` and more than 500 species, a phylogeny (the fastest) and
+  its var-cov matrix also give different estimates for the same seed.
 
 ## Value
 
@@ -67,7 +73,7 @@ pp <- pcd_pred(comm_a, tree = phylotree, reps = 100)
 str(pp)
 #> List of 5
 #>  $ nsp_pool: int 15
-#>  $ psv_bar : Named num [1:6] 0.767 0.507 0.405 0.57 0.716 ...
+#>  $ psv_bar : Named num [1:6] 0.765 0.496 0.436 0.552 0.696 ...
 #>   ..- attr(*, "names")= chr [1:6] "1" "5" "6" "4" ...
 #>  $ psv_pool: num 0.835
 #>  $ nsr     : num [1:6] 1 5 6 4 2 3

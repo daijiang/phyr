@@ -24,7 +24,7 @@
 #' where \eqn{V} is a covariance matrix derived from a phylogeny
 #' (typically under the assumption of Brownian motion evolution). Although
 #' mathematically there is no requirement for \eqn{V} to be ultrametric,
-#' forcing \eqn{V} into ultrametric form can aide in the interpretation of the
+#' forcing \eqn{V} into ultrametric form can aid in the interpretation of the
 #' model. This is especially true for binary data, because in regression for
 #' binary dependent variables, only the off-diagonal elements (i.e., covariances)
 #' of matrix \eqn{V} are biologically meaningful (see Ives & Garland 2014).
@@ -105,7 +105,7 @@
 #'   have random terms. Offsets (e.g. \code{+ offset(log(area))}) are supported for
 #'   gaussian models, with \code{method = "Laplace"} and with \code{bayes = TRUE} (not with
 #'   \code{method = "PQL"}).
-#' @param data A data frame containing the variables named in formula. It must has
+#' @param data A data frame containing the variables named in formula. It must have
 #' the tip labels of the phylogeny as row names; if they are not in the same order,
 #' the model is fitted with the rows in the order of the tip labels (the element `data` of
 #' the fit), but [fitted()], [residuals()], [predict()] (without `newdata`), [simulate()] and

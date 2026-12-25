@@ -317,3 +317,147 @@ test_that("pglmm_boot_LRT() gives the first error of the refits that failed", {
                  "1 of the 9 simulated data sets.*The first error: only the first one fails")
   expect_equal(sum(is.na(t1$stat.sim)), 1)
 })
+
+test_that("confint(): the profile likelihood at the limits is cut below the maximum", {
+  set.seed(4)
+  tree <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  d <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:15), stringsAsFactors = FALSE)
+  is <- match(d$sp, tree$tip.label)
+  it <- match(d$site, paste0("s", 1:15))
+  d$x <- rnorm(300)
+  eta <- 0.4 * d$x + (t(chol(ape::vcv(tree, corr = TRUE))) %*% rnorm(20))[is] + rnorm(15, 0, 0.7)[it]
+  d$y <- eta + rnorm(300)
+  d$count <- rpois(300, exp(eta))
+  d <- d[runif(300) < 0.7, ]
+  for (args in list(list(y ~ x + (1 | sp__) + (1 | site), REML = FALSE), list(y ~ x + (1 | sp__) + (1 | sp__@site)),
+                    list(count ~ x + (1 | sp__) + (1 | site), family = "poisson", REML = FALSE))) {
+    m <- suppressWarnings(suppressMessages(do.call(pglmm, c(args, list(data = d, cov_ranef = list(sp = tree))))))
+    ci <- suppressWarnings(suppressMessages(confint(m)))
+    prof <- pglmm_profile_fun(m) # (without the Hessian: the quasi-Newton updates of nlminb())
+    for (k in names(prof$v)) for (j in 1:2) {
+      prof$reset()
+      drop <- prof$ll0 - prof$prof(k, max(ci[k, j], pglmm_var_lb))
+      if (ci[k, j] == 0) expect_lt(drop, qchisq(0.95, 1) / 2) else expect_equal(drop, qchisq(0.95, 1) / 2, tolerance = 2e-3)
+    }
+    # the profile with the Hessian: the same values, with less evaluations
+    k <- names(which.max(prof$v))
+    count_evals <- function(prof) {
+      n <- 0
+      optim_fun <- pglmm_laplace_optim
+      local_mocked_bindings(pglmm_laplace_optim = function(f, ...) optim_fun(function(x) {
+        n <<- n + 1
+        f(x)
+      }, ...))
+      prof$reset()
+      list(value = vapply(c(1.2, 1.5, 2) * prof$v[[k]], function(v) prof$prof(k, v), 1), n = n)
+    }
+    without <- count_evals(prof)
+    prof$curvature()
+    with.hessian <- count_evals(prof)
+    expect_equal(with.hessian$value, without$value, tolerance = 1e-7)
+    expect_lt(with.hessian$n, without$n)
+  }
+})
+
+test_that("confint(): the upper limits with several optima of the parameters of a temporal term", {
+  set.seed(57)
+  tree <- ape::rcoal(15, tip.label = paste0("sp", 1:15))
+  k <- "1|year__"
+  for (seed in c(3, 10)) {
+    set.seed(seed)
+    d <- expand.grid(sp = tree$tip.label, year = 1:12, stringsAsFactors = FALSE)
+    d$y <- rnorm(180) + as.vector(stats::filter(rnorm(12), 0.6, "recursive"))[d$year]
+    m <- suppressWarnings(suppressMessages(pglmm(y ~ 1 + (1 | sp__) + (1 | year__), data = d, REML = FALSE,
+                                                 cov_ranef = list(sp = tree, year = pglmm_ar1()))))
+    upper <- suppressWarnings(suppressMessages(confint(m, k)))[1, 2]
+    # no higher optimum at the limit, from the estimate or from larger values
+    # (the search from the estimate stopped at 2.01 and 3.73, on lower optima)
+    prof <- pglmm_profile_fun(m)
+    best <- max(vapply(c(prof$v[[k]], 9 * upper), function(from) {
+      prof$reset()
+      for (s in seq(sqrt(from), sqrt(upper), length.out = 12)[-1]) ll <- prof$prof(k, s^2)
+      ll
+    }, 1))
+    expect_gt(prof$ll0 - best, qchisq(0.95, 1) / 2 - 0.01)
+  }
+})
+
+test_that("profiles, standard errors and fits do not depend on the units of the data", {
+  set.seed(1)
+  tree <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  d <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:8), stringsAsFactors = FALSE)
+  d$x <- rnorm(160)
+  eta <- 0.5 * d$x + as.vector(t(chol(ape::vcv(tree, corr = TRUE))) %*% rnorm(20))[match(d$sp, tree$tip.label)]
+  d$y <- eta + rnorm(8)[match(d$site, unique(d$site))] + rnorm(160)
+  d$sv <- runif(160, 0.1, 0.4)
+  cr <- list(sp = tree)
+  fit <- function(formula, ...) suppressWarnings(suppressMessages(pglmm(formula, data = d, cov_ranef = cr, ...)))
+  # the units of the response: the likelihood ratios were 318 instead of 58,
+  # and the intervals had no width or missing limits
+  for (samp.var in c(FALSE, TRUE)) {
+    stats.of <- function(s) {
+      d$z <<- d$y * s
+      d$v <<- d$sv * s^2
+      m <- if (samp.var) fit(z ~ x + (1 | sp__) + (1 | site), samp_var = v) else fit(z ~ x + (1 | sp__) + (1 | site))
+      list(LR = c(pglmm_profile_LRT(m, 2)$LR, pglmm_profile_LRT(m, 3)$LR), ci = confint(m)[-(1:2), ] / s^2)
+    }
+    expected <- stats.of(1)
+    for (s in c(1e-5, 1e4)) expect_equal(stats.of(s), expected, tolerance = 1e-3)
+  }
+  # covariates that are far from zero: predict() stopped (singular system),
+  # and the limits of confint() were missing for REML fits
+  d$n <- rpois(160, exp(eta))
+  d$year <- sample(1950:2020, 160, TRUE)
+  d$centred <- d$year - 1985
+  for (family in c("gaussian", "poisson")) {
+    r <- lapply(list(n ~ year + I(year^2) + (1 | sp__), n ~ centred + I(centred^2) + (1 | sp__)), function(f) {
+      m <- fit(f, family = family)
+      list(logLik(m)[1], predict(m, se.fit = TRUE)$se.fit, pglmm_profile_LRT(m, 2)$LR, unname(confint(m)[4:5, ]))
+    })
+    expect_equal(r[[1]], r[[2]], tolerance = 1e-4)
+  }
+  # the same without an intercept, but with a factor
+  d$g <- factor(rep(1:4, 40))
+  d$far <- d$x + 5e6
+  near <- fit(y ~ 0 + g + x + (1 | sp))
+  far <- fit(y ~ 0 + g + far + (1 | sp))
+  expect_equal(logLik(far)[1], logLik(near)[1], tolerance = 1e-7)
+  expect_equal(c(far$B[5], far$B.se[5]), c(near$B[5], near$B.se[5]), tolerance = 1e-5)
+})
+
+test_that("simulate() with newdata uses the prior weights of gaussian fits", {
+  set.seed(2)
+  d <- data.frame(sp = rep(paste0("sp", 1:10), each = 10), x = rnorm(100), w = rep(c(1, 100), 50))
+  d$y <- d$x + rnorm(10)[rep(1:10, each = 10)] + rnorm(100) / sqrt(d$w)
+  m <- pglmm(y ~ x + (1 | sp), data = d, weights = w)
+  s <- apply(simulate(m, nsim = 500, newdata = d[1:2, ], seed = 1, re.form = NULL), 1, sd)
+  expect_equal(unname(s[1] / s[2]), 10, tolerance = 0.15)
+  expect_warning(simulate(m, nsim = 2, newdata = d[1:2, c("sp", "x")], re.form = NULL), "prior weights")
+})
+
+test_that("a residual variance of (nearly) zero: the fit is at the optimum, and confint() has its limits", {
+  # (one observation per species and site, all the variation in the random terms)
+  small_residual_data <- function(seed) {
+    set.seed(seed)
+    phy <- ape::rtree(10, tip.label = paste0("s", 1:10))
+    d <- expand.grid(sp = phy$tip.label, site = paste0("p", 1:8), stringsAsFactors = FALSE)
+    d$g <- sample(letters[1:3], 80, TRUE)
+    d$y <- as.vector(t(chol(ape::vcv(phy))) %*% matrix(rnorm(80), 10)) + rnorm(30)[as.integer(factor(paste(d$sp, d$g)))]
+    list(d = d, phy = phy)
+  }
+  form <- y ~ 1 + (1 | sp__@site) + (1 | sp@g)
+  # the optimizer stopped 0.8 log-likelihood units too low
+  z <- small_residual_data(18)
+  m <- qpglmm(form, z$d, cov_ranef = list(sp = z$phy))
+  expect_lt(m$s2resid, 1e-4)
+  expect_equal(m$logLik, -121.3527, tolerance = 1e-5) # (optim() with the dense likelihood)
+  # the profiles went to ratios of the variances where the likelihood is
+  # lost in rounding errors: missing limits, and "a larger log-likelihood"
+  z <- small_residual_data(4)
+  m <- qpglmm(form, z$d, cov_ranef = list(sp = z$phy))
+  expect_lt(m$s2resid, 1e-4)
+  expect_no_warning(ci <- confint(m))
+  expect_true(all(is.finite(ci)))
+  v <- m$s2n
+  expect_true(all(ci[names(v), 1] < v & v < ci[names(v), 2]))
+})

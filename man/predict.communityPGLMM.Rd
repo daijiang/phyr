@@ -42,12 +42,13 @@ models, as \code{glmmTMB}: \code{"conditional"}, the mean of the count (or
 binomial) distribution, without the zero inflation (the inverse link of
 the linear predictor; for other models, the same as \code{"response"}),
 \code{"zprob"}, the probability of zero inflation \code{zi}, and \code{"zlink"}, its
-logit (\code{bayes = FALSE}; these two do not depend on \code{re.form}).}
+logit (these two do not depend on \code{re.form}; with \code{bayes = TRUE}, for
+models with covariates in \code{ziformula}).}
 
 \item{allow.new.levels}{Whether to allow levels of grouping variables in
 \code{newdata} that were not in the data used to fit the model. If \code{TRUE},
-their random effects are set to zero (also for missing levels, \code{NA}, as
-\code{lme4}); if \code{FALSE} (default), they give an error (and missing levels give
+their random effects are set to zero, unless they can be predicted from the
+phylogeny (see Details; zero also for missing levels, \code{NA}, as \code{lme4}); if \code{FALSE} (default), they give an error (and missing levels give
 \code{NA}). Only used with \code{newdata}.}
 
 \item{se.fit}{Whether to return the standard errors of the predictions
@@ -59,7 +60,8 @@ the standard errors of prediction of the fixed and random effects together
 (from the mixed model equations, conditional on the estimated variances,
 as for the conditional modes of \code{\link[=ranef]{ranef()}}); a level of a random term
 without phylogeny that is not in the data (\code{allow.new.levels = TRUE})
-adds the variance of the term, and other new levels give \code{NA}. With
+adds the variance of the term, as does a new site of \code{(1 | sp__@site)} for
+a species of the phylogeny, and other new levels give \code{NA}. With
 \code{type = "response"}, the standard errors are on the scale of the response
 (delta method; for zero-inflated models, they include the uncertainty of
 zi and its covariance with the fixed effects, as \code{glmmTMB}). With \code{newdata = NULL}, the predictions are those of the
@@ -78,7 +80,8 @@ with \code{bayes = TRUE}, credible intervals from samples of the posterior
 \item{cov_ranef}{A named list as \code{cov_ranef} of \code{\link[=pglmm]{pglmm()}}, with phylogenies (or
 covariance matrices) that include species of \code{newdata} that are not in the data
 used to fit the model, to predict their random effects from the phylogeny (see
-Details).}
+Details). Not needed for species of the data (e.g. at new sites or in new
+combinations of nested terms): the phylogeny of the fit is used.}
 
 \item{nsamp}{Number of samples of the posterior used for \code{se.fit} and
 \code{interval} of models fitted with \code{bayes = TRUE}.}
@@ -118,11 +121,15 @@ the combinations of levels (e.g. of \code{sp} and \code{site}) in \code{newdata}
 data used to fit the model have no estimate. They give an error, unless
 \code{allow.new.levels = TRUE}, in which case their random effects are set to
 zero (the predictions for them are then unconditional on these random
-terms). This also applies to species that are in the phylogeny but not in
-the data used to fit the model, unless \code{cov_ranef} is given (see below).
-\item New species of phylogenetic terms (e.g. \code{(1 | sp__)}, and new combinations of
-nested terms such as \code{(1 | sp__@site)}) are predicted from the phylogeny when
-\code{cov_ranef} gives a phylogeny (or covariance matrix) that includes them: their
+terms), except the levels of phylogenetic terms that can be predicted from
+the phylogeny (next two points).
+\item Combinations of nested terms with one phylogeny, such as \code{(1 | sp__@site)},
+that were not in the data (a species at a site where it was not observed) are
+predicted from the phylogeny used to fit the model, from the estimates of the
+other species at the same site.
+\item New species of phylogenetic terms (e.g. \code{(1 | sp__)} and \code{(1 | sp__@site)}) are
+predicted from the phylogeny when \code{cov_ranef} gives a phylogeny (or covariance
+matrix) that includes them (the fit only keeps the species of its data): their
 random effects are the best linear unbiased predictions from the estimates of
 the species of the data, \eqn{u_s = C_{sS} C_{SS}^{-1} u_S}{u_s = C[s, S]
   C[S, S]^-1 u_S}, with \eqn{S}{S} the species of the data (at the same site for
@@ -156,15 +163,16 @@ its synonym \code{"credible"}) equal-tailed credible intervals, the quantiles
 level) / 2}, both from \code{nsamp} samples of the posterior:
 \itemize{
 \item With the random effects (\code{re.form = NULL}), samples of the joint
-posterior distribution of the fixed and random effects
-(\code{INLA::inla.posterior.sample()}, which needs a model fitted with
-\code{posterior.sample = TRUE}, the default), or with \code{newdata = NULL}, of the
+posterior distribution of the fixed and random effects (as those of
+\code{INLA::inla.posterior.sample()}, but much faster; they need a model fitted
+with \code{posterior.sample = TRUE}, the default), or with \code{newdata = NULL}, of the
 linear predictor of the observations (with the observation-level term
 \code{1|obs}). As with \code{bayes = FALSE}, levels of random terms without
 phylogeny that are not in the data (\code{allow.new.levels = TRUE}) are drawn
 with the variance of the term (of each sample), new species predicted
 from the phylogeny (\code{cov_ranef}) include their variance given the species
-of the data, and other new levels of phylogenetic terms give \code{NA}.
+of the data, new times or sites whose effect is not predicted (set to zero) are drawn
+with the variance of the term, and other new levels of phylogenetic terms give \code{NA}.
 \item Without random effects (\code{re.form = NA}), samples of the fixed effects
 from their posterior marginals with their posterior correlations (as
 \code{\link[=simulate]{simulate()}} with \code{re.form = NA}), so that the standard deviations are
@@ -182,8 +190,7 @@ each sample), not transformed standard errors. The predictions themselves
 are those without \code{se.fit} and \code{interval} (posterior summaries, not
 summaries of the samples). The samples are drawn with seeds from the
 random number generator of R: use \code{\link[=set.seed]{set.seed()}} for reproducible intervals.
-Samples of the joint posterior take a few seconds or more (one call of the
-inla program for each configuration of the hyperparameters).
+Samples of the joint posterior take a few seconds at most, except for large models.
 
 Predictions with \code{newdata} and random effects are only available for
 models with random terms specified in the formula (i.e. not via the
@@ -230,4 +237,16 @@ predict(fit_pa, newdata = newdat, type = "response")
 # standard errors and confidence intervals, without and with random effects
 predict(fit_pa, newdata = newdat, re.form = NA, se.fit = TRUE)
 predict(fit_pa, newdata = newdat, type = "response", interval = "confidence")
+
+# bayes = TRUE: posterior standard deviations and credible intervals
+\donttest{
+if (requireNamespace("INLA", quietly = TRUE)) {
+  fit_b <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
+    data = dat, family = "binomial", cov_ranef = list(sp = phy), bayes = TRUE
+  )
+  set.seed(1) # the intervals are from samples of the posterior
+  print(predict(fit_b, newdata = newdat, type = "response", interval = "credible"))
+  print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
+}
+}
 }

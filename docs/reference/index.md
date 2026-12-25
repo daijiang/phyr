@@ -76,6 +76,9 @@ Functions to fit PGLMMs.
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) :
   Phylogenetic Generalized Linear Mixed Model for Community Data
 
+- [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  : Autocorrelation in time (AR1) for a random term of pglmm()
+
 - [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
   : Parametric bootstrap likelihood ratio test of nested models
 
@@ -96,6 +99,9 @@ Functions to fit PGLMMs.
 
 - [`pglmm_is_singular()`](https://daijiang.github.io/phyr/reference/pglmm_is_singular.md)
   : Is a fitted PGLMM at the boundary (singular)?
+
+- [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  : Mesh for a spatial random term of pglmm()
 
 - [`prep_dat_pglmm()`](https://daijiang.github.io/phyr/reference/prep_dat_pglmm.md)
   :
@@ -120,6 +126,9 @@ Functions to fit PGLMMs.
 - [`anova(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/anova.communityPGLMM.md)
   : Likelihood ratio tests of nested models
 
+- [`augment(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/augment.communityPGLMM.md)
+  : Data with the fitted values and residuals of a pglmm
+
 - [`coef(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/coef.communityPGLMM.md)
   [`df.residual(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/coef.communityPGLMM.md)
   : Fixed effects of a fitted pglmm
@@ -131,7 +140,7 @@ Functions to fit PGLMMs.
   : AIC of a communityPGLMM model for drop1() and step()
 
 - [`family(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/family.communityPGLMM.md)
-  : Family Objects for communityPGLMM objects
+  : Family of a fitted pglmm
 
 - [`fitted(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/fitted.communityPGLMM.md)
   : Fitted values for communityPGLMM
@@ -149,7 +158,7 @@ Functions to fit PGLMMs.
   : Extracting the Model Frame from a communityPGLMM Model object
 
 - [`nobs(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/nobs.communityPGLMM.md)
-  : Number of Observation in a communityPGLMM Model
+  : Number of observations of a fitted pglmm
 
 - [`plot_data()`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
   [`plot_bayes(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
@@ -193,10 +202,7 @@ Functions to fit PGLMMs.
   : Prior weights of a communityPGLMM model
 
 - [`get_design_matrix()`](https://daijiang.github.io/phyr/reference/get_design_matrix_pglmm.md)
-  :
-
-  `get_design_matrix` gets design matrix for gaussian, binomial, and
-  poisson models
+  : Design matrices of a model
 
 - [`plot_bayes()`](https://daijiang.github.io/phyr/reference/plot_bayes.md)
   : plot_bayes generic
@@ -219,7 +225,7 @@ Functions to help with data processing.
 - [`vcv2()`](https://daijiang.github.io/phyr/reference/vcv2.md) : Create
   phylogenetic var-cov matrix
 - [`rm_site_noobs()`](https://daijiang.github.io/phyr/reference/rm_site_noobs.md)
-  : Remove site that has no observations of any species
+  : Remove sites that have no observations of any species
 - [`rm_sp_noobs()`](https://daijiang.github.io/phyr/reference/rm_sp_noobs.md)
   : Remove species that are not observed in any site
 - [`` `%nin%` ``](https://daijiang.github.io/phyr/reference/nin.md) :

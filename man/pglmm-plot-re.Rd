@@ -67,17 +67,25 @@ all to the argument \code{cov_ranef = list(insects = insect_phylo, plants = plan
 be dropped by removing the \code{__} underscores. Thus, the form \code{(1|sp@site__)} excludes the phylogenetic
 correlations among species, while the form \code{(1|sp__@site)} excludes the correlations among sites.
 
-Note that correlated random terms are not allowed. For example,
-\code{(x|g)} will be the same as \code{(0 + x|g)} in the \code{lme4::lmer} syntax. However,
-\code{(x1 + x2|g)} won't work, so instead use  \code{(x1|g) + (x2|g)}, or
-\code{(x1 + x2||g)}. As the random intercept and slope of \code{(1|g) + (x|g)} are
-independent, the model depends on where \code{x} is zero: the variance among the levels
+A random intercept and a random slope are correlated when they are written in one term,
+\code{(1 + x|g)}, as in \code{lme4}, and independent in two, \code{(1|g) + (x|g)}. The
+intercept must be written: \code{(x|g)} is the slope alone, \code{(0 + x|g)} in the
+\code{lme4::lmer} syntax. \code{(1 + x|g__)} estimates two correlations, of the
+phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
+"Correlated intercepts and slopes". Terms with several covariates, \code{(x1 + x2|g)}, are
+not available; use \code{(x1|g) + (x2|g)}, or \code{(x1 + x2||g)}.
+
+With the independent random intercept and slope of \code{(1|g) + (x|g)}, the model depends on where \code{x} is zero: the variance among the levels
 of \code{g} is that of the intercept plus \eqn{x^2} times that of the slope. With a 0/1
 covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 than in the control by construction. Center continuous covariates of random slopes
 (e.g. \code{x - mean(x)}) and code two-level factors as -1/+1 (equal variance in both
 groups) unless zero is a meaningful reference. Covariates of random slopes must be
 numeric columns of \code{data}.
+
+Non-linear effects of a covariate are fixed effects such as \code{poly(x, 2)} or
+\code{splines::ns(x, 3)} (a natural spline); the smooth terms \code{s(x)} of mgcv are not
+available.
 
 Grouping factors are columns of \code{data}. Their interactions as in \code{lme4},
 e.g. \code{(1|sp:site)}, are fitted as the nested terms \code{(1|sp@site)}, and
@@ -168,12 +176,13 @@ argument).}
 \item{show.sim.image}{Whether to show the images of simulated site by sp matrix.
 This can be useful to see how the phylogenetic information were included.}
 
-\item{random.effects}{Optional pre-build list of random effects. If \code{NULL} (the default),
+\item{random.effects}{Optional pre-built list of random effects. If \code{NULL} (the default),
 the function \code{\link{prep_dat_pglmm}} will prepare the random effects for you from the information
-in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effect} allows a list of
-pre-generated random effects terms to increase flexibility; for example, this makes it
-possible to construct models with both phylogenetic correlation and spatio-temporal autocorrelation.
-In preparing \code{random.effect}, make sure that the orders of rows and columns of
+in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effects} allows a list of
+pre-generated random terms, for covariance matrices that a formula cannot describe (for
+autocorrelation in space and time, terms of the formula with \code{\link[=pglmm_mesh]{pglmm_mesh()}} and
+\code{\link[=pglmm_ar1]{pglmm_ar1()}} in \code{cov_ranef} are easier, and estimate the range and \code{rho}).
+In preparing \code{random.effects}, make sure that the orders of rows and columns of
 covariance matrices in the list are the same as their corresponding group variables
 in the data. Also, this should be \emph{a list of lists}, e.g.
 \code{random.effects = list(re1 = list(matrix_a), re2 = list(1, sp = sp, covar = Vsp))}.
@@ -203,12 +212,18 @@ group variables that are used as random terms with specified covariance matrices
 (without the two underscores, e.g. \code{list(sp = tree1, site = tree2)}). The actual object
 can be either a phylogeny with class "phylo" or a prepared covariance matrix. If it is a phylogeny,
 \code{pglmm} will prune it and then convert it to a covariance matrix assuming Brownian motion evolution.
+(The pruned tree starts at the most recent common ancestor of the species in the data. A covariance
+matrix is used as given: that of a larger tree also has the branch from the root of that tree to
+this ancestor, which can change the log-likelihood slightly.)
 \code{pglmm} then standardizes all covariance matrices as set by \code{standardize_cov} (by default,
 to a mean diagonal of one), and the estimated variances of these terms are on the scale of
 the standardized matrices (see "Standardization of the covariance matrices" in the
 Details of \code{\link[=pglmm]{pglmm()}}). Group variables
 will be converted to factors and all covariance matrices will be rearranged so that rows and
-columns are in the same order as the levels of their corresponding group variables.}
+columns are in the same order as the levels of their corresponding group variables.
+An element can also be a mesh of the locations of the sites (\code{\link[=pglmm_mesh]{pglmm_mesh()}}), for a spatial
+term, or the times of the levels (\code{\link[=pglmm_ar1]{pglmm_ar1()}}), for an AR1 temporal term, whose
+parameters (range, rho) are estimated with the variance of the term.}
 
 \item{tree.panel.space}{The number of lines between the phylogeny and
 the matrix plot, if add.tree is TRUE.}
@@ -227,7 +242,7 @@ will be black-white, otherwise, it will be red/blue.
 }}
 }
 \value{
-A hidden list, including the covariance matrices and simulated site by species matrices.
+A list, returned invisibly, with the covariance matrices and simulated site by species matrices.
 Individual plots are saved as \code{plt_re_list} and \code{plt_sim_list}. If \code{show.image} or
 \code{show.sim.image} is TRUE, the corresponding final plot (\code{plt_re_all_in_one} or
 \code{plt_sim_all_in_one}) can be saved as external file using \code{ggplot2::ggsave} as

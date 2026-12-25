@@ -69,7 +69,7 @@ of all their tips (see \code{\link{align_comm_V}}).}
 \code{cpp = FALSE} uses the original R code, which is much slower.}
 }
 \value{
-Returns a dataframe of the respective phylogenetic species diversity metric values,
+Returns a data frame of the respective phylogenetic species diversity metric values,
 one row per site, with species richness \code{SR} and, with
 \code{compute.var = TRUE}, the expected variance \code{vars} of PSV (for
 \code{psv}) or PSR (for \code{psr}); \code{psd} gives both, as \code{vars}

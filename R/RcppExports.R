@@ -49,8 +49,36 @@ organize_boots <- function(orig_list) {
     .Call(`_phyr_organize_boots`, orig_list)
 }
 
-predict_cpp <- function(n, nsr, reps, V) {
-    .Call(`_phyr_predict_cpp`, n, nsr, reps, V)
+gammas_cpp <- function(x) {
+    .Call(`_phyr_gammas_cpp`, x)
+}
+
+family_beta_cpp <- function(eta, P, ly, l1y, wt, dphi) {
+    .Call(`_phyr_family_beta_cpp`, eta, P, ly, l1y, wt, dphi)
+}
+
+family_betabinomial_cpp <- function(eta, P, y, nf, sums, dphi) {
+    .Call(`_phyr_family_betabinomial_cpp`, eta, P, y, nf, sums, dphi)
+}
+
+family_nbinomial_cpp <- function(eta, phi, y, wt, dphi) {
+    .Call(`_phyr_family_nbinomial_cpp`, eta, phi, y, wt, dphi)
+}
+
+family_zeros_cpp <- function(kind, eta, q, rows, size, lzi, l1zi, wt, g0, w0, dw0) {
+    .Call(`_phyr_family_zeros_cpp`, kind, eta, q, rows, size, lzi, l1zi, wt, g0, w0, dw0)
+}
+
+family_zeros_dphi_cpp <- function(kind, eta, q, rows, size, lzi, l1zi, ldz, wt, gq0, wq0) {
+    .Call(`_phyr_family_zeros_dphi_cpp`, kind, eta, q, rows, size, lzi, l1zi, ldz, wt, gq0, wq0)
+}
+
+predict_cpp <- function(nsr, reps, V, max_all = 500L) {
+    .Call(`_phyr_predict_cpp`, nsr, reps, V, max_all)
+}
+
+predict_tree_cpp <- function(nsr, reps, parent, child, len, n_nodes, tip, height) {
+    .Call(`_phyr_predict_tree_cpp`, nsr, reps, parent, child, len, n_nodes, tip, height)
 }
 
 pcd2_loop <- function(SSii, nsr, SCii, comm, V, nsp_pool, verbose) {
@@ -159,6 +187,22 @@ csc_mv_cpp <- function(p, i, x, nrow, v) {
 
 csc_tmv_cpp <- function(p, i, x, nrow, v) {
     .Call(`_phyr_csc_tmv_cpp`, p, i, x, nrow, v)
+}
+
+csc_tmm_cpp <- function(p, i, x, nrow, B) {
+    .Call(`_phyr_csc_tmm_cpp`, p, i, x, nrow, B)
+}
+
+kron_values_cpp <- function(v2, v1, e2, e1) {
+    .Call(`_phyr_kron_values_cpp`, v2, v1, e2, e1)
+}
+
+prune_tree_cpp <- function(parent, len, order, node, site, n_site) {
+    .Call(`_phyr_prune_tree_cpp`, parent, len, order, node, site, n_site)
+}
+
+unprune_tree_cpp <- function(parent, len, order, node, site, u, n_site) {
+    .Call(`_phyr_unprune_tree_cpp`, parent, len, order, node, site, u, n_site)
 }
 
 .three_point <- function(parent, child, len, tip_extra, y, ntip, nnode) {

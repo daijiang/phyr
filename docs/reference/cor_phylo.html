@@ -9,7 +9,7 @@
 variates that may have phylogenetic signal, allowing users to specify measurement
 error as the standard error of variate values at the tips of the phylogenetic tree.
 Phylogenetic signal for each variate is estimated from the data assuming that variate
-evolution is given by a Ornstein-Uhlenbeck process.  Thus, the function allows the
+evolution is given by an Ornstein-Uhlenbeck process.  Thus, the function allows the
 estimation of phylogenetic signal in multiple variates while incorporating
 correlations among variates. It is also possible to include independent variables
 (covariates) for each variate to remove possible confounding effects.
@@ -19,7 +19,7 @@ independent variables affecting each variate."><meta property="og:description" c
 variates that may have phylogenetic signal, allowing users to specify measurement
 error as the standard error of variate values at the tips of the phylogenetic tree.
 Phylogenetic signal for each variate is estimated from the data assuming that variate
-evolution is given by a Ornstein-Uhlenbeck process.  Thus, the function allows the
+evolution is given by an Ornstein-Uhlenbeck process.  Thus, the function allows the
 estimation of phylogenetic signal in multiple variates while incorporating
 correlations among variates. It is also possible to include independent variables
 (covariates) for each variate to remove possible confounding effects.
@@ -33,7 +33,7 @@ independent variables affecting each variate."><meta property="og:image" content
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -45,6 +45,7 @@ independent variables affecting each variate."><meta property="og:image" content
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -71,7 +72,7 @@ independent variables affecting each variate."><meta property="og:image" content
 variates that may have phylogenetic signal, allowing users to specify measurement
 error as the standard error of variate values at the tips of the phylogenetic tree.
 Phylogenetic signal for each variate is estimated from the data assuming that variate
-evolution is given by a Ornstein-Uhlenbeck process.  Thus, the function allows the
+evolution is given by an Ornstein-Uhlenbeck process.  Thus, the function allows the
 estimation of phylogenetic signal in multiple variates while incorporating
 correlations among variates. It is also possible to include independent variables
 (covariates) for each variate to remove possible confounding effects.
@@ -136,7 +137,7 @@ coerced to a character vector like <code>phy</code>'s tip labels. All species mu
 <dd><p>Either a phylogeny of class <code>phylo</code> or a prepared variance-covariance
 matrix (symmetric, with the species as row and column names).
 If it is a phylogeny, we will coerce tip labels to a character vector, and
-convert it to a variance-covariance matrix assuming brownian motion evolution.
+convert it to a variance-covariance matrix assuming Brownian motion evolution.
 We will also standardize all var-cov matrices to have determinant of one.
 Species of the phylogeny (or rows and columns of the matrix) without data are dropped,
 with a message.</p></dd>
@@ -297,7 +298,7 @@ Multiple <code>cp_refits</code> objects should be input as a list.
 For a given bootstrap replicate, the original fit's estimates will be used
 when the fit converged.
 If multiple <code>cp_refits</code> objects are input and more than one converged for a given
-replicate, the estimates from the first <code>cp_refits</code> object contain a converged
+replicate, the estimates from the first <code>cp_refits</code> object that contains a converged
 fit for that replicate will be used.
 Defaults to <code>NULL</code>.</p></dd>
 
@@ -363,7 +364,7 @@ per parameter (\(\log(n/\pi)\) before phyr 1.9.7, as in
 <code>restart = TRUE</code>).</p></dd>
 
 <dt><code>convcode</code></dt>
-<dd><p>Conversion code for the optimizer.
+<dd><p>Convergence code for the optimizer.
 This number is <code>0</code> on success and positive on failure. With
 <code>restart = TRUE</code>, it is <code>0</code> if the last restart converged without
 improving the fit, and otherwise the code of the best fit.</p><dl><dt>1</dt>
@@ -513,7 +514,7 @@ applied to ecophysiological phenotypes of nine <em>Manglietia</em> species.
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># ... you can also use those directly</span></span></span>
 <span class="r-in"><span><span class="co"># (notice that I'm inputting an object for `species`</span></span></span>
-<span class="r-in"><span><span class="co"># bc I ommitted `data`):</span></span></span>
+<span class="r-in"><span><span class="co"># because I omitted `data`):</span></span></span>
 <span class="r-in"><span><span class="va">cp2</span> <span class="op">&lt;-</span> <span class="fu">cor_phylo</span><span class="op">(</span>variates <span class="op">=</span> <span class="va">X</span>, species <span class="op">=</span> <span class="va">data_df</span><span class="op">$</span><span class="va">species</span>,</span></span>
 <span class="r-in"><span>                 phy <span class="op">=</span> <span class="va">phy</span>, covariates <span class="op">=</span> <span class="va">U</span>,</span></span>
 <span class="r-in"><span>                 meas_errors <span class="op">=</span> <span class="va">M</span><span class="op">)</span></span></span>

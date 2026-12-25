@@ -60,25 +60,7 @@
 # the offset of the linear predictor (NULL if none).
 pglmm_laplace_prep <- function(setup, X, Y, size, family, has.obs, offset = NULL, wt = NULL,
                                Zz = NULL) {
-  M.pattern <- setup$M
-  M.pattern@x <- setup$qx
-  q <- setup$q
-  if (setup$qa > q) {
-    Q.general <- as(M.pattern, "generalMatrix")
-    idx.var <- seq_len(q)
-    cols.aux <- (q + 1):setup$qa
-    M0 <- Q.general[idx.var, idx.var, drop = FALSE]
-    C <- Q.general[idx.var, cols.aux, drop = FALSE]
-    L.B <- Matrix::Cholesky(Matrix::forceSymmetric(-Q.general[cols.aux, cols.aux, drop = FALSE]), perm = TRUE,
-                           LDL = FALSE)
-    Qmult <- function(v) {
-      as.vector(M0 %*% v) +
-        as.vector(C %*% Matrix::solve(L.B, as.matrix(Matrix::crossprod(C, v)), system = "A"))
-    }
-  } else {
-    Q.general <- as(as(M.pattern, "generalMatrix"), "CsparseMatrix") # both triangles, for pglmm_spmv()
-    Qmult <- function(v) pglmm_spmv(Q.general, v)
-  }
+  Qmult <- pglmm_laplace_qmult(setup)
   # the functions of the family (see pglmm_family_spec()): fam(eta, phi) gives
   # m, g, w, dw (the derivative of w in eta, for the gradient,
   # pglmm_laplace_grad()) and logp
@@ -102,6 +84,31 @@ pglmm_laplace_prep <- function(setup, X, Y, size, family, has.obs, offset = NULL
        offset = if (is.null(offset)) 0 else offset)
 }
 
+# Q v for the precision matrix Q of the random effects of setup (with
+# auxiliary variables, M0 v + C B^-1 C' v, the Schur complement), a function of v
+pglmm_laplace_qmult <- function(setup) {
+  M.pattern <- setup$M
+  M.pattern@x <- setup$qx
+  q <- setup$q
+  if (setup$qa > q) {
+    Q.general <- as(M.pattern, "generalMatrix")
+    idx.var <- seq_len(q)
+    cols.aux <- (q + 1):setup$qa
+    M0 <- Q.general[idx.var, idx.var, drop = FALSE]
+    C <- Q.general[idx.var, cols.aux, drop = FALSE]
+    L.B <- Matrix::Cholesky(Matrix::forceSymmetric(-Q.general[cols.aux, cols.aux, drop = FALSE]), perm = TRUE,
+                           LDL = FALSE)
+    Qmult <- function(v) {
+      as.vector(M0 %*% v) +
+        as.vector(C %*% Matrix::solve(L.B, as.matrix(Matrix::crossprod(C, v)), system = "A"))
+    }
+  } else {
+    Q.general <- as(as(M.pattern, "generalMatrix"), "CsparseMatrix") # both triangles, for pglmm_spmv()
+    Qmult <- function(v) pglmm_spmv(Q.general, v)
+  }
+  Qmult
+}
+
 # Mode of the random effects and Laplace approximation of the log-likelihood
 # for the fixed effects beta (ignored with fit.beta = TRUE: b is then part of
 # the mode) and the standard deviations sd.terms (terms, then 1|obs if any). state is an
@@ -110,7 +117,8 @@ pglmm_laplace_prep <- function(setup, X, Y, size, family, has.obs, offset = NULL
 # terms), the mode (current), the factorization L of M and, with fit.beta = TRUE,
 # G = X' V^-1 X, all at the mode. phi: the dispersion of negative binomial
 # models.
-pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, maxit = 50, tol = 1e-20,
+pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, maxit = 50,
+                               tol = if (is.null(state$tol)) 1e-20 else state$tol,
                                phi = 0) {
   setup <- lap$pre
   X <- lap$X
@@ -129,56 +137,70 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
     if (!is.finite(pen.logp)) pen.logp <- -Inf
     c(fam.at, list(eta = eta, Qv = Qv, pen = pen.logp, beta = beta, v = v, o = o))
   }
-  # start from the previous mode (see also pglmm_laplace_ll(), which starts
-  # again from zero random effects when this fails)
-  current <- point(if (fit.beta) state$beta else beta, state$v, if (s2 > 0) state$o else rep(0, n))
-  # or from zero random effects when that is better: the previous mode can be
-  # a bad start after a large change of the parameters, e.g. from variances
-  # near zero, where v (the random effects divided by their standard
-  # deviations) is large, to large ones: eta is then extreme, the weights
-  # vanish and the search stopped there with a Newton decrement of about
-  # zero (beta models fitted by REML stopped at the starting values)
-  if (!is.finite(current$pen) || any(state$v != 0) || (s2 > 0 && any(state$o != 0))) {
-    zero <- point(if (fit.beta) state$beta0 else beta, rep(0, setup$q), rep(0, n))
-    if (zero$pen > current$pen) current <- zero
-  }
+  current <- pglmm_laplace_start(point, beta, theta, s2, phi, lap, state, fit.beta)
   M <- setup$M
   G <- NULL
   converged <- FALSE
   dec.old <- Inf
-  for (entry.terms in 0:maxit) {
-    w <- current$w
-    # The Newton step needs M positive definite. It is when w > 0 (log
-    # densities concave in eta), but the observed information w of a zero of
-    # the zero-inflated families, or of beta data near 0 or 1, is negative
-    # where the log density is convex, e.g. at the start (v = 0) with large
-    # variances, where the search failed. The step is then that of a modified
-    # Newton method, with w at least zero (an ascent direction, with the line
-    # search below); the log determinant at the mode uses the exact w.
-    L <- NULL
-    if (any(w < 0)) {
-      L <- tryCatch(pglmm_laplace_factor(setup, pglmm_laplace_mvals(M, setup, theta, w, s2)),
-                    error = function(e) NULL)
-      modified <- is.null(L)
-      if (modified) w <- pmax(w, 0)
-    } else {
-      modified <- FALSE
+  n.factor <- 0L
+  # Close to the mode, the weights w hardly change between iterations, and the
+  # factorization of the last one is used again (chord steps: the Newton step
+  # with the weights w.L of the factorization L, and the exact gradient; the
+  # error decreases by a factor of at most `change`, the largest relative
+  # change of the weights, in each step), until convergence. The matrix is then
+  # factored with the weights at the mode, for the log determinant.
+  w.L <- NULL
+  modified <- FALSE
+  cols.X <- seq_len(p)
+  for (iteration in 0:maxit) {
+    reuse <- FALSE
+    if (!is.null(w.L) && !modified && dec.old < 1e-2 && all(current$w > 0)) {
+      change <- max(abs(current$w / w.L - 1))
+      # (at most about 3 chord steps to go: the decrement decreases with the
+      # square of the error)
+      reuse <- change < 1e-8 || log(tol / dec.old) / (2 * log(change)) < 3
     }
-    denom <- 1 + s2 * w
-    w.tilde <- w / denom
+    if (!reuse) {
+      w <- current$w
+      # The Newton step needs M positive definite. It is when w > 0 (log
+      # densities concave in eta), but the observed information w of a zero of
+      # the zero-inflated families, or of beta data near 0 or 1, is negative
+      # where the log density is convex, e.g. at the start (v = 0) with large
+      # variances, where the search failed. The step is then that of a modified
+      # Newton method, with w at least zero (an ascent direction, with the line
+      # search below); the log determinant at the mode uses the exact w.
+      L <- NULL
+      modified <- FALSE
+      if (any(w < 0)) {
+        L <- tryCatch(pglmm_laplace_factor(setup, pglmm_laplace_mvals(M, setup, theta, w, s2)),
+                      error = function(e) NULL)
+        modified <- is.null(L)
+        if (modified) w <- pmax(w, 0)
+      }
+      denom <- 1 + s2 * w
+      w.tilde <- w / denom
+      if (is.null(L)) L <- pglmm_laplace_factor(setup, pglmm_laplace_mvals(M, setup, theta, w, s2))
+      n.factor <- n.factor + 1L
+      w.L <- w
+      if (fit.beta) {
+        w.tilde.X <- w.tilde * X
+        R <- theta.col * pglmm_sptmm(Z, w.tilde.X)
+      }
+    }
     res <- current$g # the score of log p(y | eta): y - m for canonical links
     e <- (res + w * current$o) / denom
     grad.v <- theta.col * pglmm_sptmv(Z, e) - current$Qv
-    M <- pglmm_laplace_mvals(M, setup, theta, w, s2)
-    if (is.null(L) || modified) L <- pglmm_laplace_factor(setup, M)
     if (fit.beta) {
-      cols.X <- seq_len(p)
-      w.tilde.X <- w.tilde * X
-      R <- theta.col * as.matrix(Matrix::crossprod(Z, w.tilde.X))
-      S <- pglmm_sparse_solve(L, setup, cbind(R, grad.v))
-      G <- crossprod(X, w.tilde.X) - crossprod(R, S[, cols.X, drop = FALSE])
-      db <- as.vector(solve(G, crossprod(X, e) - crossprod(R, S[, p + 1L])))
-      dv <- S[, p + 1L] - as.vector(S[, cols.X, drop = FALSE] %*% db)
+      if (reuse) {
+        S.v <- as.vector(pglmm_sparse_solve(L, setup, grad.v))
+      } else {
+        S <- pglmm_sparse_solve(L, setup, cbind(R, grad.v))
+        S.X <- S[, cols.X, drop = FALSE]
+        S.v <- S[, p + 1L]
+        G <- crossprod(X, w.tilde.X) - crossprod(R, S.X)
+      }
+      db <- as.vector(solve(G, crossprod(X, e) - crossprod(R, S.v)))
+      dv <- S.v - as.vector(S.X %*% db)
       dA <- as.vector(X %*% db)
     } else {
       dv <- as.vector(pglmm_sparse_solve(L, setup, grad.v))
@@ -196,14 +218,20 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
       converged <- TRUE
       break
     }
-    if (entry.terms == maxit) break
+    if (iteration == maxit) break
     dec.old <- newton.dec
+    pen.noise <- 10 * .Machine$double.eps * sum(abs(current$w))
     step <- 1
     repeat {
       new <- point(current$beta + step * db, current$v + step * dv, current$o + step * do)
       # close to the mode, the Newton step is taken without checking (the
       # change of the objective is then below its rounding errors)
-      if (new$pen >= current$pen || (newton.dec < 1e-8 && step == 1 && is.finite(new$pen))) break
+      # (they are proportional to the weights, e.g. 1e8 for Gamma models with a
+      # shape of 1e8: good steps were halved until they changed nothing, and
+      # the search stopped before the mode, with wrong standard errors)
+      if (new$pen >= current$pen ||
+          (step == 1 && is.finite(new$pen) &&
+           (newton.dec < 1e-8 || (newton.dec < pen.noise && new$pen >= current$pen - pen.noise)))) break
       step <- step / 2
       if (step < 1e-10) break
     }
@@ -215,26 +243,117 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
   }
   state$v <- current$v
   state$o <- current$o
+  state$theta <- theta
+  state$eta <- current$eta
   if (fit.beta) state$beta <- current$beta
-  if (modified) {
+  if (modified || !identical(w.L, current$w)) {
     # M with the exact weights at the mode (an error if it is not positive
     # definite: the mode is then not a maximum), and G = X' V^-1 X with them
+    n.factor <- n.factor + 1L
     w <- current$w
     w.tilde <- w / (1 + s2 * w)
     L <- pglmm_laplace_factor(setup, pglmm_laplace_mvals(M, setup, theta, w, s2))
     if (fit.beta) {
       w.tilde.X <- w.tilde * X
-      R <- theta.col * as.matrix(Matrix::crossprod(Z, w.tilde.X))
+      R <- theta.col * pglmm_sptmm(Z, w.tilde.X)
       G <- crossprod(X, w.tilde.X) - crossprod(R, pglmm_sparse_solve(L, setup, R))
     }
   }
   logdetK <- if (isTRUE(setup$ldl)) {
     sum(log(abs(Matrix::diag(L))))
   } else {
-    as.numeric(Matrix::determinant(L, sqrt = FALSE)$modulus)
+    pglmm_factor_logdet(L)
   }
   ll <- current$pen + lap$const - 0.5 * (logdetK - setup$logdetQ) - 0.5 * sum(log1p(s2 * current$w))
-  list(ll = ll, cur = current, L = L, G = G, conv = converged, iterations = entry.terms)
+  list(ll = ll, cur = current, L = L, G = G, conv = converged, iterations = iteration,
+       n.factor = n.factor)
+}
+
+# The starting point of the mode search (pglmm_laplace_mode(), with its
+# function point()), from the modes of previous evaluations (state). Near the
+# parameters where the derivatives of the mode were computed (state$path,
+# pglmm_laplace_curvature()), the mode is predicted from them (to first order);
+# otherwise from the linear predictor eta of the previous mode, which the data
+# determine more than the random effects of each term: v (and b, o) are those
+# of the linear mixed model of the working response at eta, with the new
+# parameters (pglmm_laplace_from_eta()). When this fails or is worse than zero
+# random effects (e.g. when eta is extreme and the weights vanish), the start
+# is the best of the previous u = theta v, the previous v and zero.
+pglmm_laplace_start <- function(point, beta, theta, s2, phi, lap, state, fit.beta) {
+  # (theta of zero: nothing changes in the products theta v)
+  change.of <- function(theta0) ifelse(theta0 == theta, 1, pmax(theta0, 1e-10) / pmax(theta, 1e-10))
+  close.to <- function(theta0) !is.null(theta0) && all(abs(log(change.of(theta0))) < 0.7)
+  path <- state$path
+  if (!is.null(path) && path$fit.beta == fit.beta && close.to(path$theta)) {
+    change <- c(if (!fit.beta) beta - path$beta, theta - path$theta, if (lap$has.obs) s2 - path$s2,
+                if (lap$has.disp) phi - path$phi, lap$field.par - path$field.par)
+    current <- point(if (fit.beta) path$beta + as.vector(path$d.beta %*% change) else beta,
+                     path$v + as.vector(path$d.v %*% change),
+                     if (s2 > 0) path$o + as.vector(path$d.o %*% change) else rep(0, lap$n))
+    if (is.finite(current$pen)) return(current)
+  }
+  if (fit.beta) beta <- state$beta
+  o <- if (s2 > 0) state$o else rep(0, lap$n)
+  if (all(state$v == 0) && all(o == 0) && is.null(state$eta)) return(point(beta, state$v, o))
+  same.u <- if (is.null(state$theta)) state$v else state$v * change.of(state$theta)[lap$pre$term.of.col]
+  current <- point(beta, same.u, o)
+  if (is.finite(current$pen) && close.to(state$theta)) return(current)
+  zero <- point(if (fit.beta) state$beta0 else beta, rep(0, lap$pre$q), rep(0, lap$n))
+  if (!is.null(state$eta)) {
+    start <- tryCatch(pglmm_laplace_from_eta(state$eta, beta, theta, s2, phi, lap, fit.beta), error = function(e) NULL)
+    if (!is.null(start)) start <- point(start$beta, start$v, start$o)
+    if (!is.null(start) && is.finite(start$pen) && start$pen >= max(zero$pen, current$pen)) return(start)
+  }
+  for (start in list(point(beta, state$v, o), zero)) {
+    if (start$pen > current$pen) current <- start
+  }
+  current
+}
+
+# The random effects v and o (and b with fit.beta) of the linear mixed model of
+# the working response z = eta - offset + g / w, with the weights w at eta
+# (one step of iteratively reweighted least squares from eta): with
+# Wt = w / (1 + s2 w),
+#   v = M^-1 Theta Z' Wt (z - X b),  o = s2 Wt (z - X b - Z Theta v)
+pglmm_laplace_from_eta <- function(eta, beta, theta, s2, phi, lap, fit.beta) {
+  setup <- lap$pre
+  X <- lap$X
+  theta.col <- theta[setup$term.of.col]
+  fam.at <- lap$fam(eta, phi)
+  w <- pmax(fam.at$w, 0)
+  denom <- 1 + s2 * w
+  w.tilde <- w / denom
+  L <- pglmm_laplace_factor(setup, pglmm_laplace_mvals(setup$M, setup, theta, w, s2))
+  wz <- (w * (eta - lap$offset) + fam.at$g) / denom # Wt z
+  if (fit.beta) {
+    w.tilde.X <- w.tilde * X
+    R <- theta.col * pglmm_sptmm(setup$Z, cbind(w.tilde.X, wz))
+    S <- pglmm_sparse_solve(L, setup, R)
+    cols.X <- seq_len(lap$p)
+    G <- crossprod(X, w.tilde.X) - crossprod(R[, cols.X, drop = FALSE], S[, cols.X, drop = FALSE])
+    rhs <- crossprod(X, wz) - crossprod(R[, cols.X, drop = FALSE], S[, lap$p + 1L])
+    beta <- as.vector(solve(G, rhs))
+    v <- S[, lap$p + 1L] - as.vector(S[, cols.X, drop = FALSE] %*% beta)
+  } else {
+    v <- as.vector(pglmm_sparse_solve(L, setup, theta.col * pglmm_sptmv(setup$Z, wz - w.tilde * as.vector(X %*% beta))))
+  }
+  o <- if (s2 > 0) {
+    s2 * (wz - w.tilde * (as.vector(X %*% beta) + pglmm_spmv(setup$Z, theta.col * v)))
+  } else {
+    rep(0, lap$n)
+  }
+  list(beta = beta, v = v, o = o)
+}
+
+# state of pglmm_laplace_mode() without random effects and with the starting
+# fixed effects
+pglmm_laplace_reset <- function(state) {
+  state$v <- rep(0, length(state$v))
+  state$o <- rep(0, length(state$o))
+  state$beta <- state$beta0
+  state$theta <- NULL
+  state$eta <- NULL
+  state$path <- NULL
 }
 
 # M = Q / s2 + Z' W Z of pglmm_laplace_mode() for the weights w of the
@@ -293,9 +412,7 @@ pglmm_laplace_mode_retry <- function(beta, sd.terms, lap, state, fit.beta = FALS
   mode <- tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi),
                  error = function(e) NULL)
   if (is.null(mode) || !is.finite(mode$ll)) {
-    state$v <- rep(0, length(state$v))
-    state$o <- rep(0, length(state$o))
-    state$beta <- state$beta0
+    pglmm_laplace_reset(state)
     mode <- tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi),
                    error = function(e) NULL)
   }
@@ -310,9 +427,7 @@ pglmm_laplace_mode_final <- function(beta, sd.terms, lap, state, fit.beta = FALS
   mode <- tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi), error = function(e) e)
   if (inherits(mode, "error")) {
     if (!grepl("not positive definite", conditionMessage(mode), fixed = TRUE)) stop(mode)
-    state$v <- rep(0, length(state$v))
-    state$o <- rep(0, length(state$o))
-    state$beta <- state$beta0
+    pglmm_laplace_reset(state)
     mode <- pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi)
   }
   mode
@@ -383,7 +498,7 @@ pglmm_laplace_ll <- function(par, lap, state, REML = FALSE, fit.beta = REML, kee
 # density at a given eta (b_phi = J' dg/dphi):
 #   dl/dphi = sum(d log p / dphi) + (dD/dw)' dw/dphi + zeta' dg/dphi,
 #   dD/dw = -(dZ + qi) / (2 (1 + s2 w)^2) - s2 / (2 (1 + s2 w)).
-pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REML, phi = 0) {
+pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REML, phi = 0, fields = NULL) {
   setup <- lap$pre
   X <- lap$X
   Z <- setup$Z
@@ -401,12 +516,16 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
   term.i <- entry.terms$ti
   term.j <- entry.terms$tj
   ZtWZ.values <- pglmm_spmv(setup$wmap.ia, w.tilde)
-  Minv.entries <- setup$amult * pglmm_sparse_inv_ia(L, setup)
+  # (with fields, one selected inverse for the entries of M^-1 of the
+  # variances and those of the fields)
+  free <- which(vapply(fields, function(f) !f$field$fixed, TRUE))
+  Minv <- if (length(free)) pglmm_field_Minv(L, setup, fields[free])
+  Minv.entries <- setup$amult * (if (is.null(Minv)) pglmm_sparse_inv_ia(L, setup) else Minv$ia)
   dZ <- pglmm_sptmv(setup$wmap.ia, Minv.entries * theta[term.i] * theta[term.j])
   reml <- fit.beta && REML
   qi <- 0
   if (fit.beta) {
-    Zt.wt.X <- as.matrix(Matrix::crossprod(Z, w.tilde * X)) # Z' Wt X
+    Zt.wt.X <- pglmm_sptmm(Z, w.tilde * X) # Z' Wt X
     S <- pglmm_sparse_solve(L, setup, theta.col * Zt.wt.X) # M^-1 Theta Z' Wt X
     G <- mode$G
     if (reml) {
@@ -452,6 +571,30 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
     }
     out
   }, 1)
+  # the parameters of the fields (e.g. the log range), which change only Q
+  # (dQ on the block of the term): with b_par = (-dQ v, 0, 0),
+  #   dl/dpar = -v'dQv / 2 - lambda_v' dQ v - tr(M^-1 dQ) / 2 + d log|Q| / 2
+  #             - REML tr(G^-1 S' dQ S) / 2,
+  # as dM = dQ and, for REML, dG = S' dQ S (S = M^-1 Theta Z' Wt X)
+  grad.field <- pglmm_field_sum_groups(fields, lapply(seq_along(free), function(i.free) {
+    f <- fields[[free[i.free]]]
+    field <- f$field
+    cols.k <- pglmm_field_cols(f, setup)
+    dQ.values <- field$dvalues(field$par)
+    dlogdetQ <- field$dlogdet(field$par, f$state)
+    tr.Minv.dQ <- as.vector(crossprod(f$mult * Minv$fields[[i.free]], dQ.values))
+    v.k <- v[cols.k]
+    lambda.k <- lambda.v[cols.k]
+    vapply(seq_len(ncol(dQ.values)), function(l) {
+      dQv <- as.vector(pglmm_field_dQ_mult(field, v.k, l, dQ.values))
+      out <- -0.5 * sum(v.k * dQv) - sum(lambda.k * dQv) - 0.5 * tr.Minv.dQ[l] + 0.5 * dlogdetQ[l]
+      if (reml) {
+        S.k <- S[cols.k, , drop = FALSE]
+        out <- out - 0.5 * sum(G.inv * crossprod(S.k, pglmm_field_dQ_mult(field, S.k, l, dQ.values)))
+      }
+      out
+    }, 1)
+  }))
   grad.s2 <- NULL
   if (lap$has.obs) {
     o <- current$o
@@ -471,7 +614,173 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
       dg.dphi$lphi + colSums(dD.dw * as.matrix(dg.dphi$wphi)) + colSums(zeta * as.matrix(dg.dphi$gphi))
     }
   }
-  list(theta = grad.theta, s2 = grad.s2, beta = if (!fit.beta) as.vector(crossprod(X, u)), phi = grad.phi)
+  list(theta = grad.theta, s2 = grad.s2, beta = if (!fit.beta) as.vector(crossprod(X, u)), phi = grad.phi,
+       field = grad.field)
+}
+
+# Approximate information matrix (the Hessian of minus the log-likelihood) of
+# the Laplace approximation at the mode (mode, of pglmm_laplace_mode()), over
+# the same parameters as pglmm_laplace_grad() (b for ML, the standard
+# deviations theta, the variance s2 of 1|obs, the dispersion phi, and the
+# parameters of the fields), for the steps of the optimizer. It is the average
+# information of the linear mixed model of the working response z at the mode
+# (Gilmour, Thompson and Cullis 1995: the mean of the observed and expected
+# information, without their traces), with V = W^-1 + s2 I + Z G Z':
+#   I_kl = q_k' P q_l / 2, q_k = dV_k V^-1 (z - X b),
+# (P: V^-1, with b projected out when it is in the mode). V^-1 (z - X b) is the
+# score g at the mode, and Q v = Theta Z'g, so that the q_k need no solve:
+#   theta_k: 2 a_k, a_k = Z D_k v;  s2: g;  field: - Z Theta Q^-1 dQ v.
+# With b, I_bb = X' V^-1 X and I_bk = X' V^-1 q_k. The products with V^-1 take
+# one solve with M for all the columns. phi: the second derivative of the log
+# density (a diagonal block).
+#
+# The same solve gives the derivatives of the mode in the parameters,
+#   M dv = - Theta Z' Wt a + (theta_k: D_k Z'g; field: - dQ v; phi: Theta Z'
+#          dg / (1 + s2 w)),
+# (a: the change of eta at fixed v: a_k, g for s2, X for b), saved in
+# state$path for the start of the next mode searches (pglmm_laplace_start()).
+pglmm_laplace_curvature <- function(mode, sd.terms, lap, state, fit.beta, phi = 0, fields = NULL) {
+  setup <- lap$pre
+  X <- lap$X
+  Z <- setup$Z
+  p <- lap$p
+  cols.X <- seq_len(p)
+  n.terms <- lap$nt
+  theta <- abs(unname(sd.terms[seq_len(n.terms)]))
+  s2 <- if (lap$has.obs) unname(sd.terms[n.terms + 1])^2 else 0
+  theta.col <- theta[setup$term.of.col]
+  current <- mode$cur
+  v <- current$v
+  g <- current$g
+  denom <- 1 + s2 * current$w
+  w.tilde <- current$w / denom
+  Zg <- pglmm_sptmv(Z, g)
+  only <- function(k, x) { # x on the columns of term k, zero elsewhere
+    out <- numeric(setup$q)
+    out[setup$cols[[k]]] <- x[setup$cols[[k]]]
+    out
+  }
+  # the columns a (the changes of eta at fixed v) and the other parts of the
+  # right-hand sides of dv, for each parameter other than b
+  a <- lapply(seq_len(n.terms), function(k) pglmm_spmv(Z, only(k, v)))
+  rhs <- lapply(seq_len(n.terms), function(k) only(k, Zg))
+  q.columns <- lapply(a, function(x) 2 * x)
+  if (lap$has.obs) {
+    a <- c(a, list(g))
+    rhs <- c(rhs, list(0))
+    q.columns <- c(q.columns, list(g))
+  }
+  info.phi <- NULL
+  if (lap$has.disp) {
+    d.phi <- if (!is.null(lap$dphi)) lap$dphi(current$eta, phi)
+    if (is.null(d.phi)) return(NULL)
+    g.phi <- as.matrix(d.phi$gphi)
+    for (k in seq_len(lap$ndisp)) {
+      h <- 1e-4 * max(abs(phi[k]), 1e-2)
+      up <- lap$dphi(current$eta, replace(phi, k, phi[k] + h))
+      if (is.null(up)) return(NULL)
+      info.phi <- c(info.phi, abs(up$lphi[k] - d.phi$lphi[k]) / h)
+      a <- c(a, list(numeric(lap$n)))
+      rhs <- c(rhs, list(theta.col * pglmm_sptmv(Z, g.phi[, k] / denom)))
+      q.columns <- c(q.columns, list(numeric(lap$n)))
+    }
+  }
+  directions <- pglmm_field_directions(fields, setup, v)
+  if (is.null(directions)) return(NULL)
+  for (k in seq_len(ncol(directions$dQv))) {
+    a <- c(a, list(numeric(lap$n)))
+    rhs <- c(rhs, list(-directions$dQv[, k]))
+    q.columns <- c(q.columns, list(-pglmm_spmv(Z, theta.col * directions$Qi.dQv[, k])))
+  }
+  n.par <- length(a)
+  a <- do.call(cbind, a)
+  C <- cbind(X, do.call(cbind, q.columns))
+  R <- theta.col * pglmm_sptmm(Z, w.tilde * cbind(C, a))
+  R.C <- R[, seq_len(p + n.par), drop = FALSE]
+  b.par <- do.call(cbind, lapply(rhs, function(x) if (length(x) == 1) numeric(setup$q) else x)) -
+    R[, p + n.par + seq_len(n.par), drop = FALSE]
+  S <- pglmm_sparse_solve(mode$L, setup, cbind(R.C, b.par))
+  S.C <- S[, seq_len(p + n.par), drop = FALSE]
+  d.v <- S[, p + n.par + seq_len(n.par), drop = FALSE]
+  info <- crossprod(C, w.tilde * C) - crossprod(R.C, S.C)
+  G <- info[cols.X, cols.X, drop = FALSE]
+  cross <- info[cols.X, -cols.X, drop = FALSE]
+  info.par <- info[-cols.X, -cols.X, drop = FALSE] / 2
+  d.beta <- NULL
+  if (fit.beta) {
+    # b in the mode: its derivatives, from the Schur complement G
+    rhs.b <- -crossprod(X, w.tilde * a) - crossprod(R.C[, cols.X, drop = FALSE], d.v)
+    if (lap$has.disp) {
+      idx.phi <- n.terms + lap$has.obs + seq_len(lap$ndisp)
+      rhs.b[, idx.phi] <- rhs.b[, idx.phi] + crossprod(X, g.phi / denom)
+    }
+    G.solve <- tryCatch(solve(G, cbind(rhs.b, cross)), error = function(e) NULL)
+    if (is.null(G.solve)) return(NULL)
+    d.beta <- G.solve[, seq_len(n.par), drop = FALSE]
+    d.v <- d.v - S.C[, cols.X, drop = FALSE] %*% d.beta
+    out <- info.par - crossprod(cross, G.solve[, n.par + seq_len(n.par), drop = FALSE]) / 2
+  } else {
+    out <- rbind(cbind(G, cross), cbind(t(cross), info.par))
+    d.v <- cbind(-S.C[, cols.X, drop = FALSE], d.v)
+  }
+  if (lap$has.disp) {
+    idx.phi <- (if (fit.beta) 0 else p) + n.terms + lap$has.obs + seq_len(lap$ndisp)
+    out[cbind(idx.phi, idx.phi)] <- out[cbind(idx.phi, idx.phi)] + info.phi
+  }
+  d.o <- NULL
+  if (s2 > 0) {
+    # o = s2 g(eta): do = (- s2 w (d eta at fixed o) + g ds2 + s2 dg) / (1 + s2 w)
+    d.eta <- as.matrix(Z %*% (theta.col * d.v)) + (if (fit.beta) a + X %*% d.beta else cbind(X, a))
+    at.s2 <- (if (fit.beta) 0 else p) + n.terms + 1L
+    d.eta[, at.s2] <- d.eta[, at.s2] - g # (a of s2 is the change of o itself)
+    d.o <- -s2 * w.tilde * d.eta
+    d.o[, at.s2] <- d.o[, at.s2] + g / denom
+    if (lap$has.disp) d.o[, idx.phi] <- d.o[, idx.phi] + s2 * g.phi / denom
+  }
+  state$path <- list(fit.beta = fit.beta, theta = theta, s2 = s2, phi = phi, field.par = lap$field.par,
+                     beta = current$beta, v = v, o = current$o, d.v = d.v, d.beta = d.beta, d.o = d.o)
+  out
+}
+
+# dQ v and Q^-1 dQ v for the precision matrix Q of a field (f: an element of
+# pglmm_field_terms(), with the factorization of its Q), for its parameter l;
+# NULL when they are not available
+pglmm_field_direction <- function(f, v, l = 1L) {
+  field <- f$field
+  if (!field$type %in% c("spde", "ar1", "kron", "reduced", "pruned")) return(NULL)
+  dQv <- as.vector(pglmm_field_dQ_mult(field, v, l))
+  if (identical(field$type, "kron")) {
+    # (Q2 x Q1)^-1 (Q2 x dQ1) v = vec(Q1^-1 dQ1 W), v = vec(W), and as well for
+    # a parameter of Q2: without a solve with the other factor
+    side <- which(vapply(field$par.of, function(z) l %in% z, TRUE))
+    z <- field$factors[[side]]
+    z$par <- field$par[field$par.of[[side]]]
+    W <- matrix(v, field$factors[[1]]$n)
+    if (side == 2) W <- t(W)
+    out <- as.matrix(pglmm_field_solve(z, f$state[[side]], pglmm_field_dQ_mult(z, W, match(l, field$par.of[[side]]))))
+    return(list(dQv = dQv, Qi.dQv = as.vector(if (side == 2) t(out) else out)))
+  }
+  list(dQv = dQv, Qi.dQv = as.vector(pglmm_field_solve(field, f$state, dQv)))
+}
+
+# Q^-1 B for the precision matrix Q of a field at its parameters (state: its
+# factorization). For the Kronecker products of nested terms,
+# (Q2 x Q1)^-1 vec(B) = vec(Q1^-1 B Q2^-1).
+pglmm_field_solve <- function(field, state, B) {
+  if (identical(field$type, "kron")) {
+    factors <- lapply(1:2, function(side) {
+      z <- field$factors[[side]]
+      z$par <- field$par[field$par.of[[side]]]
+      z
+    })
+    B <- matrix(B, factors[[1]]$n, factors[[2]]$n)
+    left <- as.matrix(pglmm_field_solve(factors[[1]], state[[1]], B))
+    return(t(as.matrix(pglmm_field_solve(factors[[2]], state[[2]], t(left)))))
+  }
+  if (identical(field$type, "reduced")) return(state$C %*% as.matrix(B))
+  if (identical(field$type, "pruned")) return(field$solve(state, as.vector(B)))
+  chol.Q <- if (methods::is(state, "CHMfactor")) state else Matrix::Cholesky(pglmm_field_Q(field))
+  Matrix::solve(chol.Q, B, system = "A")
 }
 
 # Minimize f with nlminb(), with the gradient by finite differences (central,
@@ -483,7 +792,29 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
 # is always a stationary point, where a gradient-based optimizer can stop.)
 # With grad (a function of x), the gradient is analytic, except for its NA
 # values (computed by finite differences).
-pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL) {
+pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf, info = NULL, hessian = NULL,
+                                stop.near = NULL) {
+  if (!is.null(stop.near)) {
+    # (a check of pglmm_field_restarts(): ends at the first point for which
+    # stop.near(x, f(x)) is TRUE, without its gradient)
+    n.eval <- 0L
+    f.checked <- function(x) {
+      n.eval <<- n.eval + 1L
+      value <- f(x)
+      if (stop.near(x, value)) {
+        signalCondition(structure(class = c("pglmm_near", "condition"),
+                                  list(message = "near", call = NULL, par = x, objective = value)))
+      }
+      value
+    }
+    return(tryCatch(
+      pglmm_laplace_optim(f.checked, x0, lower, control, grad, upper, info, hessian),
+      pglmm_near = function(near) {
+        list(par = near$par, objective = near$objective, convergence = 0L, iterations = 0L,
+             evaluations = c("function" = n.eval, gradient = 0L), message = "near the solution", near = TRUE)
+      }
+    ))
+  }
   last.x <- NULL
   last.f <- NULL
   obj.fun <- function(x) {
@@ -513,7 +844,15 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL) {
     }, 1)
     grad.x
   }
-  opt.fit <- stats::nlminb(x0, obj.fun, gradient, lower = lower, control = control)
+  # (without info, or when it is not available at the start: the quasi-Newton
+  # updates of nlminb())
+  hess <- if (!is.null(hessian)) {
+    list(gradient = gradient, hessian = hessian) # (that of the profiles, pglmm_profile_fun())
+  } else if (!is.null(info) && !is.null(info(x0))) {
+    pglmm_secant_hessian(info, gradient)
+  }
+  opt.fit <- stats::nlminb(x0, obj.fun, if (is.null(hess)) gradient else hess$gradient, hess$hessian, lower = lower,
+                           upper = upper, control = control)
   if (opt.fit$convergence != 0 && !grepl("limit", opt.fit$message)) {
     # singular or false convergence, which happens on flat or badly
     # conditioned likelihoods (e.g. with variances at zero), where the
@@ -521,7 +860,7 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL) {
     # improvement: restart once, then accept the solution if no step along
     # the projected gradient (steps of 1e-7 to 0.1 for its largest element)
     # decreases the function by more than 1e-9 (relative)
-    nlminb.fit <- stats::nlminb(opt.fit$par, obj.fun, gradient, lower = lower, control = control)
+    nlminb.fit <- stats::nlminb(opt.fit$par, obj.fun, gradient, lower = lower, upper = upper, control = control)
     nlminb.fit$evaluations <- opt.fit$evaluations + nlminb.fit$evaluations
     nlminb.fit$iterations <- opt.fit$iterations + nlminb.fit$iterations
     if (nlminb.fit$objective <= opt.fit$objective) {
@@ -532,12 +871,14 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL) {
     if (opt.fit$convergence != 0 && !grepl("limit", opt.fit$message)) {
       grad.x <- tryCatch(gradient(opt.fit$par), error = function(e) NA)
       at.lower <- opt.fit$par <= lower * (1 + 1e-8) + 1e-12 * (lower == 0)
-      proj.grad <- ifelse(at.lower, pmin(grad.x, 0), grad.x)
+      at.upper <- is.finite(upper) & opt.fit$par >= upper - 1e-8 * abs(upper) # (Inf - Inf: NaN)
+      proj.grad <- ifelse(at.lower, pmin(grad.x, 0), ifelse(at.upper, pmax(grad.x, 0), grad.x))
       if (all(is.finite(proj.grad))) {
         f0 <- opt.fit$objective
-        better <- if (max(abs(proj.grad)) > 0) {
+        # (a gradient of zero up to rounding errors: at the optimum)
+        better <- if (max(abs(proj.grad)) > 1e-9) {
           vapply(10^-(1:7) / max(abs(proj.grad)), function(t) {
-            f(pmax(opt.fit$par - t * proj.grad, lower)) < f0 - 1e-9 * (abs(f0) + 1)
+            f(pmin(pmax(opt.fit$par - t * proj.grad, lower), upper)) < f0 - 1e-9 * (abs(f0) + 1)
           }, TRUE)
         } else {
           FALSE
@@ -552,20 +893,102 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL) {
   opt.fit
 }
 
+# Upper bound of the variances (scaled, see scale.factors: those of the values
+# of the terms): a standard deviation of 100 on the link scale. When all the
+# presences (or counts) are in one level, the likelihood increases with the
+# variance of the term towards a limit, and the restricted likelihood of the
+# Laplace approximation without one: the variances went to 1e16, where
+# evaluations failed. Odds ratios of exp(100) are beyond any data: such
+# estimates get a warning (pglmm_laplace_warn_var()).
+pglmm_laplace_var_upper <- 100^2
+
+# Warning for random terms whose standard deviation on the link scale (sd.link,
+# named) is over 10: estimates that the data do not determine
+pglmm_laplace_warn_var <- function(sd.link) {
+  bad <- sd.link > 10
+  if (!any(bad)) return(invisible(NULL))
+  phyr_warn("The estimated standard deviation of ", paste(names(sd.link)[bad], collapse = ", "),
+            " is very large on the scale of the link function (",
+            paste(signif(sd.link[bad], 2), collapse = ", "), "), and not determined by the data: this happens when ",
+            "the response is all zeros (or all ones) in most levels of the term, e.g. when all the presences are in ",
+            "one species. The log-likelihood hardly changes with it, and the fixed effects and their standard errors ",
+            "depend on it. Consider removing the term or the levels without variation, or bayes = TRUE, whose ",
+            "priors keep the variances finite.")
+  invisible(NULL)
+}
+
+# The Hessian of pglmm_laplace_optim(): the approximate information matrix
+# info(x) (pglmm_laplace_curvature(); NULL if not available: the last one)
+# plus a correction E for what it leaves out (e.g. the third derivatives of the
+# log density, or the covariances of the dispersion), learned from the changes
+# of the gradient between iterations by symmetric rank-one updates: E is
+# changed so that (info + E) s = y for the last step s and change y of the
+# gradient. nlminb() asks for the gradient, then the Hessian, at each accepted
+# point (a trust-region method, which takes indefinite matrices).
+pglmm_secant_hessian <- function(info, gradient) {
+  last <- new.env(parent = emptyenv())
+  E <- 0
+  list(
+    gradient = function(x) {
+      last$g <- gradient(x)
+      last$g.x <- x
+      last$g
+    },
+    hessian = function(x) {
+      H <- info(x)
+      if (is.null(H) || any(!is.finite(H))) H <- if (is.null(last$H)) diag(length(x)) else last$H
+      g <- if (identical(last$g.x, x)) last$g else gradient(x)
+      if (!is.null(last$x)) {
+        s <- x - last$x
+        r <- g - last$g.H - as.vector((H + E) %*% s)
+        rs <- sum(r * s)
+        if (is.finite(rs) && abs(rs) > 1e-8 * sqrt(sum(r^2) * sum(s^2))) E <<- E + tcrossprod(r) / rs
+      }
+      last$x <- x
+      last$g.H <- g
+      last$H <- H
+      H + E
+    }
+  )
+}
+
+# The largest difference between a Hessian H from finite differences of a
+# gradient and its transpose, relative to its diagonal: under 1e-3 with accurate
+# gradients. An inaccurate one (e.g. a mode search stopped early) gives a wrong
+# column, and wrong standard errors without a warning: when it is over 0.02,
+# the differences are computed again with larger steps, on which its error has
+# less weight, and H is not used if it is still over 0.2.
+pglmm_hess_asymmetry <- function(H) {
+  if (is.null(H)) return(Inf)
+  scale <- sqrt(abs(diag(H)))
+  out <- max(abs(H - t(H)) / outer(scale, scale))
+  if (is.na(out)) Inf else out
+}
+
 # Hessian from central differences of the gradient g (a function of x), with
 # steps h; NULL if g fails (returns NULL or non-finite values)
 pglmm_num_hessian_grad <- function(g, x, h = 1e-4 * pmax(abs(x), 1)) {
   n.par <- length(x)
-  H <- matrix(0, n.par, n.par)
-  for (i in seq_len(n.par)) {
-    e <- replace(numeric(n.par), i, h[i])
-    grad.plus <- g(x + e)
-    grad.minus <- g(x - e)
-    if (is.null(grad.plus) || is.null(grad.minus) || length(grad.plus) != n.par || length(grad.minus) != n.par ||
-        any(!is.finite(c(grad.plus, grad.minus)))) {
-      return(NULL)
+  hess <- function(h) {
+    H <- matrix(0, n.par, n.par)
+    for (i in seq_len(n.par)) {
+      e <- replace(numeric(n.par), i, h[i])
+      grad.plus <- g(x + e)
+      grad.minus <- g(x - e)
+      if (is.null(grad.plus) || is.null(grad.minus) || length(grad.plus) != n.par || length(grad.minus) != n.par ||
+          any(!is.finite(c(grad.plus, grad.minus)))) {
+        return(NULL)
+      }
+      H[, i] <- (grad.plus - grad.minus) / (2 * h[i])
     }
-    H[, i] <- (grad.plus - grad.minus) / (2 * h[i])
+    H
+  }
+  H <- hess(h)
+  if (is.null(H)) return(NULL)
+  if (pglmm_hess_asymmetry(H) > 0.02) {
+    H.large <- hess(10 * h)
+    if (pglmm_hess_asymmetry(H.large) < pglmm_hess_asymmetry(H)) H <- H.large
+    if (pglmm_hess_asymmetry(H) > 0.2) return(NULL)
   }
   (H + t(H)) / 2
 }
@@ -582,6 +1005,20 @@ pglmm_laplace_bcov <- function(hess, cols.X) {
   if (ok(V)) V else NULL
 }
 
+# For the covariance matrices of pglmm_laplace_hess_cov() and
+# pglmm_laplace_reml_cov() with spatial terms: the parameters x of
+# pglmm_laplace_ll() followed by those of the fields (fields: at the
+# estimates, pglmm_field_par()), split into x without them, and lap and the
+# fields for them (pglmm_laplace_fields()); NULL when Q cannot be factored
+pglmm_laplace_at_fields <- function(x, lap, fields) {
+  n.field <- length(pglmm_field_par(fields)$par)
+  if (!n.field) return(list(x = x, lap = lap, fields = NULL))
+  at.field <- length(x) - n.field + seq_len(n.field)
+  updated <- tryCatch(pglmm_laplace_fields(lap, fields, unname(x[at.field])), error = function(e) NULL)
+  if (is.null(updated)) return(NULL)
+  list(x = x[-at.field], lap = updated$lap, fields = updated$fields)
+}
+
 # Covariance matrices of blocks of the parameters par of
 # pglmm_laplace_ll() (ML: b, the standard deviations, phi; REML: without b),
 # from the Hessian of -log L over the parameters at the positions keep (the
@@ -589,31 +1026,37 @@ pglmm_laplace_bcov <- function(hess, cols.X) {
 # (positions in par, all in keep). The Hessian is from central differences
 # of the analytic gradient, or of log L when the gradient is not available
 # or too inaccurate (e.g. no derivatives in phi, or badly scaled parameters).
-pglmm_laplace_hess_cov <- function(lap, state, par, keep, blocks, REML = FALSE) {
+pglmm_laplace_hess_cov <- function(lap, state, par, keep, blocks, REML = FALSE, fields = list(), unit = 1) {
   fit.beta <- REML
   q <- lap$nt + lap$has.obs
   fam.at <- function(x1) {
     x <- par
     x[keep] <- x1
-    -pglmm_laplace_ll(x, lap, state, REML, fit.beta)
+    at <- pglmm_laplace_at_fields(x, lap, fields)
+    if (is.null(at)) return(Inf)
+    -pglmm_laplace_ll(at$x, at$lap, state, REML, fit.beta)
   }
   grad.fun <- function(x1) {
     x <- par
     x[keep] <- x1
+    at <- pglmm_laplace_at_fields(x, lap, fields)
+    if (is.null(at)) return(NULL)
     cache <- new.env(parent = emptyenv())
-    pglmm_laplace_ll(x, lap, state, REML, fit.beta, keep = cache)
+    pglmm_laplace_ll(at$x, at$lap, state, REML, fit.beta, keep = cache)
     if (is.null(cache$md)) return(NULL)
-    grad.list <- tryCatch(pglmm_laplace_grad(cache$md, cache$ss, lap, REML, fit.beta, phi = cache$phi),
+    grad.list <- tryCatch(pglmm_laplace_grad(cache$md, cache$ss, at$lap, REML, fit.beta, phi = cache$phi,
+                                             fields = at$fields),
                    error = function(e) NULL)
     if (is.null(grad.list)) return(NULL)
     -c(if (!fit.beta) grad.list$beta, grad.list$theta, if (lap$has.obs) 2 * cache$ss[q] * grad.list$s2,
-       if (lap$has.disp) grad.list$phi)[keep]
+       if (lap$has.disp) grad.list$phi, grad.list$field)[keep]
   }
   block.idx <- lapply(blocks, function(b) match(b, keep))
-  hess <- pglmm_num_hessian_grad(grad.fun, par[keep])
+  h <- 1e-4 * pmax(abs(par), unit)[keep]
+  hess <- pglmm_num_hessian_grad(grad.fun, par[keep], h)
   out <- lapply(block.idx, function(i) pglmm_laplace_bcov(hess, i))
   if (is.null(out[[1]])) {
-    hess <- pglmm_num_hessian(fam.at, par[keep])
+    hess <- pglmm_num_hessian(fam.at, par[keep], h)
     out <- lapply(block.idx, function(i) pglmm_laplace_bcov(hess, i))
   }
   out
@@ -625,33 +1068,50 @@ pglmm_laplace_hess_cov <- function(lap, state, par, keep, blocks, REML = FALSE) 
 # b / d psi, the derivatives of the fixed effects at the mode, both from
 # central differences of the analytic gradient and of the mode, with steps h;
 # NULL when the gradient is not available or V is not a covariance matrix
-pglmm_laplace_reml_cov <- function(lap, state, par, keep, h = 1e-4 * pmax(abs(par[keep]), 1)) {
+pglmm_laplace_reml_cov <- function(lap, state, par, keep, fields = list(), unit = 1) {
+  h <- 1e-4 * pmax(abs(par), unit)[keep]
   q <- lap$nt + lap$has.obs
   grad.at <- function(x1) {
     x <- par
     x[keep] <- x1
+    at <- pglmm_laplace_at_fields(x, lap, fields)
+    if (is.null(at)) return(NULL)
     cache <- new.env(parent = emptyenv())
-    pglmm_laplace_ll(x, lap, state, REML = TRUE, fit.beta = TRUE, keep = cache)
+    pglmm_laplace_ll(at$x, at$lap, state, REML = TRUE, fit.beta = TRUE, keep = cache)
     if (is.null(cache$md)) return(NULL)
-    grad.list <- tryCatch(pglmm_laplace_grad(cache$md, cache$ss, lap, REML = TRUE, fit.beta = TRUE, phi = cache$phi),
+    grad.list <- tryCatch(pglmm_laplace_grad(cache$md, cache$ss, at$lap, REML = TRUE, fit.beta = TRUE, phi = cache$phi,
+                                             fields = at$fields),
                    error = function(e) NULL)
     if (is.null(grad.list) || is.null(cache$md$cur$beta)) return(NULL)
-    grad.fun <- -c(grad.list$theta, if (lap$has.obs) 2 * cache$ss[q] * grad.list$s2, if (lap$has.disp) grad.list$phi)[keep]
+    grad.fun <- -c(grad.list$theta, if (lap$has.obs) 2 * cache$ss[q] * grad.list$s2, if (lap$has.disp) grad.list$phi,
+                   grad.list$field)[keep]
     if (length(grad.fun) != length(keep) || any(!is.finite(grad.fun))) return(NULL)
     list(g = grad.fun, b = cache$md$cur$beta)
   }
   n.par <- length(keep)
   x0 <- par[keep]
-  H <- matrix(0, n.par, n.par)
-  J <- matrix(0, lap$p, n.par)
-  for (i in seq_len(n.par)) {
-    e <- replace(numeric(n.par), i, h[i])
-    grad.plus <- grad.at(x0 + e)
-    grad.minus <- grad.at(x0 - e)
-    if (is.null(grad.plus) || is.null(grad.minus)) return(NULL)
-    H[, i] <- (grad.plus$g - grad.minus$g) / (2 * h[i])
-    J[, i] <- (grad.plus$b - grad.minus$b) / (2 * h[i])
+  derivatives <- function(h) {
+    H <- matrix(0, n.par, n.par)
+    J <- matrix(0, lap$p, n.par)
+    for (i in seq_len(n.par)) {
+      e <- replace(numeric(n.par), i, h[i])
+      grad.plus <- grad.at(x0 + e)
+      grad.minus <- grad.at(x0 - e)
+      if (is.null(grad.plus) || is.null(grad.minus)) return(NULL)
+      H[, i] <- (grad.plus$g - grad.minus$g) / (2 * h[i])
+      J[, i] <- (grad.plus$b - grad.minus$b) / (2 * h[i])
+    }
+    list(H = H, J = J)
   }
+  d <- derivatives(h)
+  if (is.null(d)) return(NULL)
+  if (pglmm_hess_asymmetry(d$H) > 0.02) {
+    d.large <- derivatives(10 * h)
+    if (pglmm_hess_asymmetry(d.large$H) < pglmm_hess_asymmetry(d$H)) d <- d.large
+    if (pglmm_hess_asymmetry(d$H) > 0.2) return(NULL)
+  }
+  H <- d$H
+  J <- d$J
   V <- tryCatch(solve((H + t(H)) / 2), error = function(e) NULL)
   if (is.null(V) || any(!is.finite(V)) || any(diag(V) <= 0)) return(NULL)
   list(V = V, J = J)
@@ -701,15 +1161,19 @@ pglmm_engine_laplace <- function(model) {
   has.obs <- model.data$has.obs
   n <- nrow(X)
   p <- ncol(X)
-  cols.X <- seq_len(p)
 
   model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
-                                 model$re.terms, model$re.parsed)
-  terms <- model.terms$terms
+                                 model$re.terms, model$re.parsed, lazy = TRUE)
+  terms <- pglmm_cor_terms(model.terms$terms, model)
   n.terms <- length(terms)
   nested <- model.terms$nested
-  setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
+  # (terms estimated with less random effects, see pglmm_reduce())
+  model.setup <- pglmm_reduce(terms, function(z, factor = TRUE) pglmm_sparse_setup(X, NULL, z, weights = TRUE, factor = factor))
+  reduced <- model.setup$reduced
+  terms <- model.setup$terms
+  # (the setup of the estimation)
+  setup <- if (is.null(reduced)) model.setup$setup else reduced$setup
   q <- n.terms + has.obs
   offset <- model.data$offset # offset() terms of the formula (NULL if none)
   # the model matrix of the zero inflation (ziformula with covariates; NULL for
@@ -727,7 +1191,6 @@ pglmm_engine_laplace <- function(model) {
   spec$check(Y, size)
   has.disp <- lap$has.disp # e.g. the dispersion of negative binomial models
   n.disp <- lap$ndisp
-  idx.disp <- seq_len(n.disp)
   idx.var <- seq_len(q)
 
   if (!is.null(B.init) && length(B.init) != p) {
@@ -753,8 +1216,7 @@ pglmm_engine_laplace <- function(model) {
   # makes the finite-difference gradients and nlminb() unreliable. The default
   # starting values are 0.25 on this scale; s2.init is on the scale of the
   # standardized matrices.
-  scale.factors <- c(vapply(terms, function(z) z$mean.diag, 1), if (has.obs) 1)
-  scale.factors[!is.finite(scale.factors) | scale.factors <= 0] <- 1
+  scale.factors <- c(pglmm_sparse_sf(terms), if (has.obs) 1)
   # the scaled variances, then the dispersion phi (if any)
   var.init <- c(if (is.null(model$s2.init)) rep(0.25, q) else pglmm_s2_init(model$s2.init, q) * scale.factors, phi.init)
   # lower bounds: pglmm_var_lb for the variances (d/dv is computed analytically
@@ -762,9 +1224,12 @@ pglmm_engine_laplace <- function(model) {
   # binomial models: the poisson model)
   lower <- c(rep(pglmm_var_lb, q), if (has.disp) lap$disp.lower)
   var.init <- pmax(var.init, lower)
+  # spatial terms (fields): their parameters (e.g. the range) are estimated
+  # with the variances (pglmm_laplace_fit())
+  fields <- pglmm_field_terms(setup, if (is.null(reduced)) terms else reduced$terms)
   fit <- tryCatch(
     pglmm_laplace_fit(lap, scale.factors, pglmm_sparse_pairs(terms), var.init, B.init, model$REML, reltol,
-                      model$maxit, model$verbose),
+                      model$maxit, model$verbose, fields = fields),
     error = function(e) {
       if (!grepl("NA/NaN|singular", conditionMessage(e))) stop(e)
       phyr_abort("The model could not be fitted: the log-likelihood or the fixed effects could not be computed near the ",
@@ -780,6 +1245,17 @@ pglmm_engine_laplace <- function(model) {
   B <- fit$B
   B.cov <- fit$B.cov
   sd.terms <- fit$ss
+  if (length(fields)) {
+    setup <- fit$setup
+    fields <- fit$fields
+    pglmm_field_warn_bound(fit$field.par, pglmm_field_par(fields))
+  }
+  if (!is.null(reduced)) {
+    # the parts of the setup of the fit, and the random effects of all its
+    # nodes (the linear predictor is the same)
+    setup <- pglmm_setup_parts(X, terms, fields, weights = TRUE)
+    fit$md$cur$v <- pglmm_field_expand(fit$md$cur$v, reduced$setup, setup, fields, reduced$terms)
+  }
   phi <- fit$phi
   mode <- fit$md
   LL <- fit$LL
@@ -796,8 +1272,12 @@ pglmm_engine_laplace <- function(model) {
   }
   B <- matrix(B, ncol = 1, dimnames = list(colnames(X), NULL))
   dimnames(B.cov) <- list(colnames(X), colnames(X))
-  B.se <- as.matrix(sqrt(diag(B.cov)))
+  # (negative variances, with a covariance matrix that is not positive
+  # definite: NaN, with the warning below)
+  B.se <- as.matrix(suppressWarnings(sqrt(diag(B.cov))))
   B.zscore <- B / B.se
+  pglmm_laplace_warn_var(stats::setNames(sd.terms * sqrt(scale.factors),
+                                         c(names(terms), if (has.obs) "1|obs")))
   # fixed effects that the data do not determine: standard errors that are
   # not available or huge (e.g. 1e12 with complete separation, which gave no
   # warning)
@@ -809,6 +1289,8 @@ pglmm_engine_laplace <- function(model) {
               "response at its bound perfectly, as all zeros above a value of a covariate). ",
               "Check the data and the fixed effects, or simplify the model.")
   }
+
+  pglmm_laplace_warn_degenerate(X, B.se[, 1], mode$cur$w)
 
   current <- mode$cur
   theta <- unname(sd.terms[seq_len(n.terms)])
@@ -824,7 +1306,7 @@ pglmm_engine_laplace <- function(model) {
   i.nested <- c(which(nested), if (has.obs) q)
   s2n <- if (length(i.nested)) s2[i.nested] else NULL
   s2r <- if (any(!nested)) s2[which(!nested)] else NULL
-  k <- p + q + n.disp
+  k <- p + q + n.disp + length(fit$field.par)
 
   # (random.effects lists are stored as given, by pglmm_fit())
   random.effects <- pglmm_sparse_re_store(terms, data, model.terms, model$re.terms, has.obs)
@@ -843,13 +1325,18 @@ pglmm_engine_laplace <- function(model) {
     nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval,
     sparse = list(
-      pre = pglmm_sparse_keep(setup), u = u, u.obs = u.obs, theta = theta, has.obs = has.obs, w = w,
+      pre = pglmm_sparse_keep(setup, terms, X, fields, weights = TRUE), u = u, u.obs = u.obs, theta = theta, has.obs = has.obs, w = w,
       formula.order = model.terms$formula.order,
       # for refits to new responses (pglmm_refitter())
       sf = scale.factors, pairs = pglmm_sparse_pairs(terms), phi = if (has.disp) phi,
       control = list(reltol = reltol, maxit = model$maxit),
-      terms = pglmm_sparse_keep_terms(terms)
+      terms = pglmm_sparse_keep_terms(terms),
+      fields = if (length(fields)) pglmm_field_keep(fields, !is.null(reduced)),
+      reduced = !is.null(reduced) # (pglmm_field_restore_reduced())
     ),
+    # spatial terms: their ranges (estimated or fixed), and the parameters
+    # estimated (see pglmm_engine_sparse_gaussian())
+    spatial = if (length(fields)) pglmm_field_summary(fields, fit$field.par),
     cov_ranef_updated = model.terms$cov_ranef_updated
   )
   # the dispersion parameter, as reported by the family (e.g. theta = 1 / phi
@@ -870,6 +1357,12 @@ pglmm_engine_laplace <- function(model) {
       zi.cov = zi.cov, zi.se = sqrt(diag(zi.cov)), ziformula = model$ziformula,
       zi.terms = zi.design$terms, zi.xlevels = zi.design$xlevels, zi.contrasts = zi.design$contrasts
     )
+    zi.weights <- if (is.null(model.data$prior.weights) || pglmm_trials_family(model$family)) 1 else model.data$prior.weights
+    if (any(bad.zi <- pglmm_zi_se_impossible(zi.design$X, zi$zi, zi$zi.se, zi.weights))) {
+      phyr_warn("The standard errors of the coefficients of ziformula (", paste(names(zi.coef)[bad.zi], collapse = ", "),
+                ") are smaller than possible: the fit is not reliable, e.g. at a degenerate solution, where the Laplace ",
+                "approximation breaks down. Simplify the random terms (e.g. without repulsion) or ziformula.")
+    }
     # (for refits and profiles: the model matrix of the estimated coefficients,
     # with phi)
     results$sparse$Zz <- zi.X
@@ -900,7 +1393,25 @@ pglmm_engine_laplace <- function(model) {
 # covariance matrix of b (numerical Hessian of ML fits) is not computed
 # (B.cov = NULL). Used by pglmm_engine_laplace() and pglmm_refitter().
 pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML = TRUE, reltol = 1e-10, maxit = 500,
-                              verbose = FALSE, cov = TRUE) {
+                              verbose = FALSE, cov = TRUE, fields = list()) {
+  # spatial terms (fields, pglmm_field_terms()): their parameters (e.g. the
+  # log range) are estimated with the variances, after them (and the
+  # dispersion) in the parameters of nlminb(); lap is updated for them
+  # (pglmm_laplace_fields()). The covariance matrix of b includes their
+  # uncertainty (as that of the variances).
+  field.par <- pglmm_field_par(fields)
+  n.field <- length(field.par$par)
+  if (length(fields)) {
+    updated <- pglmm_laplace_fields(lap, fields)
+    lap <- updated$lap
+    fields <- updated$fields
+  }
+  set.fields <- function(par.field) {
+    if (!n.field || identical(par.field, unname(pglmm_field_par(fields)$par))) return(invisible())
+    updated <- pglmm_laplace_fields(lap, fields, par.field)
+    lap <<- updated$lap
+    fields <<- updated$fields
+  }
   setup <- lap$pre
   n <- lap$n
   p <- lap$p
@@ -912,6 +1423,12 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   has.disp <- lap$has.disp
   n.disp <- lap$ndisp
   idx.disp <- seq_len(n.disp)
+  # the dispersions with a lower bound above zero (Gamma and beta models):
+  # when a random term can take all the residual variation, the likelihood can
+  # have an optimum at a dispersion of zero and another one inside, which the
+  # optimizer checks as for the variances at zero (up to 0.11 log-likelihood
+  # units better in simulated Gamma models with (1|sp@year__))
+  disp.check <- if (has.disp) which(lap$disp.lower > 0) else integer(0)
   # positions of the coefficients of the ziformula (if any) in phi, and their
   # covariance matrix (NULL without them)
   nzi.at <- n.disp - lap$nzi + seq_len(lap$nzi)
@@ -942,12 +1459,23 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   # minus the log-likelihood, for the scaled variances (and b for ML) in par
   objective <- function(par, REML, fit.beta) {
     n.eval <<- n.eval + 1
+    if (n.field) {
+      at.field <- length(par) - n.field + seq_len(n.field)
+      ok <- tryCatch({
+        set.fields(unname(par[at.field]))
+        TRUE
+      }, error = function(e) FALSE)
+      if (!ok) return(Inf)
+      par.all <- par
+      par <- par[-at.field]
+    }
     x <- par
     idx.var.par <- (if (fit.beta) 0 else p) + idx.var
     x[idx.var.par] <- sqrt(pmax(x[idx.var.par], 0) / scale.factors)
     ll <- pglmm_laplace_ll(x, lap, state, REML, fit.beta, keep = last.eval)
-    last.eval$par <- par
-    if (verbose) show(c(ll, x))
+    last.eval$par <- if (n.field) par.all else par
+    last.eval$fields <- fields
+    if (verbose) show(c(ll, x, if (n.field) par.all[at.field]))
     if (is.finite(ll)) -ll else Inf
   }
   # its analytic gradient (pglmm_laplace_grad()); NA (finite differences) for
@@ -956,7 +1484,8 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
     if (!identical(last.eval$par, par)) objective(par, REML, fit.beta)
     out <- rep(NA_real_, length(par))
     if (is.null(last.eval$md)) return(out)
-    grad.list <- tryCatch(pglmm_laplace_grad(last.eval$md, last.eval$ss, lap, REML, fit.beta, phi = last.eval$phi),
+    grad.list <- tryCatch(pglmm_laplace_grad(last.eval$md, last.eval$ss, lap, REML, fit.beta, phi = last.eval$phi,
+                                             fields = last.eval$fields),
                    error = function(e) NULL)
     if (is.null(grad.list)) return(out)
     offset.par <- if (fit.beta) 0 else p
@@ -966,9 +1495,35 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
     out[offset.par + term.idx] <- grad.theta
     if (has.obs) out[offset.par + q] <- -grad.list$s2
     if (has.disp && !is.null(grad.list$phi)) out[offset.par + q + idx.disp] <- -grad.list$phi
+    if (n.field) out[length(par) - n.field + seq_len(n.field)] <- -grad.list$field
     out[!is.finite(out)] <- NA
     out
   }
+  # its approximate Hessian (pglmm_laplace_curvature()), for the scaled
+  # variances: d theta / d v = 1 / (2 theta sf)
+  information <- function(par, fit.beta) {
+    if (!identical(last.eval$par, par)) objective(par, REML && fit.beta, fit.beta)
+    if (is.null(last.eval$md)) return(NULL)
+    H <- tryCatch(pglmm_laplace_curvature(last.eval$md, last.eval$ss, lap, state, fit.beta, phi = last.eval$phi,
+                                          fields = last.eval$fields),
+                  error = function(e) NULL)
+    if (is.null(H)) return(NULL)
+    H <- pglmm_field_info_floor(H, n.field)
+    chain <- rep(1, length(par))
+    term.idx <- seq_len(n.terms)
+    chain[(if (fit.beta) 0 else p) + term.idx] <- 1 / (2 * last.eval$ss[term.idx] * scale.factors[term.idx])
+    H * tcrossprod(chain)
+  }
+  # (the parameters of the fields after the variances and the dispersion)
+  var.init <- c(var.init, field.par$par)
+  n.par <- length(var.init)
+  upper <- c(rep(pglmm_laplace_var_upper, q), rep(Inf, length(lower) - q), field.par$upper)
+  lower <- c(lower, field.par$lower)
+  at.field <- n.par - n.field + seq_len(n.field)
+  # (each evaluation of models with fields also factors their Q: the
+  # variances at zero are checked with screened starting values, see
+  # pglmm_optim_corners())
+  zero.screen.of <- function(f, lo, up) if (n.field) function(x) f(pmin(pmax(x, lo), up))
 
   # variances, with b in the mode (for ML, only the starting point of the
   # joint estimation: a lower tolerance is enough)
@@ -976,13 +1531,38 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   if (!REML) ctrl1$rel.tol <- max(reltol, 1e-6)
   # with restarts from the corners of phylogenetic terms and their partners
   # (pglmm_optim_corners())
-  corner.fit <- pglmm_optim_corners(function(x, iter.max = maxit) {
-    pglmm_laplace_optim(function(par) objective(par, REML, TRUE), pmax(x, lower), lower,
+  corner.fit <- pglmm_optim_corners(function(x, iter.max = maxit, stop.near = NULL) {
+    # (the short runs that screen the restarts need less accurate modes)
+    if (iter.max <= 10) state$tol <- 1e-12
+    on.exit(state$tol <- NULL)
+    pglmm_laplace_optim(function(par) objective(par, REML, TRUE), pmin(pmax(x, lower), upper), lower,
                         modifyList(ctrl1, list(iter.max = iter.max)),
-                        grad = function(par) gradient(par, REML, TRUE))
-  }, var.init, pairs)
+                        grad = function(par) gradient(par, REML, TRUE), upper = upper,
+                        info = function(par) information(par, TRUE), stop.near = stop.near)
+  }, var.init, pairs, var.idx = idx.var, disp.idx = q + disp.check,
+  zero.screen = zero.screen.of(function(par) objective(par, REML, TRUE), lower, upper),
+  field.vars = pglmm_field_vars(fields, n.par - n.field))
+  set.fields(unname(corner.fit$par[at.field]))
   convcode <- corner.fit$convergence
   message.opt <- corner.fit$message
+  # the estimated parameters of the fields and those not at their bounds,
+  # for the covariance matrix of b (field.est is updated for ML fits below)
+  # (nor those of fields whose variances, var.scaled, are all at zero, on
+  # which the likelihood does not depend: they made the Hessian singular, and
+  # the covariance matrix of b that given the variances)
+  field.at <- function(var.scaled) {
+    est <- unname(pglmm_field_par(fields)$par)
+    used <- vapply(pglmm_field_vars(fields, 0L), function(f) {
+      pglmm_field_defined(f, sqrt(var.scaled) > 1e-4)
+    }, TRUE)
+    list(est = est, keep = which(est > field.par$lower + 1e-3 & est < field.par$upper - 1e-3 & used))
+  }
+  field.est <- field.at(corner.fit$par[idx.var])$est
+  field.keep <- field.at(corner.fit$par[idx.var])$keep
+  # (the scale of each parameter, for the steps of the differences of the
+  # covariance matrix of b: the standard deviations of random slopes are small
+  # with covariates in large units)
+  par.unit <- c(1 / sqrt(scale.factors), rep(1, n.disp + n.field))
   if (REML) {
     sd.terms <- sqrt(pglmm_var_snap(corner.fit$par[idx.var]) / scale.factors)
     phi <- if (has.disp) unname(pmax(corner.fit$par[q + idx.disp], lap$disp.lower)) else 0
@@ -1001,9 +1581,14 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       # a dispersion at (nearly) its lower bound, are left out, as for ML.
       # (The covariance matrix of the coefficients of the ziformula is the
       # block of V.)
-      par <- c(sd.terms, if (has.disp) phi)
-      keep <- c(which(sd.terms > 1e-4), if (has.disp) q + which(phi > lap$disp.lower + 1e-3))
-      reml.cov <- if (length(keep)) pglmm_laplace_reml_cov(lap, state, par, keep)
+      # (with spatial terms, the parameters of the fields are included,
+      # after phi, except those at their bounds: their uncertainty adds to
+      # that of b, by 1 to 3% of the standard errors of the intercept and
+      # of spatially structured covariates in our simulations, as in sdmTMB)
+      par <- c(sd.terms, if (has.disp) phi, field.est)
+      keep <- c(which(sd.terms * sqrt(scale.factors) > 1e-4), if (has.disp) q + which(phi > lap$disp.lower + 1e-3),
+                q + n.disp + field.keep)
+      reml.cov <- if (length(keep)) pglmm_laplace_reml_cov(lap, state, par, keep, fields = fields, unit = par.unit)
       pos.zi <- match(q + zi.at, keep)
       if (!is.null(reml.cov)) {
         B.cov <- B.cov + reml.cov$J %*% reml.cov$V %*% t(reml.cov$J)
@@ -1014,7 +1599,8 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
           zi.var <- reml.cov$V[pos.zi, pos.zi, drop = FALSE]
         }
       } else if (lap$nzi) {
-        zi.cov <- pglmm_laplace_hess_cov(lap, state, par, keep, list(q + nzi.at), REML = TRUE)[[1]]
+        zi.cov <- pglmm_laplace_hess_cov(lap, state, par, keep, list(q + nzi.at), REML = TRUE, fields = fields,
+                                         unit = par.unit)[[1]]
       }
     }
   } else {
@@ -1034,13 +1620,42 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
     # of the likelihood of zero-inflated negative binomial models, below a
     # better one (by 0.4 to 0.7 in 2 of 20 simulated data sets); with the
     # fixed effects and the dispersion, the restarts are screened with 10
-    # iterations (2 did not reach the better optimum)
+    # iterations (2 did not reach the better optimum). With fields (spatial
+    # and temporal terms), whose evaluations are expensive, the corners of the
+    # pairs (screened in corner.fit) are tried again only for zero-inflated
+    # models (in 24 simulated binomial and poisson models with spatial terms,
+    # 8 of them with (1|sp__@site__), the same fits in half the time). For
+    # zero-inflated models, trying again only the corners close to the solution
+    # of corner.fit, or with fewer iterations, lost up to 7.5 log-likelihood
+    # units in 5 to 7 of 1440 simulated data sets with half of zeros added)
+    lower.ml <- c(rep(-Inf, p), lower) / par.scale
+    zi <- lap$nzi > 0 || isTRUE(startsWith(as.character(lap$family)[1], "zeroinflated"))
+    pairs.ml <- if (zi) pairs else list()
+    near <- if (!zi) Filter(function(trial) trial$objective < corner.fit$objective + 2, corner.fit$trials)
+    if (n.field) near <- list()
+    starts.ml <- lapply(near, function(trial) c(state$beta, trial$par) / par.scale)
+    upper.ml <- c(rep(Inf, p), upper) / par.scale
     nlminb.fit <- pglmm_optim_corners(function(x, iter.max = maxit) {
-      pglmm_laplace_optim(function(par) objective(par * par.scale, FALSE, FALSE), x,
-                          c(rep(-Inf, p), lower), modifyList(nlminb.control, list(iter.max = iter.max)),
-                          grad = function(par) gradient(par * par.scale, FALSE, FALSE) * par.scale)
-    }, c(state$beta, corner.fit$par) / par.scale, lapply(pairs, function(pr) pr + p), var.idx = p + idx.var, screen = 10)
+      if (iter.max <= 10) state$tol <- 1e-12
+      on.exit(state$tol <- NULL)
+      pglmm_laplace_optim(function(par) objective(par * par.scale, FALSE, FALSE), pmin(pmax(x, lower.ml), upper.ml),
+                          lower.ml, modifyList(nlminb.control, list(iter.max = iter.max)),
+                          grad = function(par) gradient(par * par.scale, FALSE, FALSE) * par.scale, upper = upper.ml,
+                          info = function(par) {
+                            H <- information(par * par.scale, FALSE)
+                            if (!is.null(H)) H * tcrossprod(par.scale)
+                          })
+    }, c(state$beta, corner.fit$par) / par.scale, lapply(pairs.ml, function(pr) pr + p), var.idx = p + idx.var, disp.idx = p + q + disp.check, screen = if (zi) 10 else 4, starts = starts.ml,
+    zero.screen = zero.screen.of(function(par) objective(par * par.scale, FALSE, FALSE), lower.ml, upper.ml),
+    # (the parameters of the fields: checked in corner.fit)
+    field.vars = pglmm_field_vars(fields, p + n.par - n.field, p), field.restart = FALSE)
     nlminb.fit$par <- nlminb.fit$par * par.scale
+    if (n.field) {
+      set.fields(unname(nlminb.fit$par[p + at.field]))
+      nlminb.fit$par <- nlminb.fit$par[-(p + at.field)]
+      field.est <- field.at(nlminb.fit$par[p + idx.var])$est
+      field.keep <- field.at(nlminb.fit$par[p + idx.var])$keep
+    }
     convcode <- nlminb.fit$convergence
     message.opt <- nlminb.fit$message
     B <- nlminb.fit$par[cols.X]
@@ -1055,7 +1670,13 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       # even in them, so that its second derivatives with b are zero at zero),
       # as is a dispersion at (nearly) zero (e.g. the poisson model for negative
       # binomial models)
-      keep <- c(cols.X, p + which(sd.terms > 1e-4), if (has.disp) p + q + which(phi > lap$disp.lower + 1e-3))
+      keep <- c(cols.X, p + which(sd.terms * sqrt(scale.factors) > 1e-4), if (has.disp) p + q + which(phi > lap$disp.lower + 1e-3),
+                p + q + n.disp + field.keep)
+      # (the derivatives of the mode at the estimates, for the starts of the
+      # mode searches at the points of the differences)
+      if (n.field) lap$field.par <- field.est
+      par.est <- replace(nlminb.fit$par, p + idx.var, sd.terms^2 * scale.factors)
+      information(c(par.est, if (n.field) field.est), FALSE)
       # from central differences of the analytic gradient (the errors of the
       # mode search in log L, amplified by 1 / h^2 in second differences of
       # log L, change the standard errors by up to about 1e-3), or of log L
@@ -1064,9 +1685,9 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       # can be too inaccurate for its differences: then from log L too)
       pos.zi.B <- p + q + zi.at
       joint <- length(zi.at) && all(pos.zi.B %in% keep)
-      hess.cov <- pglmm_laplace_hess_cov(lap, state, nlminb.fit$par, keep,
+      hess.cov <- pglmm_laplace_hess_cov(lap, state, c(nlminb.fit$par, field.est), keep,
                                    c(list(cols.X, p + q + nzi.at), if (joint) list(c(cols.X, pos.zi.B))),
-                                   REML = FALSE)
+                                   REML = FALSE, fields = fields, unit = c(rep(1, p), par.unit))
       B.cov <- hess.cov[[1]]
       if (lap$nzi) zi.cov <- hess.cov[[2]]
       if (joint && !is.null(hess.cov[[3]])) {
@@ -1087,7 +1708,32 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   if (REML) LL <- LL + x.scaling$logdetA
   list(B = B, B.cov = B.cov, zi.cov = zi.cov, zi.Bcov = zi.Bcov, zi.var = zi.var, ss = sd.terms,
        phi = phi, md = mode, LL = LL,
-       convcode = convcode, message.opt = message.opt, n.eval = n.eval)
+       convcode = convcode, message.opt = message.opt, n.eval = n.eval,
+       # (with fields: the setup and the fields at the estimates)
+       setup = lap$pre, fields = fields,
+       field.par = if (n.field) stats::setNames(pglmm_field_par(fields)$par, names(field.par$par)) else numeric(0))
+}
+
+# A warning for degenerate solutions: the log density of zero-inflated models (and
+# of a few others) is not concave, and the Laplace approximation goes to
+# infinity where the Hessian of the random effects becomes singular. The
+# optimizer can converge there, with a log-likelihood that is too large and
+# standard errors near zero (3e-5 instead of 0.06, in 1 of 20 simulated
+# zero-inflated poisson models with nested terms). The standard errors
+# cannot be much smaller than those with known random effects, from X' W X
+# (w: the weights at the mode).
+pglmm_laplace_warn_degenerate <- function(X, B.se, w) {
+  if (!ncol(X) || !any(is.finite(B.se))) return(invisible(FALSE))
+  known <- tryCatch(sqrt(diag(solve(crossprod(X * sqrt(pmax(w, 0)))))), error = function(e) NULL)
+  if (is.null(known)) return(invisible(FALSE))
+  bad <- is.finite(B.se) & is.finite(known) & B.se < 0.1 * known
+  if (any(bad)) {
+    phyr_warn("The standard errors of the fixed effects ", paste(colnames(X)[bad], collapse = ", "),
+              " are smaller than possible: the fit is at a degenerate solution, where the Laplace approximation ",
+              "breaks down, and its log-likelihood, estimates and tests are not reliable. Simplify the random terms, ",
+              "or try other starting values (s2.init, e.g. 0.5) and check that the standard errors are plausible.")
+  }
+  invisible(any(bad))
 }
 
 # prior weights that multiply the log density (NULL for binomial models,
@@ -1096,22 +1742,36 @@ pglmm_laplace_wt <- function(object) {
   if (pglmm_trials_family(object$family)) NULL else object$prior.weights
 }
 
+# The likelihood of a Laplace fit (lap, pglmm_laplace_prep()) with its fixed
+# effects centred and scaled as in the fit (pglmm_x_cond()): with the X of the
+# data, X' V^-1 X is singular with e.g. years and their squares. B, B.se: the
+# estimates of the fixed effects of the scaled X; logdetA: to be added to the
+# REML log-likelihood.
+pglmm_laplace_prep_fit <- function(object, setup) {
+  scaling <- pglmm_x_cond(object$X)
+  lap <- pglmm_laplace_prep(setup, object$X %*% scaling$A, object$Y, object$size, object$family,
+                            object$sparse$has.obs, object$offset, wt = pglmm_laplace_wt(object), Zz = object$sparse$Zz)
+  back <- if (ncol(object$X)) solve(scaling$A, tol = 0) else scaling$A
+  list(lap = lap, B = as.vector(back %*% as.vector(object$B)),
+       B.se = sqrt(pmax(diag(back %*% object$B.cov %*% t(back)), 0)), logdetA = scaling$logdetA)
+}
+
 # Laplace approximation of the log-likelihood of a fitted model at the
 # standard deviations sd.terms (and its fixed effects, for ML; for REML, b is
 # integrated out; and its dispersion, for families that have one)
 pglmm_laplace_logLik_at <- function(object, sd.terms) {
-  sparse.info <- object$sparse
-  lap <- pglmm_laplace_prep(sparse.info$pre, object$X, object$Y, object$size, object$family, sparse.info$has.obs,
-                           object$offset, wt = pglmm_laplace_wt(object), Zz = sparse.info$Zz)
+  setup <- pglmm_likelihood_setup(object)
+  prep <- pglmm_laplace_prep_fit(object, setup)
+  lap <- prep$lap
   if (lap$has.disp) sd.terms <- c(sd.terms, pglmm_phi_of(object, lap))
   state <- new.env(parent = emptyenv())
-  state$beta <- state$beta0 <- as.vector(object$B)
-  state$v <- rep(0, sparse.info$pre$q)
+  state$beta <- state$beta0 <- prep$B
+  state$v <- rep(0, setup$q)
   state$o <- rep(0, nrow(object$X))
   if (isTRUE(object$REML)) {
-    pglmm_laplace_ll(sd.terms, lap, state, REML = TRUE)
+    pglmm_laplace_ll(sd.terms, lap, state, REML = TRUE) + prep$logdetA
   } else {
-    pglmm_laplace_ll(c(as.vector(object$B), sd.terms), lap, state)
+    pglmm_laplace_ll(c(prep$B, sd.terms), lap, state)
   }
 }
 

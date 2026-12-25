@@ -41,18 +41,18 @@ args(phyr::pglmm_plot_re)
 
 Some brief explanation of arguments:
 
-- `x`: a model with class communityPGLMM, if it is specified, then all other argument before x will be ignored.
+- `x`: a model with class communityPGLMM, if it is specified, the arguments that describe a model (`formula`, `data`, `family`, `cov_ranef`, etc.) are ignored.
 - `show.image` (`TRUE` or `FALSE`): whether to plot the var-cov matrix of random terms?
 - `show.sim.image` (`TRUE` or `FALSE`): whether to plot simulated site by species matrix for all random terms?
 - `add.tree.sp` (`TRUE` or `FALSE`): when `show.sim.image = TRUE`, whether to add a phylogeny of species at the top of each matrix plot?
 - `add.tree.site` (`TRUE` or `FALSE`): when `show.sim.image = TRUE`, whether to add a phylogeny of sites at the right of each matrix plot? This can be useful for bipartite problems (e.g. pollinators (species) and plants (sites)).
 - `tree.size` (default is 3): the height of the phylogenies to plot, unit is number of lines.
 
-This function will return a hidden list, which includes all the var-cov matrices of random terms, simulated site by species matrices, individual plots, and all plots in one figure for both var-cov matrices and simulated ones. Therefore, we can extract specific plots and then update them or generate new figure with `gridExtra::grid.arrange()`. This is because all generated plots are based on `lattice` package and are all `grid` object. Therefore, we can also use `gridExtra::arrangeGrob()` to put multiple plots in one figure and then use `ggplot2::ggsave()` to save it as external file (e.g. PDF). Of course, `pdf()` and `dev.off()` will also work.
+This function will return (invisibly) a list, which includes all the var-cov matrices of random terms, simulated site by species matrices, individual plots, and all plots in one figure for both var-cov matrices and simulated ones. Therefore, we can extract specific plots and then update them or generate new figures with `gridExtra::grid.arrange()`. This is because all generated plots are based on `lattice` package and are all `grid` objects. Therefore, we can also use `gridExtra::arrangeGrob()` to put multiple plots in one figure and then use `ggplot2::ggsave()` to save it as an external file (e.g. PDF). Of course, `pdf()` and `dev.off()` will also work.
 
 # Simulate data
 
-Now, let's show how to use this function to help us understanding better the random terms.
+Now, let's show how to use this function to help us better understand the random terms.
 
 ```{r}
 library(ape)
@@ -93,7 +93,7 @@ d <- data.frame(sp = rep(phy$tip.label, times = nsite),
                 site = rep(1:nsite, each = nspp),
                 env = rep(env, each = nspp))
 # Simulate abundance data
-d$Y <- Y.sp + Y.attract + trait * d$env + Y.e
+d$Y <- Y.sp + Y.site + Y.attract + trait * d$env + Y.e
 head(d)
 
 # fit a model
@@ -151,7 +151,7 @@ pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
 
 ## Individual plots for var-cov matrices
 
-Instead of plotting all var-cov matrices in one figure, we can also select the ones we are interested and then work from there.
+Instead of plotting all var-cov matrices in one figure, we can also select the ones we are interested in and then work from there.
 
 ```{r}
 names(mod1re)
@@ -170,7 +170,7 @@ names(mod1re$plt_re_list)
 mod1re$plt_re_list[[6]]
 ```
 
-The individual plots were generated using `Matrix::image()`, which used `lattice::levelplot()` as the back bone function.
+The individual plots were generated using `Matrix::image()`, which uses `lattice::levelplot()`.
 
 ```{r fig.height=6, fig.width=6, out.width='50%'}
 Matrix::image(mod1re$vcv[[6]], xlab = "", ylab = "", sub = "", main = "1|sp__@site")
@@ -187,7 +187,7 @@ To save this plot, we can wrap the above line of code within `pdf()` and `dev.of
 
 # Simulated site by species matrix for random terms
 
-For each random term, we can simulate some values for all data points. We can reshape this long format into a site by species matrix. By plotting this site by species matrix, we can see what does "closely related species have similar abundance (within or across sites)" mean.
+For each random term, we can simulate some values for all data points. We can reshape this long format into a site by species matrix. By plotting this site by species matrix, we can see what "closely related species have similar abundance (within or across sites)" means.
 
 ## Plot simulated matrices of all random terms in one figure
 
@@ -198,7 +198,7 @@ mod1sim = pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__
                         show.sim.image = TRUE)
 ```
 
-For the `1|sp__` panel, we can see that closely related species have similar value across all sites. While the `1|sp__@site` panel shows that closely related species within each site have similar values.
+For the `1|sp__` panel, we can see that closely related species have similar values across all sites. While the `1|sp__@site` panel shows that closely related species within each site have similar values.
 
 By default, we added a phylogeny for species at the top of each panel when we show the simulated site by species matrices. This can be suppressed with `add.tree.sp = FALSE`.
 
@@ -239,11 +239,13 @@ gridExtra::grid.arrange(grobs = lapply(mod1sim$plt_sim_list[c(2, 6)],
 
 ## Fitted model as input
 
-If you don't have the model fitted, then the above way with specified formula, data, etc. can save you lots of time. Because it won't actually fit the model, instead, it only return and plot the variance-cov matrices of random terms. However, if you already have the model fitted, you can just use the model as the input.
+If you don't have the model fitted, then the above way with specified formula, data, etc. can save you lots of time, because it does not fit the model: it only returns and plots the var-cov matrices of random terms. However, if you already have the model fitted, you can just use the model as the input.
 
 ```{r fig.asp=0.6}
 pglmm_plot_re(x = mod_1, show.image = FALSE, show.sim.image = TRUE, 
               add.tree.sp = TRUE, colorkey = FALSE, useAbs = FALSE)
 pglmm_plot_ranef(x = mod_1, show.image = TRUE, show.sim.image = FALSE, useAbs = TRUE)
 ```
+
+Fitted models with spatial (`pglmm_mesh()`) or temporal (`pglmm_ar1()`) terms work as well: the matrices of these terms are those at the estimated range or `rho`.
 

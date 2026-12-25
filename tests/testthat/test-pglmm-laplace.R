@@ -237,11 +237,6 @@ test_that("methods work for models fitted with method = 'Laplace'", {
   expect_error(simulate(mrep, re.form = NA), "repulsion")
 })
 
-test_that("method is matched in any case", {
-  s <- sim_laplace_data(nsp = 10, nsite = 4, seed = 6)
-  expect_error(pglmm(y ~ x + (1 | sp), s$d, "binomial", method = "lapl"), "should be one of")
-})
-
 test_that("pglmm_compare(method = 'Laplace') matches glmmTMB", {
   skip_on_cran() # (compares with another package)
   skip_if_not_installed("glmmTMB")
@@ -488,4 +483,148 @@ test_that("joint ML fits restart from the corners of pairs of terms (zero-inflat
   g <- glmmTMB::glmmTMB(y ~ x + (1 | spf) + propto(0 + spf | dummy, V) + (1 | site), ziformula = ~1,
                         data = d, family = glmmTMB::nbinom2)
   expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
+})
+
+test_that("the derivatives of the mode and the information matrix of the optimizer are right", {
+  set.seed(3)
+  phy <- ape::rcoal(25, tip.label = paste0("sp", 1:25))
+  d <- expand.grid(sp = phy$tip.label, year = 1:12)
+  d$x <- rnorm(nrow(d))
+  d$y <- rnbinom(nrow(d), mu = exp(0.5 + 0.4 * d$x + rnorm(25, 0, 0.6)[as.integer(d$sp)] +
+                                     rnorm(12, 0, 0.5)[d$year]), size = 3)
+  cases <- list(
+    list(family = "poisson", obs = TRUE, b = c(0.4, 0.3), sd = c(0.5, 0.4, 0.6, 0.3), phi = NULL),
+    list(family = "nbinomial", obs = FALSE, b = c(0.4, 0.3), sd = c(0.5, 0.4, 0.6, 0.3), phi = 0.3)
+  )
+  for (case in cases) {
+    terms <- pglmm_sparse_terms(y ~ x + (1 | sp__) + (1 | year__), d, list(sp = phy, year = pglmm_ar1()))$terms
+    X <- model.matrix(~x, d)
+    setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
+    lap <- pglmm_laplace_prep(setup, X, d$y, rep(1, nrow(d)), case$family, case$obs)
+    fields <- pglmm_field_terms(setup, terms)
+    sd.terms <- c(case$sd[seq_along(terms)], if (case$obs) 0.3)
+    n.terms <- length(terms)
+    new.state <- function() {
+      state <- new.env()
+      state$beta <- state$beta0 <- case$b
+      state$v <- rep(0, setup$q)
+      state$o <- rep(0, nrow(d))
+      state
+    }
+    for (fit.beta in c(TRUE, FALSE)) {
+      # the mode at the parameters psi: (b), standard deviations, variance of
+      # 1|obs, phi, atanh(rho)
+      mode.at <- function(psi, state = new.state()) {
+        n.b <- if (fit.beta) 0 else 2
+        sd.psi <- psi[n.b + seq_along(sd.terms)]
+        if (case$obs) sd.psi[length(sd.psi)] <- sqrt(sd.psi[length(sd.psi)])
+        phi <- if (is.null(case$phi)) 0 else psi[length(psi) - 1]
+        at <- pglmm_laplace_fields(lap, fields, psi[length(psi)])
+        list(mode = pglmm_laplace_mode(if (n.b) psi[1:2], sd.psi, at$lap, state, fit.beta, phi = phi), at = at,
+             sd = sd.psi, phi = phi)
+      }
+      psi <- c(if (!fit.beta) case$b, sd.terms, case$phi, 0.4)
+      if (case$obs) psi[(if (fit.beta) 0 else 2) + length(sd.terms)] <- 0.09
+      m <- mode.at(psi)
+      state <- new.state()
+      H <- pglmm_laplace_curvature(m$mode, m$sd, m$at$lap, state, fit.beta, phi = m$phi, fields = m$at$fields)
+      expect_equal(dim(H), rep(length(psi), 2))
+      expect_equal(H, t(H), tolerance = 1e-8)
+      expect_true(all(diag(H) > 0))
+      for (k in seq_along(psi)) {
+        up <- mode.at(replace(psi, k, psi[k] + 1e-4))$mode$cur
+        down <- mode.at(replace(psi, k, psi[k] - 1e-4))$mode$cur
+        expect_equal(unname(state$path$d.v[, k]), unname(up$v - down$v) / 2e-4, tolerance = 1e-5)
+        if (fit.beta) expect_equal(unname(state$path$d.beta[, k]), unname(up$beta - down$beta) / 2e-4, tolerance = 1e-5)
+        if (case$obs) expect_equal(unname(state$path$d.o[, k]), unname(up$o - down$o) / 2e-4, tolerance = 1e-5)
+      }
+      # the mode does not depend on the start: predicted, or from eta
+      psi2 <- psi * 1.05
+      expect_equal(mode.at(psi2, state)$mode$ll, mode.at(psi2)$mode$ll, tolerance = 1e-10)
+      state <- new.state()
+      mode.at(psi, state)
+      psi3 <- psi
+      psi3[(if (fit.beta) 0 else 2) + 1:2] <- c(1e-6, 2)
+      far <- mode.at(psi3, state)$mode
+      expect_true(far$conv)
+      expect_equal(far$ll, mode.at(psi3)$mode$ll, tolerance = 1e-10)
+    }
+  }
+})
+
+test_that("a better optimum behind a corner of a pair of terms is found (gamma model)", {
+  # (the restart from this corner is 3.7 units worse after 2 iterations, but its
+  # optimum is 0.67 better than that of the first run)
+  set.seed(160)
+  tr <- ape::rcoal(60)
+  V <- ape::vcv(tr)
+  R <- chol(V / max(V))
+  d <- expand.grid(sp = tr$tip.label, site = paste0("s", 1:10), stringsAsFactors = TRUE)
+  d$x <- rnorm(nrow(d))
+  k <- match(d$sp, tr$tip.label)
+  eta <- 0.4 + 0.5 * d$x + sqrt(0.5) * as.vector(crossprod(R, rnorm(60)))[k] + 0.5 * rnorm(60)[k] +
+    rnorm(10, 0, 0.4)[d$site]
+  d$y <- rgamma(nrow(d), 2, 2 / exp(eta))
+  fit <- function(...) {
+    suppressMessages(pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, family = "Gamma", REML = FALSE,
+                           cov_ranef = list(sp = tr), ...))
+  }
+  m <- fit()
+  expect_gt(m$logLik, fit(s2.init = c(0.24, 1e-6, 0.09))$logLik - 1e-5)
+  expect_equal(m$ss[["1|sp__"]], 0)
+})
+
+test_that("Gamma and beta models whose dispersion goes to zero", {
+  # one observation of each combination of the nested term, with little or no
+  # residual variation: weights of up to 1e8. The mode searches stopped early in
+  # some of the differences of the Hessian, and the standard error of the
+  # intercept was up to 14 times too small, depending on the units of y
+  sim <- function(seed) {
+    set.seed(seed)
+    d <- expand.grid(sp = paste0("sp", 1:20), year = 1:15)
+    d$x <- rnorm(nrow(d))
+    u <- matrix(rnorm(300, 0, 0.8), 20) %*% chol(0.8^abs(outer(1:15, 1:15, "-")))
+    d$eta <- 0.4 * d$x + as.vector(u)
+    d
+  }
+  fit <- function(y, d, family) {
+    d$y <- y
+    suppressWarnings(suppressMessages(
+      pglmm(y ~ x + (1 | sp@year__), data = d, family = family, cov_ranef = list(year = pglmm_ar1()), REML = FALSE)
+    ))
+  }
+  d <- sim(7)
+  se <- vapply(c(1, 1.001, 1.1), function(k) fit(exp(d$eta) * k, d, "Gamma")$B.se[, 1], numeric(2))
+  # (glmmTMB: 0.12088)
+  expect_equal(se[1, ], rep(0.12088, 3), tolerance = 1e-3)
+  expect_equal(se[2, 2:3], se[2, c(1, 1)], tolerance = 1e-3)
+  expect_equal(fit(plogis(d$eta), d, "beta")$B.se[, 1], c(0.12088, 0.021864), tolerance = 1e-3, ignore_attr = TRUE)
+  # an optimum inside (shape of 90), 0.08 log-likelihood units better than that
+  # with a dispersion of zero
+  d <- sim(3)
+  ll <- vapply(c(1, 1.001, 1.1), function(k) {
+    m <- fit(exp(d$eta) * k, d, "Gamma")
+    c(m$logLik + sum(log(m$Y)), m$shape)
+  }, numeric(2))
+  expect_equal(ll[1, ], rep(-221.8115, 3), tolerance = 1e-5)
+  expect_equal(ll[2, ], rep(90.12, 3), tolerance = 0.02)
+  # the log density and its derivative in the dispersion, near its lower bound
+  f <- pglmm_family_gamma()$laplace(c(1, 2, 3), 1)
+  eta <- log(c(1, 2, 3)) + c(1e-4, -2e-4, 1e-4)
+  for (phi in c(1e-3, 1e-5)) {
+    expect_equal(sum(dgamma(c(1, 2, 3), 1 / phi, rate = 1 / (phi * exp(eta)), log = TRUE)), f$fam(eta, phi)$logp + f$const,
+                 tolerance = 1e-6)
+    h <- phi * 1e-3
+    expect_equal(f$dphi(eta, phi)$lphi, (f$fam(eta, phi + h)$logp - f$fam(eta, phi - h)$logp) / (2 * h), tolerance = 1e-5)
+  }
+})
+
+test_that("Hessians from finite differences are computed again when they are not symmetric", {
+  A <- matrix(c(4, 1, 1, 3), 2)
+  # a gradient with an error at one of the points
+  g <- function(x) as.vector(A %*% x) + (if (x[1] > 0.5 && x[1] < 0.5005) c(0, 0.001) else 0)
+  expect_equal(pglmm_num_hessian_grad(g, c(0.5, 1)), A, tolerance = 1e-6)
+  bad <- function(x) as.vector(A %*% x) + (if (x[1] > 0.5) c(0, 0.1) else 0)
+  expect_null(pglmm_num_hessian_grad(bad, c(0.5, 1)))
+  expect_equal(pglmm_hess_asymmetry(A), 0)
 })

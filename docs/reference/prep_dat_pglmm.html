@@ -15,7 +15,7 @@ prepare a list of random effects, which then can be updated by users for more co
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -27,6 +27,7 @@ prepare a list of random effects, which then can be updated by users for more co
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -89,17 +90,23 @@ the random effect <code>(1|insects__@plants__)</code>. If more than one phylogen
 all to the argument <code>cov_ranef = list(insects = insect_phylo, plants = plant_phylo)</code>. Phylogenetic correlations can
 be dropped by removing the <code>__</code> underscores. Thus, the form <code>(1|sp@site__)</code> excludes the phylogenetic
 correlations among species, while the form <code>(1|sp__@site)</code> excludes the correlations among sites.</p>
-<p>Note that correlated random terms are not allowed. For example,
-<code>(x|g)</code> will be the same as <code>(0 + x|g)</code> in the <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer</a></code> syntax. However,
-<code>(x1 + x2|g)</code> won't work, so instead use  <code>(x1|g) + (x2|g)</code>, or
-<code>(x1 + x2||g)</code>. As the random intercept and slope of <code>(1|g) + (x|g)</code> are
-independent, the model depends on where <code>x</code> is zero: the variance among the levels
+<p>A random intercept and a random slope are correlated when they are written in one term,
+<code>(1 + x|g)</code>, as in <code>lme4</code>, and independent in two, <code>(1|g) + (x|g)</code>. The
+intercept must be written: <code>(x|g)</code> is the slope alone, <code>(0 + x|g)</code> in the
+<code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer</a></code> syntax. <code>(1 + x|g__)</code> estimates two correlations, of the
+phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
+"Correlated intercepts and slopes". Terms with several covariates, <code>(x1 + x2|g)</code>, are
+not available; use <code>(x1|g) + (x2|g)</code>, or <code>(x1 + x2||g)</code>.</p>
+<p>With the independent random intercept and slope of <code>(1|g) + (x|g)</code>, the model depends on where <code>x</code> is zero: the variance among the levels
 of <code>g</code> is that of the intercept plus \(x^2\) times that of the slope. With a 0/1
 covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 than in the control by construction. Center continuous covariates of random slopes
 (e.g. <code>x - mean(x)</code>) and code two-level factors as -1/+1 (equal variance in both
 groups) unless zero is a meaningful reference. Covariates of random slopes must be
 numeric columns of <code>data</code>.</p>
+<p>Non-linear effects of a covariate are fixed effects such as <code>poly(x, 2)</code> or
+<code>splines::ns(x, 3)</code> (a natural spline); the smooth terms <code>s(x)</code> of mgcv are not
+available.</p>
 <p>Grouping factors are columns of <code>data</code>. Their interactions as in <code>lme4</code>,
 e.g. <code>(1|sp:site)</code>, are fitted as the nested terms <code>(1|sp@site)</code>, and
 <code>(1|site/sp)</code> as <code>(1|site) + (1|sp@site)</code>. With more than two grouping
@@ -136,12 +143,18 @@ group variables that are used as random terms with specified covariance matrices
 (without the two underscores, e.g. <code>list(sp = tree1, site = tree2)</code>). The actual object
 can be either a phylogeny with class "phylo" or a prepared covariance matrix. If it is a phylogeny,
 <code>pglmm</code> will prune it and then convert it to a covariance matrix assuming Brownian motion evolution.
+(The pruned tree starts at the most recent common ancestor of the species in the data. A covariance
+matrix is used as given: that of a larger tree also has the branch from the root of that tree to
+this ancestor, which can change the log-likelihood slightly.)
 <code>pglmm</code> then standardizes all covariance matrices as set by <code>standardize_cov</code> (by default,
 to a mean diagonal of one), and the estimated variances of these terms are on the scale of
 the standardized matrices (see "Standardization of the covariance matrices" in the
 Details of <code><a href="pglmm.html">pglmm()</a></code>). Group variables
 will be converted to factors and all covariance matrices will be rearranged so that rows and
-columns are in the same order as the levels of their corresponding group variables.</p></dd>
+columns are in the same order as the levels of their corresponding group variables.
+An element can also be a mesh of the locations of the sites (<code><a href="pglmm_mesh.html">pglmm_mesh()</a></code>), for a spatial
+term, or the times of the levels (<code><a href="pglmm_ar1.html">pglmm_ar1()</a></code>), for an AR1 temporal term, whose
+parameters (range, rho) are estimated with the variance of the term.</p></dd>
 
 
 <dt id="arg-repulsion">repulsion<a class="anchor" aria-label="anchor" href="#arg-repulsion"></a></dt>

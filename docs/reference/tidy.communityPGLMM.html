@@ -21,7 +21,7 @@ the fits of a model with several candidate phylogenies with Rubin's rules
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -33,6 +33,7 @@ the fits of a model with several candidate phylogenies with Rubin's rules
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -71,6 +72,7 @@ the fits of a model with several candidate phylogenies with Rubin's rules
 <span>  conf.int <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  conf.level <span class="op">=</span> <span class="fl">0.95</span>,</span>
 <span>  labels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"phyr"</span>, <span class="st">"broom.mixed"</span><span class="op">)</span>,</span>
+<span>  exponentiate <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span>
 <span></span>
@@ -87,10 +89,13 @@ the fits of a model with several candidate phylogenies with Rubin's rules
 
 
 <dt id="arg-effects">effects<a class="anchor" aria-label="anchor" href="#arg-effects"></a></dt>
-<dd><p>The rows to return: <code>"fixed"</code>, <code>"ran_pars"</code> or both. For
-zero-inflated models fitted with <code>bayes = FALSE</code>, the fixed effects include
-the coefficients of zero inflation (logit scale; those of <code>ziformula</code>, or
-the intercept of a constant zi), and a column <code>component</code> tells them
+<dd><p>The rows to return: <code>"fixed"</code>, <code>"ran_pars"</code> (variances and
+correlations of the random terms), or both (default), and <code>"ran_vals"</code> (the values
+of <code><a href="ranef.html">ranef()</a></code> for each level, with their conditional, or posterior, standard deviations as
+<code>std.error</code>, and a column <code>level</code>). For
+zero-inflated models, the fixed effects include the coefficients of zero
+inflation (logit scale; those of <code>ziformula</code>, or with <code>bayes = FALSE</code> the
+intercept of a constant zi), and a column <code>component</code> tells them
 (<code>"zi"</code>) from the others (<code>"cond"</code>), as <code>broom.mixed</code> for <code>glmmTMB</code>.</p></dd>
 
 
@@ -106,6 +111,15 @@ the intercept of a constant zi), and a column <code>component</code> tells them
 <dd><p>The labels of the random terms: <code>"phyr"</code> (variances, labeled by the
 names of the terms) or <code>"broom.mixed"</code> (standard deviations, labeled as
 <code>broom.mixed</code>, see Details).</p></dd>
+
+
+<dt id="arg-exponentiate">exponentiate<a class="anchor" aria-label="anchor" href="#arg-exponentiate"></a></dt>
+<dd><p>Exponentiate the fixed effects and their confidence
+intervals (odds ratios of binomial models with the logit link, ratios of means with the
+log link; for zero-inflated models, also the odds ratios of the coefficients of
+zero inflation)? The standard errors are those of the exponentiated values (delta
+method), the statistics and p-values those of the coefficients, as
+<code>broom.mixed</code>. With <code>bayes = TRUE</code>, the exponential of the posterior mean.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
@@ -156,7 +170,7 @@ log-likelihood of INLA as <code>logLik</code>, with <code>DIC</code> and <code>W
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="fu"><a href="https://generics.r-lib.org/reference/tidy.html" class="external-link">tidy</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     effect    group        term   estimate   std.error statistic      p.value</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1    fixed     &lt;NA&gt; (Intercept) -0.2721731 0.567400730 -0.479684 0.6314520934</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    fixed     &lt;NA&gt; (Intercept) -0.2721731 0.567400732 -0.479684 0.6314520943</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2    fixed     &lt;NA&gt;       shade  0.0226918 0.006730928  3.371274 0.0007482134</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 3 ran_pars     1|sp         var  0.0000000          NA        NA           NA</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 4 ran_pars   1|sp__         var  1.1729530          NA        NA           NA</span>
@@ -186,8 +200,8 @@ log-likelihood of INLA as <code>logLik</code>, with <code>DIC</code> and <code>W
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          term   estimate   std.error  statistic      df      p.value</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 (Intercept) -0.1765986 1.162958430 -0.1518529 216.284 0.8794445035</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2       shade  0.0226918 0.006736481  3.3684949 217.027 0.0008941998</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 (Intercept) -0.1765986 1.162958550 -0.1518529 216.284 0.8794444982</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2       shade  0.0226918 0.006736481  3.3684948 217.027 0.0008942001</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>

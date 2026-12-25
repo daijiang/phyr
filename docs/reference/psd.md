@@ -86,7 +86,7 @@ psd(
 
 ## Value
 
-Returns a dataframe of the respective phylogenetic species diversity
+Returns a data frame of the respective phylogenetic species diversity
 metric values, one row per site, with species richness `SR` and, with
 `compute.var = TRUE`, the expected variance `vars` of PSV (for `psv`) or
 PSR (for `psr`); `psd` gives both, as `vars` (PSV) and `PSR_vars` (PSR).

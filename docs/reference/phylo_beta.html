@@ -23,7 +23,7 @@ components. index = "all" computes all of them.'><meta property="og:image" conte
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -35,6 +35,7 @@ components. index = "all" computes all of them.'><meta property="og:image" conte
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -591,12 +592,12 @@ based on Hill numbers</p></div>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu">phylo_beta</span><span class="op">(</span><span class="va">comm_a</span>, <span class="va">phylotree</span>, index <span class="op">=</span> <span class="st">"all"</span>, long <span class="op">=</span> <span class="cn">TRUE</span>, reps <span class="op">=</span> <span class="fl">100</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   site1 site2  phylosor   unifrac       pcd</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 s3293 s3294 0.5679234 0.7244274 0.9781296</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 s3293 s3295 0.8766812 0.9342889 1.1644848</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 s3293 s3296 0.8592372 0.9242900 1.1474093</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4 s3293 s3297 0.8380151 0.9118697 1.1523071</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5 s3293 s3299 0.5889838 0.7413339 0.9943969</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6 s3293 s3300 0.8858099 0.9394477 1.1696856</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 s3293 s3294 0.5679234 0.7244274 0.9607579</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 s3293 s3295 0.8766812 0.9342889 1.1451228</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 s3293 s3296 0.8592372 0.9242900 1.1265675</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 s3293 s3297 0.8380151 0.9118697 1.1313763</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5 s3293 s3299 0.5889838 0.7413339 0.9767363</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6 s3293 s3300 0.8858099 0.9394477 1.1502371</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

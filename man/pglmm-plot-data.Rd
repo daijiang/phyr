@@ -37,9 +37,9 @@ for the families other than gaussian).}
 
 \item{...}{Further arguments to pass to or from other methods.}
 
-\item{n_samp}{Number of sample from the marginal posterior to take in order to estimate the posterior density.}
+\item{n_samp}{Number of samples of the marginal posterior to take in order to estimate the posterior density.}
 
-\item{sort}{Whether to plot different terms in the order of their estimations. Default is 'TRUE'.}
+\item{sort}{Whether to plot different terms in the order of their estimates. Default is 'TRUE'.}
 }
 \value{
 A ggplot object

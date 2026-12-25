@@ -21,10 +21,10 @@ posterior means of the phylogenetic and site variances were up to about 15\% lar
 by what you need from the fit, not by the size of the data:
 \itemize{
 \item \code{bayes = FALSE} is faster at all the sizes we tried: \code{bayes = TRUE} took
-2 to 5 times as long for most families (INLA also has a fixed cost of 1 to 2 seconds per
-fit), e.g. 8 to 45 s versus 35 to 136 s for 100,000 observations (2000 species, 50
-sites; see the vignette "Performance benchmark"), and the ratio did not decrease with the
-size of the data (beta models were the exception, at about the same time). Its estimates
+2 to 6 times as long (INLA also has a fixed cost of 1 to 2 seconds per fit; up to 30
+times for gaussian models with complete data), e.g. 7 to 23 s versus 42 to 97 s for
+100,000 observations (2000 species, 50 sites; see the vignette "Performance benchmark"),
+and the ratio did not decrease with the size of the data. Its estimates
 and log-likelihood are those of \code{lme4} and \code{glmmTMB}, and it gives REML
 estimates, likelihood ratio tests (\code{anova()}, \code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}},
 \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}}), profile likelihood intervals of the variances (\code{confint()}),
@@ -43,6 +43,15 @@ minutes instead of a few seconds for 500 species at 30 sites; see \code{ML.init}
 }
 
 \section{Priors (\code{prior})}{
+
+The coefficients of a \code{ziformula} with covariates (logit scale) have normal priors: with
+mean -1 and standard deviation 2.2 for the intercept (at the means of the covariates), as
+for a constant \code{zi}, and with mean 0 and standard deviation 2.5, per standard deviation of
+the covariate, for the others.
+
+The correlation of a random intercept and slope, \code{(1 + x|sp)}, has a uniform prior
+between -1 and 1 with all the options; the priors of the two variances are those of
+independent terms.
 
 The prior of the variances of the random terms. Only used if
 \code{bayes = TRUE}. There are currently four options:
@@ -78,6 +87,19 @@ same for all terms (for random slopes, the sd per unit of the covariate);
 "uninformative" sets a very flat one, \eqn{P(sd > 100) = 0.99} (generally not recommended,
 but it may give estimates closer to the maximum likelihood estimates). The residual variance
 of gaussian models keeps the default prior of INLA with all options.
+}
+
+\section{Units of the response (gaussian models)}{
+
+INLA's default prior of the residual precision and its numerical methods suit
+responses with a residual standard deviation around 1. INLA is thus given the
+response divided by a power of ten close to its residual standard deviation (from
+\code{\link[=lm]{lm()}} with the fixed effects), and all its results (also in \code{inla.model}, except its
+call, \code{inla.model$.args}) are converted back to the units of the response. Priors given
+with \code{prior_mu} are in the units of the response. With \code{control.family}, \code{control.mode},
+linear combinations or priors of the fixed effects in \code{bayes_options}, whose values are
+in the units of the response, the response is given as it is, with a message if its
+residual standard deviation is far from 1.
 }
 
 \section{Starting values (\code{ML.init})}{

@@ -49,7 +49,7 @@ coerced to a character vector like \code{phy}'s tip labels. All species must be 
 \item{phy}{Either a phylogeny of class \code{phylo} or a prepared variance-covariance
 matrix (symmetric, with the species as row and column names).
 If it is a phylogeny, we will coerce tip labels to a character vector, and
-convert it to a variance-covariance matrix assuming brownian motion evolution.
+convert it to a variance-covariance matrix assuming Brownian motion evolution.
 We will also standardize all var-cov matrices to have determinant of one.
 Species of the phylogeny (or rows and columns of the matrix) without data are dropped,
 with a message.}
@@ -172,7 +172,7 @@ Multiple \code{cp_refits} objects should be input as a list.
 For a given bootstrap replicate, the original fit's estimates will be used
 when the fit converged.
 If multiple \code{cp_refits} objects are input and more than one converged for a given
-replicate, the estimates from the first \code{cp_refits} object contain a converged
+replicate, the estimates from the first \code{cp_refits} object that contains a converged
 fit for that replicate will be used.
 Defaults to \code{NULL}.}
 
@@ -209,7 +209,7 @@ per parameter (\eqn{\log(n/\pi)}{log(n / pi)} before phyr 1.9.7, as in
 \code{ape::corphylo()}).}
 \item{\code{niter}}{Number of iterations the optimizer used (in all runs, with
 \code{restart = TRUE}).}
-\item{\code{convcode}}{Conversion code for the optimizer.
+\item{\code{convcode}}{Convergence code for the optimizer.
 This number is \code{0} on success and positive on failure. With
 \code{restart = TRUE}, it is \code{0} if the last restart converged without
 improving the fit, and otherwise the code of the best fit.
@@ -262,7 +262,7 @@ This function calculates Pearson correlation coefficients for multiple continuou
 variates that may have phylogenetic signal, allowing users to specify measurement
 error as the standard error of variate values at the tips of the phylogenetic tree.
 Phylogenetic signal for each variate is estimated from the data assuming that variate
-evolution is given by a Ornstein-Uhlenbeck process.  Thus, the function allows the
+evolution is given by an Ornstein-Uhlenbeck process.  Thus, the function allows the
 estimation of phylogenetic signal in multiple variates while incorporating
 correlations among variates. It is also possible to include independent variables
 (covariates) for each variate to remove possible confounding effects.
@@ -339,7 +339,7 @@ M <- cbind(par1 = data_df$se1, par2 = data_df$se2)
 
 # ... you can also use those directly
 # (notice that I'm inputting an object for `species`
-# bc I ommitted `data`):
+# because I omitted `data`):
 cp2 <- cor_phylo(variates = X, species = data_df$species,
                  phy = phy, covariates = U,
                  meas_errors = M)

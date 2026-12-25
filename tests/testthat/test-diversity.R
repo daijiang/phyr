@@ -616,19 +616,6 @@ test_that("pcd() works with identical species and checks its expectation", {
   expect_error(pcd(cm_na, phylotree, expectation = ex), "missing values")
 })
 
-test_that("pcd() with a var-cov matrix gives the same as with the phylogeny", {
-  cm <- as.matrix(comm_a)
-  tr <- quiet_c(match_comm_tree(cm, phylotree))$tree
-  cm <- cm[, tr$tip.label] # the same species order, so the same random draws
-  set.seed(1)
-  ex <- quiet_c(pcd_pred(cm, tree = tr, reps = 50))
-  set.seed(1)
-  ex_v <- quiet_c(pcd_pred(cm, tree = ape::vcv(tr), reps = 50))
-  expect_equal(ex_v, ex)
-  expect_equal(quiet_c(pcd(cm, ape::vcv(tr), expectation = ex)),
-               quiet_c(pcd(cm, tr, expectation = ex)))
-})
-
 test_that("vcv2() gives the same results as ape::vcv()", {
   phy <- ape::rtree(n = 300)
   expect_equal(ape::vcv(phy, corr = FALSE), vcv2(phy, corr = FALSE))
@@ -643,10 +630,11 @@ test_that("pcd() gives the same values with a phylogeny and its var-cov matrix",
   cm <- matrix(rbinom(8 * 20, 1, 0.5), 8, 20, dimnames = list(paste0("s", 1:8), sp))
   cm[1, ] <- 0
   cm[1, 1:2] <- 1
+  set.seed(3)
   ex_t <- quiet_c(pcd_pred(cm, tree = tr, reps = 30))
   set.seed(3)
   ex_v <- quiet_c(pcd_pred(cm, tree = ape::vcv(tr), reps = 30))
-  expect_equal(ex_t$psv_pool, ex_v$psv_pool)
+  expect_equal(ex_v, ex_t)
   expect_equal(quiet_c(pcd(cm, tr, expectation = ex_t)), quiet_c(pcd(cm, ape::vcv(tr), expectation = ex_t)))
   # the pool: all columns of comm, also species absent from all sites
   cm0 <- cbind(cm, matrix(0, 8, 5, dimnames = list(NULL, tr$tip.label[21:25])))
@@ -785,4 +773,36 @@ test_that("numbers of randomizations are checked", {
   expect_error(phylo_alpha(comm_a, phylotree, standardize = TRUE, reps = Inf), "whole number")
   expect_error(pcd_pred(comm_a, tree = phylotree, reps = 0), "positive whole number")
   expect_error(pcd_pred(comm_a, tree = phylotree, reps = 2.5), "positive whole number")
+})
+
+test_that("pcd_pred(): the expected PSV is that of all the communities and pairs of species", {
+  set.seed(3)
+  tr <- ape::rtree(9)
+  tr$edge.length[c(2, 5)] <- 0
+  # (depth zero is an error: tips on zero-length branches below the root)
+  h <- ape::node.depth.edgelength(tr)[1:9]
+  tr$edge.length[match(which(h == 0), tr$edge[, 2])] <- 0.2
+  V <- ape::vcv(tr, corr = TRUE)
+  expected <- function(n2) {
+    mean(apply(utils::combn(9, n2), 2, function(p) {
+      e <- eigen(V[p, p, drop = FALSE], symmetric = TRUE)
+      keep <- e$values > 1e-10
+      W <- t(e$vectors[, keep, drop = FALSE]) / sqrt(e$values[keep])
+      S <- V - crossprod(W %*% V[p, , drop = FALSE])
+      mean(diag(S)) - mean(S[upper.tri(S)])
+    }))
+  }
+  cm <- t(vapply(c(2, 4, 8), function(k) as.numeric(seq_len(9) <= k), numeric(9)))
+  dimnames(cm) <- list(c("a", "b", "c"), tr$tip.label)
+  truth <- vapply(c(2, 4, 8), expected, 1)
+  set.seed(4)
+  from_tree <- quiet_c(pcd_pred(cm, tree = tr, reps = 20000))$psv_bar
+  set.seed(4)
+  from_V <- quiet_c(pcd_pred(cm, tree = ape::vcv(tr), reps = 20000))$psv_bar
+  expect_equal(from_tree, from_V, tolerance = 1e-10)
+  expect_equal(unname(from_tree), truth, tolerance = 0.03)
+  # no bias from choosing the number of communities (it was 5% with the
+  # communities that decide it in the estimate)
+  x <- rowMeans(replicate(400, quiet_c(pcd_pred(cm, tree = tr, reps = 300))$psv_bar))
+  expect_equal(unname(x), truth, tolerance = 0.03)
 })

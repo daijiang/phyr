@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -25,6 +25,7 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -113,20 +114,20 @@ The American Naturalist, 176(5), E128-E142.</p>
 <span class="r-in"><span><span class="fu">pcd</span><span class="op">(</span>comm <span class="op">=</span> <span class="va">comm_a</span>, tree <span class="op">=</span> <span class="va">phylotree</span>, expectation <span class="op">=</span> <span class="va">x1</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $PCD</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           s3293     s3294     s3295     s3296     s3297     s3299     s3300</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3294 0.9914498                                                            </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3295 1.1773801 0.6957718                                                  </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3296 1.1456428 1.2441932 1.2122653                                        </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3297 1.1505331 1.1179064 1.0611970 0.6542952                              </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3299 1.0079386 0.3426256 0.7157240 1.3480293 1.3381634                    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3300 1.1826385 0.5688566 0.5055120 1.2780239 0.7839039 0.4876850          </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3301 0.7419797 0.9827214 1.2802992 1.2144384 1.2212061 0.9950126 1.2869482</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3302 0.8958499 0.3640568 1.0043420 1.0268708 0.9963748 0.5244008 0.8213843</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3303 0.6890059 0.7362887 1.0731689 0.8520680 0.8118777 0.8989952 1.1260784</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3304 0.8869721 0.8852481 1.1905544 0.6222910 0.5532135 1.0354350 1.2455428</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3307 0.9853509 0.3479137 0.6539996 1.3094212 1.3181506 0.3738912 0.8035053</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3308 0.9766321 0.6231809 1.2350369 0.7860544 0.6058010 0.9563741 1.1048792</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3309 1.1751110 0.7795877 0.7671568 1.2557815 1.2447693 0.3960938 0.5222787</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3311 1.1790345 0.6614418 0.6510374 1.0849574 0.5983012 0.9443513 0.4624953</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3294 0.9504347                                                            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3295 1.1292030 0.6892080                                                  </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3296 1.1162467 1.2912940 1.2709561                                        </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3297 1.1210115 1.1602264 1.1125740 0.7041044                              </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3299 0.9662414 0.3374605 0.7089719 1.3990610 1.3888215                    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3300 1.1342462 0.5634901 0.5044946 1.3398983 0.8218559 0.4830843          </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3301 0.7162776 0.9702171 1.2672928 1.2312564 1.2381179 0.9823519 1.2738743</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3302 0.8728633 0.3778387 1.0529663 1.1050429 1.0722252 0.5442527 0.8611510</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3303 0.6651388 0.7269200 1.0622668 0.8638678 0.8231209 0.8875563 1.1146387</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3304 0.8517712 0.8685223 1.1718950 0.6337453 0.5633963 1.0158716 1.2260215</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3307 0.9445881 0.3426689 0.6478298 1.3589914 1.3680512 0.3682549 0.7959251</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3308 0.9362300 0.6137866 1.2233857 0.8158117 0.6287345 0.9419570 1.0944558</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3309 1.1284749 0.7648583 0.7551332 1.2788962 1.2676813 0.3886100 0.5140930</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3311 1.1302593 0.6514707 0.6448956 1.1260301 0.6209508 0.9301154 0.4581322</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           s3301     s3302     s3303     s3304     s3307     s3308     s3309</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3294                                                                      </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3295                                                                      </span>
@@ -135,13 +136,13 @@ The American Naturalist, 176(5), E128-E142.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3299                                                                      </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3300                                                                      </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3301                                                                      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3302 0.8821916                                                            </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3303 0.7255851 0.4162472                                                  </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3304 0.8568354 0.6077658 0.2797730                                        </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3307 0.9851791 0.5256481 0.8858628 1.0179214                              </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3308 0.9675872 0.4716632 0.5002946 0.2747528 0.9440812                    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3309 1.2444437 0.6549595 1.1880307 1.2662417 0.7796731 1.1015416          </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3311 1.2777424 0.8133230 0.9134640 1.0247722 0.9313338 1.1023531 1.0588116</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3302 0.8944086                                                            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3303 0.7168648 0.4220116                                                  </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3304 0.8436915 0.6189527 0.2754813                                        </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3307 0.9726435 0.5455473 0.8745909 0.9986889                              </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3308 0.9552755 0.4895188 0.4939288 0.2695616 0.9298494                    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3309 1.2253539 0.6670151 1.1698062 1.2399444 0.7649420 1.0807291          </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3311 1.2614842 0.8441126 0.9018409 1.0054102 0.9172942 1.0857354 1.0388065</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $PCDc</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           s3293     s3294     s3295     s3296     s3297     s3299     s3300</span>
@@ -177,20 +178,20 @@ The American Naturalist, 176(5), E128-E142.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $PCDp</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           s3293     s3294     s3295     s3296     s3297     s3299     s3300</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3294 1.3494733                                                            </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3295 1.0652487 1.0668501                                                  </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3296 1.0438079 0.9369850 0.8889946                                        </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3297 1.0482635 0.8418801 0.9727639 1.0177925                              </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3299 1.3719164 1.2372590 1.0974434 1.0151825 1.0077526                    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3300 1.0700063 0.8722468 1.0110239 0.9372175 0.9581047 1.2463062          </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3301 2.0610548 1.1574274 1.0669160 1.0345216 1.0402867 1.1719038 1.0724568</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3302 1.3603647 0.8224987 0.9206468 1.0649031 1.0332776 1.1847573 1.0039142</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3303 1.9139053 0.8671844 0.8943074 1.0887536 1.0373992 1.0588166 0.9383987</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3304 1.6261155 0.9344286 0.9259868 1.1754386 1.0449589 1.0929592 0.9687555</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3307 1.3411721 1.2563549 1.0027994 0.9861074 0.9926813 1.3501627 1.2320415</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3308 1.3293048 1.1251877 1.0520685 1.0655404 0.8211969 1.1511911 0.9411934</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3309 1.0771851 1.2343473 1.0740195 1.0165850 1.0076704 1.2542969 1.2186502</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3311 1.0698647 0.7961799 0.9982574 1.0505143 0.8110305 1.1367192 0.7091595</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3294 1.2936472                                                            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3295 1.0216598 1.0567855                                                  </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3296 1.0170248 0.9724560 0.9320345                                        </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3297 1.0213660 0.8737508 1.0198595 1.0952734                              </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3299 1.3151618 1.2186075 1.0870902 1.0536138 1.0459026                    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3300 1.0262227 0.8640181 1.0089892 0.9825921 1.0044906 1.2345487          </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3301 1.9896600 1.1427001 1.0560773 1.0488480 1.0546930 1.1569923 1.0615619</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3302 1.3254591 0.8536356 0.9652191 1.1459704 1.1119373 1.2296081 1.0525178</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3303 1.8476077 0.8561503 0.8852223 1.1038311 1.0517656 1.0453441 0.9288656</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3304 1.5615806 0.9167735 0.9114739 1.1970745 1.0641930 1.0723089 0.9535722</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3307 1.2856894 1.2374156 0.9933391 1.0234379 1.0302608 1.3298093 1.2204185</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3308 1.2743131 1.1082258 1.0421433 1.1058781 0.8522846 1.1338371 0.9323142</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3309 1.0344353 1.2110256 1.0571865 1.0352969 1.0262182 1.2305983 1.1995504</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3311 1.0256056 0.7841776 0.9888399 1.0902831 0.8417333 1.1195834 0.7024694</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           s3301     s3302     s3303     s3304     s3307     s3308     s3309</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3294                                                                      </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3295                                                                      </span>
@@ -199,13 +200,13 @@ The American Naturalist, 176(5), E128-E142.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3299                                                                      </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3300                                                                      </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> s3301                                                                      </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3302 1.1272448                                                            </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3303 1.2899290 1.0637429                                                  </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3304 1.2376511 1.1480021 1.2123497                                        </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3307 1.1603220 1.1875754 1.0433495 1.0744726                              </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3308 1.1396028 1.0656095 0.9820598 0.8700505 1.1363941                    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3309 1.0785179 1.2371458 1.0296266 1.0552014 1.2344824 1.1627384          </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s3311 1.0749261 1.1025046 1.0758576 1.0817040 1.1210500 0.9951799 1.1176345</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3302 1.1428554                                                            </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3303 1.2744263 1.0784740                                                  </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3304 1.2186655 1.1691329 1.1937522                                        </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3307 1.1455579 1.2325329 1.0300737 1.0541716                              </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3308 1.1251023 1.1059498 0.9695639 0.8536119 1.1192632                    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3309 1.0619734 1.2599174 1.0138321 1.0332870 1.2111582 1.1407696          </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s3311 1.0612486 1.1442415 1.0621682 1.0612663 1.1041504 0.9801778 1.0965180</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $D_pairwise</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>           s3293     s3294     s3295     s3296     s3297     s3299     s3300</span>

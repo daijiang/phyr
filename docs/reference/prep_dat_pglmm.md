@@ -47,19 +47,30 @@ prep_dat_pglmm(
   correlations among species, while the form `(1|sp__@site)` excludes
   the correlations among sites.
 
-  Note that correlated random terms are not allowed. For example,
-  `(x|g)` will be the same as `(0 + x|g)` in the
+  A random intercept and a random slope are correlated when they are
+  written in one term, `(1 + x|g)`, as in `lme4`, and independent in
+  two, `(1|g) + (x|g)`. The intercept must be written: `(x|g)` is the
+  slope alone, `(0 + x|g)` in the
   [`lme4::lmer`](https://rdrr.io/pkg/lme4/man/lmer.html) syntax.
-  However, `(x1 + x2|g)` won't work, so instead use `(x1|g) + (x2|g)`,
-  or `(x1 + x2||g)`. As the random intercept and slope of
-  `(1|g) + (x|g)` are independent, the model depends on where `x` is
-  zero: the variance among the levels of `g` is that of the intercept
-  plus \\x^2\\ times that of the slope. With a 0/1 covariate (e.g. a
-  control and a treatment), the levels then vary more in the treatment
-  than in the control by construction. Center continuous covariates of
-  random slopes (e.g. `x - mean(x)`) and code two-level factors as -1/+1
-  (equal variance in both groups) unless zero is a meaningful reference.
-  Covariates of random slopes must be numeric columns of `data`.
+  `(1 + x|g__)` estimates two correlations, of the phylogenetic and of
+  the non-phylogenetic intercepts and slopes; see the section
+  "Correlated intercepts and slopes". Terms with several covariates,
+  `(x1 + x2|g)`, are not available; use `(x1|g) + (x2|g)`, or
+  `(x1 + x2||g)`.
+
+  With the independent random intercept and slope of `(1|g) + (x|g)`,
+  the model depends on where `x` is zero: the variance among the levels
+  of `g` is that of the intercept plus \\x^2\\ times that of the slope.
+  With a 0/1 covariate (e.g. a control and a treatment), the levels then
+  vary more in the treatment than in the control by construction. Center
+  continuous covariates of random slopes (e.g. `x - mean(x)`) and code
+  two-level factors as -1/+1 (equal variance in both groups) unless zero
+  is a meaningful reference. Covariates of random slopes must be numeric
+  columns of `data`.
+
+  Non-linear effects of a covariate are fixed effects such as
+  `poly(x, 2)` or `splines::ns(x, 3)` (a natural spline); the smooth
+  terms `s(x)` of mgcv are not available.
 
   Grouping factors are columns of `data`. Their interactions as in
   `lme4`, e.g. `(1|sp:site)`, are fitted as the nested terms
@@ -106,15 +117,25 @@ prep_dat_pglmm(
   `list(sp = tree1, site = tree2)`). The actual object can be either a
   phylogeny with class "phylo" or a prepared covariance matrix. If it is
   a phylogeny, `pglmm` will prune it and then convert it to a covariance
-  matrix assuming Brownian motion evolution. `pglmm` then standardizes
-  all covariance matrices as set by `standardize_cov` (by default, to a
-  mean diagonal of one), and the estimated variances of these terms are
-  on the scale of the standardized matrices (see "Standardization of the
-  covariance matrices" in the Details of
+  matrix assuming Brownian motion evolution. (The pruned tree starts at
+  the most recent common ancestor of the species in the data. A
+  covariance matrix is used as given: that of a larger tree also has the
+  branch from the root of that tree to this ancestor, which can change
+  the log-likelihood slightly.) `pglmm` then standardizes all covariance
+  matrices as set by `standardize_cov` (by default, to a mean diagonal
+  of one), and the estimated variances of these terms are on the scale
+  of the standardized matrices (see "Standardization of the covariance
+  matrices" in the Details of
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)).
   Group variables will be converted to factors and all covariance
   matrices will be rearranged so that rows and columns are in the same
-  order as the levels of their corresponding group variables.
+  order as the levels of their corresponding group variables. An element
+  can also be a mesh of the locations of the sites
+  ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)),
+  for a spatial term, or the times of the levels
+  ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)),
+  for an AR1 temporal term, whose parameters (range, rho) are estimated
+  with the variance of the term.
 
 - repulsion:
 

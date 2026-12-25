@@ -2,7 +2,7 @@
 % Please edit documentation in R/pglmm-methods.R
 \name{family.communityPGLMM}
 \alias{family.communityPGLMM}
-\title{Family Objects for communityPGLMM objects}
+\title{Family of a fitted pglmm}
 \usage{
 \method{family}{communityPGLMM}(object, ...)
 }
@@ -19,7 +19,7 @@ estimated dispersion parameter of the families that have one (e.g. the
 \code{theta} of negative binomial models).
 }
 \description{
-Family Objects for communityPGLMM objects
+Family of a fitted pglmm
 }
 \examples{
 # community data: abundance of each species at each site

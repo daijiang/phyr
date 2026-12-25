@@ -113,10 +113,10 @@ fit_pa <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
 head(pglmm_predicted_values(fit_pa))
 #>         Y_hat
 #> 1 -0.56245900
-#> 2 -0.15454887
-#> 3  0.07806104
-#> 4 -0.58268594
-#> 5  0.03929272
+#> 2 -0.15454888
+#> 3  0.07806103
+#> 4 -0.58268595
+#> 5  0.03929271
 #> 6  0.55170874
 head(pglmm_predicted_values(fit_pa, type = "response"))
 #>       Y_hat

@@ -4,6 +4,7 @@
 <url><loc>https://daijiang.github.io/phyr/LICENSE.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/articles/benchmarks.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/articles/index.html</loc></url>
+<url><loc>https://daijiang.github.io/phyr/articles/pglmm-space-time.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/articles/pglmm.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/articles/phylo-diversity.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/articles/phyr_example_empirical.html</loc></url>
@@ -14,6 +15,7 @@
 <url><loc>https://daijiang.github.io/phyr/reference/VarCorr.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/align_comm_V.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/anova.communityPGLMM.html</loc></url>
+<url><loc>https://daijiang.github.io/phyr/reference/augment.communityPGLMM.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/boot_ci.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/coef.communityPGLMM.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/comm_a.html</loc></url>
@@ -48,11 +50,13 @@
 <url><loc>https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/pglmm-terms.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/pglmm.html</loc></url>
+<url><loc>https://daijiang.github.io/phyr/reference/pglmm_ar1.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/pglmm_compare.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/pglmm_iV.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/pglmm_is_singular.html</loc></url>
+<url><loc>https://daijiang.github.io/phyr/reference/pglmm_mesh.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/phylo_alpha.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/phylo_beta.html</loc></url>
 <url><loc>https://daijiang.github.io/phyr/reference/phylo_signal.html</loc></url>

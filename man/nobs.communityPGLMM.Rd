@@ -2,7 +2,7 @@
 % Please edit documentation in R/pglmm-methods.R
 \name{nobs.communityPGLMM}
 \alias{nobs.communityPGLMM}
-\title{Number of Observation in a communityPGLMM Model}
+\title{Number of observations of a fitted pglmm}
 \usage{
 \method{nobs}{communityPGLMM}(object, use.fallback = FALSE, ...)
 }
@@ -18,7 +18,7 @@
 The number of observations used to fit the model (an integer).
 }
 \description{
-Number of Observation in a communityPGLMM Model
+Number of observations of a fitted pglmm
 }
 \examples{
 # community data: abundance of each species at each site

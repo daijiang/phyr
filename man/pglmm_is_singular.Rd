@@ -36,6 +36,16 @@ lower limit of zero).
 \code{pglmm()} and \code{pglmm_compare()} show a message when the fit is at the
 boundary (with \code{bayes = FALSE}), as \code{lme4::lmer()} does; use
 \code{options(phyr.boundary.message = FALSE)} to turn it off.
+
+The correlation of a random intercept and slope, \code{(1 + x | sp)}, estimated at -1 or 1 is
+also at the boundary (over 0.999 in absolute value); it is \code{"1+x|sp:cor"} in the terms. It
+is common with few levels, and seldom means that the intercepts and the slopes are
+perfectly correlated: the likelihood is then flat over a wide range of correlations, as
+the interval of \link[=confint.communityPGLMM]{confint()} shows. With \code{bayes = TRUE}, the estimate is
+the mean of the posterior distribution of the correlation, away from -1 and 1, with a credible
+interval; as the data say little, it also depends on the prior (uniform between
+-1 and 1). Independent terms, \code{(1 | sp) + (x | sp)}, are the simpler choice when the correlation
+is not of interest.
 }
 \examples{
 set.seed(1)

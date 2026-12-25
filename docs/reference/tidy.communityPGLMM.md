@@ -21,6 +21,7 @@ tidy(
   conf.int = FALSE,
   conf.level = 0.95,
   labels = c("phyr", "broom.mixed"),
+  exponentiate = FALSE,
   ...
 )
 
@@ -38,11 +39,16 @@ glance(x, ...)
 
 - effects:
 
-  The rows to return: `"fixed"`, `"ran_pars"` or both. For zero-inflated
-  models fitted with `bayes = FALSE`, the fixed effects include the
-  coefficients of zero inflation (logit scale; those of `ziformula`, or
-  the intercept of a constant zi), and a column `component` tells them
-  (`"zi"`) from the others (`"cond"`), as `broom.mixed` for `glmmTMB`.
+  The rows to return: `"fixed"`, `"ran_pars"` (variances and
+  correlations of the random terms), or both (default), and `"ran_vals"`
+  (the values of
+  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) for
+  each level, with their conditional, or posterior, standard deviations
+  as `std.error`, and a column `level`). For zero-inflated models, the
+  fixed effects include the coefficients of zero inflation (logit scale;
+  those of `ziformula`, or with `bayes = FALSE` the intercept of a
+  constant zi), and a column `component` tells them (`"zi"`) from the
+  others (`"cond"`), as `broom.mixed` for `glmmTMB`.
 
 - conf.int:
 
@@ -57,6 +63,16 @@ glance(x, ...)
   The labels of the random terms: `"phyr"` (variances, labeled by the
   names of the terms) or `"broom.mixed"` (standard deviations, labeled
   as `broom.mixed`, see Details).
+
+- exponentiate:
+
+  Exponentiate the fixed effects and their confidence intervals (odds
+  ratios of binomial models with the logit link, ratios of means with
+  the log link; for zero-inflated models, also the odds ratios of the
+  coefficients of zero inflation)? The standard errors are those of the
+  exponentiated values (delta method), the statistics and p-values those
+  of the coefficients, as `broom.mixed`. With `bayes = TRUE`, the
+  exponential of the posterior mean.
 
 - ...:
 
@@ -121,7 +137,7 @@ fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 tidy(fit)
 #>     effect    group        term   estimate   std.error statistic      p.value
-#> 1    fixed     <NA> (Intercept) -0.2721731 0.567400730 -0.479684 0.6314520934
+#> 1    fixed     <NA> (Intercept) -0.2721731 0.567400732 -0.479684 0.6314520943
 #> 2    fixed     <NA>       shade  0.0226918 0.006730928  3.371274 0.0007482134
 #> 3 ran_pars     1|sp         var  0.0000000          NA        NA           NA
 #> 4 ran_pars   1|sp__         var  1.1729530          NA        NA           NA
@@ -151,7 +167,7 @@ summary(mice::pool(mice::as.mira(fits)))
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
 #>          term   estimate   std.error  statistic      df      p.value
-#> 1 (Intercept) -0.1765986 1.162958430 -0.1518529 216.284 0.8794445035
-#> 2       shade  0.0226918 0.006736481  3.3684949 217.027 0.0008941998
+#> 1 (Intercept) -0.1765986 1.162958550 -0.1518529 216.284 0.8794444982
+#> 2       shade  0.0226918 0.006736481  3.3684948 217.027 0.0008942001
 # }
 ```

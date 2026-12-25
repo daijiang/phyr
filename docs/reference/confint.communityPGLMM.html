@@ -15,7 +15,7 @@ terms of a model fitted by pglmm() or pglmm_compare()."><meta property="og:image
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -27,6 +27,7 @@ terms of a model fitted by pglmm() or pglmm_compare()."><meta property="og:image
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -127,7 +128,10 @@ estimated again at each point of the profiles, but get no intervals here,
 except the coefficients of zero inflation of zero-inflated models fitted
 with <code>bayes = FALSE</code> (those of <code>ziformula</code>, or the intercept <code>logit(zi)</code> of a
 constant zi): Wald intervals on the logit scale, in rows named
-<code>"zi~(Intercept)"</code>, ... (as <code>glmmTMB</code>).</p>
+<code>"zi~(Intercept)"</code>, ... (as <code>glmmTMB</code>). With <code>bayes = TRUE</code>, the coefficients of a
+<code>ziformula</code> with covariates have credible intervals.</p>
+<p>The correlations of random intercepts and slopes, <code>(1 + x | sp)</code>, have profile
+likelihood intervals too, in rows named <code>"1+x|sp:cor"</code>.</p>
 <p>For models fitted with <code>bayes = TRUE</code>, the intervals are equal-tailed
 credible intervals: for <code>level = 0.95</code>, those reported by INLA (<code>B.ci</code>,
 <code>s2r.ci</code>, <code>s2n.ci</code> and <code>s2resid.ci</code>); for other levels, the quantiles of
@@ -154,12 +158,12 @@ the posterior marginals of the fixed effects and of the precisions of INLA.</p>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                    2.5 %     97.5 %</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -1.384258059 0.83991193</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -1.384258062 0.83991194</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> shade        0.009499427 0.03588418</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp         0.000000000 1.91066115</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__       0.000000000 3.24934714</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site       0.000000000 0.25996778</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual     2.710426595 3.97896486</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp         0.000000000 1.91066111</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__       0.000000000 3.24934730</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site       0.000000000 0.25996772</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual     2.710386515 3.97895925</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

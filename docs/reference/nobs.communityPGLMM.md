@@ -1,6 +1,6 @@
-# Number of Observation in a communityPGLMM Model
+# Number of observations of a fitted pglmm
 
-Number of Observation in a communityPGLMM Model
+Number of observations of a fitted pglmm
 
 ## Usage
 

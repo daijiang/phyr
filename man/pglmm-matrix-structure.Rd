@@ -32,17 +32,25 @@ all to the argument \code{cov_ranef = list(insects = insect_phylo, plants = plan
 be dropped by removing the \code{__} underscores. Thus, the form \code{(1|sp@site__)} excludes the phylogenetic
 correlations among species, while the form \code{(1|sp__@site)} excludes the correlations among sites.
 
-Note that correlated random terms are not allowed. For example,
-\code{(x|g)} will be the same as \code{(0 + x|g)} in the \code{lme4::lmer} syntax. However,
-\code{(x1 + x2|g)} won't work, so instead use  \code{(x1|g) + (x2|g)}, or
-\code{(x1 + x2||g)}. As the random intercept and slope of \code{(1|g) + (x|g)} are
-independent, the model depends on where \code{x} is zero: the variance among the levels
+A random intercept and a random slope are correlated when they are written in one term,
+\code{(1 + x|g)}, as in \code{lme4}, and independent in two, \code{(1|g) + (x|g)}. The
+intercept must be written: \code{(x|g)} is the slope alone, \code{(0 + x|g)} in the
+\code{lme4::lmer} syntax. \code{(1 + x|g__)} estimates two correlations, of the
+phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
+"Correlated intercepts and slopes". Terms with several covariates, \code{(x1 + x2|g)}, are
+not available; use \code{(x1|g) + (x2|g)}, or \code{(x1 + x2||g)}.
+
+With the independent random intercept and slope of \code{(1|g) + (x|g)}, the model depends on where \code{x} is zero: the variance among the levels
 of \code{g} is that of the intercept plus \eqn{x^2} times that of the slope. With a 0/1
 covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 than in the control by construction. Center continuous covariates of random slopes
 (e.g. \code{x - mean(x)}) and code two-level factors as -1/+1 (equal variance in both
 groups) unless zero is a meaningful reference. Covariates of random slopes must be
 numeric columns of \code{data}.
+
+Non-linear effects of a covariate are fixed effects such as \code{poly(x, 2)} or
+\code{splines::ns(x, 3)} (a natural spline); the smooth terms \code{s(x)} of mgcv are not
+available.
 
 Grouping factors are columns of \code{data}. Their interactions as in \code{lme4},
 e.g. \code{(1|sp:site)}, are fitted as the nested terms \code{(1|sp@site)}, and
@@ -106,12 +114,18 @@ group variables that are used as random terms with specified covariance matrices
 (without the two underscores, e.g. \code{list(sp = tree1, site = tree2)}). The actual object
 can be either a phylogeny with class "phylo" or a prepared covariance matrix. If it is a phylogeny,
 \code{pglmm} will prune it and then convert it to a covariance matrix assuming Brownian motion evolution.
+(The pruned tree starts at the most recent common ancestor of the species in the data. A covariance
+matrix is used as given: that of a larger tree also has the branch from the root of that tree to
+this ancestor, which can change the log-likelihood slightly.)
 \code{pglmm} then standardizes all covariance matrices as set by \code{standardize_cov} (by default,
 to a mean diagonal of one), and the estimated variances of these terms are on the scale of
 the standardized matrices (see "Standardization of the covariance matrices" in the
 Details of \code{\link[=pglmm]{pglmm()}}). Group variables
 will be converted to factors and all covariance matrices will be rearranged so that rows and
-columns are in the same order as the levels of their corresponding group variables.}
+columns are in the same order as the levels of their corresponding group variables.
+An element can also be a mesh of the locations of the sites (\code{\link[=pglmm_mesh]{pglmm_mesh()}}), for a spatial
+term, or the times of the levels (\code{\link[=pglmm_ar1]{pglmm_ar1()}}), for an AR1 temporal term, whose
+parameters (range, rho) are estimated with the variance of the term.}
 
 \item{repulsion}{When there are nested random terms specified, \code{repulsion = FALSE} tests
 for phylogenetic underdispersion while \code{repulsion = TRUE} tests for overdispersion.
@@ -141,7 +155,7 @@ these models are fitted with R code, with the sparse Cholesky factorizations of 
 package (CHOLMOD).}
 }
 \value{
-A design matrix.
+The covariance matrix of the observations, with one row and one column per row of the data.
 }
 \description{
 \code{pglmm_matrix_structure} produces the entire

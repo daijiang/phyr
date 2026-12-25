@@ -17,7 +17,7 @@ bayes = FALSE, with a likelihood ratio test of their variances."><meta property=
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -29,6 +29,7 @@ bayes = FALSE, with a likelihood ratio test of their variances."><meta property=
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -105,7 +106,9 @@ term with <code><a href="https://rdrr.io/r/stats/anova.html" class="external-lin
 of its range, the p-value is that of a mixture of chi-square distributions with 0 to
 <code>length(re.number)</code> degrees of freedom, with binomial weights (for one term, half the
 p-value of the chi-square test with one degree of freedom); a statistic of 0 gives a
-p-value of 1.</p>
+p-value of 1. The correlation of an intercept and a slope, <code>(1 + x | sp)</code>, is not defined when one
+of the two variances is zero, and is tested with it: one more degree of freedom
+(for one term, the mixture of 1 and 2 degrees of freedom of Stram and Lee 1994).</p>
 <p>For the families other than gaussian, fitted with <code>method = "Laplace"</code> (the
 default), the
 log-likelihoods are the Laplace approximations of the (restricted) marginal
@@ -132,7 +135,7 @@ estimates; for <code>REML = TRUE</code>, integrated out).</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "1|sp"     "1|sp__"   "1|site"   "residual"</span>
 <span class="r-in"><span><span class="fu">pglmm_profile_LRT</span><span class="op">(</span><span class="va">fit</span>, re.number <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $LR</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.8657666</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 0.8657667</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $df</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1</span>

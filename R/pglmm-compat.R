@@ -1,5 +1,5 @@
 # Methods for other packages: emmeans, marginaleffects, effects, MuMIn,
-# ggeffects and insight (all in
+# ggeffects, insight, parameters and performance (all in
 # Suggests; their generics are registered when the packages are installed,
 # with @exportS3Method pkg::generic), and the base methods terms() and
 # model.matrix() that they (and other packages) use. All of them work with the
@@ -21,12 +21,21 @@
 #' effects and predictions with the marginaleffects package (e.g.
 #' `marginaleffects::avg_slopes()`, `marginaleffects::predictions()`), and
 #' effect plots with `effects::Effect()` and `effects::allEffects()` work with
-#' models fitted with `bayes = FALSE`. They use the fixed effects and their
+#' these models. They use the fixed effects and their
 #' covariance matrix, with the random effects at zero, as for `lme4` models;
 #' with marginaleffects, use `re.form = NA` for predictions without the random
 #' effects (the default, `re.form = NULL`, gives predictions conditional on the
 #' estimated random effects for the levels in the data). Degrees of freedom are
 #' asymptotic (z tests), as with `glmmTMB()`.
+#'
+#' For models fitted with `bayes = TRUE`, emmeans and marginaleffects use samples of the
+#' posterior, as for models of brms and rstanarm, and give credible
+#' intervals without p-values (emmeans: medians and highest posterior density
+#' intervals, which need the coda package; marginaleffects: with `re.form = NULL`, from the
+#' joint posterior of the fixed and random effects; more than the 1000 samples with
+#' e.g. `nsamp = 4000`; it needs the collapse package). The samples are the same ones each time. effects uses the
+#' posterior means and covariance matrix, so its intervals are symmetric on
+#' the scale of the link function.
 #'
 #' marginaleffects accepts only the model classes it knows: until it knows
 #' those of phyr, set `options(marginaleffects_model_classes = "communityPGLMM")`
@@ -39,7 +48,12 @@
 #' likelihood ratio tests with `lmtest::lrtest()`; model selection and
 #' averaging with `MuMIn::dredge()` (with `options(na.action = "na.fail")`),
 #' `MuMIn::model.sel()` and `MuMIn::model.avg()`, which keep the random terms
-#' of the global model in all the submodels.
+#' of the global model in all the submodels. For models fitted with `bayes =
+#' TRUE`, `car::Anova()`, `car::linearHypothesis()`, `multcomp::glht()` and
+#' `lmtest::coeftest()` also run, but their p-values come from the posterior means and
+#' covariance matrix as if these were maximum likelihood estimates: use credible
+#' intervals (e.g. of `pairs(emmeans::emmeans(fit, "x"))`) instead. Tests and
+#' comparisons that need the likelihood stop.
 #'
 #' Plots and tables of predictions with ggeffects: `ggeffects::ggpredict()`
 #' and `ggeffects::predict_response()` (with its default `margin =
@@ -62,14 +76,24 @@
 #' `interval = "prediction"` adds the residual variance of gaussian models.
 #' Models fitted with `bayes = TRUE` get credible intervals, from samples of
 #' the posterior (see [predict.communityPGLMM()]; with `type = "random"`, of
-#' the joint posterior, which takes a few seconds or more; `ci_level = NA`
-#' gives the predictions without intervals).
+#' the joint posterior; `ci_level = NA` gives the predictions without
+#' intervals).
 #' `ggeffects::ggemmeans()` (`margin = "marginalmeans"`) works through
 #' emmeans.
 #'
-#' performance does not know these models: `performance::r2()` and
-#' `performance::icc()` do not give the values of mixed models. For R2 of these
-#' models, use `rr2::R2()`.
+#' Tables of the estimates: with [tidy()][tidy.communityPGLMM()], those of gtsummary, and with
+#' `parameters::model_parameters()`, those of modelsummary and `sjPlot::tab_model()`.
+#' The random terms are standard deviations, with credible intervals for `bayes = TRUE`;
+#' `model_parameters(ci_random = TRUE)` adds the profile likelihood intervals of
+#' models fitted with `bayes = FALSE`, which need several fits. For zero-inflated models,
+#' modelsummary needs `shape = component + term ~ model`, as for `glmmTMB()`.
+#'
+#' performance does not know the variances of these models: `performance::icc()` gives
+#' `NA`, and `performance::r2()` an error. For R2 of these models, use `rr2::R2()`.
+#'
+#' visreg does not work with these models, and `jtools::effect_plot()` shows the
+#' predictions for the first level of the random terms, not for the population: use
+#' ggeffects.
 #'
 #' @param x,object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param fixed.only Only `TRUE` (the fixed effects) is available.
@@ -99,18 +123,10 @@ model.matrix.communityPGLMM <- function(object, ...) {
   object$X
 }
 
-pglmm_compat_check <- function(object, pkg) {
-  if (pglmm_is_bayes(object)) {
-    phyr_abort(pkg, " is available for models fitted with bayes = FALSE.")
-  }
-  invisible(NULL)
-}
-
 # emmeans ----
 
 #' @exportS3Method emmeans::recover_data
 recover_data.communityPGLMM <- function(object, data = NULL, component = "cond", ...) {
-  pglmm_compat_check(object, "emmeans")
   component <- pglmm_emm_component(object, component)
   trms <- if (component == "zi") pglmm_emm_zi_terms(object) else stats::delete.response(terms(object))
   # (without the offset argument of the call: the fit has it in its formula,
@@ -130,20 +146,31 @@ emm_basis.communityPGLMM <- function(object, trms, xlev, grid, component = "cond
     zi.coefs <- pglmm_zi_coefs(object)
     X <- stats::model.matrix(trms, mframe, contrasts.arg = object$zi.contrasts)
     misc <- emmeans::.std.link.labels(stats::binomial(), list())
-    return(list(X = X, bhat = zi.coefs$coef, nbasis = estimability::all.estble, V = zi.coefs$cov,
-                dffun = function(k, dfargs) Inf, dfargs = list(), misc = misc))
+    out <- list(X = X, bhat = zi.coefs$coef, nbasis = estimability::all.estble, V = zi.coefs$cov,
+                dffun = function(k, dfargs) Inf, dfargs = list(), misc = misc)
+    if (pglmm_is_bayes(object)) {
+      out$post.beta <- t(pglmm_bayes_zi_draws(object$inla.model, object$zi.scaling, 4000, fixed.seed = TRUE))
+    }
+    return(out)
   }
   X <- stats::model.matrix(trms, mframe, contrasts.arg = attr(object$X, "contrasts"))
   bhat <- fixef(object)[, 1]
   V <- vcov(object)
   misc <- emmeans::.std.link.labels(family.communityPGLMM(object), list())
-  list(X = X, bhat = bhat, nbasis = estimability::all.estble, V = V,
-       dffun = function(k, dfargs) Inf, dfargs = list(), misc = misc)
+  out <- list(X = X, bhat = bhat, nbasis = estimability::all.estble, V = V,
+              dffun = function(k, dfargs) Inf, dfargs = list(), misc = misc)
+  # bayes = TRUE: draws of the fixed effects from their posterior, as emmeans
+  # has for the models of rstanarm and brms (medians and HPD intervals; the
+  # same draws each time)
+  if (pglmm_is_bayes(object)) {
+    out$post.beta <- t(pglmm_fixed_seed(pglmm_bayes_draw_fixed(object, 4000)))
+  }
+  out
 }
 
 # The component of the model for emmeans: "cond" (the fixed effects, on the
-# scale of the link) or, for zero-inflated models fitted with bayes = FALSE,
-# "zi" (the coefficients of zero inflation, logit scale); an error for others
+# scale of the link) or, for zero-inflated models, "zi" (the coefficients of
+# zero inflation, logit scale; with bayes = TRUE, those of ziformula); an error for others
 # (e.g. "response": predict(type = "response") or ggeffects give the mean)
 pglmm_emm_component <- function(object, component) {
   if (is.null(component)) return("cond")
@@ -156,7 +183,8 @@ pglmm_emm_component <- function(object, component) {
     zi.coefs <- pglmm_zi_coefs(object)
     if (is.null(zi.coefs) || anyNA(zi.coefs$cov)) {
       phyr_abort("component = \"zi\" needs the covariance matrix of the coefficients of zero inflation ",
-                 "(models fitted with bayes = FALSE, by this version of phyr).")
+                 "(models fitted with bayes = FALSE or with covariates in ziformula, by this version ",
+                 "of phyr).")
     }
     return(component)
   }
@@ -184,18 +212,20 @@ pglmm_emm_zi_terms <- function(object) {
 
 #' @exportS3Method marginaleffects::get_coef
 get_coef.communityPGLMM <- function(model, ...) {
-  pglmm_compat_check(model, "marginaleffects")
-  stats::setNames(as.numeric(model$B), rownames(model$B))
+  stats::setNames(as.numeric(model$B), pglmm_coef_names(model))
 }
 
 #' @exportS3Method marginaleffects::set_coef
 set_coef.communityPGLMM <- function(model, coefs, ...) {
-  model$B[, 1] <- coefs[rownames(model$B)]
+  model$B[] <- coefs[pglmm_coef_names(model)]
   model
 }
 
 #' @exportS3Method marginaleffects::get_vcov
 get_vcov.communityPGLMM <- function(model, ...) {
+  # (bayes = TRUE: intervals from the draws of get_predict(), no z tests, as for
+  # brms models)
+  if (pglmm_is_bayes(model)) return(NULL)
   vcov(model)
 }
 
@@ -204,6 +234,10 @@ get_predict.communityPGLMM <- function(model, newdata, type = "response", ...) {
   type <- if (is.null(type) || identical(type, "invlink(link)")) "response" else type
   dots <- list(...)
   re.form <- if ("re.form" %in% names(dots)) dots$re.form else NULL
+  if (pglmm_is_bayes(model)) {
+    nsamp <- if (is.null(dots$nsamp)) 1000L else as.integer(dots$nsamp)
+    return(pglmm_marginaleffects_bayes(model, as.data.frame(newdata), type, re.form, nsamp))
+  }
   p <- predict(model, newdata = as.data.frame(newdata), type = type, re.form = re.form,
                allow.new.levels = TRUE)
   out <- data.frame(estimate = as.numeric(p))
@@ -211,11 +245,40 @@ get_predict.communityPGLMM <- function(model, newdata, type = "response", ...) {
   out
 }
 
+# get_predict() of models fitted with bayes = TRUE: samples of the posterior of
+# the predictions in the attribute posterior_draws (rows: those of newdata), as
+# the methods of marginaleffects for brms and rstanarm models. marginaleffects
+# computes the slopes, contrasts and averages of each sample, from several calls
+# (e.g. at x and x + h): the samples must be the same ones each time
+pglmm_marginaleffects_bayes <- function(model, newdata, type, re.form, nsamp) {
+  if (!type %in% c("response", "link", "conditional")) {
+    phyr_abort("marginaleffects of pglmm() models fitted with bayes = TRUE has the types \"response\", ",
+               "\"link\" and \"conditional\".")
+  }
+  re.terms <- pglmm_re_form_terms(model, re.form)
+  no.re <- identical(re.terms, character(0))
+  if (!is.null(re.terms) && !no.re) {
+    phyr_abort("marginaleffects of pglmm() models fitted with bayes = TRUE needs re.form = NULL (all the ",
+               "random terms) or NA (none).")
+  }
+  grid <- pglmm_add_group_cols_newdata(model, newdata)
+  samples <- pglmm_fixed_seed(pglmm_bayes_predict_samples(
+    model, grid, pglmm_predict_X(model, grid), in.sample = FALSE, no.re = no.re,
+    type = if (type == "response") "response" else "link", allow.new.levels = TRUE,
+    cov_ranef = NULL, nsamp = nsamp
+  ))
+  if (type == "conditional") samples <- family.communityPGLMM(model)$linkinv(samples)
+  dimnames(samples) <- NULL
+  out <- data.frame(estimate = apply(samples, 1, pglmm_quantile, 0.5))
+  if ("rowid" %in% names(newdata)) out$rowid <- newdata$rowid
+  attr(out, "posterior_draws") <- samples
+  out
+}
+
 # effects ----
 
 #' @exportS3Method effects::effSources
 effSources.communityPGLMM <- function(mod) {
-  pglmm_compat_check(mod, "effects")
   fixed <- formula(mod, fixed.only = TRUE)
   b <- fixef(mod)[, 1]
   # the data of the fit are in the call, so that effects does not need to find
@@ -409,4 +472,88 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
   }
   attr(data_grid, "prediction.interval") <- pred.interval
   data_grid
+}
+
+# parameters and performance ----
+
+# parameters::model_parameters() (also used by sjPlot::tab_model() and
+# modelsummary), with the columns it has for glmmTMB models, from tidy():
+# standard deviations of the random terms, with the names of the terms as Group.
+# bayes = TRUE: posterior means and standard deviations, without tests
+#' @exportS3Method parameters::model_parameters
+model_parameters.communityPGLMM <- function(model, ci = 0.95, effects = "all", component = "all",
+                                            exponentiate = FALSE, ci_random = NULL, keep = NULL,
+                                            drop = NULL, verbose = TRUE, ...) {
+  effects <- match.arg(effects, c("all", "fixed", "random"))
+  component <- match.arg(component, c("all", "conditional", "zi", "zero_inflated"))
+  bayes <- pglmm_is_bayes(model)
+  has.ci <- !is.null(ci) && !anyNA(ci)
+  if (has.ci && length(ci) > 1) phyr_abort("ci should be one confidence level, e.g. 0.95.")
+  exponentiate <- isTRUE(exponentiate) ||
+    identical(exponentiate, "nongaussian") && model$family != "gaussian"
+  columns <- function(td) {
+    zi <- if (is.null(td$component)) FALSE else td$component == "zi"
+    out <- data.frame(Parameter = td$term, Coefficient = td$estimate, SE = td$std.error,
+                      stringsAsFactors = FALSE)
+    if (has.ci) {
+      out$CI <- ci
+      out$CI_low <- if (is.null(td$conf.low)) NA_real_ else td$conf.low
+      out$CI_high <- if (is.null(td$conf.high)) NA_real_ else td$conf.high
+    }
+    # (bayes = TRUE: missing; sjPlot::plot_model() needs the columns)
+    out$z <- td$statistic
+    out$df_error <- ifelse(is.na(td$statistic), NA_real_, Inf)
+    out$p <- td$p.value
+    out$Effects <- ifelse(td$effect == "fixed", "fixed", "random")
+    out$Group <- ifelse(is.na(td$group), "", td$group)
+    out$Component <- ifelse(zi, "zero_inflated", "conditional")
+    out
+  }
+  out <- list()
+  if (effects != "random") {
+    out$fixed <- columns(tidy(model, effects = "fixed", conf.int = has.ci,
+                              conf.level = if (has.ci) ci else 0.95, exponentiate = exponentiate))
+  }
+  if (effects != "fixed" && component %in% c("all", "conditional")) {
+    # (profile likelihood intervals need several fits: only if asked for)
+    ran.ci <- has.ci && (bayes || isTRUE(ci_random))
+    td <- tidy(model, effects = "ran_pars", conf.int = ran.ci, conf.level = if (has.ci) ci else 0.95,
+               labels = "broom.mixed")
+    td$term <- sub("^cor__(.*)[.]([^.]*)$", "Cor (\\1~\\2)", td$term)
+    td$term <- sub("^sd__Observation$", "SD (Observations)", td$term)
+    td$term <- sub("^sd__[(]Intercept[)]$", "SD (Intercept)", td$term)
+    td$term <- sub("^sd__(.*)$", "SD (\\1)", td$term)
+    out$random <- columns(td)
+  }
+  out <- do.call(rbind, unname(out))
+  if (component != "all") {
+    out <- out[out$Component == if (component == "conditional") "conditional" else "zero_inflated", , drop = FALSE]
+  }
+  if (!is.null(keep)) out <- out[grepl(paste(keep, collapse = "|"), out$Parameter), , drop = FALSE]
+  if (!is.null(drop)) out <- out[!grepl(paste(drop, collapse = "|"), out$Parameter), , drop = FALSE]
+  rownames(out) <- NULL
+  link <- family.communityPGLMM(model)$link
+  fixed.names <- pglmm_coef_names(model)
+  attributes(out) <- c(attributes(out), list(
+    pretty_names = stats::setNames(fixed.names, fixed.names), ci = if (has.ci) ci,
+    ci_method = if (bayes) "ETI" else "Wald", verbose = verbose, exponentiate = exponentiate,
+    ordinal_model = FALSE, linear_model = model$family == "gaussian", mixed_model = TRUE,
+    n_obs = nrow(model$X), model_class = class(model)[1], bootstrap = FALSE, iterations = NULL,
+    ignore_group = TRUE, ran_pars = TRUE, show_summary = FALSE, log_link = link == "log",
+    logit_link = link == "logit", test_statistic = if (!bayes) "z-statistic",
+    model_formula = deparse1(formula(model, fixed.only = TRUE)),
+    coefficient_name = switch(link, log = if (exponentiate) "IRR" else "Log-Mean",
+                              logit = if (exponentiate) "Odds Ratio" else "Log-Odds", "Coefficient"),
+    zi_coefficient_name = if (exponentiate) "Odds Ratio" else "Log-Odds",
+    digits = 2, p_digits = 3, footer_digits = 3
+  ))
+  class(out) <- c("parameters_model", "see_parameters_model", "data.frame")
+  out
+}
+
+# (the default method gave the squared correlation of the data and the fitted
+# values, as for a model without random terms)
+#' @exportS3Method performance::r2
+r2.communityPGLMM <- function(model, ...) {
+  phyr_abort("performance::r2() has no R2 for pglmm() models. Use rr2::R2() (for counts, rr2::R2_lik()).")
 }

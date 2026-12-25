@@ -89,7 +89,11 @@ profiles, but get no intervals here, except the coefficients of zero
 inflation of zero-inflated models fitted with `bayes = FALSE` (those of
 `ziformula`, or the intercept `logit(zi)` of a constant zi): Wald
 intervals on the logit scale, in rows named `"zi~(Intercept)"`, ... (as
-`glmmTMB`).
+`glmmTMB`). With `bayes = TRUE`, the coefficients of a `ziformula` with
+covariates have credible intervals.
+
+The correlations of random intercepts and slopes, `(1 + x | sp)`, have
+profile likelihood intervals too, in rows named `"1+x|sp:cor"`.
 
 For models fitted with `bayes = TRUE`, the intervals are equal-tailed
 credible intervals: for `level = 0.95`, those reported by INLA (`B.ci`,
@@ -119,10 +123,10 @@ fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
 #> boundary (singular) fit: the variances of 1|sp, 1|site are (close to) zero; see ?pglmm_is_singular
 confint(fit)
 #>                    2.5 %     97.5 %
-#> (Intercept) -1.384258059 0.83991193
+#> (Intercept) -1.384258062 0.83991194
 #> shade        0.009499427 0.03588418
-#> 1|sp         0.000000000 1.91066115
-#> 1|sp__       0.000000000 3.24934714
-#> 1|site       0.000000000 0.25996778
-#> residual     2.710426595 3.97896486
+#> 1|sp         0.000000000 1.91066111
+#> 1|sp__       0.000000000 3.24934730
+#> 1|site       0.000000000 0.25996772
+#> residual     2.710386515 3.97895925
 ```

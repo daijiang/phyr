@@ -5,7 +5,9 @@
 #' This function fits (phylogenetic) generalized linear mixed models for binary, count,
 #' proportion and continuous data, estimating regression coefficients with
 #' approximate standard errors. It is specifically designed for community data
-#' in which species occur within multiple sites (locations).
+#' in which species occur within multiple sites (locations). The random terms can follow
+#' phylogenies, other covariance matrices, and autocorrelation in space ([pglmm_mesh()]) and
+#' time ([pglmm_ar1()]).
 #' A Bayesian version of PGLMM (\code{bayes = TRUE}) uses the package \code{INLA},
 #' which is not on CRAN. If you wish to use this option,
 #' you must first install \code{INLA} (see \url{https://www.r-inla.org/}) by running
@@ -138,17 +140,25 @@
 #'   be dropped by removing the \code{__} underscores. Thus, the form \code{(1|sp@site__)} excludes the phylogenetic
 #'   correlations among species, while the form \code{(1|sp__@site)} excludes the correlations among sites.
 #'
-#'   Note that correlated random terms are not allowed. For example,
-#'   \code{(x|g)} will be the same as \code{(0 + x|g)} in the \code{lme4::lmer} syntax. However,
-#'   \code{(x1 + x2|g)} won't work, so instead use  \code{(x1|g) + (x2|g)}, or
-#'   \code{(x1 + x2||g)}. As the random intercept and slope of \code{(1|g) + (x|g)} are
-#'   independent, the model depends on where \code{x} is zero: the variance among the levels
+#'   A random intercept and a random slope are correlated when they are written in one term,
+#'   \code{(1 + x|g)}, as in \code{lme4}, and independent in two, \code{(1|g) + (x|g)}. The
+#'   intercept must be written: \code{(x|g)} is the slope alone, \code{(0 + x|g)} in the
+#'   \code{lme4::lmer} syntax. \code{(1 + x|g__)} estimates two correlations, of the
+#'   phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
+#'   "Correlated intercepts and slopes". Terms with several covariates, \code{(x1 + x2|g)}, are
+#'   not available; use \code{(x1|g) + (x2|g)}, or \code{(x1 + x2||g)}.
+#'
+#'   With the independent random intercept and slope of \code{(1|g) + (x|g)}, the model depends on where \code{x} is zero: the variance among the levels
 #'   of \code{g} is that of the intercept plus \eqn{x^2} times that of the slope. With a 0/1
 #'   covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 #'   than in the control by construction. Center continuous covariates of random slopes
 #'   (e.g. \code{x - mean(x)}) and code two-level factors as -1/+1 (equal variance in both
 #'   groups) unless zero is a meaningful reference. Covariates of random slopes must be
 #'   numeric columns of \code{data}.
+#'
+#'   Non-linear effects of a covariate are fixed effects such as \code{poly(x, 2)} or
+#'   \code{splines::ns(x, 3)} (a natural spline); the smooth terms \code{s(x)} of mgcv are not
+#'   available.
 #'
 #'   Grouping factors are columns of \code{data}. Their interactions as in \code{lme4},
 #'   e.g. \code{(1|sp:site)}, are fitted as the nested terms \code{(1|sp@site)}, and
@@ -209,18 +219,25 @@
 #'   (without the two underscores, e.g. \code{list(sp = tree1, site = tree2)}). The actual object
 #'   can be either a phylogeny with class "phylo" or a prepared covariance matrix. If it is a phylogeny,
 #'   `pglmm` will prune it and then convert it to a covariance matrix assuming Brownian motion evolution.
+#'   (The pruned tree starts at the most recent common ancestor of the species in the data. A covariance
+#'   matrix is used as given: that of a larger tree also has the branch from the root of that tree to
+#'   this ancestor, which can change the log-likelihood slightly.)
 #'   `pglmm` then standardizes all covariance matrices as set by `standardize_cov` (by default,
 #'   to a mean diagonal of one), and the estimated variances of these terms are on the scale of
 #'   the standardized matrices (see "Standardization of the covariance matrices" in the
 #'   Details of [pglmm()]). Group variables
 #'   will be converted to factors and all covariance matrices will be rearranged so that rows and
 #'   columns are in the same order as the levels of their corresponding group variables.
-#' @param random.effects Optional pre-build list of random effects. If \code{NULL} (the default),
+#'   An element can also be a mesh of the locations of the sites ([pglmm_mesh()]), for a spatial
+#'   term, or the times of the levels ([pglmm_ar1()]), for an AR1 temporal term, whose
+#'   parameters (range, rho) are estimated with the variance of the term.
+#' @param random.effects Optional pre-built list of random effects. If \code{NULL} (the default),
 #'   the function \code{\link{prep_dat_pglmm}} will prepare the random effects for you from the information
-#'   in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effect} allows a list of
-#'   pre-generated random effects terms to increase flexibility; for example, this makes it
-#'   possible to construct models with both phylogenetic correlation and spatio-temporal autocorrelation.
-#'   In preparing \code{random.effect}, make sure that the orders of rows and columns of
+#'   in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effects} allows a list of
+#'   pre-generated random terms, for covariance matrices that a formula cannot describe (for
+#'   autocorrelation in space and time, terms of the formula with [pglmm_mesh()] and
+#'   [pglmm_ar1()] in \code{cov_ranef} are easier, and estimate the range and \code{rho}).
+#'   In preparing \code{random.effects}, make sure that the orders of rows and columns of
 #'   covariance matrices in the list are the same as their corresponding group variables
 #'   in the data. Also, this should be _a list of lists_, e.g.
 #'   `random.effects = list(re1 = list(matrix_a), re2 = list(1, sp = sp, covar = Vsp))`.
@@ -282,9 +299,9 @@
 #'   \code{bayes = FALSE}, it is dropped from the model, with a warning and a message; for the
 #'   families with a dispersion parameter (e.g. negative binomial, Gamma, beta), it overlaps
 #'   that parameter, with a warning.
-#' @param verbose If \code{TRUE}, the model deviance and running
-#'   estimates of \code{s2} and \code{B} are plotted each iteration
-#'   during optimization.
+#' @param verbose If \code{TRUE}, the function minimized (from the log-likelihood) and the
+#'   running estimates of the parameters are printed at each evaluation during the
+#'   optimization.
 #' @param cpp Whether to use C++ function for optim. Default is TRUE. Only used by the dense
 #'   code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
 #'   not support, see \code{sparse}); ignored if \code{bayes = TRUE}, \code{sparse = TRUE} or
@@ -458,22 +475,22 @@
 #'   of the conditional model; the `ziformula` can have its own `offset()` terms.
 #' @param ziformula Optional one-sided formula of the probability of zero inflation `zi`, as
 #'   in `glmmTMB()`: `zi = plogis(Z g)`, with `Z` the model matrix of `ziformula` (fixed
-#'   effects only) and coefficients `g` estimated with the other parameters (with the Laplace
-#'   approximation). Available for the families `"poisson"`, `"nbinomial"` and
-#'   `"binomial"` (logit link), which then become `"zeroinflated.poisson"`,
+#'   effects only) and coefficients `g` estimated with the other parameters. Available for the
+#'   families `"poisson"`, `"nbinomial"` and `"binomial"` (logit link), which then become `"zeroinflated.poisson"`,
 #'   `"zeroinflated.nbinomial"` and `"zeroinflated.binomial"` (as `glmmTMB(family = poisson,
 #'   ziformula = ~ x)`), and for these zero-inflated families. `NULL` (default): the family as
 #'   given (a constant `zi` for the zero-inflated families); `~1`: a constant `zi` (the
 #'   zero-inflated family, also with `bayes = TRUE`); `~0`: no zero inflation (the count
 #'   family). Formulas with covariates (or an offset, e.g. `~ 1 + offset(o)`, a known part of
-#'   the logit of `zi`, as in `glmmTMB`) are only available with `bayes = FALSE`. The fitted
-#'   model has the coefficients in `zi.coef` (logit scale; their covariance matrix in
+#'   the logit of `zi`, as in `glmmTMB`) are available with `bayes = TRUE` for the poisson and
+#'   binomial families, not for `"nbinomial"`, and with 10 coefficients at most (see
+#'   [pglmm-bayes] for their priors). The fitted model has the coefficients in `zi.coef` (logit scale; their covariance matrix in
 #'   `zi.cov`, standard errors in `zi.se`, shown by `summary()`) and the probability of each
 #'   observation in `zi`; `predict(newdata, type = "response")` (and `type = "zprob"`),
 #'   `simulate(newdata)` and the ggeffects methods compute `zi` for the rows of `newdata`,
 #'   which must have the variables of `ziformula`. `tidy()`, `confint()` and
-#'   `emmeans(component = "zi")` give the coefficients of zero inflation (of a constant zi
-#'   too). Rows with missing values in the variables of `ziformula` are not used.
+#'   `emmeans(component = "zi")` (`bayes = FALSE`) give the coefficients of zero inflation (with
+#'   `bayes = FALSE`, of a constant zi too). Rows with missing values in the variables of `ziformula` are not used.
 #' @param na.action What to do with the rows of `data` with missing values (in the
 #'   response, the fixed effects, the variables of the random terms or the weights), as in
 #'   [lm()] and `lme4`: [na.omit] (or `NULL`, the default, which does not depend on
@@ -578,7 +595,8 @@
 #' \item{zi.coef, zi.cov, zi.se, ziformula}{with a \code{ziformula} that has covariates: the
 #'   coefficients of the probability of zero inflation (logit scale), their covariance matrix
 #'   and standard errors (as \code{fixef(m)$zi} and \code{vcov(m)$zi} of \code{glmmTMB}), and
-#'   the formula.}
+#'   the formula. For \code{bayes = TRUE}, their posterior summaries, with the credible intervals
+#'   in \code{zi.coef.ci}.}
 #' \item{zi.Bcov, zi.logit.var}{for zero-inflated models (\code{bayes = FALSE}): the covariance
 #'   matrix of the fixed effects and the coefficients of zero inflation (those of the
 #'   \code{ziformula}, or \code{logit(zi)} of a constant zi, whose variance is
@@ -795,6 +813,79 @@
 #' non-phylogenetic term cannot be estimated is comparative data, with one row
 #' per species (next section).
 #'
+#' @section Correlated intercepts and slopes:
+#' With `(1 + x | sp)`, the intercept and the slope of `x` of each species have a correlation,
+#' which is estimated (e.g. positive when abundant species respond more to `x`). With
+#' `(1 + x | sp__)`, there are two: that of `1|sp__` and `x|sp__`, whose species values both
+#' follow the phylogeny, and that of `1|sp` and `x|sp`. The correlations are in `spatial$cor` of
+#' the fit, and in the results of [VarCorr()] and [confint()][confint.communityPGLMM()] (rows
+#' `"1+x|sp:cor"` and `"1+x|sp__:cor"`). They are available for all the families, with
+#' `bayes = FALSE` (`sparse = TRUE` or `method = "Laplace"`) and `bayes = TRUE` (with a uniform
+#' prior between -1 and 1), for one numeric covariate per term. Nested, spatial and temporal terms, and
+#' models with `samp_var`, have independent terms only.
+#'
+#' **Center `x`.** Independent terms assume that the correlation is zero where `x` is zero, so
+#' their fit depends on where that is: with a covariate far from zero (e.g. a temperature or a
+#' year), the variances and the standard error of the effect of `x` can be wrong. The maximum
+#' likelihood fit of `(1 + x | sp)` does not depend on it (with `bayes = TRUE` it does, because the priors
+#' are those of the intercepts at `x = 0`, and a mean of `x` more than 10 standard deviations from zero is an
+#' error), but its intercept variance and its correlation do: they
+#' are for species at `x = 0`. `pglmm()` does not center the covariates of random slopes
+#' (their units do not matter). Center `x` at a meaningful value, such as its mean, for
+#' independent and correlated terms, with `bayes = FALSE` and `bayes = TRUE`, and
+#' report it with the correlation. `pglmm()` shows a message, once per session, for
+#' a covariate whose mean is more than one standard deviation from zero
+#' (except covariates with two values, such as 0/1); use `options(phyr.center.hint = FALSE)`
+#' to turn it off.
+#'
+#' **When to use the correlation.** Including the random slope of the covariate of interest and
+#' centering it matter more than the correlation. With a centered `x`, both models usually give
+#' similar average effects of `x`, and `(1 | sp__) + (x | sp__)` is faster and
+#' a good default, in particular with few species. Use `(1 + x | sp__)` when the
+#' correlation is the question, when there is no meaningful zero for `x`, to predict new species
+#' far from the mean of `x` (independent terms have the same variation among species on both sides
+#' of zero), or for the slopes of the species when it may be strong. It
+#' needs many species, preferably at least 50: with 30, the phylogenetic
+#' correlation was estimated at about -1 or 1 in 19 to 29% of simulated data sets. For such
+#' an estimate, `bayes = TRUE` describes the uncertainty better (see [pglmm_is_singular()]).
+#'
+#' **Testing the correlation.** Compare the two models, with the same fixed effects and `REML`,
+#' with [anova()] (one degree of freedom for each correlation; zero is not at the boundary of its
+#' range), or with [pglmm_boot_LRT()] when there are few species, and
+#' look at the interval of the correlation, `confint(fit, parm = "1+x|sp:cor")`. With
+#' `(1 + x | sp__)`, [anova()] tests the two correlations together, and the intervals show which one
+#' differs from zero. An interval that includes zero but is wide is not evidence of no correlation.
+#' [pglmm_profile_LRT()] tests a variance together with its correlation, not the correlation alone. Do not
+#' test the correlation of the values of [ranef()] instead: they are shrunken estimates, whose
+#' errors are related. The correlation is not defined (`NA`) when one of the two variances is
+#' zero.
+#'
+#' @section Spatial and temporal terms:
+#' Random terms can also be autocorrelated in space or time, with the two underscores of
+#' phylogenetic terms and an element of `cov_ranef` that describes the locations or the times:
+#'
+#' * `(1 | site__)` with `cov_ranef = list(site = pglmm_mesh(~ X + Y, data = d, group = "site"))`:
+#'   a spatial field, whose variance and range are estimated ([pglmm_mesh()]);
+#' * `(1 | year__)` with `cov_ranef = list(year = pglmm_ar1())`: an AR1 process over time, whose
+#'   variance and correlation `rho` are estimated ([pglmm_ar1()], also for sites along a line);
+#' * nested terms: a field or a process for each species (`(1 | sp@site__)`, `(1 | sp@year__)`),
+#'   similar for closely related species with a phylogeny for `sp` (`(1 | sp__@site__)`,
+#'   `(1 | sp__@year__)`), and a field that changes over time (`(1 | site__@year__)`).
+#'
+#' As phylogenetic terms, `(1 | site__)` and `(1 | year__)` also add the independent terms
+#' `(1 | site)` and `(1 | year)`. The vignette "Phylogenetic, spatial and temporal models with
+#' pglmm()" has examples.
+#'
+#' The likelihood of models with several of these terms can have more than one
+#' optimum, e.g. with a positive or a negative `rho`. The fits are checked from
+#' several values of each range and `rho`, but in small data sets with many terms
+#' some can still stop at a local optimum (in 14 of 196 simulated data sets of 15 to
+#' 30 species, 20 to 30 sites and 3 to 8 years, 0.2 log-likelihood units below the
+#' best one on average, 0.6 at most). A model with a lower log-likelihood than the
+#' same model without one of its random terms is a sign of it ([anova()] gives a warning):
+#' fit it again with other starting values (e.g. `s2.init = 0.1`), and keep the
+#' fit with the highest log-likelihood.
+#'
 #' @section Comparative data:
 #' A phylogenetic term such as `(1 | sp__)` also adds the non-phylogenetic
 #' term `(1 | sp)`. With comparative data (one row per species), that term is
@@ -806,12 +897,77 @@
 #'
 #' @examples
 #' ## Structure of examples:
-#' # First, a (brief) description of model types, and how they are specified
-#' # - these are *not* to be run 'as-is'; they show how models should be organised
-#' # Second, a run-through of how to simulate, and then analyse, data
-#' # - these *are* to be run 'as-is'; they show how to format and work with data
+#' # 1. Common models of species at sites: families, random slopes, tests,
+#' #    predictions, zero inflation, bayes = TRUE
+#' # 2. Models of published papers (not to be run as they are)
+#' # 3. How the covariance matrices are made, with simulated data
+#' # Spatial and temporal terms: see ?pglmm_mesh and ?pglmm_ar1
+#'
+#' #####################
+#' ### Common models ###
+#' #####################
+#' # 50 species at 20 sites, with a covariate far from zero (temperature)
+#' set.seed(4)
+#' tree <- ape::rcoal(50, tip.label = paste0("sp", 1:50))
+#' comm <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:20),
+#'                     stringsAsFactors = FALSE)
+#' i <- match(comm$sp, tree$tip.label)
+#' j <- match(comm$site, paste0("s", 1:20))
+#' comm$temp <- rnorm(20, 15, 3)[j]
+#' comm$temp_c <- comm$temp - mean(comm$temp) # centered, for the random slopes
+#' # phylogenetic effects of the species, on the intercept and on the slope
+#' L <- t(chol(ape::vcv(tree, corr = TRUE)))
+#' u <- L %*% matrix(rnorm(100), 50)
+#' intercept <- 0.8 * u[, 1] + rnorm(50, 0, 0.4)
+#' slope <- 0.1 + 0.15 * (0.7 * u[, 1] + 0.7 * u[, 2]) + rnorm(50, 0, 0.08)
+#' eta <- 0.5 + intercept[i] + slope[i] * comm$temp_c + rnorm(20, 0, 0.5)[j] +
+#'   0.6 * (L %*% matrix(rnorm(1000), 50))[cbind(i, j)] # related species at a site
+#' comm$count <- rpois(nrow(comm), exp(eta))
+#' comm$biomass <- eta + rnorm(nrow(comm))
+#'
+#' # gaussian: phylogenetic (1|sp__) and non-phylogenetic (1|sp) variation of
+#' # the species, both from (1 | sp__), and of the sites
+#' m1 <- pglmm(biomass ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+#'             cov_ranef = list(sp = tree))
+#' summary(m1)
+#'
+#' # species that respond differently to temperature: random slopes
+#' m2 <- pglmm(biomass ~ temp_c + (1 | sp__) + (temp_c | sp__) + (1 | site),
+#'             data = comm, cov_ranef = list(sp = tree))
+#' anova(m1, m2)
+#' # the predicted value of a species, with its 95% confidence interval
+#' predict(m2, newdata = data.frame(sp = "sp1", site = "s1", temp_c = 2),
+#'         interval = "confidence")
 #'
 #' \donttest{
+#' # slopes correlated with the intercepts, and a test of the correlations
+#' m3 <- pglmm(biomass ~ temp_c + (1 + temp_c | sp__) + (1 | site),
+#'             data = comm, cov_ranef = list(sp = tree))
+#' VarCorr(m3)
+#' anova(m2, m3)
+#'
+#' # poisson (Laplace approximation, as glmer() and glmmTMB()), and closely related
+#' # species that are similar at the same site (1 | sp__@site)
+#' m4 <- pglmm(count ~ temp_c + (1 | sp__) + (1 | site) + (1 | sp__@site),
+#'             data = comm, family = "poisson", cov_ranef = list(sp = tree))
+#' m4
+#' confint(m4, parm = "temp_c")
+#'
+#' # zero inflation that depends on a covariate
+#' comm$wet <- rnorm(nrow(comm))
+#' comm$count0 <- ifelse(runif(nrow(comm)) < plogis(-1 + comm$wet), 0, comm$count)
+#' m5 <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+#'             family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree))
+#' summary(m5)
+#'
+#' # the Bayesian fit of the same model, with credible intervals
+#' if (requireNamespace("INLA", quietly = TRUE)) {
+#'   m5b <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+#'                family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree),
+#'                bayes = TRUE)
+#'   print(summary(m5b))
+#' }
+#'
 #' #############################################
 #' ### Brief summary of models and their use ###
 #' #############################################
@@ -978,9 +1134,8 @@
 #' d$Y <- Y.sp + Y.site + Y.sp.attract + Y.site.attract + Y.sp.site.attract + Y.e
 #'
 #' # Plot random effects covariance matrices and then add phylogenies
-#' # Note that, if show.image and show.sim are not specified, pglmm_plot_ranef() shows
-#' # the covariance matrices if nspp * nsite < 200 and shows simulations
-#' # if nspp * nsite > 100. The images need the packages gridExtra and latticeExtra.
+#' # By default, pglmm_plot_ranef() shows the covariance matrices; show.sim.image = TRUE
+#' # shows simulated data. The images need the packages gridExtra and latticeExtra.
 #' if (requireNamespace("gridExtra", quietly = TRUE) &&
 #'     requireNamespace("latticeExtra", quietly = TRUE)) {
 #'   re <- pglmm_plot_ranef(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) +
@@ -1173,6 +1328,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                       method = c("Laplace", "PQL"), reltol.given = !missing(reltol),
                       sparse_method = c("precision", "flow"), ML.init.given = !missing(ML.init),
                       ziformula = NULL, na.action = "omit", contrasts = NULL) {
+  pglmm_check_smooths(formula)
+  pglmm_check_smooths(ziformula)
   # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
   # (before the checks and messages that depend on the random terms)
   if (if (is.null(random.effects)) is.null(reformulas::findbars(formula)) else !length(random.effects)) {
@@ -1256,12 +1413,17 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   }
 
   prep_re <- is.null(random.effects)
+  pglmm_field_check_model(cov_ranef, family, bayes, sparse, has.sv, prep_re, laplace)
   if (prep_re) {
     terms.info <- pglmm_fit_terms(formula, data, phylo_only, zi.vars, na.action, has.sv, add.obs.re,
                           family, bayes)
     formula <- terms.info$formula
     data <- terms.info$data
     re.parsed <- terms.info$re.parsed
+    pglmm_field_check_used(cov_ranef, re.parsed$terms)
+    cov_ranef <- pglmm_mesh_check_vars(cov_ranef, data)
+    pglmm_cor_check_model(re.parsed$cor.pairs, family, bayes, sparse, has.sv, laplace)
+    if (bayes) pglmm_cor_check_shift(re.parsed$cor.pairs, data)
   }
   # the terms of the model, stored in the fitted model (named by term), so
   # that methods (ranef(), predict()) do not need to parse the term names
@@ -1537,7 +1699,7 @@ pglmm_fit_hints <- function(formula, data, cov_ranef, family, bayes, sparse, lap
   # offsets are used by the Laplace code, INLA and the gaussian code; stop
   # instead of silently fitting PQL models without them
   if (!bayes && !laplace && family != "gaussian" &&
-      !is.null(attr(terms(reformulas::nobars(formula)), "offset"))) {
+      !is.null(attr(terms(pglmm_nobars(formula)), "offset"))) {
     phyr_abort("offset() in the formula is only supported for gaussian models, with method = \"Laplace\" ",
                "(the default for the other families), or with bayes = TRUE: not with method = \"PQL\".")
   }
@@ -1549,6 +1711,10 @@ pglmm_fit_hints <- function(formula, data, cov_ranef, family, bayes, sparse, lap
     pglmm_sparse_hint(nrow(data), cov_ranef)
   }
   if (!phylo_only && prep_re) pglmm_compare_hint(re.parsed$specs, data)
+  if (prep_re) {
+    pglmm_center_hint(re.parsed$specs, data, cov_ranef,
+                      bayes = bayes, method.cor = laplace || (family == "gaussian" && isTRUE(sparse)))
+  }
   invisible(NULL)
 }
 
@@ -1576,7 +1742,7 @@ pglmm_sparse_optimizer <- function(model) if (model$optimizer.given) model$optim
 # code (also with sparse = FALSE): a phylogeny gives its sparse precision
 # matrix, and a covariance matrix its (dense) inverse
 pglmm_fit_laplace <- function(model) {
-  z <- pglmm_engine_laplace(model)
+  z <- pglmm_cor_fit(pglmm_engine_laplace, model)
   list(z = z, cov_ranef = z$cov_ranef_updated, random.effects = if (!model$prep_re) model$random.effects)
 }
 
@@ -1600,6 +1766,7 @@ pglmm_fit_bayes_sparse <- function(model) {
   sparse_terms <- pglmm_bayes_sparse_terms(model.terms, nrow(data), model$sparse_method, has.obs = glmm.data$has.obs)
   s2.init <- model$s2.init
   B.init <- model$B.init
+  field.init <- zi.init <- NULL
   if (model$ML.init) {
     # initial values from the fit by (restricted) maximum likelihood with the
     # sparse code (the Laplace approximation for binomial and poisson models),
@@ -1608,11 +1775,13 @@ pglmm_fit_bayes_sparse <- function(model) {
       formula = model$formula, data = data, family = model$family, cov_ranef = model$cov_ranef,
       random.effects = model$random.effects, REML = model$REML, add.obs.re = model$add.obs.re, maxit = model$maxit,
       standardize_cov = model$standardize_cov, phylo_only = model$phylo_only, terms = names(sparse_terms),
-      repulsion = model$repulsion, B.init = B.init
+      repulsion = model$repulsion, B.init = B.init, ziformula = model$ziformula
     )
     if (!is.null(init)) {
       s2.init <- init$s2
       B.init <- init$B
+      field.init <- init$field
+      zi.init <- init$zi.coef
     }
   }
   z <- pglmm_engine_bayes(
@@ -1621,7 +1790,8 @@ pglmm_fit_bayes_sparse <- function(model) {
     marginal.summ = model$marginal.summ, calc.DIC = model$calc.DIC, calc.WAIC = model$calc.WAIC,
     prior = model$prior, prior_alpha = model$prior_alpha, prior_mu = model$prior_mu,
     bayes_options = model$bayes_options, posterior.sample = model$posterior.sample,
-    return.fitted.marginals = model$return.fitted.marginals, sparse_terms = sparse_terms
+    return.fitted.marginals = model$return.fitted.marginals, sparse_terms = sparse_terms,
+    field.init = field.init, ziformula = model$ziformula, zi.init = zi.init
   )
   z$bayes_sparse$method <- model$sparse_method
   list(z = z, cov_ranef = model.terms$cov_ranef_updated, random.effects = if (!model$prep_re) model$random.effects)
@@ -1633,7 +1803,7 @@ pglmm_fit_sparse <- function(model, has.sv) {
   if (has.sv) {
     z <- pglmm_engine_sparse_sv(model)
   } else if (model$family == "gaussian") {
-    z <- pglmm_engine_sparse_gaussian(model)
+    z <- pglmm_cor_fit(pglmm_engine_sparse_gaussian, model)
   } else {
     z <- pglmm_engine_sparse_pql(model)
     z$method <- "PQL"
@@ -1657,7 +1827,7 @@ pglmm_fit_dense <- function(model, bayes) {
     cov_ranef_updated <- dat_prepared$cov_ranef_updated
   } else {
     # (random.effects checked and reordered by pglmm_re_list_prepare())
-    formula <- reformulas::nobars(formula)
+    formula <- pglmm_nobars(formula)
     cov_ranef_updated <- NULL
   }
   if (bayes) {
@@ -1668,7 +1838,7 @@ pglmm_fit_dense <- function(model, bayes) {
       marginal.summ = model$marginal.summ, calc.DIC = model$calc.DIC, calc.WAIC = model$calc.WAIC,
       prior = model$prior, prior_alpha = model$prior_alpha, prior_mu = model$prior_mu,
       bayes_options = model$bayes_options, posterior.sample = model$posterior.sample,
-      return.fitted.marginals = model$return.fitted.marginals
+      return.fitted.marginals = model$return.fitted.marginals, ziformula = model$ziformula
     )
   } else if (model$family == "gaussian") {
     z <- pglmm_engine_dense_gaussian(
@@ -1789,7 +1959,8 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'
 #'   With \code{bayes = TRUE}, the zero-inflated families are the "zeroinflated...1" likelihoods
 #'   of INLA, with the same parameters (with INLA's prior on \code{zi}, normal with mean -1 and
-#'   standard deviation 2.2 on its logit). With \code{repulsion = TRUE}, these fits are slow (see
+#'   standard deviation 2.2 on its logit); with covariates in \code{ziformula}, they are its
+#'   "0poisson" and "0binomial" likelihoods. With \code{repulsion = TRUE}, these fits are slow (see
 #'   \code{ML.init}).
 #' @seealso [pglmm()], [pglmm-engines], [pglmm-bayes]
 #' @name pglmm-families
@@ -1835,7 +2006,8 @@ NULL
 #'   \code{1|obs} is folded into the weights. A covariance matrix in \code{cov_ranef} (or in
 #'   \code{random.effects}) that is the covariance matrix of a phylogeny (e.g. from
 #'   \code{ape::vcv(tree)}, to numerical precision) is converted back to that phylogeny, whose
-#'   precision matrix is sparse; other covariance matrices (e.g. spatial ones) are used through
+#'   precision matrix is sparse; other covariance matrices (e.g. one made from distances; for sites on
+#'   a map, [pglmm_mesh()] has a sparse precision matrix) are used through
 #'   their inverse, which is dense, so their time grows with the cube of the number of levels
 #'   (e.g. about 35 s versus 1 s with the phylogeny for 1000 species and 10 sites). Give the
 #'   phylogeny itself when there is one. With \code{bayes = TRUE}, the model is given to INLA
@@ -1902,7 +2074,7 @@ NULL
 #'   variances of the random terms are estimated first with the fixed effects at the mode
 #'   (as \code{glmer(nAGQ = 0)}); this is the final fit with \code{REML = TRUE}, where the
 #'   fixed effects are integrated out (as \code{glmmTMB(REML = TRUE)}) and their covariance
-#'   matrix is conditional on the variances. With \code{REML = FALSE}, the fixed effects and
+#'   matrix includes the uncertainty of the variances. With \code{REML = FALSE}, the fixed effects and
 #'   the variances are then estimated jointly (as \code{glmer(nAGQ = 1)} and
 #'   \code{glmmTMB}), and the covariance matrix of the fixed effects is from the inverse of
 #'   the (numerical) Hessian of the log-likelihood over the fixed effects and the standard
@@ -1969,10 +2141,10 @@ NULL
 #'   by what you need from the fit, not by the size of the data:
 #'   \itemize{
 #'   \item \code{bayes = FALSE} is faster at all the sizes we tried: \code{bayes = TRUE} took
-#'     2 to 5 times as long for most families (INLA also has a fixed cost of 1 to 2 seconds per
-#'     fit), e.g. 8 to 45 s versus 35 to 136 s for 100,000 observations (2000 species, 50
-#'     sites; see the vignette "Performance benchmark"), and the ratio did not decrease with the
-#'     size of the data (beta models were the exception, at about the same time). Its estimates
+#'     2 to 6 times as long (INLA also has a fixed cost of 1 to 2 seconds per fit; up to 30
+#'     times for gaussian models with complete data), e.g. 7 to 23 s versus 42 to 97 s for
+#'     100,000 observations (2000 species, 50 sites; see the vignette "Performance benchmark"),
+#'     and the ratio did not decrease with the size of the data. Its estimates
 #'     and log-likelihood are those of \code{lme4} and \code{glmmTMB}, and it gives REML
 #'     estimates, likelihood ratio tests (\code{anova()}, [pglmm_profile_LRT()],
 #'     [pglmm_boot_LRT()]), profile likelihood intervals of the variances (\code{confint()}),
@@ -1990,6 +2162,15 @@ NULL
 #'   minutes instead of a few seconds for 500 species at 30 sites; see \code{ML.init}).
 #'
 #' @section Priors (`prior`):
+#'   The coefficients of a \code{ziformula} with covariates (logit scale) have normal priors: with
+#'   mean -1 and standard deviation 2.2 for the intercept (at the means of the covariates), as
+#'   for a constant \code{zi}, and with mean 0 and standard deviation 2.5, per standard deviation of
+#'   the covariate, for the others.
+#'
+#'   The correlation of a random intercept and slope, \code{(1 + x|sp)}, has a uniform prior
+#'   between -1 and 1 with all the options; the priors of the two variances are those of
+#'   independent terms.
+#'
 #'   The prior of the variances of the random terms. Only used if
 #'   \code{bayes = TRUE}. There are currently four options:
 #'   "pc.prior.auto" (the default), a penalized complexity
@@ -2024,6 +2205,17 @@ NULL
 #'   "uninformative" sets a very flat one, \eqn{P(sd > 100) = 0.99} (generally not recommended,
 #'   but it may give estimates closer to the maximum likelihood estimates). The residual variance
 #'   of gaussian models keeps the default prior of INLA with all options.
+#'
+#' @section Units of the response (gaussian models):
+#'   INLA's default prior of the residual precision and its numerical methods suit
+#'   responses with a residual standard deviation around 1. INLA is thus given the
+#'   response divided by a power of ten close to its residual standard deviation (from
+#'   [lm()] with the fixed effects), and all its results (also in `inla.model`, except its
+#'   call, `inla.model$.args`) are converted back to the units of the response. Priors given
+#'   with `prior_mu` are in the units of the response. With `control.family`, `control.mode`,
+#'   linear combinations or priors of the fixed effects in `bayes_options`, whose values are
+#'   in the units of the response, the response is given as it is, with a message if its
+#'   residual standard deviation is far from 1.
 #'
 #' @section Starting values (`ML.init`):
 #'   Zero-inflated models with

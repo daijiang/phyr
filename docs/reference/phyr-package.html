@@ -10,7 +10,9 @@ comparative data. The main functions are:
 pglmm() and pglmm_compare():
 phylogenetic generalized linear mixed models for communities and for
 comparative data, fitted by maximum likelihood (with sparse matrices for
-large phylogenies) or by Bayesian inference with INLA.
+large phylogenies) or by Bayesian inference with INLA, also with terms for
+autocorrelation in space (pglmm_mesh()) and time
+(pglmm_ar1()).
 cor_phylo(): correlations among traits that account for
 the phylogeny and measurement error.
 phylo_signal(): phylogenetic signal of traits (lambda
@@ -25,7 +27,9 @@ comparative data. The main functions are:
 pglmm() and pglmm_compare():
 phylogenetic generalized linear mixed models for communities and for
 comparative data, fitted by maximum likelihood (with sparse matrices for
-large phylogenies) or by Bayesian inference with INLA.
+large phylogenies) or by Bayesian inference with INLA, also with terms for
+autocorrelation in space (pglmm_mesh()) and time
+(pglmm_ar1()).
 cor_phylo(): correlations among traits that account for
 the phylogeny and measurement error.
 phylo_signal(): phylogenetic signal of traits (lambda
@@ -43,7 +47,7 @@ phylo_beta().
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -55,6 +59,7 @@ phylo_beta().
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -81,7 +86,9 @@ phylo_beta().
 comparative data. The main functions are:</p><ul><li><p><code><a href="pglmm.html">pglmm()</a></code> and <code><a href="pglmm_compare.html">pglmm_compare()</a></code>:
 phylogenetic generalized linear mixed models for communities and for
 comparative data, fitted by maximum likelihood (with sparse matrices for
-large phylogenies) or by Bayesian inference with INLA.</p></li>
+large phylogenies) or by Bayesian inference with INLA, also with terms for
+autocorrelation in space (<code><a href="pglmm_mesh.html">pglmm_mesh()</a></code>) and time
+(<code><a href="pglmm_ar1.html">pglmm_ar1()</a></code>).</p></li>
 <li><p><code><a href="cor_phylo.html">cor_phylo()</a></code>: correlations among traits that account for
 the phylogeny and measurement error.</p></li>
 <li><p><code><a href="phylo_signal.html">phylo_signal()</a></code>: phylogenetic signal of traits (lambda
@@ -98,7 +105,8 @@ other bounded metrics, <code><a href="pd.html">pd()</a></code>, <code><a href="m
 
 
 <p>These options change messages and methods of the package (set them with
-<code><a href="https://rdrr.io/r/base/options.html" class="external-link">options()</a></code>, e.g. <code>options(phyr.blas.hint = FALSE)</code>); all are <code>TRUE</code> by default.</p><dl><dt><code>phyr.blas.hint</code></dt>
+<code><a href="https://rdrr.io/r/base/options.html" class="external-link">options()</a></code>, e.g. <code>options(phyr.blas.hint = FALSE)</code>). The hints, <code>phyr.boundary.message</code> and
+<code>phyr.fast_refit</code> are <code>TRUE</code> by default.</p><dl><dt><code>phyr.blas.hint</code></dt>
 <dd><p>a message, once per session, when a large model is fitted
 on a Mac whose R uses the slow reference BLAS (see the section Speed of <code><a href="pglmm.html">pglmm()</a></code>).</p></dd>
 
@@ -119,10 +127,26 @@ for data with one row per species.</p></dd>
 <dd><p>the message of <code><a href="pglmm.html">pglmm()</a></code> and <code><a href="pglmm_compare.html">pglmm_compare()</a></code> when a
 variance is estimated at (or close to) zero (see <code><a href="pglmm_is_singular.html">pglmm_is_singular()</a></code>).</p></dd>
 
+<dt><code>phyr.color</code></dt>
+<dd><p>whether errors, warnings and messages of the package start with a colored
+symbol (a red <code>x</code>, a yellow <code>!</code> or a cyan <code>i</code>): by default, when the package cli is installed
+and finds that the console supports colors (not in documents, or with the environment
+variable <code>NO_COLOR</code>); <code>TRUE</code> or <code>FALSE</code> forces the choice.</p></dd>
+
 <dt><code>phyr.fast_refit</code></dt>
 <dd><p><code><a href="pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> refits the models to the simulated responses
 by reusing their matrices; with <code>FALSE</code>, it refits them from their calls (slower, for
 checks).</p></dd>
+
+<dt><code>phyr.ncores</code></dt>
+<dd><p>the default of the argument <code>ncores</code> of <a href="confint.communityPGLMM.html">confint()</a>,
+<code><a href="pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> and <code><a href="cor_phylo.html">cor_phylo()</a></code> (1 if not set).</p></dd>
+
+<dt><code>phyr.dense</code></dt>
+<dd><p>whether <code><a href="pglmm.html">pglmm()</a></code> uses dense factorizations for models whose sparse
+factorizations are nearly dense (up to <code>phyr.dense.max</code> columns, 4000 by default): by
+default, when a timing at the start of the fit shows them to be faster; <code>TRUE</code> or <code>FALSE</code>
+forces the choice. The estimates are the same.</p></dd>
 
 
 </dl></div>

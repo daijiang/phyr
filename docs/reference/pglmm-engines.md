@@ -48,13 +48,15 @@ observation-level term `1|obs` is folded into the weights. A covariance
 matrix in `cov_ranef` (or in `random.effects`) that is the covariance
 matrix of a phylogeny (e.g. from `ape::vcv(tree)`, to numerical
 precision) is converted back to that phylogeny, whose precision matrix
-is sparse; other covariance matrices (e.g. spatial ones) are used
-through their inverse, which is dense, so their time grows with the cube
-of the number of levels (e.g. about 35 s versus 1 s with the phylogeny
-for 1000 species and 10 sites). Give the phylogeny itself when there is
-one. With `bayes = TRUE`, the model is given to INLA with one of the
-sparse representations of `sparse_method`; `sparse = FALSE` gives the
-dense INLA model.
+is sparse; other covariance matrices (e.g. one made from distances; for
+sites on a map,
+[`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+has a sparse precision matrix) are used through their inverse, which is
+dense, so their time grows with the cube of the number of levels (e.g.
+about 35 s versus 1 s with the phylogeny for 1000 species and 10 sites).
+Give the phylogeny itself when there is one. With `bayes = TRUE`, the
+model is given to INLA with one of the sparse representations of
+`sparse_method`; `sparse = FALSE` gives the dense INLA model.
 
 With `bayes = FALSE`, the variances (for gaussian models, relative to
 the residual variance; for binomial and poisson models fitted with
@@ -132,12 +134,12 @@ found by Newton iterations. The variances of the random terms are
 estimated first with the fixed effects at the mode (as
 `glmer(nAGQ = 0)`); this is the final fit with `REML = TRUE`, where the
 fixed effects are integrated out (as `glmmTMB(REML = TRUE)`) and their
-covariance matrix is conditional on the variances. With `REML = FALSE`,
-the fixed effects and the variances are then estimated jointly (as
-`glmer(nAGQ = 1)` and `glmmTMB`), and the covariance matrix of the fixed
-effects is from the inverse of the (numerical) Hessian of the
-log-likelihood over the fixed effects and the standard deviations of the
-random terms, as in these packages. The optimizer is
+covariance matrix includes the uncertainty of the variances. With
+`REML = FALSE`, the fixed effects and the variances are then estimated
+jointly (as `glmer(nAGQ = 1)` and `glmmTMB`), and the covariance matrix
+of the fixed effects is from the inverse of the (numerical) Hessian of
+the log-likelihood over the fixed effects and the standard deviations of
+the random terms, as in these packages. The optimizer is
 [`nlminb()`](https://rdrr.io/r/stats/nlminb.html), on the scale of the
 variances multiplied by their `scale_factors` (the variances of an
 average level, with a lower bound of zero; the default starting values

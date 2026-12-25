@@ -40,673 +40,6 @@
 # precision matrix instead: there, the phylogeny of a term with repulsion is a
 # field over the branches with a stiff penalty (phylo_repulsion_kirchhoff()).
 
-#' Sparse precision matrix of a phylogeny under Brownian motion
-#'
-#' The precision matrix of the values of all nodes (tips and internal nodes,
-#' without the root, whose value is fixed) of a phylogeny under Brownian
-#' motion. The covariance matrix of the tips is standardized in the same way
-#' as [pglmm()] does (`standardize_cov`): with `"diag"`, to a mean diagonal of
-#' one (all branch lengths divided by the mean root-to-tip distance of the
-#' tips); with `"det"`, divided by its maximum, then scaled to have a
-#' determinant of one. Thus, the block of the tips of the inverse of the
-#' returned matrix is the same as the covariance matrix used by `pglmm()`.
-#'
-#' @param tree A phylogeny with class "phylo", with branch lengths.
-#' @param standardize `"diag"`, `"det"` or `"none"` (or `TRUE` for `"det"`
-#'   and `FALSE` for `"none"`); with `"none"`, the covariance matrix of the
-#'   tips is not standardized (it is then `ape::vcv(tree)`).
-#' @return A list with `Q` (the sparse precision matrix; the first rows are
-#'   the tips, in the order of `tree$tip.label`), `logdetQ` (its log
-#'   determinant), `tip.label`, `node.label` (labels of all rows of `Q`),
-#'   `tip.var` (variances of the tips, i.e. the diagonal of the covariance
-#'   matrix of the tips), `mean.diag` (mean of `tip.var`), and, for the
-#'   phylogenetic flow of `phylo_flow()`, `edge.len` (the length of the branch
-#'   leading to each row of `Q`, after the standardization: `Q` is the
-#'   precision matrix of Brownian motion on these lengths), `parent` (the row of
-#'   `Q` of the parent of each row, 0 for the children of the root), and
-#'   `len.scale` (`edge.len` divided by the branch lengths of `tree`).
-#' @noRd
-phylo_precision <- function(tree, standardize = "diag") {
-  standardize <- pglmm_standardize_arg(standardize)
-  if (is.null(tree$edge.length)) phyr_abort("The phylogeny has no branch lengths.")
-  if (anyNA(tree$edge.length) || any(tree$edge.length < 0)) {
-    phyr_abort("The phylogeny has negative or missing branch lengths.")
-  }
-  ntip <- ape::Ntip(tree)
-  # internal branches with length zero: collapse to polytomies (di2multi()
-  # collapses the branches shorter than tol, so tol = 0 would keep them)
-  if (any(tree$edge.length[tree$edge[, 2] > ntip] == 0)) {
-    tree <- ape::di2multi(tree, tol = .Machine$double.eps)
-  }
-  if (any(tree$edge.length == 0)) {
-    phyr_abort("The phylogeny has terminal branches with length zero, ",
-               "which is not supported with sparse = TRUE.")
-  }
-  root <- ntip + 1L
-  n.nodes <- ntip + tree$Nnode - 1L # number of nodes without the root
-  parent.node <- tree$edge[, 1]
-  child <- tree$edge[, 2]
-  # "det": same as Vphy / max(Vphy), the maximum is the largest root to tip
-  # distance; "diag": Vphy / mean(diag(Vphy)), the mean root to tip distance
-  len <- tree$edge.length
-  depth <- ape::node.depth.edgelength(tree)[seq_len(ntip)]
-  len.max <- switch(standardize, det = max(depth), diag = mean(depth), none = 1)
-  len <- len / len.max
-  idx <- function(node) node - (node > root) # index without the root
-
-  build <- function(len) {
-    keep <- parent.node != root # edges from the root only have the diagonal value
-    Matrix::sparseMatrix(
-      i = c(idx(child), idx(parent.node[keep]), idx(child[keep]), idx(parent.node[keep])),
-      j = c(idx(child), idx(parent.node[keep]), idx(parent.node[keep]), idx(child[keep])),
-      x = c(1 / len, 1 / len[keep], -1 / len[keep], -1 / len[keep]),
-      dims = c(n.nodes, n.nodes)
-    ) # repeated (i, j) are summed
-  }
-  Q <- build(len)
-  logdetQ <- -sum(log(len))
-  # log|V_tips| = log|Q_internal| - log|Q| (only needed for "det")
-  logdetQi <- 0
-  if (standardize == "det" && n.nodes > ntip) {
-    Q.internal <- Matrix::forceSymmetric(Q[(ntip + 1):n.nodes, (ntip + 1):n.nodes, drop = FALSE])
-    logdetQi <- 2 * sum(log(Matrix::diag(Matrix::expand1(
-      Matrix::Cholesky(Q.internal, perm = TRUE, LDL = FALSE, super = FALSE), "L"
-    ))))
-  }
-  logdetV <- logdetQi - logdetQ
-  std.mult <- if (standardize == "det") exp(-logdetV / ntip) else 1 # V * s has a determinant of one
-  tip.var <- depth / len.max * std.mult
-  node.label <- c(tree$tip.label, if (n.nodes > ntip) {
-    if (is.null(tree$node.label)) {
-      paste0("Node", 2:tree$Nnode)
-    } else {
-      tree$node.label[-1]
-    }
-  })
-  # Q / s is the precision matrix of Brownian motion on the branch lengths
-  # len * s; each row of Q is the node at the end of one branch
-  edge.len <- parent <- numeric(n.nodes)
-  edge.len[idx(child)] <- len * std.mult
-  parent[idx(child)] <- ifelse(parent.node == root, 0, idx(parent.node))
-  list(
-    Q = Matrix::forceSymmetric(Q / std.mult), logdetQ = logdetQ - n.nodes * log(std.mult),
-    tip.label = tree$tip.label, node.label = node.label,
-    tip.var = tip.var, mean.diag = mean(tip.var),
-    edge.len = edge.len, parent = parent, len.scale = std.mult / len.max
-  )
-}
-
-#' Phylogenetic flow matrix of a phylogeny
-#'
-#' The tips by branches matrix with, for each tip, the lengths of the branches
-#' on its path from the root, and zero elsewhere (the root-to-tip matrix of the
-#' phylogenetic flow representation, as in the phyf package). Each column is
-#' the branch leading to one row of the precision matrix of
-#' `phylo_precision()`, in the same order, so that the branches are labeled
-#' by `pp$node.label`. With independent rates `r` on the branches, with
-#' variances proportional to the inverse of their lengths
-#' (\code{r ~ N(0, s2 diag(1 / edge.len))}), the values of the tips `F r` have the
-#' covariance matrix `s2 F diag(1 / edge.len) F'`, which is `s2` times the
-#' covariance matrix of the tips used by [pglmm()] (Brownian motion on the
-#' branch lengths `edge.len`): the trait changes by `edge.len * r` along each
-#' branch, with variance `s2 * edge.len`. The rates are thus on the scale of
-#' the trait per unit of branch length.
-#'
-#' @param pp Output of `phylo_precision()`.
-#' @return A sparse matrix with one row per tip (in the order of
-#'   `pp$tip.label`) and one column per row of `pp$Q`.
-#' @noRd
-phylo_flow <- function(pp) {
-  n.tips <- length(pp$tip.label)
-  n.nodes <- length(pp$parent)
-  i <- j <- vector("list", n.nodes)
-  tips <- seq_len(n.tips)
-  node <- seq_len(n.tips)
-  k <- 0
-  # walk from the tips to the root, one level at a time
-  while (length(node)) {
-    k <- k + 1
-    i[[k]] <- tips
-    j[[k]] <- node
-    node <- pp$parent[node]
-    keep <- node > 0
-    tips <- tips[keep]
-    node <- node[keep]
-  }
-  i <- unlist(i[seq_len(k)])
-  j <- unlist(j[seq_len(k)])
-  Matrix::sparseMatrix(i = i, j = j, x = pp$edge.len[j], dims = c(n.tips, n.nodes))
-}
-
-# Row-wise Kronecker product: row i is kronecker(A2[i, ], A1[i, ]), in the
-# order of kronecker(F2, F1) of nested terms (see pglmm_sparse_terms())
-row_kronecker <- function(A1, A2) {
-  Matrix::t(Matrix::KhatriRao(Matrix::t(A2), Matrix::t(A1)))
-}
-
-# Pieces of a phylogeny for repulsion, where the covariance matrix of the tips
-# is the inverse of V, the covariance matrix used without repulsion. Its
-# precision matrix V is dense, but V = Lambda + P R^-1 P', with Lambda the
-# (diagonal) variances of the tip branches, P (tips x internal nodes) the
-# parent of each tip, and R the (sparse) precision matrix of the internal
-# nodes without the tip branches. pp is the output of phylo_precision().
-phylo_repulsion <- function(pp) {
-  n.tips <- length(pp$tip.label)
-  Q <- as(as(pp$Q, "generalMatrix"), "CsparseMatrix")
-  tips <- seq_len(n.tips)
-  internal <- seq_len(nrow(Q))[-tips]
-  lambda <- 1 / Matrix::diag(Q)[tips] # Q_tt is diagonal: tips only have a parent
-  logdet <- function(M) {
-    if (!nrow(M)) return(0)
-    2 * sum(log(Matrix::diag(Matrix::expand1(
-      Matrix::Cholesky(Matrix::forceSymmetric(M), perm = TRUE, LDL = FALSE, super = FALSE), "L"
-    ))))
-  }
-  Q.tip.internal <- Q[tips, internal, drop = FALSE]
-  R <- Q[internal, internal, drop = FALSE] - Matrix::crossprod(Q.tip.internal, Matrix::Diagonal(x = lambda) %*% Q.tip.internal)
-  # log|V| = log|Q_ii| - log|Q|
-  logdetV <- logdet(Q[internal, internal, drop = FALSE]) - pp$logdetQ
-  # diagonal of V^-1 = Q_tt - Q_ti Q_ii^-1 Q_it, for the scale factors; each
-  # tip has one parent (none if its parent is the root)
-  inv.lambda <- 1 / lambda
-  if (length(internal)) {
-    Q.tip.internal.trip <- as(Q.tip.internal, "TsparseMatrix")
-    parents <- sort(unique(Q.tip.internal.trip@j + 1L))
-    L.internal <- Matrix::Cholesky(Matrix::forceSymmetric(Q[internal, internal, drop = FALSE]), perm = TRUE, LDL = FALSE)
-    dQi <- numeric(length(internal))
-    for (idx in split(parents, ceiling(seq_along(parents) / 500))) {
-      E <- Matrix::sparseMatrix(i = idx, j = seq_along(idx), x = 1, dims = c(length(internal), length(idx)))
-      S <- as.matrix(Matrix::solve(L.internal, E, system = "A"))
-      dQi[idx] <- S[cbind(idx, seq_along(idx))]
-    }
-    inv.lambda[Q.tip.internal.trip@i + 1L] <- inv.lambda[Q.tip.internal.trip@i + 1L] - Q.tip.internal.trip@x^2 * dQi[Q.tip.internal.trip@j + 1L]
-  }
-  list(lam = lambda, P = Matrix::Diagonal(x = -lambda) %*% Q.tip.internal, R = Matrix::forceSymmetric(R),
-       logdetR = logdet(R), logdetV = logdetV, tip.var = inv.lambda)
-}
-
-# Relative stiffness of the penalty of phylo_repulsion_kirchhoff() (relative to
-# the largest precision of the flows, see pglmm_kirchhoff_precision()): the
-# precision matrix of the tips is then m V to about 1e-4 (relative), and the
-# variances of the tips (the covariance matrix V^-1 / m) to about 1e-6 in our
-# checks (coalescent, random, ladder-like trees and trees with branch lengths
-# from 1e-4 to 10). Much larger values make the matrix too ill-conditioned
-# for INLA (with 1e8, its marginal likelihood was off by about 5 units).
-pglmm_kirchhoff_kappa <- 1e6
-
-# Sparse precision matrix with repulsion for INLA (bayes = TRUE): a precision
-# matrix whose block of the tips, after integrating out the other rows, is
-# m V (V the covariance matrix of the tips under Brownian motion, i.e. the
-# covariance matrix of the term is V^-1 / m). V is dense, and auxiliary
-# Gaussian variables can only subtract from the precision matrix of the tips,
-# so it is written as a field over the branches (the rows of
-# phylo_precision(), each row the branch leading to that node): flows s with
-# precision m * edge.len (independent), and at each internal node v (except
-# the root) a stiff penalty kappa (s_v - sum of s_c over the children c of
-# v)^2. When the penalty holds exactly (kappa -> Inf), the flow of each branch
-# is the sum of the values of the tips below it (Kirchhoff's law, with the
-# values of the tips as sources), s = A' u with A the tips x branches matrix
-# of the paths from the root, so that the density of the tips (u = the flows
-# of their branches) is proportional to
-# exp(-m/2 sum(edge.len * (A'u)^2)) = exp(-m/2 u' A diag(edge.len) A' u),
-# with A diag(edge.len) A' = V. The tips are in the first rows, as in
-# phylo_precision(). Returns the precisions of the flows (base) and the
-# matrix D of the penalty (one row per internal node, NULL without internal
-# nodes); pglmm_kirchhoff_precision() assembles the precision matrix of a
-# nested term. The matrix is sparse: each internal node links its branch and
-# the branches of its children (no fill in its Cholesky factor).
-phylo_repulsion_kirchhoff <- function(pp, m = 1) {
-  n.tips <- length(pp$tip.label)
-  n.nodes <- length(pp$parent)
-  D <- NULL
-  if (n.nodes > n.tips) {
-    inner <- seq.int(n.tips + 1L, n.nodes)
-    children <- which(pp$parent > 0)
-    D <- Matrix::sparseMatrix(i = c(inner - n.tips, pp$parent[children] - n.tips), j = c(inner, children),
-                              x = c(rep(1, length(inner)), rep(-1, length(children))),
-                              dims = c(length(inner), n.nodes))
-  }
-  list(base = m * pp$edge.len, D = D)
-}
-
-# Precision matrix of a nested term for INLA when one or both of its variables
-# have repulsion (phylo_repulsion_kirchhoff()):
-#   Q0 + k1 kronecker(A2, D1'D1) + k2 kronecker(D2'D2, A1),
-# with Q0 = kronecker(A2, A1) (A: the diagonal matrix of the precisions of the
-# flows for a variable with repulsion, the precision matrix of the variable
-# otherwise), the penalties D of the variables with repulsion (NULL otherwise),
-# and k = kappa times the largest diagonal value of the A of that variable.
-# With one variable with repulsion, this is kronecker(A2, A1 + k1 D1'D1): the
-# penalty has the same stiffness, relative to the precisions of the flows, for
-# each level (or node) of the other variable. With two, there is no kappa^2
-# term (the Kronecker product of the two matrices of
-# phylo_repulsion_kirchhoff() would have one, and a condition number that INLA
-# cannot handle). As A2 and A1 are positive definite, the penalties are zero
-# only when the penalties of each variable hold for each level of the other,
-# so that, when they hold exactly, the flows are s = kronecker(F2, F1)' u for
-# the pairs of tips u (F = A' for a variable with repulsion, I otherwise), and
-# the precision matrix of u is kronecker(F2, F1) Q0 kronecker(F2, F1)', the
-# Kronecker product of the precision matrices of the two variables. Returns Q
-# and its log determinant (needed for the marginal likelihood of INLA, as the
-# rows of the internal branches are part of the latent field).
-pglmm_kirchhoff_precision <- function(A1, A2, D1 = NULL, D2 = NULL, kappa = pglmm_kirchhoff_kappa) {
-  Q <- Matrix::kronecker(A2, A1)
-  if (!is.null(D1)) {
-    Q <- Q + kappa * max(Matrix::diag(A1)) * Matrix::kronecker(A2, Matrix::crossprod(D1))
-  }
-  if (!is.null(D2)) {
-    Q <- Q + kappa * max(Matrix::diag(A2)) * Matrix::kronecker(Matrix::crossprod(D2), A1)
-  }
-  Q <- Matrix::forceSymmetric(as(Q, "CsparseMatrix"))
-  L <- Matrix::Cholesky(Q, perm = TRUE, LDL = FALSE, super = FALSE)
-  list(Q = Q, logdetQ = 2 * sum(log(Matrix::diag(Matrix::expand1(L, "L")))))
-}
-
-# H with H H' = A, from the Cholesky factor of A (for a tree: no fill)
-chol_H <- function(A) {
-  L <- Matrix::Cholesky(A, perm = TRUE, LDL = FALSE, super = FALSE)
-  Matrix::t(Matrix::expand1(L, "P1")) %*% Matrix::expand1(L, "L")
-}
-
-# Precision matrix of a (dense) covariance matrix V, in the same format as
-# phylo_precision() (the rows are the levels of the variable, no internal
-# nodes), for covariance matrices in cov_ranef.
-cov_precision <- function(V) {
-  V <- as.matrix(V)
-  chol.V <- tryCatch(chol(V), error = function(e) {
-    phyr_abort(pglmm_cov_problem(V, "a variable in cov_ranef"))
-  })
-  Q.dense <- chol2inv(chol.V)
-  Q <- Matrix::forceSymmetric(Matrix::Matrix((Q.dense + t(Q.dense)) / 2, sparse = TRUE))
-  dimnames(Q) <- NULL
-  list(Q = Q, logdetQ = -2 * sum(log(diag(chol.V))), tip.label = rownames(V),
-       node.label = rownames(V), tip.var = diag(V), mean.diag = mean(diag(V)),
-       is.matrix = TRUE, V = V)
-}
-
-# The phylogeny whose covariance matrix under Brownian motion is V (a
-# covariance matrix with row names), or NULL if there is none. In such a
-# matrix, V[i, j] is the depth of the most recent common ancestor of i and j,
-# so single-linkage clustering of max(diag(V)) - V gives the tree (with
-# zero-length branches for polytomies); the depth of each node is then V for
-# two tips on each side of it. The tree is kept only if its covariance matrix
-# is V (to tol, relative to the largest variance), with a root at depth zero
-# and no terminal branch of length zero (which the precision matrix of
-# phylo_precision() does not allow). Matrices of more than max.n rows are not
-# tried (hclust() needs a distance matrix of their size).
-pglmm_matrix_tree <- function(V, tol = 1e-10, max.n = 10000) {
-  V <- as.matrix(V)
-  n <- nrow(V)
-  if (n < 2 || n > max.n || is.null(rownames(V)) || anyDuplicated(rownames(V)) ||
-      !isSymmetric(unname(V))) return(NULL)
-  max.var <- max(diag(V))
-  if (!is.finite(max.var) || max.var <= 0) return(NULL)
-  clusters <- stats::hclust(stats::as.dist(max.var - V), method = "single")
-  tree <- ape::as.phylo(clusters)
-  tip.row <- match(tree$tip.label, rownames(V)) # row of V of each tip.of.node
-  n.all.nodes <- n + tree$Nnode
-  # one descendant tip of each node, and the depth of each node; in the
-  # numbering of as.phylo(), internal nodes have larger numbers than their
-  # parents, so the nodes are done from the last to the first
-  tip.of.node <- c(seq_len(n), integer(tree$Nnode))
-  depth <- c(diag(V)[tip.row], numeric(tree$Nnode))
-  kids <- split(tree$edge[, 2], factor(tree$edge[, 1], levels = seq_len(n.all.nodes)))
-  for (nd in n.all.nodes:(n + 1)) {
-    children <- kids[[nd]]
-    if (length(children) < 2 || any(tip.of.node[children] == 0)) return(NULL)
-    tip.of.node[nd] <- tip.of.node[children[1]]
-    depth[nd] <- V[tip.row[tip.of.node[children[1]]], tip.row[tip.of.node[children[2]]]]
-  }
-  if (abs(depth[n + 1]) > tol * max.var) return(NULL) # a root edge (all covariances positive)
-  len <- depth[tree$edge[, 2]] - depth[tree$edge[, 1]]
-  if (any(len < -tol * max.var)) return(NULL)
-  len <- pmax(len, 0)
-  if (any(len[tree$edge[, 2] <= n] <= tol * max.var)) return(NULL)
-  tree$edge.length <- len
-  V.tree <- ape::vcv(tree)[rownames(V), colnames(V)]
-  if (max(abs(V.tree - V)) > tol * max.var) return(NULL)
-  tree
-}
-
-# Message (once per session for each kind; options(phyr.matrix.hint = FALSE)
-# turns it off) for a covariance matrix (what: e.g. "cov_ranef$sp") that is
-# (tree = TRUE) or is not that of a phylogeny
-pglmm_matrix_hint <- function(what, tree) {
-  key <- if (tree) "matrix.tree.hint.shown" else "matrix.dense.hint.shown"
-  if (pglmm_hint_off("phyr.matrix.hint", key)) return(invisible(FALSE))
-  if (tree) {
-    pglmm_hint_show("phyr.matrix.hint", key = key,
-                    "The covariance matrix ", what, " is that of a phylogeny: pglmm() recovered the ",
-                    "phylogeny and uses its sparse precision matrix. If you have the phylogeny, give it ",
-                    "instead (e.g. cov_ranef = list(sp = tree)): this gives the same model, without the ",
-                    "conversion.")
-  } else {
-    pglmm_hint_show("phyr.matrix.hint", key = key,
-                    "The covariance matrix ", what, " is not that of a phylogeny (to numerical ",
-                    "precision), so pglmm() uses its dense inverse, which is slow with many levels. If it ",
-                    "comes from a phylogeny (e.g. with transformed branch lengths), give the phylogeny ",
-                    "instead (e.g. cov_ranef = list(sp = tree)), which is much faster.")
-  }
-}
-
-# Random terms of the formula for the sparse path: a list with one element per
-# term (`1|sp__` gives two terms, 1|sp and 1|sp__, as in prep_dat_pglmm()).
-# The terms are in the order of the parameters of the default code: non-nested
-# terms first, then nested terms. `formula.order` gives the order of the terms
-# in the formula (as random.effects of the default code): terms[formula.order].
-# cov_ranef can also have covariance matrices, whose (dense) inverse is used
-# as precision matrix, and phylogenies with terminal branches of length zero
-# (used as their covariance matrix). With flow = TRUE (bayes = TRUE, sparse_method = "flow"), each
-# phylogenetic term also has `flow`: the design matrix D of the rates of its
-# branches (or pairs of branches for nested terms, from the row-wise Kronecker
-# product of the flow matrices, see phylo_flow()), the vector C of the
-# precisions of these rates relative to the variance of the term (the branch
-# lengths), their labels, and `len.scale` to put the rates on the scale of
-# the branch lengths of the phylogenies in cov_ranef. Terms with repulsion have
-# no `flow` (INLA gets them with their precision matrix, as covariance
-# matrices). With kirchhoff = TRUE (bayes = TRUE), the phylogenies with
-# repulsion use the precision matrix of phylo_repulsion_kirchhoff() (positive
-# definite, no auxiliary variables) instead of the auxiliary variables of the
-# code with bayes = FALSE.
-pglmm_sparse_terms <- function(formula, data, cov_ranef, standardize_cov = "diag",
-                               repulsion = FALSE, phylo_only = FALSE, flow = FALSE,
-                               re.parsed = NULL, kirchhoff = FALSE) {
-  standardize_cov <- pglmm_standardize_arg(standardize_cov)
-  if (is.null(re.parsed)) re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
-  re.terms <- re.parsed$terms
-  if (!length(re.terms)) phyr_abort("No random terms specified, use lm or glm instead.")
-  if (!is.null(cov_ranef)) names(cov_ranef) <- gsub("__$", "", names(cov_ranef))
-  # what the builders of the terms share: the data, the options, and the
-  # pruned phylogenies with their precision matrices, by group variable
-  # (trees, filled by pglmm_sparse_tree())
-  ctx <- new.env(parent = emptyenv())
-  ctx$data <- data
-  ctx$n <- nrow(data)
-  ctx$cov_ranef <- cov_ranef
-  ctx$standardize_cov <- standardize_cov
-  ctx$flow <- flow
-  ctx$kirchhoff <- kirchhoff
-  ctx$trees <- list()
-  # repulsion: one value for each phylogenetic variable of nested terms
-  re.terms <- pglmm_re_repulsion(re.terms, repulsion)
-  terms <- lapply(re.terms, function(rt) {
-    if (rt$nested) pglmm_sparse_term_nested(ctx, rt)
-    else if (rt$phylo_only) pglmm_sparse_term_phylo_only(ctx, rt)
-    else pglmm_sparse_term_simple(ctx, rt)
-  })
-  names(terms) <- vapply(terms, function(z) z$name, "")
-  # non-nested terms first, as the parameters (ss) of the default code
-  ord <- order(vapply(terms, function(z) z$nested, TRUE))
-  list(terms = terms[ord], formula.order = order(ord),
-       cov_ranef_updated = lapply(ctx$trees, function(z) z$tree))
-}
-
-# The group variable group.name of the data as a factor, with the levels in the
-# order of appearance (ctx: see pglmm_sparse_terms())
-pglmm_sparse_group <- function(ctx, group.name) {
-  data <- ctx$data
-  if (group.name %nin% names(data)) phyr_abort("Group variable ", group.name, " is not in the data.")
-  factor(data[[group.name]], levels = unique(as.character(data[[group.name]])))
-}
-
-# The phylogeny of the group variable group.name (factor group.factor), pruned
-# to its levels, and its precision matrix (computed once, kept in ctx$trees)
-pglmm_sparse_tree <- function(ctx, group.name, group.factor) {
-  if (!is.null(ctx$trees[[group.name]])) return(ctx$trees[[group.name]])
-  tree <- ctx$cov_ranef[[group.name]]
-  if (is.null(tree)) pglmm_stop_no_cov(group.name, ctx$cov_ranef)
-  # covariance matrices, and phylogenies with terminal branches of length
-  # zero (whose precision matrix with internal nodes does not exist): the
-  # (dense) inverse of their covariance matrix
-  as_matrix <- !inherits(tree, "phylo") ||
-    (!is.null(tree$edge.length) &&
-       any(tree$edge.length[tree$edge[, 2] <= ape::Ntip(tree)] == 0, na.rm = TRUE))
-  if (as_matrix) {
-    df <- data.frame(group.factor)
-    names(df) <- group.name
-    parsed.cov <- parse_conv_ranef(stats::setNames(list(tree), group.name), df, standardize = ctx$standardize_cov)
-    V <- parsed.cov$cleaned_list[[1]]
-    # the covariance matrix of a phylogeny: the sparse precision matrix of
-    # that phylogeny (V is already standardized); otherwise its inverse
-    matrix.tree <- if (inherits(tree, "phylo")) NULL else pglmm_matrix_tree(V)
-    if (!inherits(tree, "phylo")) pglmm_matrix_hint(paste0("cov_ranef$", group.name), !is.null(matrix.tree))
-    tree.info <- if (!is.null(matrix.tree)) {
-      c(phylo_precision(matrix.tree, standardize = FALSE),
-        list(tree = parsed.cov$updated_orgi_list[[1]], from.matrix = TRUE))
-    } else {
-      c(cov_precision(V), list(tree = parsed.cov$updated_orgi_list[[1]]))
-    }
-    if (ctx$flow && !is.null(matrix.tree)) tree.info$F <- phylo_flow(tree.info)
-  } else {
-    tree <- pglmm_match_levels(group.name, levels(group.factor), tree)
-    tree.info <- c(phylo_precision(tree, standardize = ctx$standardize_cov), list(tree = tree))
-    if (ctx$flow) tree.info$F <- phylo_flow(tree.info)
-  }
-  ctx$trees[[group.name]] <- tree.info
-  tree.info
-}
-
-# Rows of the flow matrix (phylogeny) or of the identity matrix (no
-# phylogeny) for the observations, the precisions of the columns, their
-# labels, and the scale of the rates; NULL for a covariance matrix (its term
-# is then given to INLA with its precision matrix, as with "precision")
-pglmm_sparse_flow_var <- function(ctx, group.name, phy) {
-  group.factor <- pglmm_sparse_group(ctx, group.name)
-  if (!phy) {
-    return(list(D = Matrix::Diagonal(nlevels(group.factor))[as.integer(group.factor), , drop = FALSE],
-                C = rep(1, nlevels(group.factor)), labels = levels(group.factor), len.scale = 1))
-  }
-  tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
-  if (isTRUE(tree.info$is.matrix)) return(NULL)
-  list(D = tree.info$F[match(as.character(group.factor), tree.info$tip.label), , drop = FALSE], C = tree.info$edge.len,
-       labels = tree.info$node.label, len.scale = tree.info$len.scale)
-}
-
-# One variable of a nested term: its precision matrix F = A + U B^-1 U' (U
-# and B only with repulsion), H with H H' = A, the column of each observation,
-# and the variance of each observation. With repulsion, the covariance
-# matrix V^-1 is standardized again with standardize_cov = "diag", to a mean
-# diagonal of one (as the dense code does): the covariance matrix is
-# V^-1 / m and the precision matrix m V, with m the mean diagonal of V^-1
-# (with "det", V^-1 already has a determinant of one)
-pglmm_sparse_nested_var <- function(ctx, group.name, phy, repul) {
-  group.factor <- pglmm_sparse_group(ctx, group.name)
-  if (!phy) {
-    I <- Matrix::Diagonal(nlevels(group.factor))
-    return(list(A = I, H = I, logdetF = 0, col = as.integer(group.factor), var = rep(1, ctx$n)))
-  }
-  tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
-  i <- match(as.character(group.factor), tree.info$tip.label)
-  if (repul && isTRUE(tree.info$is.matrix)) {
-    # the covariance matrix of the term is V^-1: its precision matrix is V
-    Q.diag <- Matrix::diag(tree.info$Q)
-    std.mult <- if (ctx$standardize_cov == "diag") mean(Q.diag) else 1
-    A <- Matrix::forceSymmetric(Matrix::Matrix(std.mult * tree.info$V, sparse = TRUE))
-    return(list(A = A, H = function() chol_H(A), logdetF = -tree.info$logdetQ + length(Q.diag) * log(std.mult),
-                col = i, var = Q.diag[i] / std.mult))
-  }
-  if (repul) {
-    if (is.null(tree.info$repul)) ctx$trees[[group.name]]$repul <- tree.info$repul <- phylo_repulsion(tree.info)
-    repul.info <- tree.info$repul
-    std.mult <- if (ctx$standardize_cov == "diag") mean(repul.info$tip.var) else 1
-    if (ctx$kirchhoff) {
-      # (INLA) m V from the flows of the branches and the penalty D of
-      # phylo_repulsion_kirchhoff(), without auxiliary variables (the
-      # precision matrix of the term: pglmm_kirchhoff_precision()); the
-      # rows of the tips come first, as in tree.info$Q
-      k <- phylo_repulsion_kirchhoff(tree.info, std.mult)
-      return(list(A = Matrix::Diagonal(x = k$base), D = k$D, col = i, var = repul.info$tip.var[i] / std.mult))
-    }
-    # m V = m Lambda + P (R / m)^-1 P'
-    return(list(A = Matrix::Diagonal(x = std.mult * repul.info$lam), H = Matrix::Diagonal(x = sqrt(std.mult * repul.info$lam)),
-                U = if (ncol(repul.info$P)) repul.info$P, B = repul.info$R / std.mult, logdetB = repul.info$logdetR - nrow(repul.info$R) * log(std.mult),
-                logdetF = repul.info$logdetV + length(repul.info$lam) * log(std.mult), col = i, var = repul.info$tip.var[i] / std.mult))
-  }
-  # H from the Cholesky factor of Q (a tree: no fill), only needed with
-  # repulsion on the other variable
-  list(A = tree.info$Q, H = function() chol_H(tree.info$Q), logdetF = tree.info$logdetQ, col = i,
-       var = tree.info$tip.var[i])
-}
-
-# A nested term (e.g. 1|sp__@site), from its two variables
-pglmm_sparse_term_nested <- function(ctx, rt) {
-  data <- ctx$data
-  n <- ctx$n
-  lhs <- rt$lhs
-  group.name <- rt$group
-  phy <- rt$phy
-  if (lhs != "1") {
-    phyr_abort("Nested random terms of slopes (e.g. x|sp__@site) are only available with bayes = TRUE ",
-               "(and sparse = FALSE, the default for these terms).")
-  }
-  get_H <- function(v) if (is.function(v$H)) v$H() else v$H
-  repul <- rt$repulsion
-  term1 <- pglmm_sparse_nested_var(ctx, group.name[1], phy[1], repul[1])
-  term2 <- pglmm_sparse_nested_var(ctx, group.name[2], phy[2], repul[2])
-  n.levels1 <- nrow(term1$A)
-  n.levels2 <- nrow(term2$A)
-  # column of each observation: the pair (term2, term1), as in kronecker(F2, F1)
-  col <- (as.numeric(term2$col) - 1) * n.levels1 + term1$col
-  first <- !duplicated(col) # combinations in the data, in the order of appearance
-  aux.vars <- list()
-  if (any(phy)) {
-    # kronecker(F2, F1) = kronecker(A2, A1) + the parts with U B^-1 U',
-    # each written as C B^-1 C' with auxiliary variables (see
-    # pglmm_sparse_setup()), e.g. kronecker(A2, U1 B1^-1 U1') =
-    # kronecker(H2, U1) kronecker(I, B1)^-1 kronecker(H2, U1)'
-    if (ctx$kirchhoff && (any(repul & phy))) {
-      kirchhoff.Q <- pglmm_kirchhoff_precision(term1$A, term2$A, term1$D, term2$D)
-      Q <- kirchhoff.Q$Q
-      logdetQ <- kirchhoff.Q$logdetQ
-    } else {
-      Q <- Matrix::forceSymmetric(as(Matrix::kronecker(term2$A, term1$A), "CsparseMatrix"))
-      logdetQ <- n.levels1 * term2$logdetF + n.levels2 * term1$logdetF
-    }
-    if (!is.null(term1$U)) {
-      H2 <- get_H(term2)
-      aux.vars[[length(aux.vars) + 1]] <- list(
-        C = Matrix::kronecker(H2, term1$U), B = Matrix::kronecker(Matrix::Diagonal(ncol(H2)), term1$B),
-        logdetB = ncol(H2) * term1$logdetB
-      )
-    }
-    if (!is.null(term2$U)) {
-      H1 <- get_H(term1)
-      aux.vars[[length(aux.vars) + 1]] <- list(
-        C = Matrix::kronecker(term2$U, H1), B = Matrix::kronecker(term2$B, Matrix::Diagonal(ncol(H1))),
-        logdetB = ncol(H1) * term2$logdetB
-      )
-    }
-    if (!is.null(term1$U) && !is.null(term2$U)) {
-      aux.vars[[length(aux.vars) + 1]] <- list(
-        C = Matrix::kronecker(term2$U, term1$U), B = Matrix::kronecker(term2$B, term1$B),
-        logdetB = nrow(term1$B) * term2$logdetB + nrow(term2$B) * term1$logdetB
-      )
-    }
-  } else {
-    # identity matrix: only the combinations in the data are needed
-    col <- match(col, col[first])
-    Q <- Matrix::Diagonal(sum(first))
-    logdetQ <- 0
-  }
-  labels <- data.frame(as.character(data[[group.name[1]]])[first], as.character(data[[group.name[2]]])[first],
-                       stringsAsFactors = FALSE)
-  names(labels) <- group.name
-  term <- list(
-    name = rt$name, group = group.name, lhs = lhs, phy = phy, nested = TRUE,
-    repulsion = repul,
-    Z = Matrix::sparseMatrix(i = seq_len(n), j = col, x = 1, dims = c(n, nrow(Q))),
-    Q = Q, logdetQ = logdetQ, aux = aux.vars,
-    # the estimates are reported for the combinations in the data
-    labels = labels, pick = col[first], mean.diag = mean(term1$var * term2$var)
-  )
-  # with repulsion: no flow (the covariance matrix V^-1 has no sparse flow
-  # representation), INLA gets the precision matrix (kirchhoff = TRUE)
-  if (ctx$flow && any(phy) && !any(repul)) {
-    flow1 <- pglmm_sparse_flow_var(ctx, group.name[1], phy[1])
-    flow2 <- pglmm_sparse_flow_var(ctx, group.name[2], phy[2])
-    # pairs of branches (or of a branch and a level), as in kronecker(F2, F1)
-    if (!is.null(flow1) && !is.null(flow2)) {
-      D <- row_kronecker(flow1$D, flow2$D)
-      term$flow <- list(
-        D = D, C = as.vector(outer(flow1$C, flow2$C)),
-        labels = stats::setNames(expand.grid(flow1$labels, flow2$labels, stringsAsFactors = FALSE), group.name),
-        len.scale = flow1$len.scale * flow2$len.scale,
-        Dlev = D[first, , drop = FALSE] # rows of the combinations reported (labels)
-      )
-    }
-  }
-  term
-}
-
-# A phylogenetic term without its non-phylogenetic partner (pglmm_compare()),
-# reported as the default code does: a term with one value per observation
-# (s2n), with the estimates of the species in the data
-pglmm_sparse_term_phylo_only <- function(ctx, rt) {
-  n <- ctx$n
-  lhs <- rt$lhs
-  group.name <- rt$group
-  if (lhs != "1") phyr_abort("Only intercepts of phylogenetic terms, e.g. (1 | sp__), are allowed here.")
-  group.factor <- pglmm_sparse_group(ctx, group.name)
-  tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
-  col <- match(as.character(group.factor), tree.info$tip.label)
-  first <- !duplicated(col)
-  labels <- data.frame(as.character(group.factor)[first], stringsAsFactors = FALSE)
-  names(labels) <- group.name
-  term <- list(
-    name = rt$name, group = group.name, lhs = lhs, phy = TRUE, nested = TRUE,
-    repulsion = FALSE,
-    Z = Matrix::sparseMatrix(i = seq_len(n), j = col, x = 1, dims = c(n, nrow(tree.info$Q))),
-    Q = tree.info$Q, logdetQ = tree.info$logdetQ, aux = list(),
-    labels = labels, pick = col[first], mean.diag = mean(tree.info$tip.var[col])
-  )
-  flow.var <- if (ctx$flow) pglmm_sparse_flow_var(ctx, group.name, TRUE)
-  if (!is.null(flow.var)) {
-    term$flow <- list(D = flow.var$D, C = flow.var$C, labels = flow.var$labels,
-                      len.scale = flow.var$len.scale,
-                      Dlev = flow.var$D[first, , drop = FALSE])
-  }
-  term
-}
-
-# A term of one group variable, with (e.g. 1|sp__, x|sp__) or without (e.g.
-# 1|site, x|sp) its phylogeny or covariance matrix
-pglmm_sparse_term_simple <- function(ctx, rt) {
-  n <- ctx$n
-  lhs <- rt$lhs
-  group.name <- rt$group
-  group.factor <- pglmm_sparse_group(ctx, group.name)
-  covariate <- if (lhs == "1") rep(1, n) else as.numeric(ctx$data[[lhs]])
-  if (!rt$phy) {
-    return(list(
-      name = rt$name, group = group.name, lhs = lhs, phy = FALSE, nested = FALSE,
-      Z = Matrix::sparseMatrix(i = seq_len(n), j = as.integer(group.factor), x = covariate,
-                               dims = c(n, nlevels(group.factor))),
-      Q = Matrix::Diagonal(nlevels(group.factor)), logdetQ = 0, labels = levels(group.factor),
-      n.levels = nlevels(group.factor), mean.diag = 1
-    ))
-  }
-  tree.info <- pglmm_sparse_tree(ctx, group.name, group.factor)
-  n.nodes <- nrow(tree.info$Q)
-  term <- list(
-    name = rt$name, group = group.name, lhs = lhs, phy = TRUE, nested = FALSE,
-    Z = Matrix::sparseMatrix(i = seq_len(n), j = match(as.character(group.factor), tree.info$tip.label),
-                             x = covariate, dims = c(n, n.nodes)),
-    Q = tree.info$Q, logdetQ = tree.info$logdetQ,
-    # the estimates are reported in the order of the levels, then internal nodes
-    labels = tree.info$node.label, n.levels = nlevels(group.factor),
-    level.order = match(levels(group.factor), tree.info$tip.label), mean.diag = tree.info$mean.diag
-  )
-  flow.var <- if (ctx$flow) pglmm_sparse_flow_var(ctx, group.name, TRUE)
-  if (!is.null(flow.var)) {
-    # Dlev: the rows of the levels (in the order of the levels), without
-    # the covariate of slopes
-    term$flow <- list(D = Matrix::Diagonal(x = covariate) %*% flow.var$D, C = flow.var$C,
-                      labels = flow.var$labels, len.scale = flow.var$len.scale,
-                      Dlev = tree.info$F[match(levels(group.factor), tree.info$tip.label), , drop = FALSE])
-  }
-  term
-}
-
 # Everything that does not depend on theta, for the profiled likelihood.
 # Terms with repulsion have auxiliary variables (see pglmm_sparse_terms()):
 # the matrix factorized is then K = [M0, C; C', -B], with M = M0 + C B^-1 C'
@@ -720,32 +53,48 @@ pglmm_sparse_term_simple <- function(ctx, rt) {
 # most one non-zero value for each term, so the map is built from the pairs of
 # terms, without forming Z' diag(w) Z for each value of the weights w.
 # Linear map A of the columns of X used for the computations, Xs = X A: the
-# columns other than the intercept are centred (when X has an intercept) and
-# scaled to a standard deviation of one (to a root mean square of one without
-# an intercept). The normal equations square the condition number of X, so
+# columns other than the intercept are centred (when X has an intercept, or
+# when some of its columns of 0 and 1 add up to one, as those of the factor g in
+# ~ 0 + g + x) and scaled to a standard deviation of one (those not centred: to
+# a root mean square of one). The normal equations square the condition number of X, so
 # that covariates with a large mean (e.g. years, or coordinates in metres) give
 # inaccurate or singular X' V^-1 X otherwise. The coefficients of X are A b,
 # with b those of Xs, and log|X' V^-1 X| = log|Xs' V^-1 Xs| - 2 log|det A|.
-# Returns A, logdetA (log|det A|) and intercept.col (the column of the intercept, NA if
-# none).
+# Returns A, logdetA (log|det A|) and ones (the coefficients that make a
+# constant of one, X %*% ones = 1; NULL if none).
 pglmm_x_cond <- function(X) {
   p <- ncol(X)
   A <- diag(p)
-  intercept.col <- NA_integer_
-  if (p == 0 || nrow(X) < 2) return(list(A = A, logdetA = 0, int = intercept.col))
-  ones <- which(apply(X, 2, function(x) all(x == 1)))
-  if (length(ones)) intercept.col <- ones[1]
+  if (p == 0 || nrow(X) < 2) return(list(A = A, logdetA = 0, ones = NULL))
+  ones <- pglmm_x_ones(X)
+  intercept.col <- if (sum(ones != 0) == 1) which(ones != 0)
   logdetA <- 0
   for (j in setdiff(seq_len(p), intercept.col)) {
     x <- X[, j]
-    center <- if (is.na(intercept.col)) 0 else mean(x)
+    # (the columns that add up to one are not centred)
+    center <- if (is.null(ones) || ones[j] != 0) 0 else mean(x)
     sd.x <- sqrt(mean((x - center)^2))
     if (!is.finite(sd.x) || sd.x <= 0) next
     A[j, j] <- 1 / sd.x
-    if (!is.na(intercept.col)) A[intercept.col, j] <- -center / sd.x
+    if (center != 0) A[, j] <- A[, j] - ones * center / sd.x
     logdetA <- logdetA - log(sd.x)
   }
-  list(A = A, logdetA = logdetA, int = intercept.col)
+  list(A = A, logdetA = logdetA, ones = ones)
+}
+
+# The coefficients with which the columns of X make a constant of one (NULL if
+# none): the intercept, or columns of 0 and 1
+pglmm_x_ones <- function(X) {
+  ones <- numeric(ncol(X))
+  constant <- which(apply(X, 2, function(x) all(x == 1)))
+  if (length(constant)) return(replace(ones, constant[1], 1))
+  binary <- which(apply(X, 2, function(x) all(x == 0 | x == 1)))
+  if (!length(binary)) return(NULL)
+  B <- X[, binary, drop = FALSE]
+  coefs <- qr.coef(qr(B), rep(1, nrow(X)))
+  coefs[is.na(coefs) | abs(coefs) < 1e-10] <- 0
+  if (max(abs(B %*% coefs - 1)) > 1e-10) return(NULL)
+  replace(ones, binary, coefs)
 }
 
 # Coefficients of X from those (bs) of the centred and scaled Xs and response
@@ -754,7 +103,11 @@ pglmm_x_cond <- function(X) {
 pglmm_sparse_B <- function(setup, bs) {
   if (is.null(setup$xA)) return(bs)
   B <- as.vector(setup$xA %*% bs)
-  if (!is.na(setup$xint)) B[setup$xint] <- B[setup$xint] + setup$yc
+  if (!is.null(setup$x.ones)) {
+    B <- B + setup$x.ones * setup$yc
+  } else if (length(setup$xint) && !is.na(setup$xint)) { # (fits of earlier versions)
+    B[setup$xint] <- B[setup$xint] + setup$yc
+  }
   B
 }
 
@@ -782,7 +135,9 @@ pglmm_sparse_set_y <- function(setup, X, y) {
   setup
 }
 
-pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NULL) {
+# (factor = FALSE: without the factorization, whose elimination ordering is most
+# of the time for large meshes, see pglmm_field_reduce())
+pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NULL, factor = TRUE) {
   n <- nrow(X)
   p <- ncol(X)
   Z <- do.call(cbind, lapply(terms, function(z) z$Z))
@@ -797,29 +152,11 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
   prior.w <- if (is.null(prior.weights)) 1 else prior.weights
   A <- if (is.null(prior.weights)) Matrix::crossprod(Z) else Matrix::crossprod(Z, prior.w * Z)
   if (weights) {
-    # column (in Z) and value of each observation for each term
-    off <- cumsum(c(0L, n.cols))
-    col.values <- lapply(seq_along(terms), function(k) {
-      Zt <- as(as(as(terms[[k]]$Z, "generalMatrix"), "CsparseMatrix"), "TsparseMatrix")
-      if (anyDuplicated(Zt@i)) phyr_abort("internal error: more than one value per row in a random term")
-      col <- rep(NA_integer_, n)
-      x <- numeric(n)
-      col[Zt@i + 1L] <- off[k] + Zt@j # 0-based
-      x[Zt@i + 1L] <- Zt@x
-      list(col = col, x = x)
-    })
-    pair.entries <- list()
-    for (k in seq_along(terms)) {
-      for (l in k:length(terms)) {
-        ok <- which(!is.na(col.values[[k]]$col) & !is.na(col.values[[l]]$col))
-        a <- col.values[[k]]$col[ok]
-        b <- col.values[[l]]$col[ok]
-        pair.entries[[length(pair.entries) + 1]] <- list(i = pmin(a, b), j = pmax(a, b), row = ok,
-                                     x = col.values[[k]]$x[ok] * col.values[[l]]$x[ok])
-      }
-    }
-    pair.entries <- list(i = unlist(lapply(pair.entries, `[[`, "i")), j = unlist(lapply(pair.entries, `[[`, "j")),
-               row = unlist(lapply(pair.entries, `[[`, "row")), x = unlist(lapply(pair.entries, `[[`, "x")))
+    # the products of the values of Z of each pair of its nonzeros in the same
+    # row (an observation), on the upper triangle of Z'Z: one value per row
+    # for most terms, several for spatial terms (the nodes of the triangle of
+    # the mesh of a site)
+    pair.entries <- pglmm_sparse_row_pairs(Z)
   }
   logdetB <- 0
   term.of.col.all <- term.of.col # term of all columns, including auxiliary ones
@@ -880,7 +217,7 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
   if (!is.null(Y)) {
     x.scaling <- pglmm_x_cond(X)
     X <- X %*% x.scaling$A
-    if (!is.na(x.scaling$int)) {
+    if (!is.null(x.scaling$ones)) {
       Y.center <- mean(Y)
       Y <- Y - Y.center
     }
@@ -890,9 +227,8 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
   # supernodal LL' factorizations (several times faster than simplicial
   # ones for large models), simplicial LDL' ones for auxiliary variables
   # (K is indefinite)
-  L <- Matrix::Cholesky(M, perm = TRUE, LDL = use.ldl, super = !use.ldl)
-  M@factors <- list() # Cholesky() caches the factorization in M
-  list(
+  L <- if (factor) pglmm_cholesky_M(M, use.ldl)
+  setup <- list(
     n = n, p = p, q = q, qa = q.aux, Z = Z, term.of.col = term.of.col,
     M = M, qx = Q.values, ax = A.values, wmap = wmap, ti = as.integer(term.of.col.all[rows.M + 1L]), tj = as.integer(term.of.col.all[cols.M + 1L]),
     ldl = use.ldl,
@@ -903,12 +239,14 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
     wa.ia = ifelse(rows.M[A.entries] == cols.M[A.entries], 1, 2) * A.values[A.entries],
     wmap.ia = if (weights) wmap[A.entries, , drop = FALSE],
     cols = split(seq_len(q), factor(term.of.col, levels = seq_along(terms))),
-    L = L, inv.pos = pglmm_sparse_inv_pos(L, rows.M[A.entries], cols.M[A.entries]),
+    L = L, inv.pos = if (factor) pglmm_sparse_inv_pos(L, rows.M[A.entries], cols.M[A.entries]),
     logdetQ = sum(vapply(terms, function(z) z$logdetQ, 1)) + logdetB,
     ZtXY = as.matrix(Matrix::crossprod(Z, prior.w * XY)), XYtXY = crossprod(XY, prior.w * XY),
     prior.w = prior.weights, wconst = if (is.null(prior.weights)) 0 else 0.5 * sum(log(prior.weights)),
-    xA = x.scaling$A, xint = x.scaling$int, logdetA = if (is.null(x.scaling)) 0 else x.scaling$logdetA, yc = Y.center
+    xA = x.scaling$A, x.ones = x.scaling$ones, logdetA = if (is.null(x.scaling)) 0 else x.scaling$logdetA, yc = Y.center
   )
+  # dense factorizations when they are faster (pglmm_dense_choose())
+  if (factor) pglmm_dense_choose(setup) else setup
 }
 
 # Entries of M^-1 (or of K^-1 with auxiliary variables) at the positions
@@ -917,6 +255,7 @@ pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NUL
 # src/sparse_inverse.cpp), which includes the pattern of M. It costs about as
 # much as the factorization.
 pglmm_sparse_inv_at <- function(L, i, j) {
+  if (inherits(L, "pglmm_dense_factor")) return(pglmm_dense_inv_at(L, i, j))
   inv.perm <- integer(length(L@perm))
   inv.perm[L@perm + 1L] <- seq_along(L@perm) - 1L # position of each row of M in the factor
   if (methods::is(L, "dCHMsuper")) {
@@ -967,6 +306,15 @@ pglmm_sptmv <- function(A, v) {
   }
 }
 
+# A' B for a sparse matrix A and a dense matrix B (a base matrix), as above
+pglmm_sptmm <- function(A, B) {
+  if (inherits(A, "dgCMatrix")) {
+    csc_tmm_cpp(A@p, A@i, A@x, A@Dim[1], B)
+  } else {
+    as.matrix(Matrix::crossprod(A, B))
+  }
+}
+
 # Values of M = Q + Theta A Theta on its pattern, for the standard deviations
 # theta of the terms, with the values A.values of A (Z'Z, or Z' W Z)
 pglmm_sparse_mvals <- function(setup, theta, A.values = setup$ax) {
@@ -984,32 +332,63 @@ pglmm_sparse_inv_ia <- function(L, setup) {
   }
 }
 
+# The number of operations of a factorization L (the sum of the squared numbers
+# of entries of its columns; an approximation for the supernodal ones)
+pglmm_factor_ops <- function(L) {
+  if (methods::is(L, "dCHMsuper")) sum(diff(L@super) * as.numeric(diff(L@pi))^2) else sum(as.numeric(L@nz)^2)
+}
+
+# Factorization of M with its symbolic part. CHOLMOD orders the columns to have
+# few entries in the factor (approximate minimum degree), and breaks the many
+# ties of these matrices (one copy of the phylogeny per site) by the order in
+# which the columns are given. With the columns of M in the reverse order (the
+# internal nodes before the tips), the factor of models with nested terms
+# usually needs 1.4 to 4 times fewer operations, and up to 20 times fewer
+# (2000 species at 20 sites), but not always. So large matrices are ordered
+# both ways, and the ordering with fewer operations is kept: it costs about one
+# more evaluation of the likelihood. The permutation of the reversed matrix is
+# written as one of M, so that update(L, M) and the other uses of L need
+# nothing else.
+pglmm_cholesky_M <- function(M, ldl = FALSE, min.ops = 1e7) {
+  M@factors <- list() # not a factorization cached in M for other values of M@x
+  L <- Matrix::Cholesky(M, perm = TRUE, LDL = ldl, super = !ldl)
+  ops <- pglmm_factor_ops(L)
+  if (ops < min.ops) return(L)
+  reversed <- rev(seq_len(ncol(M)))
+  L.reversed <- Matrix::Cholesky(Matrix::forceSymmetric(M[reversed, reversed]), perm = TRUE, LDL = ldl, super = !ldl)
+  if (pglmm_factor_ops(L.reversed) >= ops) return(L)
+  L.reversed@perm <- reversed[L.reversed@perm + 1L] - 1L
+  L.reversed
+}
+
 # Factorization of M (with the values of setup$M replaced), from the symbolic
 # factorization setup$L, which fitted models do not keep (pglmm_sparse_keep())
 pglmm_sparse_factor <- function(setup, M) {
+  if (isTRUE(setup$dense)) return(pglmm_dense_factor(setup, M))
   if (is.null(setup$L)) {
-    use.ldl <- isTRUE(setup$ldl)
-    # not the factorization cached in M for other values of M@x
-    M@factors <- list()
-    Matrix::Cholesky(M, perm = TRUE, LDL = use.ldl, super = !use.ldl)
+    pglmm_cholesky_M(M, isTRUE(setup$ldl))
   } else {
     Matrix::update(setup$L, M)
   }
 }
 
-# setup (pglmm_sparse_setup()) as kept in fitted models: without the
-# factorization, as large as the rest of setup for large models
-pglmm_sparse_keep <- function(setup) {
-  setup$L <- NULL
-  setup$inv.pos <- NULL
-  setup
+# setup (pglmm_sparse_setup()) of the terms terms (with the fields fields) as
+# kept in fitted models: only the parts it can be built from again
+# (pglmm_setup_parts(), pglmm_fit_setup()), without the factorization, the
+# matrix M and the maps of its entries, most of the size of the fits. (Those
+# with reduced terms already have only the parts.)
+pglmm_sparse_keep <- function(setup, terms, X, fields = list(), weights = FALSE, prior.weights = NULL) {
+  if (!is.null(setup$parts)) return(setup)
+  out <- pglmm_setup_parts(X, terms, fields, weights = weights, prior.weights = prior.weights)
+  out$dense <- isTRUE(setup$dense) # (the choice of pglmm_dense_choose())
+  out
 }
 
 # setup with the symbolic factorization L (computed again when it was dropped
 # by pglmm_sparse_keep()), and the positions in L of the entries of M^-1
 # needed by the gradients (pglmm_sparse_inv_ia())
 pglmm_sparse_with_L <- function(setup) {
-  if (is.null(setup$L)) {
+  if (is.null(setup$L) && !isTRUE(setup$dense)) {
     setup$L <- pglmm_sparse_factor(setup, setup$M)
     setup$inv.pos <- pglmm_sparse_inv_pos(setup$L, setup$mi[setup$ia], setup$mj[setup$ia])
   }
@@ -1019,13 +398,17 @@ pglmm_sparse_with_L <- function(setup) {
 # M^-1 R, with the factorization L of M (or of K, with auxiliary variables)
 pglmm_sparse_solve <- function(L, setup, R) {
   R <- as.matrix(R)
+  if (inherits(L, "pglmm_dense_factor")) return(pglmm_dense_solve(L, R))
   if (setup$qa > setup$q) R <- rbind(R, matrix(0, setup$qa - setup$q, ncol(R)))
-  as.matrix(Matrix::solve(L, R, system = "A"))[seq_len(setup$q), , drop = FALSE]
+  out <- Matrix::solve(L, R, system = "A")
+  out <- if (inherits(out, "dgeMatrix")) array(out@x, out@Dim) else as.matrix(out)
+  if (setup$qa > setup$q) out[seq_len(setup$q), , drop = FALSE] else out
 }
 
 # Pieces of the likelihood for a value of theta (standard deviations of the
 # random terms, relative to the residual standard deviation)
 pglmm_sparse_eval <- function(theta, setup) {
+  if (!is.null(setup$balanced)) return(pglmm_balanced_eval(theta, setup))
   M <- setup$M
   M@x <- pglmm_sparse_mvals(setup, theta)
   L <- pglmm_sparse_factor(setup, M)
@@ -1033,26 +416,32 @@ pglmm_sparse_eval <- function(theta, setup) {
   Minv.R <- pglmm_sparse_solve(L, setup, R)
   # G = [X Y]' V^-1 [X Y]
   G <- setup$XYtXY - crossprod(R, Minv.R)
+  # log|det K| from D of the LDL' factorization (negative for auxiliary variables)
+  logdetM <- if (isTRUE(setup$ldl)) {
+    sum(log(abs(Matrix::diag(L))))
+  } else {
+    pglmm_factor_logdet(L)
+  }
+  c(list(L = L), pglmm_sparse_gls(G, setup), list(
+    logdetV = logdetM - setup$logdetQ,
+    U = Minv.R # M^-1 R, for the gradient
+  ))
+}
+
+# The fixed effects and the residual sum of squares from G = [X Y]' V^-1 [X Y]
+pglmm_sparse_gls <- function(G, setup) {
   p <- setup$p
   cols.X <- seq_len(p)
   XiVX <- G[cols.X, cols.X, drop = FALSE]
   XiVY <- G[cols.X, p + 1L]
   B.scaled <- solve(XiVX, XiVY)
-  # log|det K| from D of the LDL' factorization (negative for auxiliary variables)
-  logdetM <- if (isTRUE(setup$ldl)) {
-    sum(log(abs(Matrix::diag(L))))
-  } else {
-    as.numeric(Matrix::determinant(L, sqrt = FALSE)$modulus)
-  }
   # (XiVX and B.scaled: for the centred and scaled Xs and Y of pglmm_sparse_setup();
   # B and logdetXiVX: for X and Y)
   list(
-    L = L, B = pglmm_sparse_B(setup, B.scaled), Bs = B.scaled, XiVX = XiVX,
+    B = pglmm_sparse_B(setup, B.scaled), Bs = B.scaled, XiVX = XiVX,
     logdetXiVX = as.numeric(determinant(XiVX)$modulus) -
       2 * (if (is.null(setup$logdetA)) 0 else setup$logdetA),
-    rss = G[p + 1L, p + 1L] - sum(XiVY * B.scaled), # H' V^-1 H
-    logdetV = logdetM - setup$logdetQ,
-    U = Minv.R # M^-1 R, for the gradient
+    rss = G[p + 1L, p + 1L] - sum(XiVY * B.scaled) # H' V^-1 H
   )
 }
 
@@ -1097,14 +486,17 @@ pglmm_sum_by <- function(x, g, k) {
 # log|X' V^-1 X| (REML). With s2, the gradient of minus the log-likelihood
 # (up to a constant) at the residual variance s2 instead of its estimate
 # (with the residual variance profiled out), for confint().
-pglmm_sparse_LL_grad <- function(theta, setup, evaluation, REML, s2 = NULL) {
+pglmm_sparse_LL_grad <- function(theta, setup, evaluation, REML, s2 = NULL, Minv.ia = NULL) {
+  if (!is.null(setup$balanced)) return(pglmm_balanced_grad(theta, setup, evaluation, REML, s2))
   n <- setup$n
   p <- setup$p
   n.terms <- length(theta)
   cols.X <- seq_len(p)
   col.Y <- p + 1L
   entry.terms <- pglmm_sparse_ia_terms(setup)
-  dlogdetM <- sparse_trace_terms_cpp(pglmm_sparse_inv_ia(evaluation$L, setup), entry.terms$wa, entry.terms$ti, entry.terms$tj,
+  # (Minv.ia: the entries of M^-1 on the pattern of A, when already computed)
+  if (is.null(Minv.ia)) Minv.ia <- pglmm_sparse_inv_ia(evaluation$L, setup)
+  dlogdetM <- sparse_trace_terms_cpp(Minv.ia, entry.terms$wa, entry.terms$ti, entry.terms$tj,
                                      as.numeric(theta))
   U <- evaluation$U
   A.theta.U <- as.matrix(setup$Asym %*% (theta[setup$term.of.col] * U))
@@ -1126,6 +518,46 @@ pglmm_sparse_LL_grad <- function(theta, setup, evaluation, REML, s2 = NULL) {
   }, 1)
 }
 
+# Approximate Hessian of pglmm_sparse_LL() over theta and the parameters of the
+# fields (in the order of pglmm_field_par()), from evaluation =
+# pglmm_sparse_eval(): the average information (Gilmour, Thompson and Cullis
+# 1995; see also pglmm_laplace_curvature()) of the likelihood with the residual
+# variance profiled out, s2 = rss / m (m = n, or n - p with REML):
+#   I_kl = (q_k' P q_l / s2 - (q_k' P y) (q_l' P y) / (m s2^2)) / 2,
+# with q_k = dV_k P y = Z c_k: c_k = 2 D_k v for theta_k and - Theta Q^-1 dQ v
+# for the parameters of fields, v = M^-1 Theta Z' (y - X b). The products
+# with q_k only need those of setup (A = Z'Z and Z'[X Y]) and one solve with M.
+# NULL when it is not available for a field.
+pglmm_sparse_LL_info <- function(theta, setup, evaluation, REML, fields = list()) {
+  if (!is.null(setup$balanced)) return(pglmm_balanced_info(theta, setup, evaluation, REML))
+  n.terms <- length(theta)
+  p <- setup$p
+  cols.X <- seq_len(p)
+  B <- evaluation$Bs
+  theta.col <- theta[setup$term.of.col]
+  v <- evaluation$U[, p + 1L] - as.vector(evaluation$U[, cols.X, drop = FALSE] %*% B)
+  c.terms <- vapply(seq_len(n.terms), function(k) {
+    out <- numeric(setup$q)
+    out[setup$cols[[k]]] <- 2 * v[setup$cols[[k]]]
+    out
+  }, numeric(setup$q))
+  c.fields <- pglmm_field_directions(fields, setup, v)
+  if (is.null(c.fields)) return(NULL)
+  C <- cbind(matrix(c.terms, ncol = n.terms), -theta.col * c.fields$Qi.dQv)
+  AC <- as.matrix(setup$Asym %*% C)
+  R <- theta.col * AC
+  XtC <- crossprod(setup$ZtXY, C) # [X Y]' q
+  # [X Y]' V^-1 q and q' V^-1 q
+  XVq <- XtC - crossprod(evaluation$U, R)
+  qVq <- crossprod(C, AC) - crossprod(R, pglmm_sparse_solve(evaluation$L, setup, R))
+  XVq.X <- XVq[cols.X, , drop = FALSE]
+  qPq <- qVq - crossprod(XVq.X, solve(evaluation$XiVX, XVq.X))
+  qPy <- XVq[p + 1L, ] - as.vector(crossprod(XVq.X, B))
+  m <- if (REML) setup$n - p else setup$n
+  s2 <- evaluation$rss / m
+  0.5 * (qPq / s2 - tcrossprod(qPy) / (m * s2^2))
+}
+
 # Lower bound of the scaled variances optimized with analytic gradients:
 # d/dv = d/dtheta / (2 theta) cannot be computed at theta = 0, but it is
 # accurate for tiny theta (the limit at zero, to 1e-7 relative or better in
@@ -1142,583 +574,9 @@ pglmm_var_snap <- function(v) {
 # analytic gradient gradient(x) (pglmm_laplace_optim(); it gives NA for the
 # coordinates whose derivative is computed by finite differences). fn and gradient
 # share the evaluation at x through an environment, so that the gradient does
-# not refactorize.
-pglmm_grad_optim <- function(fn, gradient, x0, lower, control) {
-  pglmm_laplace_optim(fn, x0, lower, control, grad = gradient)
-}
-
-# Pairs of positions (in terms) of a phylogenetic term and its
-# non-phylogenetic partner, e.g. 1|sp and 1|sp__ (non-nested terms): by name
-# (formula terms), or else by content (random.effects lists, whose terms have
-# the names of the list): a non-phylogenetic, non-nested term with the same
-# covariate on the same rows and the same groups of rows
-pglmm_sparse_pairs <- function(terms) {
-  nm <- names(terms)
-  out <- list()
-  used <- integer(0)
-  for (k in seq_along(terms)) {
-    z <- terms[[k]]
-    if (isTRUE(z$phy) && !isTRUE(z$nested)) {
-      l <- match(paste0(z$lhs, "|", z$group), nm)
-      if (is.na(l) || isTRUE(terms[[l]]$phy) || isTRUE(terms[[l]]$nested)) {
-        l <- NA_integer_
-        for (j in setdiff(seq_along(terms), c(k, used))) {
-          if (!isTRUE(terms[[j]]$phy) && !isTRUE(terms[[j]]$nested) &&
-              pglmm_same_groups(z$Z, terms[[j]]$Z)) {
-            l <- j
-            break
-          }
-        }
-      }
-      if (!is.na(l)) {
-        out[[length(out) + 1]] <- c(l, k)
-        used <- c(used, l)
-      }
-    }
-  }
-  out
-}
-
-# Whether the design matrices Z1 and Z2 of two non-nested terms (one value of
-# the covariate per row, in the column of its level) have the same covariate
-# on the same rows, and levels that correspond one to one
-pglmm_same_groups <- function(Z1, Z2) {
-  if (is.null(Z1) || is.null(Z2) || nrow(Z1) != nrow(Z2)) return(FALSE)
-  trip <- function(Z) {
-    z.trip <- Matrix::summary(as(as(Z, "generalMatrix"), "CsparseMatrix"))
-    z.trip[order(z.trip$i), c("i", "j", "x")]
-  }
-  a <- trip(Z1)
-  b <- trip(Z2)
-  if (nrow(a) != nrow(b) || anyDuplicated(a$i) || !identical(as.integer(a$i), as.integer(b$i)) ||
-      !isTRUE(all.equal(a$x, b$x))) {
-    return(FALSE)
-  }
-  na <- length(unique(a$j))
-  na == length(unique(b$j)) && na == nrow(unique(cbind(a$j, b$j)))
-}
-
-# Local optimization run(x0) (a function returning the result of nlminb()),
-# restarted from the "corners" of each pair of positions in pairs (the
-# variances of a phylogenetic term and its non-phylogenetic partner, on the
-# same scale, see pglmm_sparse_pairs()). These two terms are nearly
-# confounded (one value per species, with or without phylogenetic
-# covariance), and the likelihood can have a local optimum with both
-# variances, and a better one with one of them at zero (or the reverse),
-# separated by a barrier. The corners give the sum of the two variances to
-# one of them; the corner the solution is already at is skipped. Each corner
-# is first screened with a few iterations (run(x, iter.max)): the optimization
-# goes on only if it is then already better than the best solution (in our
-# checks, two iterations from the right corner were enough to get below a
-# local optimum, while the runs from the other corners went back to it in 15
-# to 20 iterations; with 120 simulated data sets of 200 species and
-# gaussian, binomial and poisson models, REML, ML and PQL, screening with 2
-# iterations gave the same fits as with 4, and one iteration missed an
-# optimum better by 0.38).
-#
-# With zeros = TRUE, each variance at zero is then checked for a better
-# optimum inside: the likelihood can have a small local optimum at zero,
-# separated by a low barrier from the global one, and a long first step of
-# nlminb() from the starting value can land in it (gaussian ML fits of
-# pglmm_compare(sparse = TRUE): 6 of 80 simulated data sets of 100 and 300
-# species, with log-likelihoods lower by 0.5 to 25 than those of
-# phylolm::phylolm()). The optimization is run for 3 iterations (run(x, 3))
-# from the variance at x0 / 10, ..., x0 / 10^4, and restarted from the best of
-# them if it is better than the solution.
-#
-# The best solution is returned, with the total number of evaluations of the
-# function.
-pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2, zeros = TRUE,
-                                var.idx = seq_along(x0)) {
-  best <- run(x0)
-  n.eval <- best$evaluations[["function"]]
-  for (pair.entries in pairs) {
-    # When one variance of the pair is at zero or small (under 10% of their
-    # sum), the corners are also tried with 4 and 16 times the sum: the other
-    # optimum can be far beyond it (in the simulations of Williams et al. 2025,
-    # 25 species with 30 observations each, a phylogenetic variance of 1.38 for
-    # a sum of 0.27, 1.1 log-likelihood units better), and a run from the sum
-    # goes back to the solution.
-    pair.par <- best$par[pair.entries[1:2]]
-    scales <- if (min(pair.par) <= 0.1 * sum(pair.par)) c(1, 4, 16) else 1
-    for (side in 1:2) for (scale in scales) {
-      x <- best$par
-      s <- x[pair.entries[1]] + x[pair.entries[2]]
-      zero <- pair.entries[3 - side]
-      if (s <= 1e-8 || x[zero] <= lower * (1 + 1e-8)) next
-      x[pair.entries[side]] <- s * scale
-      x[zero] <- lower
-      trial <- run(x, screen)
-      n.eval <- n.eval + trial$evaluations[["function"]]
-      if (trial$objective < best$objective) {
-        trial <- run(trial$par)
-        n.eval <- n.eval + trial$evaluations[["function"]]
-        if (trial$objective < best$objective) best <- trial
-      }
-    }
-  }
-  if (zeros) {
-    # (var.idx: the positions of the variances in x, e.g. after the fixed
-    # effects of the joint ML fits of the Laplace approximation)
-    for (k in intersect(which(best$par <= lower * (1 + 1e-8) & x0 > 10 * lower), var.idx)) {
-      cand <- lapply(x0[k] * 10^-(1:4), function(v) {
-        x <- best$par
-        x[k] <- v
-        x
-      })
-      # (3 iterations from each candidate: one evaluation missed optima just
-      # inside the boundary, 0.2 log-likelihood units better, in those simulations)
-      cand.fits <- lapply(cand, run, iter.max = 3)
-      n.eval <- n.eval + sum(vapply(cand.fits, function(trial) trial$evaluations[["function"]], 1))
-      obj <- vapply(cand.fits, function(trial) trial$objective, 1)
-      j <- which.min(obj)
-      if (length(j) && obj[j] < best$objective - 1e-8 * (abs(best$objective) + 1)) {
-        trial <- run(cand[[j]])
-        n.eval <- n.eval + trial$evaluations[["function"]]
-        if (trial$objective < best$objective) best <- trial
-      }
-    }
-  }
-  best$evaluations[["function"]] <- n.eval
-  best
-}
-
-# Binomial and poisson models (PQL) ----
-#
-# Each step of the penalized quasi-likelihood fit is a gaussian model for the
-# working response z with V = W^-1 + s2_obs I + Z G Z' (W: the working
-# weights, s2_obs: the variance of the observation-level term 1|obs, if any;
-# no residual variance to profile out). The diagonal part is folded into the
-# weights w.tilde = 1 / (1 / w + s2_obs), and with u ~ N(0, Theta Q^-1 Theta)
-# (Theta: standard deviations of the terms, not relative ones),
-#   M = Q + Theta Z' Wt Z Theta,
-#   V^-1 = Wt - Wt Z Theta M^-1 Theta Z' Wt,
-#   log|V| = log|M| - log|Q| - sum(log(w.tilde)).
-# The pattern of M is that of the gaussian model: only its values change with
-# the weights (see pglmm_sparse_setup(weights = TRUE)).
-
-# weighted pieces for the standard deviations sd.terms (terms, then 1|obs if
-# has.obs) and the working weights w: the factorization L of M, and
-# G = [X R]' V^-1 [X R] for the columns XR (n by k). With full = TRUE,
-# also Minv.R = M^-1 Theta Z' diag(w.tilde) XR and w.tilde.
-pglmm_sparse_weval <- function(sd.terms, setup, w, XR, has.obs, full = FALSE) {
-  n.terms <- length(sd.terms) - has.obs
-  theta <- abs(sd.terms[seq_len(n.terms)])
-  w.tilde <- if (has.obs) w / (1 + sd.terms[n.terms + 1]^2 * w) else w
-  M <- setup$M
-  ZtWZ.values <- as.vector(setup$wmap %*% w.tilde) # values of Z' Wt Z on the pattern of M
-  M@x <- pglmm_sparse_mvals(setup, theta, ZtWZ.values)
-  L <- pglmm_sparse_factor(setup, M)
-  w.tilde.XR <- w.tilde * XR
-  Zt.W.XR <- as.matrix(Matrix::crossprod(setup$Z, w.tilde.XR))
-  R <- theta[setup$term.of.col] * Zt.W.XR
-  Minv.R <- pglmm_sparse_solve(L, setup, R)
-  G <- crossprod(XR, w.tilde.XR) - crossprod(R, Minv.R)
-  logdetM <- if (isTRUE(setup$ldl)) {
-    sum(log(abs(Matrix::diag(L))))
-  } else {
-    as.numeric(Matrix::determinant(L, sqrt = FALSE)$modulus)
-  }
-  # (the weights of the Laplace approximation, used for the conditional
-  # variances, can be negative where the log density is not concave: V is then
-  # not a covariance matrix, and log|V| is not used)
-  out <- list(L = L, G = G, logdetV = if (all(w.tilde > 0)) logdetM - setup$logdetQ - sum(log(w.tilde)) else NaN)
-  if (full) {
-    out$MiR <- Minv.R
-    out$wt <- w.tilde
-    out$th <- theta
-    out$aw <- ZtWZ.values
-    out$ZW <- Zt.W.XR
-  }
-  out
-}
-
-# The same function to minimize as pglmm_LL_cpp() (the variance step of PQL):
-# 0.5 * (log|V| + H' V^-1 H + log|X' V^-1 X| (REML)), from the pieces evaluation of
-# pglmm_sparse_weval() (NULL if the evaluation failed)
-pglmm_sparse_glmm_LL_value <- function(evaluation, REML) {
-  if (is.null(evaluation)) return(1e10)
-  p <- ncol(evaluation$G) - 1L
-  cols.X <- seq_len(p)
-  LL <- 0.5 * (evaluation$logdetV + evaluation$G[p + 1L, p + 1L])
-  if (REML) LL <- LL + 0.5 * as.numeric(determinant(evaluation$G[cols.X, cols.X, drop = FALSE])$modulus)
-  if (!is.finite(LL)) LL <- 1e10
-  LL
-}
-
-pglmm_sparse_glmm_LL <- function(sd.terms, setup, w, XH, REML, has.obs, verbose = FALSE) {
-  evaluation <- tryCatch(pglmm_sparse_weval(sd.terms, setup, w, XH, has.obs), error = function(e) NULL)
-  LL <- pglmm_sparse_glmm_LL_value(evaluation, REML)
-  if (verbose) show(c(LL, sd.terms))
-  LL
-}
-
-# Gradient of pglmm_sparse_glmm_LL() over the standard deviations of the terms
-# and the variance s2 of 1|obs (if any), from evaluation = pglmm_sparse_weval(full =
-# TRUE), as pglmm_sparse_LL_grad() with A = Z' Wt Z and R = Theta Z' Wt [X H]
-# (H is not profiled out here). For s2, with d wt / d s2 = -wt^2:
-#   d log|V| / d s2 = tr(M^-1 Theta Z' diag(-w.tilde^2) Z Theta) + sum(wt),
-#   dG = -[X H]' diag(w.tilde^2) [X H] - d.R' U - U' d.R + U' dM U,
-#   d.R = Theta Z' diag(-w.tilde^2) [X H].
-pglmm_sparse_glmm_LL_grad <- function(evaluation, setup, XH, REML, has.obs) {
-  theta <- evaluation$th
-  n.terms <- length(theta)
-  p <- ncol(XH) - 1L
-  cols.X <- seq_len(p)
-  col.Y <- p + 1L
-  A.entries <- setup$ia
-  entry.terms <- pglmm_sparse_ia_terms(setup)
-  term.i <- entry.terms$ti
-  term.j <- entry.terms$tj
-  z <- setup$amult * pglmm_sparse_inv_ia(evaluation$L, setup)
-  dlogdetM <- sparse_trace_terms_cpp(z, evaluation$aw[A.entries], entry.terms$ti, entry.terms$tj, as.numeric(theta))
-  U <- evaluation$MiR
-  theta.U <- theta[setup$term.of.col] * U
-  A.sym <- setup$Asym
-  A.sym@x <- evaluation$aw[A.entries]
-  A.theta.U <- as.matrix(A.sym %*% theta.U)
-  XiVX.inv <- if (REML) solve(evaluation$G[cols.X, cols.X, drop = FALSE])
-  dfun <- function(dG, dlogdet) {
-    0.5 * (dlogdet + dG[col.Y, col.Y] + (if (REML) sum(XiVX.inv * dG[cols.X, cols.X, drop = FALSE]) else 0))
-  }
-  grad <- vapply(seq_len(n.terms), function(k) {
-    cols.k <- setup$cols[[k]]
-    S <- crossprod(U[cols.k, , drop = FALSE], A.theta.U[cols.k, , drop = FALSE])
-    E <- crossprod(evaluation$ZW[cols.k, , drop = FALSE], U[cols.k, , drop = FALSE])
-    dfun(S + t(S) - E - t(E), dlogdetM[k])
-  }, 1)
-  if (has.obs) {
-    w.tilde2 <- evaluation$wt^2
-    dA.values <- -as.vector(setup$wmap.ia %*% w.tilde2) # values of Z' diag(-w.tilde^2) Z
-    dA.sym <- setup$Asym
-    dA.sym@x <- dA.values
-    d.R <- theta[setup$term.of.col] * as.matrix(Matrix::crossprod(setup$Z, -w.tilde2 * XH))
-    E <- crossprod(d.R, U)
-    dG <- -crossprod(XH, w.tilde2 * XH) - E - t(E) + crossprod(theta.U, as.matrix(dA.sym %*% theta.U))
-    grad <- c(grad, dfun(dG, sum(z * theta[term.i] * theta[term.j] * dA.values) + sum(evaluation$wt)))
-  }
-  grad
-}
-
-# Data of a binomial or poisson model for the sparse and Laplace code: the
-# observation-level term (as in prep_dat_pglmm()): for poisson models and
-# binomial models with more than one trial, unless a nested term without
-# phylogeny already has one level per observation; rows with missing values
-# in the response, predictors, or random terms are dropped.
-pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = FALSE,
-                            re.parsed = NULL) {
-  formula.nobars <- reformulas::nobars(formula)
-  parsed.re <- if (is.null(re.parsed)) pglmm_parse_re(formula, data) else re.parsed
-  # observation-level term (as prep_dat_pglmm()); not with random.effects
-  # lists (re.list = TRUE), which give all the random terms
-  has.obs <- !re.list && pglmm_re_obs(parsed.re$terms, data, formula.nobars, family, add.obs.re)
-  # rows with missing values in the response, predictors, or random terms are dropped
-  data <- data[pglmm_complete_rows(formula, data, parsed.re$vars), , drop = FALSE]
-  mframe <- model.frame(formula.nobars, data = data, na.action = NULL)
-  X <- model.matrix(attr(mframe, "terms"), data = mframe)
-  Y <- model.response(mframe)
-  # a factor response of binomial models: the first level is a failure, the
-  # others successes (as glm()); logical: TRUE is a success
-  if (family == "binomial" && is.factor(Y)) Y <- as.numeric(Y != levels(Y)[1])
-  if (is.logical(Y)) Y <- as.numeric(Y)
-  if (is.matrix(Y) && ncol(Y) == 2) { # success, failure
-    size <- rowSums(Y)
-    Y <- Y[, 1]
-  } else {
-    size <- rep(1, length(Y))
-  }
-  Y <- as.numeric(Y)
-  # prior weights (weights of pglmm()): for binomial models, the numbers of
-  # trials of a proportion as response, as in glm(), so that they go in size;
-  # for the other families, they multiply the log density (wt)
-  prior.weights <- pglmm_prior_weights(data)
-  wt <- NULL
-  if (!is.null(prior.weights)) {
-    if (pglmm_trials_family(family)) {
-      if (any(size != 1)) {
-        phyr_abort("give binomial data either as cbind(successes, failures) or as proportions with ",
-                   "weights (the numbers of trials), not both.")
-      }
-      if (any(Y < 0 | Y > 1)) {
-        phyr_abort("with weights, the response of binomial models should be proportions ",
-                   "(successes / trials, the weights).")
-      }
-      Y <- Y * prior.weights
-      size <- prior.weights
-      # (non-integer numbers of successes: an error of the check of the family)
-    } else {
-      wt <- prior.weights
-    }
-  }
-  # the response is valid for the family (also checked by the Laplace code)
-  spec <- pglmm_family_spec(family)
-  if (!is.null(spec)) spec$check(Y, size)
-  # offset() terms of the formula (NULL if none), used with method = "Laplace"
-  offset <- model.offset(mframe)
-  if (!is.null(offset)) offset <- as.numeric(offset)
-  list(formula.nobars = formula.nobars, data = data, X = X, Y = Y, size = size,
-       has.obs = has.obs, offset = offset, wt = wt, prior.weights = prior.weights)
-}
-
-# Fit a binomial or poisson pglmm (PQL) with the sparse precision matrix of the
-# phylogeny. The PQL loop is the same as in pglmm_engine_dense_pql() (and
-# pglmm_internal_cpp()): the same updates, convergence rules and tolerances.
-pglmm_engine_sparse_pql <- function(model) {
-  data <- model$data
-  s2.init <- model$s2.init
-  B.init <- model$B.init
-  reltol <- pglmm_default_reltol("sparse", model)
-  optimizer <- pglmm_sparse_optimizer(model)
-  model.data <- pglmm_glmm_data(model$formula, data, model$family, model$add.obs.re, re.list = !is.null(model$re.terms),
-                        re.parsed = model$re.parsed)
-  formula.nobars <- model.data$formula.nobars
-  data <- model.data$data
-  X.orig <- model.data$X
-  Y <- model.data$Y
-  size <- model.data$size
-  has.obs <- model.data$has.obs
-  n <- nrow(X.orig)
-  p <- ncol(X.orig)
-  # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
-  # and transformed back at the end: the log-likelihood (with that at zero
-  # variances computed with the same X) needs no correction
-  x.scaling <- pglmm_x_cond(X.orig)
-  X <- X.orig %*% x.scaling$A
-  dimnames(X) <- dimnames(X.orig)
-
-  model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
-                                          model$repulsion, model$phylo_only,
-                                 model$re.terms, model$re.parsed)
-  terms <- model.terms$terms
-  n.terms <- length(terms)
-  nested <- model.terms$nested
-  setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
-  q <- n.terms + has.obs
-
-  if (!is.null(B.init) && length(B.init) != p) {
-    phyr_warn("B.init not correct length, so computed B.init using glm()")
-    B.init <- NULL
-  }
-  if (is.null(B.init)) {
-    B.init <- glm(formula = formula.nobars, data = data, family = model$family, na.action = na.omit)$coefficients
-  }
-  B.init <- matrix(as.numeric(B.init), ncol = 1)
-  B <- solve(x.scaling$A, B.init)
-  # scale factors of the variances (terms, then 1|obs), for nlminb()
-  scale.factors <- c(vapply(terms, function(z) z$mean.diag, 1), if (has.obs) 1)
-  scale.factors[!is.finite(scale.factors) | scale.factors <= 0] <- 1
-  use.grad <- optimizer %in% c("nlminb", "lbfgs")
-  # starting values: 0.25 (by default) for the variances, or with nlminb()
-  # for the variances multiplied by the scale factors
-  sd.terms <- if (is.null(s2.init)) {
-    if (use.grad) sqrt(0.25 / scale.factors) else rep(sqrt(0.25), q)
-  } else {
-    sqrt(pglmm_s2_init(s2.init, q))
-  }
-  s2.init <- sd.terms^2
-
-  linkinv <- if (model$family == "binomial") stats::plogis else exp
-  workW <- function(mu) if (model$family == "binomial") size * mu * (1 - mu) else mu
-  workZ <- function(B, b, mu) {
-    if (model$family == "binomial") {
-      as.vector(X %*% B) + b + (Y / size - mu) / (mu * (1 - mu))
-    } else {
-      as.vector(X %*% B) + b + (Y - mu) / mu
-    }
-  }
-
-  nlopt_algor <- switch(optimizer,
-    "bobyqa" = "NLOPT_LN_BOBYQA", "nelder-mead-nlopt" = , "Nelder-Mead" = "NLOPT_LN_NELDERMEAD",
-    "NLOPT_LN_SBPLX"
-  )
-  lower.bound <- if (nlopt_algor == "NLOPT_LN_BOBYQA") rep(0, q)
-  opts <- list(algorithm = nlopt_algor, ftol_rel = reltol, ftol_abs = reltol,
-               xtol_rel = 1e-6, maxeval = model$maxit)
-
-  b <- rep(0, n)
-  mu <- linkinv(as.vector(X %*% B))
-  tol2 <- model$tol.pql^2
-  est.ss <- sd.terms
-  est.B <- B
-  old.ss <- rep(1e6, q)
-  old.B <- rep(1e6, p)
-  iteration <- 0
-  n.eval <- 0
-  LL <- NA
-  convcode <- 0
-  while ((sum((est.ss - old.ss)^2) > tol2 || sum((est.B - old.B)^2) > tol2) &&
-         iteration <= model$maxit.pql) {
-    old.ss <- est.ss
-    old.B <- est.B
-    iteration.m <- 0
-    est.B.m <- B
-    old.B.m <- rep(1e6, p)
-    # mean component: B and b for the current sd.terms
-    while (sum((est.B.m - old.B.m)^2) > tol2 && iteration.m <= model$maxit.pql) {
-      old.B.m <- est.B.m
-      w <- workW(mu)
-      z <- workZ(B, b, mu)
-      evaluation <- pglmm_sparse_weval(sd.terms, setup, w, cbind(X, z), has.obs, full = TRUE)
-      cols.X <- seq_len(p)
-      B <- solve(evaluation$G[cols.X, cols.X, drop = FALSE], evaluation$G[cols.X, p + 1L])
-      # V^-1 r = Wt (r - Z Theta M^-1 Theta Z' Wt r), r = z - X B;
-      # b = (V - W^-1) V^-1 r = r - V^-1 r / w
-      r <- z - as.vector(X %*% B)
-      v <- evaluation$th[setup$term.of.col] * as.vector(evaluation$MiR[, p + 1L] - evaluation$MiR[, cols.X, drop = FALSE] %*% B)
-      iV.r <- evaluation$wt * (r - as.vector(setup$Z %*% v))
-      b <- r - iV.r / w
-      mu <- linkinv(as.vector(X %*% B) + b)
-      B <- matrix(B, ncol = 1)
-      est.B.m <- B
-      iteration.m <- iteration.m + 1
-      if (model$verbose) show(c(iteration, B))
-      if (any(is.nan(B))) {
-        phyr_abort("Estimation of B failed. Check for lack of variation in Y. You could try with a smaller s2.init, but this might not help.")
-      }
-    }
-    # variance component
-    w <- workW(mu)
-    H <- workZ(B, b, mu) - as.vector(X %*% B)
-    XH <- cbind(X, H)
-    if (use.grad) {
-      # nlminb() with the analytic gradient (pglmm_sparse_glmm_LL_grad()), on
-      # the scale of the variances multiplied by their scale factors, as for
-      # gaussian models (pglmm_engine_sparse_gaussian())
-      cache <- new.env(parent = emptyenv())
-      fn <- function(v) {
-        s <- sqrt(pmax(v, 0) / scale.factors)
-        cache$ev <- NULL # (frees the previous factorization before the next one)
-        evaluation <- tryCatch(pglmm_sparse_weval(s, setup, w, XH, has.obs, full = TRUE), error = function(e) NULL)
-        cache$v <- v
-        cache$ev <- evaluation
-        LL <- pglmm_sparse_glmm_LL_value(evaluation, model$REML)
-        if (model$verbose) show(c(LL, s))
-        LL
-      }
-      gradient <- function(v) {
-        if (!identical(cache$v, v)) fn(v)
-        if (is.null(cache$ev)) return(rep(NA_real_, q))
-        grad <- pglmm_sparse_glmm_LL_grad(cache$ev, setup, XH, model$REML, has.obs)
-        term.idx <- seq_len(n.terms)
-        # d / dv = d / d theta / (2 theta scale.factors) for the terms; d / d s2 for 1|obs
-        grad[term.idx] <- grad[term.idx] / (2 * cache$ev$th * scale.factors[term.idx])
-        grad[!is.finite(grad)] <- NA
-        grad
-      }
-      # lower bound: pglmm_var_lb for the terms, zero for 1|obs (its
-      # derivative is defined at zero)
-      lower <- c(rep(pglmm_var_lb, n.terms), if (has.obs) 0)
-      run <- function(x, iter.max = model$maxit) {
-        pglmm_grad_optim(fn, gradient, pmax(x, lower), lower,
-                         list(rel.tol = reltol, eval.max = model$maxit, iter.max = iter.max))
-      }
-      # the corners of phylogenetic terms and their partners (see
-      # pglmm_optim_corners()) at the first iteration only: the next ones start
-      # from the solution of the previous one
-      corner.fit <- pglmm_optim_corners(run, sd.terms^2 * scale.factors, if (iteration == 0) pglmm_sparse_pairs(terms) else list(),
-                                zeros = iteration == 0)
-      n.eval <- n.eval + corner.fit$evaluations[["function"]]
-      sd.terms <- sqrt(c(pglmm_var_snap(corner.fit$par[seq_len(n.terms)]), corner.fit$par[-seq_len(n.terms)]) / scale.factors)
-      LL <- corner.fit$objective
-      convcode <- corner.fit$convergence
-    } else {
-      corner.fit <- nloptr::nloptr(
-        x0 = sd.terms, eval_f = pglmm_sparse_glmm_LL, lb = lower.bound, opts = opts, setup = setup, w = w, XH = XH,
-        REML = model$REML, has.obs = has.obs, verbose = model$verbose
-      )
-      n.eval <- n.eval + corner.fit$iterations
-      sd.terms <- abs(corner.fit$solution)
-      LL <- corner.fit$objective
-      convcode <- corner.fit$status
-    }
-    if (model$verbose) cat("var part:", iteration, LL, sd.terms, "\n")
-    est.ss <- sd.terms
-    est.B <- B
-    iteration <- iteration + 1
-  }
-  rownames(B) <- colnames(X)
-
-  # final pieces, at the final sd.terms and mu
-  w <- workW(mu)
-  evaluation <- pglmm_sparse_weval(sd.terms, setup, w, cbind(X, H), has.obs, full = TRUE)
-  cols.X <- seq_len(p)
-  B.cov <- solve(evaluation$G[cols.X, cols.X, drop = FALSE])
-  # the fixed effects of the data (X.orig); B and X stay centred and scaled for the
-  # log-likelihood below
-  B.orig <- x.scaling$A %*% B
-  rownames(B.orig) <- colnames(X.orig)
-  B.cov <- as.matrix(x.scaling$A %*% B.cov %*% t(x.scaling$A))
-  dimnames(B.cov) <- list(colnames(X.orig), colnames(X.orig))
-  B.se <- as.matrix(unname(diag(B.cov)))^0.5
-  B.zscore <- B.orig / B.se
-  # conditional modes: u = Theta M^-1 Theta Z' Wt H for the terms, and
-  # s2_obs V^-1 H for 1|obs
-  th.col <- evaluation$th[setup$term.of.col]
-  u <- th.col * evaluation$MiR[, p + 1L]
-  iV.H <- evaluation$wt * (H - as.vector(setup$Z %*% u))
-  u.obs <- if (has.obs) sd.terms[q]^2 * iV.H
-
-  names(sd.terms) <- c(names(terms), if (has.obs) "1|obs")
-  s2 <- sd.terms^2
-  i.nested <- c(which(nested), if (has.obs) q)
-  s2n <- if (length(i.nested)) s2[i.nested] else NULL
-  s2r <- if (any(!nested)) s2[which(!nested)] else NULL
-
-  # log-likelihood, as pglmm_engine_dense_pql()
-  # (on the log scale: plogis(eta) is 0 or 1 for large |eta|, which gave
-  # 0 * log(0) = NaN)
-  eta_hat <- as.vector(X %*% B)
-  if (model$family == "binomial") {
-    logLik.glm <- sum(Y * plogis(eta_hat, log.p = TRUE) + (size - Y) * plogis(-eta_hat, log.p = TRUE) +
-                        lchoose(size, Y))
-  } else {
-    logLik.glm <- sum(-exp(eta_hat) + Y * eta_hat - lfactorial(Y))
-  }
-  logdetV_null <- -sum(log(w))
-  HiVH_null <- sum(H^2 * w)
-  if (model$REML) {
-    LL_null <- 0.5 * (logdetV_null + HiVH_null + as.numeric(determinant(crossprod(X * sqrt(w)))$modulus))
-  } else {
-    LL_null <- 0.5 * (logdetV_null + HiVH_null)
-  }
-  logLik <- logLik.glm + as.numeric(-LL + LL_null)
-  # the fixed effects and the variances (binomial and poisson models have no
-  # residual variance)
-  k <- p + q
-  if (if (use.grad) convcode != 0 else (convcode >= 5 || convcode < 0)) {
-    phyr_warn("Optimizer (", optimizer, ") did not converge (",
-              if (use.grad) paste("nlminb:", corner.fit$message) else paste("nloptr status =", convcode),
-              "). Estimates may be unreliable. Consider increasing maxit.")
-  }
-  # (convcode 0 for success with all optimizers: nloptr's 1-4)
-  if (!use.grad && convcode >= 1 && convcode <= 4) convcode <- 0
-  if (iteration > model$maxit.pql) {
-    phyr_warn("The PQL iterations did not converge (maxit.pql = ", model$maxit.pql, ").")
-  }
-
-  # (random.effects lists are stored as given, by pglmm_fit())
-  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, model$re.terms, has.obs)
-
-  results <- list(
-    formula = formula.nobars, data = data, family = model$family, random.effects = random.effects,
-    B = B.orig, B.se = B.se, B.cov = B.cov, B.zscore = B.zscore,
-    B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
-    ss = sd.terms, s2n = s2n, s2r = s2r, s2resid = NULL,
-    scale_factors = pglmm_sparse_scale_factors(terms, model.terms, has.obs),
-    logLik = logLik, df = k, AIC = -2 * logLik + 2 * k, BIC = -2 * logLik + k * log(n),
-    REML = model$REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X.orig,
-    H = matrix(H, ncol = 1), mu = matrix(mu, ncol = 1, dimnames = list(seq_len(n), NULL)),
-    nested = list(), Zt = NULL, St = NULL,
-    convcode = convcode, niter = n.eval, iterations.pql = iteration,
-    sparse = list(
-      pre = pglmm_sparse_keep(setup), u = u, u.obs = u.obs, theta = evaluation$th, has.obs = has.obs, w = w,
-      formula.order = model.terms$formula.order,
-      terms = pglmm_sparse_keep_terms(terms)
-    ),
-    cov_ranef_updated = model.terms$cov_ranef_updated
-  )
-  results <- new_communityPGLMM(results, "sparse_pql")
-  results
+# not refactorize. info: the approximate Hessian, if any.
+pglmm_grad_optim <- function(fn, gradient, x0, lower, control, info = NULL) {
+  pglmm_laplace_optim(fn, x0, lower, control, grad = gradient, info = info)
 }
 
 # random.effects of a model fitted with sparse = TRUE: the same structure as
@@ -1761,15 +619,44 @@ pglmm_engine_sparse_gaussian <- function(model) {
 
   model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
-                                 model$re.terms, model.data$re)
-  terms <- model.terms$terms
+                                 model$re.terms, model.data$re, lazy = TRUE)
+  terms <- pglmm_cor_terms(model.terms$terms, model)
   n.terms <- length(terms)
   nested <- model.terms$nested
-  setup <- pglmm_sparse_setup(X, Y, terms, prior.weights = prior.weights)
+  # (terms estimated with less random effects, see pglmm_reduce())
+  make.setup <- function(z, factor = TRUE) pglmm_sparse_setup(X, Y, z, prior.weights = prior.weights, factor = factor)
+  model.setup <- pglmm_reduce(terms, make.setup)
+  reduced <- model.setup$reduced
+  setup <- model.setup$setup # (NULL if reduced)
+  terms <- model.setup$terms
 
   scale.factors <- pglmm_sparse_sf(terms)
-  optim.result <- pglmm_sparse_gaussian_optim(setup, scale.factors, pglmm_sparse_pairs(terms), model$REML, model$s2.init,
-                                              reltol, model$maxit, model$verbose, optimizer)
+  # spatial terms (fields, see pglmm_field_terms()): their parameters (e.g.
+  # the range) are optimized with the variances, and setup has the values of
+  # their precision matrices at the estimates
+  setup.u <- if (is.null(reduced)) setup else reduced$setup
+  fields <- pglmm_field_terms(setup.u, if (is.null(reduced)) terms else reduced$terms)
+  if (length(fields) || !is.null(reduced)) {
+    optim.result <- pglmm_field_gaussian_optim(setup.u, fields, scale.factors, pglmm_sparse_pairs(terms), model$REML,
+                                               model$s2.init, reltol, model$maxit, model$verbose, optimizer)
+    # setup.u: the setup of the estimation; setup: that of the fit, for
+    # reduced terms only its parts (pglmm_setup_parts())
+    setup.u <- optim.result$setup
+    fields <- optim.result$fields
+    setup <- if (is.null(reduced)) setup.u else pglmm_setup_parts(X, terms, fields, prior.weights = prior.weights)
+  } else {
+    optimize <- function(setup) {
+      pglmm_sparse_gaussian_optim(setup, scale.factors, pglmm_sparse_pairs(terms), model$REML, model$s2.init,
+                                  reltol, model$maxit, model$verbose, optimizer)
+    }
+    # (complete data with a nested term: without factorizations)
+    balanced <- pglmm_balanced(setup, pglmm_balanced_structure(setup, terms, data), X, Y)
+    optim.result <- optimize(balanced)
+    if (!is.null(balanced$balanced)) {
+      LL <- pglmm_sparse_LL(optim.result$theta, setup, model$REML)
+      if (abs(LL - optim.result$LL) > 1e-7 * (1 + abs(LL))) optim.result <- optimize(setup) else optim.result$LL <- LL
+    }
+  }
   theta <- optim.result$theta
   LL <- optim.result$LL
   # (1e10: the value of pglmm_sparse_LL_value() where the likelihood cannot
@@ -1781,18 +668,26 @@ pglmm_engine_sparse_gaussian <- function(model) {
   convcode <- optim.result$convcode
   conv.msg <- optim.result$conv.msg
   n.eval <- optim.result$n.eval
-  evaluation <- pglmm_sparse_eval(theta, setup)
+  evaluation <- pglmm_sparse_eval(theta, setup.u)
 
   s2resid <- evaluation$rss / (if (model$REML) n - p else n)
   B <- matrix(evaluation$B, ncol = 1, dimnames = list(colnames(X), NULL))
-  B.cov <- pglmm_sparse_bcov(setup, evaluation, s2resid)
+  B.cov <- pglmm_sparse_bcov(setup.u, evaluation, s2resid)
   dimnames(B.cov) <- NULL
+  if (length(fields)) {
+    # (spatial and temporal terms: with the uncertainty of the variances and
+    # ranges, as sdmTMB)
+    B.cov.par <- pglmm_field_bcov(setup.u, fields, theta, optim.result$field.par, scale.factors, model$REML)
+    if (!is.null(B.cov.par)) B.cov <- B.cov + B.cov.par
+  }
   B.se <- matrix(sqrt(diag(B.cov)), ncol = 1)
   H <- Y - as.vector(X %*% B)
   # conditional modes of all levels and nodes: u = Theta M^-1 Theta Z'H
-  th.col <- theta[setup$term.of.col]
-  u <- th.col * as.vector(pglmm_sparse_solve(evaluation$L, setup,
-    th.col * as.vector(Matrix::crossprod(setup$Z, (if (is.null(prior.weights)) 1 else prior.weights) * H))))
+  th.col <- theta[setup.u$term.of.col]
+  u <- th.col * as.vector(pglmm_sparse_solve(evaluation$L, setup.u,
+    th.col * as.vector(Matrix::crossprod(setup.u$Z, (if (is.null(prior.weights)) 1 else prior.weights) * H))))
+  if (!is.null(reduced)) u <- pglmm_field_expand(u, setup.u, setup, fields, reduced$terms)
+  names(u) <- names(terms)[setup$term.of.col]
 
   if (model$REML) {
     logLik <- -0.5 * (n - p) * log(2 * pi) - LL
@@ -1804,7 +699,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
   names(s2resid) <- "residual"
   ss <- c(theta, sqrt(s2resid))
   B.zscore <- B / B.se
-  k <- p + n.terms + 1
+  k <- p + n.terms + 1 + length(optim.result$field.par)
   if (!is.null(conv.msg)) {
     phyr_warn("The optimizer did not converge (", conv.msg,
               "). Estimates may be unreliable. Consider increasing maxit.")
@@ -1831,12 +726,18 @@ pglmm_engine_sparse_gaussian <- function(model) {
     H = matrix(H, ncol = 1), mu = NULL, nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval,
     sparse = list(
-      pre = pglmm_sparse_keep(setup), u = u, theta = theta, formula.order = model.terms$formula.order,
+      pre = pglmm_sparse_keep(setup, terms, X, fields, prior.weights = prior.weights), u = u, theta = theta, formula.order = model.terms$formula.order,
       # for refits to new responses (pglmm_refitter())
       sf = scale.factors, pairs = pglmm_sparse_pairs(terms),
       control = list(reltol = reltol, maxit = model$maxit, optimizer = optimizer),
-      terms = pglmm_sparse_keep_terms(terms)
+      terms = pglmm_sparse_keep_terms(terms),
+      fields = if (length(fields)) pglmm_field_keep(fields, !is.null(reduced)),
+      reduced = !is.null(reduced) # (pglmm_field_restore_reduced())
     ),
+    # spatial terms: their ranges (estimated or fixed), and the parameters
+    # estimated (e.g. the log range)
+    spatial = if (length(fields)) pglmm_field_summary(fields, optim.result$field.par),
+    # (and in sparse, what refits and profiles need of them: pglmm_field_restore())
     cov_ranef_updated = model.terms$cov_ranef_updated
   )
   results <- new_communityPGLMM(results, "sparse_gaussian")
@@ -1858,11 +759,14 @@ pglmm_s2_init <- function(s2.init, q, resid = FALSE) {
   rep_len(s2.init, q)
 }
 
-# Scale factors of the terms (the mean diagonal of their standardized
-# covariance matrices), by which their variances are multiplied for the
-# optimization
+# Scale factors of the terms, by which their variances are multiplied for the
+# optimization: the mean diagonal of their standardized covariance matrices,
+# times the mean square of the covariate of random slopes, i.e. the variances
+# of the values of the terms (with a covariate in small units, e.g. a sd of
+# 1e-6, the variance of its slope is very large, and the optimizer stayed at
+# zero, with a log-likelihood 38 to 250 units below the maximum)
 pglmm_sparse_sf <- function(terms) {
-  scale.factors <- vapply(terms, function(z) z$mean.diag, 1)
+  scale.factors <- vapply(terms, function(z) z$mean.diag * pglmm_rms(z$Z)^2, 1)
   scale.factors[!is.finite(scale.factors) | scale.factors <= 0] <- 1
   scale.factors
 }
@@ -1906,12 +810,18 @@ pglmm_sparse_gaussian_optim <- function(setup, scale.factors, pairs, REML, s2.in
       grad[!is.finite(grad)] <- NA
       grad
     }
+    information <- function(v) {
+      if (!identical(cache$v, v)) fn(v)
+      if (is.null(cache$ev)) return(NULL)
+      pglmm_sparse_LL_info(cache$theta, setup, cache$ev, REML) * tcrossprod(1 / (2 * cache$theta * scale.factors))
+    }
     ctrl <- list(rel.tol = reltol, eval.max = maxit, iter.max = maxit)
     lower <- rep(pglmm_var_lb, n.terms)
     run <- function(x, iter.max = maxit) {
-      pglmm_grad_optim(fn, gradient, pmax(x, lower), lower, modifyList(ctrl, list(iter.max = iter.max)))
+      pglmm_grad_optim(fn, gradient, pmax(x, lower), lower, modifyList(ctrl, list(iter.max = iter.max)),
+                       info = information)
     }
-    corner.fit <- pglmm_optim_corners(run, var.init, pairs)
+    corner.fit <- pglmm_optim_small_residual(run, pglmm_optim_corners(run, var.init, pairs))
     n.eval <- corner.fit$evaluations[["function"]]
     theta <- sqrt(pglmm_var_snap(corner.fit$par) / scale.factors)
     LL <- pglmm_sparse_LL(theta, setup, REML)
@@ -1996,9 +906,10 @@ pglmm_sparse_stop <- function(object, what) {
 # with the matrix M = Q + Theta Z' Dw Z Theta of the fit (c = 1 / s2resid and
 # Dw = I for gaussian models; c = 1 and Dw = diag(wt) otherwise). Returns the
 # pieces of pglmm_sparse_iV_mult() and pglmm_sparse_iV_diag().
-pglmm_sparse_iV_pieces <- function(object) {
+# (setup: that of all the nodes of the terms, or of the reduced terms, which
+# have the same V, see pglmm_likelihood_setup())
+pglmm_sparse_iV_pieces <- function(object, setup = pglmm_likelihood_setup(object)) {
   sp <- object$sparse
-  setup <- sp$pre
   if (!is.null(object$samp_var)) {
     # known sampling variances: D = diag(v + s2_e), Theta absolute
     evaluation <- pglmm_sv_weval(object)
@@ -2032,11 +943,21 @@ pglmm_sparse_iV_diag <- function(parsed.cov) {
 # Z'Z, and thus of the factor of M)
 pglmm_sparse_diag_ZMiZ <- function(setup, L, thc) {
   Zt.csc <- as(Matrix::t(setup$Z), "CsparseMatrix") # column i: row i of Z
-  n <- ncol(Zt.csc)
-  n.per.row <- diff(Zt.csc@p)
+  Zt.csc@x <- Zt.csc@x * thc[Zt.csc@i + 1L]
+  pglmm_sparse_quad_rows(Zt.csc, L)
+}
+
+# diag(E M^-1 E') for the rows of a sparse matrix E, given as its transpose Et
+# (a CsparseMatrix with q rows, column i: row i of E), whose pairs of nonzero
+# columns in each row are on the pattern of M: from the entries of M^-1 of the
+# selected inverse (factorization L of M)
+pglmm_sparse_quad_rows <- function(Et, L) {
+  n <- ncol(Et)
+  n.per.row <- diff(Et@p)
   row <- rep.int(seq_len(n), n.per.row)
-  col <- Zt.csc@i # 0-based
-  x <- Zt.csc@x * thc[col + 1L]
+  col <- Et@i # 0-based
+  x <- Et@x
+  if (!length(x)) return(numeric(n))
   nn <- length(x)
   a <- b <- vector("list", max(n.per.row))
   for (k in seq_len(max(n.per.row)) - 1L) { # pairs of the nonzeros k apart in the same row
@@ -2063,7 +984,21 @@ pglmm_sparse_diag_ZMiZ <- function(setup, L, thc) {
 # estimates s2_obs V^-1 H, with var = s2_obs - s2_obs^2 diag(V^-1).
 pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
   sp <- object$sparse
-  setup <- sp$pre
+  reduced <- if (condVar && !is.null(sp$pre$parts)) pglmm_field_restore_reduced(object, start = "fit")
+  if (!is.null(reduced)) {
+    # the standard errors with the reduced terms of the fit, which have all the
+    # levels and combinations reported (the setup of the whole terms can be
+    # much larger)
+    out <- pglmm_cond_modes_sparse(object, nodes = nodes)
+    object$sparse$pre <- reduced$setup
+    object$sparse$terms <- pglmm_sparse_keep_terms(reduced$terms)
+    object$sparse$u <- numeric(reduced$setup$q)
+    with.se <- pglmm_cond_modes_sparse(object, condVar = TRUE, nodes = nodes)
+    for (k in setdiff(names(out), "1|obs")) out[[k]]$se <- with.se[[k]]$se
+    if ("1|obs" %in% names(out)) out[["1|obs"]] <- with.se[["1|obs"]]
+    return(out)
+  }
+  setup <- if (condVar) pglmm_fit_setup(object) else sp$pre
   glmm <- object$family != "gaussian"
   has.sv <- !is.null(object$samp_var)
   evaluation <- NULL
@@ -2083,6 +1018,8 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
     n.cols.k <- sum(setup$term.of.col == k)
     if (isTRUE(z$nested)) {
       z$pick
+    } else if (!is.null(z$A.levels)) {
+      integer(0) # (spatial fields: their sites, from the nodes, see pglmm_field_cond_modes())
     } else if (z$phy) {
       c(z$level.order, if (nodes) setdiff(seq_len(n.cols.k), z$level.order))
     } else {
@@ -2095,6 +1032,7 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
   # LL' factorization; M is the top block of K with auxiliary variables),
   # x' M^-1 x = v' D^-1 v with v = L^-1 P x
   quad_Mi <- function(E) {
+    if (inherits(evaluation$L, "pglmm_dense_factor")) return(pglmm_dense_quad(evaluation$L, E))
     W <- Matrix::solve(evaluation$L, Matrix::solve(evaluation$L, E, system = "P"), system = "L")
     Matrix::colSums(W * Matrix::solve(evaluation$L, W, system = "D"))
   }
@@ -2119,6 +1057,7 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
   }
   out <- lapply(seq_along(sp$terms), function(k) {
     z <- sp$terms[[k]]
+    if (!is.null(z$A.levels)) return(pglmm_field_cond_modes(z, sp, setup, offset[k], evaluation, condVar, object))
     if (isTRUE(z$nested)) {
       d <- z$labels
     } else {
@@ -2176,7 +1115,7 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
 # Y0, the offset (NULL if none), and the response the model is fitted to,
 # Y = Y0 - offset; parsed.re: the parsed random terms
 pglmm_gaussian_data <- function(formula, data, re.parsed, phylo_only) {
-  formula.nobars <- reformulas::nobars(formula)
+  formula.nobars <- pglmm_nobars(formula)
   parsed.re <- if (is.null(re.parsed)) pglmm_parse_re(formula, data, phylo_only = phylo_only) else re.parsed
   data <- data[pglmm_complete_rows(formula, data, parsed.re$vars), , drop = FALSE]
   mframe <- model.frame(formula.nobars, data = data, na.action = NULL)
@@ -2192,10 +1131,10 @@ pglmm_gaussian_data <- function(formula, data, re.parsed, phylo_only) {
 # formula, or those of random.effects lists (re.terms, from
 # pglmm_sparse_terms_re()); with nested, whether each term is nested
 pglmm_sparse_model_terms <- function(formula, data, cov_ranef, standardize_cov, repulsion,
-                                     phylo_only, re.terms, re.parsed) {
+                                     phylo_only, re.terms, re.parsed, lazy = FALSE) {
   model.terms <- if (is.null(re.terms)) {
     pglmm_sparse_terms(formula, data, cov_ranef, standardize_cov, repulsion, phylo_only,
-                       re.parsed = re.parsed)
+                       re.parsed = re.parsed, lazy = lazy)
   } else {
     re.terms
   }
@@ -2222,7 +1161,28 @@ pglmm_sparse_scale_factors <- function(terms, model.terms, has.obs = FALSE) {
 # phylogeny, levels, ...), without its matrices
 pglmm_sparse_keep_terms <- function(terms) {
   lapply(terms, function(z) {
-    z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick"),
-                names(z))]
+    z[intersect(c("name", "group", "phy", "nested", "labels", "n.levels", "level.order", "pick", "A.levels",
+                  "col.labels"), names(z))]
   })
+}
+
+# The pairs (i <= j, 0-based columns) of the nonzeros of each row of Z, with
+# their row and the product of their values: the entries of the upper
+# triangle of Z' W Z = sum over the rows of w times these products (each
+# unordered pair once)
+pglmm_sparse_row_pairs <- function(Z) {
+  Zt <- Matrix::t(as(as(Z, "generalMatrix"), "CsparseMatrix")) # (columns: the rows of Z)
+  n.per.row <- diff(Zt@p)
+  row <- rep.int(seq_along(n.per.row), n.per.row)
+  col <- Zt@i
+  x <- Zt@x
+  nn <- length(x)
+  pairs <- lapply(seq_len(max(c(0L, n.per.row))) - 1L, function(k) { # nonzeros k apart in the same row
+    first <- seq_len(nn - k)
+    first <- first[row[first] == row[first + k]]
+    list(a = first, b = first + k)
+  })
+  a <- unlist(lapply(pairs, `[[`, "a"))
+  b <- unlist(lapply(pairs, `[[`, "b"))
+  list(i = pmin(col[a], col[b]), j = pmax(col[a], col[b]), row = row[a], x = x[a] * x[b])
 }

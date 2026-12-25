@@ -79,7 +79,7 @@ The zero-inflated families add a zero inflation parameter, the probability that 
 response is an extra zero; the rest of the parameters of the model then reflect the
 "non-zero" part of the model.}
 
-\item{data}{A data frame containing the variables named in formula. It must has
+\item{data}{A data frame containing the variables named in formula. It must have
 the tip labels of the phylogeny as row names; if they are not in the same order,
 the model is fitted with the rows in the order of the tip labels (the element \code{data} of
 the fit), but \code{\link[=fitted]{fitted()}}, \code{\link[=residuals]{residuals()}}, \code{\link[=predict]{predict()}} (without \code{newdata}), \code{\link[=simulate]{simulate()}} and
@@ -117,9 +117,9 @@ test. It is not used for gaussian data (the residual variance plays this
 role) or binary data. Earlier versions ignored this argument, so set
 \code{add.obs.re = FALSE} to get their estimates.}
 
-\item{verbose}{If \code{TRUE}, the model deviance and running
-estimates of \code{s2} and \code{B} are plotted each iteration
-during optimization.}
+\item{verbose}{If \code{TRUE}, the function minimized (from the log-likelihood) and the
+running estimates of the parameters are printed at each evaluation during the
+optimization.}
 
 \item{cpp}{Whether to use C++ function for optim. Default is TRUE. Only used by the dense
 code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
@@ -418,7 +418,7 @@ For non-Gaussian data, the function estimates parameters for the model
 where \eqn{V} is a covariance matrix derived from a phylogeny
 (typically under the assumption of Brownian motion evolution). Although
 mathematically there is no requirement for \eqn{V} to be ultrametric,
-forcing \eqn{V} into ultrametric form can aide in the interpretation of the
+forcing \eqn{V} into ultrametric form can aid in the interpretation of the
 model. This is especially true for binary data, because in regression for
 binary dependent variables, only the off-diagonal elements (i.e., covariances)
 of matrix \eqn{V} are biologically meaningful (see Ives & Garland 2014).

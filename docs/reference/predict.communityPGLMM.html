@@ -15,7 +15,7 @@ for new data."><meta property="og:image" content="https://daijiang.github.io/phy
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -27,6 +27,7 @@ for new data."><meta property="og:image" content="https://daijiang.github.io/phy
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -105,14 +106,15 @@ models, as <code>glmmTMB</code>: <code>"conditional"</code>, the mean of the cou
 binomial) distribution, without the zero inflation (the inverse link of
 the linear predictor; for other models, the same as <code>"response"</code>),
 <code>"zprob"</code>, the probability of zero inflation <code>zi</code>, and <code>"zlink"</code>, its
-logit (<code>bayes = FALSE</code>; these two do not depend on <code>re.form</code>).</p></dd>
+logit (these two do not depend on <code>re.form</code>; with <code>bayes = TRUE</code>, for
+models with covariates in <code>ziformula</code>).</p></dd>
 
 
 <dt id="arg-allow-new-levels">allow.new.levels<a class="anchor" aria-label="anchor" href="#arg-allow-new-levels"></a></dt>
 <dd><p>Whether to allow levels of grouping variables in
 <code>newdata</code> that were not in the data used to fit the model. If <code>TRUE</code>,
-their random effects are set to zero (also for missing levels, <code>NA</code>, as
-<code>lme4</code>); if <code>FALSE</code> (default), they give an error (and missing levels give
+their random effects are set to zero, unless they can be predicted from the
+phylogeny (see Details; zero also for missing levels, <code>NA</code>, as <code>lme4</code>); if <code>FALSE</code> (default), they give an error (and missing levels give
 <code>NA</code>). Only used with <code>newdata</code>.</p></dd>
 
 
@@ -126,7 +128,8 @@ the standard errors of prediction of the fixed and random effects together
 (from the mixed model equations, conditional on the estimated variances,
 as for the conditional modes of <code><a href="ranef.html">ranef()</a></code>); a level of a random term
 without phylogeny that is not in the data (<code>allow.new.levels = TRUE</code>)
-adds the variance of the term, and other new levels give <code>NA</code>. With
+adds the variance of the term, as does a new site of <code>(1 | sp__@site)</code> for
+a species of the phylogeny, and other new levels give <code>NA</code>. With
 <code>type = "response"</code>, the standard errors are on the scale of the response
 (delta method; for zero-inflated models, they include the uncertainty of
 zi and its covariance with the fixed effects, as <code>glmmTMB</code>). With <code>newdata = NULL</code>, the predictions are those of the
@@ -151,7 +154,8 @@ with <code>bayes = TRUE</code>, credible intervals from samples of the posterior
 <dd><p>A named list as <code>cov_ranef</code> of <code><a href="pglmm.html">pglmm()</a></code>, with phylogenies (or
 covariance matrices) that include species of <code>newdata</code> that are not in the data
 used to fit the model, to predict their random effects from the phylogeny (see
-Details).</p></dd>
+Details). Not needed for species of the data (e.g. at new sites or in new
+combinations of nested terms): the phylogeny of the fit is used.</p></dd>
 
 
 <dt id="arg-nsamp">nsamp<a class="anchor" aria-label="anchor" href="#arg-nsamp"></a></dt>
@@ -194,11 +198,15 @@ the combinations of levels (e.g. of <code>sp</code> and <code>site</code>) in <c
 data used to fit the model have no estimate. They give an error, unless
 <code>allow.new.levels = TRUE</code>, in which case their random effects are set to
 zero (the predictions for them are then unconditional on these random
-terms). This also applies to species that are in the phylogeny but not in
-the data used to fit the model, unless <code>cov_ranef</code> is given (see below).</p></li>
-<li><p>New species of phylogenetic terms (e.g. <code>(1 | sp__)</code>, and new combinations of
-nested terms such as <code>(1 | sp__@site)</code>) are predicted from the phylogeny when
-<code>cov_ranef</code> gives a phylogeny (or covariance matrix) that includes them: their
+terms), except the levels of phylogenetic terms that can be predicted from
+the phylogeny (next two points).</p></li>
+<li><p>Combinations of nested terms with one phylogeny, such as <code>(1 | sp__@site)</code>,
+that were not in the data (a species at a site where it was not observed) are
+predicted from the phylogeny used to fit the model, from the estimates of the
+other species at the same site.</p></li>
+<li><p>New species of phylogenetic terms (e.g. <code>(1 | sp__)</code> and <code>(1 | sp__@site)</code>) are
+predicted from the phylogeny when <code>cov_ranef</code> gives a phylogeny (or covariance
+matrix) that includes them (the fit only keeps the species of its data): their
 random effects are the best linear unbiased predictions from the estimates of
 the species of the data, \(u_s = C_{sS} C_{SS}^{-1} u_S\), with \(S\) the species of the data (at the same site for
 <code>(1 | sp__@site)</code>), and their standard errors (<code>se.fit</code>) include the variance of
@@ -225,15 +233,16 @@ of an observation) is not the sum of the medians or modes of its parts.</p>
 standard deviations of the predictions, and <code>interval = "confidence"</code> (or
 its synonym <code>"credible"</code>) equal-tailed credible intervals, the quantiles
 \((1 - level) / 2\) and \((1 + level) / 2\), both from <code>nsamp</code> samples of the posterior:</p><ul><li><p>With the random effects (<code>re.form = NULL</code>), samples of the joint
-posterior distribution of the fixed and random effects
-(<code><a href="https://rdrr.io/pkg/INLA/man/posterior.sample.html" class="external-link">INLA::inla.posterior.sample()</a></code>, which needs a model fitted with
-<code>posterior.sample = TRUE</code>, the default), or with <code>newdata = NULL</code>, of the
+posterior distribution of the fixed and random effects (as those of
+<code><a href="https://rdrr.io/pkg/INLA/man/posterior.sample.html" class="external-link">INLA::inla.posterior.sample()</a></code>, but much faster; they need a model fitted
+with <code>posterior.sample = TRUE</code>, the default), or with <code>newdata = NULL</code>, of the
 linear predictor of the observations (with the observation-level term
 <code>1|obs</code>). As with <code>bayes = FALSE</code>, levels of random terms without
 phylogeny that are not in the data (<code>allow.new.levels = TRUE</code>) are drawn
 with the variance of the term (of each sample), new species predicted
 from the phylogeny (<code>cov_ranef</code>) include their variance given the species
-of the data, and other new levels of phylogenetic terms give <code>NA</code>.</p></li>
+of the data, new times or sites whose effect is not predicted (set to zero) are drawn
+with the variance of the term, and other new levels of phylogenetic terms give <code>NA</code>.</p></li>
 <li><p>Without random effects (<code>re.form = NA</code>), samples of the fixed effects
 from their posterior marginals with their posterior correlations (as
 <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> with <code>re.form = NA</code>), so that the standard deviations are
@@ -249,8 +258,7 @@ each sample), not transformed standard errors. The predictions themselves
 are those without <code>se.fit</code> and <code>interval</code> (posterior summaries, not
 summaries of the samples). The samples are drawn with seeds from the
 random number generator of R: use <code><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed()</a></code> for reproducible intervals.
-Samples of the joint posterior take a few seconds or more (one call of the
-inla program for each configuration of the hyperparameters).</p>
+Samples of the joint posterior take a few seconds at most, except for large models.</p>
 <p>Predictions with <code>newdata</code> and random effects are only available for
 models with random terms specified in the formula (i.e. not via the
 argument <code>random.effects</code> of <code><a href="pglmm.html">pglmm()</a></code>).</p>
@@ -333,8 +341,34 @@ argument <code>random.effects</code> of <code><a href="pglmm.html">pglmm()</a></
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_pa</span>, newdata <span class="op">=</span> <span class="va">newdat</span>, type <span class="op">=</span> <span class="st">"response"</span>, interval <span class="op">=</span> <span class="st">"confidence"</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Y_hat     lower     upper</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3594783 0.1735678 0.5999582</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4820189 0.2777128 0.6925195</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4820189 0.2777127 0.6925195</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.4002902 0.1801850 0.6696455</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># bayes = TRUE: posterior standard deviations and credible intervals</span></span></span>
+<span class="r-in"><span><span class="co"># \donttest{</span></span></span>
+<span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/ns-load.html" class="external-link">requireNamespace</a></span><span class="op">(</span><span class="st">"INLA"</span>, quietly <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
+<span class="r-in"><span>  <span class="va">fit_b</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">pa</span> <span class="op">~</span> <span class="va">shade</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>    data <span class="op">=</span> <span class="va">dat</span>, family <span class="op">=</span> <span class="st">"binomial"</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span>, bayes <span class="op">=</span> <span class="cn">TRUE</span></span></span>
+<span class="r-in"><span>  <span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span> <span class="co"># the intervals are from samples of the posterior</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_b</span>, newdata <span class="op">=</span> <span class="va">newdat</span>, type <span class="op">=</span> <span class="st">"response"</span>, interval <span class="op">=</span> <span class="st">"credible"</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_b</span>, newdata <span class="op">=</span> <span class="va">newdat</span>, re.form <span class="op">=</span> <span class="cn">NA</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="op">}</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       Y_hat     lower     upper</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3167500 0.1302270 0.5674149</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4901939 0.2637515 0.7375386</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.3725882 0.1259038 0.6840750</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $fit</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       Y_hat</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -1.826796</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 -1.270933</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 -0.715071</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> $se.fit</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>         1         2         3 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 0.5119734 0.4409739 0.5482053 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

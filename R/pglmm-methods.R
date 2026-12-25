@@ -105,7 +105,7 @@ df.residual.communityPGLMM <- function(object, ...) {
 #' @method formula communityPGLMM
 #' @export
 formula.communityPGLMM <- function(x, fixed.only = FALSE, ...) {
-  if (fixed.only) return(reformulas::nobars(x$formula))
+  if (fixed.only) return(pglmm_nobars(x$formula))
   if (inherits(x, "pglmm_compare") || is.null(x$formula_original)) x$formula else x$formula_original
 }
 
@@ -182,6 +182,16 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
   nobs <- n[1]
   chisq <- c(NA, 2 * diff(ll.values))
   df <- c(NA, diff(npar))
+  # (a model with more terms cannot have a lower maximum of the likelihood)
+  for (i in which(chisq < -0.02 & df > 0)) {
+    small <- mods[[ord.npar[i - 1]]]
+    large <- mods[[ord.npar[i]]]
+    if (all(names(small$ss) %in% names(large$ss)) && all(colnames(small$X) %in% colnames(large$X))) {
+      phyr_warn("The log-likelihood of ", nms[ord.npar[i]], " is lower than that of ", nms[ord.npar[i - 1]],
+                ", a model with less terms: the fit of ", nms[ord.npar[i]], " is at a local optimum. Fit it again with ",
+                "other starting values (e.g. s2.init = 0.1), and keep the fit with the highest log-likelihood.")
+    }
+  }
   tab <- data.frame(
     npar = npar, AIC = -2 * ll.values + 2 * npar, BIC = -2 * ll.values + log(nobs) * npar,
     logLik = ll.values, deviance = -2 * ll.values, Chisq = chisq, Df = df,
@@ -355,16 +365,25 @@ pglmm_update_env <- function(fit.call, envs) {
 #' log-likelihood of INLA as `logLik`, with `DIC` and `WAIC`.
 #'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].
-#' @param effects The rows to return: `"fixed"`, `"ran_pars"` or both. For
-#'   zero-inflated models fitted with `bayes = FALSE`, the fixed effects include
-#'   the coefficients of zero inflation (logit scale; those of `ziformula`, or
-#'   the intercept of a constant zi), and a column `component` tells them
+#' @param effects The rows to return: `"fixed"`, `"ran_pars"` (variances and
+#'   correlations of the random terms), or both (default), and `"ran_vals"` (the values
+#'   of [ranef()] for each level, with their conditional, or posterior, standard deviations as
+#'   `std.error`, and a column `level`). For
+#'   zero-inflated models, the fixed effects include the coefficients of zero
+#'   inflation (logit scale; those of `ziformula`, or with `bayes = FALSE` the
+#'   intercept of a constant zi), and a column `component` tells them
 #'   (`"zi"`) from the others (`"cond"`), as `broom.mixed` for `glmmTMB`.
 #' @param labels The labels of the random terms: `"phyr"` (variances, labeled by the
 #'   names of the terms) or `"broom.mixed"` (standard deviations, labeled as
 #'   `broom.mixed`, see Details).
 #' @param conf.int Add confidence intervals (`conf.low`, `conf.high`)?
 #' @param conf.level Their confidence level.
+#' @param exponentiate Exponentiate the fixed effects and their confidence
+#'   intervals (odds ratios of binomial models with the logit link, ratios of means with the
+#'   log link; for zero-inflated models, also the odds ratios of the coefficients of
+#'   zero inflation)? The standard errors are those of the exponentiated values (delta
+#'   method), the statistics and p-values those of the coefficients, as
+#'   `broom.mixed`. With `bayes = TRUE`, the exponential of the posterior mean.
 #' @param ... Ignored.
 #' @return A data frame.
 #' @examples
@@ -395,8 +414,9 @@ pglmm_update_env <- function(fit.call, envs) {
 #' @method tidy communityPGLMM
 #' @export
 tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = FALSE,
-                                conf.level = 0.95, labels = c("phyr", "broom.mixed"), ...) {
-  effects <- match.arg(effects, several.ok = TRUE)
+                                conf.level = 0.95, labels = c("phyr", "broom.mixed"),
+                                exponentiate = FALSE, ...) {
+  effects <- match.arg(effects, c("fixed", "ran_pars", "ran_vals"), several.ok = TRUE)
   labels <- match.arg(labels)
   out <- list()
   ci <- if (conf.int) {
@@ -420,10 +440,12 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
     zi.coefs <- pglmm_zi_coefs(x)
     if (!is.null(zi.coefs)) {
       zi.se <- sqrt(diag(zi.coefs$cov))
+      # (bayes = TRUE: no tests, as for the fixed effects)
+      zi.z <- if (pglmm_is_bayes(x)) rep(NA_real_, length(zi.se)) else zi.coefs$coef / zi.se
       z <- data.frame(effect = "fixed", group = NA_character_, term = names(zi.coefs$coef),
                       estimate = unname(zi.coefs$coef), std.error = unname(zi.se),
-                      statistic = unname(zi.coefs$coef / zi.se),
-                      p.value = unname(2 * stats::pnorm(-abs(zi.coefs$coef / zi.se))),
+                      statistic = unname(zi.z),
+                      p.value = unname(2 * stats::pnorm(-abs(zi.z))),
                       stringsAsFactors = FALSE)
       if (conf.int) {
         zi.ci <- confint(x, parm = "zi", level = conf.level)
@@ -431,6 +453,16 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
         z$conf.high <- unname(zi.ci[, 2])
       }
       out$zi <- z
+    }
+    if (isTRUE(exponentiate)) {
+      # (as broom.mixed: the standard errors by the delta method, and the
+      # statistics and p-values of the coefficients)
+      out <- lapply(out, function(d) {
+        d$estimate <- exp(d$estimate)
+        d$std.error <- d$std.error * d$estimate
+        for (v in intersect(c("conf.low", "conf.high"), names(d))) d[[v]] <- exp(d[[v]])
+        d
+      })
     }
   }
   if ("ran_pars" %in% effects) {
@@ -458,7 +490,29 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
         r$conf.high <- sqrt(pmax(r$conf.high, 0))
       }
     }
+    # (the correlations of random intercepts and slopes)
+    cor <- pglmm_cor_values(x)
+    if (length(cor)) {
+      r.cor <- r[rep(1, length(cor)), ]
+      r.cor$group <- names(cor)
+      r.cor$term <- "cor"
+      r.cor$estimate <- unname(cor)
+      if (conf.int) r.cor[c("conf.low", "conf.high")] <- ci[paste0(names(cor), ":cor"), , drop = FALSE]
+      if (labels == "broom.mixed") {
+        r.cor$group <- sub("^[^|]*[|]", "", names(cor))
+        r.cor$term <- paste0("cor__(Intercept).", sub("^1[+]", "", sub("[|].*$", "", names(cor))))
+      }
+      r <- rbind(r, r.cor)
+    }
     out$ran_pars <- r
+  }
+  if ("ran_vals" %in% effects) {
+    out$ran_vals <- pglmm_tidy_ran_vals(x, conf.int, conf.level, labels)
+    # (the column level, as broom.mixed: missing for the other rows)
+    out <- lapply(out, function(d) {
+      if (is.null(d$level)) d$level <- rep(NA_character_, nrow(d))
+      d[c("effect", "group", "level", setdiff(names(d), c("effect", "group", "level")))]
+    })
   }
   comp <- if (!is.null(out$zi)) rep(ifelse(names(out) == "zi", "zi", "cond"), vapply(out, nrow, 1L))
   out <- do.call(rbind, unname(out))
@@ -466,6 +520,92 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
   rownames(out) <- NULL
   out
 }
+
+# The rows of tidy(effects = "ran_vals"): the values of ranef(), with their
+# conditional (or posterior) standard deviations. The credible intervals of
+# ranef() are at 95%; those of other levels, and the confidence intervals, are
+# estimate +/- z sd
+pglmm_tidy_ran_vals <- function(x, conf.int, conf.level, labels) {
+  r <- as.data.frame(ranef(x, condVar = TRUE))
+  out <- data.frame(effect = rep("ran_vals", nrow(r)), group = if (labels == "phyr") r$component else r$grpvar,
+                    level = r$grp, term = r$term, estimate = r$condval,
+                    std.error = if (is.null(r$condsd)) rep(NA_real_, nrow(r)) else r$condsd,
+                    statistic = rep(NA_real_, nrow(r)), p.value = rep(NA_real_, nrow(r)),
+                    stringsAsFactors = FALSE)
+  if (conf.int) {
+    if (!is.null(r$lower) && isTRUE(all.equal(conf.level, 0.95))) {
+      out$conf.low <- r$lower
+      out$conf.high <- r$upper
+    } else {
+      z <- stats::qnorm((1 + conf.level) / 2)
+      out$conf.low <- out$estimate - z * out$std.error
+      out$conf.high <- out$estimate + z * out$std.error
+    }
+  }
+  out
+}
+
+#' Data with the fitted values and residuals of a pglmm
+#'
+#' `augment()` adds the fitted values and residuals to the data of a model fitted by
+#' [pglmm()] or [pglmm_compare()], or the predictions to new data, as
+#' `broom.mixed::augment()` for `lme4` and `glmmTMB` models.
+#'
+#' @param x A model fitted by [pglmm()] or [pglmm_compare()].
+#' @param data The data of the fit (one row for each observation used, e.g. to
+#'   keep columns that are not in the model). By default, the variables of the model.
+#' @param newdata New data to predict, instead of `data`.
+#' @param type.predict Scale of `.fitted` and `.fixed`, see `type` of
+#'   [predict()][predict.communityPGLMM()]: `"link"` (default, as `broom.mixed`) or
+#'   `"response"`.
+#' @param type.residuals Type of `.resid`, see
+#'   [residuals()][residuals.communityPGLMM()] (by default, its default).
+#' @param se_fit Add the standard errors of `.fitted` (`.se.fit`)?
+#' @param ... Other arguments of [predict()][predict.communityPGLMM()] for
+#'   `newdata`, e.g. `re.form` and `allow.new.levels`.
+#' @return A data frame: the data with the columns `.fitted` (with the random
+#'   effects), `.se.fit` (with `se_fit = TRUE`), and for the data of the fit, `.resid` and
+#'   `.fixed` (the fitted values without the random effects).
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' head(augment(fit))
+#' @importFrom generics augment
+#' @method augment communityPGLMM
+#' @export
+augment.communityPGLMM <- function(x, data = NULL, newdata = NULL, type.predict = c("link", "response"),
+                                   type.residuals = NULL, se_fit = FALSE, ...) {
+  type.predict <- match.arg(type.predict)
+  values <- function(p) as.numeric(if (is.list(p)) p$fit[, 1] else p[, 1])
+  if (!is.null(newdata)) {
+    p <- predict(x, newdata = newdata, type = type.predict, se.fit = se_fit, ...)
+    out <- as.data.frame(newdata)
+    out$.fitted <- values(p)
+    if (se_fit) out$.se.fit <- as.numeric(p$se.fit)
+    return(out)
+  }
+  x <- pglmm_na_strip(x)
+  n <- nrow(x$X)
+  if (is.null(data)) {
+    data <- get_data.communityPGLMM(x)
+    keep <- pglmm_kept_rows(x)
+    if (!is.null(keep) && nrow(data) != n) data <- data[keep, , drop = FALSE]
+  }
+  out <- as.data.frame(data)
+  if (nrow(out) != n) {
+    phyr_abort("data has ", nrow(out), " rows, but the model was fitted to ", n, " observations. To predict ",
+               "other data, use newdata.")
+  }
+  p <- predict(x, type = type.predict, se.fit = se_fit)
+  out$.fitted <- values(p)
+  if (se_fit) out$.se.fit <- as.numeric(p$se.fit)
+  out$.resid <- as.numeric(if (is.null(type.residuals)) residuals(x) else residuals(x, type = type.residuals))
+  out$.fixed <- values(predict(x, type = type.predict, re.form = NA))
+  out
+}
+
+#' @importFrom generics augment
+#' @export
+generics::augment
 
 #' @rdname tidy.communityPGLMM
 #' @method glance communityPGLMM
@@ -496,7 +636,7 @@ generics::tidy
 #' @export
 generics::glance
 
-#' Family Objects for communityPGLMM objects
+#' Family of a fitted pglmm
 #'
 #' @inheritParams stats::family
 #' @return An object of class `family` (see [stats::family()]), with the
@@ -582,7 +722,7 @@ deviance.communityPGLMM <- function(object, ...) {
   -2 * as.numeric(object$logLik)
 }
 
-#' Number of Observation in a communityPGLMM Model
+#' Number of observations of a fitted pglmm
 #'
 #' @inheritParams stats::nobs
 #' @return The number of observations used to fit the model (an integer).
@@ -1213,7 +1353,9 @@ pglmm_cond_modes <- function(object, condVar = FALSE) {
 #' @return A data frame with one row for each random term (and the residual
 #'   for gaussian models), with columns `Variance` and `Std.Dev`, and for
 #'   `bayes = TRUE`, `lower.CI` and `upper.CI` (95% credible interval of the
-#'   variance). The dispersion parameters of the other families are not
+#'   variance). With correlated random intercepts and slopes, `(1 + x | sp)`, the
+#'   column `Corr` has the correlation of each slope with its intercept (`NA` for
+#'   the other terms, and when one of the two variances is zero). The dispersion parameters of the other families are not
 #'   included (see `theta`, `shape`, `phi` and `zi` of the fitted model, and
 #'   [sigma.communityPGLMM()]).
 #' @seealso [ranef()] for the estimates of each level of the random terms.
@@ -1273,6 +1415,12 @@ VarCorr.communityPGLMM <- function(x, sigma = 1, ...) {
     w <- w[re.names, ] # print in the same order of random terms
   } else {
     row.names(w) <- re.names
+  }
+  # (the correlation of a random slope with its intercept, (1 + x | sp))
+  cor <- pglmm_cor_values(object)
+  if (length(cor)) {
+    w$Corr <- NA_real_
+    w[vapply(pglmm_cor_pairs(object), `[`, "", 2), "Corr"] <- cor
   }
 
   w
@@ -1368,7 +1516,9 @@ pglmm_print_summary <- function(x, digits) {
 
   cat("\nRandom effects:\n")
   w <- VarCorr(x)
+  w$Corr <- NULL # (in a table of their own, with their credible intervals)
   print(w, digits = digits)
+  if (!is.null(x$spatial)) pglmm_print_fields(x, digits)
   # (I2 of the terms and test of residual heterogeneity, with known sampling variances)
   if (!is.null(x$samp_var)) {
     het <- tryCatch(pglmm_heterogeneity(x), error = function(e) NULL)
@@ -1437,6 +1587,11 @@ pglmm_print_disp <- function(x, digits) {
     if (nm == "zi" && !is.null(x$zi.coef)) {
       # a ziformula: its coefficients (logit scale), as glmmTMB
       cat("\nZero-inflation model (logit link): ", deparse1(x$ziformula), "\n", sep = "")
+      if (pglmm_is_bayes(x)) {
+        print(data.frame(Value = x$zi.coef, Std.Error = x$zi.se, lower.CI = x$zi.coef.ci[, 1],
+                         upper.CI = x$zi.coef.ci[, 2], row.names = names(x$zi.coef)), digits = digits)
+        next
+      }
       z <- x$zi.coef / x$zi.se
       tab <- cbind(Estimate = x$zi.coef, Std.Error = x$zi.se, Zscore = z,
                    Pvalue = 2 * stats::pnorm(abs(z), lower.tail = FALSE))
@@ -1486,6 +1641,16 @@ pglmm_fit_title <- function(x) {
 #' boundary (with `bayes = FALSE`), as `lme4::lmer()` does; use
 #' `options(phyr.boundary.message = FALSE)` to turn it off.
 #'
+#' The correlation of a random intercept and slope, `(1 + x | sp)`, estimated at -1 or 1 is
+#' also at the boundary (over 0.999 in absolute value); it is `"1+x|sp:cor"` in the terms. It
+#' is common with few levels, and seldom means that the intercepts and the slopes are
+#' perfectly correlated: the likelihood is then flat over a wide range of correlations, as
+#' the interval of [confint()][confint.communityPGLMM()] shows. With `bayes = TRUE`, the estimate is
+#' the mean of the posterior distribution of the correlation, away from -1 and 1, with a credible
+#' interval; as the data say little, it also depends on the prior (uniform between
+#' -1 and 1). Independent terms, `(1 | sp) + (x | sp)`, are the simpler choice when the correlation
+#' is not of interest.
+#'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param tol Tolerance: a term is at the boundary when its standard deviation
 #'   (for an average level, i.e. with the mean diagonal of its covariance
@@ -1515,7 +1680,7 @@ pglmm_is_singular <- function(x, tol = 1e-4) {
 # the levels of the term (the scale factor), which is far from one for
 # covariance matrices that are not standardized or for large phylogenies
 # standardized to a determinant of one
-pglmm_boundary_terms <- function(x, tol = 1e-4) {
+pglmm_zero_terms <- function(x, tol = 1e-4) {
   if (pglmm_is_bayes(x) || is.null(x$ss)) return(character(0))
   sd.terms <- abs(x$ss)
   sd.terms <- sd.terms[names(sd.terms) != "residual"]
@@ -1526,17 +1691,92 @@ pglmm_boundary_terms <- function(x, tol = 1e-4) {
     ok <- is.finite(scale.terms) & scale.terms > 0
     scale.factors[ok] <- scale.terms[ok]
   }
+  # (sparse code: those of the optimizer, with the units of the covariates of
+  # random slopes, see pglmm_sparse_sf())
+  if (length(x$sparse$sf) == length(sd.terms)) scale.factors <- x$sparse$sf
   names(sd.terms)[is.finite(sd.terms) & sd.terms * sqrt(scale.factors) < tol]
+}
+
+# These terms, and the correlations of intercepts and slopes at 1 or -1 (over
+# 0.999 in absolute value: a few fits stop just before the bound of the
+# estimates, pglmm_cor_max): "1+x|sp:cor"
+pglmm_boundary_terms <- function(x, tol = 1e-4) {
+  cor <- pglmm_cor_values(x, tol)
+  if (!length(cor)) return(pglmm_zero_terms(x, tol))
+  # (covariates far from zero: the correlation at their means, pglmm_cor_fit())
+  if (!is.null(x$sparse$cor.centered)) cor <- ifelse(is.na(cor), NA, x$sparse$cor.centered[names(cor)]) |> stats::setNames(names(cor))
+  c(pglmm_zero_terms(x, tol), paste0(names(cor), rep(":cor", length(cor)))[!is.na(cor) & abs(cor) > 0.999])
 }
 
 # Message of pglmm() and pglmm_compare() for a fit at the boundary
 pglmm_boundary_message <- function(x) {
   if (!isTRUE(getOption("phyr.boundary.message", TRUE))) return(invisible(NULL))
   b <- pglmm_boundary_terms(x)
+  is.cor <- grepl(":cor$", b)
+  part <- function(b, what, value) {
+    if (length(b)) paste0("the ", what, if (length(b) > 1) "s", " of ", paste(b, collapse = ", "),
+                          if (length(b) > 1) " are" else " is", " (close to) ", value)
+  }
   if (length(b)) {
-    phyr_inform("boundary (singular) fit: the variance", if (length(b) > 1) "s", " of ",
-                paste(b, collapse = ", "), if (length(b) > 1) " are" else " is",
-                " (close to) zero; see ?pglmm_is_singular", class = "phyr_message_boundary")
+    phyr_inform("boundary (singular) fit: ",
+                paste(c(part(b[!is.cor], "variance", "zero"), part(sub(":cor$", "", b[is.cor]), "correlation", "1 or -1")),
+                      collapse = "; "),
+                if (any(is.cor)) {
+                  paste0(". The data do not determine the correlation", if (sum(is.cor) > 1) "s",
+                         " well: bayes = TRUE gives estimates away from these limits, with credible intervals, or use ",
+                         "independent terms, (1 | g) + (x | g)")
+                },
+                "; see ?pglmm_is_singular", class = "phyr_message_boundary")
   }
   invisible(NULL)
+}
+
+# The parameters of the spatial and temporal terms of a fit (x$spatial): the
+# ranges and the AR1 correlations (rho), estimated or fixed, with the 95%
+# credible intervals of the estimated ones for bayes = TRUE
+pglmm_print_fields <- function(x, digits) {
+  for (what in c("range", "rho", "cor")) {
+    values <- x$spatial[[what]]
+    if (!length(values)) next
+    estimated <- if (pglmm_is_bayes(x)) {
+      paste0(names(values), ":", what) %in% rownames(x$spatial$ci)
+    } else if (!is.null(x$spatial$estimated[[what]])) {
+      x$spatial$estimated[[what]][names(values)]
+    } else {
+      paste0(names(values), ":", if (what == "range") "log.range" else paste0("atanh.", what)) %in% names(x$spatial$par)
+    }
+    cat("\n", switch(what, range = "Range of the spatial terms", rho = "Correlation of the AR1 terms (rho)",
+                     cor = "Correlation of the random intercepts and slopes"),
+        if (what == "cor") "" else if (all(estimated)) " (estimated)" else if (!any(estimated)) " (fixed)", ":\n", sep = "")
+    tab <- data.frame(values, row.names = names(values))
+    names(tab) <- c(range = "Range", rho = "rho", cor = "Corr")[[what]]
+    if (!all(estimated) && any(estimated)) tab$estimated <- estimated
+    if (pglmm_is_bayes(x)) {
+      tab$lower.CI <- NA_real_
+      tab$upper.CI <- NA_real_
+      rows <- paste0(names(values), ":", what)[estimated]
+      tab[estimated, c("lower.CI", "upper.CI")] <- as.matrix(x$spatial$ci[rows, , drop = FALSE])
+    }
+    # (the likelihood does not depend on the parameter of terms whose variances
+    # are zero: its value is arbitrary)
+    if (!pglmm_is_bayes(x)) {
+      undefined <- vapply(names(values), function(term) {
+        members <- Filter(function(z) term %in% z, x$spatial$shared)
+        members <- unique(c(term, unlist(members)))
+        if (what == "cor") return(is.na(pglmm_cor_values(x)[[term]]))
+        isTRUE(estimated[[match(term, names(values))]]) && all(x$ss[members] <= 0)
+      }, TRUE)
+      tab[undefined, 1] <- NA
+    }
+    print(tab, digits = digits)
+    if (!pglmm_is_bayes(x) && any(undefined)) {
+      cat("(NA: not defined, ", if (what == "cor") "a" else "the", " variance of the term is zero)\n", sep = "")
+    }
+  }
+  # (the terms that share their range or rho, pglmm_mesh(share_range = TRUE)
+  # and pglmm_ar1(share_rho = TRUE))
+  for (g in names(x$spatial$shared)) {
+    what <- if (paste0(g, ":atanh.rho") %in% names(x$spatial$par)) "rho" else "range"
+    cat("(", paste(x$spatial$shared[[g]], collapse = ", "), ": one ", what, ", ", g, ":", what, " in confint())\n", sep = "")
+  }
 }

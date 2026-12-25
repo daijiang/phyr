@@ -24,7 +24,14 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
                       digits = max(3, getOption("digits") - 3), 
                       predicted = FALSE, ...) {
   data = x$data
-  W <- data.frame(Y = x$Y, sp = data[, sp.var], site = data[, site.var])
+  # (several observations of a species at a site, e.g. in different years: their
+  # mean)
+  cell.means <- function(y) {
+    W <- data.frame(Y = as.vector(y), sp = data[[sp.var]], site = data[[site.var]])
+    W$Y <- stats::ave(W$Y, W$sp, W$site, FUN = function(v) mean(v, na.rm = TRUE))
+    W[!duplicated(W[c("sp", "site")]), ]
+  }
+  W <- cell.means(x$Y)
   Y <- reshape(W, v.names = "Y", idvar = "sp", timevar = "site", direction = "wide")
   row.names(Y) = Y$sp
   Y <- Y[, -1]
@@ -42,8 +49,7 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
   # print(p)
   
   if(predicted){
-    W2 = W
-    W2$Y = pglmm_predicted_values(x)
+    W2 <- cell.means(pglmm_predicted_values(x)$Y_hat)
     Y2 <- reshape(W2, v.names = "Y", idvar = "sp", timevar = "site", direction = "wide")
     row.names(Y2) = Y2$sp
     Y2 <- Y2[, -1]
@@ -78,8 +84,8 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
 #' \code{tidyr} to be installed.
 #' 
 #' @param x A communityPGLMM object fit with \code{bayes = TRUE}.
-#' @param n_samp Number of sample from the marginal posterior to take in order to estimate the posterior density.
-#' @param sort Whether to plot different terms in the order of their estimations. Default is 'TRUE'.
+#' @param n_samp Number of samples of the marginal posterior to take in order to estimate the posterior density.
+#' @param sort Whether to plot different terms in the order of their estimates. Default is 'TRUE'.
 #' @param ... Further arguments to pass to or from other methods.
 #'
 #' @return A ggplot object
@@ -103,10 +109,12 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
   # the log precisions of the random terms and of the residuals (gaussian
   # models), by name: the other hyperparameters (e.g. the size of negative
   # binomial models, the probability of zero inflation) are not standard
-  # deviations
+  # deviations (spatial terms: the logs of their standard deviations, not
+  # their ranges)
   marg.hyper <- x$inla.model$internal.marginals.hyperpar
-  is.prec <- grepl("^Log precision for ", names(marg.hyper))
-  re.names <- sub("^Log precision for ", "", names(marg.hyper)[is.prec])
+  is.sd <- grepl("^log\\(Stdev\\) for ", names(marg.hyper))
+  is.prec <- grepl("^Log precision for ", names(marg.hyper)) | is.sd
+  re.names <- sub("^(Log precision|log\\(Stdev\\)) for ", "", names(marg.hyper)[is.prec])
   re.names[grepl("Gaussian observations", re.names)] <- "residual"
   inside <- grepl('inla_effects\\[\\["', re.names)
   re.names[inside] <- sub('^.*inla_effects\\[\\["(.*)"\\]\\].*$', "\\1", re.names[inside])
@@ -116,7 +124,10 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
   # standard deviations sampled from the marginals of the log precisions: the
   # marginals of the precisions can have long right tails, which
   # inla.tmarginal() interpolates to negative precisions (NaN standard deviations)
-  random_samps <- lapply(marg.hyper[is.prec], function(m) exp(-INLA::inla.rmarginal(n_samp, m) / 2)) |>
+  random_samps <- lapply(which(is.prec), function(k) {
+    draws <- INLA::inla.rmarginal(n_samp, marg.hyper[[k]])
+    if (is.sd[k]) exp(draws) else exp(-draws / 2)
+  }) |>
     setNames(re.names) |>
     dplyr::as_tibble() |>
     tidyr::pivot_longer(cols = dplyr::everything(),
@@ -131,14 +142,19 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
                         values_to = "val") |>
     dplyr::mutate(effect_type = "Fixed Effects")
   
+  zi_samps <- if (!is.null(x$zi.scaling)) {
+    draws <- pglmm_bayes_zi_draws(x$inla.model, x$zi.scaling, n_samp)
+    dplyr::tibble(var = rep(names(x$zi.coef), n_samp), val = as.vector(draws), effect_type = "Zero Inflation")
+  }
+
   # (key: the type of effect and the name, as a random term can have the name
   # of a fixed effect, e.g. a random slope x of a random.effects list; the
   # axis shows the name)
   sep <- "\u001f"
-  samps <- dplyr::bind_rows(random_samps, fixed_samps) |>
+  samps <- dplyr::bind_rows(random_samps, fixed_samps, zi_samps) |>
     dplyr::mutate(key = paste0(effect_type, sep, var),
                   effect_type = factor(effect_type, 
-                                   levels = c("Random Effects", "Fixed Effects")))
+                                   levels = c("Random Effects", "Fixed Effects", if (!is.null(zi_samps)) "Zero Inflation")))
   
   ci <- samps |>
     dplyr::group_by(key, var, effect_type) |>
@@ -180,7 +196,7 @@ plot_bayes.communityPGLMM <- function(x, n_samp = 1000, sort = TRUE, ...) {
     ggplot2::geom_vline(xintercept = 0, linetype = 2, colour = "grey40") +
     ggplot2::scale_alpha_manual(values = c(0.8, 0.2)) +
     ggplot2::scale_fill_manual(values = rev(pal)) +
-    ggplot2::facet_wrap(~ effect_type, nrow = 2, scales = "free") +
+    ggplot2::facet_wrap(~ effect_type, nrow = if (is.null(zi_samps)) 2 else 3, scales = "free") +
     ggplot2::scale_y_discrete(labels = function(k) sub(paste0("^[^", sep, "]*", sep), "", k)) +
     ggplot2::ylab("") +
     ggplot2::xlab("Estimate") +
@@ -251,7 +267,7 @@ plot_bayes <- function(x, ...) {
 #'     this will be set to TRUE if not specified. When \code{useAbs = TRUE} the color scheme
 #'      will be black-white, otherwise, it will be red/blue. 
 #'   - \code{colorkey} whether to draw the scale legend at the right side of each plot?
-#' @return A hidden list, including the covariance matrices and simulated site by species matrices.
+#' @return A list, returned invisibly, with the covariance matrices and simulated site by species matrices.
 #'  Individual plots are saved as \code{plt_re_list} and \code{plt_sim_list}. If \code{show.image} or 
 #'  \code{show.sim.image} is TRUE, the corresponding final plot (\code{plt_re_all_in_one} or 
 #'  \code{plt_sim_all_in_one}) can be saved as external file using \code{ggplot2::ggsave} as 
@@ -332,7 +348,6 @@ pglmm_plot_ranef <- function(
   nsite <- nlevels(sp.site$site)
   
   n.re <- length(random.effects)
-  n <- dim(data)[1]
   vcv <- vector("list", length = n.re)
   for (i in 1:n.re) {
     design <- get_design_matrix(formula = formula, data = data,
@@ -378,38 +393,14 @@ pglmm_plot_ranef <- function(
     add.tree.site = FALSE
   }
   
-  if(add.tree.sp){
-    tree = cov_ranef_update[[sp.var]]
-    if(inherits(tree, "phylo")){
-      if(!ape::is.ultrametric(tree)){
-        # correct round offs, force to be ultrametric
-        tip.depth <- diag(ape::vcv(tree))
-        depth.diff <- max(tip.depth) - tip.depth
-        tip.edge <- sapply(1:ape::Ntip(tree), function(x,y) which(y==x), y = tree$edge[,2])
-        tree$edge.length[tip.edge] <- tree$edge.length[tip.edge] + depth.diff
-      }
-      clust <- ape::as.hclust.phylo(tree)
-    } else {
-      phyr_warn("Tree of species is not a phylogeny, skipped")
-      add.tree.sp = FALSE
-    }
+  if (add.tree.sp) {
+    tree <- cov_ranef_update[[sp.var]]
+    clust <- pglmm_plot_hclust(tree, "species")
+    add.tree.sp <- !is.null(clust)
   }
-  
-  if(add.tree.site){
-    tree_site = cov_ranef_update[[site.var]]
-    if(inherits(tree_site, "phylo")){
-      if(!ape::is.ultrametric(tree_site)){
-        # correct round offs, force to be ultrametric
-        tip.depth <- diag(ape::vcv(tree_site))
-        depth.diff <- max(tip.depth) - tip.depth
-        tip.edge <- sapply(1:ape::Ntip(tree_site), function(x,y) which(y==x), y = tree_site$edge[,2])
-        tree_site$edge.length[tip.edge] <- tree_site$edge.length[tip.edge] + depth.diff
-      }
-      hc_site <- ape::as.hclust.phylo(tree_site)
-    } else {
-      phyr_warn("Tree of site is not a phylogeny, skipped")
-      add.tree.site = FALSE
-    }
+  if (add.tree.site) {
+    hc_site <- pglmm_plot_hclust(cov_ranef_update[[site.var]], "site")
+    add.tree.site <- !is.null(hc_site)
   }
   
   # simulated data
@@ -417,79 +408,44 @@ pglmm_plot_ranef <- function(
   for(i in 1:n.re){
     Y <- array(rmvnorm_cov(as.matrix(vcv[[i]]), 1))
     dat.sim = data.frame(site = sp.site$site, sp = sp.site$sp, Y = Y)
+    # (one image of the species and sites: the first observation of each pair)
+    dat.sim <- dat.sim[!duplicated(dat.sim[c("site", "sp")]), ]
     Y.mat <- reshape(data = dat.sim, timevar = "sp", idvar = "site", direction = "wide", sep = "")
     row.names(Y.mat) = Y.mat$site
     Y.mat$site = NULL
     names(Y.mat) = gsub(pattern = "^Y", replacement = "", names(Y.mat))
     sim[[i]] <- as(as.matrix(Y.mat), "denseMatrix")
-    # reorder data to match cov matrix
+    # reorder data to match cov matrix (or the tips as drawn beside the images)
     if (has.cov) {
-      sp.levels = if(inherits(cov_ranef_update[[sp.var]], "phylo")){
-        cov_ranef_update[[sp.var]]$tip.label
-      } else {
-        rownames(cov_ranef_update[[sp.var]])
-      }
-      if(all(names(Y.mat) %in% sp.levels)){
-        sim[[i]] = sim[[i]][, sp.levels]
-      }
+      sp.levels <- if (add.tree.sp) clust$labels[clust$order] else pglmm_plot_labels(cov_ranef_update[[sp.var]])
+      if (all(names(Y.mat) %in% sp.levels)) sim[[i]] <- sim[[i]][, sp.levels]
       # bipartite problems
-      sitell = if(inherits(cov_ranef_update[[site.var]], "phylo")){
-        cov_ranef_update[[site.var]]$tip.label
-      } else {
-        rownames(cov_ranef_update[[site.var]])
-      }
-      if(all(rownames(Y.mat) %in% sitell)){
-        sim[[i]] = sim[[i]][sitell, ]
-      }
+      site.levels <- if (add.tree.site) hc_site$labels[hc_site$order] else pglmm_plot_labels(cov_ranef_update[[site.var]])
+      if (all(rownames(Y.mat) %in% site.levels)) sim[[i]] <- sim[[i]][site.levels, ]
     }
   }
   names(sim) <- names(random.effects)
   
-  pl_sim = vector("list", length = n.re)
-  names(pl_sim) = names(random.effects)
-  for (i in 1:n.re) {
-    if(add.tree.sp & !add.tree.site){ # only add tree for sp
-      img.k = image(sim[[i]], main = names(sim)[i], 
-                  ylab = ifelse(site.var == "site", "Site", site.var), 
-                  xlab = ifelse(sp.var == "sp", "Species", sp.var), 
-                  sub = "", scales = list(tck = c(1,0)),
-                  legend = list(top = list(fun = latticeExtra::dendrogramGrob, 
-                                           args = list(x = as.dendrogram(clust), 
-                                                       side = "top", size = tree.size))), ...)
-    }
-    
-    if(!add.tree.sp & !add.tree.site){ # not to add trees 
-      img.k = image(sim[[i]], main = names(sim)[i],
-                  ylab = ifelse(site.var == "site", "Site", site.var), 
-                  xlab = ifelse(sp.var == "sp", "Species", sp.var), 
-                  sub = "", ...)
-    }
-    
-    if(add.tree.site & !add.tree.sp){
-      img.k = image(sim[[i]], main = names(sim)[i], 
-                  ylab = ifelse(site.var == "site", "Site", site.var), 
-                  xlab = ifelse(sp.var == "sp", "Species", sp.var),
-                  sub = "", scales = list(tck = c(1,0)), 
-                  legend = list(right = list(fun = latticeExtra::dendrogramGrob, 
-                                             args = list(x = as.dendrogram(hc_site), 
-                                                         side = "right", size = tree.size))), ...)
-    }
-    
-    if(add.tree.sp & add.tree.site){
-      img.k = image(sim[[i]], main = names(sim)[i], 
-                  ylab = ifelse(site.var == "site", "Site", site.var), 
-                  xlab = ifelse(sp.var == "sp", "Species", sp.var),
-                  sub = "", scales = list(tck = c(1,0)),
-                  legend = list(top = list(fun = latticeExtra::dendrogramGrob, 
-                                           args = list(x = as.dendrogram(clust), 
-                                                       side = "top", size = tree.size)),
-                                right = list(fun = latticeExtra::dendrogramGrob, 
-                                             args = list(x = as.dendrogram(hc_site), 
-                                                         side = "right", size = tree.size))), ...)
-    }
-    
-    pl_sim[[i]] = img.k
+  # the phylogenies, beside the images
+  dendrogram <- function(d, side) {
+    list(fun = latticeExtra::dendrogramGrob,
+         args = list(x = d, side = side, size = tree.size))
   }
+  # (the first site is at the top of the images, and the first tip of a
+  # dendrogram on the right at the bottom)
+  legends <- c(if (add.tree.sp) list(top = dendrogram(as.dendrogram(clust), "top")),
+               if (add.tree.site) list(right = dendrogram(rev(as.dendrogram(hc_site)), "right")))
+  with.tree <- if (length(legends)) list(scales = list(tck = c(1, 0)), legend = legends)
+  # (the color key is on the right by default, the side of the phylogeny of the
+  # sites, which was an error)
+  if (add.tree.site && is.null(list(...)$colorkey)) with.tree$colorkey <- list(space = "left")
+  pl_sim <- lapply(seq_len(n.re), function(i) {
+    do.call(image, c(list(sim[[i]], main = names(sim)[i],
+                          ylab = ifelse(site.var == "site", "Site", site.var),
+                          xlab = ifelse(sp.var == "sp", "Species", sp.var), sub = ""),
+                     with.tree, list(...)))
+  })
+  names(pl_sim) <- names(random.effects)
   
   if (show.sim.image) {
     if((add.tree.site | add.tree.sp) & length(random.effects) > 6){
@@ -515,31 +471,34 @@ pglmm_plot_ranef <- function(
     }
   }
   
-  if(show.image & show.sim.image){
-    return(invisible(list(vcv = lapply(vcv, as.matrix), 
-                          sim = lapply(sim, as.matrix), tree = tree, 
-                          plt_re_all_in_one = pl_re_all, plt_sim_all_in_one = pl_sim_all,
-                          plt_re_list = plots, plt_sim_list = pl_sim)))
-  }
-  if(show.image){
-    return(invisible(list(vcv = lapply(vcv, as.matrix), 
-                          sim = lapply(sim, as.matrix), tree = tree, 
-                          plt_re_list = plots, plt_sim_list = pl_sim,
-                          plt_re_all_in_one = pl_re_all)))
-  }
-  if(show.sim.image) {
-    return(invisible(list(vcv = lapply(vcv, as.matrix), 
-                          sim = lapply(sim, as.matrix), tree = tree, 
-                          plt_re_list = plots, plt_sim_list = pl_sim,
-                          plt_sim_all_in_one = pl_sim_all)))
-  }
-  
-  return(invisible(list(vcv = lapply(vcv, as.matrix), 
-                        sim = lapply(sim, as.matrix), tree = tree, 
-                        plt_re_list = plots, plt_sim_list = pl_sim)))
+  invisible(c(
+    list(vcv = lapply(vcv, as.matrix), sim = lapply(sim, as.matrix), tree = tree),
+    if (show.image) list(plt_re_all_in_one = pl_re_all),
+    if (show.sim.image) list(plt_sim_all_in_one = pl_sim_all),
+    list(plt_re_list = plots, plt_sim_list = pl_sim)
+  ))
 }
 
 #' @export
 #' @rdname pglmm-plot-re
 #' @aliases pglmm_plot_ranef
 pglmm_plot_re <- pglmm_plot_ranef
+
+# The hclust object of a phylogeny, for its dendrogram beside the images of
+# pglmm_plot_ranef() (tips moved to the same depth when the phylogeny is not
+# ultrametric); NULL with a warning for other objects (covariance matrices)
+pglmm_plot_hclust <- function(tree, what) {
+  if (!inherits(tree, "phylo")) {
+    phyr_warn("Tree of ", what, " is not a phylogeny, skipped")
+    return(NULL)
+  }
+  if (!ape::is.ultrametric(tree)) {
+    tip.depth <- ape::node.depth.edgelength(tree)[seq_len(ape::Ntip(tree))]
+    tip.edge <- match(seq_len(ape::Ntip(tree)), tree$edge[, 2])
+    tree$edge.length[tip.edge] <- tree$edge.length[tip.edge] + max(tip.depth) - tip.depth
+  }
+  ape::as.hclust.phylo(tree)
+}
+
+# The labels of a phylogeny or covariance matrix (NULL for other objects)
+pglmm_plot_labels <- function(x) if (inherits(x, "phylo")) x$tip.label else rownames(x)

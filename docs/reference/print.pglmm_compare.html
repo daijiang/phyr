@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -25,6 +25,7 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -89,23 +90,23 @@
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: y ~ x</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> logLik    AIC    BIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    109   -209   -202 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   97.8 -187.7 -180.0 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Phylogenetic random effects variance (s2):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>          Variance  Std.Dev</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> s2       2.91e-02 1.71e-01</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> residual 3.83e-10 1.96e-05</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> s2       8.85e-03 0.094075</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> residual 1.97e-10 0.000014</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of species: 50</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Test of phylogenetic signal (H0: s2 = 0, likelihood ratio test):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       LR       df       Pr </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1.76e+02 1.00e+00 1.59e-40 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1.03e+02 1.00e+00 1.53e-24 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>               Value Std.Error Zscore Pvalue    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.06828   0.10918   0.63   0.53    </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> x           0.50048   0.00157 319.12 &lt;2e-16 ***</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) -0.0320    0.0465  -0.69   0.49    </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x            0.5020    0.0031 161.81 &lt;2e-16 ***</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> ---</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>

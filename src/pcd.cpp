@@ -1,6 +1,9 @@
 // we only include RcppArmadillo.h which pulls Rcpp.h in for us
 #include "RcppArmadillo.h"
 #include <algorithm>
+#include <cmath>
+#include <limits>
+#include <utility>
 #include <vector>
 
 // [[Rcpp::depends(RcppArmadillo)]]
@@ -44,43 +47,223 @@ static mat whiten_solve(const mat& C, const mat& B, const double tol = 1e-12) {
   return whiten(C, tol) * B;
 }
 
-// [[Rcpp::export]]
-NumericVector predict_cpp(int n, const arma::vec& nsr, int reps, const arma::mat& V){
-  int n_unique = nsr.size();
-  NumericVector SSii(n_unique); // to save results
-  int n1 = 2; // the number of n1 does not matter
-  IntegerVector n1_idx = seq_len(n1) - 1;
+// The expected PSV of pcd_pred(): the mean, over random sets p of n2 species of
+// the pool, of the mean of (S_ii + S_jj) / 2 - S_ij over the pairs i != j of
+// species of the pool, with S the covariance matrix of the species (V, a
+// correlation matrix) given the values of the species of p. (Ives & Helmus
+// 2010 draw one random pair for each random set, S11 of its two species. The
+// mean over all the pairs has the same expected value, and a variance usually
+// 5 to 1000 times smaller.) Two ways to compute it for a set, below: from V,
+// or along the phylogeny, without V, in a time proportional to its tips.
+// value(set, mean, pairs) gives the mean over the pairs, and the values of the
+// pairs (i, j) of `pairs`, in x.
+struct PairMean {
+  int n; // the species of the pool
+  virtual double value(const std::vector<int>& set, const std::vector<std::pair<int, int> >& pairs,
+                       std::vector<double>& x) = 0;
+  virtual ~PairMean() {}
+};
 
-  for(int n2 = 0; n2 < n_unique; n2++){
-    Rcpp::checkUserInterrupt();
-    double total = 0;
-    IntegerVector n2_idx = seq_len(nsr[n2]) - 1;
-    for(int t = 0; t < reps; t++){
-      // random permutations from Rcpp's sample(), which does not use R's
-      // rejection sampling (R >= 3.6): the draws differ from those of
-      // cpp = FALSE in R, even with the same seed
-      IntegerVector rp = sample(n, n);
-      IntegerVector pick1 = rp[n1_idx];
-      IntegerVector pick1_1 = pick1 - 1;
-      arma::uvec pick1_arma = as<arma::uvec>(pick1_1);
-
-      IntegerVector rp2 = sample(n, n);
-      IntegerVector pick2 = rp2[n2_idx];
-      IntegerVector pick2_1 = pick2 - 1;
-      arma::uvec pick2_arma = as<arma::uvec>(pick2_1);
-
-      arma::mat C11 = V.submat(pick1_arma, pick1_arma);
-      arma::mat C22 = V.submat(pick2_arma, pick2_arma);
-      arma::mat C21 = V.submat(pick2_arma, pick1_arma);
-
-      // S11 = C11 - C12 C22^-1 C21
-      arma::mat X = whiten_solve(C22, C21);
-      arma::mat S11 = C11 - X.t() * X;
-      total += (n1 * trace(S11) - accu(S11)) / (n1 * (n1 - 1));
-    }
-    SSii[n2] = total / reps;
+// k random species of the pool: the first k values of perm after a partial shuffle
+static void draw_set(std::vector<int>& perm, int k) {
+  const int n = perm.size();
+  for (int i = 0; i < k; i++) {
+    int j = i + (int) std::floor(R::unif_rand() * (n - i));
+    if (j >= n) j = n - 1;
+    std::swap(perm[i], perm[j]);
   }
-  return SSii;
+}
+
+// From V: S = V - V[, p] V[p, p]^+ V[p, ]. For pools of more than max_all
+// species, over the pairs of a random block of species, as solving for all of
+// them would take most of the time.
+struct PairMeanDense : PairMean {
+  const mat& V;
+  int max_all;
+  std::vector<int> perm;
+  PairMeanDense(const mat& V, int max_all) : V(V), max_all(max_all), perm(V.n_rows) {
+    n = V.n_rows;
+    for (int i = 0; i < n; i++) perm[i] = i;
+  }
+  double value(const std::vector<int>& set, const std::vector<std::pair<int, int> >& pairs,
+               std::vector<double>& x) {
+    uvec p(set.size());
+    for (uword i = 0; i < p.n_elem; i++) p[i] = set[i];
+    const int k = n <= max_all ? n : std::min(n, std::max(100, (int) set.size() / 2));
+    uvec b(k);
+    if (k < n) draw_set(perm, k);
+    for (int i = 0; i < k; i++) b[i] = perm[i];
+    // the block, then the species of the pairs
+    const uword np = pairs.size();
+    uvec cols(k + 2 * np);
+    cols.head(k) = b;
+    for (uword i = 0; i < np; i++) {
+      cols[k + 2 * i] = pairs[i].first;
+      cols[k + 2 * i + 1] = pairs[i].second;
+    }
+    const mat X = whiten_solve(V.submat(p, p), V.submat(p, cols));
+    for (uword i = 0; i < np; i++) {
+      const uword a = k + 2 * i;
+      x[i] = (V(cols[a], cols[a]) + V(cols[a + 1], cols[a + 1])) / 2 - V(cols[a], cols[a + 1]) -
+        accu(square(X.col(a) - X.col(a + 1))) / 2;
+    }
+    const mat Xb = X.head_cols(k);
+    double tr = -accu(square(Xb)), total = -accu(square(sum(Xb, 1)));
+    for (int i = 0; i < k; i++) tr += V(b[i], b[i]);
+    total += accu(V.submat(b, b));
+    return tr / k - (total - tr) / (k * (k - 1.0));
+  }
+};
+
+// Along the phylogeny: the values of the nodes are a Brownian motion from the
+// root (zero), of variance len on a branch, and those of the species are
+// divided by the square roots of their heights. Given the values of the tips
+// of p, the value of a child is g times that of its parent, plus an independent
+// one of variance r (and a mean, not needed): with tau the precision of the
+// value of the child from the tips of p below it, r = 1 / (1 / len + tau) and
+// g = r / len. The variances of all nodes follow from the root down, and that
+// of the sum of the species from the tips up.
+struct PairMeanTree : PairMean {
+  const std::vector<int> &parent, &child; // edges in postorder (0-based nodes)
+  const std::vector<double>& len;
+  std::vector<int> tip;       // node of each species of the pool
+  std::vector<double> scale;  // 1 / sqrt(height) of each species
+  std::vector<double> tau, r, g, P, w;
+  std::vector<int> up, rank;  // the parent of each node, and its order (parents after children)
+  int root;
+  PairMeanTree(const std::vector<int>& parent, const std::vector<int>& child, const std::vector<double>& len,
+               int n_nodes, const std::vector<int>& tip, const std::vector<double>& scale)
+    : parent(parent), child(child), len(len), tip(tip), scale(scale), tau(n_nodes), r(n_nodes), g(n_nodes),
+      P(n_nodes), w(n_nodes), up(n_nodes, -1), rank(n_nodes) {
+    n = tip.size();
+    const int m = child.size();
+    for (int e = 0; e < m; e++) {
+      up[child[e]] = parent[e];
+      rank[child[e]] = e;
+    }
+    root = parent[m - 1];
+    rank[root] = m;
+  }
+  double value(const std::vector<int>& set, const std::vector<std::pair<int, int> >& pairs,
+               std::vector<double>& x) {
+    const int m = child.size();
+    const double inf = std::numeric_limits<double>::infinity();
+    std::fill(tau.begin(), tau.end(), 0.0);
+    std::fill(w.begin(), w.end(), 0.0);
+    for (size_t i = 0; i < set.size(); i++) tau[tip[set[i]]] = inf;
+    for (int i = 0; i < n; i++) w[tip[i]] = scale[i];
+    double total = 0;
+    for (int e = 0; e < m; e++) {
+      const int c = child[e];
+      double message; // the precision of the value of the parent from this child
+      if (tau[c] == inf) { // known
+        r[c] = g[c] = 0;
+        message = len[e] > 0 ? 1 / len[e] : inf;
+      } else if (len[e] <= 0) { // the value of the parent
+        r[c] = 0;
+        g[c] = 1;
+        message = tau[c];
+      } else {
+        r[c] = 1 / (1 / len[e] + tau[c]);
+        g[c] = r[c] / len[e];
+        message = tau[c] > 0 ? 1 / (len[e] + 1 / tau[c]) : 0;
+      }
+      tau[parent[e]] += message;
+      total += r[c] * w[c] * w[c];
+      w[parent[e]] += g[c] * w[c];
+    }
+    P[root] = 0;
+    for (int e = m - 1; e >= 0; e--) P[child[e]] = r[child[e]] + g[child[e]] * g[child[e]] * P[parent[e]];
+    double tr = 0;
+    for (int i = 0; i < n; i++) tr += P[tip[i]] * scale[i] * scale[i];
+    for (size_t k = 0; k < pairs.size(); k++) {
+      // the covariance of two tips: the variance of their common ancestor
+      // times the products of g on the two paths
+      const int i = pairs[k].first, j = pairs[k].second;
+      int a = tip[i], b = tip[j];
+      double f = scale[i] * scale[j];
+      while (a != b) {
+        int& low = rank[a] < rank[b] ? a : b;
+        f *= g[low];
+        low = up[low];
+      }
+      x[k] = (P[tip[i]] * scale[i] * scale[i] + P[tip[j]] * scale[j] * scale[j]) / 2 - f * P[a];
+    }
+    return tr / n - (total - tr) / (n * (n - 1.0));
+  }
+};
+
+// The expected PSV for each number of species of nsr. reps: the number of
+// draws of a random set and a random pair whose precision is wanted. The number
+// of sets is that with 2/3 of their variance of the mean (30 to reps), from the
+// variances of the values of the pairs and of their means over the pairs in 30
+// pilot sets. These are not part of the estimate: the values are skewed, and
+// with them it would be biased (sets with small values have small variances,
+// which stop the sampling).
+static NumericVector expected_psv(PairMean& method, const arma::vec& nsr, int reps) {
+  const int n = method.n, n_pairs = 10;
+  std::vector<int> perm(n);
+  for (int i = 0; i < n; i++) perm[i] = i;
+  NumericVector out(nsr.n_elem);
+  std::vector<std::pair<int, int> > pairs(n_pairs), none;
+  std::vector<double> x(n_pairs);
+  for (uword k = 0; k < nsr.n_elem; k++) {
+    const int n2 = nsr[k];
+    auto random_set = [&]() {
+      draw_set(perm, n2);
+      return std::vector<int>(perm.begin(), perm.begin() + n2);
+    };
+    int n_sets = reps;
+    if (reps > 30) {
+      const int n_pilot = 30;
+      vec means(n_pilot), values(n_pilot * n_pairs);
+      for (int t = 0; t < n_pilot; t++) {
+        if (t % 10 == 0) Rcpp::checkUserInterrupt();
+        const std::vector<int> set = random_set();
+        for (int i = 0; i < n_pairs; i++) {
+          const int a = std::min(n - 1, (int) std::floor(R::unif_rand() * n));
+          int b = std::min(n - 2, (int) std::floor(R::unif_rand() * (n - 1)));
+          if (b >= a) b++;
+          pairs[i] = std::make_pair(a, b);
+        }
+        means[t] = method.value(set, pairs, x);
+        for (int i = 0; i < n_pairs; i++) values[t * n_pairs + i] = x[i];
+      }
+      const double ratio = var(means) / var(values);
+      // (not finite: no variation among the pairs drawn)
+      if (std::isfinite(ratio)) n_sets = (int) std::min((double) reps, std::max(30.0, std::ceil(1.5 * reps * ratio)));
+    }
+    double mean = 0;
+    for (int t = 0; t < n_sets; t++) {
+      if (t % 10 == 0) Rcpp::checkUserInterrupt();
+      mean += (method.value(random_set(), none, x) - mean) / (t + 1);
+    }
+    out[k] = mean;
+  }
+  return out;
+}
+
+// pcd_pred() with a correlation matrix V of the species of the pool
+// [[Rcpp::export]]
+NumericVector predict_cpp(const arma::vec& nsr, int reps, const arma::mat& V, int max_all = 500) {
+  PairMeanDense method(V, max_all);
+  return expected_psv(method, nsr, reps);
+}
+
+// pcd_pred() with a phylogeny: its edges in postorder (nodes from 1), the tips
+// of the species of the pool and their heights
+// [[Rcpp::export]]
+NumericVector predict_tree_cpp(const arma::vec& nsr, int reps, IntegerVector parent, IntegerVector child,
+                               NumericVector len, int n_nodes, IntegerVector tip, NumericVector height) {
+  std::vector<int> pa(parent.begin(), parent.end()), ch(child.begin(), child.end()), ti(tip.begin(), tip.end());
+  for (size_t i = 0; i < pa.size(); i++) { pa[i]--; ch[i]--; }
+  std::vector<double> le(len.begin(), len.end()), sc(ti.size());
+  for (size_t i = 0; i < ti.size(); i++) {
+    ti[i]--;
+    sc[i] = 1 / std::sqrt(height[i]);
+  }
+  PairMeanTree method(pa, ch, le, n_nodes, ti, sc);
+  return expected_psv(method, nsr, reps);
 }
 
 // PCD for all pairs of sites (Ives & Helmus 2010). For sites i and j with

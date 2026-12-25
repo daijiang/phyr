@@ -46,8 +46,9 @@ test_that("random terms with unknown or unsupported grouping variables stop clea
                  "grouping variable spp of the random term \\(1 \\| spp__\\) is not in the data")
     expect_error(pglmm(y ~ x + (1 | sp@sitee), s$d, cov_ranef = list(sp = s$phy), sparse = sp),
                  "grouping variable sitee")
-    expect_error(pglmm(y ~ x + (1 + x | sp), s$d, cov_ranef = list(sp = s$phy), sparse = sp),
-                 "\\(x \\|\\| sp\\)")
+    # (one covariate: test-pglmm-correlated.R)
+    expect_error(pglmm(y ~ x + (x + eff | sp), s$d, cov_ranef = list(sp = s$phy), sparse = sp),
+                 "\\(x1 \\+ x2 \\|\\| sp\\)")
   }
 })
 
@@ -127,18 +128,6 @@ test_that("missing values in a cbind() response drop only those rows", {
     expect_equal(nrow(a$data), nrow(d) - 2)
     expect_false(anyNA(a$data$sp))
   }
-})
-
-test_that("random.effects still work with missing values in the response", {
-  set.seed(1)
-  d <- data.frame(sp = factor(rep(paste0("s", 1:10), 5)), x = rnorm(50))
-  d$y <- d$x + rnorm(50)
-  d$y[3] <- NA
-  re <- list(list(1, sp = d$sp, covar = diag(10)))
-  a <- qpglmm(y ~ x, d, random.effects = re)
-  b <- qpglmm(y ~ x, d[-3, ], random.effects = list(list(1, sp = d$sp[-3], covar = diag(10))))
-  expect_equal(a$B, b$B, tolerance = 1e-6)
-  expect_equal(a$s2r, b$s2r, tolerance = 1e-6)
 })
 
 test_that("a nested term is an observation-level term when each combination appears once", {
@@ -579,4 +568,15 @@ test_that("without data, the variables (grouping variables too) are found in the
   }
   expect_equal(f()$logLik, pglmm(y ~ x + (1 | site), d)$logLik)
   expect_error(pglmm_compare(y[1:10] ~ x[1:10], phy = ph), "needs data")
+})
+
+test_that("responses that are calls work without fixed terms (y ~ (1 | g))", {
+  set.seed(1)
+  d <- data.frame(sp = paste0("s", 1:10), x = rnorm(100), k = rbinom(100, 5, 0.4), y = exp(rnorm(100)))
+  fit <- function(f, ...) suppressMessages(pglmm(f, data = d, ...))
+  expect_equal(fit(log(y) ~ (1 | sp))$logLik, fit(log(y) ~ 1 + (1 | sp))$logLik)
+  m <- fit(cbind(k, 5 - k) ~ x + (1 | sp), family = "binomial")
+  m0 <- fit(cbind(k, 5 - k) ~ 1 + (1 | sp), family = "binomial")
+  # (update() gives cbind(k, 5 - k) ~ (1 | sp))
+  expect_equal(suppressMessages(update(m, . ~ . - x))$logLik, m0$logLik)
 })

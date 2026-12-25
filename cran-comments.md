@@ -1,6 +1,6 @@
 ## Submission
 
-phyr 1.9.8 updates phyr 1.1.3 (the last version on CRAN): faster
+phyr 1.9.9 updates phyr 1.1.3 (the last version on CRAN): faster
 sparse-matrix fits of phylogenetic generalized linear mixed models, new
 families, prediction and simulation methods, and new phylogenetic diversity
 functions (see NEWS.md). Three functions removed since 1.1.3 are defunct,
@@ -9,7 +9,7 @@ with errors naming their replacements.
 ## Test environments
 
 <!-- TODO before submitting: fill in once these have run -->
-* local macOS, R 4.6.0
+* local macOS 27.0.1 (arm64), R 4.6.0
 * GitHub Actions: ubuntu-latest (R devel, release, oldrel-1 and 4.1, and
   hard dependencies only), macOS-latest and windows-latest (release)
 * win-builder (devel and release)
@@ -26,6 +26,6 @@ with errors naming their replacements.
 
 ## Reverse dependencies
 
-<!-- TODO: run revdepcheck::revdep_check() and report -->
 phyr has four reverse dependencies on CRAN: DHARMa (Enhances), invasible
-(Imports), phylosem (Suggests) and rr2 (Imports).
+(Imports), phylosem (Suggests) and rr2 (Imports). We ran R CMD check (without
+vignettes) on all four with this version of phyr, and found no new problems.

@@ -2,7 +2,7 @@
 % Please edit documentation in R/pglmm-dense.R
 \name{get_design_matrix}
 \alias{get_design_matrix}
-\title{\code{get_design_matrix} gets design matrix for gaussian, binomial, and poisson models}
+\title{Design matrices of a model}
 \usage{
 get_design_matrix(formula, data, random.effects, na.action = NULL)
 }
@@ -24,17 +24,25 @@ all to the argument \code{cov_ranef = list(insects = insect_phylo, plants = plan
 be dropped by removing the \code{__} underscores. Thus, the form \code{(1|sp@site__)} excludes the phylogenetic
 correlations among species, while the form \code{(1|sp__@site)} excludes the correlations among sites.
 
-Note that correlated random terms are not allowed. For example,
-\code{(x|g)} will be the same as \code{(0 + x|g)} in the \code{lme4::lmer} syntax. However,
-\code{(x1 + x2|g)} won't work, so instead use  \code{(x1|g) + (x2|g)}, or
-\code{(x1 + x2||g)}. As the random intercept and slope of \code{(1|g) + (x|g)} are
-independent, the model depends on where \code{x} is zero: the variance among the levels
+A random intercept and a random slope are correlated when they are written in one term,
+\code{(1 + x|g)}, as in \code{lme4}, and independent in two, \code{(1|g) + (x|g)}. The
+intercept must be written: \code{(x|g)} is the slope alone, \code{(0 + x|g)} in the
+\code{lme4::lmer} syntax. \code{(1 + x|g__)} estimates two correlations, of the
+phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
+"Correlated intercepts and slopes". Terms with several covariates, \code{(x1 + x2|g)}, are
+not available; use \code{(x1|g) + (x2|g)}, or \code{(x1 + x2||g)}.
+
+With the independent random intercept and slope of \code{(1|g) + (x|g)}, the model depends on where \code{x} is zero: the variance among the levels
 of \code{g} is that of the intercept plus \eqn{x^2} times that of the slope. With a 0/1
 covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 than in the control by construction. Center continuous covariates of random slopes
 (e.g. \code{x - mean(x)}) and code two-level factors as -1/+1 (equal variance in both
 groups) unless zero is a meaningful reference. Covariates of random slopes must be
 numeric columns of \code{data}.
+
+Non-linear effects of a covariate are fixed effects such as \code{poly(x, 2)} or
+\code{splines::ns(x, 3)} (a natural spline); the smooth terms \code{s(x)} of mgcv are not
+available.
 
 Grouping factors are columns of \code{data}. Their interactions as in \code{lme4},
 e.g. \code{(1|sp:site)}, are fitted as the nested terms \code{(1|sp@site)}, and
@@ -64,12 +72,13 @@ result, \code{pglmm(data_with_NAs)} and \code{pglmm(na.omit(data[, vars]))} (wit
 \code{random.effects}, the rows with missing values in the response or the fixed
 effects are dropped, together with their values in \code{random.effects}.}
 
-\item{random.effects}{Optional pre-build list of random effects. If \code{NULL} (the default),
+\item{random.effects}{Optional pre-built list of random effects. If \code{NULL} (the default),
 the function \code{\link{prep_dat_pglmm}} will prepare the random effects for you from the information
-in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effect} allows a list of
-pre-generated random effects terms to increase flexibility; for example, this makes it
-possible to construct models with both phylogenetic correlation and spatio-temporal autocorrelation.
-In preparing \code{random.effect}, make sure that the orders of rows and columns of
+in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effects} allows a list of
+pre-generated random terms, for covariance matrices that a formula cannot describe (for
+autocorrelation in space and time, terms of the formula with \code{\link[=pglmm_mesh]{pglmm_mesh()}} and
+\code{\link[=pglmm_ar1]{pglmm_ar1()}} in \code{cov_ranef} are easier, and estimate the range and \code{rho}).
+In preparing \code{random.effects}, make sure that the orders of rows and columns of
 covariance matrices in the list are the same as their corresponding group variables
 in the data. Also, this should be \emph{a list of lists}, e.g.
 \code{random.effects = list(re1 = list(matrix_a), re2 = list(1, sp = sp, covar = Vsp))}.
@@ -86,13 +95,14 @@ if \code{V} is still singular, the dense code is used (\code{sparse = NULL}, not
 with the Laplace approximation by default; no
 observation-level term is added, as \code{random.effects} gives all the random terms.}
 
-\item{na.action}{What to do with NAs?}
+\item{na.action}{What to do with missing values, as in \code{\link[stats:model.frame]{stats::model.frame()}}.}
 }
 \value{
 A list of design matrices.
 }
 \description{
-\code{get_design_matrix} gets design matrix for gaussian, binomial, and poisson models
+The response, the design matrix of the fixed effects and those of the random terms, for
+the dense code of \code{\link[=pglmm]{pglmm()}} (gaussian, binomial and poisson models).
 }
 \examples{
 dat <- data.frame(

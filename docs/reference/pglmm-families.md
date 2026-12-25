@@ -102,8 +102,9 @@ model). No observation-level random term is added.
 With `bayes = TRUE`, the zero-inflated families are the
 "zeroinflated...1" likelihoods of INLA, with the same parameters (with
 INLA's prior on `zi`, normal with mean -1 and standard deviation 2.2 on
-its logit). With `repulsion = TRUE`, these fits are slow (see
-`ML.init`).
+its logit); with covariates in `ziformula`, they are its "0poisson" and
+"0binomial" likelihoods. With `repulsion = TRUE`, these fits are slow
+(see `ML.init`).
 
 ## See also
 

@@ -58,13 +58,15 @@ predict(
   distribution, without the zero inflation (the inverse link of the
   linear predictor; for other models, the same as `"response"`),
   `"zprob"`, the probability of zero inflation `zi`, and `"zlink"`, its
-  logit (`bayes = FALSE`; these two do not depend on `re.form`).
+  logit (these two do not depend on `re.form`; with `bayes = TRUE`, for
+  models with covariates in `ziformula`).
 
 - allow.new.levels:
 
   Whether to allow levels of grouping variables in `newdata` that were
   not in the data used to fit the model. If `TRUE`, their random effects
-  are set to zero (also for missing levels, `NA`, as `lme4`); if `FALSE`
+  are set to zero, unless they can be predicted from the phylogeny (see
+  Details; zero also for missing levels, `NA`, as `lme4`); if `FALSE`
   (default), they give an error (and missing levels give `NA`). Only
   used with `newdata`.
 
@@ -83,15 +85,17 @@ predict(
   conditional modes of
   [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md)); a
   level of a random term without phylogeny that is not in the data
-  (`allow.new.levels = TRUE`) adds the variance of the term, and other
-  new levels give `NA`. With `type = "response"`, the standard errors
-  are on the scale of the response (delta method; for zero-inflated
-  models, they include the uncertainty of zi and its covariance with the
-  fixed effects, as `glmmTMB`). With `newdata = NULL`, the predictions
-  are those of the rows of the data used for the fit (the same as
-  without `se.fit`, with the estimates of the observation-level term
-  `1|obs` of binomial and poisson models), and the standard errors leave
-  out the uncertainty of the estimates of `1|obs`.
+  (`allow.new.levels = TRUE`) adds the variance of the term, as does a
+  new site of `(1 | sp__@site)` for a species of the phylogeny, and
+  other new levels give `NA`. With `type = "response"`, the standard
+  errors are on the scale of the response (delta method; for
+  zero-inflated models, they include the uncertainty of zi and its
+  covariance with the fixed effects, as `glmmTMB`). With
+  `newdata = NULL`, the predictions are those of the rows of the data
+  used for the fit (the same as without `se.fit`, with the estimates of
+  the observation-level term `1|obs` of binomial and poisson models),
+  and the standard errors leave out the uncertainty of the estimates of
+  `1|obs`.
 
 - interval:
 
@@ -113,7 +117,9 @@ predict(
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md), with
   phylogenies (or covariance matrices) that include species of `newdata`
   that are not in the data used to fit the model, to predict their
-  random effects from the phylogeny (see Details).
+  random effects from the phylogeny (see Details). Not needed for
+  species of the data (e.g. at new sites or in new combinations of
+  nested terms): the phylogeny of the fit is used.
 
 - nsamp:
 
@@ -165,18 +171,23 @@ levels of the grouping variables in `newdata`:
   the data used to fit the model have no estimate. They give an error,
   unless `allow.new.levels = TRUE`, in which case their random effects
   are set to zero (the predictions for them are then unconditional on
-  these random terms). This also applies to species that are in the
-  phylogeny but not in the data used to fit the model, unless
-  `cov_ranef` is given (see below).
+  these random terms), except the levels of phylogenetic terms that can
+  be predicted from the phylogeny (next two points).
 
-- New species of phylogenetic terms (e.g. `(1 | sp__)`, and new
-  combinations of nested terms such as `(1 | sp__@site)`) are predicted
-  from the phylogeny when `cov_ranef` gives a phylogeny (or covariance
-  matrix) that includes them: their random effects are the best linear
-  unbiased predictions from the estimates of the species of the data,
-  \\u_s = C\_{sS} C\_{SS}^{-1} u_S\\, with \\S\\ the species of the data
-  (at the same site for `(1 | sp__@site)`), and their standard errors
-  (`se.fit`) include the variance of \\u_s\\ given \\u_S\\. The
+- Combinations of nested terms with one phylogeny, such as
+  `(1 | sp__@site)`, that were not in the data (a species at a site
+  where it was not observed) are predicted from the phylogeny used to
+  fit the model, from the estimates of the other species at the same
+  site.
+
+- New species of phylogenetic terms (e.g. `(1 | sp__)` and
+  `(1 | sp__@site)`) are predicted from the phylogeny when `cov_ranef`
+  gives a phylogeny (or covariance matrix) that includes them (the fit
+  only keeps the species of its data): their random effects are the best
+  linear unbiased predictions from the estimates of the species of the
+  data, \\u_s = C\_{sS} C\_{SS}^{-1} u_S\\, with \\S\\ the species of
+  the data (at the same site for `(1 | sp__@site)`), and their standard
+  errors (`se.fit`) include the variance of \\u_s\\ given \\u_S\\. The
   non-phylogenetic term `(1 | sp)` of a new species still needs
   `allow.new.levels = TRUE`.
 
@@ -209,16 +220,18 @@ quantiles \\(1 - level) / 2\\ and \\(1 + level) / 2\\, both from `nsamp`
 samples of the posterior:
 
 - With the random effects (`re.form = NULL`), samples of the joint
-  posterior distribution of the fixed and random effects
-  ([`INLA::inla.posterior.sample()`](https://rdrr.io/pkg/INLA/man/posterior.sample.html),
-  which needs a model fitted with `posterior.sample = TRUE`, the
-  default), or with `newdata = NULL`, of the linear predictor of the
-  observations (with the observation-level term `1|obs`). As with
-  `bayes = FALSE`, levels of random terms without phylogeny that are not
-  in the data (`allow.new.levels = TRUE`) are drawn with the variance of
-  the term (of each sample), new species predicted from the phylogeny
-  (`cov_ranef`) include their variance given the species of the data,
-  and other new levels of phylogenetic terms give `NA`.
+  posterior distribution of the fixed and random effects (as those of
+  [`INLA::inla.posterior.sample()`](https://rdrr.io/pkg/INLA/man/posterior.sample.html),
+  but much faster; they need a model fitted with
+  `posterior.sample = TRUE`, the default), or with `newdata = NULL`, of
+  the linear predictor of the observations (with the observation-level
+  term `1|obs`). As with `bayes = FALSE`, levels of random terms without
+  phylogeny that are not in the data (`allow.new.levels = TRUE`) are
+  drawn with the variance of the term (of each sample), new species
+  predicted from the phylogeny (`cov_ranef`) include their variance
+  given the species of the data, new times or sites whose effect is not
+  predicted (set to zero) are drawn with the variance of the term, and
+  other new levels of phylogenetic terms give `NA`.
 
 - Without random effects (`re.form = NA`), samples of the fixed effects
   from their posterior marginals with their posterior correlations (as
@@ -239,9 +252,8 @@ those without `se.fit` and `interval` (posterior summaries, not
 summaries of the samples). The samples are drawn with seeds from the
 random number generator of R: use
 [`set.seed()`](https://rdrr.io/r/base/Random.html) for reproducible
-intervals. Samples of the joint posterior take a few seconds or more
-(one call of the inla program for each configuration of the
-hyperparameters).
+intervals. Samples of the joint posterior take a few seconds at most,
+except for large models.
 
 Predictions with `newdata` and random effects are only available for
 models with random terms specified in the formula (i.e. not via the
@@ -326,6 +338,32 @@ predict(fit_pa, newdata = newdat, re.form = NA, se.fit = TRUE)
 predict(fit_pa, newdata = newdat, type = "response", interval = "confidence")
 #>       Y_hat     lower     upper
 #> 1 0.3594783 0.1735678 0.5999582
-#> 2 0.4820189 0.2777128 0.6925195
+#> 2 0.4820189 0.2777127 0.6925195
 #> 3 0.4002902 0.1801850 0.6696455
+
+# bayes = TRUE: posterior standard deviations and credible intervals
+# \donttest{
+if (requireNamespace("INLA", quietly = TRUE)) {
+  fit_b <- pglmm(pa ~ shade + (1 | sp__) + (1 | site),
+    data = dat, family = "binomial", cov_ranef = list(sp = phy), bayes = TRUE
+  )
+  set.seed(1) # the intervals are from samples of the posterior
+  print(predict(fit_b, newdata = newdat, type = "response", interval = "credible"))
+  print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
+}
+#>       Y_hat     lower     upper
+#> 1 0.3167500 0.1302270 0.5674149
+#> 2 0.4901939 0.2637515 0.7375386
+#> 3 0.3725882 0.1259038 0.6840750
+#> $fit
+#>       Y_hat
+#> 1 -1.826796
+#> 2 -1.270933
+#> 3 -0.715071
+#> 
+#> $se.fit
+#>         1         2         3 
+#> 0.5119734 0.4409739 0.5482053 
+#> 
+# }
 ```

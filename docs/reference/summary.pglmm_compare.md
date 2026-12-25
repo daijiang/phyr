@@ -56,7 +56,7 @@ summary(fit)
 #> Phylogenetic random effects variance (s2):
 #>           Variance   Std.Dev
 #> s2       2.620e-02 1.619e-01
-#> residual 1.596e-10 1.263e-05
+#> residual 1.459e-10 1.208e-05
 #> 
 #> Number of species: 50
 #> 
@@ -66,8 +66,8 @@ summary(fit)
 #> 
 #> Fixed effects:
 #>                 Value Std.Error  Zscore Pvalue    
-#> (Intercept) 0.0478109 0.1001657   0.477  0.633    
-#> x           0.5005408 0.0007459 671.073 <2e-16 ***
+#> (Intercept) 0.0478109 0.1001658   0.477  0.633    
+#> x           0.5005408 0.0007459 671.075 <2e-16 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 

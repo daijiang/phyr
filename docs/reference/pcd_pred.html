@@ -13,7 +13,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">phyr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.8</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.9.9</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -25,6 +25,7 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
@@ -60,7 +61,7 @@
 
 
 <dl><dt id="arg-comm-">comm_1<a class="anchor" aria-label="anchor" href="#arg-comm-"></a></dt>
-<dd><p>A site by species dataframe or matrix, with sites as rows and species as columns.</p></dd>
+<dd><p>A site by species data frame or matrix, with sites as rows and species as columns.</p></dd>
 
 
 <dt id="arg-comm-">comm_2<a class="anchor" aria-label="anchor" href="#arg-comm-"></a></dt>
@@ -77,13 +78,19 @@ var-cov matrix of a phylogeny is).</p></dd>
 
 
 <dt id="arg-reps">reps<a class="anchor" aria-label="anchor" href="#arg-reps"></a></dt>
-<dd><p>Number of random draws, default is 1000 times.</p></dd>
+<dd><p>Number of random draws, default is 1000 times. A draw is a random community of
+each species richness and a random pair of species of the pool, as in Ives &amp; Helmus (2010).
+With <code>cpp = TRUE</code>, the average over all the pairs of species is computed for each random
+community, with the same expected value and much less variation, so that fewer
+communities (at least 30) give estimates at least as precise as <code>reps</code> draws.</p></dd>
 
 
 <dt id="arg-cpp">cpp<a class="anchor" aria-label="anchor" href="#arg-cpp"></a></dt>
-<dd><p>Whether to use loops written with c++, default is TRUE. If you came across with errors, try to
-set cpp = FALSE. This normally will run without errors, but slower. The random draws of the
-two differ, so that the same seed gives different (equally valid) estimates of <code>psv_bar</code>.</p></dd>
+<dd><p>Whether to use loops written with c++, default is TRUE. <code>FALSE</code> uses R
+code, which is slower. The random draws of the
+two differ, so that the same seed gives different (equally valid) estimates of <code>psv_bar</code>.
+With <code>cpp = TRUE</code> and more than 500 species, a phylogeny (the fastest) and its
+var-cov matrix also give different estimates for the same seed.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -110,7 +117,7 @@ matrix give the same results.</p>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/str.html" class="external-link">str</a></span><span class="op">(</span><span class="va">pp</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> List of 5</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  $ nsp_pool: int 15</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  $ psv_bar : Named num [1:6] 0.767 0.507 0.405 0.57 0.716 ...</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  $ psv_bar : Named num [1:6] 0.765 0.496 0.436 0.552 0.696 ...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   ..- attr(*, "names")= chr [1:6] "1" "5" "6" "4" ...</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  $ psv_pool: num 0.835</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  $ nsr     : num [1:6] 1 5 6 4 2 3</span>

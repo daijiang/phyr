@@ -3,9 +3,11 @@
 ## Benchmark for phylogenetic diversity functions
 
 The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB of
-memory) with R 4.6.0, phyr 1.9.3, picante 1.8.4 and betapart 1.6.1.
-Times are elapsed seconds per call; calls of less than a second were
-repeated and their mean taken.
+memory) with R 4.6.0, phyr 1.9.3 (1.9.8 for
+[`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md); the other
+functions are as fast in 1.9.8), picante 1.8.4 and betapart 1.6.1. Times
+are elapsed seconds per call; calls of less than a second were repeated
+and their mean taken.
 
 ### Simulated data
 
@@ -48,8 +50,8 @@ pcd(s$pa, s$tree, reps = 1000)  # picante::pcd(s$pa, s$tree, reps = 1000)
 | [`pse()`](https://daijiang.github.io/phyr/reference/psd.md) | 2000 | 100 | 0.027 | 0.11 |
 | [`psc()`](https://daijiang.github.io/phyr/reference/psd.md) | 2000 | 100 | 0.034 | 0.42 |
 | [`psd()`](https://daijiang.github.io/phyr/reference/psd.md) | 2000 | 100 | 0.040 | 67.6 |
-| [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) | 100 | 30 | 0.064 | 1.06 |
-| [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) | 500 | 30 | 0.78 | 13.7 |
+| [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) | 100 | 30 | 0.0035 | 1.06 |
+| [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) | 500 | 30 | 0.036 | 13.7 |
 
 Time (seconds).
 [`psv()`](https://daijiang.github.io/phyr/reference/psd.md) and
@@ -149,13 +151,11 @@ Time (seconds).
 ## Benchmark for `pglmm()`
 
 The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB of
-memory) with R 4.6.0 and Apple’s Accelerate BLAS library, with phyr
-1.4.0, lme4 2.0.1, glmmTMB 1.1.15.2 and Matrix 1.7.5; the times and
-memory of phyr were measured again with phyr 1.9.1 (and Matrix 1.7.6),
-whose fits are faster with the same estimates. Each model was fitted
-once, in a new R session; times are elapsed seconds, and memory is the
-peak memory of the R session (which uses about 0.3 GB with the packages
-loaded).
+memory) with R 4.6.0 and Apple’s Accelerate BLAS library, with lme4
+2.0.1, glmmTMB 1.1.15.2 and phyr 1.9.8 (whose times and memory were
+measured in December 2026). Each model was fitted once, in a new R
+session; times are elapsed seconds, and memory is the peak memory of the
+R session (which uses about 0.2 GB with the packages loaded).
 
 This vignette is about speed. For why phylogenetic random terms matter
 (without them, tests of the effects of traits on community composition
@@ -220,22 +220,22 @@ glmmTMB::glmmTMB(pa ~ x + (1 | sp) + (1 | site), data = d, family = "binomial")
 | Species | Observations | Family   | phyr | lme4 | glmmTMB |
 |--------:|-------------:|----------|-----:|-----:|--------:|
 |    1000 |       16,000 | gaussian | 0.11 | 0.62 |    1.71 |
-|    1000 |       16,000 | binomial | 0.48 | 1.68 |    1.79 |
-|    1000 |       16,000 | poisson  | 0.39 | 1.60 |    1.63 |
-|    2000 |       32,000 | gaussian | 0.13 | 0.72 |    2.39 |
-|    2000 |       32,000 | binomial | 0.73 | 3.33 |    2.58 |
-|    2000 |       32,000 | poisson  | 0.73 | 2.77 |    2.22 |
-|    5000 |       80,000 | gaussian | 0.38 | 1.16 |    4.94 |
-|    5000 |       80,000 | binomial | 1.97 | 8.44 |    5.04 |
-|    5000 |       80,000 | poisson  | 1.99 | 9.43 |    5.04 |
+|    1000 |       16,000 | binomial | 0.30 | 1.68 |    1.79 |
+|    1000 |       16,000 | poisson  | 0.27 | 1.60 |    1.63 |
+|    2000 |       32,000 | gaussian | 0.15 | 0.72 |    2.39 |
+|    2000 |       32,000 | binomial | 0.49 | 3.33 |    2.58 |
+|    2000 |       32,000 | poisson  | 0.47 | 2.77 |    2.22 |
+|    5000 |       80,000 | gaussian | 0.47 | 1.16 |    4.94 |
+|    5000 |       80,000 | binomial | 1.24 | 8.44 |    5.04 |
+|    5000 |       80,000 | poisson  | 1.31 | 9.43 |    5.04 |
 
-Time (seconds). With 5000 species, the R sessions used 0.6 to 0.8 GB of
-memory with phyr and lme4, and 1.0 to 1.2 GB with glmmTMB. The three
-packages give the same estimates: the log-likelihoods of phyr and
-glmmTMB agree to 1e-7, their slopes to 1e-6 and the standard errors of
-the slopes to 2e-5 (relative); lme4 stops slightly earlier for binomial
-and poisson models (log-likelihoods lower by up to 1e-3), and its
-standard errors of the slopes of these models are up to 1.6% smaller
+Time (seconds). With 5000 species, the R sessions used 0.3 to 0.4 GB of
+memory with phyr, 0.6 to 0.8 GB with lme4, and 1.0 to 1.2 GB with
+glmmTMB. The three packages give the same estimates: the log-likelihoods
+of phyr and glmmTMB agree to 1e-7, their slopes to 1e-6 and the standard
+errors of the slopes to 2e-5 (relative); lme4 stops slightly earlier for
+binomial and poisson models (log-likelihoods lower by up to 1e-3), and
+its standard errors of the slopes of these models are up to 1.6% smaller
 (they are computed differently).
 
 Models with a phylogenetic term, `(1 | sp__) + (1 | site)` in phyr,
@@ -258,26 +258,26 @@ glmmTMB::glmmTMB(pa ~ x + (1 | spf) + propto(0 + spf | g, C) + (1 | site),
 
 | Species | Observations | Family | phyr | glmmTMB | phyr memory (GB) | glmmTMB memory (GB) |
 |---:|---:|----|---:|---:|---:|---:|
-| 300 | 4,800 | gaussian | 0.09 | 1.87 | 0.4 | 0.6 |
-| 300 | 4,800 | binomial | 0.29 | 2.06 | 0.4 | 0.5 |
-| 300 | 4,800 | poisson | 0.31 | 1.77 | 0.4 | 0.6 |
-| 1000 | 16,000 | gaussian | 0.21 | 12.2 | 0.4 | 2.1 |
-| 1000 | 16,000 | binomial | 1.18 | 11.3 | 0.4 | 2.1 |
-| 1000 | 16,000 | poisson | 1.07 | 12.0 | 0.4 | 2.1 |
-| 2000 | 32,000 | gaussian | 0.32 | 73.8 | 0.4 | 7.4 |
-| 2000 | 32,000 | binomial | 2.49 | 66.2 | 0.5 | 7.1 |
-| 2000 | 32,000 | poisson | 2.60 | 63.0 | 0.5 | 7.2 |
-| 5000 | 80,000 | gaussian | 0.98 | 703 | 0.7 | 13.0 |
-| 5000 | 80,000 | binomial | 6.14 | 671 | 0.8 | 12.5 |
-| 5000 | 80,000 | poisson | 6.02 | 708 | 0.8 | 11.7 |
+| 300 | 4,800 | gaussian | 0.10 | 1.87 | 0.2 | 0.6 |
+| 300 | 4,800 | binomial | 0.32 | 2.06 | 0.2 | 0.5 |
+| 300 | 4,800 | poisson | 0.26 | 1.77 | 0.2 | 0.6 |
+| 1000 | 16,000 | gaussian | 0.18 | 12.2 | 0.2 | 2.1 |
+| 1000 | 16,000 | binomial | 0.61 | 11.3 | 0.2 | 2.1 |
+| 1000 | 16,000 | poisson | 0.53 | 12.0 | 0.2 | 2.1 |
+| 2000 | 32,000 | gaussian | 0.28 | 73.8 | 0.2 | 7.4 |
+| 2000 | 32,000 | binomial | 1.31 | 66.2 | 0.3 | 7.1 |
+| 2000 | 32,000 | poisson | 1.38 | 63.0 | 0.3 | 7.2 |
+| 5000 | 80,000 | gaussian | 0.89 | 703 | 0.3 | 13.0 |
+| 5000 | 80,000 | binomial | 3.32 | 671 | 0.4 | 12.5 |
+| 5000 | 80,000 | poisson | 3.25 | 708 | 0.4 | 11.7 |
 
 Time (seconds) and memory. glmmTMB works with the dense covariance
 matrix of the species, so its time and memory grow much faster than the
 number of species, while phyr uses the sparse precision matrix of the
-phylogeny (`sparse = TRUE`, the default): with 5000 species, phyr is 110
-to 720 times faster, with less than a tenth of the memory. The estimates
-are the same: log-likelihoods within 4e-7, slopes within 3e-6, and
-standard errors within 5e-5 (relative).
+phylogeny (`sparse = TRUE`, the default): with 5000 species, phyr is
+about 200 to 790 times faster, with less than a twentieth of the memory.
+The estimates are the same: log-likelihoods within 4e-7, slopes within
+3e-6, and standard errors within 5e-5 (relative).
 
 ### Large phylogenies
 
@@ -296,15 +296,15 @@ pglmm(pa ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = s$d,
 
 | Species | Observations | gaussian | binomial | poisson | Memory (GB) |
 |--------:|-------------:|---------:|---------:|--------:|------------:|
-|    1000 |       16,000 |      4.6 |      8.6 |     9.7 |  0.5 to 0.6 |
-|    2000 |       32,000 |      5.3 |     15.4 |    25.3 |  0.7 to 0.9 |
-|    5000 |       80,000 |     12.8 |     48.9 |    61.7 |  1.4 to 1.7 |
-|   10000 |      160,000 |     28.1 |     74.6 |   140.7 |  2.1 to 2.7 |
+|    1000 |       16,000 |     1.89 |     4.89 |    3.60 |         0.4 |
+|    2000 |       32,000 |     3.21 |     5.96 |    6.56 |  0.5 to 0.7 |
+|    5000 |       80,000 |     7.57 |     18.7 |    21.4 |  0.9 to 1.4 |
+|   10000 |      160,000 |     21.9 |     32.5 |    45.5 |  1.6 to 2.1 |
 
 Time (seconds) and memory: time and memory grow about linearly with the
 number of species. The nested term `(1 | sp__@site)` (the phylogeny of
 the species within each site) is the most costly: without it, the models
-with 5000 species of the previous section took 1 to 6 seconds (fitted by
+with 5000 species of the previous section took 1 to 3 seconds (fitted by
 maximum likelihood).
 
 ### Dense and sparse code, and earlier versions of phyr
@@ -316,21 +316,89 @@ binomial models):
 
 | Species | Observations | gaussian, 1.1.3 | gaussian, dense | gaussian, sparse | binomial PQL, 1.1.3 | binomial PQL, sparse | binomial Laplace, sparse |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 50 | 800 | 16.6 | 0.36 | 0.11 | 30.2 | 0.16 | 0.20 |
-| 100 | 1,600 | 139 | 2.2 | 0.37 | 313 | 0.35 | 0.41 |
-| 200 | 3,200 | \> 900 | 16.3 | 0.63 | \> 900 | 1.0 | 1.3 |
-| 400 | 6,400 |  | 100 | 1.6 |  | 2.6 | 3.9 |
-| 1000 | 16,000 |  | 742 | 4.6 |  | 4.1 | 8.6 |
+| 50 | 800 | 16.6 | 0.32 | 0.12 | 30.2 | 0.20 | 0.26 |
+| 100 | 1,600 | 139 | 1.45 | 0.20 | 313 | 0.62 | 0.96 |
+| 200 | 3,200 | \> 900 | 8.70 | 0.40 | \> 900 | 1.07 | 0.84 |
+| 400 | 6,400 |  | 100 | 0.90 |  | 2.65 | 1.56 |
+| 1000 | 16,000 |  | 742 | 1.89 |  | 3.89 | 4.89 |
 
-Time (seconds; phyr 1.1.3 was stopped after 900 seconds). The dense code
-needed 3.3 GB of memory with 400 species and 9.3 GB with 1000 species,
-the sparse code 0.4 to 0.5 and 0.5 to 0.6 GB. With up to 400 species,
-the estimates of phyr 1.1.3 and 1.4.0, and of the dense and sparse code,
-are the same within the tolerances of the optimizers (variances within
+Time (seconds; phyr 1.1.3 was stopped after 900 seconds; the times of
+the dense code with 400 and 1000 species are those of phyr 1.4.0). The
+dense code needed 3.3 GB of memory with 400 species and 9.3 GB with 1000
+species, the sparse code 0.3 to 0.4 GB. With up to 400 species, the
+estimates of phyr 1.1.3 and 1.4.0, and of the dense and sparse code, are
+the same within the tolerances of the optimizers (variances within
 0.006, slopes within 2e-4). With 1000 species, the optimizer of the
 dense code (L-BFGS) failed after one iteration, with a warning, and the
 dense fit is 668 units of log-likelihood below the sparse one: use the
 sparse code (the default) for large models.
+
+The earlier versions of this vignette were measured with phyr 1.9.1. The
+same models, on the same computer, one fit each in a new R session (phyr
+1.9.1 → phyr 1.9.8, and how many times faster). The models are
+`(1 | sp) + (1 | site)` (no phylogeny) and `(1 | sp__) + (1 | site)`
+(phylogeny), by maximum likelihood, and
+`(1 | sp__) + (1 | site) + (1 | sp__@site)` (nested), by REML:
+
+| Model        | Species |          gaussian |          binomial |           poisson |
+|--------------|--------:|------------------:|------------------:|------------------:|
+| no phylogeny |    1000 | 0.10 → 0.11 (1.0) | 0.55 → 0.30 (1.8) | 0.43 → 0.27 (1.6) |
+| no phylogeny |    2000 | 0.13 → 0.15 (0.9) | 0.75 → 0.49 (1.5) | 0.75 → 0.47 (1.6) |
+| no phylogeny |    5000 | 0.40 → 0.47 (0.8) | 2.01 → 1.24 (1.6) | 2.00 → 1.31 (1.5) |
+| phylogeny    |     300 | 0.10 → 0.10 (0.9) | 0.28 → 0.32 (0.9) | 0.31 → 0.26 (1.2) |
+| phylogeny    |    1000 | 0.22 → 0.18 (1.2) | 1.26 → 0.61 (2.0) | 1.19 → 0.53 (2.2) |
+| phylogeny    |    2000 | 0.34 → 0.28 (1.2) | 2.64 → 1.31 (2.0) | 2.43 → 1.38 (1.8) |
+| phylogeny    |    5000 | 0.99 → 0.89 (1.1) | 6.36 → 3.32 (1.9) | 6.25 → 3.25 (1.9) |
+| nested       |     100 | 0.36 → 0.20 (1.8) | 0.40 → 0.96 (0.4) |                   |
+| nested       |     200 | 0.68 → 0.40 (1.7) | 1.34 → 0.84 (1.6) |                   |
+| nested       |     400 | 1.55 → 0.90 (1.7) | 3.86 → 1.56 (2.5) |                   |
+| nested       |    1000 | 4.49 → 1.89 (2.4) | 9.14 → 4.89 (1.9) | 9.22 → 3.60 (2.6) |
+| nested       |    2000 | 5.09 → 3.21 (1.6) | 15.7 → 5.96 (2.6) | 17.8 → 6.56 (2.7) |
+| nested       |    5000 | 12.2 → 7.57 (1.6) | 48.4 → 18.7 (2.6) | 52.2 → 21.4 (2.4) |
+| nested       |   10000 | 28.0 → 21.9 (1.3) | 74.4 → 32.5 (2.3) | 90.1 → 45.5 (2.0) |
+
+Time (seconds). The log-likelihoods of the two versions agree within
+4e-6 and the slopes within 3e-6. The fits are 1.3 to 2.7 times faster
+with a nested term and at least 200 species, about 2 times faster for
+binomial and poisson models without one, and about as fast for the
+gaussian models without one, which take less than a second (at most 0.07
+seconds more). **Small binomial models are slower**: up to 0.6 seconds
+more with 100 species (0.05 seconds with 50), because phyr now restarts
+the optimizer from more points, as it stopped at a worse optimum in some
+small data sets. With penalized quasi-likelihood (`method = "PQL"`), the
+times are about the same, except for these restarts.
+
+### Small data, all families, and models of space and time
+
+Most data sets are smaller. The table shows the time of phyr (seconds),
+and in parentheses how many times longer glmmTMB took (sdmTMB with the
+same mesh for the last two models), as medians of 12 fits (6 simulated
+data sets of 400 to 700 observations, ML and REML, one thread). The
+models are `(1 | sp) + (1 | site)`; the same with `(x | sp)`;
+`(1 | sp__) + (1 | site)`; the same with `(1 | sp__@site)`;
+`(1 | sp) + (1 | year__)`; `(1 | sp) + (1 | sp@year__)`; `(1 | site__)`
+and `(1 | site__@year__)`, with 40 species (10 and 2 for the last two):
+
+| Family | no phylogeny | slopes | phylogeny | nested | years | years per species | space | space-time |
+|----|---:|---:|---:|---:|---:|---:|---:|---:|
+| gaussian | 0.01 (4.1) | 0.01 (4.3) | 0.03 (2.6) | 0.09 (3.2) | 0.03 (2.2) | 0.03 (3.1) | 0.10 (6.7) | 0.13 (58) |
+| binomial | 0.02 (1.7) | 0.03 (1.9) | 0.12 (0.8) | 0.21 (1.3) | 0.07 (1.1) | 0.07 (1.6) | 0.17 (4.0) | 0.20 (36) |
+| poisson | 0.03 (1.6) | 0.03 (2.0) | 0.10 (0.7) | 0.20 (1.4) | 0.07 (1.1) | 0.07 (1.6) | 0.19 (3.6) | 0.21 (33) |
+| nbinomial | 0.04 (3.3) | 0.04 (3.4) | 0.09 (1.6) | 0.29 (1.7) | 0.09 (2.5) | 0.12 (2.1) | 0.20 (4.5) | 0.27 (33) |
+| Gamma | 0.03 (1.7) | 0.04 (1.9) | 0.08 (1.0) | 0.31 (1.4) | 0.10 (1.1) | 0.10 (1.3) | 0.26 (2.9) | 0.28 (31) |
+| beta | 0.04 (4.2) | 0.05 (4.2) | 0.12 (2.1) | 0.38 (1.4) | 0.11 (2.6) | 0.12 (2.6) | 0.27 (3.4) | 0.39 (25) |
+| betabinomial | 0.04 (9.5) | 0.04 (9.7) | 0.15 (2.5) | 0.29 (2.7) | 0.10 (6.6) | 0.10 (6.3) | 0.20 (5.8) | 0.26 (35) |
+| zeroinflated.poisson | 0.03 (1.8) | 0.04 (1.8) | 0.13 (0.6) | 0.30 (1.1) | 0.11 (0.8) | 0.09 (1.6) |  |  |
+| zeroinflated.nbinomial | 0.05 (2.2) | 0.06 (2.1) | 0.16 (1.0) | 0.38 (1.2) | 0.16 (1.5) | 0.16 (1.6) |  |  |
+
+phyr was slower only for some models with a phylogenetic term of 40
+species (by less than 0.06 seconds) and one with a temporal term. Of the
+816 pairs of fits, 809 had the same log-likelihood (within 1e-3) and the
+same estimates (slopes within 0.002 standard errors); in 6, the range of
+the spatial term was at the lower bound of phyr (twice the edges of the
+mesh, with a warning; sdmTMB has no bound), with log-likelihoods up to
+0.6 lower, and in one the correlation between years was at its upper
+bound (0.002 lower).
 
 ### Maximum likelihood and Bayesian fits
 
@@ -339,12 +407,12 @@ REML (`bayes = FALSE`, the default) and with INLA (`bayes = TRUE`, with
 its defaults: `prior = "pc.prior.auto"`, `posterior.sample = TRUE` and
 `return.fitted.marginals = TRUE`), for each family, with all the
 combinations of species and sites observed. These were run on the same
-computer with the development version after phyr 1.9.7, R 4.6.0, Matrix
-1.7.6 and INLA 25.10.19 (with its default of 10 threads); the data were
-simulated with phylogenetic (variance 0.5), species (0.25), site (0.16)
-and nested phylogenetic (0.3) effects, a slope of 0.5, and the
-dispersion parameters `theta = 2`, `shape = 3`, `phi = 8` (beta) and 4
-(beta-binomial), and `zi = 0.3`:
+computer with phyr 1.9.8, R 4.6.0, Matrix 1.7.6 and INLA 25.10.19 (with
+its default of 10 threads); the data were simulated with phylogenetic
+(variance 0.5), species (0.25), site (0.16) and nested phylogenetic
+(0.3) effects, a slope of 0.5, and the dispersion parameters
+`theta = 2`, `shape = 3`, `phi = 8` (beta) and 4 (beta-binomial), and
+`zi = 0.3`:
 
 ``` r
 
@@ -354,29 +422,29 @@ fit_bayes <- pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d,
                    family = "nbinomial", cov_ranef = list(sp = phy), bayes = TRUE)
 ```
 
-| Family                 |  200 × 25 |  500 × 30 | 1000 × 40 | 2000 × 50 |
-|------------------------|----------:|----------:|----------:|----------:|
-| gaussian               | 0.4 / 3.3 | 1.1 / 6.8 |  2.9 / 14 |  7.8 / 35 |
-| binomial               | 1.3 / 3.7 | 3.3 / 8.3 |  8.8 / 20 |   29 / 64 |
-| poisson                | 1.5 / 5.1 |  5.4 / 15 |   11 / 30 |   34 / 90 |
-| nbinomial              | 1.3 / 3.7 |  5.1 / 12 |   11 / 31 |   42 / 80 |
-| Gamma                  | 1.8 / 5.2 |  6.6 / 14 |   20 / 31 |           |
-| beta                   | 2.2 / 4.4 |   13 / 11 |   22 / 23 |           |
-| betabinomial           | 1.5 / 4.6 |  5.9 / 12 |   20 / 30 |           |
-| zeroinflated.poisson   | 1.5 / 5.3 |  4.9 / 16 |   15 / 38 |  45 / 136 |
-| zeroinflated.nbinomial | 1.8 / 7.4 |  5.6 / 21 |   17 / 80 |           |
-| zeroinflated.binomial  | 1.8 / 6.3 |  6.1 / 15 |   14 / 34 |           |
+| Family                 |    200 × 25 |    500 × 30 |   1000 × 40 |   2000 × 50 |
+|------------------------|------------:|------------:|------------:|------------:|
+| gaussian               | 0.13 / 3.84 | 0.42 / 7.36 | 1.04 / 17.6 | 6.91 / 41.8 |
+| binomial               | 0.88 / 4.18 | 2.91 / 9.29 | 7.96 / 22.9 | 18.8 / 57.6 |
+| poisson                | 0.88 / 4.33 | 2.90 / 10.3 | 6.77 / 23.0 | 21.8 / 76.2 |
+| nbinomial              | 1.22 / 4.69 | 3.48 / 12.1 | 8.37 / 29.0 | 22.9 / 91.2 |
+| Gamma                  | 1.09 / 5.23 | 3.79 / 16.8 | 9.54 / 49.3 |             |
+| beta                   | 1.82 / 5.12 | 6.74 / 16.6 | 15.4 / 35.8 |             |
+| betabinomial           | 1.01 / 5.63 | 3.87 / 14.4 | 10.7 / 30.7 |             |
+| zeroinflated.poisson   | 1.36 / 5.48 | 3.44 / 15.5 | 12.3 / 39.7 | 22.9 / 97.1 |
+| zeroinflated.nbinomial | 1.58 / 6.42 | 5.00 / 19.6 | 12.6 / 52.1 |             |
+| zeroinflated.binomial  | 1.05 / 6.41 | 3.92 / 21.3 | 9.88 / 41.7 |             |
 
 Time (seconds, REML / `bayes = TRUE`) for species × sites (5000 to
-100,000 observations). `bayes = TRUE` took 2 to 5 times as long for most
-families, and the ratio did not decrease with the size of the data; beta
-models, the slowest to fit by REML, took about the same time with both.
-The estimates were similar: the slopes agreed within 0.02, the nested
-variances and the dispersion parameters within a few percent, and the
-posterior means of the phylogenetic and site variances were up to about
-15% larger than the REML estimates (their posteriors are skewed to the
-right; with 50 sites, the site variance of the gaussian model was 0.18
-instead of 0.12).
+100,000 observations). `bayes = TRUE` took 2 to 6 times as long (17 to
+30 times for gaussian models with up to 1000 species, whose REML fits
+with complete data need no factorizations), and the ratio did not
+decrease with the size of the data. The estimates were similar: the
+slopes agreed within 0.02, the nested variances and the dispersion
+parameters within a few percent, and the posterior means of the
+phylogenetic and site variances were up to about 15% larger than the
+REML estimates (their posteriors are skewed to the right; with 50 sites,
+the site variance of the gaussian model was 0.18 instead of 0.12).
 
 With `repulsion = TRUE`, the ratios were similar for most families, but
 zero-inflated models were much slower with INLA (1 to 4 minutes instead
@@ -562,12 +630,11 @@ The benchmarks below were run on the same computer (Apple M1 Pro, R
 4.6.0), with ape 5.8.1.
 [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
 of phyr 1.9.1 ran Nelder-Mead (`method = "nelder-mead-r"`) once, as
-[`ape::corphylo()`](https://rdrr.io/pkg/ape/man/corphylo.html) does; the
-current version computes the log-likelihood from one Cholesky
-factorization instead of inverting the covariance matrix, and by default
-runs bobyqa and restarts the optimizer from its solution, alternating
-with Nelder-Mead, until the log-likelihood stops improving
-(`restart = TRUE`).
+[`ape::corphylo()`](https://rdrr.io/pkg/ape/man/corphylo.html) does;
+phyr 1.9.8 computes the log-likelihood from one Cholesky factorization
+instead of inverting the covariance matrix, by default uses its analytic
+gradient (`method = "lbfgs"`), and restarts the optimizer from its
+solution until the log-likelihood stops improving (`restart = TRUE`).
 
 ### Simulated data
 
@@ -619,13 +686,14 @@ corphylo(X = s$X, SeM = s$M, U = s$U2, phy = s$phy, method = "Nelder-Mead")
 
 | Species | phyr 1.9.1 |  phyr |  ape |
 |--------:|-----------:|------:|-----:|
-|      50 |       0.16 | 0.036 | 0.24 |
-|     200 |       7.32 |  0.38 | 4.76 |
-|     500 |       45.6 |  5.17 | 18.5 |
+|      50 |       0.16 | 0.022 | 0.24 |
+|     200 |       7.45 |  0.25 | 4.76 |
+|     500 |       44.3 |  3.77 | 18.5 |
 
-Time (seconds). phyr 1.9.1 gave the estimates of ape (within 1e-7); the
-current version reaches a log-likelihood at least as high (higher by up
-to 0.006), with estimates that differ by less than 0.005.
+Time (seconds). phyr 1.9.1 gave the estimates of ape (within 1e-7). The
+default of phyr 1.9.8 reaches a log-likelihood at least as high as one
+run of Nelder-Mead (higher by up to 2e-4), with estimates that differ by
+less than 0.003.
 
 ### Restarts
 
@@ -633,15 +701,15 @@ On other data, one run of an optimizer can stop far from the optimum.
 With the simulation of the tests (`R` with correlations of 0.6, Brownian
 motion, measurement errors of 0.2, a covariate of the second variate),
 phyr 1.9.1 stopped at a much lower log-likelihood, or at the iteration
-limit, while the current version reaches the optimum, with bobyqa or
-Nelder-Mead:
+limit, while phyr 1.9.8 reaches the optimum, with L-BFGS or bobyqa (the
+same log-likelihoods within 0.03):
 
-| Species | Variates | phyr 1.9.1: log-likelihood | time | phyr: log-likelihood | time |
-|--------:|---------:|---------------------------:|-----:|---------------------:|-----:|
-|     200 |        2 |                     117.69 | 7.15 |               223.57 | 0.59 |
-|     500 |        2 |                    -186.40 |  105 |              -130.11 | 4.54 |
-|     200 |        3 |   -17.02 (iteration limit) | 46.1 |               261.05 | 3.56 |
+| Species | Variates | phyr 1.9.1: log-likelihood below the optimum | time, phyr 1.9.1 | time, phyr 1.9.8 |
+|---:|---:|---:|---:|---:|
+| 200 | 2 | 105.9 | 7.15 | 0.48 |
+| 500 | 2 | 56.3 | 105 | 3.07 |
+| 200 | 3 | 278.1 (iteration limit) | 46.1 | 2.42 |
 
 Time (seconds). With 50 species and 20 bootstrap replicates, phyr 1.9.1
-took 6.0 s, and 4 replicates failed to converge; the current version
-takes 3.1 s, and all converge.
+took 6.0 s, and 4 replicates failed to converge; phyr 1.9.8 takes 0.42
+s, and all converge.

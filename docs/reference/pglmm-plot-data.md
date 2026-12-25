@@ -67,12 +67,12 @@ plot_bayes(x, n_samp = 1000, sort = TRUE, ...)
 
 - n_samp:
 
-  Number of sample from the marginal posterior to take in order to
+  Number of samples of the marginal posterior to take in order to
   estimate the posterior density.
 
 - sort:
 
-  Whether to plot different terms in the order of their estimations.
+  Whether to plot different terms in the order of their estimates.
   Default is 'TRUE'.
 
 ## Value

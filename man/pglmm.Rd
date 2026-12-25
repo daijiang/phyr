@@ -67,17 +67,25 @@ all to the argument \code{cov_ranef = list(insects = insect_phylo, plants = plan
 be dropped by removing the \code{__} underscores. Thus, the form \code{(1|sp@site__)} excludes the phylogenetic
 correlations among species, while the form \code{(1|sp__@site)} excludes the correlations among sites.
 
-Note that correlated random terms are not allowed. For example,
-\code{(x|g)} will be the same as \code{(0 + x|g)} in the \code{lme4::lmer} syntax. However,
-\code{(x1 + x2|g)} won't work, so instead use  \code{(x1|g) + (x2|g)}, or
-\code{(x1 + x2||g)}. As the random intercept and slope of \code{(1|g) + (x|g)} are
-independent, the model depends on where \code{x} is zero: the variance among the levels
+A random intercept and a random slope are correlated when they are written in one term,
+\code{(1 + x|g)}, as in \code{lme4}, and independent in two, \code{(1|g) + (x|g)}. The
+intercept must be written: \code{(x|g)} is the slope alone, \code{(0 + x|g)} in the
+\code{lme4::lmer} syntax. \code{(1 + x|g__)} estimates two correlations, of the
+phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
+"Correlated intercepts and slopes". Terms with several covariates, \code{(x1 + x2|g)}, are
+not available; use \code{(x1|g) + (x2|g)}, or \code{(x1 + x2||g)}.
+
+With the independent random intercept and slope of \code{(1|g) + (x|g)}, the model depends on where \code{x} is zero: the variance among the levels
 of \code{g} is that of the intercept plus \eqn{x^2} times that of the slope. With a 0/1
 covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 than in the control by construction. Center continuous covariates of random slopes
 (e.g. \code{x - mean(x)}) and code two-level factors as -1/+1 (equal variance in both
 groups) unless zero is a meaningful reference. Covariates of random slopes must be
 numeric columns of \code{data}.
+
+Non-linear effects of a covariate are fixed effects such as \code{poly(x, 2)} or
+\code{splines::ns(x, 3)} (a natural spline); the smooth terms \code{s(x)} of mgcv are not
+available.
 
 Grouping factors are columns of \code{data}. Their interactions as in \code{lme4},
 e.g. \code{(1|sp:site)}, are fitted as the nested terms \code{(1|sp@site)}, and
@@ -141,19 +149,26 @@ group variables that are used as random terms with specified covariance matrices
 (without the two underscores, e.g. \code{list(sp = tree1, site = tree2)}). The actual object
 can be either a phylogeny with class "phylo" or a prepared covariance matrix. If it is a phylogeny,
 \code{pglmm} will prune it and then convert it to a covariance matrix assuming Brownian motion evolution.
+(The pruned tree starts at the most recent common ancestor of the species in the data. A covariance
+matrix is used as given: that of a larger tree also has the branch from the root of that tree to
+this ancestor, which can change the log-likelihood slightly.)
 \code{pglmm} then standardizes all covariance matrices as set by \code{standardize_cov} (by default,
 to a mean diagonal of one), and the estimated variances of these terms are on the scale of
 the standardized matrices (see "Standardization of the covariance matrices" in the
 Details of \code{\link[=pglmm]{pglmm()}}). Group variables
 will be converted to factors and all covariance matrices will be rearranged so that rows and
-columns are in the same order as the levels of their corresponding group variables.}
+columns are in the same order as the levels of their corresponding group variables.
+An element can also be a mesh of the locations of the sites (\code{\link[=pglmm_mesh]{pglmm_mesh()}}), for a spatial
+term, or the times of the levels (\code{\link[=pglmm_ar1]{pglmm_ar1()}}), for an AR1 temporal term, whose
+parameters (range, rho) are estimated with the variance of the term.}
 
-\item{random.effects}{Optional pre-build list of random effects. If \code{NULL} (the default),
+\item{random.effects}{Optional pre-built list of random effects. If \code{NULL} (the default),
 the function \code{\link{prep_dat_pglmm}} will prepare the random effects for you from the information
-in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effect} allows a list of
-pre-generated random effects terms to increase flexibility; for example, this makes it
-possible to construct models with both phylogenetic correlation and spatio-temporal autocorrelation.
-In preparing \code{random.effect}, make sure that the orders of rows and columns of
+in \code{formula}, \code{data}, and \code{cov_ranef}. \code{random.effects} allows a list of
+pre-generated random terms, for covariance matrices that a formula cannot describe (for
+autocorrelation in space and time, terms of the formula with \code{\link[=pglmm_mesh]{pglmm_mesh()}} and
+\code{\link[=pglmm_ar1]{pglmm_ar1()}} in \code{cov_ranef} are easier, and estimate the range and \code{rho}).
+In preparing \code{random.effects}, make sure that the orders of rows and columns of
 covariance matrices in the list are the same as their corresponding group variables
 in the data. Also, this should be \emph{a list of lists}, e.g.
 \code{random.effects = list(re1 = list(matrix_a), re2 = list(1, sp = sp, covar = Vsp))}.
@@ -220,9 +235,9 @@ gaussian data (it is confounded with the residual variance) and binary data: wit
 families with a dispersion parameter (e.g. negative binomial, Gamma, beta), it overlaps
 that parameter, with a warning.}
 
-\item{verbose}{If \code{TRUE}, the model deviance and running
-estimates of \code{s2} and \code{B} are plotted each iteration
-during optimization.}
+\item{verbose}{If \code{TRUE}, the function minimized (from the log-likelihood) and the
+running estimates of the parameters are printed at each evaluation during the
+optimization.}
 
 \item{cpp}{Whether to use C++ function for optim. Default is TRUE. Only used by the dense
 code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
@@ -439,21 +454,21 @@ families by them (its \code{weights}, which INLA describes as experimental).}
 
 \item{ziformula}{Optional one-sided formula of the probability of zero inflation \code{zi}, as
 in \code{glmmTMB()}: \verb{zi = plogis(Z g)}, with \code{Z} the model matrix of \code{ziformula} (fixed
-effects only) and coefficients \code{g} estimated with the other parameters (with the Laplace
-approximation). Available for the families \code{"poisson"}, \code{"nbinomial"} and
-\code{"binomial"} (logit link), which then become \code{"zeroinflated.poisson"},
+effects only) and coefficients \code{g} estimated with the other parameters. Available for the
+families \code{"poisson"}, \code{"nbinomial"} and \code{"binomial"} (logit link), which then become \code{"zeroinflated.poisson"},
 \code{"zeroinflated.nbinomial"} and \code{"zeroinflated.binomial"} (as \code{glmmTMB(family = poisson, ziformula = ~ x)}), and for these zero-inflated families. \code{NULL} (default): the family as
 given (a constant \code{zi} for the zero-inflated families); \code{~1}: a constant \code{zi} (the
 zero-inflated family, also with \code{bayes = TRUE}); \code{~0}: no zero inflation (the count
 family). Formulas with covariates (or an offset, e.g. \code{~ 1 + offset(o)}, a known part of
-the logit of \code{zi}, as in \code{glmmTMB}) are only available with \code{bayes = FALSE}. The fitted
-model has the coefficients in \code{zi.coef} (logit scale; their covariance matrix in
+the logit of \code{zi}, as in \code{glmmTMB}) are available with \code{bayes = TRUE} for the poisson and
+binomial families, not for \code{"nbinomial"}, and with 10 coefficients at most (see
+\link{pglmm-bayes} for their priors). The fitted model has the coefficients in \code{zi.coef} (logit scale; their covariance matrix in
 \code{zi.cov}, standard errors in \code{zi.se}, shown by \code{summary()}) and the probability of each
 observation in \code{zi}; \code{predict(newdata, type = "response")} (and \code{type = "zprob"}),
 \code{simulate(newdata)} and the ggeffects methods compute \code{zi} for the rows of \code{newdata},
 which must have the variables of \code{ziformula}. \code{tidy()}, \code{confint()} and
-\code{emmeans(component = "zi")} give the coefficients of zero inflation (of a constant zi
-too). Rows with missing values in the variables of \code{ziformula} are not used.}
+\code{emmeans(component = "zi")} (\code{bayes = FALSE}) give the coefficients of zero inflation (with
+\code{bayes = FALSE}, of a constant zi too). Rows with missing values in the variables of \code{ziformula} are not used.}
 
 \item{na.action}{What to do with the rows of \code{data} with missing values (in the
 response, the fixed effects, the variables of the random terms or the weights), as in
@@ -548,7 +563,8 @@ For \code{bayes = TRUE}, its posterior summary, with the credible interval in
 \item{zi.coef, zi.cov, zi.se, ziformula}{with a \code{ziformula} that has covariates: the
 coefficients of the probability of zero inflation (logit scale), their covariance matrix
 and standard errors (as \code{fixef(m)$zi} and \code{vcov(m)$zi} of \code{glmmTMB}), and
-the formula.}
+the formula. For \code{bayes = TRUE}, their posterior summaries, with the credible intervals
+in \code{zi.coef.ci}.}
 \item{zi.Bcov, zi.logit.var}{for zero-inflated models (\code{bayes = FALSE}): the covariance
 matrix of the fixed effects and the coefficients of zero inflation (those of the
 \code{ziformula}, or \code{logit(zi)} of a constant zi, whose variance is
@@ -690,7 +706,9 @@ if \code{bayes = TRUE}}
 This function fits (phylogenetic) generalized linear mixed models for binary, count,
 proportion and continuous data, estimating regression coefficients with
 approximate standard errors. It is specifically designed for community data
-in which species occur within multiple sites (locations).
+in which species occur within multiple sites (locations). The random terms can follow
+phylogenies, other covariance matrices, and autocorrelation in space (\code{\link[=pglmm_mesh]{pglmm_mesh()}}) and
+time (\code{\link[=pglmm_ar1]{pglmm_ar1()}}).
 A Bayesian version of PGLMM (\code{bayes = TRUE}) uses the package \code{INLA},
 which is not on CRAN. If you wish to use this option,
 you must first install \code{INLA} (see \url{https://www.r-inla.org/}) by running
@@ -867,6 +885,84 @@ non-phylogenetic term cannot be estimated is comparative data, with one row
 per species (next section).
 }
 
+\section{Correlated intercepts and slopes}{
+
+With \code{(1 + x | sp)}, the intercept and the slope of \code{x} of each species have a correlation,
+which is estimated (e.g. positive when abundant species respond more to \code{x}). With
+\code{(1 + x | sp__)}, there are two: that of \code{1|sp__} and \code{x|sp__}, whose species values both
+follow the phylogeny, and that of \code{1|sp} and \code{x|sp}. The correlations are in \code{spatial$cor} of
+the fit, and in the results of \code{\link[=VarCorr]{VarCorr()}} and \link[=confint.communityPGLMM]{confint()} (rows
+\code{"1+x|sp:cor"} and \code{"1+x|sp__:cor"}). They are available for all the families, with
+\code{bayes = FALSE} (\code{sparse = TRUE} or \code{method = "Laplace"}) and \code{bayes = TRUE} (with a uniform
+prior between -1 and 1), for one numeric covariate per term. Nested, spatial and temporal terms, and
+models with \code{samp_var}, have independent terms only.
+
+\strong{Center \code{x}.} Independent terms assume that the correlation is zero where \code{x} is zero, so
+their fit depends on where that is: with a covariate far from zero (e.g. a temperature or a
+year), the variances and the standard error of the effect of \code{x} can be wrong. The maximum
+likelihood fit of \code{(1 + x | sp)} does not depend on it (with \code{bayes = TRUE} it does, because the priors
+are those of the intercepts at \code{x = 0}, and a mean of \code{x} more than 10 standard deviations from zero is an
+error), but its intercept variance and its correlation do: they
+are for species at \code{x = 0}. \code{pglmm()} does not center the covariates of random slopes
+(their units do not matter). Center \code{x} at a meaningful value, such as its mean, for
+independent and correlated terms, with \code{bayes = FALSE} and \code{bayes = TRUE}, and
+report it with the correlation. \code{pglmm()} shows a message, once per session, for
+a covariate whose mean is more than one standard deviation from zero
+(except covariates with two values, such as 0/1); use \code{options(phyr.center.hint = FALSE)}
+to turn it off.
+
+\strong{When to use the correlation.} Including the random slope of the covariate of interest and
+centering it matter more than the correlation. With a centered \code{x}, both models usually give
+similar average effects of \code{x}, and \code{(1 | sp__) + (x | sp__)} is faster and
+a good default, in particular with few species. Use \code{(1 + x | sp__)} when the
+correlation is the question, when there is no meaningful zero for \code{x}, to predict new species
+far from the mean of \code{x} (independent terms have the same variation among species on both sides
+of zero), or for the slopes of the species when it may be strong. It
+needs many species, preferably at least 50: with 30, the phylogenetic
+correlation was estimated at about -1 or 1 in 19 to 29\% of simulated data sets. For such
+an estimate, \code{bayes = TRUE} describes the uncertainty better (see \code{\link[=pglmm_is_singular]{pglmm_is_singular()}}).
+
+\strong{Testing the correlation.} Compare the two models, with the same fixed effects and \code{REML},
+with \code{\link[=anova]{anova()}} (one degree of freedom for each correlation; zero is not at the boundary of its
+range), or with \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}} when there are few species, and
+look at the interval of the correlation, \code{confint(fit, parm = "1+x|sp:cor")}. With
+\code{(1 + x | sp__)}, \code{\link[=anova]{anova()}} tests the two correlations together, and the intervals show which one
+differs from zero. An interval that includes zero but is wide is not evidence of no correlation.
+\code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}} tests a variance together with its correlation, not the correlation alone. Do not
+test the correlation of the values of \code{\link[=ranef]{ranef()}} instead: they are shrunken estimates, whose
+errors are related. The correlation is not defined (\code{NA}) when one of the two variances is
+zero.
+}
+
+\section{Spatial and temporal terms}{
+
+Random terms can also be autocorrelated in space or time, with the two underscores of
+phylogenetic terms and an element of \code{cov_ranef} that describes the locations or the times:
+\itemize{
+\item \code{(1 | site__)} with \code{cov_ranef = list(site = pglmm_mesh(~ X + Y, data = d, group = "site"))}:
+a spatial field, whose variance and range are estimated (\code{\link[=pglmm_mesh]{pglmm_mesh()}});
+\item \code{(1 | year__)} with \code{cov_ranef = list(year = pglmm_ar1())}: an AR1 process over time, whose
+variance and correlation \code{rho} are estimated (\code{\link[=pglmm_ar1]{pglmm_ar1()}}, also for sites along a line);
+\item nested terms: a field or a process for each species (\code{(1 | sp@site__)}, \code{(1 | sp@year__)}),
+similar for closely related species with a phylogeny for \code{sp} (\code{(1 | sp__@site__)},
+\code{(1 | sp__@year__)}), and a field that changes over time (\code{(1 | site__@year__)}).
+}
+
+As phylogenetic terms, \code{(1 | site__)} and \code{(1 | year__)} also add the independent terms
+\code{(1 | site)} and \code{(1 | year)}. The vignette "Phylogenetic, spatial and temporal models with
+pglmm()" has examples.
+
+The likelihood of models with several of these terms can have more than one
+optimum, e.g. with a positive or a negative \code{rho}. The fits are checked from
+several values of each range and \code{rho}, but in small data sets with many terms
+some can still stop at a local optimum (in 14 of 196 simulated data sets of 15 to
+30 species, 20 to 30 sites and 3 to 8 years, 0.2 log-likelihood units below the
+best one on average, 0.6 at most). A model with a lower log-likelihood than the
+same model without one of its random terms is a sign of it (\code{\link[=anova]{anova()}} gives a warning):
+fit it again with other starting values (e.g. \code{s2.init = 0.1}), and keep the
+fit with the highest log-likelihood.
+}
+
 \section{Comparative data}{
 
 A phylogenetic term such as \code{(1 | sp__)} also adds the non-phylogenetic
@@ -880,12 +976,77 @@ only one row; use \code{options(phyr.compare.hint = FALSE)} to turn it off.
 
 \examples{
 ## Structure of examples:
-# First, a (brief) description of model types, and how they are specified
-# - these are *not* to be run 'as-is'; they show how models should be organised
-# Second, a run-through of how to simulate, and then analyse, data
-# - these *are* to be run 'as-is'; they show how to format and work with data
+# 1. Common models of species at sites: families, random slopes, tests,
+#    predictions, zero inflation, bayes = TRUE
+# 2. Models of published papers (not to be run as they are)
+# 3. How the covariance matrices are made, with simulated data
+# Spatial and temporal terms: see ?pglmm_mesh and ?pglmm_ar1
+
+#####################
+### Common models ###
+#####################
+# 50 species at 20 sites, with a covariate far from zero (temperature)
+set.seed(4)
+tree <- ape::rcoal(50, tip.label = paste0("sp", 1:50))
+comm <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:20),
+                    stringsAsFactors = FALSE)
+i <- match(comm$sp, tree$tip.label)
+j <- match(comm$site, paste0("s", 1:20))
+comm$temp <- rnorm(20, 15, 3)[j]
+comm$temp_c <- comm$temp - mean(comm$temp) # centered, for the random slopes
+# phylogenetic effects of the species, on the intercept and on the slope
+L <- t(chol(ape::vcv(tree, corr = TRUE)))
+u <- L \%*\% matrix(rnorm(100), 50)
+intercept <- 0.8 * u[, 1] + rnorm(50, 0, 0.4)
+slope <- 0.1 + 0.15 * (0.7 * u[, 1] + 0.7 * u[, 2]) + rnorm(50, 0, 0.08)
+eta <- 0.5 + intercept[i] + slope[i] * comm$temp_c + rnorm(20, 0, 0.5)[j] +
+  0.6 * (L \%*\% matrix(rnorm(1000), 50))[cbind(i, j)] # related species at a site
+comm$count <- rpois(nrow(comm), exp(eta))
+comm$biomass <- eta + rnorm(nrow(comm))
+
+# gaussian: phylogenetic (1|sp__) and non-phylogenetic (1|sp) variation of
+# the species, both from (1 | sp__), and of the sites
+m1 <- pglmm(biomass ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+            cov_ranef = list(sp = tree))
+summary(m1)
+
+# species that respond differently to temperature: random slopes
+m2 <- pglmm(biomass ~ temp_c + (1 | sp__) + (temp_c | sp__) + (1 | site),
+            data = comm, cov_ranef = list(sp = tree))
+anova(m1, m2)
+# the predicted value of a species, with its 95\% confidence interval
+predict(m2, newdata = data.frame(sp = "sp1", site = "s1", temp_c = 2),
+        interval = "confidence")
 
 \donttest{
+# slopes correlated with the intercepts, and a test of the correlations
+m3 <- pglmm(biomass ~ temp_c + (1 + temp_c | sp__) + (1 | site),
+            data = comm, cov_ranef = list(sp = tree))
+VarCorr(m3)
+anova(m2, m3)
+
+# poisson (Laplace approximation, as glmer() and glmmTMB()), and closely related
+# species that are similar at the same site (1 | sp__@site)
+m4 <- pglmm(count ~ temp_c + (1 | sp__) + (1 | site) + (1 | sp__@site),
+            data = comm, family = "poisson", cov_ranef = list(sp = tree))
+m4
+confint(m4, parm = "temp_c")
+
+# zero inflation that depends on a covariate
+comm$wet <- rnorm(nrow(comm))
+comm$count0 <- ifelse(runif(nrow(comm)) < plogis(-1 + comm$wet), 0, comm$count)
+m5 <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+            family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree))
+summary(m5)
+
+# the Bayesian fit of the same model, with credible intervals
+if (requireNamespace("INLA", quietly = TRUE)) {
+  m5b <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
+               family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree),
+               bayes = TRUE)
+  print(summary(m5b))
+}
+
 #############################################
 ### Brief summary of models and their use ###
 #############################################
@@ -1052,9 +1213,8 @@ d <- data.frame(sp = rep(phy.sp$tip.label, times = nsite),
 d$Y <- Y.sp + Y.site + Y.sp.attract + Y.site.attract + Y.sp.site.attract + Y.e
 
 # Plot random effects covariance matrices and then add phylogenies
-# Note that, if show.image and show.sim are not specified, pglmm_plot_ranef() shows
-# the covariance matrices if nspp * nsite < 200 and shows simulations
-# if nspp * nsite > 100. The images need the packages gridExtra and latticeExtra.
+# By default, pglmm_plot_ranef() shows the covariance matrices; show.sim.image = TRUE
+# shows simulated data. The images need the packages gridExtra and latticeExtra.
 if (requireNamespace("gridExtra", quietly = TRUE) &&
     requireNamespace("latticeExtra", quietly = TRUE)) {
   re <- pglmm_plot_ranef(Y ~ 1 + (1|sp__) + (1|site__) + (1|sp__@site) +

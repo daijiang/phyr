@@ -270,8 +270,18 @@ test_that("clear errors and checks of inputs", {
                "not identifiable")
   # complete separation
   d$yb <- as.numeric(d$x > 0)
-  expect_error(qpglmm(yb ~ x + (1 | sp__) + (1 | site), d, family = "binomial", cov_ranef = cr),
-               "complete separation")
+  # (there is no finite estimate: an error, or a warning about the standard
+  # errors, depending on where the optimizer stops)
+  messages <- character(0)
+  tryCatch(
+    withCallingHandlers(suppressMessages(pglmm(yb ~ x + (1 | sp__) + (1 | site), d, family = "binomial", cov_ranef = cr)),
+                        warning = function(w) {
+                          messages <<- c(messages, conditionMessage(w))
+                          invokeRestart("muffleWarning")
+                        }),
+    error = function(e) messages <<- c(messages, conditionMessage(e))
+  )
+  expect_true(any(grepl("complete separation", messages)))
   # s2.init with one value per term
   expect_error(qpglmm(y ~ 1 + (1 | sp__) + (1 | site), d, cov_ranef = cr, s2.init = c(1, 2)),
                "one value per random term")
@@ -545,6 +555,7 @@ test_that("method in any case, optimizer = \"nlminb\", deviance() of PQL fits", 
   d$cnt <- rpois(60, 3)
   m1 <- pglmm(cnt ~ 1 + (1 | sp) + (1 | site), d, family = "poisson", method = "laplace")
   expect_true(pglmm_is_laplace(m1))
+  expect_error(pglmm(cnt ~ 1 + (1 | sp), d, family = "poisson", method = "lapl"), "should be one of")
   mp <- pglmm(cnt ~ 1 + (1 | sp) + (1 | site), d, family = "poisson", method = "pql")
   expect_true(pglmm_is_pql(mp))
   expect_warning(deviance(mp), "working response")
@@ -617,4 +628,78 @@ test_that("the data are checked first, with clear messages", {
   for (sparse in c(TRUE, FALSE)) {
     expect_error(pglmm(f, d2, cov_ranef = list(sp = phy), sparse = sparse), "only in spaces")
   }
+})
+
+test_that("variances that the data do not determine are bounded, with a warning", {
+  set.seed(1)
+  phy <- ape::rcoal(15, tip.label = paste0("sp", 1:15))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:10), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  d$pa <- as.numeric(d$sp == "sp1") # all the presences in one species
+  fit <- function(...) {
+    pglmm(pa ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial", cov_ranef = list(sp = phy), ...)
+  }
+  # (REML: an error, the variance going to 1e16)
+  expect_warning(m <- fit(REML = TRUE), "standard deviation of .*1\\|sp.* is very large")
+  expect_lte(max(sqrt(m$s2r)), 100 * (1 + 1e-8))
+  expect_true(all(is.finite(m$B.se)))
+  expect_warning(fit(REML = FALSE), "standard deviation of 1\\|sp is very large")
+  # (the bound is that of the values of the terms: not for a covariate with small units)
+  d$count <- rpois(nrow(d), exp(rnorm(15)[match(d$sp, phy$tip.label)] * d$x))
+  d$x.small <- d$x * 1e-6
+  expect_no_warning(m1 <- pglmm(count ~ x + (x | sp), data = d, family = "poisson", add.obs.re = FALSE))
+  expect_no_warning(m2 <- pglmm(count ~ x + (x.small | sp), data = d, family = "poisson", add.obs.re = FALSE))
+  expect_gt(m1$s2r, 0.1)
+  expect_equal(m2$s2r * 1e-12, m1$s2r, tolerance = 1e-4, ignore_attr = TRUE)
+  expect_equal(m2$logLik, m1$logLik, tolerance = 1e-7)
+})
+
+test_that("the hint about the BLAS library is only for Macs with the reference BLAS", {
+  ref <- "/Library/Frameworks/R.framework/Versions/4.6/Resources/lib/libRblas.0.dylib"
+  expect_true(phyr:::blas_hint_needed("Darwin", ref, TRUE))
+  expect_false(phyr:::blas_hint_needed("Darwin", ref, FALSE))
+  expect_false(phyr:::blas_hint_needed("Darwin", sub("0.dylib", "vecLib.dylib", ref), TRUE))
+  expect_false(phyr:::blas_hint_needed("Linux", "/usr/lib/libblas.so.3", FALSE))
+  expect_false(phyr:::blas_hint_needed("Windows", "", FALSE))
+  # small data sets, or the option turned off: no message
+  expect_silent(phyr:::pglmm_blas_hint(50))
+  old <- options(phyr.blas.hint = FALSE)
+  expect_silent(phyr:::pglmm_blas_hint(1e5))
+  options(old)
+})
+
+test_that("the hint about sparse = TRUE is only for large models with phylogenies", {
+  st <- phyr:::.phyr_state
+  old.shown <- st$sparse.hint.shown
+  on.exit(st$sparse.hint.shown <- old.shown)
+  big <- ape::rtree(600)
+  small <- ape::rtree(20)
+  st$sparse.hint.shown <- FALSE
+  expect_silent(phyr:::pglmm_sparse_hint(100, list(small)))          # small model
+  expect_silent(phyr:::pglmm_sparse_hint(5000, list(ape::vcv(big)))) # matrix, not a tree
+  expect_silent(phyr:::pglmm_sparse_hint(5000, list(NULL)))          # no phylogeny
+  old <- options(phyr.sparse.hint = FALSE)
+  expect_silent(phyr:::pglmm_sparse_hint(5000, list(big)))
+  options(old)
+  expect_message(phyr:::pglmm_sparse_hint(100, list(big)), "sparse = TRUE", class = "phyr_message_hint")
+  expect_silent(phyr:::pglmm_sparse_hint(5000, list(big)))           # once per session
+})
+
+test_that("smooth terms of mgcv: an error that suggests ns(), which works", {
+  p <- sim_pglmm_data(nsp = 15, nsite = 5, seed = 3)
+  d <- p$d
+  expect_error(pglmm(y ~ s(x) + (1 | sp), data = d), "splines::ns(x, 3)", fixed = TRUE)
+  expect_error(pglmm(y ~ s(x), data = d), "s(x) are not available", fixed = TRUE)
+  # (as text: R CMD check looks for mgcv:: in the code of the tests)
+  expect_error(pglmm(as.formula("y ~ mgcv::te(x, n) + (1 | sp)"), data = d), "not available")
+  expect_error(pglmm(cnt ~ x + (1 | sp), data = d, family = "poisson", ziformula = ~ s(x)), "not available")
+  one <- d[!duplicated(d$sp), ]
+  rownames(one) <- one$sp
+  expect_error(pglmm_compare(y ~ s(x), data = one, phy = p$phy), "splines::ns(x, 3)", fixed = TRUE)
+  # (another function s() of the user)
+  s <- function(z) z^2
+  expect_equal(logLik(qpglmm(y ~ s(x) + (1 | sp), data = d)), logLik(qpglmm(y ~ I(x^2) + (1 | sp), data = d)))
+  # the basis of ns() for new data is that of the fit
+  m <- qpglmm(y ~ splines::ns(x, 3) + (1 | sp__), data = d, cov_ranef = list(sp = p$phy))
+  expect_equal(predict(m, newdata = d[1:4, ]), predict(m)[1:4, , drop = FALSE], tolerance = 1e-8, ignore_attr = TRUE)
 })

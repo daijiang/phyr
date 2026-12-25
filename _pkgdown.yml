@@ -11,6 +11,7 @@ articles:
     navbar: ~
     contents:
       - pglmm
+      - pglmm-space-time
       - phyr_example_empirical
       - plot-re
   - title: "Phylogenetic diversity"

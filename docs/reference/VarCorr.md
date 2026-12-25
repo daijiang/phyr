@@ -28,8 +28,11 @@ VarCorr(x, sigma = 1, ...)
 A data frame with one row for each random term (and the residual for
 gaussian models), with columns `Variance` and `Std.Dev`, and for
 `bayes = TRUE`, `lower.CI` and `upper.CI` (95% credible interval of the
-variance). The dispersion parameters of the other families are not
-included (see `theta`, `shape`, `phi` and `zi` of the fitted model, and
+variance). With correlated random intercepts and slopes, `(1 + x | sp)`,
+the column `Corr` has the correlation of each slope with its intercept
+(`NA` for the other terms, and when one of the two variances is zero).
+The dispersion parameters of the other families are not included (see
+`theta`, `shape`, `phi` and `zi` of the fitted model, and
 [`sigma.communityPGLMM()`](https://daijiang.github.io/phyr/reference/sigma.communityPGLMM.md)).
 
 ## Details

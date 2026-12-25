@@ -1,0 +1,476 @@
+# Checks of the arguments of pglmm() before fitting ----
+
+# cov_ranef: a named list of phylogenies (class phylo) and covariance matrices
+# (matrix or Matrix; data frames of numbers are taken as matrices). Other
+# objects gave errors such as "object 'Vphy' not found", and a phylogeny not
+# in a list one naming its components (edge, tip.label, ...). Returns
+# cov_ranef.
+pglmm_check_cov_ranef <- function(cov_ranef) {
+  if (is.null(cov_ranef)) return(NULL)
+  example <- "e.g. cov_ranef = list(sp = tree, site = Vsite), named by the grouping variables"
+  if (inherits(cov_ranef, c("phylo", "multiPhylo", "matrix", "Matrix", "dist", "data.frame")) ||
+      !is.list(cov_ranef)) {
+    phyr_abort("cov_ranef should be a list of phylogenies or covariance matrices, ", example, ".")
+  }
+  if (!length(cov_ranef)) return(NULL)
+  nm <- names(cov_ranef)
+  if (is.null(nm) || any(is.na(nm) | !nzchar(nm))) {
+    phyr_abort("The elements of cov_ranef should have names, ", example, ".")
+  }
+  for (g in nm) {
+    x <- cov_ranef[[g]]
+    # an unrooted phylogeny (e.g. from maximum likelihood, not ultrametric,
+    # with a basal trichotomy): its basal node is taken as the root, which
+    # sets the shared branch lengths, i.e. the covariances (an ultrametric
+    # phylogeny with a basal polytomy is a rooted one)
+    if (inherits(x, "phylo") && !is.null(x$edge.length) && !ape::is.rooted(x) &&
+        !ape::is.ultrametric(x)) {
+      phyr_warn("The phylogeny of ", g, " is unrooted: its basal node is taken as the root, which ",
+                "sets the covariances of the ", g, ". Root it first (e.g. ape::root() with an ",
+                "outgroup, or phytools::midpoint.root()).")
+    }
+    if (inherits(x, "phylo") || inherits(x, c("matrix", "Matrix"))) {
+      pglmm_check_dup_labels(x, g)
+      next
+    }
+    if (inherits(x, "pglmm_field_spec")) next # (spatial and temporal terms, see pglmm_mesh(), pglmm_ar1())
+    if (inherits(x, "multiPhylo")) {
+      phyr_abort("cov_ranef$", g, " has several phylogenies (multiPhylo): give one; to fit a set of ",
+                 "phylogenies, fit the model to each of them.")
+    }
+    if (inherits(x, "dist")) {
+      phyr_abort("cov_ranef$", g, " is a distance matrix (dist), not a covariance matrix: give a ",
+                 "covariance matrix, e.g. exp(-as.matrix(d) / range).")
+    }
+    if (is.data.frame(x) && all(vapply(x, is.numeric, TRUE))) {
+      max.abs <- as.matrix(x)
+      if (is.null(colnames(max.abs)) || is.null(rownames(max.abs)) || identical(rownames(max.abs), as.character(seq_len(nrow(max.abs))))) {
+        rownames(max.abs) <- colnames(max.abs)
+      }
+      pglmm_check_dup_labels(max.abs, g)
+      cov_ranef[[g]] <- max.abs
+      next
+    }
+    phyr_abort("cov_ranef$", g, " should be a phylogeny (class phylo) or a covariance matrix; it is of class ",
+               paste(class(x), collapse = "/"), ".")
+  }
+  cov_ranef
+}
+
+# A phylogeny or covariance matrix of cov_ranef (g) with duplicated tip labels
+# or row names: an error (the rows of the data were matched to the first of
+# them, without a warning)
+pglmm_check_dup_labels <- function(x, g, what = paste0("cov_ranef$", g)) {
+  label <- if (inherits(x, "phylo")) x$tip.label else rownames(x)
+  dup <- unique(label[duplicated(label)])
+  if (length(dup)) {
+    phyr_abort(what, " has ", length(dup), if (inherits(x, "phylo")) " duplicated tip label" else
+                 " duplicated row name", if (length(dup) > 1) "s", ": ", ps_some(dup),
+               if (length(dup) <= 5) ".", " Each ", if (inherits(x, "phylo")) "tip" else "row",
+               " should be a different level of ", g, ": drop or rename the duplicates.")
+  }
+  invisible(NULL)
+}
+
+# The family: a name of the families of pglmm(), with a suggestion for a
+# misspelled one
+pglmm_check_family <- function(family, bayes) {
+  # (the same families with bayes = TRUE and FALSE)
+  fams <- c("gaussian", pglmm_laplace_families)
+  if (is.character(family) && length(family) == 1 && family %in% fams) return(invisible(NULL))
+  near <- if (is.character(family) && length(family) == 1) {
+    fams[utils::adist(tolower(family), tolower(fams)) <= 2]
+  }
+  phyr_abort("family = \"", paste(family, collapse = " "), "\" is not available",
+             if (bayes) " with bayes = TRUE", "; the families are ", paste0("\"", fams, "\"", collapse = ", "),
+             ".", if (length(near)) paste0(" Did you mean \"", near[1], "\"?"))
+}
+
+# data with the variables of the fixed effects that are not in data but in
+# the environment of the formula, with one value per row of data (as
+# model.frame() finds them), as columns: the rows with missing values are then
+# dropped from them too (they gave "variable lengths differ" when rows were
+# dropped)
+pglmm_add_env_vars <- function(formula, data) {
+  if (!inherits(formula, "formula") || is.null(data)) return(data)
+  env <- environment(formula)
+  if (is.null(env)) return(data)
+  for (v in setdiff(all.vars(pglmm_nobars(formula)), names(data))) {
+    if (!exists(v, envir = env)) next
+    x <- get(v, envir = env)
+    if ((is.atomic(x) || is.factor(x)) && is.null(dim(x)) && length(x) == nrow(data) && nrow(data) > 1) {
+      data[[v]] <- x
+    }
+  }
+  data
+}
+
+# The data of a model fitted without data, as lm() and lme4 (model.frame())
+# find them: the variables of the formula (fixed effects, response, grouping
+# variables without "__" and covariates of random slopes) and of the
+# ziformula, from the environment env (that of the formula), with as many
+# values as the response; NULL if there are none (pglmm() then says which
+# variables it does not find).
+pglmm_env_data <- function(formula, ziformula, env) {
+  if (!inherits(formula, "formula") || is.null(env)) return(NULL)
+  zi.formula <- if (inherits(ziformula, "formula")) ziformula
+  vars <- unique(sub("__$", "", c(all.vars(formula), if (!is.null(zi.formula)) all.vars(zi.formula))))
+  vals <- list()
+  for (v in vars) {
+    if (!exists(v, envir = env)) next
+    x <- get(v, envir = env)
+    if ((is.atomic(x) || is.factor(x)) && is.null(dim(x)) && !is.function(x)) vals[[v]] <- x
+  }
+  y <- if (length(formula) == 3) all.vars(formula[[2]]) else character(0)
+  n <- if (length(y) && y[1] %in% names(vals)) length(vals[[y[1]]]) else NA
+  if (is.na(n) || n < 1) return(NULL)
+  vals <- vals[lengths(vals) == n]
+  if (!length(vals)) return(NULL)
+  as.data.frame(vals, stringsAsFactors = FALSE, optional = TRUE)
+}
+
+# Stop for the smooth terms of mgcv (s(), te(), ti(), t2()) in a formula, which
+# are not available (they gave 'could not find function "s"', or an error of
+# model.frame() with mgcv loaded); not for other functions with these names in
+# the environment of the formula
+pglmm_check_smooths <- function(formula) {
+  if (!inherits(formula, "formula")) return(invisible(NULL))
+  env <- environment(formula)
+  if (is.null(env)) env <- globalenv()
+  is.smooth <- function(f) {
+    fun <- get0(f, envir = env, mode = "function")
+    is.null(fun) || identical(environmentName(environment(fun)), "mgcv")
+  }
+  find <- function(e) {
+    if (!is.call(e)) return(NULL)
+    f <- e[[1]]
+    if (is.name(f) && as.character(f) %in% c("s", "te", "ti", "t2") && is.smooth(as.character(f))) return(e)
+    if (is.call(f) && identical(f[[1]], as.name("::")) && identical(f[[2]], as.name("mgcv"))) return(e)
+    for (a in as.list(e)[-1]) if (!is.null(found <- find(a))) return(found)
+    NULL
+  }
+  smooth <- find(formula[[length(formula)]])
+  if (is.null(smooth)) return(invisible(NULL))
+  x <- all.vars(smooth)
+  phyr_abort("Smooth terms such as ", deparse1(smooth), " are not available. For a non-linear effect, use a ",
+             "spline in the fixed effects, e.g. splines::ns(", if (length(x)) x[1] else "x", ", 3).")
+}
+
+# The variables of the fixed effects that are neither in data nor in the
+# environment of the formula
+pglmm_check_vars <- function(formula, data) {
+  v <- all.vars(pglmm_nobars(formula))
+  if ("." %in% v) {
+    phyr_abort("Formulas with . (all the other columns of data) are not supported: give the ",
+               "covariates by name.")
+  }
+  env <- environment(formula)
+  if (is.null(env)) env <- parent.frame()
+  # (variables outside data: not functions, e.g. t or c, found by exists())
+  found <- function(x) exists(x, envir = env) && !is.function(get(x, envir = env))
+  miss <- v[!v %in% names(data) & !vapply(v, found, TRUE)]
+  if (length(miss)) {
+    phyr_abort("The variable", if (length(miss) > 1) "s", " ", paste(miss, collapse = ", "),
+               " of the formula ", if (length(miss) > 1) "are" else "is", " not in data.")
+  }
+  invisible(NULL)
+}
+
+# Random terms whose grouping variable (or combination of variables) has a
+# single level in the data: their variance cannot be estimated (as lme4)
+pglmm_check_levels <- function(terms, data) {
+  for (t in terms) {
+    g <- t$group
+    key <- unique(do.call(paste, c(lapply(g, function(v) as.character(data[[v]])), sep = ":")))
+    if (length(key) < 2) {
+      phyr_abort("The grouping variable", if (length(g) > 1) "s", " of the random term ", t$name,
+                 " ha", if (length(g) > 1) "ve" else "s", " a single level in the data (", key[1],
+                 "), so its variance cannot be estimated: remove the term.")
+    }
+  }
+  invisible(NULL)
+}
+
+# Warn for an intercept without phylogeny with one level per observation
+# (e.g. 1|sp@site with one observation per combination of its grouping
+# variables, or 1|id; see pglmm_is_obs_term()): an observation-level term, whose variance cannot be estimated
+# with gaussian data (it is confounded with the residual variance) and binary
+# data, and overlaps the dispersion parameter of the families that have one
+# (it is the observation-level term 1|obs of poisson and binomial data with
+# trials, see pglmm_re_obs()). Returns the names of the terms that cannot be
+# estimated (gaussian and binary data), which pglmm_fit() drops. With
+# stop.all = TRUE (bayes = FALSE), stops if all the random terms would be
+# dropped (the model would have none).
+pglmm_check_obs_terms <- function(terms, data, formula, family, stop.all = FALSE) {
+  family <- as.character(family)
+  resp <- tryCatch(model.response(model.frame(pglmm_nobars(formula), data, na.action = NULL)),
+                   error = function(e) NULL)
+  binary <- family == "binomial" && !pglmm_has_trials(resp, data)
+  spec <- pglmm_family_spec(family)
+  disp <- if (!is.null(spec$disp)) {
+    label <- spec$disp$name[spec$disp$name != "zi"]
+    if (length(label)) label
+  }
+  why <- if (family == "gaussian") {
+    "its variance is confounded with the residual variance, so it cannot be estimated"
+  } else if (binary) {
+    "its variance cannot be estimated with binary (0/1) data"
+  } else if (!is.null(disp)) {
+    paste0("it overlaps the dispersion parameter (", disp[1], ") of the ", family,
+           " family, so that the two are hard to separate")
+  }
+  if (is.null(why)) return(invisible(character(0)))
+  drop <- family == "gaussian" || binary
+  if (drop && stop.all && length(terms) &&
+      all(vapply(terms, pglmm_is_obs_term, TRUE, terms = terms, data = data))) {
+    nm <- vapply(terms, `[[`, "", "name")
+    phyr_abort("The random term", if (length(nm) > 1) "s", " ", paste(nm, collapse = ", "),
+               if (length(nm) > 1) " have" else " has", " one level per observation: ",
+               if (length(nm) > 1) "they are observation-level terms" else "it is an observation-level term",
+               ", and ", why, ". Without ", if (length(nm) > 1) "them" else "it", ", the model has no ",
+               "random terms: use lm() or glm() for models with fixed effects only.")
+  }
+  out <- character(0)
+  for (t in terms) {
+    if (pglmm_is_obs_term(t, terms, data)) {
+      phyr_warn("The random term ", t$name, " has one level per observation (one observation for each ",
+                if (length(t$group) > 1) paste0("combination of ", paste(t$group, collapse = " and "))
+                else paste0("level of ", t$group), "): it is an observation-level ",
+                "term, and ", why, ". ",
+                if (drop) "It is dropped from the model (with bayes = FALSE)." else "Consider removing it",
+                if (!drop) " (with several observations for some combinations, it is not an observation-level term).")
+      if (drop) out <- c(out, t$name)
+    }
+  }
+  invisible(out)
+}
+
+# The formula without the random terms named drop (as the names of the terms
+# of pglmm_parse_re(), e.g. "1|sp@site")
+pglmm_drop_terms <- function(formula, drop) {
+  bars <- reformulas::findbars(formula)
+  nm <- vapply(bars, function(b) paste0(deparse1(b[[2]]), "|", deparse1(b[[3]])), "")
+  nm <- gsub(" ", "", nm)
+  keep <- bars[!nm %in% gsub(" ", "", drop)]
+  fixed <- pglmm_nobars(formula)
+  rhs <- c(deparse1(fixed[[length(fixed)]]), vapply(keep, function(b) paste0("(", deparse1(b), ")"), ""))
+  f <- stats::as.formula(paste(deparse1(fixed[[2]]), "~", paste(rhs, collapse = " + ")))
+  environment(f) <- environment(formula)
+  f
+}
+
+# data with the unused levels of the factors of the fixed effects dropped (as
+# lm() and lme4 do), e.g. levels whose rows all have missing values. Only the
+# factors with unused levels are changed: droplevels() also drops the
+# contrasts set on a factor (contrasts(f) <- contr.sum(3)), which were then
+# replaced by treatment contrasts; when levels are dropped, these contrasts
+# no longer fit, and a warning says so.
+pglmm_drop_unused_levels <- function(formula, data) {
+  v <- intersect(all.vars(pglmm_nobars(formula)), names(data))
+  for (z in v) {
+    f <- data[[z]]
+    if (!is.factor(f) || all(levels(f) %in% as.character(f))) next
+    if (!is.null(attr(f, "contrasts"))) {
+      phyr_warn("The unused levels of ", z, " are dropped, and with them the contrasts set on it ",
+                "(the default contrasts are used); set them on the factor without these levels.")
+    }
+    data[[z]] <- droplevels(f)
+  }
+  data
+}
+
+# Stops when the design matrix of the fixed effects (rows without missing
+# values) does not have full column rank, naming the columns that are linear
+# combinations of the others (the fitting code otherwise fails with errors
+# such as "exactly singular" or "NA/NaN gradient evaluation")
+pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
+  fixed.formula <- pglmm_nobars(formula)
+  mframe <- tryCatch(model.frame(fixed.formula, data = data, na.action = stats::na.omit), error = function(e) NULL)
+  if (is.null(mframe) || !nrow(mframe)) return(invisible(NULL))
+  # infinite values (e.g. log(0)) are kept by na.omit() and complete.cases():
+  # the sparse code returned a fit of NaN without an error
+  y <- model.response(mframe)
+  pglmm_check_response(y, family, data, bayes)
+  # (factor and logical responses are those of binomial models, as glm())
+  if ((is.factor(y) || is.logical(y)) && !is.null(family) &&
+      !family %in% c("binomial", "betabinomial", "zeroinflated.binomial")) {
+    phyr_abort("The response is a ", if (is.factor(y)) "factor" else "logical", "; family = \"", family,
+               "\" needs numbers (factor and logical responses are for binomial models).")
+  }
+  if (is.numeric(y) && any(!is.finite(y))) {
+    n.bad <- sum(!is.finite(as.matrix(y)))
+    phyr_abort("The response has ", n.bad, " infinite value", if (n.bad > 1) "s", " (e.g. log(0)); drop ",
+               if (n.bad > 1) "these rows" else "this row", " or transform the response otherwise.")
+  }
+  if (!bayes) pglmm_check_family_response(y, family, data)
+  X <- model.matrix(attr(mframe, "terms"), data = mframe)
+  bad <- colnames(X)[colSums(!is.finite(X)) > 0]
+  if (length(bad)) {
+    phyr_abort("The fixed effect", if (length(bad) > 1) "s", " ", paste(bad, collapse = ", "), " ha",
+               if (length(bad) > 1) "ve" else "s", " infinite values (e.g. log(0)); drop these rows or ",
+               "transform the covariates otherwise.")
+  }
+  # gaussian models need more observations than fixed effects, for the
+  # residual variance (with as many, the residuals are zero: the sparse code
+  # returned a log-likelihood of -1e10, or an unbounded one for ML); not with
+  # known sampling variances (samp_var) or bayes = TRUE (with priors)
+  if (identical(family, "gaussian") && !bayes && nrow(X) <= ncol(X) && ncol(X) > 0 &&
+      !(".pglmm_samp_var" %in% names(data))) {
+    phyr_abort("The model has ", nrow(X), " observation", if (nrow(X) > 1) "s", " and ", ncol(X),
+               " fixed effect", if (ncol(X) > 1) "s", ": gaussian models need more observations than ",
+               "fixed effects (to estimate the residual variance).")
+  }
+  if (!ncol(X)) {
+    phyr_abort("Models without fixed effects (e.g. y ~ 0 + (1 | sp)) are not supported: keep the ",
+               "intercept (y ~ 1 + (1 | sp)).")
+  }
+  # (centred and scaled as in the fits, so that a covariate with a large mean
+  # is not taken for a multiple of the intercept)
+  qr.X <- qr(X %*% pglmm_x_cond(X)$A)
+  if (qr.X$rank < ncol(X)) {
+    alias <- colnames(X)[qr.X$pivot[(qr.X$rank + 1):ncol(X)]]
+    phyr_abort("The fixed effects are not identifiable: ",
+               paste0("\"", alias, "\"", collapse = ", "),
+               if (length(alias) > 1) " are linear combinations" else " is a linear combination",
+               " of the other columns of the design matrix (e.g. a predictor that is a multiple of ",
+               "another, or an interaction of factors with a combination without observations); drop ",
+               if (length(alias) > 1) "them" else "it", " from the formula.")
+  }
+  invisible(colnames(X))
+}
+
+# Responses that the families cannot take (y, the response of the model frame
+# of the rows used): character vectors (they were coerced to NA, with a
+# warning, and the fit failed with "missing value where TRUE/FALSE needed" or
+# was of the rows that are numbers), matrices other than cbind(successes,
+# failures) of binomial models (gaussian models failed with "non-conformable
+# arguments"), and constant gaussian responses (the fit had standard errors of
+# 0, without a message; also Gamma and beta); a warning for non-integer poisson
+# responses
+pglmm_check_response <- function(y, family = NULL, data = NULL, bayes = FALSE) {
+  if (is.character(y)) {
+    phyr_abort("The response is a character vector: give numbers",
+               if (is.null(family) || family %in% pglmm_binomial_families)
+                 ", or a factor or logical for binomial models", ".")
+  }
+  binom <- !is.null(family) && family %in% pglmm_binomial_families
+  if (is.matrix(y) && ncol(y) > 1 && !(binom && ncol(y) == 2)) {
+    phyr_abort("The response is a matrix of ", ncol(y), " columns: ",
+               if (binom) "binomial responses with more than one trial are cbind(successes, failures)."
+               else paste0("family = \"", family, "\" needs one column (cbind() responses are for binomial ",
+                           "models with more than one trial)."))
+  }
+  # (also Gamma and beta: their dispersion went to its bound, with a large
+  # log-likelihood and no message)
+  if (!is.null(family) && family %in% c("gaussian", "Gamma", "gamma", "beta") && is.numeric(y) &&
+      length(y) > 1 && all(is.finite(y)) &&
+      diff(range(y)) == 0 && !(".pglmm_samp_var" %in% names(data))) {
+    phyr_abort("The response is ", format(y[1]), " for all observations, so the model cannot be fitted.")
+  }
+  # (one warning, instead of one of dpois() for each observation; not when the
+  # fit stops on the response anyway: negative or infinite values, or bayes =
+  # TRUE, which needs counts)
+  if (identical(family, "poisson") && !bayes && is.numeric(y) && all(is.finite(y)) && all(y >= 0) &&
+      any(abs(y - round(y)) > 1e-7)) {
+    phyr_warn('The response of family = "poisson" has non-integer values: the log-likelihood ',
+              "(and AIC) is not that of counts.")
+  }
+  invisible(NULL)
+}
+
+# The checks of the response of the family (spec$check of
+# pglmm_family_spec()) before the code paths are chosen, so that all of them
+# (bayes = FALSE) give the same errors: the sparse and Laplace code check it
+# (pglmm_glmm_data()), but the dense code (PQL) failed inside glm() ("y values
+# must be 0 <= y <= 1") or solve() ("solution not found", for a binomial
+# response of zeros). y: the response of the model frame of the rows used.
+# Proportions of binomial models with their numbers of trials as weights are
+# left to pglmm_glmm_data(), which has errors of its own for them.
+pglmm_check_family_response <- function(y, family, data) {
+  spec <- pglmm_family_spec(family)
+  if (is.null(spec) || is.character(y)) return(invisible(NULL))
+  if (pglmm_trials_family(family) && !is.null(pglmm_prior_weights(data))) return(invisible(NULL))
+  if (is.factor(y)) y <- as.numeric(y != levels(y)[1])
+  if (is.matrix(y) && ncol(y) == 2) {
+    size <- rowSums(y)
+    y <- y[, 1]
+  } else {
+    size <- rep(1, NROW(y))
+  }
+  y <- as.numeric(y)
+  spec$check(y, size)
+}
+
+# Checks the starting values given to pglmm(), once for all the engines:
+# s2.init must be finite and non-negative (variances of exactly 0 are moved to
+# 1e-4, since the optimizers cannot leave a variance of 0), and B.init must
+# have one value per column of the design matrix (xcols, from
+# pglmm_check_rank()). Returns s2.init.
+pglmm_check_init <- function(s2.init, B.init, xcols) {
+  if (!is.null(s2.init)) {
+    if (!is.numeric(s2.init) || !length(s2.init) || any(!is.finite(s2.init)) || any(s2.init < 0)) {
+      phyr_abort("s2.init should contain finite, non-negative variances.")
+    }
+    s2.init <- pmax(as.numeric(s2.init), 1e-4)
+  }
+  if (!is.null(B.init) && !is.null(xcols)) {
+    if (!is.numeric(B.init) || any(!is.finite(B.init))) {
+      phyr_abort("B.init should contain finite numbers.")
+    }
+    if (length(B.init) != length(xcols)) {
+      phyr_abort("B.init should have one value per fixed effect (", length(xcols), ": ",
+                 paste(xcols, collapse = ", "), "); it has ", length(B.init), ".")
+    }
+  }
+  s2.init
+}
+
+# Factor levels (of the main effects) whose responses are all 0 (poisson and
+# negative binomial data), or all 0 or all successes (binomial data): their
+# fixed effect is infinite, and the fits fail with a generic error (or stop
+# with a huge estimate). Stops, naming them.
+pglmm_check_extreme_levels <- function(formula, data, family) {
+  fam <- if (is.character(family)) family else family$family
+  binom <- fam %in% c("binomial", "betabinomial")
+  cnt <- fam %in% c("poisson", "nbinomial")
+  if (!binom && !cnt) return(invisible(NULL))
+  fixed.formula <- pglmm_nobars(formula)
+  mframe <- tryCatch(model.frame(fixed.formula, data = data, na.action = stats::na.omit), error = function(e) NULL)
+  if (is.null(mframe) || !nrow(mframe)) return(invisible(NULL))
+  y <- model.response(mframe)
+  if (is.matrix(y)) {
+    if (ncol(y) != 2) return(invisible(NULL))
+    total <- rowSums(y)
+    y <- ifelse(total > 0, y[, 1] / total, NA)
+  }
+  if (!is.numeric(y) && !is.logical(y)) return(invisible(NULL))
+  y <- as.numeric(y)
+  # (factors with a main effect: those only in interactions, e.g. f:x, can
+  # have levels whose responses are all 0, with finite estimates)
+  vars <- intersect(attr(terms(fixed.formula), "term.labels"), names(mframe))
+  bad <- character(0)
+  for (v in vars) {
+    x <- mframe[[v]]
+    if (!is.factor(x) && !is.character(x) && !is.logical(x)) next
+    x <- as.character(x)
+    for (lev in unique(x)) {
+      y.lev <- y[x == lev & !is.na(y)]
+      if (!length(y.lev)) next
+      if (all(y.lev == 0)) {
+        bad <- c(bad, paste0(v, " = ", lev, " (all 0)"))
+      } else if (binom && all(y.lev == 1)) {
+        bad <- c(bad, paste0(v, " = ", lev, " (all successes)"))
+      }
+    }
+  }
+  if (length(bad)) {
+    phyr_abort("The responses of ", if (length(bad) > 1) "these levels" else "this level",
+               " of the fixed effects are all at a bound: ", paste(bad, collapse = ", "),
+               ". Their fixed effects would be infinite (complete separation), and the model ",
+               "cannot be fitted: drop these rows, merge the level with another, or model the ",
+               "variable as a random term (e.g. (1 | ", sub(" = .*", "", bad[1]), ")).")
+  }
+  invisible(NULL)
+}
+
+# Arguments of pglmm() and pglmm_compare() on the rows of the data, as in
