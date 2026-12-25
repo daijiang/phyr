@@ -34,7 +34,7 @@ jobs:
         continue-on-error: true
         with:
           dependencies: '"all"'
-          extra-packages: covr, INLA=?ignore
+          extra-packages: covr, any::collapse, INLA=?ignore
 
       # pak keeps nothing of a failed metadata update ('Invalid line 1 in
       # PACKAGES file'), so download the index of each repository again and
@@ -71,7 +71,7 @@ jobs:
         if: steps.deps.outcome == 'failure'
         with:
           dependencies: '"all"'
-          extra-packages: covr, INLA=?ignore
+          extra-packages: covr, any::collapse, INLA=?ignore
 
       # INLA (suggested) from its own repository, with retries; without it the
       # tests of bayes = TRUE are skipped
