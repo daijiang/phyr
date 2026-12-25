@@ -587,6 +587,8 @@ pglmm_field_optim_joint <- function(setup, fields, field.par, scale.factors, pai
                                     zero.screen = function(x) fn(pmin(pmax(x, lower), upper)),
                                     field.vars = pglmm_field_vars(fields, n.terms))
   corner.fit <- pglmm_optim_small_residual(run, corner.fit, var.idx)
+  cor.vars <- unlist(lapply(Filter(function(v) v$all, pglmm_field_vars(fields, 0L)), `[[`, "vars"))
+  if (length(cor.vars)) corner.fit <- pglmm_finish_zeros(corner.fit, fn, gradient, lower, upper, ctrl, cor.vars)
   par <- corner.fit$par[-var.idx]
   updated <- pglmm_field_update(setup, fields, par)
   theta <- sqrt(pglmm_var_snap(corner.fit$par[var.idx]) / scale.factors)

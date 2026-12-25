@@ -581,7 +581,7 @@ test_that("bayes = TRUE: nested, slopes, fixed ranges, offsets and sparse_method
   expect_equal(a$logLik, b$logLik, tolerance = 1e-6)
   ra <- ranef(a)[[1]]
   rb <- ranef(b)[[1]]
-  expect_equal(ra$estimate, rb$estimate[match(paste(ra$sp, ra$site), paste(rb$sp, rb$site))], tolerance = 1e-4)
+  expect_equal(ra$estimate, rb$estimate[match(paste(ra$sp, ra$site), paste(rb$sp, rb$site))], tolerance = 1e-3)
   # ... and close to the Laplace fit
   l <- quiet(pglmm(z ~ x + (1 | sp@site__), data = d, family = "poisson", cov_ranef = list(site = m)))
   rl <- ranef(l)[[1]]

@@ -118,18 +118,41 @@ test_that("weights with spatial, temporal and correlated terms are duplicated ro
   }
 })
 
-test_that("fits do not depend on rounding errors when correlated variances are at zero", {
-  # (the phylogenetic variances are at about 1e-10, where rounding errors ended the
-  # optimization 0.0014 log-likelihood units too low in a quarter of these fits)
-  d <- s.comb$d
+test_that("fits with correlated variances at zero do not depend on the path of the optimizer", {
+  # (the phylogenetic variances go to zero, where the derivatives of their
+  # covariance are infinite: a quarter of these fits ended there 0.0014
+  # log-likelihood units too low)
   set.seed(1)
   fits <- lapply(1:8, function(i) {
+    d <- s.comb$d[sample(nrow(s.comb$d)), ]
     d$Gamma <- d$Gamma * (1 + 1e-9 * rnorm(nrow(d)))
     fit_combination("Gamma", "(1 + x | sp__)", d, cov_ranef = list(sp = s.comb$phy), weights = "w")
   })
   expect_lt(diff(range(vapply(fits, `[[`, 1, "logLik"))), 1e-4)
   expect_lt(diff(range(vapply(fits, function(m) m$B[1], 1))), 1e-3)
   expect_true(all(vapply(fits, `[[`, 1, "convcode") == 0))
+})
+
+test_that("pglmm_finish_zeros() finishes optimizations that stopped near variances of zero", {
+  # f has the shape of the likelihood: the square root of the product of x[2] and x[3]
+  f <- function(x) (x[1] - 1)^2 + 2 * x[2] + 3 * x[3] - sqrt(x[2] * x[3]) + 10
+  grad <- function(x) c(2 * (x[1] - 1), 2 - sqrt(x[3] / x[2]) / 2, 3 - sqrt(x[2] / x[3]) / 2)
+  lower <- c(-Inf, 1e-12, 1e-12)
+  finish <- function(x, f, message = "false convergence (8)") {
+    best <- list(par = x, objective = f(x), convergence = 1L, message = message, evaluations = c("function" = 1, gradient = 1))
+    pglmm_finish_zeros(best, f, grad, lower, rep(Inf, 3), list(rel.tol = 1e-10), 2:3)
+  }
+  for (v in c(1e-10, 1e-6, 1e-4)) {
+    z <- finish(c(0.9, v, v / 10), f)
+    expect_equal(z$par, c(1, 1e-12, 1e-12), tolerance = 1e-5)
+    expect_equal(z$convergence, 0)
+  }
+  # a small variance that is not zero is kept, with the other one at zero
+  g <- function(x) (x[1] - 1)^2 + 1e4 * (x[2] - 0.005)^2 + 3 * x[3] + 10
+  grad <- function(x) c(2 * (x[1] - 1), 2e4 * (x[2] - 0.005), 3)
+  expect_equal(finish(c(0.9, 0.005, 1e-9), g)$par, c(1, 0.005, 1e-12), tolerance = 1e-5)
+  # not the screening runs, which end at the limit of iterations
+  expect_equal(finish(c(0.9, 1e-10, 1e-11), f, "iteration limit reached without convergence (10)")$par[1], 0.9)
 })
 
 test_that("offsets with spatial, temporal and correlated terms", {

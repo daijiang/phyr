@@ -868,25 +868,6 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf,
     } else {
       opt.fit$evaluations <- nlminb.fit$evaluations
     }
-    # Variances at nearly zero (e.g. 1e-10) have gradients with large rounding
-    # errors, which can end both runs, and hide from the check below that the
-    # other parameters are not at their optimum (a gamma model with
-    # (1 + x | sp__): 0.0014 log-likelihood units too low, the intercept by 0.05
-    # standard errors): the others are then optimized with these held
-    held <- is.finite(lower) & opt.fit$par - lower < 1e-6
-    if (opt.fit$convergence != 0 && !grepl("limit", opt.fit$message) && any(held) && !all(held)) {
-      full <- function(x.free) replace(opt.fit$par, !held, x.free)
-      free.fit <- stats::nlminb(opt.fit$par[!held], function(x.free) obj.fun(full(x.free)),
-                                function(x.free) gradient(full(x.free))[!held], lower = lower[!held],
-                                upper = rep_len(upper, length(x0))[!held], control = control)
-      evaluations <- opt.fit$evaluations + free.fit$evaluations
-      if (free.fit$objective < opt.fit$objective) {
-        opt.fit[c("objective", "convergence", "message")] <- free.fit[c("objective", "convergence", "message")]
-        opt.fit$par <- full(free.fit$par)
-      }
-      opt.fit$iterations <- opt.fit$iterations + free.fit$iterations
-      opt.fit$evaluations <- evaluations
-    }
     if (opt.fit$convergence != 0 && !grepl("limit", opt.fit$message)) {
       grad.x <- tryCatch(gradient(opt.fit$par), error = function(e) NA)
       at.lower <- opt.fit$par <= lower * (1 + 1e-8) + 1e-12 * (lower == 0)
@@ -910,6 +891,54 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf,
     }
   }
   opt.fit
+}
+
+# The last step of an optimization (best, from pglmm_optim_corners()), for small
+# variances of correlated intercepts and slopes: their covariance has the square
+# root of the product of the two variances, whose derivatives go to infinity at
+# zero (they depend on the ratio of the variances). On the way to zero the
+# optimizer can then stop at variances of 1e-10 to 1e-3 with the other parameters
+# not at their optimum (a gamma model with (1 + x | sp__): up to 0.004
+# log-likelihood units too low, the intercept by 0.05 standard errors). If the
+# likelihood is not lower with these variances at zero, the other parameters are
+# optimized from there. Not within pglmm_optim_corners(), which skips some of its
+# restarts for variances at zero: fits were then up to 2.3 units worse.
+# vars: positions of the variances of correlated terms.
+pglmm_finish_zeros <- function(best, f, grad, lower, upper, control, vars) {
+  if (grepl("limit", best$message)) return(best)
+  at.zero <- function(x) seq_along(x) %in% vars & x <= lower * (1 + 1e-8)
+  tol <- 1e-9 * (abs(best$objective) + 1) # (rounding errors)
+  # (the largest set of small variances that can be zero: one of 0.005 can be real)
+  x <- NULL
+  last <- integer(0)
+  for (limit in c(1e-2, 1e-4, 1e-6)) {
+    small <- vars[best$par[vars] < limit]
+    if (identical(small, last)) next
+    last <- small
+    if (!length(small)) break
+    # (all at zero already: only after a false convergence)
+    if (all(at.zero(best$par)[small]) && best$message == "relative convergence (4)") break
+    x.zero <- replace(best$par, small, lower[small])
+    f.zero <- f(x.zero)
+    best$evaluations[["function"]] <- best$evaluations[["function"]] + 1L
+    if (is.finite(f.zero) && f.zero <= best$objective + tol) {
+      x <- x.zero
+      break
+    }
+  }
+  if (is.null(x)) return(best)
+  held <- at.zero(x)
+  if (all(held)) return(best)
+  full <- function(x.free) replace(x, !held, x.free)
+  fit <- pglmm_laplace_optim(function(x.free) f(full(x.free)), x[!held], lower[!held], control,
+                             grad = function(x.free) grad(full(x.free))[!held], upper = upper[!held])
+  n.eval <- best$evaluations[["function"]] + fit$evaluations[["function"]]
+  if (fit$objective <= best$objective + if (fit$convergence == 0) tol else 0) {
+    best[c("objective", "convergence", "message")] <- fit[c("objective", "convergence", "message")]
+    best$par <- full(fit$par)
+  }
+  best$evaluations[["function"]] <- n.eval
+  best
 }
 
 # Upper bound of the variances (scaled, see scale.factors: those of the values
@@ -1561,6 +1590,11 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   }, var.init, pairs, var.idx = idx.var, disp.idx = q + disp.check,
   zero.screen = zero.screen.of(function(par) objective(par, REML, TRUE), lower, upper),
   field.vars = pglmm_field_vars(fields, n.par - n.field))
+  cor.vars <- unlist(lapply(Filter(function(v) v$all, pglmm_field_vars(fields, 0L)), `[[`, "vars"))
+  if (REML && length(cor.vars)) {
+    corner.fit <- pglmm_finish_zeros(corner.fit, function(par) objective(par, TRUE, TRUE), function(par) gradient(par, TRUE, TRUE),
+                                     lower, upper, ctrl1, cor.vars)
+  }
   set.fields(unname(corner.fit$par[at.field]))
   convcode <- corner.fit$convergence
   message.opt <- corner.fit$message
@@ -1668,6 +1702,11 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
     zero.screen = zero.screen.of(function(par) objective(par * par.scale, FALSE, FALSE), lower.ml, upper.ml),
     # (the parameters of the fields: checked in corner.fit)
     field.vars = pglmm_field_vars(fields, p + n.par - n.field, p), field.restart = FALSE)
+    if (length(cor.vars)) {
+      nlminb.fit <- pglmm_finish_zeros(nlminb.fit, function(par) objective(par * par.scale, FALSE, FALSE),
+                                       function(par) gradient(par * par.scale, FALSE, FALSE) * par.scale,
+                                       lower.ml, upper.ml, nlminb.control, p + cor.vars)
+    }
     nlminb.fit$par <- nlminb.fit$par * par.scale
     if (n.field) {
       set.fields(unname(nlminb.fit$par[p + at.field]))
