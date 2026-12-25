@@ -1169,6 +1169,7 @@ pglmm_store_call <- function(cl, env, exprs = list()) {
 # pglmm_default_reltol()). `na.action`: "omit", "exclude" or
 # "fail" (pglmm_na_action_arg()): "fail" stops if rows have missing values.
 # `contrasts`: those of the factors of the fixed effects (pglmm_set_contrasts()).
+# `control.given`: the settings given that are not the defaults (pglmm_control_unused()).
 pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                       random.effects = NULL, REML = FALSE,
                       optimizer = NULL,
@@ -1185,7 +1186,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
                       sparse = NULL, standardize_cov = c("diag", "det", "none"), phylo_only = FALSE,
                       method = c("Laplace", "PQL"), reltol.given = !missing(reltol),
                       sparse_method = c("precision", "flow"), ML.init.given = !missing(ML.init),
-                      ziformula = NULL, na.action = "omit", contrasts = NULL) {
+                      ziformula = NULL, na.action = "omit", contrasts = NULL,
+                      control.given = character(0)) {
   pglmm_check_smooths(formula)
   pglmm_check_smooths(ziformula)
   # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
@@ -1304,6 +1306,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     ML.init <- bayes.defaults$ML.init
     bayes_options <- bayes.defaults$bayes_options
   }
+  pglmm_control_unused(control.given, bayes, ML.init, isTRUE(sparse))
   fm_original <- formula
   # the parsed random terms, given to the fitting code so that it does not
   # parse them again

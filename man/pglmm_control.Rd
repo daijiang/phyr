@@ -8,12 +8,12 @@ pglmm_control(
   optimizer = NULL,
   reltol = NULL,
   maxit = 500,
-  s2.init = NULL,
-  B.init = NULL,
-  sparse = NULL,
   cpp = TRUE,
   tol.pql = 10^-6,
   maxit.pql = 200,
+  s2.init = NULL,
+  B.init = NULL,
+  sparse = NULL,
   ML.init = NULL,
   marginal.summ = "mean",
   calc.DIC = TRUE,
@@ -47,6 +47,24 @@ the maximum likelihood fit of \code{ML.init} with \code{sparse = FALSE}.}
 
 \item{maxit}{The maximum number of iterations of the optimizer (with
 \code{method = "Laplace"}, of iterations and of evaluations of \code{nlminb()}).}
+
+\item{cpp}{Whether to use C++ function for optim. Default is TRUE. Only used by the dense
+code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
+not support, see \code{sparse}); ignored if \code{bayes = TRUE}, \code{sparse = TRUE} or
+\code{method = "Laplace"} (and thus for the families other than gaussian, binomial and
+poisson):
+these models are fitted with R code, with the sparse Cholesky factorizations of the Matrix
+package (CHOLMOD).}
+
+\item{tol.pql}{A control parameter dictating the tolerance for
+convergence in the PQL estimates of the mean components of the
+GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
+\code{method = "Laplace"}.}
+
+\item{maxit.pql}{A control parameter dictating the maximum number
+of iterations in the PQL estimates of the mean components of the
+GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
+\code{method = "Laplace"}.}
 
 \item{s2.init}{An array of initial estimates of s2 for each random
 effect that scales the variance. If \code{s2.init} is not provided, with
@@ -93,24 +111,6 @@ default, \code{NULL}, is \code{TRUE} for all models with random terms (in the fo
 time and memory of the sparse code grow about linearly with the number of species, so that
 models with thousands of species can be fitted. \code{sparse = FALSE} is kept as a
 reference. See \link{pglmm-engines} for how the models are fitted.}
-
-\item{cpp}{Whether to use C++ function for optim. Default is TRUE. Only used by the dense
-code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
-not support, see \code{sparse}); ignored if \code{bayes = TRUE}, \code{sparse = TRUE} or
-\code{method = "Laplace"} (and thus for the families other than gaussian, binomial and
-poisson):
-these models are fitted with R code, with the sparse Cholesky factorizations of the Matrix
-package (CHOLMOD).}
-
-\item{tol.pql}{A control parameter dictating the tolerance for
-convergence in the PQL estimates of the mean components of the
-GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
-\code{method = "Laplace"}.}
-
-\item{maxit.pql}{A control parameter dictating the maximum number
-of iterations in the PQL estimates of the mean components of the
-GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
-\code{method = "Laplace"}.}
 
 \item{ML.init}{Only relevant if \code{bayes = TRUE}. Should maximum
 likelihood estimates be calculated and used as initial values for
@@ -195,11 +195,25 @@ of phyr: \code{pglmm(..., s2.init = 0.1)} is the same as
 \code{pglmm(..., control = pglmm_control(s2.init = 0.1))}.
 }
 \details{
-The first nine arguments, from \code{optimizer} to \code{maxit.pql}, are for \code{bayes = FALSE} (\code{s2.init},
-\code{B.init} and \code{sparse} also for \code{bayes = TRUE}), and the others for \code{bayes = TRUE}. For
-\code{\link[=pglmm_compare]{pglmm_compare()}}, \code{s2.init} is 1 by default (unless \code{samp_var} is given; \code{s2.init = NULL} uses the
-defaults of \code{pglmm()}), and \code{sparse_method} and \code{bayes_nested_matrix_as_list} are not available.
+For \code{\link[=pglmm_compare]{pglmm_compare()}}, \code{s2.init} is 1 by default (unless \code{samp_var} is given; \code{s2.init = NULL} uses
+the defaults of \code{pglmm()}), and \code{sparse_method} and \code{bayes_nested_matrix_as_list} are not available.
 }
+\section{Which settings are used by each fit}{
+
+\itemize{
+\item \strong{Maximum likelihood (\code{bayes = FALSE})}: \code{optimizer}, \code{reltol}, \code{maxit}, \code{cpp}, \code{tol.pql} and
+\code{maxit.pql}.
+\item \strong{Both}: \code{s2.init}, \code{B.init} and \code{sparse}.
+\item \strong{INLA (\code{bayes = TRUE})}: \code{ML.init}, \code{marginal.summ}, \code{calc.DIC}, \code{calc.WAIC}, \code{bayes_options},
+\code{posterior.sample}, \code{return.fitted.marginals}, \code{sparse_method} and
+\code{bayes_nested_matrix_as_list}.
+}
+
+With \code{ML.init = TRUE}, INLA starts from a maximum likelihood fit, which uses \code{B.init} and \code{maxit}
+(and the other settings of maximum likelihood with \code{sparse = FALSE}). \code{pglmm()} shows a message when a
+setting that is not the default has no effect because it is for the other kind of fit.
+}
+
 \examples{
 # community data: abundance of each species at each site
 dat <- data.frame(

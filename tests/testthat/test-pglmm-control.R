@@ -93,3 +93,24 @@ test_that("summary() and the message of singular fits explain the added 1|obs", 
   at.zero$ss[["1|obs"]] <- 0
   expect_message(phyr:::pglmm_boundary_message(at.zero), "adds for overdispersion")
 })
+
+test_that("settings of the other kind of fit give a message", {
+  # (each setting is in one group)
+  both <- c("s2.init", "B.init", "sparse")
+  expect_setequal(c(phyr:::pglmm_control_ml, phyr:::pglmm_control_inla, both), names(formals(pglmm_control)))
+  expect_false(anyDuplicated(c(phyr:::pglmm_control_ml, phyr:::pglmm_control_inla, both)) > 0)
+  d <- control_data()$d
+  f <- y ~ x + (1 | sp)
+  expect_message(pglmm(f, d, calc.DIC = FALSE, bayes_options = list(num.threads = 1)),
+                 "calc.DIC, bayes_options are for INLA")
+  # (not for the defaults, and the settings that are used)
+  expect_no_message(pglmm(f, d, control = pglmm_control(calc.DIC = TRUE, maxit = 400, sparse = TRUE, s2.init = 1)))
+  unused <- function(...) suppressMessages(phyr:::pglmm_control_unused(...))
+  given <- c("optimizer", "maxit", "s2.init", "calc.WAIC")
+  expect_equal(unused(given, bayes = FALSE, ML.init = FALSE, sparse = TRUE), "calc.WAIC")
+  expect_equal(unused(given, bayes = TRUE, ML.init = FALSE, sparse = TRUE), c("optimizer", "maxit"))
+  expect_equal(unused(given, bayes = TRUE, ML.init = TRUE, sparse = TRUE), "optimizer")
+  expect_length(unused(given, bayes = TRUE, ML.init = TRUE, sparse = FALSE), 0)
+  skip_if_no_inla()
+  expect_message(pglmm(f, d, bayes = TRUE, optimizer = "bobyqa"), "optimizer is for maximum likelihood")
+})

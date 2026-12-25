@@ -7,10 +7,20 @@
 #' of phyr: `pglmm(..., s2.init = 0.1)` is the same as
 #' `pglmm(..., control = pglmm_control(s2.init = 0.1))`.
 #'
-#' The first nine arguments, from `optimizer` to `maxit.pql`, are for `bayes = FALSE` (`s2.init`,
-#' `B.init` and `sparse` also for `bayes = TRUE`), and the others for `bayes = TRUE`. For
-#' [pglmm_compare()], `s2.init` is 1 by default (unless `samp_var` is given; `s2.init = NULL` uses the
-#' defaults of `pglmm()`), and `sparse_method` and `bayes_nested_matrix_as_list` are not available.
+#' For [pglmm_compare()], `s2.init` is 1 by default (unless `samp_var` is given; `s2.init = NULL` uses
+#' the defaults of `pglmm()`), and `sparse_method` and `bayes_nested_matrix_as_list` are not available.
+#'
+#' @section Which settings are used by each fit:
+#' * **Maximum likelihood (`bayes = FALSE`)**: `optimizer`, `reltol`, `maxit`, `cpp`, `tol.pql` and
+#'   `maxit.pql`.
+#' * **Both**: `s2.init`, `B.init` and `sparse`.
+#' * **INLA (`bayes = TRUE`)**: `ML.init`, `marginal.summ`, `calc.DIC`, `calc.WAIC`, `bayes_options`,
+#'   `posterior.sample`, `return.fitted.marginals`, `sparse_method` and
+#'   `bayes_nested_matrix_as_list`.
+#'
+#' With `ML.init = TRUE`, INLA starts from a maximum likelihood fit, which uses `B.init` and `maxit`
+#' (and the other settings of maximum likelihood with `sparse = FALSE`). `pglmm()` shows a message when a
+#' setting that is not the default has no effect because it is for the other kind of fit.
 #'
 #' @param optimizer Optimizer to use. Options: \code{"lbfgs"} (L-BFGS with analytic gradient;
 #'   default for Gaussian, also available for binomial/Poisson), \code{"nelder-mead-nlopt"}
@@ -31,6 +41,21 @@
 #'   the maximum likelihood fit of \code{ML.init} with \code{sparse = FALSE}.
 #' @param maxit The maximum number of iterations of the optimizer (with
 #'   \code{method = "Laplace"}, of iterations and of evaluations of \code{nlminb()}).
+#' @param cpp Whether to use C++ function for optim. Default is TRUE. Only used by the dense
+#'   code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
+#'   not support, see \code{sparse}); ignored if \code{bayes = TRUE}, \code{sparse = TRUE} or
+#'   \code{method = "Laplace"} (and thus for the families other than gaussian, binomial and
+#'   poisson):
+#'   these models are fitted with R code, with the sparse Cholesky factorizations of the Matrix
+#'   package (CHOLMOD).
+#' @param tol.pql A control parameter dictating the tolerance for
+#'   convergence in the PQL estimates of the mean components of the
+#'   GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
+#'   \code{method = "Laplace"}.
+#' @param maxit.pql A control parameter dictating the maximum number
+#'   of iterations in the PQL estimates of the mean components of the
+#'   GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
+#'   \code{method = "Laplace"}.
 #' @param s2.init An array of initial estimates of s2 for each random
 #'   effect that scales the variance. If \code{s2.init} is not provided, with
 #'   \code{bayes = FALSE}, the variances multiplied by their \code{scale_factors} start at 0.25
@@ -74,21 +99,6 @@
 #'   time and memory of the sparse code grow about linearly with the number of species, so that
 #'   models with thousands of species can be fitted. \code{sparse = FALSE} is kept as a
 #'   reference. See [pglmm-engines] for how the models are fitted.
-#' @param cpp Whether to use C++ function for optim. Default is TRUE. Only used by the dense
-#'   code (\code{sparse = FALSE}, which is the default only for models that the sparse code does
-#'   not support, see \code{sparse}); ignored if \code{bayes = TRUE}, \code{sparse = TRUE} or
-#'   \code{method = "Laplace"} (and thus for the families other than gaussian, binomial and
-#'   poisson):
-#'   these models are fitted with R code, with the sparse Cholesky factorizations of the Matrix
-#'   package (CHOLMOD).
-#' @param tol.pql A control parameter dictating the tolerance for
-#'   convergence in the PQL estimates of the mean components of the
-#'   GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
-#'   \code{method = "Laplace"}.
-#' @param maxit.pql A control parameter dictating the maximum number
-#'   of iterations in the PQL estimates of the mean components of the
-#'   GLMM. Ignored if \code{family = "gaussian"}, \code{bayes = TRUE}, or
-#'   \code{method = "Laplace"}.
 #' @param ML.init Only relevant if \code{bayes = TRUE}. Should maximum
 #'   likelihood estimates be calculated and used as initial values for
 #'   the Bayesian model fit? Sometimes this can be helpful, but it may not help (INLA can
@@ -163,16 +173,16 @@
 #' # the same, with the arguments given directly
 #' fit3 <- update(fit, optimizer = "bobyqa", s2.init = 0.1)
 #' logLik(fit3)
-pglmm_control <- function(optimizer = NULL, reltol = NULL, maxit = 500, s2.init = NULL, B.init = NULL,
-                          sparse = NULL, cpp = TRUE, tol.pql = 10^-6, maxit.pql = 200,
+pglmm_control <- function(optimizer = NULL, reltol = NULL, maxit = 500, cpp = TRUE, tol.pql = 10^-6,
+                          maxit.pql = 200, s2.init = NULL, B.init = NULL, sparse = NULL,
                           ML.init = NULL, marginal.summ = "mean", calc.DIC = TRUE, calc.WAIC = TRUE,
                           bayes_options = NULL, posterior.sample = TRUE,
                           return.fitted.marginals = TRUE, sparse_method = c("precision", "flow"),
                           bayes_nested_matrix_as_list = FALSE) {
   # (the values are checked by pglmm_fit(), with the model)
   structure(
-    list(optimizer = optimizer, reltol = reltol, maxit = maxit, s2.init = s2.init, B.init = B.init,
-         sparse = sparse, cpp = cpp, tol.pql = tol.pql, maxit.pql = maxit.pql, ML.init = ML.init,
+    list(optimizer = optimizer, reltol = reltol, maxit = maxit, cpp = cpp, tol.pql = tol.pql,
+         maxit.pql = maxit.pql, s2.init = s2.init, B.init = B.init, sparse = sparse, ML.init = ML.init,
          marginal.summ = marginal.summ, calc.DIC = calc.DIC, calc.WAIC = calc.WAIC,
          bayes_options = bayes_options, posterior.sample = posterior.sample,
          return.fitted.marginals = return.fitted.marginals, sparse_method = sparse_method,
@@ -235,13 +245,44 @@ pglmm_control_merge <- function(control, dots = list(), arg.names = NULL, not.us
   control
 }
 
+# The settings used only by maximum likelihood, and only by INLA (the others are used by both)
+pglmm_control_ml <- c("optimizer", "reltol", "maxit", "cpp", "tol.pql", "maxit.pql")
+pglmm_control_inla <- c("ML.init", "marginal.summ", "calc.DIC", "calc.WAIC", "bayes_options", "posterior.sample",
+                        "return.fitted.marginals", "sparse_method", "bayes_nested_matrix_as_list")
+
+# Message for the settings given (names: those that are not the defaults) that the fit does
+# not use. With ML.init = TRUE, the maximum likelihood fit that gives the starting values
+# of INLA uses maxit (sparse code), or all the settings (dense code).
+pglmm_control_unused <- function(given, bayes, ML.init, sparse) {
+  unused <- if (!bayes) {
+    intersect(given, pglmm_control_inla)
+  } else if (!ML.init) {
+    intersect(given, pglmm_control_ml)
+  } else if (sparse) {
+    intersect(given, setdiff(pglmm_control_ml, "maxit"))
+  }
+  if (length(unused)) {
+    one <- length(unused) == 1
+    phyr_inform("The setting", if (!one) "s", " ", paste(unused, collapse = ", "), if (one) " is" else " are",
+                if (bayes) " for maximum likelihood fits (bayes = FALSE)" else " for INLA (bayes = TRUE)",
+                ", and not used here; see ?pglmm_control", class = "phyr_message_unused_setting")
+  }
+  invisible(unused)
+}
+
 # The arguments of pglmm_fit() of a control: with whether reltol and ML.init,
-# whose defaults depend on the model, are given
+# whose defaults depend on the model, are given, and the names of the settings
+# that are not the defaults (control.given)
 pglmm_control_args <- function(control) {
   attributes(control) <- list(names = names(control))
+  defaults <- pglmm_control()
+  control.given <- names(control)[!vapply(names(control), function(a) {
+    isTRUE(all.equal(control[[a]], defaults[[a]], tolerance = 0))
+  }, TRUE)]
   reltol.given <- !is.null(control$reltol)
   if (!reltol.given) control["reltol"] <- list(1e-10) # (not used: pglmm_default_reltol())
   ML.init.given <- !is.null(control$ML.init)
   if (!ML.init.given) control$ML.init <- FALSE
-  c(control, list(reltol.given = reltol.given, ML.init.given = ML.init.given))
+  c(control, list(reltol.given = reltol.given, ML.init.given = ML.init.given,
+                  control.given = control.given))
 }
