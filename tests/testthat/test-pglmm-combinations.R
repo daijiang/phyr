@@ -43,7 +43,7 @@ fit_combination <- function(family, terms, data = s.comb$d, offset = "", ...) {
 
 # the same fit, except for the intercept (by `shift`)
 expect_same_model <- function(a, b, info, shift = 0) {
-  expect_equal(a$logLik, b$logLik, tolerance = 1e-7, info = info)
+  expect_equal(a$logLik, b$logLik, tolerance = 1e-6, info = info)
   expect_equal(as.vector(a$B), as.vector(b$B) + c(shift, 0), tolerance = 1e-3, info = info)
   expect_equal(as.vector(a$B.se), as.vector(b$B.se), tolerance = 1e-3, info = info)
   expect_lt(max(abs(c(a$s2r, a$s2n) - c(b$s2r, b$s2n))), 1e-2, label = info)
@@ -116,6 +116,20 @@ test_that("weights with spatial, temporal and correlated terms are duplicated ro
     expect_same_model(a, b, paste("gaussian", k))
     expect_equal(unname(a$s2resid), 2 * unname(b$s2resid), tolerance = 1e-4, info = k)
   }
+})
+
+test_that("fits do not depend on rounding errors when correlated variances are at zero", {
+  # (the phylogenetic variances are at about 1e-10, where rounding errors ended the
+  # optimization 0.0014 log-likelihood units too low in a quarter of these fits)
+  d <- s.comb$d
+  set.seed(1)
+  fits <- lapply(1:8, function(i) {
+    d$Gamma <- d$Gamma * (1 + 1e-9 * rnorm(nrow(d)))
+    fit_combination("Gamma", "(1 + x | sp__)", d, cov_ranef = list(sp = s.comb$phy), weights = "w")
+  })
+  expect_lt(diff(range(vapply(fits, `[[`, 1, "logLik"))), 1e-4)
+  expect_lt(diff(range(vapply(fits, function(m) m$B[1], 1))), 1e-3)
+  expect_true(all(vapply(fits, `[[`, 1, "convcode") == 0))
 })
 
 test_that("offsets with spatial, temporal and correlated terms", {

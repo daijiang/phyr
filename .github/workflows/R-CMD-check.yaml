@@ -60,11 +60,11 @@ jobs:
         continue-on-error: true
         with:
           dependencies: ${{ matrix.config.deps || '"all"' }}
-          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown, INLA=?ignore${{ matrix.config.extra }}${{ !matrix.config.deps && ', any::collapse' || '' }}
+          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown, INLA=?ignore${{ matrix.config.extra }}
           needs: check
           # a cache of their own: the default one would restore the library of
           # the full job on the same OS and R version, suggested packages included
-          cache-version: ${{ matrix.config.deps && 'hard-1' || '2' }}
+          cache-version: ${{ matrix.config.deps && 'hard-1' || '1' }}
 
       # pak keeps nothing of a failed metadata update ('Invalid line 1 in
       # PACKAGES file'), so download the index of each repository again and
@@ -101,11 +101,11 @@ jobs:
         if: steps.deps.outcome == 'failure'
         with:
           dependencies: ${{ matrix.config.deps || '"all"' }}
-          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown, INLA=?ignore${{ matrix.config.extra }}${{ !matrix.config.deps && ', any::collapse' || '' }}
+          extra-packages: any::rcmdcheck, any::testthat, any::knitr, any::rmarkdown, INLA=?ignore${{ matrix.config.extra }}
           needs: check
           # a cache of their own: the default one would restore the library of
           # the full job on the same OS and R version, suggested packages included
-          cache-version: ${{ matrix.config.deps && 'hard-1' || '2' }}
+          cache-version: ${{ matrix.config.deps && 'hard-1' || '1' }}
 
       # INLA (suggested) from its own repository, with retries a minute apart;
       # if it cannot be installed, the check goes on without it (the tests of

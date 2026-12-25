@@ -868,6 +868,25 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf,
     } else {
       opt.fit$evaluations <- nlminb.fit$evaluations
     }
+    # Variances at nearly zero (e.g. 1e-10) have gradients with large rounding
+    # errors, which can end both runs, and hide from the check below that the
+    # other parameters are not at their optimum (a gamma model with
+    # (1 + x | sp__): 0.0014 log-likelihood units too low, the intercept by 0.05
+    # standard errors): the others are then optimized with these held
+    held <- is.finite(lower) & opt.fit$par - lower < 1e-6
+    if (opt.fit$convergence != 0 && !grepl("limit", opt.fit$message) && any(held) && !all(held)) {
+      full <- function(x.free) replace(opt.fit$par, !held, x.free)
+      free.fit <- stats::nlminb(opt.fit$par[!held], function(x.free) obj.fun(full(x.free)),
+                                function(x.free) gradient(full(x.free))[!held], lower = lower[!held],
+                                upper = rep_len(upper, length(x0))[!held], control = control)
+      evaluations <- opt.fit$evaluations + free.fit$evaluations
+      if (free.fit$objective < opt.fit$objective) {
+        opt.fit[c("objective", "convergence", "message")] <- free.fit[c("objective", "convergence", "message")]
+        opt.fit$par <- full(free.fit$par)
+      }
+      opt.fit$iterations <- opt.fit$iterations + free.fit$iterations
+      opt.fit$evaluations <- evaluations
+    }
     if (opt.fit$convergence != 0 && !grepl("limit", opt.fit$message)) {
       grad.x <- tryCatch(gradient(opt.fit$par), error = function(e) NA)
       at.lower <- opt.fit$par <= lower * (1 + 1e-8) + 1e-12 * (lower == 0)
