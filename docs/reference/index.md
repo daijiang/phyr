@@ -126,6 +126,9 @@ Functions to fit PGLMMs.
 - [`anova(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/anova.communityPGLMM.md)
   : Likelihood ratio tests of nested models
 
+- [`augment(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/augment.communityPGLMM.md)
+  : Data with the fitted values and residuals of a pglmm
+
 - [`coef(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/coef.communityPGLMM.md)
   [`df.residual(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/coef.communityPGLMM.md)
   : Fixed effects of a fitted pglmm

@@ -1672,21 +1672,21 @@ if (requireNamespace("INLA", quietly = TRUE)) {
 #> 
 #> Zero-inflation model (logit link): ~wet
 #>               Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.4822    0.1696  -0.8238  -0.1592
-#> wet          0.6490    0.1430   0.3731   0.9332
+#> (Intercept) -0.4821    0.1696  -0.8235  -0.1591
+#> wet          0.6489    0.1429   0.3731   0.9331
 #> 
 #> Random effects:
 #>        Variance Std.Dev lower.CI upper.CI
-#> 1|sp     0.2217  0.4708  0.10704   0.4046
-#> 1|sp__   0.2661  0.5158  0.01918   1.1991
-#> 1|site   0.4242  0.6513  0.17554   0.8820
+#> 1|sp     0.2216  0.4707  0.10700   0.4042
+#> 1|sp__   0.2686  0.5183  0.01875   1.2223
+#> 1|site   0.4245  0.6515  0.17613   0.8846
 #> 
 #> Number of observations: 1000; groups: sp, 50; site, 20
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.59221   0.38182 -1.38004  0.17241
-#> temp_c      -0.18780   0.05388 -0.29627 -0.08264
+#> (Intercept) -0.59211   0.38180 -1.38015  0.17266
+#> temp_c      -0.18777   0.05381 -0.29613 -0.08274
 #> 
 
 #############################################

@@ -536,14 +536,17 @@ non-phylogenetic effect `1|sp` is unknown).
 
 ### Marginal means, marginal effects and effect plots
 
-Models fitted with `bayes = FALSE` work with the emmeans (estimated
-marginal means and contrasts), marginaleffects (slopes, comparisons and
-predictions averaged over the data) and effects (effect plots) packages.
-They use the fixed effects and their covariance matrix, with the random
-effects at zero, as for lme4 models (for marginaleffects, use
-`re.form = NA` for that; by default, its predictions include the
-estimated random effects). Until marginaleffects knows the class of phyr
-models, set an option first:
+Models fitted with
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) work
+with the emmeans (estimated marginal means and contrasts),
+marginaleffects (slopes, comparisons and predictions averaged over the
+data) and effects (effect plots) packages. They use the fixed effects
+and their covariance matrix, with the random effects at zero, as for
+lme4 models (for marginaleffects, use `re.form = NA` for that; by
+default, its predictions include the estimated random effects). With
+`bayes = TRUE`, emmeans and marginaleffects give credible intervals from
+samples of the posterior, without p-values. Until marginaleffects knows
+the class of phyr models, set an option first:
 
 ``` r
 
@@ -606,12 +609,16 @@ with these models.
 - [`update()`](https://rdrr.io/r/stats/update.html): refit with a
   changed formula or arguments
 - [`tidy()`](https://generics.r-lib.org/reference/tidy.html),
-  [`glance()`](https://generics.r-lib.org/reference/glance.html): data
-  frames of the estimates and of the fit (broom and broom.mixed)
+  [`glance()`](https://generics.r-lib.org/reference/glance.html),
+  [`augment()`](https://generics.r-lib.org/reference/augment.html): data
+  frames of the estimates (with `exponentiate = TRUE`, odds ratios or
+  ratios of means), of the fit, and of the data with fitted values and
+  residuals (broom and broom.mixed)
 - [`terms()`](https://rdrr.io/r/stats/terms.html),
   [`model.matrix()`](https://rdrr.io/r/stats/model.matrix.html): terms
   and design matrix of the fixed effects; with them, the emmeans,
   marginaleffects and effects packages work with these models
+  (`bayes = FALSE` or `TRUE`)
 - [`pglmm_iV()`](https://daijiang.github.io/phyr/reference/pglmm_iV.md):
   inverse of the covariance matrix of the observations
 - [`pglmm_matrix_structure()`](https://daijiang.github.io/phyr/reference/pglmm-matrix-structure.md):

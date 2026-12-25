@@ -166,6 +166,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`predict()`](https://rdrr.io/r/stats/predict.html) (also
   `type = "zprob"` and `"zlink"`) and
   [`simulate()`](https://rdrr.io/r/stats/simulate.html) support it.
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md):
   correlated random intercepts and slopes, `(1 + x | sp)` (as `lme4`)
   and `(1 + x | sp__)` (one correlation for the phylogenetic values and
@@ -187,6 +188,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   suggests `bayes = TRUE` or independent terms. See the section
   “Correlated intercepts and slopes” of
   [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md).
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) shows
   a message, once per session, for random intercepts and slopes with a
   covariate far from zero (a mean of more than one standard deviation),
@@ -195,11 +197,13 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   intercept variance and the correlation of `(1 + x | sp)` (with
   `bayes = TRUE`, also its fit). `options(phyr.center.hint = FALSE)`
   turns it off.
+
 - [`anova()`](https://rdrr.io/r/stats/anova.html) warns when a model has
   a lower log-likelihood than the same model with less terms (a fit at a
   local optimum);
   [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md) says
   what to do.
+
 - New messages: a mesh or
   [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
   in `cov_ranef` that no term uses (`(1 | site)` instead of
@@ -211,6 +215,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   errors near zero. [`summary()`](https://rdrr.io/r/base/summary.html)
   shows `NA` for the range or `rho` of a term with a variance of zero,
   which is not defined.
+
 - [`?pglmm_ar1`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
   and the vignette “Phylogenetic, spatial and temporal models with
   pglmm()” show
@@ -220,10 +225,12 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`?pglmm_mesh`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
   says how to use longitudes and latitudes (project them first) and
   matrices of distances.
+
 - A smooth term of mgcv in the formula, e.g. `s(x)`, gives an error that
   suggests a spline in the fixed effects, `splines::ns(x, 3)` (it was
   `could not find function "s"`). The vignette “Usage of pglmm()” has an
   example of non-linear effects.
+
 - Spatial random terms:
   [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
   builds a mesh over the locations of the sites, given in `cov_ranef` as
@@ -258,6 +265,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   ranges up to about that diameter. See the section “Spatial random
   terms” of
   [`vignette("pglmm")`](https://daijiang.github.io/phyr/articles/pglmm.md).
+
 - Temporal random terms:
   [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
   gives the times of the levels of a grouping variable, in `cov_ranef`
@@ -277,6 +285,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`predict()`](https://rdrr.io/r/stats/predict.html) uses the times of
   [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
   for levels without data.
+
 - Nested temporal terms: `(1 | sp@year__)`, `(1 | site@year__)` (a
   process over time for each species or site, as `ar1(year + 0 | sp)` of
   glmmTMB, with the same log-likelihoods) and `(1 | sp__@year__)`
@@ -287,6 +296,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   same likelihood: 2.4 times faster with 10% of the combinations of 1000
   species and 40 years). The temporal terms of a variable have one `rho`
   by default (`pglmm_ar1(share_rho = )`).
+
 - Space-time terms: `(1 | site__@year__)` with
   [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
   for the sites and
@@ -299,12 +309,44 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   those of the AR1 spatiotemporal fields of sdmTMB with the same mesh.
   [`predict()`](https://rdrr.io/r/stats/predict.html) gives the field at
   new sites and other times.
+
 - `bayes = TRUE` with `sparse_method = "flow"`:
   [`offset()`](https://rdrr.io/r/stats/offset.html) is now available.
+
 - Errors, warnings and messages start with a colored symbol (a red `x`,
   a yellow `!` or a cyan `i`) in consoles that support colors, when the
   package cli is installed; `options(phyr.color = FALSE)` turns it off.
   Their text and classes do not change.
+
+- Models fitted with `bayes = TRUE` work with emmeans, marginaleffects
+  and effects (also
+  [`ggeffects::ggemmeans()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)
+  and
+  [`ggeffects::ggeffect()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)),
+  which stopped before. emmeans and marginaleffects use samples of the
+  posterior, the same ones each time, and give credible intervals
+  without p-values, as for brms models (they need the coda and collapse
+  packages for this).
+
+- `tidy(exponentiate = TRUE)` gives odds ratios or ratios of means, with
+  their intervals, as broom.mixed. The argument was ignored without a
+  message, so that
+  e.g. `gtsummary::tbl_regression(fit, exponentiate = TRUE)` showed the
+  coefficients on the scale of the link function.
+
+- `tidy(effects = "ran_vals")` gives the values of the random effects,
+  and [`augment()`](https://generics.r-lib.org/reference/augment.html)
+  the data with the fitted values and residuals, or predictions to new
+  data, as broom.mixed.
+
+- [`parameters::model_parameters()`](https://easystats.github.io/parameters/reference/model_parameters.html)
+  works with
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
+  models, and with it
+  [`sjPlot::tab_model()`](https://strengejacke.github.io/sjPlot/reference/tab_model.html)
+  and
+  [`sjPlot::plot_model()`](https://strengejacke.github.io/sjPlot/reference/plot_model.html);
+  modelsummary gives a name to each random term.
 
 ### Faster
 
@@ -436,6 +478,11 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Bug fixes
 
+- [`performance::r2()`](https://easystats.github.io/performance/reference/r2.html)
+  stops and points to
+  [`rr2::R2()`](https://rdrr.io/pkg/rr2/man/R2.html): it gave the
+  squared correlation of the data and the fitted values, as for a model
+  without random terms.
 - `ziformula`: a warning when the standard errors of its coefficients
   are smaller than possible, i.e. smaller than if the zeros from zero
   inflation were known. With `bayes = TRUE`, the credible intervals were

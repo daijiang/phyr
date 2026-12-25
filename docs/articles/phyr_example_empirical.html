@@ -365,23 +365,23 @@ posterior distribution of our random effect variance terms.</p>
 <span><span class="co">#&gt; Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; marginal logLik             DIC            WAIC </span></span>
-<span><span class="co">#&gt;          -611.7          1121.8          1101.1 </span></span>
+<span><span class="co">#&gt;          -611.7          1121.7          1101.1 </span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Random effects:</span></span>
 <span><span class="co">#&gt;                  Variance Std.Dev  lower.CI upper.CI</span></span>
-<span><span class="co">#&gt; 1|sp              2.68295  1.6380 1.3821172   4.8109</span></span>
-<span><span class="co">#&gt; 1|sp__            0.64636  0.8040 0.0071393   3.7355</span></span>
-<span><span class="co">#&gt; 1|site            0.03303  0.1817 0.0004006   0.1711</span></span>
-<span><span class="co">#&gt; disturbance|sp    2.48281  1.5757 1.0633525   4.9098</span></span>
-<span><span class="co">#&gt; disturbance|sp__  0.63565  0.7973 0.0053735   4.0233</span></span>
-<span><span class="co">#&gt; 1|sp__@site       0.45211  0.6724 0.1476234   1.0048</span></span>
+<span><span class="co">#&gt; 1|sp              2.68026  1.6371 1.3791325   4.8020</span></span>
+<span><span class="co">#&gt; 1|sp__            0.66312  0.8143 0.0075160   3.8455</span></span>
+<span><span class="co">#&gt; 1|site            0.03292  0.1814 0.0004071   0.1699</span></span>
+<span><span class="co">#&gt; disturbance|sp    2.48145  1.5753 1.0625194   4.9043</span></span>
+<span><span class="co">#&gt; disturbance|sp__  0.64429  0.8027 0.0057646   4.0676</span></span>
+<span><span class="co">#&gt; 1|sp__@site       0.45170  0.6721 0.1472889   1.0038</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Number of observations: 1786; groups: sp, 47; site, 38</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Fixed effects:</span></span>
-<span><span class="co">#&gt;               Value Std.Error lower.CI upper.CI</span></span>
-<span><span class="co">#&gt; (Intercept) -3.2806    0.4696  -4.3144  -2.4396</span></span>
-<span><span class="co">#&gt; disturbance  0.9471    0.4368   0.0986   1.8342</span></span></code></pre></div>
+<span><span class="co">#&gt;                Value Std.Error lower.CI upper.CI</span></span>
+<span><span class="co">#&gt; (Intercept) -3.27754   0.46716 -4.30490 -2.44118</span></span>
+<span><span class="co">#&gt; disturbance  0.94559   0.43593  0.09815  1.82968</span></span></code></pre></div>
 <p>“pc.prior.auto” is the default prior of <code><a href="../reference/pglmm.html">pglmm()</a></code> (since
 phyr 1.9.8), for all families; we give it explicitly here. If you are
 interested in the details of this kind of prior (known as a penalized
@@ -479,7 +479,7 @@ able to calculate several flavors of R<sup>2</sup>, and supports
 <span><span class="co">#&gt; Models of class pglmm do not have a R2_resid method.</span></span>
 <span><span class="co">#&gt; Models of class pglmm with bayes = TRUE do not have a R2_lik method.</span></span>
 <span><span class="co">#&gt;   R2_pred </span></span>
-<span><span class="co">#&gt; 0.4537029</span></span></code></pre></div>
+<span><span class="co">#&gt; 0.4536979</span></span></code></pre></div>
 <p>There we go! R<sup>2</sup><sub>pred</sub> = 0.47 for <code>mod</code>
 and 0.45 for <code>mod_bayes</code>! We can think of this as saying
 roughly 47% (or 45%) of our response’s variance has been explained by
@@ -553,21 +553,21 @@ relationships.</p>
 <span><span class="va">roc_mod_bayes_no_phy</span> <span class="op">&lt;-</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/roc.html" class="external-link">roc</a></span><span class="op">(</span><span class="va">obs_mod_bayes_no_phy</span>, <span class="va">pred_mod_bayes_no_phy</span>,</span>
 <span>                                  percent <span class="op">=</span> <span class="cn">T</span>, direction <span class="op">=</span> <span class="st">"&lt;"</span>, levels <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0</span>,<span class="fl">1</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">(</span><span class="va">AUC_bayes_no_phy</span> <span class="op">=</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/auc.html" class="external-link">auc</a></span><span class="op">(</span><span class="va">roc_mod_bayes_no_phy</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="co">#&gt; Area under the curve: 90.33%</span></span>
+<span><span class="co">#&gt; Area under the curve: 90.34%</span></span>
 <span><span class="op">(</span><span class="va">roc_mod_bayes_no_phy2</span> <span class="op">&lt;-</span> <span class="fu">pROC</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/pROC/man/coords.html" class="external-link">coords</a></span><span class="op">(</span><span class="va">roc_mod_bayes_no_phy</span>, <span class="st">"best"</span>, </span>
 <span>                                       ret <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"sens"</span>, <span class="st">"spec"</span><span class="op">)</span>, transpose <span class="op">=</span> <span class="cn">F</span><span class="op">)</span> <span class="op">/</span> <span class="fl">100</span><span class="op">)</span></span>
 <span><span class="co">#&gt;   sensitivity specificity</span></span>
-<span><span class="co">#&gt; 1   0.8666667   0.7988008</span></span>
+<span><span class="co">#&gt; 1   0.8666667   0.7981346</span></span>
 <span><span class="op">(</span><span class="va">TSS_bayes_no_phy</span> <span class="op">=</span> <span class="va">roc_mod_bayes_no_phy2</span><span class="op">[</span><span class="fl">1</span>, <span class="st">"sensitivity"</span><span class="op">]</span> <span class="op">+</span> </span>
 <span>    <span class="va">roc_mod_bayes_no_phy2</span><span class="op">[</span><span class="fl">1</span>, <span class="st">"specificity"</span><span class="op">]</span> <span class="op">-</span> <span class="fl">1</span><span class="op">)</span></span>
-<span><span class="co">#&gt; [1] 0.6654675</span></span>
+<span><span class="co">#&gt; [1] 0.6648012</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="fu">ROCR</span><span class="fu">::</span><span class="fu"><a href="https://ipa-tys.github.io/ROCR/reference/performance.html" class="external-link">performance</a></span><span class="op">(</span><span class="fu">ROCR</span><span class="fu">::</span><span class="fu"><a href="https://ipa-tys.github.io/ROCR/reference/prediction.html" class="external-link">prediction</a></span><span class="op">(</span><span class="va">pred_mod_bayes_no_phy</span>, <span class="va">obs_mod_bayes_no_phy</span><span class="op">)</span>, </span>
 <span>                       measure <span class="op">=</span> <span class="st">"tpr"</span>, x.measure <span class="op">=</span> <span class="st">"fpr"</span><span class="op">)</span>, main <span class="op">=</span> <span class="st">"ROC Curve"</span><span class="op">)</span> <span class="co"># ROC curve</span></span></code></pre></div>
 <p><img src="phyr_example_empirical_files/figure-html/perfBayesNoPhy-1.png" class="r-plt" alt="" width="672"></p>
 <p>Including species’ phylogenetic relationships in the model improved
 these measures. After dropping the phylogenetic random terms from the
-model, <code>AUC</code> decreased from 0.9323 to 0.9033 and
-<code>TSS</code> decreased from 0.7161 to 0.6655. Note that they are
+model, <code>AUC</code> decreased from 0.9323 to 0.9034 and
+<code>TSS</code> decreased from 0.7161 to 0.6648. Note that they are
 calculated with the data used to fit the models, and that a model with
 more random terms follows these data more closely; data left out of the
 fit (cross-validation) would be needed to compare how well the models

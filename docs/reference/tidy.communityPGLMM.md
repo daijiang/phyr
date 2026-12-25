@@ -21,6 +21,7 @@ tidy(
   conf.int = FALSE,
   conf.level = 0.95,
   labels = c("phyr", "broom.mixed"),
+  exponentiate = FALSE,
   ...
 )
 
@@ -38,11 +39,16 @@ glance(x, ...)
 
 - effects:
 
-  The rows to return: `"fixed"`, `"ran_pars"` or both. For zero-inflated
-  models, the fixed effects include the coefficients of zero inflation
-  (logit scale; those of `ziformula`, or with `bayes = FALSE` the
-  intercept of a constant zi), and a column `component` tells them
-  (`"zi"`) from the others (`"cond"`), as `broom.mixed` for `glmmTMB`.
+  The rows to return: `"fixed"`, `"ran_pars"` (variances and
+  correlations of the random terms), or both (default), and `"ran_vals"`
+  (the values of
+  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md) for
+  each level, with their conditional, or posterior, standard deviations
+  as `std.error`, and a column `level`). For zero-inflated models, the
+  fixed effects include the coefficients of zero inflation (logit scale;
+  those of `ziformula`, or with `bayes = FALSE` the intercept of a
+  constant zi), and a column `component` tells them (`"zi"`) from the
+  others (`"cond"`), as `broom.mixed` for `glmmTMB`.
 
 - conf.int:
 
@@ -57,6 +63,16 @@ glance(x, ...)
   The labels of the random terms: `"phyr"` (variances, labeled by the
   names of the terms) or `"broom.mixed"` (standard deviations, labeled
   as `broom.mixed`, see Details).
+
+- exponentiate:
+
+  Exponentiate the fixed effects and their confidence intervals (odds
+  ratios of binomial models with the logit link, ratios of means with
+  the log link; for zero-inflated models, also the odds ratios of the
+  coefficients of zero inflation)? The standard errors are those of the
+  exponentiated values (delta method), the statistics and p-values those
+  of the coefficients, as `broom.mixed`. With `bayes = TRUE`, the
+  exponential of the posterior mean.
 
 - ...:
 

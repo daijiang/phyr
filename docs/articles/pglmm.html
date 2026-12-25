@@ -716,14 +716,16 @@ non-phylogenetic effect <code>1|sp</code> is unknown).</p>
 <div class="section level3">
 <h3 id="marginal-means-marginal-effects-and-effect-plots">Marginal means, marginal effects and effect plots<a class="anchor" aria-label="anchor" href="#marginal-means-marginal-effects-and-effect-plots"></a>
 </h3>
-<p>Models fitted with <code>bayes = FALSE</code> work with the emmeans
+<p>Models fitted with <code><a href="../reference/pglmm.html">pglmm()</a></code> work with the emmeans
 (estimated marginal means and contrasts), marginaleffects (slopes,
 comparisons and predictions averaged over the data) and effects (effect
 plots) packages. They use the fixed effects and their covariance matrix,
 with the random effects at zero, as for lme4 models (for
 marginaleffects, use <code>re.form = NA</code> for that; by default, its
-predictions include the estimated random effects). Until marginaleffects
-knows the class of phyr models, set an option first:</p>
+predictions include the estimated random effects). With
+<code>bayes = TRUE</code>, emmeans and marginaleffects give credible
+intervals from samples of the posterior, without p-values. Until
+marginaleffects knows the class of phyr models, set an option first:</p>
 <div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">emmeans</span><span class="fu">::</span><span class="fu"><a href="https://rvlenth.github.io/emmeans/reference/emmeans.html" class="external-link">emmeans</a></span><span class="op">(</span><span class="va">fit</span>, <span class="op">~</span> <span class="fl">1</span>, at <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>x <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="op">-</span><span class="fl">1</span>, <span class="fl">0</span>, <span class="fl">1</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>marginaleffects_model_classes <span class="op">=</span> <span class="st">"communityPGLMM"</span><span class="op">)</span></span>
@@ -792,12 +794,15 @@ residual heterogeneity of models with known sampling variances
 <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code>: refit with a changed formula or
 arguments</li>
 <li>
-<code><a href="https://generics.r-lib.org/reference/tidy.html" class="external-link">tidy()</a></code>, <code><a href="https://generics.r-lib.org/reference/glance.html" class="external-link">glance()</a></code>: data frames of the
-estimates and of the fit (broom and broom.mixed)</li>
+<code><a href="https://generics.r-lib.org/reference/tidy.html" class="external-link">tidy()</a></code>, <code><a href="https://generics.r-lib.org/reference/glance.html" class="external-link">glance()</a></code>, <code><a href="https://generics.r-lib.org/reference/augment.html" class="external-link">augment()</a></code>:
+data frames of the estimates (with <code>exponentiate = TRUE</code>,
+odds ratios or ratios of means), of the fit, and of the data with fitted
+values and residuals (broom and broom.mixed)</li>
 <li>
 <code><a href="https://rdrr.io/r/stats/terms.html" class="external-link">terms()</a></code>, <code><a href="https://rdrr.io/r/stats/model.matrix.html" class="external-link">model.matrix()</a></code>: terms and design
 matrix of the fixed effects; with them, the emmeans, marginaleffects and
-effects packages work with these models</li>
+effects packages work with these models (<code>bayes = FALSE</code> or
+<code>TRUE</code>)</li>
 <li>
 <code><a href="../reference/pglmm_iV.html">pglmm_iV()</a></code>: inverse of the covariance matrix of the
 observations</li>
