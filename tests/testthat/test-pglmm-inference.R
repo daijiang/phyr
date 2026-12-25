@@ -124,6 +124,7 @@ boot_data <- function(seed = 1, nsp = 20, nsite = 5) {
 }
 
 test_that("pglmm_boot_LRT() gives the statistic of anova() and a bootstrap p-value", {
+  skip_long_on_cran()
   b <- boot_data()
   d <- b$d
   phy <- b$phy
@@ -153,6 +154,7 @@ test_that("pglmm_boot_LRT() gives the statistic of anova() and a bootstrap p-val
 })
 
 test_that("pglmm_boot_LRT() simulates binomial responses with trials, and rows with NA", {
+  skip_long_on_cran()
   b <- boot_data(2)
   d <- b$d
   phy <- b$phy
@@ -176,6 +178,7 @@ test_that("pglmm_boot_LRT() simulates binomial responses with trials, and rows w
 })
 
 test_that("pglmm_refitter() reproduces the fits, and the bootstrap matches refits from the calls", {
+  skip_long_on_cran()
   b <- boot_data(4, nsp = 25, nsite = 6)
   d <- b$d
   phy <- b$phy

@@ -24,6 +24,9 @@ with errors naming their replacements.
   (INLA is available from the repository in Additional_repositories; it is
   used conditionally, only when bayes = TRUE.)
 
+The longest tests (3 seconds or more) are skipped on CRAN to keep the check short;
+they run on GitHub Actions.
+
 ## Reverse dependencies
 
 phyr has four reverse dependencies on CRAN: DHARMa (Enhances), invasible

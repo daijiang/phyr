@@ -39,6 +39,12 @@ skip_slow <- function() {
   }
 }
 
+# Tests of 3 seconds or more are skipped on CRAN, whose checks have a time limit
+# (not with PHYR_TEST_SLOW=true, nor with NOT_CRAN=true, e.g. devtools::test())
+skip_long_on_cran <- function() {
+  if (!identical(tolower(Sys.getenv("PHYR_TEST_SLOW")), "true")) testthat::skip_on_cran()
+}
+
 skip_if_no_inla <- function() {
   testthat::skip_if_not_installed("INLA")
   if (!inla_works()) testthat::skip("INLA is installed but its inla binary does not run here")

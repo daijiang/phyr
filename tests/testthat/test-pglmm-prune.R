@@ -46,6 +46,7 @@ test_that("pruned terms: the same covariance of the observations, and conditiona
 })
 
 test_that("pruned terms: the same fits, profiles, refits and predictions", {
+  skip_long_on_cran()
   s <- prune_data()
   coords <- data.frame(site = unique(s$d$site), X = runif(20, 0, 10), Y = runif(20, 0, 10))
   check <- function(formula, family = "gaussian", cov_ranef = list(sp = s$phy), REML = FALSE, profile = FALSE) {
@@ -80,6 +81,7 @@ test_that("pruned terms: the same fits, profiles, refits and predictions", {
 })
 
 test_that("nested terms with a mesh: only the values needed, with the same field, fits and refits", {
+  skip_long_on_cran()
   skip_if_not_installed("fmesher")
   s <- prune_data(30, 40, 0.25)
   set.seed(6)
@@ -145,6 +147,7 @@ test_that("nested terms with a mesh: only the values needed, with the same field
 })
 
 test_that("fits estimated with reduced terms keep the parts of their setup, and build it when needed", {
+  skip_long_on_cran()
   s <- prune_data(30, 40, 0.3)
   check <- function(formula, family, cov_ranef) {
     fit <- function(reduce) {
@@ -198,6 +201,7 @@ test_that("fits estimated with reduced terms keep the parts of their setup, and 
 })
 
 test_that("draws from the parts of the setup have the covariance matrix of the terms", {
+  skip_long_on_cran()
   set.seed(8)
   Q1 <- phylo_precision(ape::rcoal(4))$Q
   Q2 <- Matrix::forceSymmetric(Matrix::Matrix(crossprod(matrix(rnorm(9), 3)) + diag(3), sparse = TRUE))

@@ -106,6 +106,7 @@ test_that("the methods include the correlations", {
 })
 
 test_that("confint() and the likelihood ratio test of correlated terms are those of lme4", {
+  skip_long_on_cran()
   skip_if_not_installed("lme4")
   s <- sim_cor_data(phylo = FALSE)
   fit <- qpglmm(y ~ x + (1 + x | sp) + (1 | site), s$d, REML = FALSE)
@@ -207,6 +208,7 @@ test_that("a message suggests to center the covariates of random slopes, once pe
 })
 
 test_that("(1 + x | sp) with a covariate far from zero (e.g. raw years) is the fit of the centered one", {
+  skip_long_on_cran()
   # (the correlation at x = 0 was beyond the bound of the optimizer, and the log-likelihood up to 30
   # units too low)
   for (phylo in c(FALSE, TRUE)) {

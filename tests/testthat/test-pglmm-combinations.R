@@ -98,6 +98,7 @@ combined_terms <- function() {
 }
 
 test_that("weights with spatial, temporal and correlated terms are duplicated rows", {
+  skip_long_on_cran()
   d <- s.comb$d
   repeated <- d[rep(seq_len(nrow(d)), d$w), ]
   rownames(repeated) <- NULL
@@ -119,6 +120,7 @@ test_that("weights with spatial, temporal and correlated terms are duplicated ro
 })
 
 test_that("fits with correlated variances at zero do not depend on the path of the optimizer", {
+  skip_long_on_cran()
   # (the phylogenetic variances go to zero, where the derivatives of their
   # covariance are infinite: a quarter of these fits ended there 0.0014
   # log-likelihood units too low)
@@ -156,6 +158,7 @@ test_that("pglmm_finish_zeros() finishes optimizations that stopped near varianc
 })
 
 test_that("offsets with spatial, temporal and correlated terms", {
+  skip_long_on_cran()
   d <- s.comb$d
   d$k <- 0.7
   shifted <- d
@@ -174,6 +177,7 @@ test_that("offsets with spatial, temporal and correlated terms", {
 })
 
 test_that("predict(newdata = data) is predict(), with weights, offsets and all the kinds of terms", {
+  skip_long_on_cran()
   d <- s.comb$d
   terms <- combined_terms()
   for (k in names(terms)) {

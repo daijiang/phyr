@@ -338,6 +338,7 @@ test_that("the closed forms of the precision blocks of an AR1 process are those 
 })
 
 test_that("nested temporal terms: the same fits and predictions without the values that no observation needs", {
+  skip_long_on_cran()
   set.seed(5)
   tree <- ape::rcoal(70, tip.label = paste0("sp", 1:70))
   n <- 250

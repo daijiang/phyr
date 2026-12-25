@@ -90,6 +90,7 @@ test_that("values and predictions at sites are those of the model with the covar
 })
 
 test_that("refits and profiles estimate the range again", {
+  skip_long_on_cran()
   skip_if_not_installed("fmesher")
   s <- spatial_data(50, seed = 7)
   d <- s$data
@@ -271,6 +272,7 @@ test_that("nested terms with a mesh: estimated range, gradient, new sites and si
 })
 
 test_that("spatial terms of a mesh share one range (share_range = TRUE)", {
+  skip_long_on_cran()
   skip_if_not_installed("fmesher")
   s <- spatial_data(30, n.sp = 6, seed = 21)
   d <- s$data
@@ -656,6 +658,7 @@ test_that("profiles keep the range within its bounds", {
 })
 
 test_that("fields reduced to the sites: the same likelihood, derivatives and fits as with the mesh", {
+  skip_long_on_cran()
   skip_if_not_installed("fmesher")
   set.seed(5)
   phy <- ape::rcoal(6, tip.label = paste0("sp", 1:6))

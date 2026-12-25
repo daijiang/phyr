@@ -277,6 +277,7 @@ test_that("car, multcomp, lmtest and MuMIn work with pglmm() models", {
 })
 
 test_that("ggeffects::ggpredict() gives the predictions of lmer(), glmer() and glmmTMB() models", {
+  skip_long_on_cran()
   skip_if_not_installed("ggeffects")
   skip_if_not_installed("lme4")
   skip_if_not_installed("glmmTMB")
