@@ -938,14 +938,21 @@ pglmm_zi_laplace_obs <- function(Zz, count, const, Y, size, wt) {
   Y <- as.numeric(Y)
   size <- if (count == "binomial") as.numeric(size) else 1
   if (is.null(wt)) wt <- 1
-  # (51 nodes: with 25, the errors for standard deviations of about 2 or more, 1e-4 of
-  # the log-likelihood, made it rough, and a few fits took hundreds of iterations)
-  quadrature <- pglmm_gauss_hermite(51)
   constant <- is.null(Zz)
   zi.offset <- attr(Zz, "zi.offset")
   if (is.null(zi.offset)) zi.offset <- 0
   if (!constant) Zz <- as.matrix(Zz)
+  # (the last values are kept: dphi() is often called where fam() was)
+  cache <- new.env(parent = emptyenv())
   evaluate <- function(eta, phi) {
+    if (!identical(cache$eta, eta) || !identical(cache$phi, phi)) {
+      cache$values <- compute(eta, phi)
+      cache$eta <- eta
+      cache$phi <- phi
+    }
+    cache$values
+  }
+  compute <- function(eta, phi) {
     last <- length(phi)
     if (constant) { # (the odds z of zero inflation: dzi / dz = (1 - zi)^2)
       z <- phi[1]
@@ -958,7 +965,7 @@ pglmm_zi_laplace_obs <- function(Zz, count, const, Y, size, wt) {
       l1zi <- stats::plogis(-eta.zi, log.p = TRUE)
       ldz <- lzi + l1zi
     }
-    family_zi_obs_cpp(kind, eta, Y, size, lzi, l1zi, ldz, wt, phi[last], quadrature$nodes, quadrature$lweights)
+    family_zi_obs_cpp(kind, eta, Y, size, lzi, l1zi, ldz, wt, phi[last])
   }
   list(
     fam = function(eta, phi) evaluate(eta, phi)[c("g", "w", "dw", "logp")],
@@ -969,22 +976,6 @@ pglmm_zi_laplace_obs <- function(Zz, count, const, Y, size, wt) {
       list(lphi = c(as.vector(crossprod(Zz, d$lz)), d$ls), gphi = cbind(d$gz * Zz, d$gs), wphi = cbind(d$wz * Zz, d$ws))
     }
   )
-}
-
-# The K nodes of the Gauss-Hermite quadrature for N(0, 1), and the logs of
-# their weights (Golub and Welsch 1969: eigenvalues of the Jacobi matrix)
-pglmm_gauss_hermite <- function(K) {
-  J <- matrix(0, K, K)
-  k <- seq_len(K - 1)
-  J[cbind(k, k + 1)] <- J[cbind(k + 1, k)] <- sqrt(k)
-  e <- eigen(J, symmetric = TRUE)
-  # (the weights from the orthonormal polynomials at the nodes: the squares of
-  # the eigenvectors are inaccurate for the smallest ones)
-  polynomials <- matrix(1, K, K)
-  for (j in k) {
-    polynomials[, j + 1] <- (e$values * polynomials[, j] - (if (j > 1) sqrt(j - 1) * polynomials[, j - 1] else 0)) / sqrt(j)
-  }
-  list(nodes = e$values, lweights = -log(rowSums(polynomials^2)))
 }
 
 # The family and the ziformula of pglmm(ziformula = ), as in glmmTMB: NULL

@@ -538,3 +538,34 @@ test_that("1|obs is added to zero-inflated poisson and binomial models (#48)", {
   expect_message(try(pglmm(y ~ x + (1 | sp) + (1 | sp@site), overdispersed(1, "poisson"), "zeroinflated.poisson"), silent = TRUE),
                  "leave this term out")
 })
+
+test_that("the integral over 1|obs in zero-inflated models is accurate", {
+  # (against steps 5 times smaller, and against integrate(); large counts, many
+  # trials and means far from the data included)
+  for (kind in c(0L, 2L)) {
+    values <- if (kind == 0) {
+      cbind(expand.grid(eta = seq(-6, 6, 1.5), y = c(0, 1, 5, 200)), size = 1)
+    } else {
+      subset(expand.grid(eta = seq(-6, 6, 1.5), y = c(0, 1, 10, 50), size = c(1, 10, 50)), y <= size)
+    }
+    zi <- 0.25
+    evaluate <- function(sd, fineness, rows = seq_len(nrow(values))) {
+      family_zi_obs_cpp(kind, values$eta[rows], values$y[rows], values$size[rows], log(zi), log(1 - zi),
+                        log(zi * (1 - zi)), 1, sd^2, fineness)
+    }
+    for (sd in c(0.05, 0.6, 2, 5)) {
+      now <- evaluate(sd, 1)
+      fine <- evaluate(sd, 0.2)
+      for (name in c("g", "w", "dw", "lz", "gz", "wz", "gs", "ws")) {
+        expect_lt(max(abs(now[[name]] - fine[[name]]) / (1 + abs(fine[[name]]))), 1e-4)
+      }
+      expect_equal(now$logp, fine$logp, tolerance = 1e-9)
+      expect_lt(abs(now$ls - fine$ls), 1e-5) # (a sum of large terms of both signs)
+    }
+    rows <- which(values$eta == 0 & values$y == 0 & values$size == values$size[1])
+    count.density <- function(o) if (kind == 0) exp(-exp(o)) else stats::plogis(-o)
+    marginal <- stats::integrate(function(o) count.density(o) * stats::dnorm(o, 0, 2), -30, 30, rel.tol = 1e-10,
+                                 subdivisions = 1000)$value
+    expect_equal(evaluate(2, 1, rows)$logp, log(zi + (1 - zi) * marginal), tolerance = 1e-8)
+  }
+})

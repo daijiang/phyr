@@ -232,8 +232,8 @@ BEGIN_RCPP
 END_RCPP
 }
 // family_zi_obs_cpp
-List family_zi_obs_cpp(int kind, const NumericVector& eta, const NumericVector& y, const NumericVector& size, const NumericVector& lzi, const NumericVector& l1zi, const NumericVector& ldz, const NumericVector& wt, double s2, const NumericVector& nodes, const NumericVector& lweights);
-RcppExport SEXP _phyr_family_zi_obs_cpp(SEXP kindSEXP, SEXP etaSEXP, SEXP ySEXP, SEXP sizeSEXP, SEXP lziSEXP, SEXP l1ziSEXP, SEXP ldzSEXP, SEXP wtSEXP, SEXP s2SEXP, SEXP nodesSEXP, SEXP lweightsSEXP) {
+List family_zi_obs_cpp(int kind, const NumericVector& eta, const NumericVector& y, const NumericVector& size, const NumericVector& lzi, const NumericVector& l1zi, const NumericVector& ldz, const NumericVector& wt, double s2, double fineness);
+RcppExport SEXP _phyr_family_zi_obs_cpp(SEXP kindSEXP, SEXP etaSEXP, SEXP ySEXP, SEXP sizeSEXP, SEXP lziSEXP, SEXP l1ziSEXP, SEXP ldzSEXP, SEXP wtSEXP, SEXP s2SEXP, SEXP finenessSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -246,9 +246,8 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< const NumericVector& >::type ldz(ldzSEXP);
     Rcpp::traits::input_parameter< const NumericVector& >::type wt(wtSEXP);
     Rcpp::traits::input_parameter< double >::type s2(s2SEXP);
-    Rcpp::traits::input_parameter< const NumericVector& >::type nodes(nodesSEXP);
-    Rcpp::traits::input_parameter< const NumericVector& >::type lweights(lweightsSEXP);
-    rcpp_result_gen = Rcpp::wrap(family_zi_obs_cpp(kind, eta, y, size, lzi, l1zi, ldz, wt, s2, nodes, lweights));
+    Rcpp::traits::input_parameter< double >::type fineness(finenessSEXP);
+    rcpp_result_gen = Rcpp::wrap(family_zi_obs_cpp(kind, eta, y, size, lzi, l1zi, ldz, wt, s2, fineness));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -829,7 +828,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_family_nbinomial_cpp", (DL_FUNC) &_phyr_family_nbinomial_cpp, 5},
     {"_phyr_family_zeros_cpp", (DL_FUNC) &_phyr_family_zeros_cpp, 11},
     {"_phyr_family_zeros_dphi_cpp", (DL_FUNC) &_phyr_family_zeros_dphi_cpp, 11},
-    {"_phyr_family_zi_obs_cpp", (DL_FUNC) &_phyr_family_zi_obs_cpp, 11},
+    {"_phyr_family_zi_obs_cpp", (DL_FUNC) &_phyr_family_zi_obs_cpp, 10},
     {"_phyr_predict_cpp", (DL_FUNC) &_phyr_predict_cpp, 4},
     {"_phyr_predict_tree_cpp", (DL_FUNC) &_phyr_predict_tree_cpp, 8},
     {"_phyr_pcd2_loop", (DL_FUNC) &_phyr_pcd2_loop, 7},

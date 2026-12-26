@@ -73,8 +73,8 @@ family_zeros_dphi_cpp <- function(kind, eta, q, rows, size, lzi, l1zi, ldz, wt, 
     .Call(`_phyr_family_zeros_dphi_cpp`, kind, eta, q, rows, size, lzi, l1zi, ldz, wt, gq0, wq0)
 }
 
-family_zi_obs_cpp <- function(kind, eta, y, size, lzi, l1zi, ldz, wt, s2, nodes, lweights) {
-    .Call(`_phyr_family_zi_obs_cpp`, kind, eta, y, size, lzi, l1zi, ldz, wt, s2, nodes, lweights)
+family_zi_obs_cpp <- function(kind, eta, y, size, lzi, l1zi, ldz, wt, s2, fineness = 1) {
+    .Call(`_phyr_family_zi_obs_cpp`, kind, eta, y, size, lzi, l1zi, ldz, wt, s2, fineness)
 }
 
 predict_cpp <- function(nsr, reps, V, max_all = 500L) {

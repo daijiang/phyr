@@ -315,13 +315,19 @@ List family_zeros_dphi_cpp(int kind, const NumericVector& eta, double q, const I
 // observation-level effect o ~ N(0, s2) integrated out of the density of each
 // observation (see pglmm_zi_laplace_obs()):
 //   P(y | eta) = zi 1(y = 0) + (1 - zi) I(eta),  I(eta) = int f(y | eta + o) N(o; 0, s2) do.
-// f is log-concave in o, so that I is computed by adaptive Gauss-Hermite
-// quadrature (nodes, lweights: of N(0, 1), the weights in logs), centred at the
-// mode of o and scaled by the curvature there. The derivatives a1 to a4 of log I
-// in eta are from M_k = I^(k) / I, the means over the nodes of f^(k) / f (with the
-// score of f minus its value c at the mode, i.e. for f exp(-c eta), which only
-// changes a1: without cancellation for counts far from their mean). As
-// dP / ds2 = P'' / 2 (the heat equation), with b_k the derivatives of log P,
+// f is log-concave in o, so that I is computed by the trapezoidal rule on equally
+// spaced points from the mode of o outwards, until their contributions are
+// negligible. Its error decreases exponentially with 1 / step for such smooth
+// functions: the step (times `fineness`) is a fraction of the curvature scale at
+// the mode, and at most a constant (exp(-exp(o)) and plogis(o) vary on the scale
+// of 1, whatever s2). It needs fewer exp() and is more accurate than adaptive
+// Gauss-Hermite quadrature (with 51 nodes: errors of up to 0.2 in the derivatives for
+// 50 trials; with 25, the likelihood was rough, and a few fits took hundreds of
+// iterations). The derivatives a1 to a4 of log I in eta are from M_k = I^(k) / I,
+// the means over the points of f^(k) / f (with the score of f minus
+// its value c at the mode, i.e. for f exp(-c eta), which only changes a1:
+// without cancellation for counts far from their mean). As dP / ds2 = P'' / 2
+// (the heat equation), with b_k the derivatives of log P,
 //   d log P / ds2 = (b2 + b1^2) / 2, and its derivatives in eta those of b1 and b2.
 // For y > 0, b_k = a_k. For a zero, with N_k = P^(k) / P = r M_k and r = (1 - zi) I / P,
 // they are N1, N2 - N1^2, N3 - 3 N1 N2 + 2 N1^3, and dN_k / ds2 = (N_(k+2) - N_k N2) / 2.
@@ -331,15 +337,12 @@ List family_zeros_dphi_cpp(int kind, const NumericVector& eta, double q, const I
 // [[Rcpp::export]]
 List family_zi_obs_cpp(int kind, const NumericVector& eta, const NumericVector& y, const NumericVector& size,
                        const NumericVector& lzi, const NumericVector& l1zi, const NumericVector& ldz,
-                       const NumericVector& wt, double s2, const NumericVector& nodes,
-                       const NumericVector& lweights) {
+                       const NumericVector& wt, double s2, double fineness = 1) {
   const R_xlen_t n = eta.size();
-  const int K = nodes.size();
-  if (y.size() != n || lweights.size() != K) stop("family_zi_obs: lengths differ");
+  if (y.size() != n) stop("family_zi_obs: lengths differ");
   if (kind != 0 && kind != 2) stop("family_zi_obs: unknown family");
   const Recycled sizes(size, n, "size"), lz(lzi, n, "lzi"), l1z(l1zi, n, "l1zi"), ld(ldz, n, "ldz"), wts(wt, n, "wt");
   NumericVector g(n), w(n), dw(n), outl(n), gz(n), wz(n), gs(n), ws(n);
-  std::vector<double> h(K), m1(K), m2(K), m3(K), m4(K);
   double logp = 0, ls = 0;
   // log f and its derivatives in eta
   double l0, l1, l2, l3, l4;
@@ -381,22 +384,50 @@ List family_zi_obs_cpp(int kind, const NumericVector& eta, const NumericVector& 
         const double change = std::fabs(next - o);
         o = next;
         density(e + o, yi, ni);
-        if (change < 1e-10 * (1 + std::fabs(o))) break;
+        // (the points need not be centred exactly at the mode)
+        if (change * change * (1 / s2 - l2) < 1e-4) break;
       }
-      const double scale = 1 / std::sqrt(1 / s2 - l2), ref = l0 - o * o / (2 * s2);
-      const double center = l1;
-      double sum = 0, M1 = 0, M2 = 0, M3 = 0, M4 = 0;
-      for (int k = 0; k < K; k++) {
-        const double ok = o + scale * nodes[k];
-        density(e + ok, yi, ni);
-        const double p = std::exp(l0 - ok * ok / (2 * s2) - ref + nodes[k] * nodes[k] / 2 + lweights[k]);
-        l1 -= center;
-        const double l1s = l1 * l1;
-        sum += p;
-        M1 += p * l1;
-        M2 += p * (l2 + l1s);
-        M3 += p * (l3 + 3 * l1 * l2 + l1 * l1s);
-        M4 += p * (l4 + 4 * l1 * l3 + 3 * l2 * l2 + 6 * l1s * l2 + l1s * l1s);
+      const double scale = 1 / std::sqrt(1 / s2 - l2), ref = l0 - o * o / (2 * s2), center = l1;
+      const double step = fineness * std::min(0.6 * scale, std::max(kind == 0 ? 0.3 : 0.25, std::sqrt(s2) / 25));
+      double sum = 1, M1 = 0, M2 = l2, M3 = l3, M4 = l4 + 3 * l2 * l2; // (the mode, where l1 - center = 0)
+      const double x0 = e + o, E0 = std::exp(x0), base = kind == 0 ? E0 : std::log1p(E0);
+      const bool far = std::fabs(x0) > 300; // (exp() could overflow)
+      const double factor = std::exp(step);
+      for (int side = 1; side >= -1; side -= 2) {
+        const double ratio = side > 0 ? factor : 1 / factor;
+        double E = E0;
+        for (int k = 1; k < 10000; k++) {
+          const double d = side * k * step, prior = d * (2 * o + d) / (2 * s2);
+          double lp; // the log of the integrand, relative to that at the mode
+          if (far) {
+            const double lmode = ref + o * o / (2 * s2);
+            density(x0 + d, yi, ni);
+            lp = l0 - lmode - prior;
+          } else {
+            E *= ratio;
+            if (kind == 0) {
+              lp = yi * d - (E - base) - prior;
+              l1 = yi - E;
+              l2 = l3 = l4 = -E;
+            } else {
+              const double q = 1 / (1 + E), p = E * q, v = p * q;
+              lp = yi * d - ni * (std::log1p(E) - base) - prior;
+              l1 = yi - ni * p;
+              l2 = -ni * v;
+              l3 = l2 * (1 - 2 * p);
+              l4 = l2 * (1 - 6 * v);
+            }
+          }
+          const double p = std::exp(lp);
+          l1 -= center;
+          const double l1s = l1 * l1, size1 = l1s * scale * scale;
+          sum += p;
+          M1 += p * l1;
+          M2 += p * (l2 + l1s);
+          M3 += p * (l3 + 3 * l1 * l2 + l1 * l1s);
+          M4 += p * (l4 + 4 * l1 * l3 + 3 * l2 * l2 + 6 * l1s * l2 + l1s * l1s);
+          if (!(p * (1 + size1 * size1) > 1e-13 * sum)) break;
+        }
       }
       M1 /= sum;
       M2 /= sum;
@@ -406,7 +437,7 @@ List family_zi_obs_cpp(int kind, const NumericVector& eta, const NumericVector& 
       a2 = M2 - M1 * M1;
       a3 = M3 - 3 * M1 * M2 + 2 * M1 * M1 * M1;
       a4 = M4 - 4 * M1 * M3 - 3 * M2 * M2 + 12 * M1 * M1 * M2 - 6 * M1 * M1 * M1 * M1;
-      logI = ref + std::log(sum * scale) - 0.5 * std::log(s2);
+      logI = ref + std::log(sum * step) - 0.5 * std::log(2 * M_PI * s2);
     } else {
       a1 = l1;
       a2 = l2;
