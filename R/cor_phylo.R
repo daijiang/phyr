@@ -501,9 +501,9 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
   stopifnot(length(U_sds) == p)
   stopifnot(length(B) == p)
   
-  R <- matrix(1, p, p)
+  R <- diag(p)
   R[upper.tri(R)] <- Rs
-  R <- R + t(R)
+  R[lower.tri(R)] <- t(R)[lower.tri(R)]
   
   phy <- ape::rcoal(n, tip.label = 1:n)
   
@@ -511,7 +511,7 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
   Vphy <- Vphy/max(Vphy)
   Vphy <- Vphy/exp(determinant(Vphy)$modulus[1]/n)
   
-  tau <- matrix(1, nrow = n, ncol = 1) %*% diag(Vphy) - Vphy
+  tau <- diag(Vphy) - Vphy # (the height of the species of the row)
   C <- matrix(0, nrow = p * n, ncol = p * n)
   for (i in 1:p) for (j in 1:p) {
     Cd <- (d[i]^tau * (d[j]^t(tau)) * (1 - (d[i] * d[j])^Vphy))/(1 - d[i] * d[j])
@@ -639,6 +639,18 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #' where \eqn{C[i,j](d1,d2)} are derived from `phy` under the assumption of joint 
 #' OU evolutionary processes for each variate (see Zheng et al. 2009). This formulation 
 #' extends in the obvious way to more than two variates.
+#'
+#' With \eqn{h} the height of the most recent common ancestor of species k and l above
+#' the root, and \eqn{t_k}{t[k]} and \eqn{t_l}{t[l]} the lengths of the branches from
+#' it to each of them, element (k, l) of \eqn{C[i,j]} is
+#' \deqn{r_{ij} d_i^{t_k} d_j^{t_l} (1 - (d_i d_j)^h) / (1 - d_i d_j)}{r[i,j] d[i]^t[k] d[j]^t[l] (1 - (d[i] d[j])^h) / (1 - d[i] d[j])}
+#' (\eqn{r_{ij} h}{r[i,j] h} when \eqn{d_i d_j = 1}{d[i] d[j] = 1}: Brownian motion), as in
+#' Zheng et al. (2009). It is the covariance of a process in steps of one unit of time,
+#' applied to branches of any length (`phy` is scaled so that the determinant of its
+#' covariance matrix is one). For heights less than one unit and very different
+#' values of \eqn{d}, it may not be a valid covariance matrix for some strong correlations;
+#' these values of the parameters are not allowed in the fit, and the estimates of the
+#' correlations can then be limited by it.
 #' 
 #'
 #' @param variates A formula or a matrix specifying variates between which correlations

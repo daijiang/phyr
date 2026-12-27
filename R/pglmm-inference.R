@@ -22,7 +22,11 @@
 #' of its range, the p-value is that of a mixture of chi-square distributions with 0 to
 #' `length(re.number)` degrees of freedom, with binomial weights (for one term, half the
 #' p-value of the chi-square test with one degree of freedom); a statistic of 0 gives a
-#' p-value of 1. The correlation of an intercept and a slope, `(1 + x | sp)`, is not defined when one
+#' p-value of 1. For several terms, these weights assume that the variances are
+#' estimated about independently of each other: with terms that share information (e.g.
+#' nested groups, or a phylogenetic term and its non-phylogenetic partner), the
+#' weights differ (e.g. 0.40 instead of 0.25 for a statistic of 0 with two terms), and the
+#' p-value is approximate; [pglmm_boot_LRT()] does not need them. The correlation of an intercept and a slope, `(1 + x | sp)`, is not defined when one
 #' of the two variances is zero, and is tested with it: one more degree of freedom
 #' (for one term, the mixture of 1 and 2 degrees of freedom of Stram and Lee 1994).
 #'
@@ -51,9 +55,9 @@
 pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   if (pglmm_is_bayes(x)) phyr_abort("pglmm_profile_LRT only works with models fitted with `bayes = FALSE`")
   n.re <- sum(names(x$ss) != "residual")
-  if (missing(re.number) || !length(re.number) || anyNA(re.number) ||
-      any(!re.number %in% seq_len(n.re))) {
-    phyr_abort("re.number must give the random term(s) to test, as positions in x$ss (1 to ", n.re,
+  if (missing(re.number) || !is.numeric(re.number) || !length(re.number) || anyNA(re.number) ||
+      any(!re.number %in% seq_len(n.re)) || anyDuplicated(re.number)) {
+    phyr_abort("re.number must give the random term(s) to test, as different positions in x$ss (1 to ", n.re,
                ", without the residual): ", paste0(seq_len(n.re), " = ", names(x$ss)[seq_len(n.re)],
                                                     collapse = ", "), ".")
   }
@@ -116,8 +120,9 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   St.cpp <- if (is.null(St)) as(matrix(0, 0, 0), "sparseMatrix") else St
   Zt.cpp <- if (is.null(Zt)) as(matrix(0, 0, 0), "sparseMatrix") else Zt
   if (x$family == "gaussian") {
+    Y <- x$Y - pglmm_offset(x) # (the model is fitted to y - offset)
     LL <- pglmm_gaussian_LL_calc(
-      par = x$ss, X = x$X, Y = x$Y, Zt = Zt,
+      par = x$ss, X = x$X, Y = Y, Zt = Zt,
       St = St, nested = x$nested, REML = x$REML, verbose = FALSE, optim_ll = TRUE
     )
   } else {
@@ -144,7 +149,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
 
   if (x$family == "gaussian") {
     LL0 <- pglmm_gaussian_LL_calc(
-      par = par, X = x$X, Y = x$Y, Zt = Zt,
+      par = par, X = x$X, Y = Y, Zt = Zt,
       St = St, nested = x$nested, REML = x$REML, verbose = FALSE, optim_ll = TRUE
     )
   } else {
@@ -219,7 +224,8 @@ pglmm_lrt_result <- function(lldiff, df, method, n.cor = 0) {
 #' As with [anova()], models fitted with `REML = TRUE` that differ in their
 #' fixed effects are refitted by maximum likelihood first. The models must
 #' have been fitted with `bayes = FALSE` (and the families other than gaussian
-#' with `method = "Laplace"`, the default) to the same data, and from a call
+#' with `method = "Laplace"`, the default) to the same data (the same
+#' observations, response, numbers of trials, weights and sampling variances), and from a call
 #' that can be evaluated again (their data in the environment of their
 #' formula, as for [update()]). Simulations ignore the prior weights that
 #' multiply the log-likelihood (of the poisson, negative binomial, Gamma, beta
@@ -228,6 +234,14 @@ pglmm_lrt_result <- function(lldiff, df, method, n.cor = 0) {
 #' [simulate.communityPGLMM()]. The test is not available yet for models with
 #' repulsion fitted with `sparse = TRUE` or `method = "Laplace"`, whose random
 #' effects cannot be simulated anew.
+#'
+#' The models must be nested: the smaller one is the larger one with some
+#' parameters fixed. This is checked for the fixed effects (and offsets) only; it is
+#' up to you for the random terms.
+#'
+#' The refits whose optimizer did not converge are fitted again from other starting
+#' values, with more iterations. Those that still did not converge count as failed, and
+#' are left out of the p-value.
 #'
 #' @param full,reduced Two nested models (in either order), fitted by [pglmm()]
 #'   or [pglmm_compare()] to the same data.
@@ -243,8 +257,9 @@ pglmm_lrt_result <- function(lldiff, df, method, n.cor = 0) {
 #'   likelihood ratio statistic (`stat`), its degrees of freedom (`df`), the
 #'   p-values of the chi-square test (`p.chisq`) and of the bootstrap
 #'   (`p.boot`), the simulated statistics (`stat.sim`), and the number of
-#'   simulated data sets for which a model could not be fitted (`n.failed`,
-#'   left out of the p-value).
+#'   simulated data sets for which a model could not be fitted, or did not
+#'   converge (`n.failed`, left out of the p-value, whose denominator is
+#'   `nsim - n.failed + 1`).
 #' @seealso [anova.communityPGLMM()], [pglmm_profile_LRT()]
 #' @export
 #' @examples
@@ -279,6 +294,7 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
   npar <- vapply(mods, function(m) attr(pglmm_logLik(m), "df"), 1)
   small <- mods[[which.min(npar)]]
   big <- mods[[which.max(npar)]]
+  pglmm_check_nested_fixed(small, big)
   stat <- max(tab$Chisq[2], 0)
 
   # the data of the refits, and the rows used for the fit, which receive the
@@ -331,35 +347,53 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
   # Refits that reuse the setup of the models (pglmm_refitter()), when both
   # support them and are fitted to the same rows; otherwise (or with the
   # option phyr.fast_refit = FALSE) the models are refitted from their calls
-  rf.small <- rf.big <- NULL
+  fast <- FALSE
   map <- match(rownames(big$data), rownames(small$data))
   if (isTRUE(getOption("phyr.fast_refit", TRUE)) && !anyNA(map) &&
       length(map) == nrow(small$X) && length(map) == nrow(big$X) && nrow(Y) == length(map)) {
-    rf.small <- pglmm_refitter(small)
-    rf.big <- if (!is.null(rf.small)) pglmm_refitter(big)
+    rf.small <- pglmm_refitter(small, status = TRUE)
+    rf.big <- if (!is.null(rf.small)) pglmm_refitter(big, status = TRUE)
+    fast <- !is.null(rf.big)
   }
-  if (!is.null(rf.small) && !is.null(rf.big)) {
-    one <- function(k) {
-      tryCatch({
-        ll.small <- suppressWarnings(rf.small(Y[, k]))
-        ll.big <- suppressWarnings(rf.big(Y[map, k]))
-        max(2 * (ll.big - ll.small), 0)
-      }, error = function(e) conditionMessage(e))
+  # refit(retry): a function of the simulated data set k that refits a model;
+  # with retry = TRUE, from the estimates of the fitted model, with more iterations
+  if (fast) {
+    refit_small <- function(retry) {
+      rf <- if (retry) pglmm_refitter(small, start = "fit", status = TRUE, more = TRUE) else rf.small
+      function(k) rf(Y[, k])
     }
-  } else one <- function(k) {
-    data.sim <- data.big
-    y <- rep(NA_real_, nrow(data.sim))
-    y[rows] <- if (binom && has.w) Y[, k] / size else Y[, k]
-    data.sim$.pglmm_ysim <- y
-    if (binom) {
-      data.sim$.pglmm_size <- NA_real_
-      data.sim$.pglmm_size[rows] <- size
+    refit_big <- function(retry) {
+      rf <- if (retry) pglmm_refitter(big, start = "fit", status = TRUE, more = TRUE) else rf.big
+      function(k) rf(Y[map, k])
     }
-    tryCatch({
-      ll.small <- logLik(suppressWarnings(pglmm_refit(small, formula = f.small, data = data.sim)))
-      ll.big <- logLik(suppressWarnings(pglmm_refit(big, formula = f.big, data = data.sim)))
-      max(2 * (as.numeric(ll.big) - as.numeric(ll.small)), 0)
-    }, error = function(e) conditionMessage(e))
+  } else {
+    refit_call <- function(model, f) function(retry) function(k) {
+      data.sim <- data.big
+      y <- rep(NA_real_, nrow(data.sim))
+      y[rows] <- if (binom && has.w) Y[, k] / size else Y[, k]
+      data.sim$.pglmm_ysim <- y
+      if (binom) {
+        data.sim$.pglmm_size <- NA_real_
+        data.sim$.pglmm_size[rows] <- size
+      }
+      args <- list(model, formula = f, data = data.sim)
+      if (retry) {
+        args$maxit <- pglmm_more_iterations(pglmm_call_maxit(model))
+        args["s2.init"] <- list(0.1)
+      }
+      fit <- do.call(pglmm_refit, args)
+      pglmm_refit_status(as.numeric(fit$logLik), fit$convcode)
+    }
+    refit_small <- refit_call(small, f.small)
+    refit_big <- refit_call(big, f.big)
+  }
+  one <- function(k) {
+    tryCatch(suppressWarnings({
+      fit.small <- pglmm_refit_checked(refit_small, k)
+      # (a larger model with a lower likelihood is at a local optimum)
+      fit.big <- pglmm_refit_checked(refit_big, k, at.least = fit.small$logLik - 0.01)
+      max(2 * (fit.big$logLik - fit.small$logLik), 0)
+    }), error = function(e) conditionMessage(e))
   }
   # (the statistics, or the messages of the errors of the refits; the
   # simulated responses are drawn above, so that the jobs draw no random
@@ -379,7 +413,7 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
   ok <- !is.na(stat.sim)
   if (!any(ok)) phyr_abort("The models could not be fitted to any simulated data set.", first.err)
   if (mean(!ok) > 0.05) {
-    phyr_warn("The models could not be fitted to ", sum(!ok), " of the ", nsim, " simulated data ",
+    phyr_warn("The models could not be fitted (or did not converge) for ", sum(!ok), " of the ", nsim, " simulated data ",
               "sets (e.g. binary responses that are all 0 or all 1); they are left out of the ",
               "p-value.", first.err)
   }
@@ -394,6 +428,66 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
   )
   class(out) <- "pglmm_boot_LRT"
   out
+}
+
+# The result of a refit: the log-likelihood, the convergence code (0:
+# converged) and the message of the optimizer
+pglmm_refit_status <- function(logLik, convcode, message = NULL) {
+  # (a failed evaluation is not a maximum, whatever the code)
+  if (!is.finite(logLik)) convcode <- 1
+  list(logLik = logLik, convcode = if (is.null(convcode) || is.na(convcode)) 0 else convcode,
+       message = message)
+}
+
+# One refit of pglmm_boot_LRT() to the simulated data set k. If it did not
+# converge, or its log-likelihood is lower than at.least, the model is fitted again from
+# other starting values, with more iterations (refit(TRUE)), and the best fit is
+# kept. Two fits from different starting values that end at the same
+# log-likelihood are at the maximum, also if the optimizer reports e.g. a false
+# convergence; otherwise, an error if the best fit did not converge. (A
+# variance estimated at zero is a valid fit.)
+pglmm_refit_checked <- function(refit, k, at.least = -Inf) {
+  first <- refit(FALSE)(k)
+  ok <- first$convcode == 0
+  if (ok && first$logLik >= at.least) return(first)
+  second <- tryCatch(refit(TRUE)(k), error = function(e) pglmm_refit_status(-Inf, 1, conditionMessage(e)))
+  usable <- is.finite(c(first$logLik, second$logLik))
+  best <- if (usable[2] && (!usable[1] || second$logLik > first$logLik)) second else first
+  same <- all(usable) && abs(first$logLik - second$logLik) < 1e-4
+  if (best$convcode != 0 && !same) {
+    phyr_abort("the optimizer did not converge",
+               if (length(best$message)) paste0(" (", paste(best$message, collapse = " "), ")"), ".")
+  }
+  best
+}
+
+# The settings of the refits that did not converge: more iterations
+pglmm_more_iterations <- function(maxit) max(10 * maxit, 1000)
+
+# maxit of the call of a model (given in ..., which has priority over that of
+# control = pglmm_control())
+pglmm_call_maxit <- function(object) {
+  env <- environment(formula(object))
+  if (is.null(env)) env <- parent.frame()
+  maxit <- if (!is.null(object$call$maxit)) object$call$maxit else object$call$control
+  maxit <- eval(maxit, env)
+  if (is.list(maxit)) maxit <- maxit$maxit
+  if (is.null(maxit)) pglmm_control()$maxit else maxit
+}
+
+# The fixed effects of the smaller of two nested models must be combinations
+# of those of the larger one (with the difference of the offsets: a reduced model
+# with offset(x) has a slope of x fixed to 1)
+pglmm_check_nested_fixed <- function(small, big) {
+  n <- nrow(big$X)
+  target <- cbind(small$X, rep_len(pglmm_offset(small) - pglmm_offset(big), n))
+  size <- sqrt(colSums(target^2))
+  left <- sqrt(colSums(as.matrix(qr.resid(qr(big$X), target))^2))
+  if (any(left > 1e-6 * size)) {
+    phyr_abort("The models are not nested: the fixed effects (or the offset) of ", deparse1(formula(small)),
+               " are not a special case of those of ", deparse1(formula(big)), ".")
+  }
+  invisible(NULL)
 }
 
 #' @export
@@ -1201,9 +1295,15 @@ pglmm_bayes_ci <- function(object, bnames, vnames, alpha) {
 # fits without the sparse code, with bayes = TRUE, by PQL, with a
 # derivative-free optimizer, or by earlier versions of phyr. start: the
 # starting values of the variances, those of the fit ("default") or its
-# estimates ("fit", with variances at or near zero from the default).
-pglmm_refitter <- function(object, start = c("default", "fit")) {
+# estimates ("fit", with variances at or near zero from the default). status:
+# return a list instead, with the log-likelihood, the convergence code and the
+# message of the optimizer (pglmm_refit_status()). more: with more iterations
+# than the fit.
+pglmm_refitter <- function(object, start = c("default", "fit"), status = FALSE, more = FALSE) {
   start <- match.arg(start)
+  result <- function(logLik, convcode, message) {
+    if (status) pglmm_refit_status(logLik, convcode, message) else logLik
+  }
   sparse.info <- object$sparse
   if (pglmm_is_bayes(object) || is.null(sparse.info$pre) || is.null(sparse.info$sf) || is.null(sparse.info$control)) {
     return(NULL)
@@ -1215,6 +1315,7 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
   setup <- if (is.null(reduced)) pglmm_sparse_with_L(pglmm_fit_setup(object)) else reduced$setup
   REML <- isTRUE(object$REML)
   control.fit <- sparse.info$control
+  if (more) control.fit$maxit <- pglmm_more_iterations(control.fit$maxit)
   X <- object$X
   n <- nrow(X)
   p <- ncol(X)
@@ -1228,8 +1329,9 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
     return(function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
-      pglmm_sv_optim(setup, X, y - offset.values, object$samp_var, sparse.info$sf, sparse.info$pairs, REML, has.resid, s2.init,
-                     control.fit$reltol, control.fit$maxit)$logLik
+      fit <- pglmm_sv_optim(setup, X, y - offset.values, object$samp_var, sparse.info$sf, sparse.info$pairs, REML, has.resid,
+                            s2.init, control.fit$reltol, control.fit$maxit)
+      result(fit$logLik, fit$convcode, fit$conv.msg)
     })
   }
   if (pglmm_engine(object) %in% c("sparse_gaussian", "sparse_sv")) {
@@ -1258,7 +1360,10 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
         pglmm_field_gaussian_optim(pr, fields, sparse.info$sf, sparse.info$pairs, REML, s2.init, control.fit$reltol,
                                    control.fit$maxit, warn = FALSE)
       }
-      const - op$LL
+      # (1e10: the value of pglmm_sparse_LL_value() where the likelihood cannot
+      # be evaluated)
+      if (!is.finite(op$LL) || op$LL >= 1e10) phyr_abort("the likelihood could not be evaluated")
+      result(const - op$LL, op$convcode, op$conv.msg)
     }
   } else if (pglmm_is_laplace(object)) {
     family <- object$family
@@ -1298,7 +1403,11 @@ pglmm_refitter <- function(object, start = c("default", "fit")) {
       lap$spec$check(y, size)
       fit <- pglmm_laplace_fit(lap, sparse.info$sf, sparse.info$pairs, var.init, B.init, REML, control.fit$reltol, control.fit$maxit,
                                cov = FALSE, fields = fields)
-      fit$LL
+      if (fit$convcode == 0 && !fit$md$conv) {
+        result(fit$LL, 1, "the search for the mode of the random effects did not converge")
+      } else {
+        result(fit$LL, fit$convcode, fit$message.opt)
+      }
     }
   } else {
     NULL

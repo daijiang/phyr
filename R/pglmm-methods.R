@@ -127,6 +127,11 @@ formula.communityPGLMM <- function(x, fixed.only = FALSE, ...) {
 #' chi-square test is conservative: for one variance, it is about twice the
 #' correct one (see also [pglmm_profile_LRT()], which halves it).
 #'
+#' The models must be fitted to the same data (observations, response, numbers of
+#' trials, weights and sampling variances), or it is an error. The chi-square test is only valid
+#' for nested models (the smaller one is the larger one with some parameters fixed),
+#' which is not checked; for others, compare their `AIC`.
+#'
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param ... Other models fitted to the same data.
 #' @param refit Refit the REML fits by maximum likelihood when the fixed
@@ -171,6 +176,9 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
   n <- vapply(mods, function(m) nrow(m$X), 1)
   if (length(unique(vapply(mods, function(m) m$family, ""))) > 1) {
     phyr_abort("The models must have the same family.")
+  }
+  if (length(unique(vapply(mods, function(m) family.communityPGLMM(m)$link, ""))) > 1) {
+    phyr_abort("The models must have the same link function (compare the AIC of models with different links).")
   }
   mods <- pglmm_ml_models(mods, refit)
   ll <- lapply(mods, logLik)
@@ -879,14 +887,44 @@ model.frame.communityPGLMM <- function(formula, ...) {
 }
 
 # Models compared by anova() and pglmm_boot_LRT() must be fitted to the same
-# data (the same response and observations)
+# data: the same observations, with the same response, numbers of trials, prior
+# weights and sampling variances (whose likelihoods are otherwise not those of the
+# same data). Binomial responses are compared as numbers of successes and of
+# trials, so that cbind(successes, failures) and proportions with weights are the same.
 pglmm_check_same_data <- function(mods) {
-  n <- vapply(mods, function(m) nrow(m$X), 1)
-  same.y <- all(vapply(mods[-1], function(m) {
-    length(m$Y) == length(mods[[1]]$Y) && isTRUE(all.equal(as.vector(m$Y), as.vector(mods[[1]]$Y)))
-  }, TRUE))
-  if (length(unique(n)) > 1 || !same.y) {
-    phyr_abort("The models must be fitted to the same data (the same response and observations).")
+  one <- mods[[1]]
+  n <- nrow(one$X)
+  # (equal up to the rounding errors of e.g. proportion * trials: counts are
+  # then the same)
+  same <- function(a, b) {
+    a <- as.numeric(a)
+    b <- as.numeric(b)
+    length(a) == length(b) && !anyNA(a) && !anyNA(b) && all(abs(a - b) <= 1e-12 * pmax(abs(a), abs(b)))
+  }
+  value <- function(x, none) if (is.null(x)) rep(none, n) else rep_len(as.numeric(x), n)
+  # positions, in the data given, of the rows that were not used
+  omitted <- function(m) sort(as.integer(m$na.action))
+  n.given <- function(m) nrow(m$X) + length(m$na.action)
+  for (m in mods[-1]) {
+    different <- if (nrow(m$X) != n) {
+      "observations"
+    } else if (n.given(m) == n.given(one) && !identical(omitted(m), omitted(one))) {
+      "observations (other rows have missing values)"
+    } else if (!same(m$Y, one$Y)) {
+      "response"
+    } else if (pglmm_trials_family(m$family) != pglmm_trials_family(one$family)) {
+      NULL # (other families: an error of anova())
+    } else if (pglmm_trials_family(m$family)) {
+      if (!same(value(pglmm_binomial_size(m), 1), value(pglmm_binomial_size(one), 1))) "numbers of trials"
+    } else if (!same(value(m$prior.weights, 1), value(one$prior.weights, 1))) {
+      "weights"
+    } else if (!same(value(m$samp_var, 0), value(one$samp_var, 0))) {
+      "sampling variances (samp_var)"
+    }
+    if (!is.null(different)) {
+      phyr_abort("The models must be fitted to the same data (the same response and observations): they have different ",
+                 different, ".")
+    }
   }
   invisible(NULL)
 }

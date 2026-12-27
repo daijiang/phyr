@@ -385,3 +385,49 @@ test_that("a tip with a branch of length zero has the value of its node", {
   }
   expect_gt(n.regular, 20)
 })
+
+test_that("the highest of several maxima in sig2 is used, and sig2 can be zero", {
+  tr <- ape::read.tree(text = "((t1:0.5,t2:0.5):0.5,((t3:0.6,t4:0.6):0.2,(t5:0.7,t6:0.7):0.1):0.2);")
+  x <- setNames(c(-0.457, -0.322, -0.339, 5.635, 0.065, 1.622), tr$tip.label)
+  se <- setNames(c(0.162, 0.0987, 0.347, 1.8, 0.610, 0.564), tr$tip.label)
+  ll0 <- function(s2) dense_loglik(x, diag(s2 + se^2))
+  best <- optimize(ll0, c(0.1, 2), maximum = TRUE, tol = 1e-8)
+  fit <- phylo_signal(x, tr, se = se)
+  # (it stopped at sig2 = 0, with a log-likelihood of ll0(0) = -11.76)
+  expect_equal(fit$logL0, best$objective, tolerance = 1e-8)
+  expect_equal(fit$logL, dense_loglik(x, dense_V_lambda(ape::vcv(tr), fit$sig2, fit$lambda, se)), tolerance = 1e-8)
+  expect_gte(fit$logL, fit$logL0)
+  # no variation beyond the measurement errors
+  set.seed(1)
+  se <- setNames(rep(1, 6), tr$tip.label)
+  x <- setNames(rnorm(6, 0, 0.1), tr$tip.label)
+  fit <- phylo_signal(x, tr, se = se)
+  expect_equal(fit[c("lambda", "sig2", "LR", "P")], list(lambda = 0, sig2 = 0, LR = 0, P = 1))
+  expect_equal(fit$logL, dense_loglik(x, diag(6)))
+  expect_true(is.finite(phylo_signal(x, tr, se = se, method = "K", nsim = 9)$K))
+  # one species without measurement error: the likelihood has no limit as sig2 goes to zero
+  se[2] <- 0
+  x <- setNames(c(-1, 0.5, 2, 1, -2, 0.3) * 3, tr$tip.label)
+  expect_gt(phylo_signal(x, tr, se = se)$sig2, 0.1)
+})
+
+test_that("the K of the randomizations (without se) are those of the permuted traits", {
+  set.seed(7)
+  for (tr in list(ape::rtree(30), ape::di2multi(ape::rcoal(30), tol = 0.05))) {
+    x <- setNames(rnorm(30), tr$tip.label)
+    set.seed(2)
+    fit <- phylo_signal(x, tr, method = "K", nsim = 20)
+    seed <- .Random.seed
+    set.seed(2)
+    y <- unname(x[tr$tip.label])
+    K <- vapply(1:20, function(i) {
+      phylo_signal(setNames(y[sample.int(30)], tr$tip.label), tr, method = "K", test = FALSE)$K
+    }, 0)
+    expect_identical(.Random.seed, seed)
+    expect_equal(fit$sim_K, K, tolerance = 1e-10)
+  }
+  # a star phylogeny: K is 1 for all the permutations (up to rounding errors)
+  star <- ape::stree(30)
+  star$edge.length <- rep(1, 30)
+  expect_equal(phylo_signal(setNames(rnorm(30), star$tip.label), star, method = "K", nsim = 50)$P, 1)
+})

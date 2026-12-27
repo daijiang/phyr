@@ -46,11 +46,22 @@
 #' internal node (slightly above 1 for most trees, 1 for a star phylogeny); for a
 #' tree that is not ultrametric, it is 1 (as in \code{phytools::phylosig()}).
 #'
+#' With \code{se}, the likelihood can have several local maxima in \eqn{\sigma^2};
+#' the highest one is used. \eqn{\sigma^2} is zero when the measurement errors
+#' explain all the variation: \eqn{\lambda} then has no effect on the likelihood,
+#' and is given as zero.
+#'
+#' The P-value for lambda is that of a chi-square distribution with one degree of
+#' freedom, as in \code{phytools::phylosig()}. As lambda = 0 is at the limit of
+#' its range, it is conservative (about twice that of the mixture of
+#' distributions with 0 and 1 degrees of freedom).
+#'
 #' For K, \eqn{\sigma^2} of \eqn{V = \sigma^2 C + diag(se^2)} is estimated by
 #' maximum likelihood, multiplied by \eqn{n/(n-1)}, and K is computed from
 #' \eqn{V} as in Blomberg et al. (2003), following \code{phytools::phylosig()}.
 #' Without \code{se}, \eqn{\sigma^2} cancels and K is the usual Blomberg's K.
-#' The P-value is \eqn{(1 + \#\{K_{sim} \ge K\}) / (nsim + 1)}.
+#' The P-value is \eqn{(1 + \#\{K_{sim} \ge K\}) / (nsim + 1)}, with values equal up
+#' to rounding errors counted as ties (for a star phylogeny, all of them: P = 1).
 #' @return An object of class "phylo_signal": a list with, for lambda,
 #'   \code{lambda}, \code{sig2}, \code{logL}, and with \code{test = TRUE}
 #'   \code{logL0} (lambda = 0), \code{LR} and \code{P}; for K, \code{K},
@@ -332,34 +343,52 @@ ps_profile_sig2 <- function(pr, s1, d1) {
     ll <- ps_loglik(ps_tp(pr, sig2 * s1, sig2 * d1 + pr$se2), n)
     if (is.finite(ll)) -ll else .Machine$double.xmax
   }
-  # Search log(sig2) between two scales: var(y) / mean(h), and the GLS sig2 of
-  # V1 without measurement error (phytools' upper end, usually above the
-  # estimate). The search goes well below the smaller one, where measurement
-  # error explains all variation, and a little above the larger one. When V1 is
+  # The likelihood can have several local maxima in sig2 when the measurement
+  # errors differ among species (some explained by the errors alone, others not):
+  # it is computed on a grid of log(sig2) with steps of about 1 (it changes
+  # smoothly at this scale, as sig2 h / (sig2 h + se2)), each local maximum of the
+  # grid is refined, and the best is kept. The grid covers three scales:
+  # var(y) / mean(h), the GLS sig2 of V1 without measurement error (phytools' upper
+  # end, usually above the estimate), and the smallest measurement error
+  # relative to the height, well below which sig2 has no effect. When V1 is
   # singular or nearly so (lambda at its maximum) its GLS sig2 is missing or
-  # huge, which only widens the interval. If the optimum lands on an end, the
-  # interval moves past it.
+  # huge, which only widens the grid. If the maximum is at the upper end, the
+  # grid is extended.
   ref <- log(max(stats::var(pr$y) / mean(pr$h), .Machine$double.eps))
   tp0 <- ps_tp(pr, s1, d1)
   gls <- if (anyNA(tp0)) NA else ps_quad(tp0) / n
   ref_gls <- if (is.finite(gls) && gls > 0) log(gls) else ref
-  lo <- min(ref, ref_gls) - 25
-  hi <- max(ref, ref_gls) + 2
-  for (k in 1:10) {
-    fit <- stats::optimise(nll, interval = c(lo, hi), tol = 1e-10)
-    if (fit$minimum > hi - 1e-3) {
-      lo <- hi - 1
-      hi <- hi + 10
-    } else if (fit$minimum < lo + 1e-3 && k == 1) {
-      # optimum at the bottom: measurement error explains all variation, or
-      # the scale is far off; look once more below
-      hi <- lo + 1
-      lo <- lo - 25
-    } else {
-      break
-    }
+  positive <- pr$se2 > 0
+  ref_se <- log(min(pr$se2[positive]) / max(pr$h))
+  low <- min(ref, ref_gls)
+  ls <- seq(max(min(low, ref_se) - 7, low - 25), max(ref, ref_gls) + 2, by = 1)
+  value <- vapply(ls, nll, 0)
+  k <- length(ls)
+  while (which.min(value) == k && k < 150) {
+    ls <- c(ls, ls[k] + 1)
+    value <- c(value, nll(ls[k + 1]))
+    k <- k + 1
   }
-  c(-fit$objective, exp(fit$minimum))
+  inner <- which(value[-c(1, k)] <= value[-c(k - 1, k)] & value[-c(1, k)] <= value[-(1:2)]) + 1
+  best <- c(-Inf, NA)
+  for (i in inner) {
+    if (value[i] == .Machine$double.xmax) next
+    fit <- stats::optimise(nll, interval = ls[c(i - 1, i + 1)], tol = 1e-10)
+    if (-fit$objective > best[1]) best <- c(-fit$objective, exp(fit$minimum))
+  }
+  if (all(positive)) {
+    # sig2 = 0: measurement error explains all the variation
+    ll0 <- ps_loglik(ps_tp(pr, 0, pr$se2), n)
+    if (ll0 >= best[1]) best <- c(ll0, 0)
+  } else if (best[1] == -Inf) {
+    # (with species without measurement error, the covariance is singular
+    # for sig2 = 0, and the likelihood can increase without limit towards it, e.g. with
+    # only one such species: the ends of the grid are used only if there is
+    # no maximum inside)
+    i <- which.min(value)
+    if (value[i] < .Machine$double.xmax) best <- c(-value[i], exp(ls[i]))
+  }
+  best
 }
 
 ps_lambda <- function(pr, test) {
@@ -388,7 +417,9 @@ ps_lambda <- function(pr, test) {
     ll <- prof(l)[1]
     if (is.finite(ll)) -ll else .Machine$double.xmax
   }, interval = c(lo, hi), tol = 1e-10)
-  if (-fit$objective >= gl[i]) {
+  # (not if equal: with sig2 = 0, the likelihood does not depend on lambda, and
+  # the first value of the grid, 0, is kept)
+  if (-fit$objective > gl[i]) {
     lambda <- fit$minimum
   } else {
     lambda <- grid[i]
@@ -438,7 +469,9 @@ ps_K <- function(pr, test, nsim) {
       o <- sample.int(n)
       K_one(pr$y[o], pr$se2[o])[["K"]]
     }, numeric(1))
-    out$P <- (1 + sum(sim_K >= out$K)) / (nsim + 1)
+    # (equal up to rounding errors: a tie, e.g. all of them for a star
+    # phylogeny, or permutations of the tips of a polytomy)
+    out$P <- (1 + sum(sim_K >= out$K * (1 - 1e-8))) / (nsim + 1)
     out$sim_K <- sim_K
   }
   out

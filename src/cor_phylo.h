@@ -291,6 +291,59 @@ inline arma::mat pow_mat(const double& a, const arma::mat& b) {
   return arma::exp(b * std::log(a));
 }
 
+// The factor of the shared history of the OU transform,
+//   S = (1 - p^h) / (1 - p), p = d_i d_j,
+// for the (symmetric) matrix h, and its derivative in p (if dS is not null).
+// 1 - p and 1 - p^h lose their digits near p = 1 (Brownian motion), where the
+// limits are S = h and dS/dp = h (h - 1) / 2: with u = log(p), S =
+// expm1(h u) / expm1(u), and close to p = 1, both are the binomial series
+//   S = sum_{k >= 1} choose(h, k) (p - 1)^(k - 1).
+inline arma::mat shared_factor(const double& p, const arma::mat& h,
+                               arma::mat* dS = nullptr) {
+  const uint_t n = h.n_rows;
+  arma::mat S(n, n);
+  if (dS) dS->set_size(n, n);
+  const double e = p - 1;
+  const double u = std::log(p);
+  const double den = std::expm1(u);
+  // (|log p| is 0.1 or more in most evaluations, where there is no
+  // cancellation and exp() is faster than expm1())
+  const bool far = std::abs(u) > 0.1;
+  for (uint_t l = 0; l < n; l++) {
+    for (uint_t k = l; k < n; k++) {
+      const double hk = h(k, l);
+      double s, ds = 0;
+      if (!(p > 0)) {
+        // the limit p = 0 (not reached by the optimizers: d > 0)
+        s = hk > 0 ? 1 : 0;
+        ds = hk > 1 ? 1 : 0;
+      } else if (std::abs(e) * std::max(1.0, hk) < 0.01) {
+        // (the terms decrease by a factor of 0.01 or less)
+        double term = hk; // choose(h, m) e^(m - 1)
+        double dterm = hk * (hk - 1) / 2; // choose(h, m + 1) e^(m - 1)
+        s = 0;
+        for (int m = 1; m <= 9; m++) {
+          s += term;
+          ds += m * dterm;
+          term *= e * (hk - m) / (m + 1);
+          dterm *= e * (hk - m - 1) / (m + 2);
+        }
+      } else {
+        const double w1 = far ? std::exp(hk * u) - 1 : std::expm1(hk * u); // p^h - 1
+        s = w1 / den;
+        if (dS) ds = (hk * (w1 + 1) / p - s) / den;
+      }
+      S(k, l) = s;
+      S(l, k) = s;
+      if (dS) {
+        (*dS)(k, l) = ds;
+        (*dS)(l, k) = ds;
+      }
+    }
+  }
+  return S;
+}
+
 // OU transform: block (i, j) of C, for variates i and j, is
 //   R(i, j) d_i^tau % (d_j^tau)' % (1 - (d_i d_j)^Vphy) / (1 - d_i d_j).
 // d_i^tau is computed once per variate, and C is symmetric (tau' for d_j, and
@@ -303,23 +356,20 @@ inline arma::mat make_C(const uint_t& n, const uint_t& p,
   arma::mat C(p * n, p * n);
   std::vector<arma::mat> dtau(p);
   for (uint_t i = 0; i < p; i++) dtau[i] = pow_mat(d(i), tau);
-  arma::mat w;
+  arma::mat S;
   for (uint_t i = 0; i < p; i++) {
     for (uint_t j = i; j < p; j++) {
       const arma::mat& x = dtau[i];
       const arma::mat& y = dtau[j];  // used transposed
       const double dd = d(i) * d(j);
-      const double den = 1 - dd;
       const double r = R(i, j);
-      w = pow_mat(dd, Vphy);
+      S = shared_factor(dd, Vphy);
       for (uint_t ll = 0; ll < n; ll++) {
         const double* xl = x.colptr(ll);
-        const double* wl = w.colptr(ll);
+        const double* Sl = S.colptr(ll);
         double* Cl = C.colptr(n * j + ll) + n * i;
         for (uint_t kk = 0; kk < n; kk++) {
-          double c = xl[kk] * y(ll, kk) * (1 - wl[kk]);
-          c /= den;
-          c *= r;
+          const double c = xl[kk] * y(ll, kk) * Sl[kk] * r;
           Cl[kk] = c;
           C(n * j + ll, n * i + kk) = c;
         }

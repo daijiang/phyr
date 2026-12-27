@@ -133,10 +133,9 @@ double cor_phylo_LL(NumericVector par,
    K(i, j) = sum(P_ij % H_ij) - a_i' H_ij a_j
  the derivative in R(i, j) (each block counted once) is 0.5 K(i, j), and with
  R = L'L that in L is L K (lower triangle, in the order of par). The
- derivative of H_ij in d_i is, elementwise (x = d_i^tau, y = d_j^tau,
- w = (d_i d_j)^Vphy, den = 1 - d_i d_j),
-   x % y' % [tau / d_i (1 - w) / den - Vphy % w / (d_i den) + (1 - w) d_j / den^2]
- (without a division by 1 - w, which is 0 for tips without shared history),
+ derivative of H_ij = x % y' % S in d_i is, elementwise (x = d_i^tau,
+ y = d_j^tau, S = shared_factor(d_i d_j) and dS its derivative),
+   x % y' % [tau / d_i % S + d_j dS]
  and that in d_j the same with tau', d_j and d_i swapped. The derivatives in
  d are multiplied by dd/dpar (make_d()). Where cor_phylo_LL() returns its
  huge value, the gradient is zero.
@@ -195,10 +194,10 @@ NumericVector cor_phylo_LL_grad(NumericVector par,
       const arma::mat& x = dtau[i];
       const arma::mat yt = dtau[j].t();
       const double dd = d(i) * d(j);
-      const double den = 1 - dd;
-      const arma::mat w = pow_mat(dd, Vphy);
+      arma::mat dS;
+      const arma::mat S = shared_factor(dd, Vphy, &dS);
       const arma::mat xy = x % yt;
-      const arma::mat H = xy % (1 - w) / den;
+      const arma::mat H = xy % S;
       const arma::mat Pij = P.submat(n * i, n * j, n * i + n - 1, n * j + n - 1);
       const arma::vec ai = a.subvec(n * i, n * i + n - 1);
       const arma::vec aj = a.subvec(n * j, n * j + n - 1);
@@ -206,9 +205,8 @@ NumericVector cor_phylo_LL_grad(NumericVector par,
       K(i, j) = kij;
       K(j, i) = kij;
       // derivatives of H in d_i and d_j
-      const arma::mat common = - Vphy % w / den;
-      arma::mat Di = xy % (tau % (1 - w) / (d(i) * den) + common / d(i) + (1 - w) * d(j) / (den * den));
-      arma::mat Dj = xy % (tau.t() % (1 - w) / (d(j) * den) + common / d(j) + (1 - w) * d(i) / (den * den));
+      arma::mat Di = xy % (tau % S / d(i) + d(j) * dS);
+      arma::mat Dj = xy % (tau.t() % S / d(j) + d(i) * dS);
       const double r_ij = R(i, j);
       if (i == j) {
         arma::mat D = Di + Dj;
@@ -600,7 +598,11 @@ LogLikInfo::LogLikInfo(const arma::mat& X,
   val = std::exp(val / n);
   Vphy /= val;
   
-  tau = arma::vec(n, arma::fill::ones) * Vphy.diag().t() - Vphy;
+  // tau(k, l): from the common ancestor of species k and l to species k (the
+  // row), the time over which the variate of k (d_i in block (i, j), see
+  // make_C()) evolves independently; it differs from tau(l, k) when the tips
+  // have different heights
+  tau = Vphy.diag() * arma::ones<arma::rowvec>(n) - Vphy;
   
   set_data(X, U, M, true, "model fitting");
 

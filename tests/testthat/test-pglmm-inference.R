@@ -248,7 +248,7 @@ test_that("pglmm_boot_LRT() gives the first error of the refits that failed", {
   n <- 0
   local_mocked_bindings(pglmm_refitter = function(...) function(y) {
     n <<- n + 1
-    if (n == 1) stop("only the first one fails") else 0
+    if (n == 1) stop("only the first one fails") else list(logLik = 0, convcode = 0)
   })
   expect_warning(t1 <- pglmm_boot_LRT(g1, g0, nsim = 9, seed = 1),
                  "1 of the 9 simulated data sets.*The first error: only the first one fails")
@@ -329,3 +329,102 @@ test_that("simulate() with newdata uses the prior weights of gaussian fits", {
   expect_warning(simulate(m, nsim = 2, newdata = d[1:2, c("sp", "x")], re.form = NULL), "prior weights")
 })
 
+test_that("pglmm_profile_LRT(): offsets of dense fits, and the check of re.number", {
+  set.seed(134)
+  d <- data.frame(g = factor(rep(1:20, each = 6)), x = rnorm(120), o = rnorm(120, sd = 4))
+  d$y <- rnorm(20)[d$g] + 0.4 * d$x + rnorm(120)
+  d$z <- d$y + d$o
+  for (REML in c(FALSE, TRUE)) {
+    a <- qpglmm(y ~ x + (1 | g), d, sparse = FALSE, REML = REML)
+    b <- qpglmm(z ~ x + offset(o) + (1 | g), d, sparse = FALSE, REML = REML)
+    # (it was 0 with the offset)
+    ref <- 2 * (a$logLik - as.numeric(logLik(lm(y ~ x, d), REML = REML)))
+    expect_equal(pglmm_profile_LRT(a, 1)$LR, ref, tolerance = 1e-6)
+    expect_equal(pglmm_profile_LRT(b, 1)$LR, ref, tolerance = 1e-6)
+  }
+  for (k in list(c(1, 1), "1", TRUE, 1.5, Inf, NA, 2)) expect_error(pglmm_profile_LRT(a, k), "different positions")
+})
+
+test_that("anova() and pglmm_boot_LRT() stop for models of different data", {
+  set.seed(3)
+  d <- data.frame(g = factor(rep(1:15, each = 8)), x = rnorm(120), n1 = 8, n2 = 16, w = runif(120))
+  d$k <- rbinom(120, 8, plogis(rnorm(15)[d$g]))
+  d$p <- d$k / 8
+  d$y <- rnorm(15)[d$g] + rnorm(120)
+  d$b <- as.integer(d$k > 4)
+  b0 <- qpglmm(cbind(k, n1 - k) ~ 1 + (1 | g), d, family = "binomial")
+  # the numbers of trials (it was accepted, with p < 1e-13)
+  b2 <- qpglmm(cbind(k, n2 - k) ~ x + (1 | g), d, family = "binomial")
+  expect_error(anova(b0, b2), "numbers of trials")
+  expect_error(pglmm_boot_LRT(b0, b2, nsim = 2), "numbers of trials")
+  # the same data as proportions with weights
+  b1 <- qpglmm(p ~ x + (1 | g), d, family = "binomial", weights = n1)
+  bc <- qpglmm(cbind(k, n1 - k) ~ x + (1 | g), d, family = "binomial")
+  expect_equal(anova(b0, b1)$Chisq, anova(b0, bc)$Chisq, tolerance = 1e-6)
+  # one success more
+  d2 <- d
+  d2$k[1] <- d2$k[1] - 1
+  expect_error(anova(b0, qpglmm(cbind(k, n1 - k) ~ x + (1 | g), d2, family = "binomial")), "response")
+  # links, weights, sampling variances
+  l0 <- qpglmm(b ~ 1 + (1 | g), d, family = "binomial")
+  expect_error(anova(l0, qpglmm(b ~ x + (1 | g), d, family = binomial("probit"))), "same link")
+  g0 <- qpglmm(y ~ 1 + (1 | g), d)
+  expect_error(anova(g0, qpglmm(y ~ x + (1 | g), d, weights = w)), "weights")
+  expect_s3_class(anova(g0, qpglmm(y ~ x + (1 | g), d, weights = rep(1, 120))), "anova")
+  expect_error(anova(g0, qpglmm(y ~ x + (1 | g), d, samp_var = w)), "sampling variances")
+  # the same numbers of rows and responses, but other rows left out
+  d$b[1:4] <- 1L
+  d$x1 <- d$x2 <- d$x
+  d$x1[2] <- NA
+  d$x2[3] <- NA
+  expect_error(anova(qpglmm(b ~ x1 + (1 | g), d, family = "binomial"), qpglmm(b ~ x2 + (1 | g), d, family = "binomial")),
+               "other rows have missing values")
+})
+
+test_that("pglmm_boot_LRT() stops for fixed effects that are not nested", {
+  set.seed(5)
+  d <- data.frame(g = factor(rep(1:10, each = 5)), x = rnorm(50), z = rnorm(50))
+  d$y <- rnorm(10)[d$g] + rnorm(50)
+  m2 <- qpglmm(y ~ x + z + (1 | g), d)
+  expect_error(pglmm_boot_LRT(m2, qpglmm(y ~ I(x^2) + (1 | g), d), nsim = 2), "not nested")
+  # a combination of the covariates, and a slope fixed to 1 by an offset, are
+  expect_s3_class(pglmm_boot_LRT(m2, qpglmm(y ~ I(x + z) + (1 | g), d), nsim = 2, seed = 1), "pglmm_boot_LRT")
+  expect_s3_class(pglmm_boot_LRT(m2, qpglmm(y ~ z + offset(x) + (1 | g), d), nsim = 2, seed = 1), "pglmm_boot_LRT")
+})
+
+test_that("pglmm_boot_LRT(): refits that do not converge are fitted again, or count as failed", {
+  st <- function(ll, code) function(k) list(logLik = ll, convcode = code, message = "limit")
+  refit <- function(first, second) function(retry) if (retry) second else first
+  bad <- function(...) stop("no second fit")
+  check <- pglmm_refit_checked
+  expect_equal(check(refit(st(-5, 0), bad), 1)$logLik, -5)
+  # not converged: the second fit
+  expect_equal(check(refit(st(-9, 1), st(-5, 0)), 1)$logLik, -5)
+  expect_error(check(refit(st(-9, 1), st(-5, 1)), 1), "did not converge \\(limit\\)")
+  expect_error(check(refit(st(-9, 1), bad), 1), "did not converge")
+  # the same maximum from two starting values
+  expect_equal(check(refit(st(-5, 1), st(-5 + 1e-6, 1)), 1)$logLik, -5, tolerance = 1e-5)
+  # a log-likelihood lower than that of the smaller model: the best of two fits
+  expect_equal(check(refit(st(-9, 0), st(-5, 0)), 1, at.least = -6)$logLik, -5)
+  expect_equal(check(refit(st(-9, 0), bad), 1, at.least = -6)$logLik, -9)
+  expect_equal(check(refit(st(-9, 0), st(Inf, 1)), 1, at.least = -6)$logLik, -9)
+  expect_equal(pglmm_refit_status(Inf, 0)$convcode, 1)
+
+  # the fits of the two paths, with one iteration at first: the same statistics
+  # as those of converged fits
+  b <- boot_data()
+  fit <- function(f, ...) qpglmm(f, data = b$d, REML = FALSE, ...)
+  f1 <- y ~ x + (1 | sp) + (1 | site)
+  f0 <- y ~ 1 + (1 | sp) + (1 | site)
+  ref <- pglmm_boot_LRT(fit(f1), fit(f0), nsim = 5, seed = 1)
+  m1 <- fit(f1, maxit = 1)
+  m0 <- fit(f0, maxit = 1)
+  expect_true(m1$convcode != 0)
+  for (fast in c(TRUE, FALSE)) {
+    withr::with_options(list(phyr.fast_refit = fast), {
+      b1 <- pglmm_boot_LRT(m1, m0, nsim = 5, seed = 1)
+    })
+    expect_equal(b1$n.failed, 0)
+    expect_true(all(is.finite(b1$stat.sim)))
+  }
+})

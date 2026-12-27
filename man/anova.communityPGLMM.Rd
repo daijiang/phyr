@@ -38,6 +38,11 @@ When the models differ by the variance of a random term, the null value (a
 variance of zero) is at the boundary of its range, and the p-value of the
 chi-square test is conservative: for one variance, it is about twice the
 correct one (see also \code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}}, which halves it).
+
+The models must be fitted to the same data (observations, response, numbers of
+trials, weights and sampling variances), or it is an error. The chi-square test is only valid
+for nested models (the smaller one is the larger one with some parameters fixed),
+which is not checked; for others, compare their \code{AIC}.
 }
 \examples{
 # community data: abundance of each species at each site

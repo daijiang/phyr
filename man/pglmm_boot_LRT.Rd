@@ -32,8 +32,9 @@ An object of class \code{pglmm_boot_LRT}, a list with the observed
 likelihood ratio statistic (\code{stat}), its degrees of freedom (\code{df}), the
 p-values of the chi-square test (\code{p.chisq}) and of the bootstrap
 (\code{p.boot}), the simulated statistics (\code{stat.sim}), and the number of
-simulated data sets for which a model could not be fitted (\code{n.failed},
-left out of the p-value).
+simulated data sets for which a model could not be fitted, or did not
+converge (\code{n.failed}, left out of the p-value, whose denominator is
+\code{nsim - n.failed + 1}).
 }
 \description{
 Compares two nested models fitted by \code{\link[=pglmm]{pglmm()}} (or \code{\link[=pglmm_compare]{pglmm_compare()}}) with a
@@ -60,7 +61,8 @@ chi-square test is conservative.
 As with \code{\link[=anova]{anova()}}, models fitted with \code{REML = TRUE} that differ in their
 fixed effects are refitted by maximum likelihood first. The models must
 have been fitted with \code{bayes = FALSE} (and the families other than gaussian
-with \code{method = "Laplace"}, the default) to the same data, and from a call
+with \code{method = "Laplace"}, the default) to the same data (the same
+observations, response, numbers of trials, weights and sampling variances), and from a call
 that can be evaluated again (their data in the environment of their
 formula, as for \code{\link[=update]{update()}}). Simulations ignore the prior weights that
 multiply the log-likelihood (of the poisson, negative binomial, Gamma, beta
@@ -69,6 +71,14 @@ binomial families are numbers of trials, which are kept), as
 \code{\link[=simulate.communityPGLMM]{simulate.communityPGLMM()}}. The test is not available yet for models with
 repulsion fitted with \code{sparse = TRUE} or \code{method = "Laplace"}, whose random
 effects cannot be simulated anew.
+
+The models must be nested: the smaller one is the larger one with some
+parameters fixed. This is checked for the fixed effects (and offsets) only; it is
+up to you for the random terms.
+
+The refits whose optimizer did not converge are fitted again from other starting
+values, with more iterations. Those that still did not converge count as failed, and
+are left out of the p-value.
 }
 \examples{
 \donttest{

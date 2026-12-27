@@ -532,7 +532,7 @@ test_that("the log-likelihood of cor_phylo() is that of the data (not of the sta
                     x2 = 1 + 0.5 * u + Z[n + 1:n] / 4 + rnorm(n, 0, 0.3), u = 10 * u)
   V0 <- C / max(C)
   V0 <- V0 / exp(determinant(V0)$modulus[1] / n)
-  tau <- matrix(1, n, 1) %*% diag(V0) - V0
+  tau <- diag(V0) - V0
   X <- c(dat$x1, dat$x2)
   UU <- cbind(rep(1:0, each = n), rep(0:1, each = n), c(rep(0, n), dat$u))
   nll <- function(par, REML) {
@@ -699,4 +699,74 @@ test_that("cor_phylo(): variates and species of different lengths, duplicated ti
   expect_error(cor_phylo(~ a + b, phy$tip.label, phy, data = as.data.frame(X)), "11 rows")
   phy$tip.label[2] <- phy$tip.label[1]
   expect_error(cor_phylo(X[1:9, ], phy$tip.label[-1], phy), "duplicated tip labels")
+})
+
+test_that("the covariance of cor_phylo() is that of the process along the branches", {
+  # innovations at each step of the branches (the first step of a and b is
+  # shared), on a tree whose tips have different heights
+  V <- ape::vcv(ape::read.tree(text = "((a:1,b:4):1,c:1);"))
+  tau <- diag(V) - V
+  x <- matrix(c(1, 3, 4, 1, -2, 2))
+  X <- kronecker(diag(2), matrix(1, 3, 1))
+  ll <- function(d, r, grad = FALSE) {
+    f <- if (grad) cor_phylo_LL_grad else cor_phylo_LL
+    f(c(sqrt(1 - r^2), r, 1, log(d)), x, X, matrix(0, 6, 1), V, tau, FALSE, FALSE, 0, FALSE, 1e-10)
+  }
+  direct <- function(d, r) {
+    steps <- function(d) rbind(c(d, 1, 0, 0, 0, 0, 0), c(d^4, 0, d^3, d^2, d, 1, 0), c(0, 0, 0, 0, 0, 0, 1))
+    B <- as.matrix(Matrix::bdiag(steps(d[1]), steps(d[2])))
+    C <- B %*% kronecker(matrix(c(1, r, r, 1), 2), diag(7)) %*% t(B)
+    W <- solve(C)
+    h <- x - X %*% solve(t(X) %*% W %*% X, t(X) %*% W %*% x)
+    0.5 * (as.numeric(determinant(C)$modulus) + sum(h * (W %*% h)))
+  }
+  # (d1 d2 = 1: Brownian motion, or its limit, which had no value)
+  for (d in list(c(0.2, 0.95), c(0.7, 0.7), c(1, 1), c(0.5, 2), c(1.2, 1.1), c(0.9, 1.05), c(1 + 1e-9, 1))) {
+    for (r in c(0.5, 0.9)) {
+      expect_equal(ll(d, r), direct(d, r), tolerance = 1e-9)
+      num <- vapply(1:2, function(i) {
+        e <- replace(c(0, 0), i, 1e-5)
+        (direct(d * exp(e), r) - direct(d * exp(-e), r)) / 2e-5
+      }, 0)
+      expect_equal(ll(d, r, TRUE)[4:5], num, tolerance = 1e-6)
+    }
+  }
+})
+
+test_that("the decay times of cor_phylo() are those of each species (tips of different heights)", {
+  # (as in the constructor of the fits: logLik at the estimates by brute force)
+  set.seed(12)
+  phy <- ape::rtree(25)
+  L <- t(chol(ape::vcv(phy)))
+  e <- drop(L %*% rnorm(25))
+  d <- data.frame(sp = phy$tip.label, a = e + rnorm(25, 0, 0.5), b = 0.5 * e + drop(L %*% rnorm(25)))
+  m <- cor_phylo(~ a + b, ~ sp, phy, data = d, REML = FALSE)
+  V <- ape::vcv(phy)
+  V <- V / max(V)
+  V <- V / exp(determinant(V)$modulus[1] / 25)
+  tau <- diag(V) - V
+  D <- m$d[, 1]
+  C <- function(i, j) D[i]^tau * t(D[j]^tau) * (1 - (D[i] * D[j])^V) / (1 - D[i] * D[j])
+  nll <- function(par) {
+    S <- crossprod(matrix(c(par[1:2], 0, par[3]), 2))
+    W <- rbind(cbind(S[1, 1] * C(1, 1), S[1, 2] * C(1, 2)), cbind(S[1, 2] * C(2, 1), S[2, 2] * C(2, 2)))
+    U <- tryCatch(chol(W), error = function(e) NULL)
+    if (is.null(U)) return(1e10)
+    z <- backsolve(U, c(d$a, d$b), transpose = TRUE)
+    X <- backsolve(U, kronecker(diag(2), matrix(1, 25, 1)), transpose = TRUE)
+    sum(log(diag(U))) + 0.5 * sum(qr.resid(qr(X), z)^2) + 25 * log(2 * pi)
+  }
+  best <- min(vapply(c(-0.5, 0.5), function(s) {
+    o <- optim(c(1, s, 1), nll, control = list(maxit = 5000, reltol = 1e-13))
+    optim(o$par, nll, control = list(maxit = 5000, reltol = 1e-13))$value
+  }, 0))
+  expect_equal(m$logLik, -best, tolerance = 1e-5)
+})
+
+test_that("the simulator of the tests has the correlations requested", {
+  none <- list(NULL, NULL)
+  for (r in c(-0.5, 0, 0.5)) {
+    s <- sim_cor_phylo_variates(10, r, c(0.7, 0.7), matrix(0, 10, 2), U_means = none, U_sds = none, B = none)
+    expect_equal(cov2cor(tcrossprod(s$iD))[1, 11], r)
+  }
 })

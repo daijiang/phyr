@@ -218,7 +218,7 @@ confint(fit)
 
 ## Comparing models
 
-`anova()` compares nested models with likelihood ratio tests. Models with different fixed effects fitted with `REML = TRUE` are refitted by maximum likelihood. When the models differ by a variance, the p-value is conservative (a variance of zero is at the boundary of its range); `pglmm_profile_LRT()` tests a random term with the p-value halved.
+`anova()` compares nested models with likelihood ratio tests. Models with different fixed effects fitted with `REML = TRUE` are refitted by maximum likelihood. When the models differ by a variance, the p-value is conservative (a variance of zero is at the boundary of its range); `pglmm_profile_LRT()` tests a random term with the p-value halved. The models must be nested, and fitted to the same data (observations, response, numbers of trials, and weights): other data are an error.
 
 ```{r anova, eval = TRUE}
 fit0 <- pglmm(y ~ x + (1 | sp) + (1 | site), data = d)
@@ -226,7 +226,7 @@ anova(fit0, fit)
 pglmm_profile_LRT(fit, re.number = which(names(fit$ss) == "1|sp__"))
 ```
 
-These tests rely on the chi-square distribution of the likelihood ratio, which can be a poor approximation with few levels of the random terms or few effectively independent species: in simulations of binary data with phylogenetic signal (100 species, 15 sites), the Wald test of a fixed effect rejected a true null hypothesis in about 9% of the data sets and the likelihood ratio test of `anova()` in about 11%, instead of 5%. `pglmm_boot_LRT()` gives a parametric bootstrap test instead (as `pbkrtest::PBmodcomp()`), from refits of both models to responses simulated from the smaller one; it rejected the true null hypothesis in 4% of the data sets:
+These tests rely on the chi-square distribution of the likelihood ratio, which can be a poor approximation with few levels of the random terms or few effectively independent species: in simulations of binary data with phylogenetic signal (100 species, 15 sites), the Wald test of a fixed effect rejected a true null hypothesis in about 9% of the data sets and the likelihood ratio test of `anova()` in about 11%, instead of 5%. `pglmm_boot_LRT()` gives a parametric bootstrap test instead (as `pbkrtest::PBmodcomp()`), from refits of both models to responses simulated from the smaller one; it rejected the true null hypothesis in 4% of the data sets. It is also the test to use for several variances at once, for which the p-value of `pglmm_profile_LRT()` is approximate. Refits that do not converge are tried again from other starting values, and left out of the p-value if they still fail (`n.failed`):
 
 ```{r boot}
 fit_x0 <- pglmm(y ~ 1 + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
