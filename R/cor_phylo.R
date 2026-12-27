@@ -36,6 +36,10 @@ get_Vphy <- function(phy) {
       phyr_abort("\nThe input phylogeny has no tip labels.")
     }
     phy$tip.label <- paste(phy$tip.label)
+    if (anyDuplicated(phy$tip.label)) {
+      phyr_abort("\nThe input phylogeny has duplicated tip labels: ",
+                 paste(unique(phy$tip.label[duplicated(phy$tip.label)]), collapse = ", "), ".")
+    }
     phy <- ape::reorder.phylo(phy, "postorder")
     Vphy <- ape::vcv(phy)
     
@@ -220,6 +224,11 @@ extract_variates <- function(variates, phy_order, data) {
     }
   } else {
     phyr_abort("\nThe `variates` argument to `cor_phylo` must be a formula or matrix.")
+  }
+
+  if (nrow(variates) != length(phy_order)) {
+    phyr_abort("\nIn `cor_phylo`, `variates` has ", nrow(variates), " rows, but `species` has ",
+               length(phy_order), " species: they must be the same, in the same order.")
   }
 
   # Ordering the same as the phylogeny

@@ -808,3 +808,87 @@ test_that("new combinations of nested terms are predicted from the phylogeny of 
   nd$site <- "new"
   expect_error(predict(m, newdata = nd), "allow.new.levels = TRUE")
 })
+
+test_that("simulate(newdata) of nested terms: the variance of the fit with unequal replication", {
+  sp <- letters[1:10]
+  V <- diag(rep(c(1, 9), each = 5))
+  dimnames(V) <- list(sp, sp)
+  set.seed(6)
+  d <- expand.grid(sp = sp, site = 1:12)
+  d$u <- rnorm(120, sd = sqrt(diag(V)[d$sp]))
+  d <- d[rep(1:120, ifelse(d$sp %in% sp[1:5], 10, 1)), ]
+  d$y <- d$u + rnorm(nrow(d), sd = 0.2)
+  d$y[3] <- NA # (not in the fit)
+  for (sparse in c(TRUE, FALSE)) {
+    m <- qpglmm(y ~ 1 + (1 | sp__@site), d, cov_ranef = list(sp = V), sparse = sparse)
+    s <- as.matrix(simulate(m, 5000, re.form = NA, seed = 1, newdata = d[c(1, 55), ]))
+    # (the covariance matrix of the fit: V divided by its mean variance over species)
+    expect_equal(unname(apply(s, 1, var)), unname(m$s2resid + as.numeric(m$s2n) * c(1, 9) / 5), tolerance = 0.06)
+  }
+})
+
+test_that("a grouping variable called obs is a random term as others", {
+  set.seed(9)
+  d <- data.frame(obs = rep(1:20, each = 10), x = rnorm(200))
+  d$g <- d$obs
+  d$y <- rnorm(20, sd = 3)[d$obs] + d$x + rnorm(200)
+  d$b <- rbinom(200, 1, plogis(d$y))
+  for (family in c("gaussian", "binomial")) {
+    d$z <- if (family == "gaussian") d$y else d$b
+    m1 <- qpglmm(z ~ x + (1 | obs), d, family = family)
+    m2 <- qpglmm(z ~ x + (1 | g), d, family = family)
+    expect_equal(predict(m1, newdata = d), predict(m2, newdata = d))
+    for (re.form in list(NULL, NA)) {
+      expect_equal(simulate(m1, 5, newdata = d, seed = 5, re.form = re.form),
+                   simulate(m2, 5, newdata = d, seed = 5, re.form = re.form))
+    }
+    expect_false(pglmm_added_obs(m1))
+    expect_false(any(grepl("add.obs.re", capture.output(summary(m1)))))
+  }
+  # (the term that pglmm() adds)
+  d$n <- rpois(200, exp(0.3 * d$y))
+  expect_true(pglmm_has_obs_term(qpglmm(n ~ x + (1 | g), d, family = "poisson")))
+})
+
+test_that("predict(): the linear predictor of the fit, not from rounded means", {
+  set.seed(17)
+  d <- data.frame(g = rep(1:25, each = 10), x = rnorm(250), o = c(60, -60, rep(0, 248)))
+  u <- rnorm(25)
+  for (link in c("logit", "cloglog", "probit")) {
+    d$y <- rbinom(250, 1, make.link(link)$linkinv(d$x + d$o + u[d$g]))
+    m <- qpglmm(y ~ x + offset(o) + (1 | g), d, binomial(link))
+    expect_equal(predict(m), predict(m, newdata = d), tolerance = 1e-6, ignore_attr = TRUE)
+    # (fits of earlier versions: from the means, bounded for large values)
+    m$eta <- NULL
+    expect_equal(predict(m)[3:12, ], predict(m, newdata = d)[3:12, ], tolerance = 1e-6, ignore_attr = TRUE)
+    expect_lt(predict(m)[1, ], 40)
+  }
+})
+
+test_that("predict(re.form = NA, se.fit = TRUE) does not depend on the origin of the predictors", {
+  set.seed(9)
+  d <- data.frame(g = rep(1:20, each = 10), x = rnorm(200))
+  d$y <- rnorm(20)[d$g] + d$x + rnorm(200)
+  d$b <- rbinom(200, 1, plogis(d$y))
+  d$n <- rpois(200, exp(0.3 * d$y)) * rbinom(200, 1, 0.7)
+  # (models of the other families cannot be fitted with 1e8 or more)
+  d$far <- d$x + 1e6
+  d$very.far <- d$x + 1e9
+  fits <- function(x) {
+    f <- function(y) reformulate(c(if (x == "far" && y == "y") "very.far" else x, "(1 | g)"), y)
+    list(qpglmm(f("y"), d), qpglmm(f("y"), d, sparse = FALSE), qpglmm(f("b"), d, family = "binomial"),
+         qpglmm(f("b"), d, family = "binomial", method = "PQL"),
+         qpglmm(f("n"), d, family = "zeroinflated.poisson", add.obs.re = FALSE))
+  }
+  a <- fits("x")
+  b <- fits("far")
+  for (k in seq_along(a)) {
+    for (type in c("link", "response")) {
+      se <- function(m) unname(predict(m, re.form = NA, se.fit = TRUE, type = type)$se.fit)
+      expect_equal(se(b[[k]]), se(a[[k]]), tolerance = if (k <= 2) 1e-5 else 1e-6)
+    }
+    # (as from vcov(), used for fits of earlier versions)
+    X <- a[[k]]$X
+    expect_equal(pglmm_fixed_var(a[[k]], X), rowSums((X %*% vcov(a[[k]])) * X), ignore_attr = TRUE)
+  }
+})

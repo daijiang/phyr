@@ -112,11 +112,19 @@ pglmm_sparse_B <- function(setup, bs) {
 }
 
 # Covariance matrix of the coefficients of X, s2 (X' V^-1 X)^-1, from the
-# pieces evaluation of pglmm_sparse_eval()
+# pieces evaluation of pglmm_sparse_eval() (cov), and that of the coefficients
+# of the centred and scaled Xs = X A, with A (scaled: see pglmm_fixed_var())
 pglmm_sparse_bcov <- function(setup, evaluation, s2) {
-  B.cov <- s2 * solve(evaluation$XiVX)
-  if (!is.null(setup$xA)) B.cov <- setup$xA %*% B.cov %*% t(setup$xA)
-  B.cov
+  cov.s <- s2 * solve(evaluation$XiVX)
+  if (is.null(setup$xA)) return(list(cov = cov.s, scaled = NULL))
+  list(cov = setup$xA %*% cov.s %*% t(setup$xA), scaled = pglmm_scaled_bcov(setup$xA, cov.s))
+}
+
+# The element B.cov.scaled of fitted models: the covariance matrix cov of the
+# coefficients of X A, and for zero-inflated models, their covariances with the
+# coefficients of zero inflation (zi)
+pglmm_scaled_bcov <- function(A, cov, zi = NULL) {
+  c(list(A = unname(as.matrix(A)), cov = unname(as.matrix(cov))), if (!is.null(zi)) list(zi = unname(as.matrix(zi))))
 }
 
 # Cross products of [Xs y] (centred and scaled as in pglmm_sparse_setup())
@@ -672,13 +680,18 @@ pglmm_engine_sparse_gaussian <- function(model) {
 
   s2resid <- evaluation$rss / (if (model$REML) n - p else n)
   B <- matrix(evaluation$B, ncol = 1, dimnames = list(colnames(X), NULL))
-  B.cov <- pglmm_sparse_bcov(setup.u, evaluation, s2resid)
+  B.cov.both <- pglmm_sparse_bcov(setup.u, evaluation, s2resid)
+  B.cov <- B.cov.both$cov
+  B.cov.scaled <- B.cov.both$scaled
   dimnames(B.cov) <- NULL
   if (length(fields)) {
     # (spatial and temporal terms: with the uncertainty of the variances and
     # ranges, as sdmTMB)
     B.cov.par <- pglmm_field_bcov(setup.u, fields, theta, optim.result$field.par, scale.factors, model$REML)
-    if (!is.null(B.cov.par)) B.cov <- B.cov + B.cov.par
+    if (!is.null(B.cov.par)) {
+      B.cov <- B.cov + B.cov.par$cov
+      if (!is.null(B.cov.scaled)) B.cov.scaled$cov <- B.cov.scaled$cov + B.cov.par$scaled
+    }
   }
   B.se <- matrix(sqrt(diag(B.cov)), ncol = 1)
   H <- Y - as.vector(X %*% B)
@@ -714,7 +727,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
   results <- list(
     formula = formula.nobars, data = data, family = "gaussian",
     random.effects = random.effects,
-    B = B, B.se = B.se, B.cov = B.cov, B.zscore = B.zscore,
+    B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = B.cov.scaled, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     ss = ss, s2n = if (any(nested)) s2[nested] else numeric(0),
     s2r = if (any(!nested)) s2[!nested] else numeric(0), s2resid = s2resid,

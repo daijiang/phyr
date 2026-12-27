@@ -569,3 +569,40 @@ test_that("the integral over 1|obs in zero-inflated models is accurate", {
     expect_equal(evaluate(2, 1, rows)$logp, log(zi + (1 - zi) * marginal), tolerance = 1e-8)
   }
 })
+
+test_that("the integral over 1|obs in zero-inflated models at extreme linear predictors", {
+  # Newton steps to the mode went from one end of its bracket to the other
+  # (binomial), or did not reach it (poisson with large means): NaN or Inf
+  log_density <- function(kind, eta, y, size, s) {
+    lp <- function(z) {
+      (if (kind == 2L) {
+        y * plogis(z + eta, log.p = TRUE) + (size - y) * plogis(-z - eta, log.p = TRUE)
+      } else {
+        y * (eta + z) - exp(eta + z)
+      }) + dnorm(z, sd = s, log = TRUE)
+    }
+    slope <- function(z) y - (if (kind == 2L) size * plogis(eta + z) else exp(eta + z)) - z / s^2
+    mode <- uniroot(slope, c(-200, 200), tol = 1e-12)$root
+    f <- function(z) exp(lp(z) - lp(mode))
+    I <- integrate(f, mode - 10 * s, mode, rel.tol = 1e-10)$value + integrate(f, mode, mode + 10 * s, rel.tol = 1e-10)$value
+    L <- lp(mode) + log(I)
+    if (y == 0) log(0.3 + 0.7 * exp(L)) else log(0.7) + L
+  }
+  cases <- rbind(data.frame(kind = 2L, eta = c(4, -4, 6, -8), y = c(0, 200, 0, 500), size = c(200, 200, 500, 500), s = 1),
+                 data.frame(kind = 0L, eta = c(20, 40, 120, 30), y = c(0, 3, 0, 500), size = 1, s = c(1, 2, 5, 0.5)))
+  for (i in seq_len(nrow(cases))) {
+    z <- cases[i, ]
+    f <- function(eta) family_zi_obs_cpp(z$kind, eta, z$y, z$size, log(0.3), log(0.7), log(0.21), 1, z$s^2)
+    r <- f(z$eta)
+    expect_true(all(is.finite(unlist(r))))
+    expect_equal(r$logp, log_density(z$kind, z$eta, z$y, z$size, z$s), tolerance = 1e-8)
+    expect_equal(r$g, (f(z$eta + 1e-4)$logp - f(z$eta - 1e-4)$logp) / 2e-4, tolerance = 1e-4)
+  }
+  # a fit that failed (NA/NaN gradient evaluation)
+  set.seed(11)
+  d <- data.frame(g = rep(1:20, each = 10), x = rnorm(200), o = rep(c(5, 0), 100))
+  d$y <- rbinom(200, 500, plogis(d$o + 0.4 * d$x + rnorm(20, sd = 0.4)[d$g] + rnorm(200, sd = 0.6))) * rbinom(200, 1, 0.7)
+  m <- qpglmm(cbind(y, 500 - y) ~ x + offset(o) + (1 | g), d, family = "zeroinflated.binomial")
+  expect_equal(m$convcode, 0)
+  expect_equal(as.numeric(m$logLik), -694.5928, tolerance = 1e-5)
+})

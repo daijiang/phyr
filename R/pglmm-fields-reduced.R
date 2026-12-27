@@ -298,7 +298,9 @@ pglmm_field_new_species <- function(object, z, g, labels, species, cov_ranef = N
 # variance over the observations, that of other terms over the levels (levels)
 pglmm_new_level_scale <- function(object, term_name, C, g, nested, levels = NULL) {
   scale.factor <- object$scale_factors[term_name]
-  sp <- as.character(if (nested) object$data[[g]] else levels)
+  # (the observations of the fit, without the rows with missing values)
+  keep <- if (nested) pglmm_kept_rows(object)
+  sp <- as.character(if (!nested) levels else if (is.null(keep)) object$data[[g]] else object$data[[g]][keep])
   sp <- sp[sp %in% rownames(C)]
   if (is.null(scale.factor) || is.na(scale.factor) || !length(sp)) return(1)
   unname(scale.factor / mean(diag(C)[sp]))

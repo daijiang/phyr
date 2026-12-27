@@ -361,6 +361,7 @@ pglmm_engine_sparse_pql <- function(model) {
   # log-likelihood below
   B.orig <- x.scaling$A %*% B
   rownames(B.orig) <- colnames(X.orig)
+  B.cov.scaled <- pglmm_scaled_bcov(x.scaling$A, B.cov)
   B.cov <- as.matrix(x.scaling$A %*% B.cov %*% t(x.scaling$A))
   dimnames(B.cov) <- list(colnames(X.orig), colnames(X.orig))
   B.se <- as.matrix(unname(diag(B.cov)))^0.5
@@ -415,13 +416,14 @@ pglmm_engine_sparse_pql <- function(model) {
 
   results <- list(
     formula = formula.nobars, data = data, family = model$family, random.effects = random.effects,
-    B = B.orig, B.se = B.se, B.cov = B.cov, B.zscore = B.zscore,
+    B = B.orig, B.se = B.se, B.cov = B.cov, B.cov.scaled = B.cov.scaled, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     ss = sd.terms, s2n = s2n, s2r = s2r, s2resid = NULL,
     scale_factors = pglmm_sparse_scale_factors(terms, model.terms, has.obs),
     logLik = logLik, df = k, AIC = -2 * logLik + 2 * k, BIC = -2 * logLik + k * log(n),
     REML = model$REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X.orig,
     H = matrix(H, ncol = 1), mu = matrix(mu, ncol = 1, dimnames = list(seq_len(n), NULL)),
+    eta = as.vector(X %*% B) + b,
     nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval, iterations.pql = iteration,
     sparse = list(

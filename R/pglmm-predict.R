@@ -119,8 +119,10 @@ pglmm_predicted_values <- function(x,
         predicted.values <- as.vector(x$X %*% x$B) + h + pglmm_offset(x)
       }
     } else if (!is.null(spec <- pglmm_family_spec(x$family))) {
-      # mu is linkinv(X %*% B + b), with b the estimates of the random effects
-      predicted.values <- spec$linkfun(as.vector(x$mu))
+      # X %*% B + b (+ offset), with b the estimates of the random effects (not
+      # from mu, which is rounded or bounded for large values; fits of earlier
+      # versions and of the dense code only have mu)
+      predicted.values <- if (is.null(x$eta)) spec$linkfun(as.vector(x$mu)) else x$eta
     } else {
       phyr_abort("no predicted values for family ", x$family, " yet")
     }
@@ -685,8 +687,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   se <- NULL
   if (want.se) {
     se <- if (no.re) {
-      V <- vcov(object)
-      sqrt(pmax(rowSums((newX$X %*% V) * newX$X), 0))
+      sqrt(pglmm_fixed_var(object, newX$X))
     } else {
       pglmm_predict_se_re(object, newdata, newX$X, allow.new.levels, cov_ranef = cov_ranef)
     }
@@ -725,6 +726,17 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
 }
 
+# Variances of X b, for the rows of X (bayes = FALSE), from the covariance matrix
+# of the coefficients of the centred and scaled X (B.cov.scaled): with that of the
+# coefficients of X (vcov(); fits of earlier versions), large variances cancel
+# for covariates far from zero relative to their variation
+pglmm_fixed_var <- function(object, X) {
+  scaled <- object$B.cov.scaled
+  if (is.null(scaled)) return(pmax(rowSums((X %*% vcov(object)) * X), 0))
+  X <- X %*% scaled$A
+  pmax(rowSums((X %*% scaled$cov) * X), 0)
+}
+
 # Zero inflation of a model fitted with bayes = FALSE by the rows of newdata
 # (X: their model matrix of the fixed effects): the probabilities zi, and the
 # variances of the linear predictor of zi (logit scale, var) and its
@@ -736,8 +748,10 @@ pglmm_zi_joint <- function(object, newdata, X) {
   if (is.null(zi.coefs) || is.null(object$zi.Bcov) || anyNA(zi.coefs$cov)) return(NULL)
   Z <- pglmm_zi_X(object, newdata)
   eta.zi <- as.vector(Z$X %*% zi.coefs$coef) + Z$offset
-  list(zi = stats::plogis(eta.zi), var = rowSums((Z$X %*% zi.coefs$cov) * Z$X),
-       cov = rowSums((X %*% object$zi.Bcov) * Z$X))
+  # (the covariances with X b as its variances, see pglmm_fixed_var())
+  scaled <- object$B.cov.scaled
+  XC <- if (is.null(scaled$zi)) X %*% object$zi.Bcov else (X %*% scaled$A) %*% scaled$zi
+  list(zi = stats::plogis(eta.zi), var = rowSums((Z$X %*% zi.coefs$cov) * Z$X), cov = rowSums(XC * Z$X))
 }
 
 # The coefficients of zero inflation (logit scale) of a fit and their covariance
@@ -1195,7 +1209,7 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
   out <- if (is.null(draws)) rep(0, n) else matrix(0, n, k)
   # observation-level random term added by pglmm(): rows of newdata are new observations
   # (with length 1; bayesian fits with sparse = TRUE keep length-0 placeholders)
-  use <- !(names(r) == "1|obs" & vapply(re, length, 1L) <= 1)
+  use <- !(names(r) == "1|obs" & pglmm_has_obs_term(object) & vapply(re, length, 1L) <= 1)
   if (!is.null(terms)) use <- use & names(r) %in% terms
 
   # variables of each random term: grouping variables, and the covariate of slopes
@@ -1764,12 +1778,15 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
   n <- nrow(newdata)
   re.terms <- pglmm_re_form_terms(object, re.form)
   all.terms <- names(object$ss)[names(object$ss) != "residual"]
+  # (the observation-level term added by pglmm(), not a term of a variable
+  # called obs)
+  obs.term <- if (pglmm_has_obs_term(object)) "1|obs"
   # the terms conditioned on (predict()), and those drawn anew
-  cond <- if (is.null(re.terms)) setdiff(all.terms, "1|obs") else re.terms
+  cond <- if (is.null(re.terms)) setdiff(all.terms, obs.term) else re.terms
   eta <- predict(object, newdata = newdata, re.form = if (length(cond)) re.form else NA,
                  type = "link", allow.new.levels = allow.new.levels, cov_ranef = cov_ranef)[, 1]
   sim <- eta %*% matrix(1, 1, nsim)
-  draw <- setdiff(all.terms, c(cond, "1|obs"))
+  draw <- setdiff(all.terms, c(cond, obs.term))
   for (pair in pglmm_cor_pairs(object)) {
     if (sum(pair %in% draw) == 1) {
       phyr_abort("simulate() with re.form: the terms ", pair[1], " and ", pair[2], " are correlated; give both in ",
@@ -1778,7 +1795,7 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
   }
   if (length(draw)) sim <- sim + pglmm_sim_ranef_newdata(object, newdata, nsim, draw, cov_ranef)
   s2 <- c(object$s2r, object$s2n)
-  if ("1|obs" %in% all.terms && object$family != "gaussian") {
+  if (!is.null(obs.term) && object$family != "gaussian") {
     sim <- sim + matrix(rnorm(n * nsim, 0, sqrt(as.numeric(s2[["1|obs"]]))), n)
   }
   prior.w <- if (in.sample && !is.null(object$prior.weights)) object$prior.weights else 1
@@ -1868,8 +1885,9 @@ pglmm_newdata_arg <- function(object, name, newdata) {
 # New values of the random effects of the terms (names) for the rows of
 # newdata: for each term, the levels of newdata are drawn from N(0, s2 K), with
 # K the product over the grouping variables of the covariance matrix of the
-# phylogeny (scaled as in the fit, whose mean variance of the levels is the
-# scale factor of the term) or of the identity, times the covariate of slopes.
+# phylogeny (scaled as in the fit, whose mean variance of the levels, or of the
+# observations for nested terms, is the scale factor of the term) or of the
+# identity, times the covariate of slopes.
 # Returns a matrix with one row per row of newdata and nsim columns.
 pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NULL) {
   n <- nrow(newdata)
@@ -1899,6 +1917,12 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
     L <- unique(newdata[ok, groups, drop = FALSE])
     keyL <- do.call(paste, c(lapply(groups, function(g) as.character(L[[g]])), sep = "\r"))
     fit.lev <- r[[t]]
+    if (length(groups) > 1 && is.null(object$call$random.effects) && all(groups %in% names(object$data))) {
+      # nested terms: the scale factor is the mean over the observations of the
+      # fit, not over the combinations of levels
+      keep <- pglmm_kept_rows(object)
+      if (!is.null(keep)) fit.lev <- as.data.frame(object$data)[keep, groups, drop = FALSE]
+    }
     K <- matrix(1, nrow(L), nrow(L))
     dfit <- rep(1, nrow(fit.lev))
     for (j in seq_along(groups)) {

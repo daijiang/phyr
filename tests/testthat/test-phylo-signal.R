@@ -338,3 +338,50 @@ test_that("a trait without variation gives an error", {
   # (small variation around a large mean is variation)
   expect_no_error(phylo_signal(1e6 + c(a = 1, b = 1.2, c = 0.3, d = -0.4), phy, test = FALSE))
 })
+
+test_that("the signal does not depend on the origin of the trait", {
+  set.seed(9)
+  phy <- ape::rcoal(30)
+  x <- setNames(rnorm(30), phy$tip.label)
+  se <- setNames(runif(30, 0.1, 0.3), phy$tip.label)
+  for (method in c("lambda", "K")) {
+    for (s in list(NULL, se)) {
+      f <- function(x) {
+        set.seed(1)
+        unclass(phylo_signal(x, phy, se = s, method = method, nsim = 19))
+      }
+      expect_equal(f(x + 1e8), f(x), tolerance = 1e-5)
+    }
+  }
+})
+
+test_that("a tip with a branch of length zero has the value of its node", {
+  phy <- ape::read.tree(text = "((a:0,b:1):1,c:1);")
+  x <- c(a = 1, b = 3, c = 2)
+  dense_K <- function(x, V) {
+    n <- length(x)
+    iV <- solve(V)
+    r <- x - sum(iV %*% x) / sum(iV)
+    (sum(r^2) / sum(r * (iV %*% r))) / ((sum(diag(V)) - n / sum(iV)) / (n - 1))
+  }
+  expect_equal(phylo_signal(x, phy, method = "K", test = FALSE)$K, dense_K(x, ape::vcv(phy)))
+  # the three-point pass against dense algebra, with several branches of length zero
+  set.seed(2)
+  n.regular <- 0
+  for (i in 1:60) {
+    phy <- ape::reorder.phylo(ape::rtree(sample(4:12, 1)), "postorder")
+    n <- ape::Ntip(phy)
+    phy$edge.length[sample(nrow(phy$edge), sample(1:4, 1))] <- 0
+    V <- ape::vcv(phy)
+    y <- rnorm(n)
+    r <- .three_point(phy$edge[, 1], phy$edge[, 2], phy$edge.length, rep(0, n), y, n, phy$Nnode)
+    if (qr(V)$rank < n) {
+      expect_true(all(is.na(r)))
+    } else {
+      n.regular <- n.regular + 1
+      iV <- solve(V)
+      expect_equal(r, c(determinant(V)$modulus, sum(iV), sum(iV %*% y), sum(y * (iV %*% y))))
+    }
+  }
+  expect_gt(n.regular, 20)
+})

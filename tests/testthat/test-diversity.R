@@ -806,3 +806,13 @@ test_that("pcd_pred(): the expected PSV is that of all the communities and pairs
   x <- rowMeans(replicate(400, quiet_c(pcd_pred(cm, tree = tr, reps = 300))$psv_bar))
   expect_equal(unname(x), truth, tolerance = 0.03)
 })
+
+test_that("PCD with one or no site with species: missing, with R and C++", {
+  tr <- ape::read.tree(text = "((a:1,b:1):1,c:1);")
+  W <- matrix(c(0, 0, 0, 1, 0, 1), 2, dimnames = list(NULL, letters[1:3]))
+  for (w in list(W, 0 * W)) {
+    x <- quiet(phylo_beta(w, tr, index = "pcd", cpp = FALSE))
+    expect_equal(x, quiet(phylo_beta(w, tr, index = "pcd")))
+    expect_true(all(is.na(x)))
+  }
+})

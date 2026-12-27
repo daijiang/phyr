@@ -688,3 +688,15 @@ test_that("cor_phylo(): constant variates, all-zero covariates, negative measure
   expect_error(boot_ci(fb), "None of the 4 bootstrap replicates converged")
   expect_output(print(fb), "none of the 4 bootstrap replicates converged")
 })
+
+test_that("cor_phylo(): variates and species of different lengths, duplicated tips: errors", {
+  set.seed(23)
+  phy <- ape::rcoal(10)
+  X <- cbind(a = rnorm(11), b = rnorm(11))
+  # (the last row was ignored)
+  expect_error(cor_phylo(X, phy$tip.label, phy), "11 rows, but `species` has 10")
+  expect_error(cor_phylo(X[1:9, ], phy$tip.label, phy), "9 rows, but `species` has 10")
+  expect_error(cor_phylo(~ a + b, phy$tip.label, phy, data = as.data.frame(X)), "11 rows")
+  phy$tip.label[2] <- phy$tip.label[1]
+  expect_error(cor_phylo(X[1:9, ], phy$tip.label[-1], phy), "duplicated tip labels")
+})

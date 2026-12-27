@@ -484,6 +484,9 @@
 #' \item{B.cov}{approximate covariance matrix for the fixed effects regression coefficients;
 #'   with \code{bayes = TRUE}, their posterior covariance matrix (the posterior correlations
 #'   of INLA, with the posterior standard deviations \code{B.se}).}
+#' \item{B.cov.scaled}{with \code{bayes = FALSE}, the covariance matrix \code{cov} of the
+#'   coefficients of \code{X \%*\% A}, the predictors centred and scaled as in the computations,
+#'   used for the standard errors of predictions.}
 #' \item{B.zscore}{approximate Z scores for the fixed effects regression coefficients. This is set to NULL if \code{bayes = TRUE}}
 #' \item{B.pvalue}{approximate tests for the fixed effects regression coefficients being different from zero. This is set to NULL if \code{bayes = TRUE}}
 #' \item{ss}{the parameters that are optimized when fitting the model, one for each random term

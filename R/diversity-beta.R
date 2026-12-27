@@ -197,7 +197,8 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
     PCDp = array(NA, c(m, m))
     D_pairwise = array(NA, c(m, m))
     dsor_pairwise = array(NA, c(m, m))
-    for (i in 1:(m - 1)) {
+    # (no pairs with less than two sites)
+    for (i in seq_len(max(m - 1, 0))) {
       if(verbose) cat(i, " ")
       for (j in (i + 1):m) {
         # cat('i = ', i, ', j = ', j, '\n')

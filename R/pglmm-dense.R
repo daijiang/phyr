@@ -109,6 +109,7 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
   # the fixed effects of X
   out$B <- x.scaling$A %*% out$B
   row.names(out$B) <- colnames(X.orig)
+  B.cov.scaled <- pglmm_scaled_bcov(x.scaling$A, out$B.cov)
   out$B.cov <- as.matrix(x.scaling$A %*% out$B.cov %*% t(x.scaling$A))
   dimnames(out$B.cov) <- list(colnames(X.orig), colnames(X.orig))
   out$B.se <- as.matrix(sqrt(unname(diag(out$B.cov))))
@@ -144,7 +145,7 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
 
   results <- list(
     formula = formula, data = data, family = family, random.effects = random.effects,
-    B = out$B, B.se = out$B.se, B.cov = out$B.cov, B.zscore = B.zscore,
+    B = out$B, B.se = out$B.se, B.cov = out$B.cov, B.cov.scaled = B.cov.scaled, B.zscore = B.zscore,
     B.pvalue = B.pvalue, ss = sd.terms, s2n = out$s2n, s2r = out$s2r,
     s2resid = out$s2resid, scale_factors = scale_factors,
     logLik = logLik, df = k, AIC = AIC, BIC = BIC,
@@ -384,6 +385,7 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
   # the fixed effects of the data (X.orig)
   B <- x.scaling$A %*% B
   row.names(B) <- colnames(X.orig)
+  B.cov.scaled <- pglmm_scaled_bcov(x.scaling$A, B.cov)
   B.cov <- as.matrix(x.scaling$A %*% B.cov %*% t(x.scaling$A))
   dimnames(B.cov) <- list(colnames(X.orig), colnames(X.orig))
   B.init <- B.init.orig
@@ -398,7 +400,7 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
 
   results <- list(
     formula = formula, data = data, family = family, random.effects = random.effects,
-    B = B, B.se = B.se, B.cov = B.cov, B.zscore = B.zscore, B.pvalue = B.pvalue,
+    B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = B.cov.scaled, B.zscore = B.zscore, B.pvalue = B.pvalue,
     ss = sd.terms, s2n = s2n, s2r = s2r, s2resid = NULL, scale_factors = scale_factors,
     logLik = logLik, df = k, AIC = AIC,
     BIC = BIC, REML = REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X,

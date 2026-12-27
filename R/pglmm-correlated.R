@@ -192,7 +192,7 @@ pglmm_cor_fit <- function(engine, model) {
               " too low), because the covariate of ", paste(names(pairs), collapse = ", "),
               " is far from zero: center it, e.g. x - mean(x), and fit the model again.")
   } else {
-    same <- c("B.se", "B.cov", "B.zscore", "B.pvalue", "convcode")
+    same <- c("B.se", "B.cov", "B.cov.scaled", "B.zscore", "B.pvalue", "convcode")
     z[same] <- first[same]
   }
   # (whether the correlation is at 1 or -1: at the mean of x, see

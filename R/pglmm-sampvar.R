@@ -150,8 +150,10 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
   } else {
     -0.5 * n * log(2 * pi) - LL - n * log(sd.y)
   }
+  cov.s <- solve(evaluation$G[cols.X, cols.X, drop = FALSE])
   list(
-    B = sd.y * B, B.cov = sd.y^2 * x.scaling$A %*% solve(evaluation$G[cols.X, cols.X, drop = FALSE]) %*% t(x.scaling$A),
+    B = sd.y * B, B.cov = sd.y^2 * x.scaling$A %*% cov.s %*% t(x.scaling$A),
+    B.cov.scaled = pglmm_scaled_bcov(x.scaling$A, sd.y^2 * cov.s),
     theta = sd.terms[seq_len(n.terms)] * sd.y, s2e = if (has.resid) sd.terms[q]^2 * sd.y^2 else 0,
     # conditional modes u = Theta M^-1 Theta Z' Wt H
     u = sd.y * evaluation$th[setup$term.of.col] * evaluation$MiR[, p + 1L],
@@ -211,7 +213,7 @@ pglmm_engine_sparse_sv <- function(model) {
   results <- list(
     formula = formula.nobars, data = data, family = "gaussian",
     random.effects = random.effects,
-    B = B, B.se = B.se, B.cov = B.cov, B.zscore = B.zscore,
+    B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = fit$B.cov.scaled, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     # (standard deviations of the terms, absolute ones, and of the residual)
     ss = c(theta, if (has.resid) c(residual = sqrt(fit$s2e))),

@@ -372,20 +372,39 @@ List family_zi_obs_cpp(int kind, const NumericVector& eta, const NumericVector& 
     double a1, a2, a3, a4, logI;
     if (s2 > 0) {
       // the mode of o, where o = s2 l1(eta + o): between 0 and s2 l1(eta), by
-      // Newton steps kept in the bracket
+      // Newton steps kept in the bracket. Where f is flat on one side of the mode
+      // (e.g. no success in many trials with a large eta), these steps can go
+      // from one end of the bracket to the other forever, and with exp(eta) large
+      // they are of about one: after some iterations, the bracket is halved
+      // unless the step is less than half of the previous one, which converges
       double lo = std::min(0.0, s2 * l1), hi = std::max(0.0, s2 * l1), o = 0;
       // (for counts larger than their mean, l1 = 0 at log(y): closer than s2 l1)
       if (kind == 0 && l1 > 0) hi = std::min(hi, std::log(yi) - e);
-      for (int it = 0; it < 100; it++) {
+      // (and for counts less than their mean: exp(eta) can be huge)
+      if (kind == 0 && l1 < 0) {
+        lo = std::max(lo, yi > 0 ? std::log(yi) - e : -std::max(e + std::max(0.0, std::log(s2)), 1.0));
+      }
+      double previous = R_PosInf;
+      bool converged = false;
+      for (int it = 0; it < 200; it++) {
         const double d = l1 - o / s2;
         if (d > 0) lo = o; else hi = o;
         double next = o + d / (1 / s2 - l2);
-        if (!(next >= lo && next <= hi)) next = (lo + hi) / 2;
+        if (!(next >= lo && next <= hi) || (it >= 10 && std::fabs(next - o) > previous / 2)) next = (lo + hi) / 2;
         const double change = std::fabs(next - o);
+        previous = change;
         o = next;
         density(e + o, yi, ni);
         // (the points need not be centred exactly at the mode)
-        if (change * change * (1 / s2 - l2) < 1e-4) break;
+        if (change * change * (1 / s2 - l2) < 1e-4) {
+          converged = true;
+          break;
+        }
+      }
+      if (!converged) { // (not at a mode: the integral would be wrong)
+        logp = R_NegInf;
+        g[i] = w[i] = dw[i] = R_NaN;
+        continue;
       }
       const double scale = 1 / std::sqrt(1 / s2 - l2), ref = l0 - o * o / (2 * s2), center = l1;
       const double step = fineness * std::min(0.6 * scale, std::max(kind == 0 ? 0.3 : 0.25, std::sqrt(s2) / 25));

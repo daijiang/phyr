@@ -290,7 +290,10 @@ ps_prepare <- function(x, phy, se) {
   ultrametric <- diff(range(h)) <= 1e-8 * max(h)
   max_lambda <- if (ultrametric && max_inner > 0) max(h) / max_inner else 1
 
+  # (centred: lambda, K, sig2 and the likelihood do not depend on the origin of x,
+  # but the quadratic forms of values far from zero cancel)
   y <- unname(x[phy$tip.label])
+  y <- y - mean(y)
   se2 <- if (is.null(se)) rep(0, n) else unname(se[phy$tip.label])^2
   list(
     parent = phy$edge[, 1], child = phy$edge[, 2], len = phy$edge.length,
@@ -321,6 +324,7 @@ ps_profile_sig2 <- function(pr, s1, d1) {
     tp <- ps_tp(pr, s1, d1)
     if (anyNA(tp)) return(c(-Inf, NA))
     sig2 <- ps_quad(tp) / n
+    if (!(sig2 > 0)) return(c(-Inf, NA))
     return(c(-0.5 * (n + n * log(sig2) + tp[1] + n * log(2 * pi)), sig2))
   }
   nll <- function(ls) {
@@ -419,7 +423,7 @@ ps_K <- function(pr, test, nsim) {
       zero <- pr$tips[pr$h <= 0 & pr$se2 == 0]
       phyr_abort("K cannot be computed: the phylogenetic covariance matrix is singular (",
                  if (length(zero)) paste0("tips at distance zero from the root: ", ps_some(zero))
-                 else "tips with branches of length zero, e.g. identical species",
+                 else "tips at distance zero from each other, e.g. identical species",
                  "). Give their standard errors (se), or use method = \"lambda\".")
     }
     a <- tp[3] / tp[2]

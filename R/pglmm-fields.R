@@ -619,7 +619,7 @@ pglmm_field_bcov <- function(setup, fields, theta, par, scale.factors, REML) {
     n.terms + which(par > field.par$lower + 1e-3 & par < field.par$upper - 1e-3 & used)
   })
   p <- setup$p
-  if (!length(keep)) return(matrix(0, p, p))
+  if (!length(keep)) return(list(cov = matrix(0, p, p), scaled = matrix(0, p, p)))
   psi <- unname(c(theta, par))
   at <- function(x) {
     th <- x[seq_len(n.terms)]
@@ -628,23 +628,25 @@ pglmm_field_bcov <- function(setup, fields, theta, par, scale.factors, REML) {
     Minv <- pglmm_field_Minv(evaluation$L, updated$setup, updated$fields)
     g <- c(pglmm_sparse_LL_grad(th, updated$setup, evaluation, REML, Minv.ia = Minv$ia),
            if (length(par)) pglmm_field_LL_grad(updated$setup, updated$fields, evaluation, REML, Minv.fields = Minv$fields))
-    list(g = g[keep], b = as.vector(evaluation$B))
+    list(g = g[keep], b = as.vector(evaluation$B), bs = as.vector(evaluation$Bs))
   }
   h <- 1e-4 * pmax(abs(psi), c(unit, rep(1, length(par))))[keep]
   hess <- matrix(0, length(keep), length(keep))
-  J <- matrix(0, p, length(keep))
+  J <- Js <- matrix(0, p, length(keep))
   for (i in seq_along(keep)) {
     step <- replace(numeric(length(psi)), keep[i], h[i])
     side <- tryCatch(list(at(psi + step), at(psi - step)), error = function(e) NULL)
     if (is.null(side)) return(NULL)
     hess[, i] <- (side[[1]]$g - side[[2]]$g) / (2 * h[i])
     J[, i] <- (side[[1]]$b - side[[2]]$b) / (2 * h[i])
+    Js[, i] <- (side[[1]]$bs - side[[2]]$bs) / (2 * h[i])
   }
   # (scaled, for its inversion)
   d <- 1 / sqrt(abs(diag(hess)))
   V <- tryCatch(solve((hess + t(hess)) / 2 * tcrossprod(d)) * tcrossprod(d), error = function(e) NULL)
   if (is.null(V) || any(!is.finite(V)) || any(diag(V) <= 0)) return(NULL)
-  J %*% V %*% t(J)
+  # (for the coefficients of X, and of the centred and scaled X)
+  list(cov = J %*% V %*% t(J), scaled = Js %*% V %*% t(Js))
 }
 
 # The profile optimization of pglmm_field_gaussian_optim() (derivative-free

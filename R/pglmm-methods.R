@@ -1619,10 +1619,17 @@ pglmm_print_disp <- function(x, digits) {
   invisible(NULL)
 }
 
+# Whether the term 1|obs of a model is an observation-level term, i.e. not a
+# random term of the formula with a variable called obs (re_terms; for fits
+# without them, of random.effects lists or phyr before 1.5.0, by its name)
+pglmm_has_obs_term <- function(x) {
+  "1|obs" %in% names(x$ss) && !"1|obs" %in% names(x$re_terms)
+}
+
 # Whether pglmm() added the observation-level term 1|obs to the model (a term
 # that is not in its formula)
 pglmm_added_obs <- function(x) {
-  is.null(x$call$random.effects) && "1|obs" %in% names(x$random.effects) &&
+  is.null(x$call$random.effects) && "1|obs" %in% names(x$random.effects) && !"1|obs" %in% names(x$re_terms) &&
     x$family %in% c("poisson", "binomial", pglmm_obs_integrated_families)
 }
 

@@ -1404,7 +1404,7 @@ pglmm_engine_laplace <- function(model) {
 
   results <- list(
     formula = formula.nobars, data = data, family = model$family, random.effects = random.effects,
-    B = B, B.se = B.se, B.cov = B.cov, B.zscore = B.zscore,
+    B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = fit$B.cov.scaled, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     ss = sd.terms, s2n = s2n, s2r = s2r, s2resid = NULL,
     scale_factors = pglmm_sparse_scale_factors(terms, model.terms, has.obs),
@@ -1413,6 +1413,7 @@ pglmm_engine_laplace <- function(model) {
     s2.init = unname(var.init[idx.var] / scale.factors), B.init = B.init,
     Y = Y, size = size, X = X, offset = offset, prior.weights = model.data$prior.weights,
     H = matrix(H, ncol = 1), mu = matrix(mu, ncol = 1, dimnames = list(seq_len(n), NULL)),
+    eta = unname(as.vector(current$eta)),
     nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval,
     sparse = list(
@@ -1466,9 +1467,11 @@ pglmm_engine_laplace <- function(model) {
   if (!is.null(fit$zi.Bcov)) {
     if (lap$nzi) {
       results$zi.Bcov <- fit$zi.Bcov %*% t(zi.scaling$A)
+      if (!is.null(results$B.cov.scaled)) results$B.cov.scaled$zi <- results$B.cov.scaled$zi %*% t(zi.scaling$A)
     } else {
       odds <- phi[which(spec$disp$name == "zi")]
       results$zi.Bcov <- fit$zi.Bcov / odds
+      if (!is.null(results$B.cov.scaled)) results$B.cov.scaled$zi <- results$B.cov.scaled$zi / odds
       results$zi.logit.var <- unname(fit$zi.var[1, 1] / odds^2)
     }
   }
@@ -1804,10 +1807,11 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   # back to the coefficients of X; the REML log-likelihood has
   # -log|X' V^-1 X| / 2 = -log|Xs' V^-1 Xs| / 2 + log|det A|
   B <- as.vector(x.scaling$A %*% B)
+  B.cov.scaled <- if (!is.null(B.cov)) pglmm_scaled_bcov(x.scaling$A, B.cov, zi.Bcov)
   if (!is.null(B.cov)) B.cov <- x.scaling$A %*% B.cov %*% t(x.scaling$A)
   if (!is.null(zi.Bcov)) zi.Bcov <- x.scaling$A %*% zi.Bcov
   if (REML) LL <- LL + x.scaling$logdetA
-  list(B = B, B.cov = B.cov, zi.cov = zi.cov, zi.Bcov = zi.Bcov, zi.var = zi.var, ss = sd.terms,
+  list(B = B, B.cov = B.cov, B.cov.scaled = B.cov.scaled, zi.cov = zi.cov, zi.Bcov = zi.Bcov, zi.var = zi.var, ss = sd.terms,
        phi = phi, md = mode, LL = LL,
        convcode = convcode, message.opt = message.opt, n.eval = n.eval,
        # (with fields: the setup and the fields at the estimates)
