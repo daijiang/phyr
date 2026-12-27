@@ -223,9 +223,22 @@ test_that("pglmm_heterogeneity(): terms with covariance matrices not standardize
   expect_equal(unname(h$table[c("1|sp", "1|sp__"), "Variance"]),
                unname(c(p$s2r["1|sp"] * sf["1|sp"], p$s2r["1|sp__"] * sf["1|sp__"])))
   # slopes: the variance times the mean square of the covariate
-  p2 <- qpglmm(yi ~ x + (1 | sp) + (x2 | sp), data = b$d, samp_var = vi)
+  # (data with variation among the slopes), so that the units of the covariate do not matter
+  set.seed(5)
+  slope <- setNames(rnorm(length(phy$tip.label), 0, 0.6), phy$tip.label)
+  b$d$y2 <- b$d$yi + slope[b$d$sp] * b$d$x
+  p2 <- qpglmm(y2 ~ x2 + (1 | sp) + (x2 | sp), data = b$d, samp_var = vi)
   h2 <- pglmm_heterogeneity(p2)
+  expect_gt(p2$s2r["x2|sp"], 0.01)
   expect_equal(h2$table["x2|sp", "Variance"], unname(p2$s2r["x2|sp"]) * mean(b$d$x2^2))
+  b$d$x100 <- 100 * b$d$x2
+  h100 <- pglmm_heterogeneity(qpglmm(y2 ~ x100 + (1 | sp) + (x100 | sp), data = b$d, samp_var = vi))
+  expect_equal(unname(as.matrix(h100$table)), unname(as.matrix(h2$table)), tolerance = 1e-4)
+  # with a phylogeny that is not standardized: also times the mean diagonal of its matrix
+  p4 <- qpglmm(y2 ~ x2 + (1 | sp) + (x2 | sp__), data = b$d, cov_ranef = list(sp = phy), samp_var = vi,
+               standardize_cov = "none")
+  s4 <- c(p4$s2r["x2|sp"], p4$s2r["x2|sp__"]) * p4$scale_factors[c("x2|sp", "x2|sp__")] * mean(b$d$x2^2)
+  expect_equal(pglmm_heterogeneity(p4)$table[names(s4), "Variance"], unname(s4))
   # no residual (add.obs.re = FALSE): only the terms
   p3 <- qpglmm(yi ~ x + (1 | sp__), data = b$d, cov_ranef = list(sp = b$phy), samp_var = vi,
                add.obs.re = FALSE)

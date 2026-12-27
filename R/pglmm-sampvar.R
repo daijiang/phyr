@@ -339,12 +339,9 @@ pglmm_heterogeneity <- function(x) {
   var.typical <- (n - p) / trP
   # variance of each term for an average observation: its variance, times the
   # mean diagonal of its covariance matrix and the mean square of the
-  # covariate of slopes
+  # covariate of slopes (sf has both, see pglmm_sparse_sf())
   sparse.info <- x$sparse
-  n.terms <- length(sparse.info$theta)
-  zz <- Matrix::colSums(sparse.info$pre$Z^2)
-  mx2 <- vapply(seq_len(n.terms), function(k) sum(zz[sparse.info$pre$term.of.col == k]) / n, 1)
-  s2 <- sparse.info$theta^2 * sparse.info$sf[seq_len(n.terms)] * mx2
+  s2 <- sparse.info$theta^2 * sparse.info$sf
   s2 <- s2[sparse.info$formula.order]
   names(s2) <- names(sparse.info$theta)[sparse.info$formula.order]
   if (isTRUE(x$samp_var.resid)) s2 <- c(s2, residual = as.numeric(x$s2resid))

@@ -65,6 +65,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `phylo_signal()`: Blomberg's K was wrong, even negative, with branches shorter than about 1e-14 of the height of the tree (K = -2.97 instead of 0.69 in one example).
 * `phylo_signal()` with `se` of zero for only one species (or for several with the same value): the likelihood has no maximum. There is now a warning, and no test of lambda; if there is no local maximum either, an error.
 * With `ncores > 1`, on macOS and Windows, the R sessions started for the call use the libraries (`.libPaths()`) of the current one; they could use another installed version of phyr. There is a warning if they still do.
+* `pglmm_heterogeneity()`, and the heterogeneity in `summary()`, for models with `samp_var` and random slopes: the variance of a slope was multiplied twice by the mean square of its covariate, so that its variance, `I2` and `share` (and those of the other terms) depended on the units of the covariate. The fits themselves are not affected.
 * DHARMa works with models fitted with `na.action = na.exclude`.
 * `phylo_signal(method = "K")`: randomizations with the same K as the data up to rounding errors are counted as ties, e.g. all of them for a star phylogeny (P = 1).
 * `pglmm_profile_LRT()` of gaussian models fitted with `sparse = FALSE` ignored the offset (e.g. a likelihood ratio of 0 instead of 35). `re.number` must be different positions: a position given twice counted as two degrees of freedom.
