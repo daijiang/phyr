@@ -46,6 +46,7 @@ reference:
     desc: "Functions to fit PGLMMs."
     contents:
       - pglmm
+      - pglmm_latent
       - pglmm_control
       - pglmm_compare
       - pglmm-packages

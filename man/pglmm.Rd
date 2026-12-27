@@ -28,6 +28,7 @@ pglmm(
   samp_var = NULL,
   offset = NULL,
   control = pglmm_control(),
+  latent = NULL,
   ...
 )
 }
@@ -357,6 +358,10 @@ of the conditional model; the \code{ziformula} can have its own \code{offset()} 
 
 \item{control}{The settings of the optimizer and of INLA, from \code{\link[=pglmm_control]{pglmm_control()}}, e.g.
 \code{control = pglmm_control(optimizer = "bobyqa")}. Most models do not need them.}
+
+\item{latent}{Latent factors (experimental), from \code{\link[=pglmm_latent]{pglmm_latent()}}, e.g.
+\code{latent = pglmm_latent(~ sp | site, k = 2)}. The result is then of another class, with
+few methods.}
 
 \item{...}{The arguments of \code{\link[=pglmm_control]{pglmm_control()}} can also be given directly, as in earlier versions
 (e.g. \code{pglmm(..., s2.init = 0.1)}); they then replace those of \code{control}. Other

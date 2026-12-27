@@ -427,6 +427,9 @@
 #'   \code{bayes = TRUE}. See [pglmm-engines].
 #' @param control The settings of the optimizer and of INLA, from [pglmm_control()], e.g.
 #'   \code{control = pglmm_control(optimizer = "bobyqa")}. Most models do not need them.
+#' @param latent Latent factors (experimental), from [pglmm_latent()], e.g.
+#'   \code{latent = pglmm_latent(~ sp | site, k = 2)}. The result is then of another class, with
+#'   few methods.
 #' @param ... The arguments of [pglmm_control()] can also be given directly, as in earlier versions
 #'   (e.g. \code{pglmm(..., s2.init = 0.1)}); they then replace those of \code{control}. Other
 #'   arguments are an error.
@@ -1072,7 +1075,8 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                   standardize_cov = c("diag", "det", "none"), method = c("Laplace", "PQL"),
                   weights = NULL, ziformula = NULL, na.action = NULL, subset = NULL,
                   contrasts = NULL, samp_var = NULL, offset = NULL,
-                  control = pglmm_control(), ...) {
+                  control = pglmm_control(), latent = NULL, ...) {
+  if (!is.null(latent)) pglmm_latent_check(latent, bayes, REML, ziformula, random.effects)
   dots <- list(...)
   pglmm_defunct_tree(dots[["tree"]], dots[["tree_site"]])
   dots[c("tree", "tree_site")] <- NULL
@@ -1148,6 +1152,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   }
   z$call <- pglmm_store_call(match.call(), environment(),
                              c(list(weights = wexpr, subset = sexpr, samp_var = vexpr, offset = oexpr), dots))
+  if (!is.null(latent)) return(pglmm_latent_fit(z, latent, verbose))
   pglmm_boundary_message(z)
   z
 }

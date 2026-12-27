@@ -523,7 +523,9 @@ pglmm_laplace_ll <- function(par, lap, state, REML = FALSE, fit.beta = REML, kee
 # density at a given eta (b_phi = J' dg/dphi):
 #   dl/dphi = sum(d log p / dphi) + (dD/dw)' dw/dphi + zeta' dg/dphi,
 #   dD/dw = -(dZ + qi) / (2 (1 + s2 w)^2) - s2 / (2 (1 + s2 w)).
-pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REML, phi = 0, fields = NULL) {
+# pieces: also return u, lambda_v, w.tilde and the entries of M^-1.
+pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REML, phi = 0, fields = NULL,
+                               pieces = FALSE) {
   setup <- lap$pre
   X <- lap$X
   Z <- setup$Z
@@ -647,7 +649,9 @@ pglmm_laplace_grad <- function(mode, sd.terms, lap, REML = FALSE, fit.beta = REM
     }
   }
   list(theta = grad.theta, s2 = grad.s2, beta = if (!fit.beta) as.vector(crossprod(X, u)), phi = grad.phi,
-       field = grad.field)
+       field = grad.field,
+       # (for the loadings of latent factors, pglmm_latent_grad())
+       pieces = if (pieces) list(u = u, lambda.v = lambda.v, w.tilde = w.tilde, Minv = Minv.entries / setup$amult))
 }
 
 # Approximate information matrix (the Hessian of minus the log-likelihood) of
