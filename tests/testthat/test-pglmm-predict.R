@@ -892,3 +892,66 @@ test_that("predict(re.form = NA, se.fit = TRUE) does not depend on the origin of
     expect_equal(pglmm_fixed_var(a[[k]], X), rowSums((X %*% vcov(a[[k]])) * X), ignore_attr = TRUE)
   }
 })
+
+test_that("the predictions of new species at several sites are those of each site alone", {
+  set.seed(5)
+  tree <- ape::rtree(16, tip.label = paste0("sp", 1:16))
+  C <- ape::vcv(tree)
+  lev <- expand.grid(sp = paste0("sp", 1:12), site = paste0("s", 1:6), stringsAsFactors = FALSE)
+  # (sites 1 to 4 with all the species, in other orders; the others without some)
+  lev <- lev[sample(nrow(lev)), ]
+  lev <- lev[!(lev$site == "s5" & lev$sp %in% c("sp1", "sp7")) & !(lev$site == "s6" & lev$sp != "sp3"), ]
+  new <- expand.grid(sp = c("sp13", "sp16", "sp14", "unknown", "sp15"), site = c(paste0("s", 6:1), "s7"),
+                     stringsAsFactors = FALSE)
+  new <- new[sample(nrow(new), 28), ]
+  u <- rnorm(nrow(lev))
+  est <- pglmm_blup_new(lev, c("sp", "site"), c(TRUE, FALSE), new, C, estimate = u)
+  w <- pglmm_blup_new(lev, c("sp", "site"), c(TRUE, FALSE), new, C)
+  for (i in seq_len(nrow(new))) {
+    S <- which(lev$site == new$site[i])
+    if (new$sp[i] == "unknown" || !length(S)) {
+      expect_true(is.na(est[i]))
+      expect_null(w[[i]])
+      next
+    }
+    A <- solve(C[lev$sp[S], lev$sp[S]], C[lev$sp[S], new$sp[i]])
+    expect_equal(est[i], sum(A * u[S]), tolerance = 1e-10)
+    expect_equal(sum(w[[i]]$w * u[w[[i]]$idx]), est[i], tolerance = 1e-10)
+    expect_equal(w[[i]]$condvar, C[new$sp[i], new$sp[i]] - sum(A * C[lev$sp[S], new$sp[i]]), tolerance = 1e-10)
+  }
+})
+
+test_that("fits keep what predict() needs from their data", {
+  s <- sim_pglmm_data(seed = 3)
+  d <- s$d
+  d$f <- factor(rep(c("a", "b", "c"), length.out = nrow(d)))
+  old <- options(contrasts = c("contr.sum", "contr.poly"))
+  m <- qpglmm(y ~ poly(x, 2) * f + offset(n / 10) + (1 | site), d)
+  options(old)
+  expect_false(is.null(m$fixed.info))
+  before <- m
+  before$fixed.info <- NULL # (as fits of earlier versions)
+  p <- predict(m, d[4:8, ], re.form = NA, se.fit = TRUE)
+  expect_identical(p, predict(before, d[4:8, ], re.form = NA, se.fit = TRUE))
+  expect_equal(unname(p$fit[, 1]), as.vector(m$X[4:8, ] %*% m$B) + d$n[4:8] / 10)
+  expect_equal(predict(unserialize(serialize(m, NULL)), d[4:8, ], re.form = NA, se.fit = TRUE), p)
+})
+
+test_that("simulate(newdata) uses the numbers of trials of newdata after a fit to single trials", {
+  s <- sim_pglmm_data(seed = 4)
+  d <- s$d
+  d$tr <- 1
+  nd <- d[1:4, ]
+  nd$tr <- 25
+  counts <- qpglmm(cbind(pa, tr - pa) ~ x + (1 | site), d, "binomial", add.obs.re = FALSE)
+  props <- qpglmm(pa ~ x + (1 | site), d, "binomial", weights = tr, add.obs.re = FALSE)
+  binary <- qpglmm(pa ~ x + (1 | site), d, "binomial", add.obs.re = FALSE)
+  p <- predict(counts, nd, type = "response")[, 1]
+  a <- as.matrix(simulate(counts, newdata = nd, nsim = 2000, seed = 1))
+  expect_equal(rowMeans(a), 25 * p, tolerance = 0.03, ignore_attr = TRUE)
+  b <- as.matrix(simulate(props, newdata = nd, nsim = 2000, seed = 1))
+  expect_equal(b, a / 25)
+  # without numbers of trials: one
+  expect_true(all(as.matrix(simulate(binary, newdata = nd, nsim = 5, seed = 1)) %in% 0:1))
+  expect_true(all(as.matrix(simulate(props, newdata = nd[c("x", "site")], nsim = 5, seed = 1)) %in% 0:1))
+})

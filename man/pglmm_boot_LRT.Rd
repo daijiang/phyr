@@ -34,7 +34,8 @@ p-values of the chi-square test (\code{p.chisq}) and of the bootstrap
 (\code{p.boot}), the simulated statistics (\code{stat.sim}), and the number of
 simulated data sets for which a model could not be fitted, or did not
 converge (\code{n.failed}, left out of the p-value, whose denominator is
-\code{nsim - n.failed + 1}).
+\code{nsim - n.failed + 1}), and of those that needed a second fit of a model
+(\code{n.retried}, which includes the failed ones).
 }
 \description{
 Compares two nested models fitted by \code{\link[=pglmm]{pglmm()}} (or \code{\link[=pglmm_compare]{pglmm_compare()}}) with a

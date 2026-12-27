@@ -415,6 +415,7 @@ phyr_lapply <- function(X, FUN, ncores = 1L) {
     }
     cl <- parallel::makePSOCKcluster(ncores)
     on.exit(parallel::stopCluster(cl), add = TRUE)
+    phyr_check_workers(cl)
     return(parallel::parLapply(cl, X, safe))
   }
   if (length(X) > 1L && requireNamespace("future.apply", quietly = TRUE) &&
@@ -422,6 +423,27 @@ phyr_lapply <- function(X, FUN, ncores = 1L) {
     return(future.apply::future_lapply(X, safe, future.seed = FALSE))
   }
   lapply(X, safe)
+}
+
+# The R sessions of a cluster with the libraries of this session, set before they
+# load phyr (they start with the default ones, which can have another version of
+# phyr), and a warning if their phyr is still not the one of this session
+phyr_check_workers <- function(cl) {
+  # (calls evaluated in the global environment of the workers: a function of phyr
+  # would load phyr with the default libraries)
+  parallel::clusterCall(cl, eval, bquote(.libPaths(.(.libPaths()))), envir = .GlobalEnv)
+  path <- quote(tryCatch(normalizePath(getNamespaceInfo(asNamespace("phyr"), "path")), error = function(e) ""))
+  here <- normalizePath(getNamespaceInfo(asNamespace("phyr"), "path"))
+  there <- unique(unlist(parallel::clusterCall(cl, eval, path, envir = .GlobalEnv)))
+  if ("" %in% there) {
+    phyr_abort("The R sessions started for ncores > 1 cannot load phyr: install it (packages loaded with ",
+               "devtools::load_all() are not available to them), or use ncores = 1.")
+  }
+  if (!identical(there, here)) {
+    phyr_warn("The R sessions started for ncores > 1 use the phyr installed in ", paste(there, collapse = ", "),
+              ", not that of this session (", here, "): the results are those of the installed one.")
+  }
+  invisible(NULL)
 }
 
 phyr_can_fork <- function() .Platform$OS.type == "unix" && Sys.info()[["sysname"]] != "Darwin"

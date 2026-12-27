@@ -380,7 +380,8 @@ test_that("a tip with a branch of length zero has the value of its node", {
     } else {
       n.regular <- n.regular + 1
       iV <- solve(V)
-      expect_equal(r, c(determinant(V)$modulus, sum(iV), sum(iV %*% y), sum(y * (iV %*% y))))
+      expect_equal(r, c(determinant(V)$modulus, sum(iV), sum(iV %*% y) / sum(iV),
+                        sum(y * (iV %*% y)) - sum(iV %*% y)^2 / sum(iV)))
     }
   }
   expect_gt(n.regular, 20)
@@ -408,7 +409,46 @@ test_that("the highest of several maxima in sig2 is used, and sig2 can be zero",
   # one species without measurement error: the likelihood has no limit as sig2 goes to zero
   se[2] <- 0
   x <- setNames(c(-1, 0.5, 2, 1, -2, 0.3) * 3, tr$tip.label)
-  expect_gt(phylo_signal(x, tr, se = se)$sig2, 0.1)
+  expect_warning(fit <- phylo_signal(x, tr, se = se), "no maximum")
+  expect_gt(fit$sig2, 0.1)
+  expect_true(all(is.na(c(fit$logL0, fit$LR, fit$P))))
+  expect_output(print(fit), "not tested")
+  # (also with several exact values, if they are equal)
+  se[1] <- 0
+  expect_no_warning(phylo_signal(x, tr, se = se, test = FALSE))
+  x[1] <- x[2]
+  expect_warning(k <- phylo_signal(x, tr, se = se, method = "K", nsim = 19), "same value")
+  expect_true(all(is.finite(c(k$K, k$P, k$sim_K))))
+})
+
+test_that("very short branches do not change K and lambda", {
+  tree <- ape::read.tree(text = "((a:1,b:1):1,c:1);")
+  x <- c(a = 1, b = 2, c = 4)
+  K <- vapply(c(1e-10, 1e-16, 1e-30, 0), function(eps) {
+    tree$edge.length[tree$edge[, 2] == 1] <- eps
+    set.seed(45)
+    k <- phylo_signal(x, tree, method = "K", nsim = 99)
+    expect_gt(min(k$sim_K), 0)
+    c(k$K, k$P)
+  }, c(0, 0))
+  expect_equal(K[1, ], rep(0.690909, 4), tolerance = 1e-6) # (dense GLS)
+  expect_equal(K[2, ], rep(K[2, 4], 4))
+  # the likelihood and K against the dense matrices
+  set.seed(12)
+  for (i in 1:20) {
+    tree <- ape::rtree(30)
+    tree$edge.length[which(tree$edge[, 2] <= 30 & tree$edge[, 1] != 31)[1]] <- c(0, 1e-16, 1e-10, 1)[i %% 4 + 1]
+    y <- setNames(rnorm(30), tree$tip.label)
+    C <- ape::vcv(tree)
+    W <- solve(C)
+    r <- y - sum(W %*% y) / sum(W)
+    ref <- sum(r^2) / sum(r * (W %*% r)) / ((sum(diag(C)) - 30 / sum(W)) / 29)
+    expect_equal(phylo_signal(y, tree, method = "K", test = FALSE)$K, ref, tolerance = 1e-11)
+    s2 <- sum(r * (W %*% r)) / 30
+    po <- ape::reorder.phylo(tree, "postorder")
+    tp <- .three_point(po$edge[, 1], po$edge[, 2], po$edge.length * s2, rep(0, 30), unname(y), 30, po$Nnode)
+    expect_equal(-0.5 * (tp[4] + tp[1] + 30 * log(2 * pi)), dense_loglik(y, s2 * C), tolerance = 1e-10)
+  }
 })
 
 test_that("the K of the randomizations (without se) are those of the permuted traits", {
@@ -430,4 +470,9 @@ test_that("the K of the randomizations (without se) are those of the permuted tr
   star <- ape::stree(30)
   star$edge.length <- rep(1, 30)
   expect_equal(phylo_signal(setNames(rnorm(30), star$tip.label), star, method = "K", nsim = 50)$P, 1)
+})
+
+test_that("nobs() gives the number of species", {
+  tr <- ape::rcoal(12)
+  expect_equal(nobs(phylo_signal(setNames(rnorm(12), tr$tip.label), tr, test = FALSE)), 12)
 })

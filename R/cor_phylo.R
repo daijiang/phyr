@@ -514,7 +514,10 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
   tau <- diag(Vphy) - Vphy # (the height of the species of the row)
   C <- matrix(0, nrow = p * n, ncol = p * n)
   for (i in 1:p) for (j in 1:p) {
-    Cd <- (d[i]^tau * (d[j]^t(tau)) * (1 - (d[i] * d[j])^Vphy))/(1 - d[i] * d[j])
+    dd <- d[i] * d[j]
+    # ((1 - dd^Vphy) / (1 - dd), which is Vphy when dd = 1)
+    S <- if (dd == 1) Vphy else if (dd > 0) expm1(log(dd) * Vphy) / expm1(log(dd)) else 1 - dd^Vphy
+    Cd <- d[i]^tau * d[j]^t(tau) * S
     C[(n * (i - 1) + 1):(i * n), (n * (j - 1) + 1):(j * n)] <- R[i, j] * Cd
   }
   MM <- matrix(M^2, ncol = 1)
@@ -644,7 +647,8 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #' the root, and \eqn{t_k}{t[k]} and \eqn{t_l}{t[l]} the lengths of the branches from
 #' it to each of them, element (k, l) of \eqn{C[i,j]} is
 #' \deqn{r_{ij} d_i^{t_k} d_j^{t_l} (1 - (d_i d_j)^h) / (1 - d_i d_j)}{r[i,j] d[i]^t[k] d[j]^t[l] (1 - (d[i] d[j])^h) / (1 - d[i] d[j])}
-#' (\eqn{r_{ij} h}{r[i,j] h} when \eqn{d_i d_j = 1}{d[i] d[j] = 1}: Brownian motion), as in
+#' (when \eqn{d_i d_j = 1}{d[i] d[j] = 1}, the ratio is \eqn{h}{h}; with \eqn{d_i = d_j = 1}{d[i] = d[j] = 1},
+#' the element is then \eqn{r_{ij} h}{r[i,j] h}, Brownian motion), as in
 #' Zheng et al. (2009). It is the covariance of a process in steps of one unit of time,
 #' applied to branches of any length (`phy` is scaled so that the determinant of its
 #' covariance matrix is one). For heights less than one unit and very different
@@ -1443,3 +1447,85 @@ print.cor_phylo <- function(x, digits = max(3, getOption("digits") - 3), ...) {
   invisible(x)
 }
 
+
+
+#' Tidy and glance methods for cor_phylo
+#'
+#' Methods of the generics `tidy()` and `glance()` (package generics, used by
+#' broom) for the results of [cor_phylo()], to get them as data frames.
+#'
+#' `tidy()` gives one row for each parameter of a `component` of the model:
+#' - `"coefficients"`: `term`, `estimate`, `std.error`, `statistic` and `p.value`.
+#' - `"signal"`: `term` (the variate) and `estimate`, its phylogenetic signal d.
+#' - `"correlations"`: `term1` and `term2` (the pair of variates) and `estimate`.
+#'
+#' With `conf.int = TRUE`, the columns `conf.low` and `conf.high` have the bootstrap
+#' intervals of [boot_ci()] when the model was fitted with `boot` larger than zero. Without
+#' bootstrap, only the coefficients have intervals, from their standard errors.
+#'
+#' `glance()` gives one row: `logLik`, `AIC`, `BIC`, `converged`, `iterations`, and
+#' the numbers of bootstrap replicates (`boot`) and of those that did not
+#' converge (`boot.failed`), which are left out of the intervals.
+#'
+#' @param x An object of class "cor_phylo", from [cor_phylo()].
+#' @param component The parameters to give, see Details.
+#' @param conf.int Whether to add confidence intervals.
+#' @param conf.level Their confidence level.
+#' @param ... Ignored.
+#' @return A data frame.
+#' @examples
+#' set.seed(1)
+#' phy <- ape::rcoal(30, tip.label = paste0("t", 1:30))
+#' d <- data.frame(species = phy$tip.label, a = rnorm(30), b = rnorm(30))
+#' fit <- cor_phylo(~ a + b, ~ species, phy, data = d)
+#' tidy(fit, conf.int = TRUE)
+#' tidy(fit, component = "correlations")
+#' glance(fit)
+#' @method tidy cor_phylo
+#' @export
+tidy.cor_phylo <- function(x, component = c("coefficients", "signal", "correlations"), conf.int = FALSE,
+                           conf.level = 0.95, ...) {
+  component <- match.arg(component)
+  booted <- length(x$bootstrap) > 0
+  if (isTRUE(conf.int)) {
+    if (!is.numeric(conf.level) || length(conf.level) != 1 || !(conf.level > 0 && conf.level < 1)) {
+      phyr_abort("conf.level should be a number between 0 and 1.")
+    }
+    if (!booted && component != "coefficients") {
+      phyr_abort("The confidence intervals of the ", if (component == "signal") "phylogenetic signals" else component,
+                 " need bootstrap replicates: fit the model with the argument boot.")
+    }
+    ci <- if (booted) boot_ci(x, alpha = 1 - conf.level)
+  }
+  if (component == "coefficients") {
+    out <- data.frame(term = rownames(x$B), estimate = x$B[, 1], std.error = x$B[, 2], statistic = x$B[, 3],
+                      p.value = x$B[, 4], stringsAsFactors = FALSE)
+    limits <- if (isTRUE(conf.int)) {
+      if (booted) ci$B0 else x$B[, 1] + outer(x$B[, 2], stats::qnorm(c(1 - conf.level, 1 + conf.level) / 2))
+    }
+  } else if (component == "signal") {
+    out <- data.frame(term = rownames(x$d), estimate = as.numeric(x$d), stringsAsFactors = FALSE)
+    limits <- if (isTRUE(conf.int)) ci$d
+  } else {
+    pairs <- which(upper.tri(x$corrs), arr.ind = TRUE)
+    out <- data.frame(term1 = rownames(x$corrs)[pairs[, 1]], term2 = colnames(x$corrs)[pairs[, 2]],
+                      estimate = x$corrs[pairs], stringsAsFactors = FALSE)
+    # (boot_ci(): lower limits below the diagonal, upper limits above)
+    limits <- if (isTRUE(conf.int)) cbind(ci$corrs[pairs[, 2:1, drop = FALSE]], ci$corrs[pairs])
+  }
+  if (isTRUE(conf.int)) {
+    out$conf.low <- as.numeric(limits[, 1])
+    out$conf.high <- as.numeric(limits[, 2])
+  }
+  rownames(out) <- NULL
+  out
+}
+
+#' @rdname tidy.cor_phylo
+#' @method glance cor_phylo
+#' @export
+glance.cor_phylo <- function(x, ...) {
+  codes <- x$bootstrap$convcodes
+  data.frame(logLik = x$logLik, AIC = x$AIC, BIC = x$BIC, converged = x$convcode == 0, iterations = x$niter,
+             boot = length(codes), boot.failed = sum(codes != 0))
+}

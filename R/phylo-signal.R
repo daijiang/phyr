@@ -49,7 +49,11 @@
 #' With \code{se}, the likelihood can have several local maxima in \eqn{\sigma^2};
 #' the highest one is used. \eqn{\sigma^2} is zero when the measurement errors
 #' explain all the variation: \eqn{\lambda} then has no effect on the likelihood,
-#' and is given as zero.
+#' and is given as zero. If only one species has a standard error of zero (or if several do,
+#' with the same trait value), the likelihood increases without limit as \eqn{\sigma^2}
+#' goes to zero, and has no maximum: a warning says so, the estimates are those of the
+#' highest local maximum, and the test of lambda is not done (\code{logL0}, \code{LR} and
+#' \code{P} are \code{NA}).
 #'
 #' The P-value for lambda is that of a chi-square distribution with one degree of
 #' freedom, as in \code{phytools::phylosig()}. As lambda = 0 is at the limit of
@@ -115,6 +119,7 @@ phylo_signal <- function(x, phy, se = NULL, data = NULL, species = NULL,
   v <- ps_name(x, se, species, data, phy)
   pr <- ps_prepare(v$x, phy, v$se)
   out <- if (method == "lambda") ps_lambda(pr, test) else ps_K(pr, test, nsim)
+  if (pr$unbounded) ps_warn_unbounded(pr$tips[pr$se2 == 0])
   out$method <- method
   out$n <- pr$n
   class(out) <- "phylo_signal"
@@ -309,21 +314,44 @@ ps_prepare <- function(x, phy, se) {
   list(
     parent = phy$edge[, 1], child = phy$edge[, 2], len = phy$edge.length,
     n = n, nnode = phy$Nnode, y = y, se2 = se2, h = h,
-    has_se = any(se2 > 0), max_lambda = max_lambda, tips = phy$tip.label
+    has_se = any(se2 > 0),
+    unbounded = ps_unbounded(y, se2, max(abs(x))),
+    max_lambda = max_lambda, tips = phy$tip.label
   )
 }
 
-# c(log|V|, 1'V^-1 1, 1'V^-1 y, y'V^-1 y) for V = s * C + diag(d).
+# Whether the likelihood of V = sig2 V1 + diag(se2) increases without limit as
+# sig2 goes to zero: the mean can then be the value of the species without
+# measurement error, if they have the same one (or there is only one), with residuals
+# of zero and variances that go to zero.
+ps_unbounded <- function(y, se2, size) {
+  exact <- se2 == 0
+  any(exact) && !all(exact) && diff(range(y[exact])) <= 1e-12 * size
+}
+
+ps_warn_unbounded <- function(exact) {
+  phyr_warn("The likelihood has no maximum: ",
+            if (length(exact) > 1) "the species without measurement error (se = 0: " else "only one species has no measurement error (se = 0: ",
+            ps_some(exact), ")", if (length(exact) > 1) " have the same value", ", and the likelihood increases without ",
+            "limit as sig2 goes to zero. The estimates are those of a local maximum, and lambda is not tested. ",
+            "If the standard errors of zero are unknown ones (e.g. of species with one measurement), give ",
+            "estimates of them.")
+}
+
+ps_no_maximum <- function() {
+  phyr_abort("The likelihood has no maximum, not even a local one, with these standard errors (se): give ",
+             "standard errors larger than zero for all species.")
+}
+
+# c(log|V|, 1'V^-1 1, the GLS mean a = 1'V^-1 y / 1'V^-1 1, and the residual sum of
+# squares (y - a)'V^-1 (y - a)) for V = s * C + diag(d).
 ps_tp <- function(pr, s, d, y = pr$y) {
   .three_point(pr$parent, pr$child, pr$len * s, d, y, pr$n, pr$nnode)
 }
 
-# GLS residual sum of squares (y - a)'V^-1(y - a), a = 1'V^-1 y / 1'V^-1 1.
-ps_quad <- function(tp) tp[4] - tp[3]^2 / tp[2]
-
 ps_loglik <- function(tp, n) {
   if (anyNA(tp)) return(-Inf)
-  -0.5 * (ps_quad(tp) + tp[1] + n * log(2 * pi))
+  -0.5 * (tp[4] + tp[1] + n * log(2 * pi))
 }
 
 # Maximize over log(sig2) for a covariance sig2 * V1 + diag(se2), where
@@ -334,7 +362,7 @@ ps_profile_sig2 <- function(pr, s1, d1) {
     # sig2 has a closed form: quad(V1) / n
     tp <- ps_tp(pr, s1, d1)
     if (anyNA(tp)) return(c(-Inf, NA))
-    sig2 <- ps_quad(tp) / n
+    sig2 <- tp[4] / n
     if (!(sig2 > 0)) return(c(-Inf, NA))
     return(c(-0.5 * (n + n * log(sig2) + tp[1] + n * log(2 * pi)), sig2))
   }
@@ -356,7 +384,7 @@ ps_profile_sig2 <- function(pr, s1, d1) {
   # grid is extended.
   ref <- log(max(stats::var(pr$y) / mean(pr$h), .Machine$double.eps))
   tp0 <- ps_tp(pr, s1, d1)
-  gls <- if (anyNA(tp0)) NA else ps_quad(tp0) / n
+  gls <- if (anyNA(tp0)) NA else tp0[4] / n
   ref_gls <- if (is.finite(gls) && gls > 0) log(gls) else ref
   positive <- pr$se2 > 0
   ref_se <- log(min(pr$se2[positive]) / max(pr$h))
@@ -380,11 +408,11 @@ ps_profile_sig2 <- function(pr, s1, d1) {
     # sig2 = 0: measurement error explains all the variation
     ll0 <- ps_loglik(ps_tp(pr, 0, pr$se2), n)
     if (ll0 >= best[1]) best <- c(ll0, 0)
-  } else if (best[1] == -Inf) {
+  } else if (best[1] == -Inf && !pr$unbounded) {
     # (with species without measurement error, the covariance is singular
-    # for sig2 = 0, and the likelihood can increase without limit towards it, e.g. with
-    # only one such species: the ends of the grid are used only if there is
-    # no maximum inside)
+    # for sig2 = 0: the ends of the grid are used only if there is no maximum
+    # inside; when the likelihood increases without limit towards sig2 = 0
+    # (ps_unbounded()), they are not an estimate)
     i <- which.min(value)
     if (value[i] < .Machine$double.xmax) best <- c(-value[i], exp(ls[i]))
   }
@@ -400,6 +428,7 @@ ps_lambda <- function(pr, test) {
   grid <- seq(0, pr$max_lambda, length.out = 21)
   gl <- vapply(grid, function(l) prof(l)[1], numeric(1))
   if (all(gl == -Inf)) {
+    if (pr$unbounded) ps_no_maximum()
     # the covariance is singular for every lambda: tips at the root (their
     # variance is their height for any lambda) without measurement error
     zero <- pr$tips[pr$h <= 0 & pr$se2 == 0]
@@ -428,6 +457,7 @@ ps_lambda <- function(pr, test) {
   out <- list(lambda = lambda, sig2 = best[2], logL = best[1])
   if (test) {
     out$logL0 <- if (i == 1 && lambda == 0) best[1] else prof(0)[1]
+    if (pr$unbounded) out$logL0 <- NA_real_
     out$LR <- max(2 * (out$logL - out$logL0), 0)
     out$P <- stats::pchisq(out$LR, df = 1, lower.tail = FALSE)
   }
@@ -443,6 +473,7 @@ ps_K <- function(pr, test, nsim) {
     p$se2 <- se2
     if (pr$has_se) {
       ml <- ps_profile_sig2(p, s1 = 1, d1 = rep(0, n))
+      if (pr$unbounded && ml[1] == -Inf) return(c(K = NA_real_, sig2 = NA_real_, logL = NA_real_))
       sig2 <- ml[2] * n / (n - 1)
       logL <- ml[1]
     } else {
@@ -457,15 +488,15 @@ ps_K <- function(pr, test, nsim) {
                  else "tips at distance zero from each other, e.g. identical species",
                  "). Give their standard errors (se), or use method = \"lambda\".")
     }
-    a <- tp[3] / tp[2]
     trV <- sig2 * sum_h + sum(se2)
-    K <- (sum((y - a)^2) / ps_quad(tp)) / ((trV - n / tp[2]) / (n - 1))
+    K <- (sum((y - tp[3])^2) / tp[4]) / ((trV - n / tp[2]) / (n - 1))
     c(K = K, sig2 = if (pr$has_se) sig2 else NA_real_, logL = logL)
   }
   obs <- K_one(pr$y, pr$se2)
+  if (is.na(obs[["K"]])) ps_no_maximum()
   out <- list(K = unname(obs["K"]), sig2 = unname(obs["sig2"]), logL = unname(obs["logL"]))
   if (test) {
-    sim_K <- if (!pr$has_se && all(pr$len[pr$child <= n] > 0)) {
+    sim_K <- if (!pr$has_se) {
       # (in batches of at most about 1e6 values)
       batches <- split(seq_len(nsim), (seq_len(nsim) - 1) %/% max(1, 1e6 %/% n))
       unlist(lapply(batches, function(b) {
@@ -478,6 +509,14 @@ ps_K <- function(pr, test, nsim) {
         K_one(pr$y[o], pr$se2[o])[["K"]]
       }, numeric(1))
     }
+    if (pr$unbounded) {
+      # (randomizations without a local maximum have no K)
+      if (anyNA(sim_K)) phyr_warn(sum(is.na(sim_K)), " of the ", nsim, " randomizations have no local maximum of the ",
+                                  "likelihood; they are left out of the test.")
+      sim_K <- sim_K[!is.na(sim_K)]
+      nsim <- length(sim_K)
+    }
+    if (!all(is.finite(sim_K))) phyr_abort("internal error: K of some of the randomizations is not finite.")
     # (equal up to rounding errors: a tie, e.g. all of them for a star
     # phylogeny, or permutations of the tips of a polytomy)
     out$P <- (1 + sum(sim_K >= out$K * (1 - 1e-8))) / (nsim + 1)
@@ -499,7 +538,9 @@ print.phylo_signal <- function(x, digits = max(3, getOption("digits") - 3), ...)
     line("lambda", f(x$lambda))
     line("sig2", f(x$sig2))
     line("logLik", f(x$logL))
-    if (!is.null(x$LR)) {
+    if (!is.null(x$LR) && is.na(x$LR)) {
+      line("LR (lambda = 0)", "not tested (the likelihood has no maximum)")
+    } else if (!is.null(x$LR)) {
       line("LR (lambda = 0)", paste0(f(x$LR), ", P ", fp(x$P)))
     }
   } else {
@@ -534,9 +575,11 @@ print.phylo_signal <- function(x, digits = max(3, getOption("digits") - 3), ...)
 #' not apply. For K, `sig2` and `logLik` are `NA` without standard errors (see
 #' [phylo_signal()]).
 #'
+#' `nobs()` gives the number of species too.
+#'
 #' @param x An object of class "phylo_signal", from [phylo_signal()].
 #' @param ... Ignored.
-#' @return A data frame with one row.
+#' @return A data frame with one row (`nobs()`: a number).
 #' @examples
 #' set.seed(1)
 #' phy <- ape::rcoal(100)
@@ -585,3 +628,9 @@ glance.phylo_signal <- function(x, ...) {
     nsim = if (is.null(x$sim_K)) NA_integer_ else length(x$sim_K)
   )
 }
+
+#' @rdname tidy.phylo_signal
+#' @param object An object of class "phylo_signal".
+#' @method nobs phylo_signal
+#' @export
+nobs.phylo_signal <- function(object, ...) object$n

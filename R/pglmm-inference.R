@@ -259,7 +259,8 @@ pglmm_lrt_result <- function(lldiff, df, method, n.cor = 0) {
 #'   (`p.boot`), the simulated statistics (`stat.sim`), and the number of
 #'   simulated data sets for which a model could not be fitted, or did not
 #'   converge (`n.failed`, left out of the p-value, whose denominator is
-#'   `nsim - n.failed + 1`).
+#'   `nsim - n.failed + 1`), and of those that needed a second fit of a model
+#'   (`n.retried`, which includes the failed ones).
 #' @seealso [anova.communityPGLMM()], [pglmm_profile_LRT()]
 #' @export
 #' @examples
@@ -321,21 +322,21 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
   }
   binom <- pglmm_trials_family(small$family)
   size <- if (binom) rep_len(pglmm_binomial_size(small), length(rows)) else NULL
-  has.w <- !is.null(small$prior.weights)
-  # the response of the formula replaced by the simulated one: successes and
-  # failures for binomial data with trials, proportions with weights
-  lhs <- if (binom && !has.w && any(size != 1)) {
-    quote(cbind(.pglmm_ysim, .pglmm_size - .pglmm_ysim))
-  } else {
-    quote(.pglmm_ysim)
-  }
+  # whether the response of a (binomial) model is a proportion, with the numbers of
+  # trials as weights: the two models can have the same data in different forms
+  proportions <- function(m) binom && !is.null(m$prior.weights)
+  # the response of the formula replaced by the simulated one, in the form of
+  # each model: successes and failures for binomial data with trials, proportions with
+  # weights
   sim_formula <- function(m) {
     f <- formula(m)
-    f[[2]] <- lhs
+    f[[2]] <- if (binom && !proportions(m) && any(size != 1)) {
+      quote(cbind(.pglmm_ysim, .pglmm_size - .pglmm_ysim))
+    } else {
+      quote(.pglmm_ysim)
+    }
     f
   }
-  f.small <- sim_formula(small)
-  f.big <- sim_formula(big)
 
   if (!is.null(seed)) set.seed(seed)
   # (the rows of the fit, also with na.action = na.exclude)
@@ -343,7 +344,7 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
                                                           re.form = NA)))
   # numbers of successes (simulate() gives proportions for binomial data
   # with weights)
-  if (binom && has.w) Y <- round(Y * size)
+  if (proportions(small)) Y <- round(Y * size)
   # Refits that reuse the setup of the models (pglmm_refitter()), when both
   # support them and are fitted to the same rows; otherwise (or with the
   # option phyr.fast_refit = FALSE) the models are refitted from their calls
@@ -367,16 +368,18 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
       function(k) rf(Y[map, k])
     }
   } else {
-    refit_call <- function(model, f) function(retry) function(k) {
+    refit_call <- function(model) function(retry) function(k) {
       data.sim <- data.big
+      # (the weights of the other model are not those of this one)
+      if (binom && !proportions(model)) data.sim$.pglmm_weights <- NULL
       y <- rep(NA_real_, nrow(data.sim))
-      y[rows] <- if (binom && has.w) Y[, k] / size else Y[, k]
+      y[rows] <- if (proportions(model)) Y[, k] / size else Y[, k]
       data.sim$.pglmm_ysim <- y
       if (binom) {
         data.sim$.pglmm_size <- NA_real_
         data.sim$.pglmm_size[rows] <- size
       }
-      args <- list(model, formula = f, data = data.sim)
+      args <- list(model, formula = sim_formula(model), data = data.sim)
       if (retry) {
         args$maxit <- pglmm_more_iterations(pglmm_call_maxit(model))
         args["s2.init"] <- list(0.1)
@@ -384,25 +387,26 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
       fit <- do.call(pglmm_refit, args)
       pglmm_refit_status(as.numeric(fit$logLik), fit$convcode)
     }
-    refit_small <- refit_call(small, f.small)
-    refit_big <- refit_call(big, f.big)
+    refit_small <- refit_call(small)
+    refit_big <- refit_call(big)
   }
   one <- function(k) {
     tryCatch(suppressWarnings({
       fit.small <- pglmm_refit_checked(refit_small, k)
       # (a larger model with a lower likelihood is at a local optimum)
       fit.big <- pglmm_refit_checked(refit_big, k, at.least = fit.small$logLik - 0.01)
-      max(2 * (fit.big$logLik - fit.small$logLik), 0)
+      c(max(2 * (fit.big$logLik - fit.small$logLik), 0), isTRUE(fit.small$retried) || isTRUE(fit.big$retried))
     }), error = function(e) conditionMessage(e))
   }
-  # (the statistics, or the messages of the errors of the refits; the
+  # (the statistics and whether a model was fitted again, or the messages of
+  # the errors of the refits; the
   # simulated responses are drawn above, so that the jobs draw no random
   # numbers)
   res <- phyr_lapply(seq_len(nsim), one, ncores = ncores)
   # (an object of class try-error for a failed job)
-  failed <- !vapply(res, function(z) is.numeric(z) && length(z) == 1, TRUE)
+  failed <- !vapply(res, function(z) is.numeric(z) && length(z) == 2, TRUE)
   stat.sim <- rep(NA_real_, nsim)
-  stat.sim[!failed] <- unlist(res[!failed])
+  stat.sim[!failed] <- vapply(res[!failed], `[`, 0, 1)
   errs <- unique(vapply(res[failed], function(z) paste(as.character(z), collapse = " "), ""))
   first.err <- if (length(errs)) paste0(" The first error: ", trimws(errs[1]))
   # statistics of (about) 0, with differences of the log-likelihoods within
@@ -420,7 +424,9 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
   out <- list(
     stat = stat, df = tab$Df[2], p.chisq = tab[["Pr(>Chisq)"]][2],
     p.boot = (1 + sum(stat.sim[ok] >= stat)) / (sum(ok) + 1),
-    nsim = nsim, n.failed = sum(!ok), stat.sim = stat.sim,
+    nsim = nsim, n.failed = sum(!ok),
+    # (those that failed were fitted twice too)
+    n.retried = sum(failed) + sum(vapply(res[!failed], `[`, 0, 2)), stat.sim = stat.sim,
     # (with the ziformula of the models that have one)
     formulas = vapply(list(reduced = small, full = big), function(m) {
       paste0(deparse1(formula(m)), if (!is.null(m$ziformula)) paste0(", zi ", deparse1(m$ziformula)))
@@ -453,6 +459,7 @@ pglmm_refit_checked <- function(refit, k, at.least = -Inf) {
   second <- tryCatch(refit(TRUE)(k), error = function(e) pglmm_refit_status(-Inf, 1, conditionMessage(e)))
   usable <- is.finite(c(first$logLik, second$logLik))
   best <- if (usable[2] && (!usable[1] || second$logLik > first$logLik)) second else first
+  best$retried <- TRUE
   same <- all(usable) && abs(first$logLik - second$logLik) < 1e-4
   if (best$convcode != 0 && !same) {
     phyr_abort("the optimizer did not converge",
@@ -501,6 +508,8 @@ print.pglmm_boot_LRT <- function(x, digits = 4, ...) {
   print(format(tab, digits = digits), quote = FALSE)
   cat("\n", x$nsim - x$n.failed, " simulated data sets",
       if (x$n.failed) paste0(" (", x$n.failed, " failed fits left out)"), "\n", sep = "")
+  retried <- if (is.null(x$n.retried)) 0 else x$n.retried - x$n.failed
+  if (retried > 0) cat(" ", retried, "of them needed a second fit of a model\n")
   invisible(x)
 }
 

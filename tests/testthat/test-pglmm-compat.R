@@ -452,3 +452,56 @@ test_that("emmeans counts the offset once when it was given with the offset argu
   b1 <- fixef(m1)[, 1]
   expect_equal(e1, unname(b1[1] + b1[2] * mean(d$x) + log(mean(d$o))), tolerance = 1e-6)
 })
+
+test_that("emmeans and ggeffects use the covariance matrix given by the user", {
+  b <- compat_data()
+  m <- qpglmm(y ~ x + (1 | site), data = b$d)
+  V <- 4 * vcov(m)
+  fun <- function(object, ...) 4 * vcov(object)
+  test_that("emmeans", {
+    skip_if_not_installed("emmeans")
+    se <- function(...) as.data.frame(emmeans::emmeans(m, ~x, at = list(x = -1:1), ...))$SE
+    expect_equal(se(vcov. = V), 2 * se())
+    expect_equal(se(vcov. = V[2:1, 2:1]), 2 * se())
+    expect_equal(se(vcov. = fun), 2 * se())
+    expect_error(se(vcov. = V[1, 1, drop = FALSE]), "2 coefficients")
+  })
+  test_that("ggeffects", {
+    skip_if_not_installed("ggeffects")
+    half <- function(...) {
+      p <- as.data.frame(quiet(ggeffects::ggpredict(m, "x [-1,0,1]", ...)))
+      p$conf.high - p$predicted
+    }
+    expect_equal(half(vcov = V), 2 * half())
+    expect_equal(half(vcov = fun), 2 * half())
+  })
+  test_that("marginaleffects", {
+    skip_if_not_installed("marginaleffects")
+    old <- options(marginaleffects_model_classes = "communityPGLMM")
+    on.exit(options(old))
+    se <- function(...) quiet(marginaleffects::avg_slopes(m, variables = "x", re.form = NA, ...))$std.error
+    expect_equal(se(vcov = V), 2 * se())
+    expect_equal(se(vcov = fun), 2 * se())
+    expect_error(se(vcov = "HC3"), "covariance matrix")
+    z <- qpglmm(cnt ~ x + (1 | site), data = transform(b$d, cnt = rpois(nrow(b$d), 3) * rep(0:1, length.out = nrow(b$d))),
+                family = "zeroinflated.poisson",
+                add.obs.re = FALSE)
+    expect_error(quiet(marginaleffects::avg_slopes(z, vcov = vcov(z), re.form = NA)), "3 coefficients")
+  })
+  expect_error(pglmm_vcov_arg(m, unname(V) + c(0, 0, 1, 0)), "symmetric")
+  expect_error(pglmm_vcov_arg(m, "HC3"), "covariance matrix")
+  expect_error(get_predictions.communityPGLMM(m, vcov = V, type = "random"), "type = \"fixed\"")
+  expect_error(model_parameters.communityPGLMM(m, vcov = V), "no vcov argument")
+})
+
+test_that("DHARMa works with na.action = na.exclude", {
+  skip_if_not_installed("DHARMa")
+  s <- sim_pglmm_data(seed = 5)
+  s$d$cnt[c(1, 7)] <- NA
+  fit <- function(a) qpglmm(cnt ~ x + (1 | site), s$d, "poisson", add.obs.re = FALSE, na.action = a)
+  m <- fit(na.exclude)
+  r <- lapply(list(m, fit(na.omit)), function(m) quiet(DHARMa::simulateResiduals(m, n = 50))$scaledResiduals)
+  expect_length(r[[1]], nobs(m))
+  expect_equal(r[[1]], r[[2]])
+  expect_equal(nrow(simulate(m)), nrow(s$d))
+})

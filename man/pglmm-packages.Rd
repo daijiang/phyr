@@ -48,7 +48,9 @@ the scale of the link function.
 
 marginaleffects accepts only the model classes it knows: until it knows
 those of phyr, set \code{options(marginaleffects_model_classes = "communityPGLMM")}
-before using it with \code{pglmm()} models.
+before using it with \code{pglmm()} models. For zero-inflated models fitted with \code{bayes = FALSE}, the
+standard errors include the uncertainty of the coefficients of zero inflation (named \code{zi~x}, as in
+\code{confint()}).
 
 Other packages that work with these models, through \code{coef()}, \code{vcov()},
 \code{terms()}, \code{model.matrix()}, \code{logLik()}, \code{nobs()} and \code{update()}: Wald tests
@@ -84,7 +86,10 @@ the posterior (see \code{\link[=predict.communityPGLMM]{predict.communityPGLMM()
 the joint posterior; \code{ci_level = NA} gives the predictions without
 intervals).
 \code{ggeffects::ggemmeans()} (\code{margin = "marginalmeans"}) works through
-emmeans.
+emmeans. Another covariance matrix of the fixed effects can be given, as a matrix or a
+function of the model, with \code{vcov} (\code{type = "fixed"}), with \code{vcov.} of \code{emmeans::emmeans()}, and with
+\code{vcov} of marginaleffects (for zero-inflated models, with the coefficients of zero inflation, as
+\code{marginaleffects::get_vcov(fit)}), for models fitted with \code{bayes = FALSE}.
 
 Tables of the estimates: with \link[=tidy.communityPGLMM]{tidy()}, those of gtsummary, and with
 \code{parameters::model_parameters()}, those of modelsummary and \code{sjPlot::tab_model()}.

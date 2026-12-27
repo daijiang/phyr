@@ -39,6 +39,7 @@ reference:
     desc: "Functions to calculate correlations while accounting for phylogenetic relationships."
     contents:
       - cor_phylo
+      - tidy.cor_phylo
       - boot_ci
       - refit_boots
   - title: "Phylogenetic Generalized Linear Mixed Models"

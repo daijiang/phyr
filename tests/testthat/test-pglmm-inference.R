@@ -428,3 +428,24 @@ test_that("pglmm_boot_LRT(): refits that do not converge are fitted again, or co
     expect_true(all(is.finite(b1$stat.sim)))
   }
 })
+
+test_that("pglmm_boot_LRT() refits models with the binomial data in different forms", {
+  set.seed(10)
+  d <- data.frame(x = rnorm(100), g = factor(rep(1:10, each = 10)), n = sample(5:10, 100, TRUE))
+  d$k <- rbinom(100, d$n, plogis(0.23 * d$x + rnorm(10)[d$g]))
+  d$p <- d$k / d$n
+  counts <- lapply(c(cbind(k, n - k) ~ 1 + (1 | g), cbind(k, n - k) ~ x + (1 | g)), qpglmm, d, "binomial",
+                   add.obs.re = FALSE)
+  props <- lapply(c(p ~ 1 + (1 | g), p ~ x + (1 | g)), function(f) {
+    qpglmm(f, d, "binomial", weights = n, add.obs.re = FALSE)
+  })
+  old <- options(phyr.fast_refit = FALSE)
+  on.exit(options(old))
+  r <- lapply(list(counts, props, list(counts[[1]], props[[2]]), list(props[[1]], counts[[2]])), function(m) {
+    pglmm_boot_LRT(m[[2]], m[[1]], nsim = 4, seed = 2)
+  })
+  for (z in r) {
+    expect_equal(z$n.failed, 0)
+    expect_equal(z$stat.sim, r[[1]]$stat.sim, tolerance = 1e-5)
+  }
+})

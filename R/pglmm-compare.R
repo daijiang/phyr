@@ -356,6 +356,7 @@ pglmm_compare <- function(formula, family = "gaussian", data = list(), phy, REML
 
   # fields of earlier versions
   z$formula <- formula
+  z$fixed.info <- tryCatch(pglmm_fixed_info(z), error = function(e) NULL)
   z$phy <- pglmm_compare_scale_phy(phy, z$scale_factors[[1]])
   z$sp_var <- sp_var
   z$sp_order <- sp_order[sp_order %in% rownames(data)]

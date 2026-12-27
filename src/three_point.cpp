@@ -1,5 +1,7 @@
 #include <Rcpp.h>
+#include <algorithm>
 #include <cmath>
+#include <vector>
 
 using namespace Rcpp;
 
@@ -10,26 +12,34 @@ using namespace Rcpp;
 // The covariance is  V = C(len) + diag(tip_extra),  where C(len) is the
 // Brownian-motion covariance implied by the edge lengths `len` (root edge
 // ignored, as in ape::vcv) and tip_extra[i] is added to the variance of tip i.
-// For y and the vector of ones, it returns
-//   c(log|V|, 1'V^-1 1, 1'V^-1 y, y'V^-1 y).
+// For y and the vector of ones, with m = 1'V^-1 y / 1'V^-1 1 the GLS mean, it returns
+//   c(log|V|, 1'V^-1 1, m, (y - m)'V^-1 (y - m)).
 //
 // Edges must be in postorder (every edge below a node comes before the edge
 // above it), e.g. from ape::reorder.phylo(phy, "postorder"). parent and child
 // use ape's numbering: tips 1..ntip, root ntip + 1, internal nodes after that.
 //
-// Each subtree carries the four summaries for its tips with V restricted to the
-// subtree. Adding the edge of length t above a node adds t * 11' to that block;
-// Sherman-Morrison and the matrix determinant lemma update the summaries in O(1)
-// per edge. Siblings are independent given their parent, so their summaries add.
+// Each subtree has three summaries, with V restricted to its tips: the GLS mean m, its
+// variance v = 1 / (1'V^-1 1), and the residual quadratic form q (Felsenstein's
+// contrasts). The edge of length t above a node adds t to v only. Siblings are
+// independent given their parent: two of them have the mean weighted by 1 / v, and
+// q = q1 + q2 + (m1 - m2)^2 / (v1 + v2). All the terms are positive, so nothing cancels,
+// however short an edge is (y'V^-1 y minus the part of the mean lost all its
+// digits for a tip of length 1e-16). For the determinant, D = log|V| - log(v)
+// does not change along an edge, and is D1 + D2 + log(v1 + v2) for two siblings.
 //
-// A tip of variance zero (a branch of length zero, without tip_extra) has the value
-// of its parent node (`known`): the limit of the summaries as its variance goes to
-// zero, in which the other tips below the node are independent of it given that
-// value v, with residual quadratic form yy - 2 v qy + v^2 qq. The edge above the
-// node then acts as that of a tip.
+// A tip of variance zero (a branch of length zero, without tip_extra) needs no special
+// case: the mean of its parent node is then its value, with v = 0.
 //
 // Returns NA for all four if V is singular (two tips of variance zero at the same
 // place, or one at the root) or not a covariance matrix (negative variances).
+
+// The weight of the second of two siblings in their mean, and the variance of the mean
+struct Merged {
+    double weight, var;
+    Merged(const double v1, const double v2)
+        : weight(v1 / (v1 + v2)), var(std::min(v1, v2) * (std::max(v1, v2) / (v1 + v2))) {}
+};
 
 // [[Rcpp::export(.three_point)]]
 NumericVector three_point(const IntegerVector& parent, const IntegerVector& child,
@@ -43,93 +53,88 @@ NumericVector three_point(const IntegerVector& parent, const IntegerVector& chil
         stop("tip_extra and y must have one value per tip.");
     }
     const int nall = ntip + nnode;
-    std::vector<double> logd(nall, 0.0), qq(nall, 0.0), qy(nall, 0.0), yy(nall, 0.0);
-    std::vector<double> value(nall, 0.0);
-    std::vector<bool> known(nall, false);
+    // (var < 0: a node without children yet)
+    std::vector<double> logd(nall, 0.0), var(nall, -1.0), mean(nall, 0.0), quad(nall, 0.0);
     const NumericVector none = NumericVector::create(NA_REAL, NA_REAL, NA_REAL, NA_REAL);
+    for (int i = 0; i < ntip; i++) {
+        var[i] = tip_extra[i];
+        mean[i] = y[i];
+    }
 
     for (int e = 0; e < nedge; e++) {
         const int p = parent[e] - 1;
         const int c = child[e] - 1;
-        const double t = len[e];
-        double ld, a, b, d;
-        if (c < ntip) {
-            const double v = t + tip_extra[c];
-            if (v == 0.0 && !known[p]) {
-                known[p] = true;
-                value[p] = y[c];
-                continue;
-            }
-            if (!(v > 0.0)) return none;
-            ld = std::log(v);
-            a = 1.0 / v;
-            b = y[c] / v;
-            d = y[c] * y[c] / v;
-        } else if (known[c] && t != 0.0) {
-            if (!(t > 0.0)) return none;
-            const double v = value[c];
-            ld = logd[c] + std::log(t);
-            a = 1.0 / t;
-            b = v / t;
-            d = yy[c] - 2.0 * v * qy[c] + v * v * qq[c] + v * v / t;
-        } else {
-            if (known[c]) { // (t = 0: the value of the parent too)
-                if (known[p]) return none;
-                known[p] = true;
-                value[p] = value[c];
-            }
-            const double den = 1.0 + t * qq[c];
-            if (!(den > 0.0)) return none;
-            ld = logd[c] + std::log(den);
-            a = qq[c] / den;
-            b = qy[c] / den;
-            d = yy[c] - t * qy[c] * qy[c] / den;
+        const double v = var[c] + len[e];
+        if (!(v >= 0.0)) return none;
+        if (var[p] < 0.0) {
+            var[p] = v;
+            mean[p] = mean[c];
+            quad[p] = quad[c];
+            logd[p] = logd[c];
+            continue;
         }
-        logd[p] += ld;
-        qq[p] += a;
-        qy[p] += b;
-        yy[p] += d;
+        const double sum = var[p] + v;
+        if (!(sum > 0.0)) return none;
+        const Merged both(var[p], v);
+        const double diff = mean[c] - mean[p];
+        logd[p] += logd[c] + std::log(sum);
+        quad[p] += quad[c] + diff * diff / sum;
+        mean[p] += diff * both.weight;
+        var[p] = both.var;
     }
 
     const int root = ntip;  // node ntip + 1 in ape numbering
-    if (known[root]) return none;
-    return NumericVector::create(logd[root], qq[root], qy[root], yy[root]);
+    if (!(var[root] > 0.0)) return none;
+    return NumericVector::create(logd[root] + std::log(var[root]), 1.0 / var[root], mean[root], quad[root]);
 }
 
 // Blomberg's K for permutations of the trait y over the tips (without
 // measurement error): `orders` has one permutation per column (from 1). The edges are
-// as for three_point(), with positive lengths for the tips. The quantities
-// that do not depend on y (1'V^-1 1 of the subtrees, and the factors of the
-// edges) are computed once. sum_h: the sum of the heights of the tips.
+// as for three_point(), for a covariance matrix that is not singular. The quantities
+// that do not depend on y (the variances and the weights of the edges) are
+// computed once. sum_h: the sum of the heights of the tips.
 // [[Rcpp::export(.k_permutations)]]
 NumericVector k_permutations(const IntegerVector& parent, const IntegerVector& child, const NumericVector& len,
                              const NumericVector& y, const int nnode, const double sum_h, const IntegerMatrix& orders) {
     const int n = y.size(), nall = n + nnode, nedge = parent.size();
     if (orders.nrow() != n || child.size() != nedge || len.size() != nedge) stop("arguments of different sizes.");
-    std::vector<double> den(nedge), qq(nall, 0.0), qy(nall), yy(nall), x(n);
+    // (sum: zero for the first edge of a node)
+    std::vector<double> sum(nedge, 0.0), weight(nedge, 0.0), var(nall, -1.0), mean(nall), quad(nall);
+    std::fill(var.begin(), var.begin() + n, 0.0);
     for (int e = 0; e < nedge; e++) {
-        const int p = parent[e] - 1, c = child[e] - 1;
-        den[e] = c < n ? len[e] : 1.0 + len[e] * qq[c];
-        if (!(den[e] > 0)) stop("a tip has a branch of length zero.");
-        qq[p] += (c < n ? 1.0 : qq[c]) / den[e];
+        const int p = parent[e] - 1;
+        const double v = var[child[e] - 1] + len[e];
+        if (var[p] < 0.0) {
+            var[p] = v;
+            continue;
+        }
+        sum[e] = var[p] + v;
+        if (!(sum[e] > 0.0)) stop("the covariance matrix is singular.");
+        const Merged both(var[p], v);
+        weight[e] = both.weight;
+        var[p] = both.var;
     }
-    const double qq_root = qq[n];
-    const double expected = (sum_h - n / qq_root) / (n - 1);
+    const double expected = (sum_h - n * var[n]) / (n - 1);
     NumericVector out(orders.ncol());
     for (int j = 0; j < orders.ncol(); j++) {
-        for (int i = 0; i < n; i++) x[i] = y[orders(i, j) - 1];
-        std::fill(qy.begin(), qy.end(), 0.0);
-        std::fill(yy.begin(), yy.end(), 0.0);
+        for (int i = 0; i < n; i++) {
+            mean[i] = y[orders(i, j) - 1];
+            quad[i] = 0.0;
+        }
         for (int e = 0; e < nedge; e++) {
             const int p = parent[e] - 1, c = child[e] - 1;
-            const double a = c < n ? x[c] : qy[c];
-            qy[p] += a / den[e];
-            yy[p] += c < n ? a * a / den[e] : yy[c] - len[e] * a * a / den[e];
+            if (sum[e] == 0.0) {
+                mean[p] = mean[c];
+                quad[p] = quad[c];
+                continue;
+            }
+            const double diff = mean[c] - mean[p];
+            quad[p] += quad[c] + diff * diff / sum[e];
+            mean[p] += diff * weight[e];
         }
-        const double mean = qy[n] / qq_root;
         double ss = 0;
-        for (int i = 0; i < n; i++) ss += (x[i] - mean) * (x[i] - mean);
-        out[j] = ss / (yy[n] - qy[n] * mean) / expected;
+        for (int i = 0; i < n; i++) ss += (mean[i] - mean[n]) * (mean[i] - mean[n]);
+        out[j] = ss / quad[n] / expected;
     }
     return out;
 }

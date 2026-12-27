@@ -305,7 +305,8 @@ With \eqn{h} the height of the most recent common ancestor of species k and l ab
 the root, and \eqn{t_k}{t[k]} and \eqn{t_l}{t[l]} the lengths of the branches from
 it to each of them, element (k, l) of \eqn{C[i,j]} is
 \deqn{r_{ij} d_i^{t_k} d_j^{t_l} (1 - (d_i d_j)^h) / (1 - d_i d_j)}{r[i,j] d[i]^t[k] d[j]^t[l] (1 - (d[i] d[j])^h) / (1 - d[i] d[j])}
-(\eqn{r_{ij} h}{r[i,j] h} when \eqn{d_i d_j = 1}{d[i] d[j] = 1}: Brownian motion), as in
+(when \eqn{d_i d_j = 1}{d[i] d[j] = 1}, the ratio is \eqn{h}{h}; with \eqn{d_i = d_j = 1}{d[i] = d[j] = 1},
+the element is then \eqn{r_{ij} h}{r[i,j] h}, Brownian motion), as in
 Zheng et al. (2009). It is the covariance of a process in steps of one unit of time,
 applied to branches of any length (\code{phy} is scaled so that the determinant of its
 covariance matrix is one). For heights less than one unit and very different

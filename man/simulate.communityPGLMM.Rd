@@ -52,9 +52,10 @@ simulated for its rows, as new observations, from the predictions of \code{\link
 with \code{re.form = NA}, with new values of the random effects of the levels of \code{newdata},
 drawn with their covariances; with a formula, conditional on its terms and with new
 values for the others). The observation-level term \code{1|obs} is drawn anew for each
-row. For binomial models with more than one trial, the numbers of trials are taken
+row. For binomial models, the numbers of trials are taken
 from the response of \code{newdata} (\code{cbind(successes, failures)}), or from the variable of
-the weights of proportions. Gaussian responses are simulated without prior weights;
+the weights of proportions; they are needed if the data of the fit had more than one trial
+(otherwise, one trial is the default). Gaussian responses are simulated without prior weights;
 with known sampling variances (\code{samp_var}), those of the variable of \code{samp_var} in
 \code{newdata} are added.}
 
@@ -94,7 +95,7 @@ warns that the class of the model is not among those it supports (a fixed
 list in DHARMa); the residuals are nevertheless correct (we checked the
 observed responses, the simulations, and the tests of uniformity and
 dispersion with simulated data of each family, including the detection of
-overdispersion of counts fitted by a poisson model).
+overdispersion of counts fitted by a poisson model). With \code{na.action = na.exclude}, the residuals are those of the rows used in the fit.
 }
 
 \examples{

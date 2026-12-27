@@ -265,7 +265,7 @@ test_that("three-point pass matches dense algebra", {
     tp <- phyr:::.three_point(po$edge[, 1], po$edge[, 2], po$edge.length, d, y, n, po$Nnode)
     V <- ape::vcv(po) + diag(d)
     Vi <- solve(V)
-    ref <- c(determinant(V)$modulus, sum(Vi), sum(Vi %*% y), sum(y * (Vi %*% y)))
+    ref <- c(determinant(V)$modulus, sum(Vi), sum(Vi %*% y) / sum(Vi), sum(y * (Vi %*% y)) - sum(Vi %*% y)^2 / sum(Vi))
     expect_equal(tp, ref, tolerance = 1e-10, ignore_attr = TRUE)
   }
 })

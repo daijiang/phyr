@@ -606,3 +606,39 @@ test_that("the integral over 1|obs in zero-inflated models at extreme linear pre
   expect_equal(m$convcode, 0)
   expect_equal(as.numeric(m$logLik), -694.5928, tolerance = 1e-5)
 })
+
+test_that("the mean of the response is accurate when zi is close to one", {
+  set.seed(120)
+  d <- data.frame(g = factor(rep(1:30, each = 10)), x = rnorm(300), z = rnorm(300))
+  d$y <- rpois(300, exp(0.6 + 0.3 * d$x + rnorm(30, sd = 0.6)[d$g])) * rbinom(300, 1, plogis(0.6 - d$z))
+  m <- qpglmm(y ~ x + (1 | g), d, "poisson", ziformula = ~z, add.obs.re = FALSE)
+  nd <- data.frame(x = 0, z = c(0, 60, 300))
+  p <- predict(m, nd, re.form = NA, type = "response", interval = "confidence", se.fit = TRUE)
+  mean.log <- m$B[1] + plogis(-(m$zi.coef[1] + m$zi.coef[2] * nd$z), log.p = TRUE)
+  expect_equal(unname(log(p$fit[, 1])), unname(mean.log), tolerance = 1e-10)
+  expect_true(all(is.finite(p$fit)) && all(p$fit[, "lower"] < p$fit[, 1] & p$fit[, 1] < p$fit[, "upper"]))
+  # the delta method with the joint covariance matrix
+  V <- rbind(cbind(m$B.cov, m$zi.Bcov), cbind(t(m$zi.Bcov), m$zi.cov))
+  zi <- plogis(m$zi.coef[1] + m$zi.coef[2] * nd$z)
+  D <- p$fit[, 1] * cbind(1, nd$x, -zi, -zi * nd$z)
+  expect_equal(unname(p$se.fit), unname(sqrt(diag(D %*% V %*% t(D)))), tolerance = 1e-6)
+})
+
+test_that("marginaleffects has the uncertainty of zero inflation", {
+  skip_if_not_installed("marginaleffects")
+  old <- options(marginaleffects_model_classes = "communityPGLMM")
+  on.exit(options(old))
+  set.seed(121)
+  d <- data.frame(g = factor(rep(1:30, each = 10)), x = rnorm(300), z = rnorm(300))
+  d$y <- rpois(300, exp(0.6 + 0.3 * d$x + rnorm(30, sd = 0.6)[d$g])) * rbinom(300, 1, plogis(0.6 - d$z))
+  nd <- data.frame(x = c(0, 1), z = c(-1, 2), g = d$g[1])
+  for (zf in list(~z, ~1)) {
+    m <- qpglmm(y ~ x + (1 | g), d, "zeroinflated.poisson", ziformula = zf, add.obs.re = FALSE)
+    for (type in c("response", "link", "zprob", "conditional")) {
+      p <- predict(m, newdata = nd, re.form = NA, type = type, se.fit = TRUE)
+      a <- as.data.frame(quiet(marginaleffects::predictions(m, newdata = nd, re.form = NA, type = type)))
+      expect_equal(a$estimate, unname(p$fit[, 1]), tolerance = 1e-8)
+      expect_equal(a$std.error, unname(p$se.fit), tolerance = 1e-4)
+    }
+  }
+})

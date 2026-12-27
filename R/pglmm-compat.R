@@ -48,7 +48,9 @@
 #'
 #' marginaleffects accepts only the model classes it knows: until it knows
 #' those of phyr, set `options(marginaleffects_model_classes = "communityPGLMM")`
-#' before using it with `pglmm()` models.
+#' before using it with `pglmm()` models. For zero-inflated models fitted with `bayes = FALSE`, the
+#' standard errors include the uncertainty of the coefficients of zero inflation (named `zi~x`, as in
+#' `confint()`).
 #'
 #' Other packages that work with these models, through `coef()`, `vcov()`,
 #' `terms()`, `model.matrix()`, `logLik()`, `nobs()` and `update()`: Wald tests
@@ -88,7 +90,10 @@
 #' the joint posterior; `ci_level = NA` gives the predictions without
 #' intervals).
 #' `ggeffects::ggemmeans()` (`margin = "marginalmeans"`) works through
-#' emmeans.
+#' emmeans. Another covariance matrix of the fixed effects can be given, as a matrix or a
+#' function of the model, with `vcov` (`type = "fixed"`), with `vcov.` of `emmeans::emmeans()`, and with
+#' `vcov` of marginaleffects (for zero-inflated models, with the coefficients of zero inflation, as
+#' `marginaleffects::get_vcov(fit)`), for models fitted with `bayes = FALSE`.
 #'
 #' Tables of the estimates: with [tidy()][tidy.communityPGLMM()], those of gtsummary, and with
 #' `parameters::model_parameters()`, those of modelsummary and `sjPlot::tab_model()`.
@@ -175,7 +180,11 @@ recover_data.communityPGLMM <- function(object, data = NULL, component = "cond",
 emm_basis.communityPGLMM <- function(object, trms, xlev, grid, component = "cond", ...) {
   component <- pglmm_emm_component(object, component)
   mframe <- stats::model.frame(trms, grid, na.action = stats::na.pass, xlev = xlev)
+  override <- list(...)$vcov.
   if (component == "zi") {
+    if (!is.null(override)) {
+      phyr_abort("vcov. is available for the fixed effects (component = \"cond\"), not for zero inflation.")
+    }
     # the coefficients of zero inflation (logit scale), as glmmTMB
     zi.coefs <- pglmm_zi_coefs(object)
     X <- stats::model.matrix(trms, mframe, contrasts.arg = object$zi.contrasts)
@@ -189,7 +198,7 @@ emm_basis.communityPGLMM <- function(object, trms, xlev, grid, component = "cond
   }
   X <- stats::model.matrix(trms, mframe, contrasts.arg = attr(object$X, "contrasts"))
   bhat <- fixef(object)[, 1]
-  V <- vcov(object)
+  V <- pglmm_vcov_arg(object, override, name = "vcov.")
   misc <- emmeans::.std.link.labels(family.communityPGLMM(object), list())
   out <- list(X = X, bhat = bhat, nbasis = estimability::all.estble, V = V,
               dffun = function(k, dfargs) Inf, dfargs = list(), misc = misc)
@@ -200,6 +209,38 @@ emm_basis.communityPGLMM <- function(object, trms, xlev, grid, component = "cond
     out$post.beta <- t(pglmm_fixed_seed(pglmm_bayes_draw_fixed(object, 4000)))
   }
   out
+}
+
+# The covariance matrix of the fixed effects given by the user to emmeans (vcov.) or
+# ggeffects (vcov, with vcov_args) as a matrix or a function of the model, with the
+# coefficients in the order of the model; NULL: that of the fit. coefs: the names of the
+# coefficients (marginaleffects: with those of zero inflation)
+pglmm_vcov_arg <- function(object, V, vcov.args = NULL, name = "vcov", coefs = pglmm_coef_names(object)) {
+  if (is.null(V)) return(vcov(object))
+  if (pglmm_is_bayes(object)) {
+    phyr_abort(name, " is not available for models fitted with bayes = TRUE, whose intervals are from samples of ",
+               "the posterior.")
+  }
+  if (is.function(V)) V <- do.call(V, c(list(object), as.list(vcov.args)))
+  if (inherits(V, "Matrix")) V <- as.matrix(V)
+  if (!is.matrix(V) || !is.numeric(V)) {
+    phyr_abort(name, " should be a covariance matrix of the coefficients, or a function of the model that gives it.")
+  }
+  if (nrow(V) != length(coefs) || ncol(V) != length(coefs) || anyNA(V)) {
+    phyr_abort(name, " should have one row and one column, without missing values, for each of the ", length(coefs),
+               " coefficients: ", paste(coefs, collapse = ", "), ".")
+  }
+  if (!is.null(rownames(V)) || !is.null(colnames(V))) {
+    if (is.null(rownames(V))) rownames(V) <- colnames(V)
+    if (is.null(colnames(V))) colnames(V) <- rownames(V)
+    if (!setequal(rownames(V), coefs) || !setequal(colnames(V), coefs)) {
+      phyr_abort("The names of ", name, " are not those of the coefficients: ", paste(coefs, collapse = ", "), ".")
+    }
+    V <- V[coefs, coefs, drop = FALSE]
+  }
+  dimnames(V) <- list(coefs, coefs)
+  if (!isSymmetric(V, tol = 1e-6)) phyr_abort(name, " should be symmetric.")
+  V
 }
 
 # The component of the model for emmeans: "cond" (the fixed effects, on the
@@ -244,23 +285,53 @@ pglmm_emm_zi_terms <- function(object) {
 
 # marginaleffects ----
 
+# The coefficients of zero inflation of a zero-inflated model for marginaleffects,
+# after the fixed effects, named as in confint() (zi~x), and their joint covariance
+# matrix (cov): the mean of the response depends on both. NULL for the other models and for
+# bayes = TRUE, or if their covariances are not available (as in
+# pglmm_zi_joint())
+pglmm_marginaleffects_zi <- function(model) {
+  if (pglmm_is_bayes(model)) return(NULL)
+  zi.coefs <- pglmm_zi_coefs(model)
+  if (is.null(zi.coefs) || is.null(model$zi.Bcov) || anyNA(zi.coefs$cov) || anyNA(model$zi.Bcov)) return(NULL)
+  coefs <- stats::setNames(as.numeric(zi.coefs$coef), paste0("zi~", names(zi.coefs$coef)))
+  all.names <- c(pglmm_coef_names(model), names(coefs))
+  V <- rbind(cbind(vcov(model), model$zi.Bcov), cbind(t(model$zi.Bcov), zi.coefs$cov))
+  dimnames(V) <- list(all.names, all.names)
+  list(coef = coefs, cov = V)
+}
+
 #' @exportS3Method marginaleffects::get_coef
 get_coef.communityPGLMM <- function(model, ...) {
-  stats::setNames(as.numeric(model$B), pglmm_coef_names(model))
+  c(stats::setNames(as.numeric(model$B), pglmm_coef_names(model)), pglmm_marginaleffects_zi(model)$coef)
 }
 
 #' @exportS3Method marginaleffects::set_coef
 set_coef.communityPGLMM <- function(model, coefs, ...) {
   model$B[] <- coefs[pglmm_coef_names(model)]
+  zi.joint <- pglmm_marginaleffects_zi(model)
+  zi.names <- names(zi.joint$coef)
+  if (length(zi.names) && all(zi.names %in% names(coefs))) {
+    if (is.null(model$zi.coef)) {
+      model$zi <- unname(stats::plogis(coefs[[zi.names]]))
+    } else {
+      model$zi.coef[] <- coefs[zi.names]
+    }
+  }
   model
 }
 
 #' @exportS3Method marginaleffects::get_vcov
-get_vcov.communityPGLMM <- function(model, ...) {
+get_vcov.communityPGLMM <- function(model, vcov = NULL, ...) {
+  if (isFALSE(vcov)) return(NULL)
+  if (!is.null(vcov) && !isTRUE(vcov)) {
+    return(pglmm_vcov_arg(model, vcov, coefs = names(get_coef.communityPGLMM(model))))
+  }
   # (bayes = TRUE: intervals from the draws of get_predict(), no z tests, as for
   # brms models)
   if (pglmm_is_bayes(model)) return(NULL)
-  vcov(model)
+  zi.joint <- pglmm_marginaleffects_zi(model)
+  if (is.null(zi.joint)) stats::vcov(model) else zi.joint$cov
 }
 
 #' @exportS3Method marginaleffects::get_predict
@@ -437,6 +508,9 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
                  "type = \"fixed\" gives the predictions of the fixed effects.")
     }
   }
+  if (!is.null(vcov) && type != "fixed") {
+    phyr_abort("vcov is available for the predictions of the fixed effects only (type = \"fixed\").")
+  }
   ci <- !is.null(ci_level) && !is.na(ci_level)
   se <- ci && !pglmm_is_bayes(model)
   linkinv <- family.communityPGLMM(model)$linkinv
@@ -448,6 +522,7 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
     1
   }
   if (ci && pglmm_is_bayes(model)) {
+    if (!is.null(vcov)) pglmm_vcov_arg(model, vcov) # (its error)
     # credible intervals from the samples of the posterior (see
     # predict.communityPGLMM()): of the linear predictor, transformed, or for
     # the zero-inflated types, of the mean (1 - zi) mu
@@ -489,6 +564,10 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
   pred.interval <- FALSE
   if (se) {
     s <- as.numeric(p$se.fit)
+    if (!is.null(vcov)) {
+      X <- pglmm_predict_X(model, pglmm_add_group_cols_newdata(model, as.data.frame(data_grid)))$X
+      s <- sqrt(pmax(rowSums((X %*% pglmm_vcov_arg(model, vcov, vcov_args)) * X), 0))
+    }
     if (identical(interval, "prediction")) {
       if (model$family == "gaussian") {
         s <- sqrt(s^2 + stats::sigma(model)^2)
@@ -508,6 +587,29 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
   data_grid
 }
 
+# DHARMa ----
+
+# DHARMa compares the simulations with the response of the rows of the fit: with
+# na.action = na.exclude, simulate(), predict() and residuals() have rows of NA
+# for the others, with which it stopped
+#' @exportS3Method DHARMa::getSimulations
+getSimulations.communityPGLMM <- function(object, ...) {
+  if (pglmm_na_pad(object)) return(DHARMa::getSimulations(pglmm_na_strip(object), ...))
+  NextMethod()
+}
+
+#' @exportS3Method DHARMa::getFitted
+getFitted.communityPGLMM <- function(object, ...) {
+  if (pglmm_na_pad(object)) return(DHARMa::getFitted(pglmm_na_strip(object), ...))
+  NextMethod()
+}
+
+#' @exportS3Method DHARMa::getResiduals
+getResiduals.communityPGLMM <- function(object, ...) {
+  if (pglmm_na_pad(object)) return(DHARMa::getResiduals(pglmm_na_strip(object), ...))
+  NextMethod()
+}
+
 # parameters and performance ----
 
 # parameters::model_parameters() (also used by sjPlot::tab_model() and
@@ -521,6 +623,9 @@ model_parameters.communityPGLMM <- function(model, ci = 0.95, effects = "all", c
   effects <- match.arg(effects, c("all", "fixed", "random"))
   component <- match.arg(component, c("all", "conditional", "zi", "zero_inflated"))
   bayes <- pglmm_is_bayes(model)
+  if (!is.null(list(...)$vcov)) {
+    phyr_abort("model_parameters() of pglmm() models has no vcov argument: the standard errors are those of the fit.")
+  }
   has.ci <- !is.null(ci) && !anyNA(ci)
   if (has.ci && length(ci) > 1) phyr_abort("ci should be one confidence level, e.g. 0.95.")
   exponentiate <- isTRUE(exponentiate) ||

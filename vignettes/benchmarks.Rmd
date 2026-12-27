@@ -432,7 +432,7 @@ phylosignal::phyloSignal(phylobase::phylo4d(d$phy, tip.data = d$data["x"]),
 | 1000 | 0.04 | 0.75 | 1.9 | 4.3 |
 | 2000 | 0.07 | 4.5 | 14.8 | 18.5 |
 
-Time (seconds) for K and its randomization test with 999 randomizations, without measurement error. The four packages give the same K (to 8 significant digits), and P-values that agree within the error of the randomizations. With measurement error (`se`), K and its test took 0.39 seconds with phyr and 36 seconds with phytools for 300 species (the same K), and 1.0 and 4.8 seconds with phyr for 1000 and 5000 species.
+Time (seconds) for K and its randomization test with 999 randomizations, without measurement error. The four packages give the same K (to 8 significant digits), and P-values that agree within the error of the randomizations. With measurement error (`se`), K and its test took 0.35 seconds with phyr and 36 seconds with phytools for 300 species (the same K), and 0.7 and 3.5 seconds with phyr for 1000 and 5000 species.
 
 # Benchmark for `cor_phylo()`
 

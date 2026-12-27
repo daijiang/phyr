@@ -83,7 +83,11 @@ tree that is not ultrametric, it is 1 (as in \code{phytools::phylosig()}).
 With \code{se}, the likelihood can have several local maxima in \eqn{\sigma^2};
 the highest one is used. \eqn{\sigma^2} is zero when the measurement errors
 explain all the variation: \eqn{\lambda} then has no effect on the likelihood,
-and is given as zero.
+and is given as zero. If only one species has a standard error of zero (or if several do,
+with the same trait value), the likelihood increases without limit as \eqn{\sigma^2}
+goes to zero, and has no maximum: a warning says so, the estimates are those of the
+highest local maximum, and the test of lambda is not done (\code{logL0}, \code{LR} and
+\code{P} are \code{NA}).
 
 The P-value for lambda is that of a chi-square distribution with one degree of
 freedom, as in \code{phytools::phylosig()}. As lambda = 0 is at the limit of

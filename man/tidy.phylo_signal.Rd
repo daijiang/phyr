@@ -3,19 +3,24 @@
 \name{tidy.phylo_signal}
 \alias{tidy.phylo_signal}
 \alias{glance.phylo_signal}
+\alias{nobs.phylo_signal}
 \title{Tidy and glance methods for phylogenetic signal}
 \usage{
 \method{tidy}{phylo_signal}(x, ...)
 
 \method{glance}{phylo_signal}(x, ...)
+
+\method{nobs}{phylo_signal}(object, ...)
 }
 \arguments{
 \item{x}{An object of class "phylo_signal", from \code{\link[=phylo_signal]{phylo_signal()}}.}
 
 \item{...}{Ignored.}
+
+\item{object}{An object of class "phylo_signal".}
 }
 \value{
-A data frame with one row.
+A data frame with one row (\code{nobs()}: a number).
 }
 \description{
 Methods of the generics \code{tidy()} and \code{glance()} (package generics, used by
@@ -35,6 +40,8 @@ test (\code{test = FALSE}), \code{statistic}, \code{p.value} and \code{method} a
 \code{nsim} (the number of randomizations, for K with test); \code{NA} where they do
 not apply. For K, \code{sig2} and \code{logLik} are \code{NA} without standard errors (see
 \code{\link[=phylo_signal]{phylo_signal()}}).
+
+\code{nobs()} gives the number of species too.
 }
 \examples{
 set.seed(1)

@@ -833,6 +833,11 @@ pglmm_family_gamma <- function() {
 pglmm_response_mean <- function(object, mu, spec = pglmm_family_spec(object$family),
                                 newdata = NULL) {
   if (is.null(spec) || is.null(spec$response)) return(mu)
+  if (!is.null(newdata) && !is.null(object$zi.coef)) {
+    # (1 - zi, accurate when zi is close to one)
+    Z <- pglmm_zi_newX(object, newdata)
+    return(mu * stats::plogis(-(as.vector(Z$X %*% object$zi.coef) + Z$offset)))
+  }
   spec$response(mu, pglmm_disp_value(object, spec, newdata))
 }
 

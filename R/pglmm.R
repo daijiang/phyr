@@ -1141,6 +1141,8 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   # (the rows of data not used, with na.action = na.omit or na.exclude)
   z$na.action <- pglmm_na_store(na.action, as.data.frame(data), rownames(z$data))
   z$group.cols <- group.col.info$cols
+  # (for predict(); not needed by the fit)
+  z$fixed.info <- tryCatch(pglmm_fixed_info(z), error = function(e) NULL)
   if (!is.null(group.col.info$cols) && !is.null(z$formula_original)) {
     z$formula_original <- pglmm_group_cols_formula(z$formula_original, group.col.info$cols)
   }

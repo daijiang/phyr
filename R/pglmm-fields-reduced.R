@@ -284,13 +284,51 @@ pglmm_field_term_rows <- function(object, z, newdata, new.species = FALSE, cov_r
 pglmm_field_new_species <- function(object, z, g, labels, species, cov_ranef = NULL) {
   C <- pglmm_predict_cov_new(object, cov_ranef, g)
   tips <- stats::setNames(data.frame(labels), g)
-  blup <- pglmm_blup_new(tips, g, TRUE, stats::setNames(data.frame(species), g), C)
-  found <- which(lengths(blup) > 0)
-  if (!length(found)) return(list(species = character(0)))
-  A <- matrix(0, length(found), length(labels))
-  for (i in seq_along(found)) A[i, blup[[found[i]]]$idx] <- blup[[found[i]]]$w
-  list(species = species[found], A = A,
-       var = vapply(blup[found], function(b) b$condvar, 1) * pglmm_new_level_scale(object, z$name, C, g, TRUE))
+  set <- pglmm_blup_sets(tips, g, TRUE, stats::setNames(data.frame(species), g), C)
+  if (!length(set)) return(list(species = character(0)))
+  set <- set[[1]] # (one site)
+  given <- pglmm_blup_given(set, C)
+  A <- matrix(0, length(set$new.species), length(labels))
+  A[, set$idx[[1]]] <- t(given$w)
+  cond.cov <- given$cov * pglmm_new_level_scale(object, z$name, C, g, TRUE)
+  list(species = set$new.species, A = A, var = diag(cond.cov), cov = cond.cov)
+}
+
+# k draws (columns) of the part of the values of the nested term z at the rows of
+# newdata that is independent of the species of the fit, for the new species of
+# its phylogeny (zero for the other rows; relative to the standard deviation of the term):
+# for each new species, a field over the mesh or the times, with the
+# covariances of the new species given those of the fit. Its variances are var of
+# pglmm_field_term_rows()
+pglmm_field_draw_new_species <- function(object, z, newdata, cov_ranef, k) {
+  out <- matrix(0, nrow(newdata), k)
+  v <- which(pglmm_term_info(object, z$name)$phy & !vapply(z$col.labels, is.null, TRUE))[1]
+  labels <- z$col.labels[[v]]
+  value <- as.character(newdata[[z$group[v]]])
+  new <- pglmm_field_new_species(object, z, z$group[v], labels,
+                                 unique(value[!is.na(value) & !value %in% labels]), cov_ranef)
+  g <- z$group[3 - v]
+  location <- pglmm_field_newdata_A(object, list(group = g, name = z$name), newdata)
+  at <- match(value, new$species)
+  use <- which(!is.na(at) & location$known)
+  if (!length(use)) return(out)
+  spec <- pglmm_field_spec(object, g)
+  field <- if (inherits(spec, "pglmm_mesh")) {
+    pglmm_field_spde(spec)
+  } else {
+    pglmm_field_ar1(pglmm_ar1_nodes(spec, unique(stats::na.omit(as.character(object$data[[g]]))), g), spec$rho)
+  }
+  par <- if (length(field$par)) field$unnatural(object$spatial[[field$what]][[z$name]])
+  m <- length(new$species)
+  # (nodes x (draws x species), then the covariances of the species)
+  W <- field$sample(par, k * m)
+  root <- pglmm_cov_root(new$cov)
+  for (s in unique(at[use])) {
+    rows <- use[at[use] == s]
+    nodes <- matrix(matrix(W, ncol = m) %*% root[s, ], ncol = k)
+    out[rows, ] <- as.matrix(location$A[rows, , drop = FALSE] %*% nodes)
+  }
+  out
 }
 
 # The scale of a covariance matrix C of the species of the phylogenetic variable

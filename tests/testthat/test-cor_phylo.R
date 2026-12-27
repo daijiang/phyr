@@ -770,3 +770,39 @@ test_that("the simulator of the tests has the correlations requested", {
     expect_equal(cov2cor(tcrossprod(s$iD))[1, 11], r)
   }
 })
+
+test_that("traits of Brownian motion (d = 1) are simulated", {
+  none <- list(NULL, NULL)
+  cov_of <- function(d) {
+    set.seed(3)
+    s <- sim_cor_phylo_variates(10, 0.5, d, matrix(0, 10, 2), U_means = none, U_sds = none, B = none)
+    tcrossprod(s$iD)
+  }
+  expect_true(all(is.finite(cov_of(c(1, 1)))))
+  for (d in list(c(1, 1), c(0.5, 2))) {
+    expect_equal(cov_of(d), cov_of(d * (1 - 1e-7)), tolerance = 1e-5)
+  }
+})
+
+test_that("tidy() and glance() give the estimates and intervals of cor_phylo()", {
+  set.seed(3)
+  phy <- ape::rcoal(25, tip.label = paste0("t", 1:25))
+  d <- data.frame(species = phy$tip.label, a = rnorm(25), b = rnorm(25), c = rnorm(25))
+  fit <- cor_phylo(~ a + b + c, ~species, phy, data = d)
+  z <- tidy(fit, conf.int = TRUE, conf.level = 0.9)
+  expect_equal(unname(as.matrix(z[2:5])), unname(as.matrix(fit$B)))
+  expect_equal(z$conf.high, unname(z$estimate + qnorm(0.95) * z$std.error))
+  expect_equal(tidy(fit, "signal")$estimate, as.numeric(fit$d))
+  r <- tidy(fit, "correlations")
+  expect_equal(r$estimate, fit$corrs[cbind(r$term1, r$term2)])
+  expect_equal(nrow(r), 3)
+  expect_error(tidy(fit, "signal", conf.int = TRUE), "argument boot")
+  g <- glance(fit)
+  expect_equal(c(g$logLik, g$AIC, g$boot), c(fit$logLik, fit$AIC, 0))
+  fit <- quiet(cor_phylo(~ a + b, ~species, phy, data = d, boot = 10))
+  ci <- boot_ci(fit, alpha = 0.1)
+  r <- tidy(fit, "correlations", conf.int = TRUE, conf.level = 0.9)
+  expect_equal(c(r$conf.low, r$conf.high), c(ci$corrs[2, 1], ci$corrs[1, 2]))
+  expect_equal(unname(as.matrix(tidy(fit, conf.int = TRUE, conf.level = 0.9)[6:7])), unname(ci$B0))
+  expect_equal(glance(fit)$boot, 10)
+})

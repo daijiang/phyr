@@ -180,3 +180,74 @@ test_that("pglmm_posterior_draws() has the posteriors of confint(), for all kind
   expect_error(pglmm_posterior_draws(gaussian, 0), "ndraws")
   expect_error(pglmm_posterior_draws(qpglmm(y ~ x + (1 | sp), d)), "bayes = TRUE")
 })
+
+test_that("the draws of the same new level are the same, and those of related species correlated", {
+  skip_if_no_inla()
+  set.seed(1)
+  tree <- ape::rtree(16, tip.label = paste0("sp", 1:16))
+  C <- ape::vcv(tree)
+  sp <- tree$tip.label
+  all <- expand.grid(sp = sp, site = paste0("s", 1:5), stringsAsFactors = FALSE)
+  all$x <- rnorm(nrow(all))
+  U <- t(chol(C / mean(diag(C)))) %*% matrix(rnorm(80), 16)
+  all$y <- 1 + all$x + 1.5 * as.vector(U) + rnorm(80, 0, 0.3)
+  # two sister species and another one are new
+  pair <- which(tree$edge[, 2] <= 16)
+  sisters <- Find(function(p) length(p) == 2, split(tree$edge[pair, 2], tree$edge[pair, 1]))
+  out <- unique(c(sp[sisters], setdiff(sp, sp[sisters])[1]))
+  d <- all[!all$sp %in% out, ]
+  nd <- data.frame(sp = out[c(1, 2, 3, 1, 1, 2)], site = c("s1", "s1", "s1", "s1", "s2", "s2"), x = 0)
+  b <- quiet(phyr::pglmm(y ~ x + (1 | sp__@site), d, cov_ranef = list(sp = tree), bayes = TRUE,
+                         bayes_options = list(num.threads = "1:1")))
+  k <- 4000
+  set.seed(2)
+  draws <- pglmm_bayes_predict_draws(b, k, ranef = TRUE)
+  r <- pglmm_predict_ranef(b, nd, cov_ranef = list(sp = tree), draws = draws)
+  expect_identical(r[1, ], r[4, ])
+  # the residual part, given the draws of the species of the fit, divided by the standard deviation of
+  # the term
+  S <- unique(d$sp)
+  u <- draws$u[[1]]
+  lev <- ranef(b)[[1]]
+  w <- solve(C[S, S], C[S, out])
+  given <- vapply(1:6, function(i) {
+    as.vector(crossprod(u[match(paste(S, nd$site[i]), paste(lev$sp, lev$site)), ], w[, nd$sp[i]]))
+  }, numeric(k))
+  z <- (t(r) - given) / sqrt(draws$s2[1, ])
+  cond <- (C[out, out] - crossprod(C[S, out], w)) * b$scale_factors[[1]] / mean(diag(C)[d$sp])
+  same.site <- outer(nd$site, nd$site, "==")
+  expected <- cond[nd$sp, nd$sp] * same.site
+  size <- sqrt(outer(diag(expected), diag(expected)))
+  expect_lt(max(abs(cov(z) - expected) / size), 0.1)
+  # independent levels, through predict()
+  g <- quiet(phyr::pglmm(y ~ x + (1 | site), all, bayes = TRUE, bayes_options = list(num.threads = "1:1")))
+  new <- data.frame(x = 0, site = c("new", "new", "other", "s1"))
+  p <- predict(g, new, allow.new.levels = TRUE, interval = "credible", nsamp = 500)
+  expect_identical(unname(p[1, ]), unname(p[2, ]))
+  expect_false(p[1, "lower"] == p[3, "lower"])
+})
+
+test_that("the draws of new species in terms nested with times have their covariances", {
+  skip_if_no_inla()
+  set.seed(3)
+  tree <- ape::rcoal(12, tip.label = paste0("sp", 1:12))
+  C <- ape::vcv(tree)
+  all <- expand.grid(sp = tree$tip.label, year = 1:8, stringsAsFactors = FALSE)
+  all$y <- rnorm(96) + as.vector(t(chol(C / max(C))) %*% matrix(rnorm(96), 12))
+  d <- all[!all$sp %in% c("sp1", "sp2"), ]
+  b <- quiet(phyr::pglmm(y ~ 1 + (1 | sp__@year__), d, cov_ranef = list(sp = tree, year = pglmm_ar1(rho = 0.6)),
+                         bayes = TRUE, bayes_options = list(num.threads = "1:1")))
+  nd <- data.frame(sp = c("sp1", "sp2", "sp1", "sp1", "sp5"), year = c(2, 2, 3, 2, 2))
+  term <- pglmm_field_term(b, names(b$bayes_sparse$fields)[1])
+  cr <- list(sp = tree)
+  z <- pglmm_field_draw_new_species(b, term, nd, cr, 20000)
+  rows <- pglmm_field_term_rows(b, term, nd, new.species = TRUE, cov_ranef = cr)
+  S <- unique(d$sp)
+  K <- (C - C[, S] %*% solve(C[S, S], C[S, ])) * pglmm_new_level_scale(b, term$name, C, "sp", TRUE)
+  expected <- K[nd$sp, nd$sp] * 0.6^abs(outer(nd$year, nd$year, "-"))
+  expect_equal(unname(diag(expected)), rows$var, tolerance = 1e-8)
+  expect_lt(max(abs(cov(t(z)) - expected)), 0.04 * max(expected))
+  expect_identical(z[1, ], z[4, ])
+  p <- predict(b, nd, cov_ranef = cr, interval = "credible", nsamp = 200)
+  expect_identical(unname(p[1, ]), unname(p[4, ]))
+})
