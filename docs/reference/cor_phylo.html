@@ -467,7 +467,8 @@ extends in the obvious way to more than two variates.</p>
 the root, and \(t_k\) and \(t_l\) the lengths of the branches from
 it to each of them, element (k, l) of \(C[i,j]\) is
 $$r_{ij} d_i^{t_k} d_j^{t_l} (1 - (d_i d_j)^h) / (1 - d_i d_j)$$
-(\(r_{ij} h\) when \(d_i d_j = 1\): Brownian motion), as in
+(when \(d_i d_j = 1\), the ratio is \(h\); with \(d_i = d_j = 1\),
+the element is then \(r_{ij} h\), Brownian motion), as in
 Zheng et al. (2009). It is the covariance of a process in steps of one unit of time,
 applied to branches of any length (<code>phy</code> is scaled so that the determinant of its
 covariance matrix is one). For heights less than one unit and very different

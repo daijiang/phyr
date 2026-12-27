@@ -54,7 +54,10 @@ marginaleffects accepts only the model classes it knows: until it knows
 those of phyr, set
 `options(marginaleffects_model_classes = "communityPGLMM")` before using
 it with [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
-models.
+models. For zero-inflated models fitted with `bayes = FALSE`, the
+standard errors include the uncertainty of the coefficients of zero
+inflation (named `zi~x`, as in
+[`confint()`](https://rdrr.io/r/stats/confint.html)).
 
 Other packages that work with these models, through
 [`coef()`](https://rdrr.io/r/stats/coef.html),
@@ -116,7 +119,13 @@ of the posterior (see
 with `type = "random"`, of the joint posterior; `ci_level = NA` gives
 the predictions without intervals).
 [`ggeffects::ggemmeans()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)
-(`margin = "marginalmeans"`) works through emmeans.
+(`margin = "marginalmeans"`) works through emmeans. Another covariance
+matrix of the fixed effects can be given, as a matrix or a function of
+the model, with `vcov` (`type = "fixed"`), with `vcov.` of
+[`emmeans::emmeans()`](https://rvlenth.github.io/emmeans/reference/emmeans.html),
+and with `vcov` of marginaleffects (for zero-inflated models, with the
+coefficients of zero inflation, as `marginaleffects::get_vcov(fit)`),
+for models fitted with `bayes = FALSE`.
 
 Tables of the estimates: with
 [tidy()](https://daijiang.github.io/phyr/reference/tidy.communityPGLMM.md),

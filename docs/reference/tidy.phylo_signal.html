@@ -69,7 +69,10 @@ the results of several traits (or of both methods) can be combined with
 <span><span class="fu"><a href="https://generics.r-lib.org/reference/tidy.html" class="external-link">tidy</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># S3 method for class 'phylo_signal'</span></span>
-<span><span class="fu"><a href="https://generics.r-lib.org/reference/glance.html" class="external-link">glance</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu"><a href="https://generics.r-lib.org/reference/glance.html" class="external-link">glance</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># S3 method for class 'phylo_signal'</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs</a></span><span class="op">(</span><span class="va">object</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -83,10 +86,14 @@ the results of several traits (or of both methods) can be combined with
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>Ignored.</p></dd>
 
+
+<dt id="arg-object">object<a class="anchor" aria-label="anchor" href="#arg-object"></a></dt>
+<dd><p>An object of class "phylo_signal".</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A data frame with one row.</p>
+    <p>A data frame with one row (<code><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs()</a></code>: a number).</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -99,6 +106,7 @@ test (<code>test = FALSE</code>), <code>statistic</code>, <code>p.value</code> a
 <code>nsim</code> (the number of randomizations, for K with test); <code>NA</code> where they do
 not apply. For K, <code>sig2</code> and <code>logLik</code> are <code>NA</code> without standard errors (see
 <code><a href="phylo_signal.html">phylo_signal()</a></code>).</p>
+<p><code><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs()</a></code> gives the number of species too.</p>
     </div>
 
     <div class="section level2">

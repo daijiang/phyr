@@ -58,7 +58,9 @@ ratio statistic (`stat`), its degrees of freedom (`df`), the p-values of
 the chi-square test (`p.chisq`) and of the bootstrap (`p.boot`), the
 simulated statistics (`stat.sim`), and the number of simulated data sets
 for which a model could not be fitted, or did not converge (`n.failed`,
-left out of the p-value, whose denominator is `nsim - n.failed + 1`).
+left out of the p-value, whose denominator is `nsim - n.failed + 1`),
+and of those that needed a second fit of a model (`n.retried`, which
+includes the failed ones).
 
 ## Details
 

@@ -83,12 +83,13 @@ simulate(
   the levels of `newdata`, drawn with their covariances; with a formula,
   conditional on its terms and with new values for the others). The
   observation-level term `1|obs` is drawn anew for each row. For
-  binomial models with more than one trial, the numbers of trials are
-  taken from the response of `newdata` (`cbind(successes, failures)`),
-  or from the variable of the weights of proportions. Gaussian responses
-  are simulated without prior weights; with known sampling variances
-  (`samp_var`), those of the variable of `samp_var` in `newdata` are
-  added.
+  binomial models, the numbers of trials are taken from the response of
+  `newdata` (`cbind(successes, failures)`), or from the variable of the
+  weights of proportions; they are needed if the data of the fit had
+  more than one trial (otherwise, one trial is the default). Gaussian
+  responses are simulated without prior weights; with known sampling
+  variances (`samp_var`), those of the variable of `samp_var` in
+  `newdata` are added.
 
 - allow.new.levels, cov_ranef:
 
@@ -139,6 +140,8 @@ fixed list in DHARMa); the residuals are nevertheless correct (we
 checked the observed responses, the simulations, and the tests of
 uniformity and dispersion with simulated data of each family, including
 the detection of overdispersion of counts fitted by a poisson model).
+With `na.action = na.exclude`, the residuals are those of the rows used
+in the fit.
 
 ## Examples
 

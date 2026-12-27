@@ -309,8 +309,50 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   lower one could be, with a log-likelihood too low by 0.55 units in one
   example). When the standard errors explain all the variation, `sig2`
   and `lambda` are exactly 0 (`lambda` was arbitrary). This search takes
-  more time: the test of K with `se` is about 2 times slower, and lambda
-  with `se` about 1.3 times.
+  more time for some traits without signal: up to 1.7 times for the test
+  of K with `se`, and 1.3 times for lambda with `se`.
+- [`predict()`](https://rdrr.io/r/stats/predict.html) with
+  `bayes = TRUE` (`interval` or `se.fit`), and marginaleffects: rows of
+  `newdata` with the same new level of a random term (e.g. a new site)
+  have the same draws of its effect, and new species related to each
+  other have correlated draws. They were independent, so that
+  differences between predictions for the same new group varied as if
+  they were for different groups. The intervals of single predictions
+  change only by their simulation error.
+- marginaleffects with zero-inflated models (`bayes = FALSE`): the
+  standard errors include the uncertainty of the zero inflation
+  (e.g. 0.105 instead of 0.043 for a mean), as those of
+  [`predict()`](https://rdrr.io/r/stats/predict.html).
+- `predict(type = "response")` of zero-inflated models with a
+  probability of zero inflation very close to 1 gives the small mean and
+  its interval, instead of 0 and `NaN`.
+- emmeans (`vcov.`), ggeffects and marginaleffects (`vcov`) use the
+  covariance matrix given by the user; it was ignored without a message.
+  Where it cannot be used (`bayes = TRUE`, zero inflation, random
+  effects,
+  [`parameters::model_parameters()`](https://easystats.github.io/parameters/reference/model_parameters.html)),
+  it is an error.
+- [`simulate()`](https://rdrr.io/r/stats/simulate.html) with `newdata`
+  uses the numbers of trials of `newdata` also when the data of the fit
+  had one trial each (it simulated one trial).
+- [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  works for two binomial models with the same data in different forms
+  (`cbind(successes, failures)`, and proportions with `weights`) that
+  need complete refits, which all failed.
+- [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md):
+  Blomberg’s K was wrong, even negative, with branches shorter than
+  about 1e-14 of the height of the tree (K = -2.97 instead of 0.69 in
+  one example).
+- [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)
+  with `se` of zero for only one species (or for several with the same
+  value): the likelihood has no maximum. There is now a warning, and no
+  test of lambda; if there is no local maximum either, an error.
+- With `ncores > 1`, on macOS and Windows, the R sessions started for
+  the call use the libraries
+  ([`.libPaths()`](https://rdrr.io/r/base/libPaths.html)) of the current
+  one; they could use another installed version of phyr. There is a
+  warning if they still do.
+- DHARMa works with models fitted with `na.action = na.exclude`.
 - `phylo_signal(method = "K")`: randomizations with the same K as the
   data up to rounding errors are counted as ties, e.g. all of them for a
   star phylogeny (P = 1).
@@ -517,6 +559,19 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   e.g. `gtsummary::tbl_regression(fit, exponentiate = TRUE)` showed the
   coefficients on the scale of the link function.
 
+- [`tidy()`](https://generics.r-lib.org/reference/tidy.html) and
+  [`glance()`](https://generics.r-lib.org/reference/glance.html) methods
+  for
+  [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md):
+  the coefficients, the phylogenetic signals or the correlations as a
+  data frame, with their bootstrap intervals (`conf.int = TRUE`), and
+  [`nobs()`](https://rdrr.io/r/stats/nobs.html) for
+  [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md).
+
+- [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  reports the number of simulated data sets that needed a second fit of
+  a model (`n.retried`).
+
 - `tidy(effects = "ran_vals")` gives the values of the random effects,
   and [`augment()`](https://generics.r-lib.org/reference/augment.html)
   the data with the fitted values and residuals, or predictions to new
@@ -671,6 +726,14 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   with a phylogeny does not compute its correlation matrix any more
   (3000 species: 3 to 4 times faster), and the randomizations of
   `phylo_signal(method = "K")` without `se` are 1.5 to 2 times faster.
+- [`predict()`](https://rdrr.io/r/stats/predict.html) with `newdata`:
+  new species of `(1 | sp__@site)` at sites with the same species of the
+  fit are predicted together (10 new species at 40 sites with 500
+  species each: 0.12 s to 0.01 s), and the terms of the fixed effects
+  are kept in the fitted model instead of computed from its data in each
+  call (20 predictions with splines or polynomials and 30,000
+  observations: 0.09 s to 0.01 s), which also makes marginaleffects
+  faster.
 
 ### Bug fixes
 

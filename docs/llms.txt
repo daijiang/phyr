@@ -364,6 +364,10 @@ relationships.
   [`print(`*`<cor_phylo>`*`)`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
   : Correlations among multiple variates with phylogenetic signal
 
+- [`tidy(`*`<cor_phylo>`*`)`](https://daijiang.github.io/phyr/reference/tidy.cor_phylo.md)
+  [`glance(`*`<cor_phylo>`*`)`](https://daijiang.github.io/phyr/reference/tidy.cor_phylo.md)
+  : Tidy and glance methods for cor_phylo
+
 - [`boot_ci()`](https://daijiang.github.io/phyr/reference/boot_ci.md) :
   Generic method to output bootstrap confidence intervals from an object
 
@@ -557,6 +561,7 @@ time.
   : Phylogenetic signal with known measurement error
 - [`tidy(`*`<phylo_signal>`*`)`](https://daijiang.github.io/phyr/reference/tidy.phylo_signal.md)
   [`glance(`*`<phylo_signal>`*`)`](https://daijiang.github.io/phyr/reference/tidy.phylo_signal.md)
+  [`nobs(`*`<phylo_signal>`*`)`](https://daijiang.github.io/phyr/reference/tidy.phylo_signal.md)
   : Tidy and glance methods for phylogenetic signal
 
 ## Helper Functions

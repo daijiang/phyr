@@ -82,7 +82,9 @@ posterior means and covariance matrix, so its intervals are symmetric on
 the scale of the link function.</p>
 <p>marginaleffects accepts only the model classes it knows: until it knows
 those of phyr, set <code>options(marginaleffects_model_classes = "communityPGLMM")</code>
-before using it with <code><a href="pglmm.html">pglmm()</a></code> models.</p>
+before using it with <code><a href="pglmm.html">pglmm()</a></code> models. For zero-inflated models fitted with <code>bayes = FALSE</code>, the
+standard errors include the uncertainty of the coefficients of zero inflation (named <code>zi~x</code>, as in
+<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>).</p>
 <p>Other packages that work with these models, through <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>,
 <code><a href="https://rdrr.io/r/stats/terms.html" class="external-link">terms()</a></code>, <code><a href="https://rdrr.io/r/stats/model.matrix.html" class="external-link">model.matrix()</a></code>, <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code>, <code><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs()</a></code> and <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code>: Wald tests
 of the terms with <code><a href="https://rdrr.io/pkg/car/man/Anova.html" class="external-link">car::Anova()</a></code> and of linear hypotheses with
@@ -116,7 +118,10 @@ the posterior (see <code><a href="predict.communityPGLMM.html">predict.community
 the joint posterior; <code>ci_level = NA</code> gives the predictions without
 intervals).
 <code><a href="https://strengejacke.github.io/ggeffects/reference/ggpredict.html" class="external-link">ggeffects::ggemmeans()</a></code> (<code>margin = "marginalmeans"</code>) works through
-emmeans.</p>
+emmeans. Another covariance matrix of the fixed effects can be given, as a matrix or a
+function of the model, with <code>vcov</code> (<code>type = "fixed"</code>), with <code>vcov.</code> of <code><a href="https://rvlenth.github.io/emmeans/reference/emmeans.html" class="external-link">emmeans::emmeans()</a></code>, and with
+<code>vcov</code> of marginaleffects (for zero-inflated models, with the coefficients of zero inflation, as
+<code>marginaleffects::get_vcov(fit)</code>), for models fitted with <code>bayes = FALSE</code>.</p>
 <p>Tables of the estimates: with <a href="tidy.communityPGLMM.html">tidy()</a>, those of gtsummary, and with
 <code><a href="https://easystats.github.io/parameters/reference/model_parameters.html" class="external-link">parameters::model_parameters()</a></code>, those of modelsummary and <code><a href="https://strengejacke.github.io/sjPlot/reference/tab_model.html" class="external-link">sjPlot::tab_model()</a></code>.
 The random terms are standard deviations, with credible intervals for <code>bayes = TRUE</code>;

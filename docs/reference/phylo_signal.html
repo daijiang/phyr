@@ -162,7 +162,11 @@ tree that is not ultrametric, it is 1 (as in <code><a href="https://rdrr.io/pkg/
 <p>With <code>se</code>, the likelihood can have several local maxima in \(\sigma^2\);
 the highest one is used. \(\sigma^2\) is zero when the measurement errors
 explain all the variation: \(\lambda\) then has no effect on the likelihood,
-and is given as zero.</p>
+and is given as zero. If only one species has a standard error of zero (or if several do,
+with the same trait value), the likelihood increases without limit as \(\sigma^2\)
+goes to zero, and has no maximum: a warning says so, the estimates are those of the
+highest local maximum, and the test of lambda is not done (<code>logL0</code>, <code>LR</code> and
+<code>P</code> are <code>NA</code>).</p>
 <p>The P-value for lambda is that of a chi-square distribution with one degree of
 freedom, as in <code><a href="https://rdrr.io/pkg/phytools/man/phylosig.html" class="external-link">phytools::phylosig()</a></code>. As lambda = 0 is at the limit of
 its range, it is conservative (about twice that of the mixture of

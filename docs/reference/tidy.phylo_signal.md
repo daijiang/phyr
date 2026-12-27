@@ -19,6 +19,9 @@ tidy(x, ...)
 
 # S3 method for class 'phylo_signal'
 glance(x, ...)
+
+# S3 method for class 'phylo_signal'
+nobs(object, ...)
 ```
 
 ## Arguments
@@ -32,9 +35,14 @@ glance(x, ...)
 
   Ignored.
 
+- object:
+
+  An object of class "phylo_signal".
+
 ## Value
 
-A data frame with one row.
+A data frame with one row
+([`nobs()`](https://rdrr.io/r/stats/nobs.html): a number).
 
 ## Details
 
@@ -50,6 +58,9 @@ log-likelihood at lambda = 0, for lambda with test) and `nsim` (the
 number of randomizations, for K with test); `NA` where they do not
 apply. For K, `sig2` and `logLik` are `NA` without standard errors (see
 [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)).
+
+[`nobs()`](https://rdrr.io/r/stats/nobs.html) gives the number of
+species too.
 
 ## Examples
 
