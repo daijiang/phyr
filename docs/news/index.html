@@ -155,6 +155,8 @@
 <li>
 <code><a href="../reference/phylo_signal.html">phylo_signal()</a></code> with <code>se</code> of zero for only one species (or for several with the same value): the likelihood has no maximum. There is now a warning, and no test of lambda; if there is no local maximum either, an error.</li>
 <li>With <code>ncores &gt; 1</code>, on macOS and Windows, the R sessions started for the call use the libraries (<code><a href="https://rdrr.io/r/base/libPaths.html" class="external-link">.libPaths()</a></code>) of the current one; they could use another installed version of phyr. There is a warning if they still do.</li>
+<li>
+<code><a href="../reference/pglmm_heterogeneity.html">pglmm_heterogeneity()</a></code>, and the heterogeneity in <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, for models with <code>samp_var</code> and random slopes: the variance of a slope was multiplied twice by the mean square of its covariate, so that its variance, <code>I2</code> and <code>share</code> (and those of the other terms) depended on the units of the covariate. The fits themselves are not affected.</li>
 <li>DHARMa works with models fitted with <code>na.action = na.exclude</code>.</li>
 <li>
 <code>phylo_signal(method = "K")</code>: randomizations with the same K as the data up to rounding errors are counted as ties, e.g. all of them for a star phylogeny (P = 1).</li>

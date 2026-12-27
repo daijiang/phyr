@@ -352,6 +352,13 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   ([`.libPaths()`](https://rdrr.io/r/base/libPaths.html)) of the current
   one; they could use another installed version of phyr. There is a
   warning if they still do.
+- [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md),
+  and the heterogeneity in
+  [`summary()`](https://rdrr.io/r/base/summary.html), for models with
+  `samp_var` and random slopes: the variance of a slope was multiplied
+  twice by the mean square of its covariate, so that its variance, `I2`
+  and `share` (and those of the other terms) depended on the units of
+  the covariate. The fits themselves are not affected.
 - DHARMa works with models fitted with `na.action = na.exclude`.
 - `phylo_signal(method = "K")`: randomizations with the same K as the
   data up to rounding errors are counted as ties, e.g. all of them for a

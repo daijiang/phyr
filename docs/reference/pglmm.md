@@ -1461,27 +1461,27 @@ if (requireNamespace("INLA", quietly = TRUE)) {
 #> Formula: count0 ~ temp_c + (1 | sp__) + (1 | site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -938.3          1786.8          1783.9 
+#>          -938.4          1786.9          1784.1 
 #> 
 #> Zero-inflation model (logit link): ~wet
 #>               Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.5645    0.2055  -0.9598  -0.1545
-#> wet          0.6886    0.1597   0.3758   1.0016
+#> (Intercept) -0.5648    0.2061  -0.9626  -0.1556
+#> wet          0.6889    0.1600   0.3757   1.0026
 #> 
 #> Random effects:
 #>        Variance Std.Dev lower.CI upper.CI
-#> 1|sp    0.21292  0.4614 0.101413   0.3896
-#> 1|sp__  0.26068  0.5106 0.021473   1.1321
-#> 1|site  0.42953  0.6554 0.178418   0.8925
-#> 1|obs   0.06411  0.2532 0.006001   0.2067
+#> 1|sp     0.2130  0.4615 0.101090   0.3896
+#> 1|sp__   0.2547  0.5047 0.021622   1.0876
+#> 1|site   0.4294  0.6553 0.178069   0.8926
+#> 1|obs    0.0655  0.2559 0.006243   0.2130
 #> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 
 #> Number of observations: 1000; groups: sp, 50; site, 20
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.67227   0.38492 -1.47643  0.09849
-#> temp_c      -0.18589   0.05429 -0.29525 -0.07985
+#> (Intercept) -0.67309   0.39726 -1.49174  0.12940
+#> temp_c      -0.18590   0.05428 -0.29525 -0.07989
 #> 
 
 #############################################
