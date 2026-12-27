@@ -463,6 +463,17 @@ $$V[2,2] = C[2,2](d2) + M2$$</p>
 <p>where \(C[i,j](d1,d2)\) are derived from <code>phy</code> under the assumption of joint
 OU evolutionary processes for each variate (see Zheng et al. 2009). This formulation
 extends in the obvious way to more than two variates.</p>
+<p>With \(h\) the height of the most recent common ancestor of species k and l above
+the root, and \(t_k\) and \(t_l\) the lengths of the branches from
+it to each of them, element (k, l) of \(C[i,j]\) is
+$$r_{ij} d_i^{t_k} d_j^{t_l} (1 - (d_i d_j)^h) / (1 - d_i d_j)$$
+(\(r_{ij} h\) when \(d_i d_j = 1\): Brownian motion), as in
+Zheng et al. (2009). It is the covariance of a process in steps of one unit of time,
+applied to branches of any length (<code>phy</code> is scaled so that the determinant of its
+covariance matrix is one). For heights less than one unit and very different
+values of \(d\), it may not be a valid covariance matrix for some strong correlations;
+these values of the parameters are not allowed in the fit, and the estimates of the
+correlations can then be limited by it.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

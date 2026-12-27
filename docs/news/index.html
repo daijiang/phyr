@@ -122,6 +122,32 @@
 <code><a href="../reference/pglmm.html">pglmm()</a></code>: no more false warnings that the optimizer did not converge when it is at the optimum but <code><a href="https://rdrr.io/r/stats/nlminb.html" class="external-link">nlminb()</a></code> reports a singular or false convergence.</li>
 <li>
 <code>bayes = TRUE</code>: the posterior means of the variances are computed from the marginals of the log precisions (INLA’s internal scale) instead of those of the precisions, whose long grids had inaccurate tails near zero: for poorly identified variances (e.g. an independent term with a spatial or phylogenetic partner) the means were too large, by a factor of about 3, and in rare fits by up to 1e6. Well identified variances change by about 1e-4 relative.</li>
+<li>
+<code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> with <code>newdata</code> or some of the terms in <code>re.form</code>: the new values of nested terms with a phylogeny that is not ultrametric (or with a covariance matrix of unequal variances), such as <code>(1 | sp__@site)</code>, had the wrong variance when the combinations had different numbers of observations (e.g. 0.39 instead of 1.02).</li>
+<li>A grouping variable called <code>obs</code>, <code>(1 | obs)</code>, is a random term as others: <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> with <code>newdata</code> took it for the observation-level term that <code><a href="../reference/pglmm.html">pglmm()</a></code> adds, and left it out of gaussian models.</li>
+<li>Zero-inflated binomial and poisson models with <code>1|obs</code> (<code>bayes = FALSE</code>): fits could fail (<code>NA/NaN gradient evaluation</code>) with many trials, or large counts, when an observed zero is far from the predicted value; the search for the mode of the observation-level effects now always converges.</li>
+<li>
+<code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> for the data of the fit gives the linear predictor of the fit. It was computed from the fitted means, and therefore bounded for probabilities close to 0 or 1 (e.g. 36 instead of 59 on the logit scale).</li>
+<li>
+<code>predict(re.form = NA, se.fit = TRUE)</code>: the standard errors were wrong for predictors very far from zero relative to their variation (from about 1e8 standard deviations).</li>
+<li>
+<code><a href="../reference/phylo_signal.html">phylo_signal()</a></code>: wrong results for traits very far from zero relative to their variation (from about 1e6 standard deviations). Blomberg’s K is available with a tip on a branch of length zero, unless the covariance matrix is singular (two identical species).</li>
+<li>
+<code><a href="../reference/cor_phylo.html">cor_phylo()</a></code> stops when <code>variates</code> and <code>species</code> have different lengths (additional rows of <code>variates</code> were ignored), and when tip labels of the phylogeny are duplicated.</li>
+<li>
+<code>phylo_beta(index = "pcd", cpp = FALSE)</code> and <code>pcd(cpp = FALSE)</code> with a single site with species: missing values, as with <code>cpp = TRUE</code>, instead of an error.</li>
+<li>
+<code><a href="../reference/cor_phylo.html">cor_phylo()</a></code> with a phylogeny whose tips have different heights: the times over which the variates change independently were exchanged between the variates of each pair, so that the covariances between variates with different <code>d</code> were wrong. <strong>The estimates change for phylogenies that are not ultrametric</strong> (e.g. a correlation of 0.53 instead of 0.47 in one simulated data set); those of ultrametric ones do not. The likelihood and its gradient are also accurate when the product of two <code>d</code> is close to 1 (Brownian motion), where they were missing or wrong. <code><a href="../reference/cor_phylo.html">?cor_phylo</a></code> has the formula of the covariances, and its limits.</li>
+<li>
+<code><a href="../reference/phylo_signal.html">phylo_signal()</a></code> with standard errors (<code>se</code>) that differ among species: the likelihood can have several maxima in <code>sig2</code>, and the highest one is now used (a lower one could be, with a log-likelihood too low by 0.55 units in one example). When the standard errors explain all the variation, <code>sig2</code> and <code>lambda</code> are exactly 0 (<code>lambda</code> was arbitrary). This search takes more time: the test of K with <code>se</code> is about 2 times slower, and lambda with <code>se</code> about 1.3 times.</li>
+<li>
+<code>phylo_signal(method = "K")</code>: randomizations with the same K as the data up to rounding errors are counted as ties, e.g. all of them for a star phylogeny (P = 1).</li>
+<li>
+<code><a href="../reference/pglmm-profile-LRT.html">pglmm_profile_LRT()</a></code> of gaussian models fitted with <code>sparse = FALSE</code> ignored the offset (e.g. a likelihood ratio of 0 instead of 35). <code>re.number</code> must be different positions: a position given twice counted as two degrees of freedom.</li>
+<li>
+<code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> and <code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> stop for models with different numbers of trials, weights, sampling variances, link functions, or rows left out for missing values; only the response and the number of rows were compared. <code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> also stops when the fixed effects of the models are not nested.</li>
+<li>
+<code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code>: refits that do not converge are fitted again from other starting values with more iterations, and are left out of the p-value (and counted in <code>n.failed</code>) if they still do not; they were used as if they had converged. A larger model with a lower log-likelihood than the smaller one is also fitted again.</li>
 </ul></div>
 <div class="section level3">
 <h3 id="new-features-1-9-9">New features<a class="anchor" aria-label="anchor" href="#new-features-1-9-9"></a></h3>
@@ -175,6 +201,12 @@
 <li>
 <code><a href="../reference/pcd_pred.html">pcd_pred()</a></code> and <code><a href="../reference/pcd.html">pcd()</a></code>: the expected PSV is averaged over all the pairs of species of each random community, and computed along the phylogeny without its covariance matrix: 3000 species and 20 sites, 12 s to 0.2 s; 5000 species and 50 sites, 72 s to 0.5 s.</li>
 <li>Fits of <code><a href="../reference/pglmm.html">pglmm()</a></code> with <code>sparse = TRUE</code> or <code>method = "Laplace"</code> do not keep the matrices that can be built again: fits are about half as large (a million observations: 355 to 183 MB for a gaussian model; 300,000 observations: 177 to 80 MB for a binomial one). The methods that need them (e.g. standard errors of predictions) build them, which takes a fraction of a second for 300,000 observations.</li>
+<li>
+<code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> with <code>newdata</code> draws the values of independent random effects without their covariance matrix (1500 levels: 2.5 times faster), and <code>phylo_alpha(index = "mntd")</code> is 2 times faster, with the same results.</li>
+<li>
+<code>pglmm(repulsion = TRUE)</code> with thousands of species: the diagonal of the inverse of the covariance matrix is computed in one pass along the phylogeny (fits of 8000 species at 2 sites: 0.6 s to 0.12 s, with the same estimates).</li>
+<li>
+<code><a href="../reference/pcd_pred.html">pcd_pred()</a></code> with a phylogeny does not compute its correlation matrix any more (3000 species: 3 to 4 times faster), and the randomizations of <code>phylo_signal(method = "K")</code> without <code>se</code> are 1.5 to 2 times faster.</li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-1-9-9">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-9-9"></a></h3>

@@ -57,11 +57,17 @@ As a variance of zero is at the boundary of its range, the p-value is
 that of a mixture of chi-square distributions with 0 to
 `length(re.number)` degrees of freedom, with binomial weights (for one
 term, half the p-value of the chi-square test with one degree of
-freedom); a statistic of 0 gives a p-value of 1. The correlation of an
-intercept and a slope, `(1 + x | sp)`, is not defined when one of the
-two variances is zero, and is tested with it: one more degree of freedom
-(for one term, the mixture of 1 and 2 degrees of freedom of Stram and
-Lee 1994).
+freedom); a statistic of 0 gives a p-value of 1. For several terms,
+these weights assume that the variances are estimated about
+independently of each other: with terms that share information (e.g.
+nested groups, or a phylogenetic term and its non-phylogenetic partner),
+the weights differ (e.g. 0.40 instead of 0.25 for a statistic of 0 with
+two terms), and the p-value is approximate;
+[`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+does not need them. The correlation of an intercept and a slope,
+`(1 + x | sp)`, is not defined when one of the two variances is zero,
+and is tested with it: one more degree of freedom (for one term, the
+mixture of 1 and 2 degrees of freedom of Stram and Lee 1994).
 
 For the families other than gaussian, fitted with `method = "Laplace"`
 (the default), the log-likelihoods are the Laplace approximations of the

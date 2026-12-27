@@ -257,6 +257,81 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   spatial or phylogenetic partner) the means were too large, by a factor
   of about 3, and in rare fits by up to 1e6. Well identified variances
   change by about 1e-4 relative.
+- [`simulate()`](https://rdrr.io/r/stats/simulate.html) with `newdata`
+  or some of the terms in `re.form`: the new values of nested terms with
+  a phylogeny that is not ultrametric (or with a covariance matrix of
+  unequal variances), such as `(1 | sp__@site)`, had the wrong variance
+  when the combinations had different numbers of observations (e.g. 0.39
+  instead of 1.02).
+- A grouping variable called `obs`, `(1 | obs)`, is a random term as
+  others: [`simulate()`](https://rdrr.io/r/stats/simulate.html) with
+  `newdata` took it for the observation-level term that
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) adds,
+  and left it out of gaussian models.
+- Zero-inflated binomial and poisson models with `1|obs`
+  (`bayes = FALSE`): fits could fail (`NA/NaN gradient evaluation`) with
+  many trials, or large counts, when an observed zero is far from the
+  predicted value; the search for the mode of the observation-level
+  effects now always converges.
+- [`predict()`](https://rdrr.io/r/stats/predict.html) for the data of
+  the fit gives the linear predictor of the fit. It was computed from
+  the fitted means, and therefore bounded for probabilities close to 0
+  or 1 (e.g. 36 instead of 59 on the logit scale).
+- `predict(re.form = NA, se.fit = TRUE)`: the standard errors were wrong
+  for predictors very far from zero relative to their variation (from
+  about 1e8 standard deviations).
+- [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md):
+  wrong results for traits very far from zero relative to their
+  variation (from about 1e6 standard deviations). Blomberg’s K is
+  available with a tip on a branch of length zero, unless the covariance
+  matrix is singular (two identical species).
+- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
+  stops when `variates` and `species` have different lengths (additional
+  rows of `variates` were ignored), and when tip labels of the phylogeny
+  are duplicated.
+- `phylo_beta(index = "pcd", cpp = FALSE)` and `pcd(cpp = FALSE)` with a
+  single site with species: missing values, as with `cpp = TRUE`,
+  instead of an error.
+- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
+  with a phylogeny whose tips have different heights: the times over
+  which the variates change independently were exchanged between the
+  variates of each pair, so that the covariances between variates with
+  different `d` were wrong. **The estimates change for phylogenies that
+  are not ultrametric** (e.g. a correlation of 0.53 instead of 0.47 in
+  one simulated data set); those of ultrametric ones do not. The
+  likelihood and its gradient are also accurate when the product of two
+  `d` is close to 1 (Brownian motion), where they were missing or wrong.
+  [`?cor_phylo`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
+  has the formula of the covariances, and its limits.
+- [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)
+  with standard errors (`se`) that differ among species: the likelihood
+  can have several maxima in `sig2`, and the highest one is now used (a
+  lower one could be, with a log-likelihood too low by 0.55 units in one
+  example). When the standard errors explain all the variation, `sig2`
+  and `lambda` are exactly 0 (`lambda` was arbitrary). This search takes
+  more time: the test of K with `se` is about 2 times slower, and lambda
+  with `se` about 1.3 times.
+- `phylo_signal(method = "K")`: randomizations with the same K as the
+  data up to rounding errors are counted as ties, e.g. all of them for a
+  star phylogeny (P = 1).
+- [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
+  of gaussian models fitted with `sparse = FALSE` ignored the offset
+  (e.g. a likelihood ratio of 0 instead of 35). `re.number` must be
+  different positions: a position given twice counted as two degrees of
+  freedom.
+- [`anova()`](https://rdrr.io/r/stats/anova.html) and
+  [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  stop for models with different numbers of trials, weights, sampling
+  variances, link functions, or rows left out for missing values; only
+  the response and the number of rows were compared.
+  [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  also stops when the fixed effects of the models are not nested.
+- [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md):
+  refits that do not converge are fitted again from other starting
+  values with more iterations, and are left out of the p-value (and
+  counted in `n.failed`) if they still do not; they were used as if they
+  had converged. A larger model with a lower log-likelihood than the
+  smaller one is also fitted again.
 
 ### New features
 
@@ -583,6 +658,19 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   observations: 177 to 80 MB for a binomial one). The methods that need
   them (e.g. standard errors of predictions) build them, which takes a
   fraction of a second for 300,000 observations.
+- [`simulate()`](https://rdrr.io/r/stats/simulate.html) with `newdata`
+  draws the values of independent random effects without their
+  covariance matrix (1500 levels: 2.5 times faster), and
+  `phylo_alpha(index = "mntd")` is 2 times faster, with the same
+  results.
+- `pglmm(repulsion = TRUE)` with thousands of species: the diagonal of
+  the inverse of the covariance matrix is computed in one pass along the
+  phylogeny (fits of 8000 species at 2 sites: 0.6 s to 0.12 s, with the
+  same estimates).
+- [`pcd_pred()`](https://daijiang.github.io/phyr/reference/pcd_pred.md)
+  with a phylogeny does not compute its correlation matrix any more
+  (3000 species: 3 to 4 times faster), and the randomizations of
+  `phylo_signal(method = "K")` without `se` are 1.5 to 2 times faster.
 
 ### Bug fixes
 

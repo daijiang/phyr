@@ -97,12 +97,26 @@ for most trees, 1 for a star phylogeny); for a tree that is not
 ultrametric, it is 1 (as in
 [`phytools::phylosig()`](https://rdrr.io/pkg/phytools/man/phylosig.html)).
 
+With `se`, the likelihood can have several local maxima in \\\sigma^2\\;
+the highest one is used. \\\sigma^2\\ is zero when the measurement
+errors explain all the variation: \\\lambda\\ then has no effect on the
+likelihood, and is given as zero.
+
+The P-value for lambda is that of a chi-square distribution with one
+degree of freedom, as in
+[`phytools::phylosig()`](https://rdrr.io/pkg/phytools/man/phylosig.html).
+As lambda = 0 is at the limit of its range, it is conservative (about
+twice that of the mixture of distributions with 0 and 1 degrees of
+freedom).
+
 For K, \\\sigma^2\\ of \\V = \sigma^2 C + diag(se^2)\\ is estimated by
 maximum likelihood, multiplied by \\n/(n-1)\\, and K is computed from
 \\V\\ as in Blomberg et al. (2003), following
 [`phytools::phylosig()`](https://rdrr.io/pkg/phytools/man/phylosig.html).
 Without `se`, \\\sigma^2\\ cancels and K is the usual Blomberg's K. The
-P-value is \\(1 + \\\\K\_{sim} \ge K\\) / (nsim + 1)\\.
+P-value is \\(1 + \\\\K\_{sim} \ge K\\) / (nsim + 1)\\, with values
+equal up to rounding errors counted as ties (for a star phylogeny, all
+of them: P = 1).
 
 ## References
 

@@ -428,6 +428,19 @@ joint OU evolutionary processes for each variate (see Zheng et al.
 2009). This formulation extends in the obvious way to more than two
 variates.
 
+With \\h\\ the height of the most recent common ancestor of species k
+and l above the root, and \\t_k\\ and \\t_l\\ the lengths of the
+branches from it to each of them, element (k, l) of \\C\[i,j\]\\ is
+\$\$r\_{ij} d_i^{t_k} d_j^{t_l} (1 - (d_i d_j)^h) / (1 - d_i d_j)\$\$
+(\\r\_{ij} h\\ when \\d_i d_j = 1\\: Brownian motion), as in Zheng et
+al. (2009). It is the covariance of a process in steps of one unit of
+time, applied to branches of any length (`phy` is scaled so that the
+determinant of its covariance matrix is one). For heights less than one
+unit and very different values of \\d\\, it may not be a valid
+covariance matrix for some strong correlations; these values of the
+parameters are not allowed in the fit, and the estimates of the
+correlations can then be limited by it.
+
 ## References
 
 Zheng, L., A. R. Ives, T. Garland, B. R. Larget, Y. Yu, and K. F. Cao.

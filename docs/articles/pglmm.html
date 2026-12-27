@@ -75,7 +75,7 @@
                         <h4 data-toc-skip class="author">Daijiang
 Li</h4>
             
-            <h4 data-toc-skip class="date">2026-12-25</h4>
+            <h4 data-toc-skip class="date">2026-12-27</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/vignettes/pglmm.Rmd" class="external-link"><code>vignettes/pglmm.Rmd</code></a></small>
       <div class="d-none name"><code>pglmm.Rmd</code></div>
@@ -676,7 +676,9 @@ tests. Models with different fixed effects fitted with
 <code>REML = TRUE</code> are refitted by maximum likelihood. When the
 models differ by a variance, the p-value is conservative (a variance of
 zero is at the boundary of its range); <code><a href="../reference/pglmm-profile-LRT.html">pglmm_profile_LRT()</a></code>
-tests a random term with the p-value halved.</p>
+tests a random term with the p-value halved. The models must be nested,
+and fitted to the same data (observations, response, numbers of trials,
+and weights): other data are an error.</p>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit0</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova</a></span><span class="op">(</span><span class="va">fit0</span>, <span class="va">fit</span><span class="op">)</span></span>
@@ -709,7 +711,11 @@ sets and the likelihood ratio test of <code><a href="https://rdrr.io/r/stats/ano
 instead of 5%. <code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> gives a parametric
 bootstrap test instead (as <code><a href="https://rdrr.io/pkg/pbkrtest/man/pb__modcomp.html" class="external-link">pbkrtest::PBmodcomp()</a></code>), from
 refits of both models to responses simulated from the smaller one; it
-rejected the true null hypothesis in 4% of the data sets:</p>
+rejected the true null hypothesis in 4% of the data sets. It is also the
+test to use for several variances at once, for which the p-value of
+<code><a href="../reference/pglmm-profile-LRT.html">pglmm_profile_LRT()</a></code> is approximate. Refits that do not
+converge are tried again from other starting values, and left out of the
+p-value if they still fail (<code>n.failed</code>):</p>
 <div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_x0</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="fl">1</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT</a></span><span class="op">(</span><span class="va">fit</span>, <span class="va">fit_x0</span>, nsim <span class="op">=</span> <span class="fl">500</span>, seed <span class="op">=</span> <span class="fl">1</span>, ncores <span class="op">=</span> <span class="fl">4</span><span class="op">)</span></span></code></pre></div>

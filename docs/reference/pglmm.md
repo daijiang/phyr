@@ -666,6 +666,12 @@ An object (list) of class `communityPGLMM` with the following elements:
   (the posterior correlations of INLA, with the posterior standard
   deviations `B.se`).
 
+- B.cov.scaled:
+
+  with `bayes = FALSE`, the covariance matrix `cov` of the coefficients
+  of `X %*% A`, the predictors centred and scaled as in the
+  computations, used for the standard errors of predictions.
+
 - B.zscore:
 
   approximate Z scores for the fixed effects regression coefficients.
@@ -1455,27 +1461,27 @@ if (requireNamespace("INLA", quietly = TRUE)) {
 #> Formula: count0 ~ temp_c + (1 | sp__) + (1 | site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -938.3          1787.1          1783.8 
+#>          -938.3          1787.1          1783.9 
 #> 
 #> Zero-inflation model (logit link): ~wet
 #>               Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.5628    0.2057  -0.9581  -0.1527
-#> wet          0.6884    0.1597   0.3755   1.0012
+#> (Intercept) -0.5627    0.2059  -0.9576  -0.1519
+#> wet          0.6883    0.1597   0.3752   1.0012
 #> 
 #> Random effects:
 #>        Variance Std.Dev lower.CI upper.CI
-#> 1|sp    0.21298  0.4615 0.101262   0.3896
-#> 1|sp__  0.26040  0.5103 0.021082   1.1329
-#> 1|site  0.42946  0.6553 0.178221   0.8925
-#> 1|obs   0.06333  0.2517 0.005578   0.2066
+#> 1|sp    0.21300  0.4615 0.101157   0.3900
+#> 1|sp__  0.26256  0.5124 0.020652   1.1525
+#> 1|site  0.42944  0.6553 0.178230   0.8924
+#> 1|obs   0.06344  0.2519 0.005584   0.2071
 #> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 
 #> Number of observations: 1000; groups: sp, 50; site, 20
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -0.67398   0.39097 -1.48688  0.11318
-#> temp_c      -0.18588   0.05430 -0.29527 -0.07981
+#> (Intercept) -0.67404   0.39238 -1.48948  0.11694
+#> temp_c      -0.18589   0.05430 -0.29528 -0.07981
 #> 
 
 #############################################

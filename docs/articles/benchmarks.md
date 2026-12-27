@@ -522,9 +522,9 @@ nlme::gls(x ~ 1, data = d$data, method = "ML",
 | Species | phyr | phyr, `se` | geiger | geiger, `se` | phylolm | phylosignal | nlme | phytools | phytools, `se` | caper |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1000 | \< 0.01 | 0.03 | 1.5 | 1.1 | 0.07 | 1.5 | 4.7 | 5.2 | 113 | 63 |
-| 2000 | \< 0.01 | 0.05 | 2.2 | 1.7 | 0.14 | 10.5 | 36 | 34 | 533 | 241 |
-| 5000 | 0.01 | 0.11 | 4.5 | 4.2 | 0.41 | 273 | 683 | 342 |  |  |
-| 20000 | 0.02 | 0.36 | 15.9 | 15.2 | 1.39 |  |  |  |  |  |
+| 2000 | \< 0.01 | 0.07 | 2.2 | 1.7 | 0.14 | 10.5 | 36 | 34 | 533 | 241 |
+| 5000 | 0.01 | 0.13 | 4.5 | 4.2 | 0.41 | 273 | 683 | 342 |  |  |
+| 20000 | 0.02 | 0.52 | 15.9 | 15.2 | 1.39 |  |  |  |  |  |
 
 Time (seconds) for one fit, without tests; empty cells were not run, as
 the previous size took more than two minutes. phyr, geiger and phylolm
@@ -588,7 +588,7 @@ others (where the covariance matrix is not valid).
 | Largest difference                         |     0 |   0.04 |      101 |
 | Mean lambda, true lambda 0 (300 species)   | 0.001 |  0.001 |    0.100 |
 | Mean lambda, true lambda 0.3 (300 species) | 0.265 |  0.265 |    0.470 |
-| Median time, 300 species (s)               | 0.012 |   0.76 |       10 |
+| Median time, 300 species (s)               | 0.014 |   0.76 |       10 |
 
 With measurement error, phytools stopped at a local maximum near lambda
 = 1 in 7 of the 80 data sets (37 to 101 units of log-likelihood below
@@ -598,7 +598,9 @@ differences of geiger are data sets whose maximum is above 1.
 [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)
 evaluates the profile likelihood on a grid of lambda between 0 and the
 maximum before refining the best value, so it does not depend on
-starting values.
+starting values. For each lambda, it also searches a grid of the
+variance, as the likelihood can have several maxima when the standard
+errors differ among species.
 
 ### Blomberg’s K
 
@@ -614,16 +616,16 @@ phylosignal::phyloSignal(phylobase::phylo4d(d$phy, tip.data = d$data["x"]),
 
 | Species | phyr | phylosignal | picante | phytools |
 |--------:|-----:|------------:|--------:|---------:|
-|     500 | 0.03 |        0.18 |    0.39 |      1.1 |
-|    1000 | 0.06 |        0.75 |     1.9 |      4.3 |
-|    2000 | 0.11 |         4.5 |    14.8 |     18.5 |
+|     500 | 0.02 |        0.18 |    0.39 |      1.1 |
+|    1000 | 0.04 |        0.75 |     1.9 |      4.3 |
+|    2000 | 0.07 |         4.5 |    14.8 |     18.5 |
 
 Time (seconds) for K and its randomization test with 999 randomizations,
 without measurement error. The four packages give the same K (to 8
 significant digits), and P-values that agree within the error of the
-randomizations. With measurement error (`se`), K and its test took 0.19
+randomizations. With measurement error (`se`), K and its test took 0.39
 seconds with phyr and 36 seconds with phytools for 300 species (the same
-K), and 0.43 and 2.2 seconds with phyr for 1000 and 5000 species.
+K), and 1.0 and 4.8 seconds with phyr for 1000 and 5000 species.
 
 ## Benchmark for `cor_phylo()`
 
@@ -662,7 +664,7 @@ sim_cp <- function(n, seed = 1) {
   Vphy <- vcv(phy)
   Vphy <- Vphy/max(Vphy)
   Vphy <- Vphy/exp(determinant(Vphy)$modulus[1]/n)
-  tau <- matrix(1, nrow = n, ncol = 1) %*% diag(Vphy) - Vphy
+  tau <- diag(Vphy) - Vphy
   C <- matrix(0, nrow = p * n, ncol = p * n)
   for (i in 1:p) for (j in 1:p) {
     Cd <- (d[i]^tau * (d[j]^t(tau)) * (1 - (d[i] * d[j])^Vphy))/(1 - d[i] * d[j])

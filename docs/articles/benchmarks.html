@@ -1388,7 +1388,7 @@ the packages that do not take it):</p>
 <tr class="even">
 <td align="right">2000</td>
 <td align="right">&lt; 0.01</td>
-<td align="right">0.05</td>
+<td align="right">0.07</td>
 <td align="right">2.2</td>
 <td align="right">1.7</td>
 <td align="right">0.14</td>
@@ -1401,7 +1401,7 @@ the packages that do not take it):</p>
 <tr class="odd">
 <td align="right">5000</td>
 <td align="right">0.01</td>
-<td align="right">0.11</td>
+<td align="right">0.13</td>
 <td align="right">4.5</td>
 <td align="right">4.2</td>
 <td align="right">0.41</td>
@@ -1414,7 +1414,7 @@ the packages that do not take it):</p>
 <tr class="even">
 <td align="right">20000</td>
 <td align="right">0.02</td>
-<td align="right">0.36</td>
+<td align="right">0.52</td>
 <td align="right">15.9</td>
 <td align="right">15.2</td>
 <td align="right">1.39</td>
@@ -1579,7 +1579,7 @@ others (where the covariance matrix is not valid).</p>
 </tr>
 <tr class="even">
 <td>Median time, 300 species (s)</td>
-<td align="right">0.012</td>
+<td align="right">0.014</td>
 <td align="right">0.76</td>
 <td align="right">10</td>
 </tr>
@@ -1592,7 +1592,9 @@ about 1 to P of about 0, and biases its mean estimate upwards. The small
 differences of geiger are data sets whose maximum is above 1.
 <code><a href="../reference/phylo_signal.html">phylo_signal()</a></code> evaluates the profile likelihood on a grid
 of lambda between 0 and the maximum before refining the best value, so
-it does not depend on starting values.</p>
+it does not depend on starting values. For each lambda, it also searches
+a grid of the variance, as the likelihood can have several maxima when
+the standard errors differ among species.</p>
 </div>
 <div class="section level3">
 <h3 id="blombergs-k">Blomberg’s K<a class="anchor" aria-label="anchor" href="#blombergs-k"></a>
@@ -1615,21 +1617,21 @@ it does not depend on starting values.</p>
 <tbody>
 <tr class="odd">
 <td align="right">500</td>
-<td align="right">0.03</td>
+<td align="right">0.02</td>
 <td align="right">0.18</td>
 <td align="right">0.39</td>
 <td align="right">1.1</td>
 </tr>
 <tr class="even">
 <td align="right">1000</td>
-<td align="right">0.06</td>
+<td align="right">0.04</td>
 <td align="right">0.75</td>
 <td align="right">1.9</td>
 <td align="right">4.3</td>
 </tr>
 <tr class="odd">
 <td align="right">2000</td>
-<td align="right">0.11</td>
+<td align="right">0.07</td>
 <td align="right">4.5</td>
 <td align="right">14.8</td>
 <td align="right">18.5</td>
@@ -1640,9 +1642,9 @@ it does not depend on starting values.</p>
 randomizations, without measurement error. The four packages give the
 same K (to 8 significant digits), and P-values that agree within the
 error of the randomizations. With measurement error (<code>se</code>), K
-and its test took 0.19 seconds with phyr and 36 seconds with phytools
-for 300 species (the same K), and 0.43 and 2.2 seconds with phyr for
-1000 and 5000 species.</p>
+and its test took 0.39 seconds with phyr and 36 seconds with phytools
+for 300 species (the same K), and 1.0 and 4.8 seconds with phyr for 1000
+and 5000 species.</p>
 </div>
 </div>
 <div class="section level2">
@@ -1681,7 +1683,7 @@ the example of <code><a href="https://rdrr.io/pkg/ape/man/corphylo.html" class="
 <span>  <span class="va">Vphy</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/pkg/ape/man/vcv.phylo.html" class="external-link">vcv</a></span><span class="op">(</span><span class="va">phy</span><span class="op">)</span></span>
 <span>  <span class="va">Vphy</span> <span class="op">&lt;-</span> <span class="va">Vphy</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/base/Extremes.html" class="external-link">max</a></span><span class="op">(</span><span class="va">Vphy</span><span class="op">)</span></span>
 <span>  <span class="va">Vphy</span> <span class="op">&lt;-</span> <span class="va">Vphy</span><span class="op">/</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/det.html" class="external-link">determinant</a></span><span class="op">(</span><span class="va">Vphy</span><span class="op">)</span><span class="op">$</span><span class="va">modulus</span><span class="op">[</span><span class="fl">1</span><span class="op">]</span><span class="op">/</span><span class="va">n</span><span class="op">)</span></span>
-<span>  <span class="va">tau</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fl">1</span>, nrow <span class="op">=</span> <span class="va">n</span>, ncol <span class="op">=</span> <span class="fl">1</span><span class="op">)</span> <span class="op"><a href="https://rdrr.io/r/base/matmult.html" class="external-link">%*%</a></span> <span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="va">Vphy</span><span class="op">)</span> <span class="op">-</span> <span class="va">Vphy</span></span>
+<span>  <span class="va">tau</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/diag.html" class="external-link">diag</a></span><span class="op">(</span><span class="va">Vphy</span><span class="op">)</span> <span class="op">-</span> <span class="va">Vphy</span></span>
 <span>  <span class="va">C</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fl">0</span>, nrow <span class="op">=</span> <span class="va">p</span> <span class="op">*</span> <span class="va">n</span>, ncol <span class="op">=</span> <span class="va">p</span> <span class="op">*</span> <span class="va">n</span><span class="op">)</span></span>
 <span>  <span class="kw">for</span> <span class="op">(</span><span class="va">i</span> <span class="kw">in</span> <span class="fl">1</span><span class="op">:</span><span class="va">p</span><span class="op">)</span> <span class="kw">for</span> <span class="op">(</span><span class="va">j</span> <span class="kw">in</span> <span class="fl">1</span><span class="op">:</span><span class="va">p</span><span class="op">)</span> <span class="op">{</span></span>
 <span>    <span class="va">Cd</span> <span class="op">&lt;-</span> <span class="op">(</span><span class="va">d</span><span class="op">[</span><span class="va">i</span><span class="op">]</span><span class="op">^</span><span class="va">tau</span> <span class="op">*</span> <span class="op">(</span><span class="va">d</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">^</span><span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="va">tau</span><span class="op">)</span><span class="op">)</span> <span class="op">*</span> <span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="op">(</span><span class="va">d</span><span class="op">[</span><span class="va">i</span><span class="op">]</span> <span class="op">*</span> <span class="va">d</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">)</span><span class="op">^</span><span class="va">Vphy</span><span class="op">)</span><span class="op">)</span><span class="op">/</span><span class="op">(</span><span class="fl">1</span> <span class="op">-</span> <span class="va">d</span><span class="op">[</span><span class="va">i</span><span class="op">]</span> <span class="op">*</span> <span class="va">d</span><span class="op">[</span><span class="va">j</span><span class="op">]</span><span class="op">)</span></span>

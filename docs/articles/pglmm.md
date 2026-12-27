@@ -486,7 +486,9 @@ with `REML = TRUE` are refitted by maximum likelihood. When the models
 differ by a variance, the p-value is conservative (a variance of zero is
 at the boundary of its range);
 [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
-tests a random term with the p-value halved.
+tests a random term with the p-value halved. The models must be nested,
+and fitted to the same data (observations, response, numbers of trials,
+and weights): other data are an error.
 
 ``` r
 
@@ -526,7 +528,12 @@ the likelihood ratio test of
 gives a parametric bootstrap test instead (as
 [`pbkrtest::PBmodcomp()`](https://rdrr.io/pkg/pbkrtest/man/pb__modcomp.html)),
 from refits of both models to responses simulated from the smaller one;
-it rejected the true null hypothesis in 4% of the data sets:
+it rejected the true null hypothesis in 4% of the data sets. It is also
+the test to use for several variances at once, for which the p-value of
+[`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
+is approximate. Refits that do not converge are tried again from other
+starting values, and left out of the p-value if they still fail
+(`n.failed`):
 
 ``` r
 

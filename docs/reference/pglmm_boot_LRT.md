@@ -57,8 +57,8 @@ An object of class `pglmm_boot_LRT`, a list with the observed likelihood
 ratio statistic (`stat`), its degrees of freedom (`df`), the p-values of
 the chi-square test (`p.chisq`) and of the bootstrap (`p.boot`), the
 simulated statistics (`stat.sim`), and the number of simulated data sets
-for which a model could not be fitted (`n.failed`, left out of the
-p-value).
+for which a model could not be fitted, or did not converge (`n.failed`,
+left out of the p-value, whose denominator is `nsim - n.failed + 1`).
 
 ## Details
 
@@ -77,17 +77,27 @@ As with [`anova()`](https://rdrr.io/r/stats/anova.html), models fitted
 with `REML = TRUE` that differ in their fixed effects are refitted by
 maximum likelihood first. The models must have been fitted with
 `bayes = FALSE` (and the families other than gaussian with
-`method = "Laplace"`, the default) to the same data, and from a call
-that can be evaluated again (their data in the environment of their
-formula, as for [`update()`](https://rdrr.io/r/stats/update.html)).
-Simulations ignore the prior weights that multiply the log-likelihood
-(of the poisson, negative binomial, Gamma, beta and zero-inflated
-poisson and negative binomial families; the weights of the binomial
-families are numbers of trials, which are kept), as
+`method = "Laplace"`, the default) to the same data (the same
+observations, response, numbers of trials, weights and sampling
+variances), and from a call that can be evaluated again (their data in
+the environment of their formula, as for
+[`update()`](https://rdrr.io/r/stats/update.html)). Simulations ignore
+the prior weights that multiply the log-likelihood (of the poisson,
+negative binomial, Gamma, beta and zero-inflated poisson and negative
+binomial families; the weights of the binomial families are numbers of
+trials, which are kept), as
 [`simulate.communityPGLMM()`](https://daijiang.github.io/phyr/reference/simulate.communityPGLMM.md).
 The test is not available yet for models with repulsion fitted with
 `sparse = TRUE` or `method = "Laplace"`, whose random effects cannot be
 simulated anew.
+
+The models must be nested: the smaller one is the larger one with some
+parameters fixed. This is checked for the fixed effects (and offsets)
+only; it is up to you for the random terms.
+
+The refits whose optimizer did not converge are fitted again from other
+starting values, with more iterations. Those that still did not converge
+count as failed, and are left out of the p-value.
 
 ## See also
 
