@@ -57,14 +57,13 @@
 # and the functions of the family: for the linear predictor eta (and the
 # dispersion phi of negative binomial models), the mean m, the score g, the
 # observed information w, and the log density logp (without const). offset:
-# the offset of the linear predictor (NULL if none).
+# the offset of the linear predictor (NULL if none). spec: the functions of the family.
 pglmm_laplace_prep <- function(setup, X, Y, size, family, has.obs, offset = NULL, wt = NULL,
-                               Zz = NULL) {
+                               Zz = NULL, spec = pglmm_family_spec(family)) {
   Qmult <- pglmm_laplace_qmult(setup)
   # the functions of the family (see pglmm_family_spec()): fam(eta, phi) gives
   # m, g, w, dw (the derivative of w in eta, for the gradient,
   # pglmm_laplace_grad()) and logp
-  spec <- pglmm_family_spec(family)
   if (is.null(spec)) phyr_abort("internal error: no Laplace code for family ", family)
   # wt: prior weights (not for binomial models); Zz: the model matrix of the
   # ziformula of zero-inflated families (NULL: a constant zi)

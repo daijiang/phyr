@@ -9,7 +9,7 @@
 \usage{
 pglmm_latent(formula, k = 2, prior.sd = NULL, n.start = 3, maxit = 500)
 
-pglmm_associations(object, se = FALSE)
+pglmm_associations(object, conf.int = FALSE, level = 0.95, nsim = 1000)
 
 \method{predict}{pglmm_latent}(object, newdata = NULL, type = c("link", "response"), ...)
 
@@ -22,10 +22,10 @@ that with scores.}
 \item{k}{The number of factors.}
 
 \item{prior.sd}{The standard deviation of the normal prior of the loadings, on the scale
-of the linear predictor. \code{NULL} (the default): the one of 0.1, 0.25, 0.5 and 1 (times
-1.8 with a logit link) with the largest approximate marginal likelihood, so that the
-loadings are close to zero when the data have no factors. The standard errors do not
-include the uncertainty of this choice.}
+of the linear predictor (of the response, for gaussian models). \code{NULL} (the default): the one of 0.1, 0.2, 0.35, 0.6 and 1 (times
+1.8 with a logit link, or the residual standard deviation of the gaussian model without
+factors) with the largest approximate marginal likelihood, so that the
+loadings are close to zero when the data have no factors.}
 
 \item{n.start}{The number of starting values of the loadings: the first one is from the
 residuals of the model without factors, the others are random (the state of the
@@ -35,9 +35,14 @@ random number generator is restored).}
 
 \item{object, x}{A model fitted with \code{latent}.}
 
-\item{se}{Whether to compute the standard errors of the covariances (from the
-curvature of the log-likelihood with the prior; not valid for covariances close to zero
-when all loadings of a species are).}
+\item{conf.int}{Whether to compute intervals of the covariances and correlations, from
+simulated loadings (normal approximation, averaged over the standard deviations of the
+prior that the data support). This takes several times longer than the fit with
+hundreds of species.}
+
+\item{level}{The level of the intervals.}
+
+\item{nsim}{The number of simulated loadings.}
 
 \item{newdata}{A data frame with the variables of the model, for species and sites of
 the fit (new sites have scores of zero). \code{NULL}: the data of the fit.}
@@ -51,12 +56,12 @@ the fit (new sites have scores of zero). \code{NULL}: the data of the fit.}
 \value{
 \code{pglmm_latent()}: a list of settings. \code{pglmm()} with \code{latent} returns an object
 of class \code{"pglmm_latent"}, with the elements \code{loadings}, \code{scores}, \code{B}, \code{s2} (the
-variances of the random terms), \code{logLik} (without the prior), \code{eta}, \code{convcode}, \code{prior.sd}, \code{priors}
+variances of the random terms), \code{s2resid} (gaussian models), \code{logLik} (without the prior), \code{eta}, \code{convcode}, \code{prior.sd}, \code{priors}
 (the approximate log marginal likelihood of each \code{prior.sd} tried) and \code{base} (the model
 without factors).
 
-\code{pglmm_associations()}: a list with the matrices \code{cov} (\eqn{\Lambda \Lambda^\top}{Lambda Lambda'}),
-\code{cor}, and, with \code{se = TRUE}, \code{se} (the standard errors of \code{cov}).
+\code{pglmm_associations()}: a list with the matrices \code{cov} (\eqn{\Lambda \Lambda^\top}{Lambda Lambda'}) and
+\code{cor}, and, with \code{conf.int = TRUE}, \code{cov.lower}, \code{cov.upper}, \code{cor.lower} and \code{cor.upper}.
 }
 \description{
 \code{pglmm_latent()} describes latent factors for the argument \code{latent} of
@@ -73,12 +78,17 @@ covariance matrix of the species of a site due to the factors is
 \eqn{\Omega = \Lambda \Lambda^\top}{Omega = Lambda Lambda'}.
 
 The loadings are estimated by maximum penalized likelihood, with the prior
-\eqn{N(0, sd^2)} (\code{prior.sd}). Without the prior (\code{prior.sd = Inf}), loadings are often
+\eqn{N(0, sd^2)} (\code{prior.sd}), and the scale of each factor is then estimated again with the
+other uncertainty of the loadings integrated out (approximately), as the penalized
+estimates of the covariances are too small. Without the prior (\code{prior.sd = Inf}), loadings are often
 infinite with binary data. The factors are not identified individually (they can be
 rotated): interpret \code{pglmm_associations()} rather than single loadings.
 
-Available for the families fitted with the Laplace approximation (\code{bayes = FALSE},
-\code{REML = FALSE}), without nested, spatial or temporal terms, repulsion or \code{ziformula}.
+Available for \code{bayes = FALSE} and \code{REML = FALSE}, for gaussian models (whose likelihood is
+exact) and the families fitted with the Laplace approximation, without nested, spatial or
+temporal terms, repulsion, \code{samp_var} or \code{ziformula}. Gaussian models have the same residual
+variance for all species: standardize the response of each species if their scales
+differ.
 }
 \examples{
 \donttest{

@@ -25,7 +25,7 @@ test_that("equal loadings of one factor: the likelihood of a random intercept of
   par[part$loadings] <- sqrt(with.site$s2r["1|site"])
   expect_equal(m$objective$at(par)$ll, with.site$logLik, tolerance = 1e-8)
   # and the estimate of the general model has a higher penalized likelihood
-  expect_lt(m$objective$fn(m$par), m$objective$fn(par))
+  expect_lt(m$objective$fn(m$par.mode), m$objective$fn(par))
 })
 
 test_that("gradient of the penalized likelihood: as finite differences", {
@@ -52,12 +52,15 @@ test_that("estimates: associations, predictions, and no effect of the order of t
            latent = pglmm_latent(~ sp | site, k = 2, prior.sd = 1))
   }
   m <- fit(b$d)
-  a <- pglmm_associations(m, se = TRUE)
+  a <- pglmm_associations(m, conf.int = TRUE, level = 0.9)
   truth <- tcrossprod(b$loadings)
   low <- lower.tri(truth)
   expect_gt(cor(a$cov[low], truth[low]), 0.85)
   expect_equal(diag(a$cor), rep(1, 10), ignore_attr = TRUE)
-  expect_true(all(is.finite(a$se)) && all(a$se[low] > 0))
+  expect_true(all(a$cov.lower <= a$cov & a$cov <= a$cov.upper))
+  expect_gt(mean(a$cov.lower[low] <= truth[low] & truth[low] <= a$cov.upper[low]), 0.7)
+  expect_true(all(a$cor.lower >= -1 & a$cor.upper <= 1))
+  expect_equal(pglmm_associations(m, conf.int = TRUE, level = 0.9), a, tolerance = 1e-5)
   # principal axes: uncorrelated loadings, in decreasing order
   expect_equal(crossprod(m$loadings)[1, 2], 0, tolerance = 1e-8)
   expect_gt(sum(m$loadings[, 1]^2), sum(m$loadings[, 2]^2))
@@ -83,7 +86,8 @@ test_that("the prior chosen from the data: loadings close to zero without factor
   expect_lt(mean(fits[[1]]$loadings^2), 0.02)
   expect_gt(mean(fits[[2]]$loadings^2), 0.2)
   expect_gt(fits[[2]]$prior.sd, fits[[1]]$prior.sd)
-  expect_equal(nrow(fits[[2]]$priors), 4)
+  expect_equal(nrow(fits[[2]]$priors), 5)
+  expect_equal(sum(fits[[2]]$priors$weight), 1)
 })
 
 test_that("errors for what latent factors do not support", {
@@ -97,9 +101,59 @@ test_that("errors for what latent factors do not support", {
   expect_error(fit(latent = 2), "pglmm_latent")
   expect_error(fit(bayes = TRUE), "bayes")
   expect_error(fit(REML = TRUE), "REML")
-  expect_error(fit(family = "gaussian"), "Laplace")
+  b$d$v <- 0.1
+  expect_error(quiet(pglmm(y ~ x + (1 | sp), data = b$d, samp_var = v, latent = pglmm_latent(~ sp | site))), "samp_var")
   expect_error(fit(latent = pglmm_latent(~ sp | plot)), "not in data")
   expect_error(fit(latent = pglmm_latent(~ sp | site, k = 8)), "less than")
   expect_error(fit(formula = y ~ x + (1 | sp@site), family = "nbinomial"), "nested")
   expect_error(pglmm_associations(1), "latent")
+})
+
+test_that("gaussian models: the exact likelihood, in the units of the response", {
+  b <- latent_data(6, m = 8, n = 40)
+  set.seed(6)
+  d <- b$d
+  d$y <- 100 + 20 * (0.3 * d$x + b$loadings[d$sp, 1] * rnorm(40)[d$site] + rnorm(nrow(d), 0, 0.6))
+  d$w <- runif(nrow(d), 0.5, 2)
+  # (with prior weights and rows left out) equal loadings: a random intercept of the sites
+  some <- d[-(1:30), ]
+  with.site <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = some, weights = w)
+  m <- qpglmm(y ~ x + (1 | sp), data = some, weights = w, latent = pglmm_latent(~ sp | site, k = 1, n.start = 1))
+  part <- m$objective$part
+  par <- m$par
+  par[part$beta] <- solve(pglmm_x_cond(with.site$X)$A, with.site$B[, 1]) / m$unit.y
+  par[part$theta] <- sqrt(with.site$s2r["1|sp"]) / m$unit.y
+  par[part$phi] <- log(sqrt(with.site$s2resid) / m$unit.y)
+  par[part$loadings] <- sqrt(with.site$s2r["1|site"]) / m$unit.y
+  expect_equal(m$objective$at(par)$ll - nrow(some) * log(m$unit.y), with.site$logLik, tolerance = 1e-8)
+  set.seed(1)
+  par <- m$par + rnorm(length(m$par), 0, 0.05)
+  par[part$theta] <- 0.3
+  numeric.gradient <- vapply(seq_along(par), function(i) {
+    e <- replace(numeric(length(par)), i, 1e-4)
+    (m$objective$fn(par + e) - m$objective$fn(par - e)) / 2e-4
+  }, 1)
+  expect_equal(m$objective$gr(par), numeric.gradient, tolerance = 1e-5)
+  expect_equal(predict(m, newdata = some), m$eta, tolerance = 1e-7)
+  expect_equal(predict(m, type = "response"), m$eta)
+
+  # without prior, and with a mean per species: probabilistic principal components, whose
+  # maximum likelihood is known (Tipping and Bishop 1999)
+  ppca <- qpglmm(y ~ 0 + sp + (1 | sp), data = d, latent = pglmm_latent(~ sp | site, k = 2, prior.sd = Inf))
+  Y <- matrix(d$y[order(d$sp, d$site)], 40)
+  S <- crossprod(scale(Y, scale = FALSE)) / 40
+  e <- eigen(S)
+  s2 <- mean(e$values[-(1:2)])
+  expect_equal(unname(ppca$s2resid), s2, tolerance = 1e-4)
+  expect_equal(ppca$logLik, -20 * (8 * log(2 * pi) + sum(log(e$values[1:2])) + 6 * log(s2) + 8), tolerance = 1e-7)
+  omega <- e$vectors[, 1:2] %*% diag(e$values[1:2] - s2) %*% t(e$vectors[, 1:2])
+  expect_equal(unname(pglmm_associations(ppca)$cov), omega, tolerance = 1e-3)
+
+  # other units of the response
+  d$y1000 <- 1000 * d$y
+  fits <- lapply(list(y ~ x + (1 | sp), y1000 ~ x + (1 | sp)), function(f) qpglmm(f, data = d, latent = pglmm_latent(~ sp | site, k = 1)))
+  expect_equal(fits[[2]]$loadings, 1000 * fits[[1]]$loadings, tolerance = 1e-3)
+  a <- lapply(fits, pglmm_associations, conf.int = TRUE, nsim = 200)
+  expect_equal(a[[2]]$cov.upper, 1e6 * a[[1]]$cov.upper, tolerance = 1e-2)
+  expect_output(print(fits[[1]]), "residual")
 })
