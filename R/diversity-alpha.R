@@ -815,7 +815,9 @@ phylo_alpha <- function(comm, tree,
                        tr$Nnode, tip_col, W)
     }
     if (any(c("mntd", "vpd") %in% index) || ("mpd" %in% index && abundance)) {
-      st <- pair_dist_stats_cpp(if (abundance) W else (W > 0) * 1, C)
+      # (MNTD only: without the sums over the pairs)
+      st <- pair_dist_stats_cpp(if (abundance) W else (W > 0) * 1, C,
+                                pairs = "vpd" %in% index || ("mpd" %in% index && abundance))
       if ("mpd" %in% index && abundance) out$MPD <- st[, 2]
       if ("mntd" %in% index) out$MNTD <- st[, 4]
       if ("vpd" %in% index) {

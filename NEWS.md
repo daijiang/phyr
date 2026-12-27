@@ -96,6 +96,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `confint()`: the profiles of the variances use the slopes of the profile and a Hessian carried from one point to the next, with 5 to 9 times fewer evaluations of the likelihood for models with nested terms: 1000 species at 50 sites with 20% of the combinations, 13 s to 2 s (gaussian) and 22 s to 3.3 s (poisson); about 2 times faster for small data sets.
 * `pcd_pred()` and `pcd()`: the expected PSV is averaged over all the pairs of species of each random community, and computed along the phylogeny without its covariance matrix: 3000 species and 20 sites, 12 s to 0.2 s; 5000 species and 50 sites, 72 s to 0.5 s.
 * Fits of `pglmm()` with `sparse = TRUE` or `method = "Laplace"` do not keep the matrices that can be built again: fits are about half as large (a million observations: 355 to 183 MB for a gaussian model; 300,000 observations: 177 to 80 MB for a binomial one). The methods that need them (e.g. standard errors of predictions) build them, which takes a fraction of a second for 300,000 observations.
+* `simulate()` with `newdata` draws the values of independent random effects without their covariance matrix (1500 levels: 2.5 times faster), and `phylo_alpha(index = "mntd")` is 2 times faster, with the same results.
 
 ## Bug fixes
 

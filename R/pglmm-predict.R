@@ -1923,7 +1923,9 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
       keep <- pglmm_kept_rows(object)
       if (!is.null(keep)) fit.lev <- as.data.frame(object$data)[keep, groups, drop = FALSE]
     }
-    K <- matrix(1, nrow(L), nrow(L))
+    # (independent levels: without their covariance matrix, the identity)
+    independent <- !any(info$phy)
+    K <- if (!independent) matrix(1, nrow(L), nrow(L))
     dfit <- rep(1, nrow(fit.lev))
     for (j in seq_along(groups)) {
       g <- groups[j]
@@ -1960,13 +1962,17 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
         K <- K * C[levels.g, levels.g, drop = FALSE]
         fit.levels <- as.character(fit.lev[[g]])
         dfit <- dfit * ifelse(fit.levels %in% rownames(C), diag(C)[fit.levels], NA)
-      } else {
+      } else if (!independent) {
         K <- K * outer(levels.g, levels.g, "==")
       }
     }
     scale.factor <- object$scale_factors[t]
     cov.scale <- if (is.null(scale.factor) || is.na(scale.factor) || !any(is.finite(dfit))) 1 else scale.factor / mean(dfit, na.rm = TRUE)
-    u <- rmvnorm_cov(cov.scale * K, nsim)
+    u <- if (independent) {
+      sqrt(cov.scale) * matrix(rnorm(nrow(L) * nsim), nrow = nrow(L))
+    } else {
+      rmvnorm_cov(cov.scale * K, nsim)
+    }
     cor.with <- pglmm_cor_partner(object, t)
     if (!is.null(cor.with)) u <- cor.with$cor * u.of[[cor.with$partner]] + sqrt(1 - cor.with$cor^2) * u
     u.of[[t]] <- u

@@ -816,3 +816,13 @@ test_that("PCD with one or no site with species: missing, with R and C++", {
     expect_true(all(is.na(x)))
   }
 })
+
+test_that("MNTD alone is that with the statistics of all the pairs", {
+  set.seed(4)
+  tr <- ape::rtree(40)
+  W <- matrix(sample(c(0, 0, 0, 1:8), 400, replace = TRUE), 10, dimnames = list(NULL, tr$tip.label))
+  W[1, ] <- 0
+  W[2, ] <- c(1, rep(0, 39))
+  C <- ape::vcv(tr)
+  expect_identical(pair_dist_stats_cpp(W, C, FALSE)[, 4], pair_dist_stats_cpp(W, C, TRUE)[, 4])
+})

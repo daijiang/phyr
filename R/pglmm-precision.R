@@ -176,7 +176,7 @@ phylo_repulsion <- function(pp) {
     dQi <- numeric(length(internal))
     for (idx in split(parents, ceiling(seq_along(parents) / 500))) {
       E <- Matrix::sparseMatrix(i = idx, j = seq_along(idx), x = 1, dims = c(length(internal), length(idx)))
-      S <- as.matrix(Matrix::solve(L.internal, E, system = "A"))
+      S <- Matrix::solve(L.internal, E, system = "A") # (sparse, as E)
       dQi[idx] <- S[cbind(idx, seq_along(idx))]
     }
     inv.lambda[Q.tip.internal.trip@i + 1L] <- inv.lambda[Q.tip.internal.trip@i + 1L] - Q.tip.internal.trip@x^2 * dQi[Q.tip.internal.trip@j + 1L]

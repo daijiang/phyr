@@ -12,14 +12,15 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // pair_dist_stats_cpp
-NumericMatrix pair_dist_stats_cpp(const NumericMatrix& W, const NumericMatrix& C);
-RcppExport SEXP _phyr_pair_dist_stats_cpp(SEXP WSEXP, SEXP CSEXP) {
+NumericMatrix pair_dist_stats_cpp(const NumericMatrix& W, const NumericMatrix& C, const bool pairs);
+RcppExport SEXP _phyr_pair_dist_stats_cpp(SEXP WSEXP, SEXP CSEXP, SEXP pairsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const NumericMatrix& >::type W(WSEXP);
     Rcpp::traits::input_parameter< const NumericMatrix& >::type C(CSEXP);
-    rcpp_result_gen = Rcpp::wrap(pair_dist_stats_cpp(W, C));
+    Rcpp::traits::input_parameter< const bool >::type pairs(pairsSEXP);
+    rcpp_result_gen = Rcpp::wrap(pair_dist_stats_cpp(W, C, pairs));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -816,7 +817,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_phyr_pair_dist_stats_cpp", (DL_FUNC) &_phyr_pair_dist_stats_cpp, 2},
+    {"_phyr_pair_dist_stats_cpp", (DL_FUNC) &_phyr_pair_dist_stats_cpp, 3},
     {"_phyr_cor_phylo_LL", (DL_FUNC) &_phyr_cor_phylo_LL, 11},
     {"_phyr_cor_phylo_LL_grad", (DL_FUNC) &_phyr_cor_phylo_LL_grad, 11},
     {"_phyr_cor_phylo_cpp", (DL_FUNC) &_phyr_cor_phylo_cpp, 15},

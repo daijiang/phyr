@@ -17,9 +17,10 @@ using namespace Rcpp;
 //      (two passes, for accuracy);
 //   3: weighted mean, over species, of the distance to the nearest other
 //      species, with weights w_a (MNTD).
-// NA for sites with fewer than two species.
+// NA for sites with fewer than two species. With pairs = false, only the last
+// column is computed (the others are NA), in one pass without storing the distances.
 // [[Rcpp::export]]
-NumericMatrix pair_dist_stats_cpp(const NumericMatrix& W, const NumericMatrix& C) {
+NumericMatrix pair_dist_stats_cpp(const NumericMatrix& W, const NumericMatrix& C, const bool pairs = true) {
   const int m = W.nrow(), N = W.ncol();
   NumericMatrix out(m, 4);
   // the species of each site and their weights, from one pass over the columns
@@ -42,9 +43,27 @@ NumericMatrix pair_dist_stats_cpp(const NumericMatrix& W, const NumericMatrix& C
       for (int c = 0; c < 4; c++) out(i, c) = NA_REAL;
       continue;
     }
+    nearest.assign(n, std::numeric_limits<double>::infinity());
+    if (!pairs) {
+      for (int b = 1; b < n; b++) {
+        const double* Cb = &C(0, id[b]);
+        const double cbb = Cb[id[b]];
+        double best = nearest[b];
+        for (int a = 0; a < b; a++) {
+          const double dab = C(id[a], id[a]) + cbb - 2 * Cb[id[a]];
+          if (dab < nearest[a]) nearest[a] = dab;
+          if (dab < best) best = dab;
+        }
+        nearest[b] = best;
+      }
+      double snn = 0, ws = 0;
+      for (int a = 0; a < n; a++) { snn += w[a] * nearest[a]; ws += w[a]; }
+      for (int c = 0; c < 3; c++) out(i, c) = NA_REAL;
+      out(i, 3) = snn / ws;
+      continue;
+    }
     // the distances of the pairs a < b, gathered once
     d.resize((size_t)n * (n - 1) / 2);
-    nearest.assign(n, std::numeric_limits<double>::infinity());
     double sw = 0, s1 = 0;
     size_t p = 0;
     for (int b = 1; b < n; b++) {
