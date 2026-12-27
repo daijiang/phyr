@@ -465,10 +465,19 @@ ps_K <- function(pr, test, nsim) {
   obs <- K_one(pr$y, pr$se2)
   out <- list(K = unname(obs["K"]), sig2 = unname(obs["sig2"]), logL = unname(obs["logL"]))
   if (test) {
-    sim_K <- vapply(seq_len(nsim), function(i) {
-      o <- sample.int(n)
-      K_one(pr$y[o], pr$se2[o])[["K"]]
-    }, numeric(1))
+    sim_K <- if (!pr$has_se && all(pr$len[pr$child <= n] > 0)) {
+      # (in batches of at most about 1e6 values)
+      batches <- split(seq_len(nsim), (seq_len(nsim) - 1) %/% max(1, 1e6 %/% n))
+      unlist(lapply(batches, function(b) {
+        orders <- vapply(b, function(i) sample.int(n), integer(n))
+        .k_permutations(pr$parent, pr$child, pr$len, pr$y, pr$nnode, sum_h, orders)
+      }), use.names = FALSE)
+    } else {
+      vapply(seq_len(nsim), function(i) {
+        o <- sample.int(n)
+        K_one(pr$y[o], pr$se2[o])[["K"]]
+      }, numeric(1))
+    }
     # (equal up to rounding errors: a tie, e.g. all of them for a star
     # phylogeny, or permutations of the tips of a polytomy)
     out$P <- (1 + sum(sim_K >= out$K * (1 - 1e-8))) / (nsim + 1)

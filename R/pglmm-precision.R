@@ -166,23 +166,11 @@ phylo_repulsion <- function(pp) {
   R <- Q[internal, internal, drop = FALSE] - Matrix::crossprod(Q.tip.internal, Matrix::Diagonal(x = lambda) %*% Q.tip.internal)
   # log|V| = log|Q_ii| - log|Q|
   logdetV <- logdet(Q[internal, internal, drop = FALSE]) - pp$logdetQ
-  # diagonal of V^-1 = Q_tt - Q_ti Q_ii^-1 Q_it, for the scale factors; each
-  # tip has one parent (none if its parent is the root)
-  inv.lambda <- 1 / lambda
-  if (length(internal)) {
-    Q.tip.internal.trip <- as(Q.tip.internal, "TsparseMatrix")
-    parents <- sort(unique(Q.tip.internal.trip@j + 1L))
-    L.internal <- Matrix::Cholesky(Matrix::forceSymmetric(Q[internal, internal, drop = FALSE]), perm = TRUE, LDL = FALSE)
-    dQi <- numeric(length(internal))
-    for (idx in split(parents, ceiling(seq_along(parents) / 500))) {
-      E <- Matrix::sparseMatrix(i = idx, j = seq_along(idx), x = 1, dims = c(length(internal), length(idx)))
-      S <- Matrix::solve(L.internal, E, system = "A") # (sparse, as E)
-      dQi[idx] <- S[cbind(idx, seq_along(idx))]
-    }
-    inv.lambda[Q.tip.internal.trip@i + 1L] <- inv.lambda[Q.tip.internal.trip@i + 1L] - Q.tip.internal.trip@x^2 * dQi[Q.tip.internal.trip@j + 1L]
-  }
+  # diagonal of V^-1, for the scale factors: the precision of each tip given
+  # the others, in two passes over the tree
+  inv.diag <- tree_inverse_diagonal(as.integer(pp$parent), pp$edge.len, n.tips)
   list(lam = lambda, P = Matrix::Diagonal(x = -lambda) %*% Q.tip.internal, R = Matrix::forceSymmetric(R),
-       logdetR = logdet(R), logdetV = logdetV, tip.var = inv.lambda)
+       logdetR = logdet(R), logdetV = logdetV, tip.var = inv.diag)
 }
 
 # Relative stiffness of the penalty of phylo_repulsion_kirchhoff() (relative to

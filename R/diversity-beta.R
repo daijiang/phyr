@@ -57,8 +57,15 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
   # correlation matrix of the pool, as psv() (the covariances of the whole
   # phylogeny, from its root): the same for a phylogeny and its var-cov matrix
   pool = matrix(1, 1, length(sp_pool), dimnames = list(NULL, sp_pool))
-  V = align_comm_V(pool, tree, scale.vcv = TRUE)$Cmatrix
-  sp_pool = colnames(V)
+  # (along the phylogeny, without the matrix: much faster for large pools)
+  along_tree = cpp && inherits(tree, "phylo")
+  if (along_tree) {
+    pool_tree = pcd_pool_tree(pool, tree)
+    sp_pool = pool_tree$sp
+  } else {
+    V = align_comm_V(pool, tree, scale.vcv = TRUE)$Cmatrix
+    sp_pool = colnames(V)
+  }
   if (length(sp_pool) < 2)
     phyr_abort("The species pool (the species of the communities that are in `tree`) ",
                "needs at least two species.")
@@ -75,12 +82,9 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
   }
 
   if (cpp) {
-    SSii = if (inherits(tree, "phylo")) {
-      # (along the phylogeny: much faster than with V for large pools)
-      phy = ape::reorder.phylo(check_phylo(tree), "postorder")
-      tip = match(sp_pool, phy$tip.label)
-      predict_tree_cpp(nsr, reps, phy$edge[, 1], phy$edge[, 2], phy$edge.length, length(phy$tip.label) + phy$Nnode,
-                       tip, ape::node.depth.edgelength(phy)[tip])
+    SSii = if (along_tree) {
+      predict_tree_cpp(nsr, reps, pool_tree$parent, pool_tree$child, pool_tree$len, pool_tree$n_nodes,
+                       pool_tree$tip, pool_tree$height)
     } else {
       predict_cpp(nsr, reps, V)
     }
@@ -111,9 +115,33 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
   }
   names(SSii) = as.character(nsr)
 
-  SCii = 1 - (sum(V) - sum(diag(V)))/(n * (n - 1))
+  SCii = if (along_tree) pool_tree$psv else 1 - (sum(V) - sum(diag(V)))/(n * (n - 1))
 
   return(list(nsp_pool = n, psv_bar = SSii, psv_pool = SCii, nsr = nsr, sp_pool = sp_pool))
+}
+
+# The species pool of pcd_pred() (pool: a matrix with the species as column
+# names) on a phylogeny: the edges in postorder, the tips of the species, their
+# heights, and the PSV of the pool. With the checks and the order of the species of
+# align_comm_V(). The sum of the correlation matrix is that over the branches
+# of length * s^2, with s the sum of 1 / sqrt(height) of the species below the branch.
+pcd_pool_tree = function(pool, tree) {
+  comm_sp = check_comm_species(pool)
+  phy = ape::reorder.phylo(check_phylo(tree), "postorder")
+  tip = which(phy$tip.label %in% comm_sp)
+  sp = phy$tip.label[tip]
+  check_species_overlap(comm_sp, sp, "phylogeny")
+  height = ape::node.depth.edgelength(phy)[tip]
+  check_heights(height, sp)
+  parent = phy$edge[, 1]
+  child = phy$edge[, 2]
+  n_nodes = length(phy$tip.label) + phy$Nnode
+  s = numeric(n_nodes)
+  s[tip] = 1 / sqrt(height)
+  for (i in seq_along(parent)) s[parent[i]] = s[parent[i]] + s[child[i]]
+  n = length(tip)
+  list(sp = sp, tip = tip, height = height, parent = parent, child = child, len = phy$edge.length, n_nodes = n_nodes,
+       psv = 1 - (sum(phy$edge.length * s[child]^2) - n) / (n * (n - 1)))
 }
 
 #' pairwise site phylogenetic community dissimilarity (PCD) within a community

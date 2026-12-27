@@ -826,3 +826,20 @@ test_that("MNTD alone is that with the statistics of all the pairs", {
   C <- ape::vcv(tr)
   expect_identical(pair_dist_stats_cpp(W, C, FALSE)[, 4], pair_dist_stats_cpp(W, C, TRUE)[, 4])
 })
+
+test_that("pcd_pred(): the PSV of the pool along the phylogeny is that of its correlation matrix", {
+  set.seed(6)
+  for (tr in list(ape::rtree(60), ape::rcoal(60))) {
+    sp <- sample(tr$tip.label, 40)
+    w <- matrix(rbinom(200, 1, 0.4), 5, dimnames = list(NULL, c(sp[1:39], "other")))
+    w2 <- matrix(rbinom(200, 1, 0.4), 5, dimnames = list(NULL, sp))
+    expect_message(p <- pcd_pred(w, w2, tr, reps = 20), "Dropping 1 species")
+    R <- cov2cor(ape::vcv(tr))[p$sp_pool, p$sp_pool]
+    expect_equal(p$psv_pool, 1 - mean(R[lower.tri(R)]), tolerance = 1e-12)
+    expect_identical(p$sp_pool, tr$tip.label[tr$tip.label %in% sp])
+    expect_equal(p$psv_pool, quiet(pcd_pred(w, w2, ape::vcv(tr), reps = 20))$psv_pool)
+  }
+  tr$edge.length[tr$edge[, 2] == 1 | tr$edge[, 2] > 60] <- 0
+  w <- matrix(1, 1, 60, dimnames = list(NULL, tr$tip.label))
+  expect_error(pcd_pred(w, tree = tr, reps = 20), "zero or negative variance .* t")
+})

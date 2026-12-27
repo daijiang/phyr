@@ -341,13 +341,19 @@ cov_to_cor = function(V) {
 }
 
 check_variances = function(V) {
-  bad = diag(V) <= 0
+  check_heights(diag(V), colnames(V))
+  invisible(V)
+}
+
+# (the variances of the species sp are their heights in the phylogeny)
+check_heights = function(height, sp) {
+  bad = height <= 0
   if (any(bad)) {
     phyr_abort("Cannot scale the phylogenetic var-covar matrix to correlations: ",
                "zero or negative variance (distance from the root) for ",
-               name_list(colnames(V)[bad]), ".")
+               name_list(sp[bad]), ".")
   }
-  invisible(V)
+  invisible(height)
 }
 
 check_species_overlap = function(comm_sp, sp, what) {

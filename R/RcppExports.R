@@ -213,3 +213,11 @@ unprune_tree_cpp <- function(parent, len, order, node, site, u, n_site) {
     .Call(`_phyr_three_point`, parent, child, len, tip_extra, y, ntip, nnode)
 }
 
+.k_permutations <- function(parent, child, len, y, nnode, sum_h, orders) {
+    .Call(`_phyr_k_permutations`, parent, child, len, y, nnode, sum_h, orders)
+}
+
+tree_inverse_diagonal <- function(parent, len, n_tips) {
+    .Call(`_phyr_tree_inverse_diagonal`, parent, len, n_tips)
+}
+

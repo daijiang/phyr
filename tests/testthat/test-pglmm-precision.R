@@ -399,3 +399,20 @@ test_that("pglmm_iV() gives the inverse covariance matrix that is not stored any
     expect_equal(phyr:::pglmm_iV_diag(m), diag(iV), tolerance = 1e-8)
   }
 })
+
+test_that("tree_inverse_diagonal() is the diagonal of the inverse of the covariance matrix", {
+  set.seed(512)
+  for (k in 1:12) {
+    n <- sample(5:60, 1)
+    tr <- if (k %% 2) ape::rtree(n) else ape::rcoal(n)
+    # (with polytomies)
+    tr <- ape::di2multi(tr, tol = as.numeric(quantile(tr$edge.length, 0.25)))
+    if (k %% 3 == 1) tr <- ape::reorder.phylo(tr, "postorder")
+    pp <- phylo_precision(tr, standardize = c("diag", "det", "none")[k %% 3 + 1])
+    expect_equal(phylo_repulsion(pp)$tip.var, unname(diag(solve(ape::vcv(tr) * pp$len.scale))), tolerance = 1e-8)
+  }
+  # a very short terminal branch
+  tr$edge.length[tr$edge[, 2] == 1] <- 1e-9
+  pp <- phylo_precision(tr)
+  expect_equal(phylo_repulsion(pp)$tip.var, unname(diag(solve(ape::vcv(tr) * pp$len.scale))), tolerance = 1e-8)
+})

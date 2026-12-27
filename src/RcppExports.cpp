@@ -815,6 +815,36 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// k_permutations
+NumericVector k_permutations(const IntegerVector& parent, const IntegerVector& child, const NumericVector& len, const NumericVector& y, const int nnode, const double sum_h, const IntegerMatrix& orders);
+RcppExport SEXP _phyr_k_permutations(SEXP parentSEXP, SEXP childSEXP, SEXP lenSEXP, SEXP ySEXP, SEXP nnodeSEXP, SEXP sum_hSEXP, SEXP ordersSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type parent(parentSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type child(childSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type len(lenSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const int >::type nnode(nnodeSEXP);
+    Rcpp::traits::input_parameter< const double >::type sum_h(sum_hSEXP);
+    Rcpp::traits::input_parameter< const IntegerMatrix& >::type orders(ordersSEXP);
+    rcpp_result_gen = Rcpp::wrap(k_permutations(parent, child, len, y, nnode, sum_h, orders));
+    return rcpp_result_gen;
+END_RCPP
+}
+// tree_inverse_diagonal
+NumericVector tree_inverse_diagonal(const IntegerVector& parent, const NumericVector& len, const int n_tips);
+RcppExport SEXP _phyr_tree_inverse_diagonal(SEXP parentSEXP, SEXP lenSEXP, SEXP n_tipsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const IntegerVector& >::type parent(parentSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type len(lenSEXP);
+    Rcpp::traits::input_parameter< const int >::type n_tips(n_tipsSEXP);
+    rcpp_result_gen = Rcpp::wrap(tree_inverse_diagonal(parent, len, n_tips));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_phyr_pair_dist_stats_cpp", (DL_FUNC) &_phyr_pair_dist_stats_cpp, 3},
@@ -864,6 +894,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_prune_tree_cpp", (DL_FUNC) &_phyr_prune_tree_cpp, 6},
     {"_phyr_unprune_tree_cpp", (DL_FUNC) &_phyr_unprune_tree_cpp, 7},
     {"_phyr_three_point", (DL_FUNC) &_phyr_three_point, 7},
+    {"_phyr_k_permutations", (DL_FUNC) &_phyr_k_permutations, 7},
+    {"_phyr_tree_inverse_diagonal", (DL_FUNC) &_phyr_tree_inverse_diagonal, 3},
     {NULL, NULL, 0}
 };
 

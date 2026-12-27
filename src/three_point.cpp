@@ -95,3 +95,41 @@ NumericVector three_point(const IntegerVector& parent, const IntegerVector& chil
     if (known[root]) return none;
     return NumericVector::create(logd[root], qq[root], qy[root], yy[root]);
 }
+
+// Blomberg's K for permutations of the trait y over the tips (without
+// measurement error): `orders` has one permutation per column (from 1). The edges are
+// as for three_point(), with positive lengths for the tips. The quantities
+// that do not depend on y (1'V^-1 1 of the subtrees, and the factors of the
+// edges) are computed once. sum_h: the sum of the heights of the tips.
+// [[Rcpp::export(.k_permutations)]]
+NumericVector k_permutations(const IntegerVector& parent, const IntegerVector& child, const NumericVector& len,
+                             const NumericVector& y, const int nnode, const double sum_h, const IntegerMatrix& orders) {
+    const int n = y.size(), nall = n + nnode, nedge = parent.size();
+    if (orders.nrow() != n || child.size() != nedge || len.size() != nedge) stop("arguments of different sizes.");
+    std::vector<double> den(nedge), qq(nall, 0.0), qy(nall), yy(nall), x(n);
+    for (int e = 0; e < nedge; e++) {
+        const int p = parent[e] - 1, c = child[e] - 1;
+        den[e] = c < n ? len[e] : 1.0 + len[e] * qq[c];
+        if (!(den[e] > 0)) stop("a tip has a branch of length zero.");
+        qq[p] += (c < n ? 1.0 : qq[c]) / den[e];
+    }
+    const double qq_root = qq[n];
+    const double expected = (sum_h - n / qq_root) / (n - 1);
+    NumericVector out(orders.ncol());
+    for (int j = 0; j < orders.ncol(); j++) {
+        for (int i = 0; i < n; i++) x[i] = y[orders(i, j) - 1];
+        std::fill(qy.begin(), qy.end(), 0.0);
+        std::fill(yy.begin(), yy.end(), 0.0);
+        for (int e = 0; e < nedge; e++) {
+            const int p = parent[e] - 1, c = child[e] - 1;
+            const double a = c < n ? x[c] : qy[c];
+            qy[p] += a / den[e];
+            yy[p] += c < n ? a * a / den[e] : yy[c] - len[e] * a * a / den[e];
+        }
+        const double mean = qy[n] / qq_root;
+        double ss = 0;
+        for (int i = 0; i < n; i++) ss += (x[i] - mean) * (x[i] - mean);
+        out[j] = ss / (yy[n] - qy[n] * mean) / expected;
+    }
+    return out;
+}

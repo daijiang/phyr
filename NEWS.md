@@ -103,6 +103,8 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `pcd_pred()` and `pcd()`: the expected PSV is averaged over all the pairs of species of each random community, and computed along the phylogeny without its covariance matrix: 3000 species and 20 sites, 12 s to 0.2 s; 5000 species and 50 sites, 72 s to 0.5 s.
 * Fits of `pglmm()` with `sparse = TRUE` or `method = "Laplace"` do not keep the matrices that can be built again: fits are about half as large (a million observations: 355 to 183 MB for a gaussian model; 300,000 observations: 177 to 80 MB for a binomial one). The methods that need them (e.g. standard errors of predictions) build them, which takes a fraction of a second for 300,000 observations.
 * `simulate()` with `newdata` draws the values of independent random effects without their covariance matrix (1500 levels: 2.5 times faster), and `phylo_alpha(index = "mntd")` is 2 times faster, with the same results.
+* `pglmm(repulsion = TRUE)` with thousands of species: the diagonal of the inverse of the covariance matrix is computed in one pass along the phylogeny (fits of 8000 species at 2 sites: 0.6 s to 0.12 s, with the same estimates).
+* `pcd_pred()` with a phylogeny does not compute its correlation matrix any more (3000 species: 3 to 4 times faster), and the randomizations of `phylo_signal(method = "K")` without `se` are 1.5 to 2 times faster.
 
 ## Bug fixes
 
