@@ -1,6 +1,6 @@
 # Latent factors (prototype) ----
 #
-# pglmm(latent = pglmm_latent(~ sp | site, k = 2)) adds k latent factors to a
+# pglmm(latent = pglmm_latent(~ sp | site)) adds k latent factors to a
 # model fitted with the Laplace approximation:
 #   eta_ij = X b + (random terms) + sum_k lambda_jk f_ik,  f_ik ~ N(0, 1),
 # with the loadings lambda of species j and the scores f of site i. The factors add
@@ -30,7 +30,12 @@
 # of the loadings, which is larger when they are (given the scores, their
 # uncertainty is proportional to the scale). So the scale of each factor is estimated again
 # with this volume (pglmm_latent_rescale()), which also gives the marginal likelihood
-# used to choose the standard deviation of the prior.
+# used to choose the standard deviation of the prior and the number of factors: the
+# models with 0, 1, 2, ... factors are fitted until it does not increase. In simulations
+# (dev/latent-factors) it found the number of factors more often than BIC and than the AICc
+# of gllvm, and no factors in data without them. A Laplace approximation over all the
+# loadings together (instead of the loadings given the scores) found factors
+# in data without them.
 
 #' Latent factors of `pglmm()` (experimental)
 #'
@@ -61,20 +66,29 @@
 #'
 #' @param formula A formula `~ species | site`: the variable with loadings, and
 #'   that with scores.
-#' @param k The number of factors.
+#' @param k The number of factors. `NULL` (the default): chosen from the data. Models with 1, 2, ...
+#'   factors are fitted until the approximate marginal likelihood does not increase (this one is
+#'   the element `factors` of the result, with that of the model without factors). If the
+#'   data support no factors, a message says so and the model with one factor is returned,
+#'   whose loadings are close to zero. With little information (e.g. binary data of few
+#'   sites), weak factors can be missed.
+#' @param k.max The largest number of factors tried with `k = NULL`.
 #' @param prior.sd The standard deviation of the normal prior of the loadings, on the scale
 #'   of the linear predictor (of the response, for gaussian models). `NULL` (the default): the one of 0.1, 0.2, 0.35, 0.6 and 1 (times
 #'   1.8 with a logit link, or the residual standard deviation of the gaussian model without
 #'   factors) with the largest approximate marginal likelihood, so that the
-#'   loadings are close to zero when the data have no factors.
+#'   loadings are close to zero when the data have no factors. Values further from the best one
+#'   than others without support from the data are not tried.
 #' @param n.start The number of starting values of the loadings: the first one is from the
-#'   residuals of the model without factors, the others are random (the state of the
-#'   random number generator is restored).
+#'   residuals of the model without factors, the second one from the model with one factor
+#'   less (with `k = NULL`), and the others are random (the state of the random number
+#'   generator is restored).
 #' @param maxit The maximum number of iterations of the optimizer.
 #' @return `pglmm_latent()`: a list of settings. `pglmm()` with `latent` returns an object
 #'   of class `"pglmm_latent"`, with the elements `loadings`, `scores`, `B`, `s2` (the
 #'   variances of the random terms), `s2resid` (gaussian models), `logLik` (without the prior), `eta`, `convcode`, `prior.sd`, `priors`
-#'   (the approximate log marginal likelihood of each `prior.sd` tried) and `base` (the model
+#'   (the approximate log marginal likelihood of each `prior.sd` tried), `factors` (that of
+#'   each number of factors tried) and `base` (the model
 #'   without factors).
 #' @export
 #' @examples
@@ -91,27 +105,33 @@
 #' m
 #' pglmm_associations(m)$cor[1:4, 1:4]
 #' }
-pglmm_latent <- function(formula, k = 2, prior.sd = NULL, n.start = 3, maxit = 500) {
+pglmm_latent <- function(formula, k = NULL, prior.sd = NULL, n.start = 3, maxit = 500, k.max = 8) {
   bar <- if (inherits(formula, "formula") && length(formula) == 2) formula[[2]]
   if (!is.call(bar) || !identical(bar[[1]], as.name("|")) || !is.name(bar[[2]]) || !is.name(bar[[3]])) {
     phyr_abort("The formula of pglmm_latent() should be ~ species | site, with the names of two variables.")
   }
   whole <- function(x) is.numeric(x) && length(x) == 1 && is.finite(x) && x >= 1 && x == round(x)
-  if (!whole(k)) phyr_abort("k (the number of latent factors) should be a whole number of at least 1.")
+  if (!is.null(k) && !whole(k)) {
+    phyr_abort("k (the number of latent factors) should be a whole number of at least 1, or NULL (chosen from the data).")
+  }
+  if (!whole(k.max)) phyr_abort("k.max should be a whole number of at least 1.")
   if (!whole(n.start)) phyr_abort("n.start should be a whole number of at least 1.")
   if (!whole(maxit)) phyr_abort("maxit should be a whole number of at least 1.")
   if (!is.null(prior.sd) && !(is.numeric(prior.sd) && length(prior.sd) == 1 && !is.na(prior.sd) && prior.sd > 0)) {
     phyr_abort("prior.sd should be a positive number (Inf: no prior).")
   }
+  if (is.null(k) && identical(prior.sd, Inf)) {
+    phyr_abort("The number of factors cannot be chosen without a prior of the loadings (prior.sd = Inf): give k.")
+  }
   structure(list(species = gsub("__$", "", as.character(bar[[2]])), site = gsub("__$", "", as.character(bar[[3]])),
-                 k = as.integer(k), prior.sd = prior.sd, n.start = n.start, maxit = maxit),
+                 k = if (!is.null(k)) as.integer(k), prior.sd = prior.sd, n.start = n.start, maxit = maxit, k.max = k.max),
             class = "pglmm_latent_spec")
 }
 
 # Checks of the arguments of pglmm() with latent factors, before the fit
 pglmm_latent_check <- function(latent, bayes, REML, ziformula, random.effects) {
   if (!inherits(latent, "pglmm_latent_spec")) {
-    phyr_abort("latent should be given by pglmm_latent(), e.g. latent = pglmm_latent(~ sp | site, k = 2).")
+    phyr_abort("latent should be given by pglmm_latent(), e.g. latent = pglmm_latent(~ sp | site).")
   }
   if (!isFALSE(bayes)) phyr_abort("Latent factors are not available with bayes = TRUE yet.")
   if (!isFALSE(REML)) phyr_abort("Latent factors are not available with REML = TRUE yet.")
@@ -350,9 +370,9 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
   }
   species <- droplevels(as.factor(base$data[[latent$species]]))
   site <- droplevels(as.factor(base$data[[latent$site]]))
-  k <- latent$k
-  if (k >= min(nlevels(species), nlevels(site))) {
-    phyr_abort("The number of latent factors (k = ", k, ") should be less than the numbers of species (",
+  k.limit <- min(nlevels(species), nlevels(site)) - 1L
+  if (max(latent$k, 1) > k.limit) {
+    phyr_abort("The number of latent factors (k = ", max(latent$k, 1), ") should be less than the numbers of species (",
                nlevels(species), ") and sites (", nlevels(site), ").")
   }
   # gaussian models: fitted to the response divided by the residual standard deviation without
@@ -362,80 +382,128 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
   has.obs <- isTRUE(base$sparse$has.obs)
   scaling <- pglmm_x_cond(base$X)
   X <- base$X %*% scaling$A
-  new <- pglmm_latent_setup(base, X, species, site, k)
-  map <- new$map
-  lap <- pglmm_laplace_prep(new$setup, X, base$Y / unit.y, base$size, base$family, has.obs,
-                            if (!is.null(base$offset)) base$offset / unit.y, wt = pglmm_laplace_wt(base), spec = spec)
-  # the prior of the loadings: given, or the best of some values (0.6 first, from several
-  # starting values; the others from its estimates), relative to unit.y
+  # the values of the standard deviation of the prior, relative to unit.y
   priors <- if (is.null(latent$prior.sd)) {
-    c(0.6, 1, 0.35, 0.2, 0.1) * (if (identical(spec$link, "logit")) 1.8 else 1)
+    c(0.1, 0.2, 0.35, 0.6, 1) * (if (identical(spec$link, "logit")) 1.8 else 1)
   } else {
     latent$prior.sd / unit.y
   }
-  n.terms <- map$n.base
+  n.terms <- length(base$sparse$pre$parts)
   scale <- sqrt(unname(base$sparse$sf[seq_len(n.terms)]))
-  part <- pglmm_latent_objective(lap, map, scale, priors[1])$part
 
   # from the estimates without factors, with the variances away from zero, where the
   # gradient over the standard deviations is zero
   # (theta: relative to the residual standard deviation in gaussian models, as here)
-  sd.start <- pmax(abs(base$sparse$theta) * scale, 0.2)
-  sd.obs <- if (lap$has.obs) max(abs(unname(base$ss[n.terms + 1L])), 0.2)
-  phi.start <- if (gaussian) 0 else if (lap$has.disp) base$sparse$phi
+  sd.base <- c(abs(base$sparse$theta) * scale, if (has.obs) abs(unname(base$ss[n.terms + 1L])))
+  phi.start <- if (gaussian) 0 else if (length(spec$disp)) base$sparse$phi
   B.start <- if (ncol(X)) solve(scaling$A, base$B[, 1], tol = 0) / unit.y
-  start <- unname(c(B.start, sd.start, sd.obs, phi.start))
-  zero <- c(start, rep(0, map$n.loadings))
-  mode0 <- pglmm_latent_objective(lap, map, scale, priors[1])$at(zero)$md
-  if (is.null(mode0)) phyr_abort("The likelihood could not be computed at the estimates of the model without latent factors.")
-  size <- min(priors[1], 0.5)
-  starts <- pglmm_fixed_seed(c(
-    list(pglmm_latent_start(mode0, species, site, k, size)),
-    lapply(seq_len(latent$n.start - 1), function(i) stats::rnorm(map$n.loadings, 0, size))
-  ))
-  starts <- lapply(starts, function(loadings) c(start, loadings))
-  # the optimizer works on parameters times the square roots of their approximate curvatures
-  # (from the weights of the observations: those of abundant species are much larger
-  # than those of rare ones, and the optimizer needed several times more iterations)
-  w <- pmax(mode0$cur$w, 0)
-  w.species <- as.vector(rowsum(w, as.integer(species)))
-  lower <- c(rep(-Inf, lap$p), rep(0, n.terms + lap$has.obs), if (lap$has.disp) lap$disp.lower, rep(-Inf, map$n.loadings))
-  fit_prior <- function(prior.sd, starts) {
-    objective <- pglmm_latent_objective(lap, map, scale, prior.sd)
-    curvature <- c(colSums(w * lap$X^2), rep(1, n.terms + lap$has.obs), rep(if (gaussian) 2 * lap$n else 1, lap$ndisp),
-                   rep(w.species + if (is.finite(prior.sd)) 1 / prior.sd^2 else 0, k))
-    unit <- 1 / sqrt(pmax(curvature, 1))
-    runs <- lapply(starts, function(par) {
-      tryCatch(stats::nlminb(par / unit, function(x) objective$fn(x * unit),
-                             function(x) objective$gr(x * unit) * unit, lower = lower / unit,
-                             control = list(iter.max = latent$maxit, eval.max = 2 * latent$maxit, rel.tol = 1e-9,
-                                            trace = as.integer(verbose))),
-               error = function(e) NULL)
+  start <- unname(c(B.start, pmax(sd.base, 0.2), phi.start))
+  at.base <- unname(c(B.start, sd.base, phi.start))
+
+  # The model with k factors. previous: that with k - 1 factors, if fitted
+  fit_factors <- function(k, previous = NULL) {
+    new <- pglmm_latent_setup(base, X, species, site, k)
+    map <- new$map
+    lap <- pglmm_laplace_prep(new$setup, X, base$Y / unit.y, base$size, base$family, has.obs,
+                              if (!is.null(base$offset)) base$offset / unit.y, wt = pglmm_laplace_wt(base), spec = spec)
+    no.loadings <- rep(0, map$n.loadings)
+    first <- if (is.null(previous)) max(length(priors) - 1L, 1L) else max(match(previous$chosen$prior.sd, priors), min(3L, length(priors)))
+    objective <- pglmm_latent_objective(lap, map, scale, priors[first])
+    part <- objective$part
+    mode0 <- objective$at(c(start, no.loadings))$md
+    if (is.null(mode0)) phyr_abort("The likelihood could not be computed at the estimates of the model without latent factors.")
+    without <- -objective$fn(c(at.base, no.loadings))
+    size <- min(priors[first], 0.5)
+    starts <- pglmm_fixed_seed({
+      warm <- if (!is.null(previous)) c(previous$chosen$par, stats::rnorm(nlevels(species), 0, size / 2))
+      n.random <- max(latent$n.start - 1 - !is.null(warm), 0)
+      c(list(c(start, pglmm_latent_start(mode0, species, site, k, size))), if (!is.null(warm) && latent$n.start > 1) list(warm),
+        lapply(seq_len(n.random), function(i) c(start, stats::rnorm(map$n.loadings, 0, size))))
     })
-    values <- vapply(runs, function(r) if (is.null(r)) Inf else r$objective, 1)
-    if (!any(is.finite(values))) return(NULL)
-    best <- runs[[which.min(values)]]
-    list(prior.sd = prior.sd, objective = objective, best = best, values = values, par = best$par * unit)
+    # the optimizer works on parameters times the square roots of their approximate curvatures
+    # (from the weights of the observations: those of abundant species are much larger
+    # than those of rare ones, and the optimizer needed several times more iterations)
+    w <- pmax(mode0$cur$w, 0)
+    w.species <- as.vector(rowsum(w, as.integer(species)))
+    lower <- c(rep(-Inf, lap$p), rep(0, n.terms + lap$has.obs), if (lap$has.disp) lap$disp.lower, rep(-Inf, map$n.loadings))
+    fit_prior <- function(prior.sd, starts) {
+      objective <- pglmm_latent_objective(lap, map, scale, prior.sd)
+      curvature <- c(colSums(w * lap$X^2), rep(1, n.terms + lap$has.obs), rep(if (gaussian) 2 * lap$n else 1, lap$ndisp),
+                     rep(w.species + if (is.finite(prior.sd)) 1 / prior.sd^2 else 0, k))
+      unit <- 1 / sqrt(pmax(curvature, 1))
+      runs <- lapply(starts, function(par) {
+        tryCatch(stats::nlminb(par / unit, function(x) objective$fn(x * unit),
+                               function(x) objective$gr(x * unit) * unit, lower = lower / unit,
+                               control = list(iter.max = latent$maxit, eval.max = 2 * latent$maxit, rel.tol = 1e-9,
+                                              trace = as.integer(verbose))),
+                 error = function(e) NULL)
+      })
+      values <- vapply(runs, function(r) if (is.null(r)) Inf else r$objective, 1)
+      if (!any(is.finite(values))) return(NULL)
+      best <- runs[[which.min(values)]]
+      fit <- list(prior.sd = prior.sd, objective = objective, best = best, values = values, par = best$par * unit)
+      c(fit, list(rescaled = pglmm_latent_rescale(fit, map, species, site)))
+    }
+    # the priors: from the first one to smaller and to larger values, until the marginal
+    # likelihood is so much lower than the best one that the prior has no weight (the
+    # same limit as for the intervals: log(0.02) = -3.9)
+    fits <- vector("list", length(priors))
+    fits[[first]] <- fit_prior(priors[first], starts)
+    if (is.null(fits[[first]])) phyr_abort("The model with latent factors could not be fitted.")
+    marginal <- rep(-Inf, length(priors))
+    marginal[first] <- fits[[first]]$rescaled$logLik
+    for (side in list(rev(seq_len(first - 1L)), seq_along(priors)[-seq_len(first)])) {
+      near <- fits[[first]]$par
+      for (i in side) {
+        # (loadings of zero are a stationary point: not only from there)
+        fit <- fit_prior(priors[i], list(near, starts[[1]]))
+        if (is.null(fit)) next
+        fits[[i]] <- fit
+        marginal[i] <- fit$rescaled$logLik
+        near <- fit$par
+        if (marginal[i] < max(marginal) - 4) break
+      }
+    }
+    tried <- !vapply(fits, is.null, TRUE)
+    fits <- fits[tried]
+    marginal <- marginal[tried]
+    chosen <- fits[[if (length(fits) > 1) which.max(marginal) else 1L]]
+    list(k = k, lap = lap, part = part, lower = lower, fits = fits, marginal = marginal, chosen = chosen, without = without)
   }
-  fits <- list(fit_prior(priors[1], starts))
-  if (is.null(fits[[1]])) phyr_abort("The model with latent factors could not be fitted.")
-  for (prior.sd in priors[-1]) {
-    near <- fits[[1]]$par
-    # (loadings of zero are a stationary point: not from there)
-    fits <- c(fits, list(fit_prior(prior.sd, list(near, starts[[1]]))))
+
+  if (!is.null(latent$k)) {
+    k <- latent$k
+    fitted <- fit_factors(k)
+    factors <- NULL
+  } else {
+    k.max <- min(latent$k.max, k.limit)
+    fitted <- fit_factors(1L)
+    factors <- data.frame(k = 0:1, prior.sd = c(NA, unit.y * fitted$chosen$prior.sd),
+                          logLik.marginal = c(fitted$without, max(fitted$marginal)))
+    while (fitted$k < k.max && which.max(factors$logLik.marginal) == nrow(factors)) {
+      more <- fit_factors(fitted$k + 1L, fitted)
+      factors <- rbind(factors, data.frame(k = more$k, prior.sd = unit.y * more$chosen$prior.sd, logLik.marginal = max(more$marginal)))
+      if (max(more$marginal) <= max(fitted$marginal)) break
+      fitted <- more
+    }
+    k <- fitted$k
+    if (which.max(factors$logLik.marginal) == 1L) {
+      phyr_inform("The data support no latent factors: the model with one factor is returned, with loadings close to zero.")
+    } else if (k == k.max && k.max < k.limit) {
+      phyr_warn("The largest number of latent factors tried (", k.max, ") was chosen. Consider increasing k.max of pglmm_latent().")
+    }
+    latent$k <- k
   }
-  fits <- lapply(Filter(Negate(is.null), fits), function(fit) {
-    c(fit, list(rescaled = pglmm_latent_rescale(fit, map, species, site)))
-  })
-  marginal <- vapply(fits, function(fit) fit$rescaled$logLik, 1)
-  chosen <- fits[[if (length(fits) > 1) which.max(marginal) else 1L]]
+  lap <- fitted$lap
+  part <- fitted$part
+  lower <- fitted$lower
+  fits <- fitted$fits
+  marginal <- fitted$marginal
+  chosen <- fitted$chosen
   weights <- if (length(fits) > 1) exp(marginal - max(marginal)) / sum(exp(marginal - max(marginal))) else 1
   prior.sd <- chosen$prior.sd
   priors <- if (length(fits) > 1) {
-    priors <- data.frame(prior.sd = unit.y * vapply(fits, `[[`, 1, "prior.sd"), logLik.marginal = marginal, weight = weights)
-    priors <- priors[order(priors$prior.sd), ]
-    rownames(priors) <- NULL
-    priors
+    data.frame(prior.sd = unit.y * vapply(fits, `[[`, 1, "prior.sd"), logLik.marginal = marginal, weight = weights)
   }
   objective <- chosen$objective
   best <- chosen$best
@@ -468,7 +536,7 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
     df = length(par) - k * (k - 1) / 2, nobs = lap$n, eta = unit.y * current$eta, u = unit.y * unname(c(
       (par[part$theta] / scale)[now$lap$pre$term.of.col[now$lap$pre$term.of.col <= n.terms]] *
         current$v[now$lap$pre$term.of.col <= n.terms])),
-    convcode = best$convergence, iterations = best$iterations, objectives = chosen$values, priors = priors,
+    convcode = best$convergence, iterations = best$iterations, objectives = chosen$values, priors = priors, factors = factors,
     latent = latent, family = base$family, base = base,
     par = par, par.mode = chosen$par, lower = lower, objective = objective,
     # (for the intervals of pglmm_associations(): the fits with the other priors)
@@ -613,7 +681,8 @@ logLik.pglmm_latent <- function(object, ...) {
 #' @param ... Not used.
 #' @export
 print.pglmm_latent <- function(x, digits = max(3, getOption("digits") - 3), ...) {
-  cat("pglmm with ", x$latent$k, " latent factor", if (x$latent$k > 1) "s", " (experimental), family ", x$family, "\n",
+  cat("pglmm with ", x$latent$k, " latent factor", if (x$latent$k > 1) "s", if (!is.null(x$factors)) " (chosen from the data)",
+      " (experimental), family ", x$family, "\n",
       nrow(x$loadings), " species (", x$latent$species, "), ", nrow(x$scores), " sites (", x$latent$site, "), ",
       x$nobs, " observations\n", sep = "")
   cat("logLik ", format(x$logLik, digits = digits), " (without factors: ", format(x$base$logLik, digits = digits),

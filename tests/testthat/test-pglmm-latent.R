@@ -86,8 +86,36 @@ test_that("the prior chosen from the data: loadings close to zero without factor
   expect_lt(mean(fits[[1]]$loadings^2), 0.02)
   expect_gt(mean(fits[[2]]$loadings^2), 0.2)
   expect_gt(fits[[2]]$prior.sd, fits[[1]]$prior.sd)
-  expect_equal(nrow(fits[[2]]$priors), 5)
+  # (priors without support from the data are not tried)
+  expect_gt(nrow(fits[[2]]$priors), 1)
+  expect_true(fits[[2]]$prior.sd %in% fits[[2]]$priors$prior.sd)
   expect_equal(sum(fits[[2]]$priors$weight), 1)
+})
+
+test_that("the number of factors chosen from the data", {
+  fit <- function(b, ...) {
+    pglmm(y ~ x + (1 | sp), data = b$d, family = "poisson", add.obs.re = FALSE, latent = pglmm_latent(~ sp | site, ...))
+  }
+  b <- latent_data(4, m = 10, n = 60, k = 2)
+  m <- quiet(fit(b))
+  expect_equal(m$latent$k, 2)
+  expect_equal(m$factors$k, 0:3)
+  expect_equal(which.max(m$factors$logLik.marginal), 3)
+  # without factors: the likelihood of the ordinary model
+  expect_equal(m$factors$logLik.marginal[1], m$base$logLik, tolerance = 1e-6)
+  expect_output(print(m), "2 latent factors \\(chosen from the data")
+  # the same model as with this number of factors given
+  given <- quiet(fit(b, k = 2))
+  expect_null(given$factors)
+  expect_equal(max(given$priors$logLik.marginal), m$factors$logLik.marginal[3], tolerance = 1e-5)
+  expect_equal(pglmm_associations(given)$cov, pglmm_associations(m)$cov, tolerance = 1e-2)
+  expect_warning(suppressMessages(fit(b, k.max = 1)), "k.max")
+
+  none <- latent_data(5, sd = 0)
+  expect_message(m <- fit(none), "no latent factors")
+  expect_equal(m$factors$k, 0:1)
+  base.eta <- as.matrix(predict(m$base, newdata = none$d, type = "link"))[, 1]
+  expect_lt(max(abs(m$eta - as.numeric(base.eta))), 0.1)
 })
 
 test_that("errors for what latent factors do not support", {
@@ -98,6 +126,8 @@ test_that("errors for what latent factors do not support", {
   expect_error(pglmm_latent(~ sp), "species \\| site")
   expect_error(pglmm_latent(~ sp | site, k = 0), "whole number")
   expect_error(pglmm_latent(~ sp | site, prior.sd = -1), "positive")
+  expect_error(pglmm_latent(~ sp | site, prior.sd = Inf), "give k")
+  expect_error(pglmm_latent(~ sp | site, k.max = 0), "k.max")
   expect_error(fit(latent = 2), "pglmm_latent")
   expect_error(fit(bayes = TRUE), "bayes")
   expect_error(fit(REML = TRUE), "REML")

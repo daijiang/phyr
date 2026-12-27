@@ -7,7 +7,14 @@
 \alias{print.pglmm_latent}
 \title{Latent factors of \code{pglmm()} (experimental)}
 \usage{
-pglmm_latent(formula, k = 2, prior.sd = NULL, n.start = 3, maxit = 500)
+pglmm_latent(
+  formula,
+  k = NULL,
+  prior.sd = NULL,
+  n.start = 3,
+  maxit = 500,
+  k.max = 8
+)
 
 pglmm_associations(object, conf.int = FALSE, level = 0.95, nsim = 1000)
 
@@ -19,19 +26,28 @@ pglmm_associations(object, conf.int = FALSE, level = 0.95, nsim = 1000)
 \item{formula}{A formula \code{~ species | site}: the variable with loadings, and
 that with scores.}
 
-\item{k}{The number of factors.}
+\item{k}{The number of factors. \code{NULL} (the default): chosen from the data. Models with 1, 2, ...
+factors are fitted until the approximate marginal likelihood does not increase (this one is
+the element \code{factors} of the result, with that of the model without factors). If the
+data support no factors, a message says so and the model with one factor is returned,
+whose loadings are close to zero. With little information (e.g. binary data of few
+sites), weak factors can be missed.}
 
 \item{prior.sd}{The standard deviation of the normal prior of the loadings, on the scale
 of the linear predictor (of the response, for gaussian models). \code{NULL} (the default): the one of 0.1, 0.2, 0.35, 0.6 and 1 (times
 1.8 with a logit link, or the residual standard deviation of the gaussian model without
 factors) with the largest approximate marginal likelihood, so that the
-loadings are close to zero when the data have no factors.}
+loadings are close to zero when the data have no factors. Values further from the best one
+than others without support from the data are not tried.}
 
 \item{n.start}{The number of starting values of the loadings: the first one is from the
-residuals of the model without factors, the others are random (the state of the
-random number generator is restored).}
+residuals of the model without factors, the second one from the model with one factor
+less (with \code{k = NULL}), and the others are random (the state of the random number
+generator is restored).}
 
 \item{maxit}{The maximum number of iterations of the optimizer.}
+
+\item{k.max}{The largest number of factors tried with \code{k = NULL}.}
 
 \item{object, x}{A model fitted with \code{latent}.}
 
@@ -57,7 +73,8 @@ the fit (new sites have scores of zero). \code{NULL}: the data of the fit.}
 \code{pglmm_latent()}: a list of settings. \code{pglmm()} with \code{latent} returns an object
 of class \code{"pglmm_latent"}, with the elements \code{loadings}, \code{scores}, \code{B}, \code{s2} (the
 variances of the random terms), \code{s2resid} (gaussian models), \code{logLik} (without the prior), \code{eta}, \code{convcode}, \code{prior.sd}, \code{priors}
-(the approximate log marginal likelihood of each \code{prior.sd} tried) and \code{base} (the model
+(the approximate log marginal likelihood of each \code{prior.sd} tried), \code{factors} (that of
+each number of factors tried) and \code{base} (the model
 without factors).
 
 \code{pglmm_associations()}: a list with the matrices \code{cov} (\eqn{\Lambda \Lambda^\top}{Lambda Lambda'}) and
