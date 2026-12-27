@@ -114,8 +114,65 @@ test_that("the number of factors chosen from the data", {
   none <- latent_data(5, sd = 0)
   expect_message(m <- fit(none), "no latent factors")
   expect_equal(m$factors$k, 0:1)
+  few <- none
+  few$d$y[few$d$sp == "sp2"] <- rep(1:0, c(2, 28))
+  expect_message(fit(few), "min.n")
   base.eta <- as.matrix(predict(m$base, newdata = none$d, type = "link"))[, 1]
   expect_lt(max(abs(m$eta - as.numeric(base.eta))), 0.1)
+})
+
+test_that("min.n: species with few records have no loadings", {
+  b <- latent_data(7, m = 10, n = 40, k = 1)
+  d <- b$d
+  set.seed(1)
+  rare <- c("sp3", "sp8")
+  d$y[d$sp %in% rare] <- 0
+  d$y[d$sp == "sp3"][1:2] <- 1
+  d$y[d$sp == "sp8"][5] <- 2
+  fit <- function(...) {
+    qpglmm(y ~ x + (1 | sp), data = d, family = "poisson", add.obs.re = FALSE,
+           latent = pglmm_latent(~ sp | site, k = 1, prior.sd = 0.6, ...))
+  }
+  m <- fit(min.n = 3)
+  expect_setequal(m$without.loadings, rare)
+  expect_equal(sort(c(rownames(m$loadings), rare)), sort(levels(d$sp)))
+  expect_equal(dim(suppressMessages(pglmm_associations(m))$cov), c(8, 8))
+  expect_equal(predict(m, newdata = d), m$eta, tolerance = 1e-8)
+  # the same likelihood as with loadings of zero for these species
+  all <- fit()
+  expect_length(all$without.loadings, 0)
+  part <- m$objective$part
+  par <- all$par
+  loadings <- setNames(numeric(10), levels(d$sp))
+  loadings[rownames(m$loadings)] <- m$par[part$loadings]
+  par[-all$objective$part$loadings] <- m$par[-part$loadings]
+  par[all$objective$part$loadings] <- loadings
+  expect_equal(all$objective$at(par)$ll, m$objective$at(m$par)$ll, tolerance = 1e-8)
+  set.seed(2)
+  par <- m$par + rnorm(length(m$par), 0, 0.05)
+  par[part$theta] <- 0.4
+  numeric.gradient <- vapply(seq_along(par), function(i) {
+    e <- replace(numeric(length(par)), i, 1e-4)
+    (m$objective$fn(par + e) - m$objective$fn(par - e)) / 2e-4
+  }, 1)
+  expect_equal(m$objective$gr(par), numeric.gradient, tolerance = 1e-5)
+  expect_output(print(m), "2 without loadings")
+  expect_error(fit(min.n = 40), "with loadings")
+  expect_error(pglmm_latent(~ sp | site, min.n = 0), "min.n")
+
+  # binary data: the presences or the absences, the fewer; numbers of trials
+  species <- factor(rep(c("a", "b"), each = 5))
+  y <- c(1, 0, 0, 0, 0, 1, 1, 1, 0, 0)
+  expect_equal(pglmm_latent_records(list(family = "binomial", Y = y, size = rep(1, 10)), species), c(1, 2))
+  expect_equal(pglmm_latent_records(list(family = "binomial", Y = 2 * y, size = rep(3, 10)), species), c(2, 6))
+  expect_equal(pglmm_latent_records(list(family = "gaussian", Y = y), species), c(5, 5))
+})
+
+test_that("one factor: the correlations are not informative", {
+  m <- qpglmm(y ~ x + (1 | sp), data = latent_data()$d, family = "poisson", add.obs.re = FALSE,
+              latent = pglmm_latent(~ sp | site, k = 1, prior.sd = 0.6))
+  expect_message(a <- pglmm_associations(m), "use the covariances")
+  expect_equal(abs(range(a$cor)), c(1, 1))
 })
 
 test_that("errors for what latent factors do not support", {
@@ -183,7 +240,7 @@ test_that("gaussian models: the exact likelihood, in the units of the response",
   d$y1000 <- 1000 * d$y
   fits <- lapply(list(y ~ x + (1 | sp), y1000 ~ x + (1 | sp)), function(f) qpglmm(f, data = d, latent = pglmm_latent(~ sp | site, k = 1)))
   expect_equal(fits[[2]]$loadings, 1000 * fits[[1]]$loadings, tolerance = 1e-3)
-  a <- lapply(fits, pglmm_associations, conf.int = TRUE, nsim = 200)
+  a <- quiet(lapply(fits, pglmm_associations, conf.int = TRUE, nsim = 200))
   expect_equal(a[[2]]$cov.upper, 1e6 * a[[1]]$cov.upper, tolerance = 1e-2)
   expect_output(print(fits[[1]]), "residual")
 })

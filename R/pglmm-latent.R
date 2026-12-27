@@ -56,7 +56,8 @@
 #' other uncertainty of the loadings integrated out (approximately), as the penalized
 #' estimates of the covariances are too small. Without the prior (`prior.sd = Inf`), loadings are often
 #' infinite with binary data. The factors are not identified individually (they can be
-#' rotated): interpret `pglmm_associations()` rather than single loadings.
+#' rotated): interpret `pglmm_associations()` rather than single loadings. With one factor, all
+#' the correlations are 1 or -1, whatever the data: use the covariances.
 #'
 #' Available for `bayes = FALSE` and `REML = FALSE`, for gaussian models (whose likelihood is
 #' exact) and the families fitted with the Laplace approximation, without nested, spatial or
@@ -73,6 +74,13 @@
 #'   whose loadings are close to zero. With little information (e.g. binary data of few
 #'   sites), weak factors can be missed.
 #' @param k.max The largest number of factors tried with `k = NULL`.
+#' @param min.n The smallest number of records of a species for it to have loadings: of
+#'   presences (or of absences, if there are fewer) for binomial models, of observations
+#'   above zero for counts, and of observations for the other families. The other species stay in the
+#'   model, without loadings: the factors do not change their predictions, and they are not
+#'   in the results of `pglmm_associations()`. Species with few records say little about
+#'   the factors, and can hide factors of the other species when `k` or `prior.sd` are chosen from
+#'   the data. The default, 1, only leaves out species without information.
 #' @param prior.sd The standard deviation of the normal prior of the loadings, on the scale
 #'   of the linear predictor (of the response, for gaussian models). `NULL` (the default): the one of 0.1, 0.2, 0.35, 0.6 and 1 (times
 #'   1.8 with a logit link, or the residual standard deviation of the gaussian model without
@@ -89,7 +97,7 @@
 #'   variances of the random terms), `s2resid` (gaussian models), `logLik` (without the prior), `eta`, `convcode`, `prior.sd`, `priors`
 #'   (the approximate log marginal likelihood of each `prior.sd` tried), `factors` (that of
 #'   each number of factors tried) and `base` (the model
-#'   without factors).
+#'   without factors), and `without.loadings` (the species left out by `min.n`).
 #' @export
 #' @examples
 #' \donttest{
@@ -103,9 +111,9 @@
 #' m <- pglmm(y ~ x + (1 | sp__), data = d, family = "poisson", cov_ranef = list(sp = phy),
 #'            add.obs.re = FALSE, latent = pglmm_latent(~ sp | site, k = 1))
 #' m
-#' pglmm_associations(m)$cor[1:4, 1:4]
+#' pglmm_associations(m)$cov[1:4, 1:4]
 #' }
-pglmm_latent <- function(formula, k = NULL, prior.sd = NULL, n.start = 3, maxit = 500, k.max = 8) {
+pglmm_latent <- function(formula, k = NULL, prior.sd = NULL, n.start = 3, maxit = 500, k.max = 8, min.n = 1) {
   bar <- if (inherits(formula, "formula") && length(formula) == 2) formula[[2]]
   if (!is.call(bar) || !identical(bar[[1]], as.name("|")) || !is.name(bar[[2]]) || !is.name(bar[[3]])) {
     phyr_abort("The formula of pglmm_latent() should be ~ species | site, with the names of two variables.")
@@ -114,6 +122,7 @@ pglmm_latent <- function(formula, k = NULL, prior.sd = NULL, n.start = 3, maxit 
   if (!is.null(k) && !whole(k)) {
     phyr_abort("k (the number of latent factors) should be a whole number of at least 1, or NULL (chosen from the data).")
   }
+  if (!whole(min.n)) phyr_abort("min.n should be a whole number of at least 1.")
   if (!whole(k.max)) phyr_abort("k.max should be a whole number of at least 1.")
   if (!whole(n.start)) phyr_abort("n.start should be a whole number of at least 1.")
   if (!whole(maxit)) phyr_abort("maxit should be a whole number of at least 1.")
@@ -124,7 +133,8 @@ pglmm_latent <- function(formula, k = NULL, prior.sd = NULL, n.start = 3, maxit 
     phyr_abort("The number of factors cannot be chosen without a prior of the loadings (prior.sd = Inf): give k.")
   }
   structure(list(species = gsub("__$", "", as.character(bar[[2]])), site = gsub("__$", "", as.character(bar[[3]])),
-                 k = if (!is.null(k)) as.integer(k), prior.sd = prior.sd, n.start = n.start, maxit = maxit, k.max = k.max),
+                 k = if (!is.null(k)) as.integer(k), prior.sd = prior.sd, n.start = n.start, maxit = maxit, k.max = k.max,
+                 min.n = min.n),
             class = "pglmm_latent_spec")
 }
 
@@ -166,8 +176,22 @@ pglmm_latent_gaussian <- function() {
   )
 }
 
+# The number of records of each species, for the argument min.n of pglmm_latent()
+pglmm_latent_records <- function(base, species) {
+  count <- function(x) as.vector(rowsum(as.numeric(x), as.integer(species)))
+  switch(base$family,
+    binomial = , betabinomial = {
+      size <- if (is.null(base$size)) rep(1, length(base$Y)) else base$size
+      pmin(count(base$Y), count(size - base$Y))
+    },
+    poisson = , nbinomial = count(base$Y > 0),
+    count(rep(1, length(base$Y)))
+  )
+}
+
 # The setup (pglmm_sparse_setup()) of the terms of the fit base and of k factors, and the
-# positions of the loadings in its matrices
+# positions of the loadings in its matrices. species: NA for the rows of the species without
+# loadings, which have no values in the columns of the factors
 pglmm_latent_setup <- function(base, X, species, site, k) {
   pre <- base$sparse$pre
   parts <- if (is.null(pre$parts)) {
@@ -181,7 +205,8 @@ pglmm_latent_setup <- function(base, X, species, site, k) {
   n <- length(species)
   n.site <- nlevels(site)
   # (values of one, for the pattern)
-  factor.term <- list(Z = Matrix::sparseMatrix(i = seq_len(n), j = as.integer(site), x = 1, dims = c(n, n.site)),
+  with.loading <- which(!is.na(species))
+  factor.term <- list(Z = Matrix::sparseMatrix(i = with.loading, j = as.integer(site)[with.loading], x = 1, dims = c(n, n.site)),
                       Q = Matrix::Diagonal(n.site), logdetQ = 0, aux = NULL)
   setup <- pglmm_sparse_setup(X, NULL, c(parts, rep(list(factor.term), k)), weights = TRUE)
   n.base <- length(parts)
@@ -311,9 +336,10 @@ pglmm_latent_objective <- function(lap, map, scale, prior.sd) {
 # Starting values of the loadings: the first principal axes of the residuals (score over
 # information, shrunk) of the model without factors, by species and site
 pglmm_latent_start <- function(mode, species, site, k, size) {
-  r <- mode$cur$g / (pmax(mode$cur$w, 0) + 1)
+  rows <- which(!is.na(species))
+  r <- (mode$cur$g / (pmax(mode$cur$w, 0) + 1))[rows]
   R <- matrix(0, nlevels(site), nlevels(species))
-  sums <- rowsum(r, (as.integer(species) - 1L) * nlevels(site) + as.integer(site))
+  sums <- rowsum(r, ((as.integer(species) - 1L) * nlevels(site) + as.integer(site))[rows])
   R[as.integer(rownames(sums))] <- sums
   decomposition <- svd(R, nu = 0, nv = k)
   loadings <- decomposition$v %*% diag(decomposition$d[seq_len(k)], k)
@@ -370,10 +396,15 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
   }
   species <- droplevels(as.factor(base$data[[latent$species]]))
   site <- droplevels(as.factor(base$data[[latent$site]]))
+  # (species with few records: no loadings)
+  records <- pglmm_latent_records(base, species)
+  without.loadings <- levels(species)[records < latent$min.n]
+  species <- factor(species, levels = levels(species)[records >= latent$min.n])
+  n.few <- sum(records >= latent$min.n & records < 4)
   k.limit <- min(nlevels(species), nlevels(site)) - 1L
   if (max(latent$k, 1) > k.limit) {
-    phyr_abort("The number of latent factors (k = ", max(latent$k, 1), ") should be less than the numbers of species (",
-               nlevels(species), ") and sites (", nlevels(site), ").")
+    phyr_abort("The number of latent factors (k = ", max(latent$k, 1), ") should be less than the numbers of species ",
+               if (length(without.loadings)) "with loadings ", "(", nlevels(species), ") and sites (", nlevels(site), ").")
   }
   # gaussian models: fitted to the response divided by the residual standard deviation without
   # factors (unit.y), so that the starting values and the priors do not depend on its units
@@ -424,7 +455,7 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
     # (from the weights of the observations: those of abundant species are much larger
     # than those of rare ones, and the optimizer needed several times more iterations)
     w <- pmax(mode0$cur$w, 0)
-    w.species <- as.vector(rowsum(w, as.integer(species)))
+    w.species <- as.vector(rowsum(w[!is.na(species)], as.integer(species)[!is.na(species)]))
     lower <- c(rep(-Inf, lap$p), rep(0, n.terms + lap$has.obs), if (lap$has.disp) lap$disp.lower, rep(-Inf, map$n.loadings))
     fit_prior <- function(prior.sd, starts) {
       objective <- pglmm_latent_objective(lap, map, scale, prior.sd)
@@ -488,7 +519,8 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
     }
     k <- fitted$k
     if (which.max(factors$logLik.marginal) == 1L) {
-      phyr_inform("The data support no latent factors: the model with one factor is returned, with loadings close to zero.")
+      phyr_inform("The data support no latent factors: the model with one factor is returned, with loadings close to zero.",
+                  if (n.few > 0) paste0(" ", n.few, " species with loadings have less than 4 records, which can hide factors of the other species: see min.n of pglmm_latent()."))
     } else if (k == k.max && k.max < k.limit) {
       phyr_warn("The largest number of latent factors tried (", k.max, ") was chosen. Consider increasing k.max of pglmm_latent().")
     }
@@ -537,7 +569,7 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
       (par[part$theta] / scale)[now$lap$pre$term.of.col[now$lap$pre$term.of.col <= n.terms]] *
         current$v[now$lap$pre$term.of.col <= n.terms])),
     convcode = best$convergence, iterations = best$iterations, objectives = chosen$values, priors = priors, factors = factors,
-    latent = latent, family = base$family, base = base,
+    latent = latent, family = base$family, base = base, without.loadings = without.loadings,
     par = par, par.mode = chosen$par, lower = lower, objective = objective,
     # (for the intervals of pglmm_associations(): the fits with the other priors)
     fits = lapply(which(weights > 0.02), function(i) {
@@ -621,6 +653,9 @@ pglmm_associations <- function(object, conf.int = FALSE, level = 0.95, nsim = 10
     diag(out) <- 1
     out
   }
+  if (ncol(object$loadings) == 1) {
+    phyr_inform("With one latent factor, all the correlations are 1 or -1, and so are their intervals: use the covariances (cov).")
+  }
   covariance <- tcrossprod(object$loadings)
   out <- list(cov = covariance, cor = to_cor(covariance))
   if (conf.int) {
@@ -663,10 +698,11 @@ predict.pglmm_latent <- function(object, newdata = NULL, type = c("link", "respo
     eta <- stats::predict(base, newdata = newdata, type = "link", allow.new.levels = TRUE)
     eta <- as.numeric(if (is.data.frame(eta)) eta[[1]] else as.matrix(eta)[, 1])
     sp <- match(as.character(newdata[[object$latent$species]]), rownames(object$loadings))
-    if (anyNA(sp)) phyr_abort("newdata has species that are not in the fit: they have no loadings.")
+    no.loadings <- as.character(newdata[[object$latent$species]]) %in% object$without.loadings
+    if (anyNA(sp[!no.loadings])) phyr_abort("newdata has species that are not in the fit: they have no loadings.")
     site <- match(as.character(newdata[[object$latent$site]]), rownames(object$scores))
     part <- rowSums(object$loadings[sp, , drop = FALSE] * object$scores[site, , drop = FALSE])
-    eta <- eta + ifelse(is.na(site), 0, part)
+    eta <- eta + ifelse(is.na(site) | no.loadings, 0, part)
   }
   if (type == "link" || !is.null(object$s2resid)) eta else pglmm_family_spec(object$family)$linkinv(eta)
 }
@@ -683,7 +719,8 @@ logLik.pglmm_latent <- function(object, ...) {
 print.pglmm_latent <- function(x, digits = max(3, getOption("digits") - 3), ...) {
   cat("pglmm with ", x$latent$k, " latent factor", if (x$latent$k > 1) "s", if (!is.null(x$factors)) " (chosen from the data)",
       " (experimental), family ", x$family, "\n",
-      nrow(x$loadings), " species (", x$latent$species, "), ", nrow(x$scores), " sites (", x$latent$site, "), ",
+      nrow(x$loadings) + length(x$without.loadings), " species (", x$latent$species,
+      if (length(x$without.loadings)) paste0("; ", length(x$without.loadings), " without loadings, with less than ", x$latent$min.n, " records"), "), ", nrow(x$scores), " sites (", x$latent$site, "), ",
       x$nobs, " observations\n", sep = "")
   cat("logLik ", format(x$logLik, digits = digits), " (without factors: ", format(x$base$logLik, digits = digits),
       "); prior of the loadings N(0, ", format(x$prior.sd, digits = digits), "^2)",

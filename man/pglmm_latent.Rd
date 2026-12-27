@@ -13,7 +13,8 @@ pglmm_latent(
   prior.sd = NULL,
   n.start = 3,
   maxit = 500,
-  k.max = 8
+  k.max = 8,
+  min.n = 1
 )
 
 pglmm_associations(object, conf.int = FALSE, level = 0.95, nsim = 1000)
@@ -49,6 +50,14 @@ generator is restored).}
 
 \item{k.max}{The largest number of factors tried with \code{k = NULL}.}
 
+\item{min.n}{The smallest number of records of a species for it to have loadings: of
+presences (or of absences, if there are fewer) for binomial models, of observations
+above zero for counts, and of observations for the other families. The other species stay in the
+model, without loadings: the factors do not change their predictions, and they are not
+in the results of \code{pglmm_associations()}. Species with few records say little about
+the factors, and can hide factors of the other species when \code{k} or \code{prior.sd} are chosen from
+the data. The default, 1, only leaves out species without information.}
+
 \item{object, x}{A model fitted with \code{latent}.}
 
 \item{conf.int}{Whether to compute intervals of the covariances and correlations, from
@@ -75,7 +84,7 @@ of class \code{"pglmm_latent"}, with the elements \code{loadings}, \code{scores}
 variances of the random terms), \code{s2resid} (gaussian models), \code{logLik} (without the prior), \code{eta}, \code{convcode}, \code{prior.sd}, \code{priors}
 (the approximate log marginal likelihood of each \code{prior.sd} tried), \code{factors} (that of
 each number of factors tried) and \code{base} (the model
-without factors).
+without factors), and \code{without.loadings} (the species left out by \code{min.n}).
 
 \code{pglmm_associations()}: a list with the matrices \code{cov} (\eqn{\Lambda \Lambda^\top}{Lambda Lambda'}) and
 \code{cor}, and, with \code{conf.int = TRUE}, \code{cov.lower}, \code{cov.upper}, \code{cor.lower} and \code{cor.upper}.
@@ -99,7 +108,8 @@ The loadings are estimated by maximum penalized likelihood, with the prior
 other uncertainty of the loadings integrated out (approximately), as the penalized
 estimates of the covariances are too small. Without the prior (\code{prior.sd = Inf}), loadings are often
 infinite with binary data. The factors are not identified individually (they can be
-rotated): interpret \code{pglmm_associations()} rather than single loadings.
+rotated): interpret \code{pglmm_associations()} rather than single loadings. With one factor, all
+the correlations are 1 or -1, whatever the data: use the covariances.
 
 Available for \code{bayes = FALSE} and \code{REML = FALSE}, for gaussian models (whose likelihood is
 exact) and the families fitted with the Laplace approximation, without nested, spatial or
@@ -119,6 +129,6 @@ d$y <- rpois(nrow(d), exp(0.5 + 0.3 * d$x + loading[d$sp] * f[d$site]))
 m <- pglmm(y ~ x + (1 | sp__), data = d, family = "poisson", cov_ranef = list(sp = phy),
            add.obs.re = FALSE, latent = pglmm_latent(~ sp | site, k = 1))
 m
-pglmm_associations(m)$cor[1:4, 1:4]
+pglmm_associations(m)$cov[1:4, 1:4]
 }
 }
