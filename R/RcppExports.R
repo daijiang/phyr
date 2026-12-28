@@ -77,6 +77,10 @@ family_zi_obs_cpp <- function(kind, eta, y, size, lzi, l1zi, ldz, wt, s2, finene
     .Call(`_phyr_family_zi_obs_cpp`, kind, eta, y, size, lzi, l1zi, ldz, wt, s2, fineness)
 }
 
+family_probit_cpp <- function(eta, y, size) {
+    .Call(`_phyr_family_probit_cpp`, eta, y, size)
+}
+
 predict_cpp <- function(nsr, reps, V, max_all = 500L) {
     .Call(`_phyr_predict_cpp`, nsr, reps, V, max_all)
 }
@@ -207,6 +211,14 @@ prune_tree_cpp <- function(parent, len, order, node, site, n_site) {
 
 unprune_tree_cpp <- function(parent, len, order, node, site, u, n_site) {
     .Call(`_phyr_unprune_tree_cpp`, parent, len, order, node, site, u, n_site)
+}
+
+latent_products_cpp <- function(x, a, b, position) {
+    .Call(`_phyr_latent_products_cpp`, x, a, b, position)
+}
+
+latent_grad_cpp <- function(n_loadings, loading, row, col, u, v, g, lambda, pair_loading, pair_other, pair_entry, pair_row, pair_term, wt, Minv, theta, x) {
+    .Call(`_phyr_latent_grad_cpp`, n_loadings, loading, row, col, u, v, g, lambda, pair_loading, pair_other, pair_entry, pair_row, pair_term, wt, Minv, theta, x)
 }
 
 .three_point <- function(parent, child, len, tip_extra, y, ntip, nnode) {

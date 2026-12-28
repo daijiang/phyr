@@ -672,3 +672,23 @@ test_that("the C++ code of the families: gamma functions, and derivatives of the
     }
   }
 })
+
+test_that("the C++ code of the probit link: the formulas of the other links, and extreme values", {
+  set.seed(1)
+  eta <- c(rnorm(200, 0, 2), -30, -9, 9, 30)
+  for (size in list(rep(1, length(eta)), sample(1:6, length(eta), TRUE))) {
+    y <- rbinom(length(eta), size, 0.5)
+    at <- pglmm_family_binomial("probit")$laplace(y, size)$fam(eta)
+    log.p <- pnorm(eta, log.p = TRUE)
+    log.q <- pnorm(-eta, log.p = TRUE)
+    r <- exp(dnorm(eta, log = TRUE) - log.p)
+    s <- exp(dnorm(eta, log = TRUE) - log.q)
+    g <- y * r - (size - y) * s
+    q2 <- y * r^2 + (size - y) * s^2
+    expect_equal(at$g, g)
+    expect_equal(at$w, q2 + eta * g)
+    expect_equal(at$dw, -(2 * y * r^3 - 2 * (size - y) * s^3 + 3 * eta * q2 + (eta^2 - 1) * g), tolerance = 1e-6)
+    expect_equal(at$logp, sum(y * log.p + (size - y) * log.q))
+    expect_equal(at$m, size * binomial("probit")$linkinv(eta))
+  }
+})

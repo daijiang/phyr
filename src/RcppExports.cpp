@@ -252,6 +252,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// family_probit_cpp
+List family_probit_cpp(const NumericVector& eta, const NumericVector& y, const NumericVector& size);
+RcppExport SEXP _phyr_family_probit_cpp(SEXP etaSEXP, SEXP ySEXP, SEXP sizeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type size(sizeSEXP);
+    rcpp_result_gen = Rcpp::wrap(family_probit_cpp(eta, y, size));
+    return rcpp_result_gen;
+END_RCPP
+}
 // predict_cpp
 NumericVector predict_cpp(const arma::vec& nsr, int reps, const arma::mat& V, int max_all);
 RcppExport SEXP _phyr_predict_cpp(SEXP nsrSEXP, SEXP repsSEXP, SEXP VSEXP, SEXP max_allSEXP) {
@@ -798,6 +811,47 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// latent_products_cpp
+NumericVector latent_products_cpp(const NumericVector& x, const IntegerVector& a, const IntegerVector& b, const IntegerVector& position);
+RcppExport SEXP _phyr_latent_products_cpp(SEXP xSEXP, SEXP aSEXP, SEXP bSEXP, SEXP positionSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type a(aSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type b(bSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type position(positionSEXP);
+    rcpp_result_gen = Rcpp::wrap(latent_products_cpp(x, a, b, position));
+    return rcpp_result_gen;
+END_RCPP
+}
+// latent_grad_cpp
+NumericVector latent_grad_cpp(int n_loadings, const IntegerVector& loading, const IntegerVector& row, const IntegerVector& col, const NumericVector& u, const NumericVector& v, const NumericVector& g, const NumericVector& lambda, const IntegerVector& pair_loading, const IntegerVector& pair_other, const IntegerVector& pair_entry, const IntegerVector& pair_row, const IntegerVector& pair_term, const NumericVector& wt, const NumericVector& Minv, const NumericVector& theta, const NumericVector& x);
+RcppExport SEXP _phyr_latent_grad_cpp(SEXP n_loadingsSEXP, SEXP loadingSEXP, SEXP rowSEXP, SEXP colSEXP, SEXP uSEXP, SEXP vSEXP, SEXP gSEXP, SEXP lambdaSEXP, SEXP pair_loadingSEXP, SEXP pair_otherSEXP, SEXP pair_entrySEXP, SEXP pair_rowSEXP, SEXP pair_termSEXP, SEXP wtSEXP, SEXP MinvSEXP, SEXP thetaSEXP, SEXP xSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< int >::type n_loadings(n_loadingsSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type loading(loadingSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type row(rowSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type col(colSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type u(uSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type v(vSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type g(gSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type lambda(lambdaSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type pair_loading(pair_loadingSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type pair_other(pair_otherSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type pair_entry(pair_entrySEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type pair_row(pair_rowSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type pair_term(pair_termSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type Minv(MinvSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type theta(thetaSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type x(xSEXP);
+    rcpp_result_gen = Rcpp::wrap(latent_grad_cpp(n_loadings, loading, row, col, u, v, g, lambda, pair_loading, pair_other, pair_entry, pair_row, pair_term, wt, Minv, theta, x));
+    return rcpp_result_gen;
+END_RCPP
+}
 // three_point
 NumericVector three_point(const IntegerVector& parent, const IntegerVector& child, const NumericVector& len, const NumericVector& tip_extra, const NumericVector& y, const int ntip, const int nnode);
 RcppExport SEXP _phyr_three_point(SEXP parentSEXP, SEXP childSEXP, SEXP lenSEXP, SEXP tip_extraSEXP, SEXP ySEXP, SEXP ntipSEXP, SEXP nnodeSEXP) {
@@ -860,6 +914,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_family_zeros_cpp", (DL_FUNC) &_phyr_family_zeros_cpp, 11},
     {"_phyr_family_zeros_dphi_cpp", (DL_FUNC) &_phyr_family_zeros_dphi_cpp, 11},
     {"_phyr_family_zi_obs_cpp", (DL_FUNC) &_phyr_family_zi_obs_cpp, 10},
+    {"_phyr_family_probit_cpp", (DL_FUNC) &_phyr_family_probit_cpp, 3},
     {"_phyr_predict_cpp", (DL_FUNC) &_phyr_predict_cpp, 4},
     {"_phyr_predict_tree_cpp", (DL_FUNC) &_phyr_predict_tree_cpp, 8},
     {"_phyr_pcd2_loop", (DL_FUNC) &_phyr_pcd2_loop, 7},
@@ -893,6 +948,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_kron_values_cpp", (DL_FUNC) &_phyr_kron_values_cpp, 4},
     {"_phyr_prune_tree_cpp", (DL_FUNC) &_phyr_prune_tree_cpp, 6},
     {"_phyr_unprune_tree_cpp", (DL_FUNC) &_phyr_unprune_tree_cpp, 7},
+    {"_phyr_latent_products_cpp", (DL_FUNC) &_phyr_latent_products_cpp, 4},
+    {"_phyr_latent_grad_cpp", (DL_FUNC) &_phyr_latent_grad_cpp, 17},
     {"_phyr_three_point", (DL_FUNC) &_phyr_three_point, 7},
     {"_phyr_k_permutations", (DL_FUNC) &_phyr_k_permutations, 7},
     {"_phyr_tree_inverse_diagonal", (DL_FUNC) &_phyr_tree_inverse_diagonal, 3},

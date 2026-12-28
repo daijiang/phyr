@@ -62,7 +62,7 @@ the data. The default, 1, only leaves out species without information.}
 
 \item{conf.int}{Whether to compute intervals of the covariances and correlations, from
 simulated loadings (normal approximation, averaged over the standard deviations of the
-prior that the data support). This takes several times longer than the fit with
+prior that the data support). This can take as long as the fit with
 hundreds of species.}
 
 \item{level}{The level of the intervals.}
@@ -83,7 +83,8 @@ the fit (new sites have scores of zero). \code{NULL}: the data of the fit.}
 of class \code{"pglmm_latent"}, with the elements \code{loadings}, \code{scores}, \code{B}, \code{s2} (the
 variances of the random terms), \code{s2resid} (gaussian models), \code{logLik} (without the prior), \code{eta}, \code{convcode}, \code{prior.sd}, \code{priors}
 (the approximate log marginal likelihood of each \code{prior.sd} tried), \code{factors} (that of
-each number of factors tried) and \code{base} (the model
+each number of factors tried; when one more factor increases it by more than 10, the model
+with fewer factors is only fitted with the \code{prior.sd} given there, not with its best one) and \code{base} (the model
 without factors), and \code{without.loadings} (the species left out by \code{min.n}).
 
 \code{pglmm_associations()}: a list with the matrices \code{cov} (\eqn{\Lambda \Lambda^\top}{Lambda Lambda'}) and

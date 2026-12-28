@@ -313,3 +313,55 @@ test_that("gaussian models: the exact likelihood, in the units of the response",
   expect_equal(a[[2]]$cov.upper, 1e6 * a[[1]]$cov.upper, tolerance = 1e-2)
   expect_output(print(fits[[1]]), "residual")
 })
+
+test_that("data without factors: k does not depend on rounding errors", {
+  b <- latent_data(3, m = 10, n = 40, family = "binomial", sd = 0)
+  expect_message(m <- pglmm(y ~ x + (1 | sp), data = b$d, family = binomial("probit"), add.obs.re = FALSE,
+                            latent = pglmm_latent(~ sp | site)), "support no latent factors")
+  expect_equal(m$factors$k, 0:1)
+})
+
+test_that("the gradient for the scales of the factors", {
+  for (obs in c(FALSE, TRUE)) {
+    b <- latent_data(4, m = 8, n = 30, k = 2)
+    m <- quiet(pglmm(y ~ x + (1 | sp), data = b$d, family = "poisson", add.obs.re = obs,
+                     latent = pglmm_latent(~ sp | site, k = 2, prior.sd = 0.6, n.start = 1)))
+    # (at the maximum over the scales, estimating them again does not change them)
+    fit <- list(par = m$par, prior.sd = 0.6, objective = m$objective)
+    map <- list(k = 2, n.base = length(m$base$sparse$theta))
+    again <- pglmm_latent_rescale(fit, map, factor(m$base$data$sp), factor(m$base$data$site))
+    expect_equal(again$scale, c(1, 1), tolerance = 1e-3)
+    # and other scales have a lower marginal likelihood
+    for (scale in list(c(1.05, 1), c(1, 0.95))) {
+      idx <- m$objective$part$loadings
+      moved <- fit
+      raw <- matrix(m$par[idx], ncol = 2)
+      moved$par[idx] <- raw %*% again$rotation %*% diag(scale)
+      back <- pglmm_latent_rescale(moved, map, factor(m$base$data$sp), factor(m$base$data$site))
+      expect_equal(back$logLik, again$logLik, tolerance = 1e-6)
+      expect_equal(back$scale * scale, again$scale, tolerance = 1e-2)
+    }
+  }
+})
+
+test_that("reusing factorizations gives the same likelihood and gradient", {
+  b <- latent_data(5, k = 2, family = "binomial")
+  m <- quiet(pglmm(y ~ x + (1 | sp), data = b$d, family = binomial("probit"), add.obs.re = FALSE,
+                   latent = pglmm_latent(~ sp | site, k = 2, prior.sd = 0.6, n.start = 1)))
+  objective <- m$objective
+  moved <- m$par * 1.1
+  objective$precise()
+  cold <- list(objective$fn(moved), objective$gr(moved))
+  objective$fn(m$par)
+  expect_equal(objective$fn(moved), cold[[1]], tolerance = 1e-10)
+  expect_equal(objective$gr(moved), cold[[2]], tolerance = 1e-7)
+})
+
+test_that("the intervals do not depend on the rotation of the loadings found by the optimizer", {
+  b <- latent_data(6, k = 2)
+  m <- quiet(pglmm(y ~ x + (1 | sp), data = b$d, family = "poisson", add.obs.re = FALSE,
+                   latent = pglmm_latent(~ sp | site, k = 2, prior.sd = 0.6, n.start = 1)))
+  other <- quiet(pglmm(y ~ x + (1 | sp), data = b$d, family = "poisson", add.obs.re = FALSE,
+                       latent = pglmm_latent(~ sp | site, k = 2, prior.sd = 0.6, n.start = 3)))
+  expect_equal(pglmm_associations(m, TRUE, nsim = 100), pglmm_associations(other, TRUE, nsim = 100), tolerance = 1e-2)
+})

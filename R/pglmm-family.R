@@ -187,14 +187,8 @@ pglmm_glm <- function(formula, data, family) {
 # log-concave), as the mode search needs.
 pglmm_family_binomial <- function(link = "logit") {
   link.funs <- stats::make.link(link)
-  # r, s, h1, h2, and log p and log(1 - p), for the link
+  # r, s, h1, h2, and log p and log(1 - p), for the link (probit: family_probit_cpp())
   parts <- switch(link,
-    probit = function(eta) {
-      log.dens <- stats::dnorm(eta, log = TRUE)
-      log.p <- stats::pnorm(eta, log.p = TRUE)
-      log.q <- stats::pnorm(-eta, log.p = TRUE)
-      list(r = exp(log.dens - log.p), s = exp(log.dens - log.q), h1 = -eta, h2 = eta^2 - 1, lp = log.p, lq = log.q)
-    },
     cloglog = function(eta) {
       exp.eta <- exp(pmin(eta, 700))
       list(r = ifelse(exp.eta > 30, exp.eta * exp(-exp.eta), exp.eta / expm1(exp.eta)), s = exp.eta, h1 = 1 - exp.eta, h2 = (1 - exp.eta)^2 - exp.eta,
@@ -216,6 +210,10 @@ pglmm_family_binomial <- function(link = "logit") {
             w <- size * prob * (1 - prob)
             list(m = m, g = Y - m, w = w, dw = w * (1 - 2 * prob), logp = sum(Y * eta - size * l1pe))
           }
+        } else if (link == "probit") {
+          Y <- as.numeric(Y)
+          size <- as.numeric(size)
+          function(eta, phi = 0) family_probit_cpp(eta, Y, size)
         } else {
           function(eta, phi = 0) {
             k <- parts(eta)

@@ -102,7 +102,8 @@
 #'   of class `"pglmm_latent"`, with the elements `loadings`, `scores`, `B`, `s2` (the
 #'   variances of the random terms), `s2resid` (gaussian models), `logLik` (without the prior), `eta`, `convcode`, `prior.sd`, `priors`
 #'   (the approximate log marginal likelihood of each `prior.sd` tried), `factors` (that of
-#'   each number of factors tried) and `base` (the model
+#'   each number of factors tried; when one more factor increases it by more than 10, the model
+#'   with fewer factors is only fitted with the `prior.sd` given there, not with its best one) and `base` (the model
 #'   without factors), and `without.loadings` (the species left out by `min.n`).
 #' @export
 #' @examples
@@ -264,12 +265,12 @@ pglmm_latent_setup <- function(parts, X, species, site, k) {
   pair.a <- which(loading[a] > 0)
   pair.b <- which(loading[b] > 0 & a != b)
   map <- list(
-    n.base = n.base, k = k, n.loadings = nlevels(species) * k, idx = idx, loading = loading[idx], a = a, b = b, position = position,
+    n.base = n.base, k = k, n.loadings = nlevels(species) * k, idx = idx, loading = as.integer(loading[idx]), a = a, b = b, position = position,
     # for the gradient: the nonzeros of Z that are loadings (col: their column) ...
     row = row[idx], col = Zt@j[idx] + 1L,
     # ... and the pairs with a loading: the loading, the other value of the
     # pair, the entry of M^-1 and the row
-    pair = list(loading = c(loading[a[pair.a]], loading[b[pair.b]]), other = c(b[pair.a], a[pair.b]),
+    pair = list(loading = as.integer(c(loading[a[pair.a]], loading[b[pair.b]])), other = c(b[pair.a], a[pair.b]),
                 entry = c(entry[pair.a], entry[pair.b]), row = row[c(a[pair.a], b[pair.b])],
                 term = term[c(b[pair.a], a[pair.b])])
   )
@@ -279,8 +280,7 @@ pglmm_latent_setup <- function(parts, X, species, site, k) {
 # The setup with new loadings (a vector: the species vary the fastest)
 pglmm_latent_update <- function(setup, map, loadings) {
   setup$Z@x[map$idx] <- loadings[map$loading]
-  products <- setup$Z@x[map$a] * setup$Z@x[map$b]
-  setup$wmap.ia@x[map$position] <- products
+  setup$wmap.ia@x <- latent_products_cpp(setup$Z@x, map$a, map$b, map$position)
   setup$wmap@x <- setup$wmap.ia@x
   setup
 }
@@ -294,16 +294,9 @@ pglmm_latent_update <- function(setup, map, loadings) {
 # term only needs the entries of M^-1 on the pattern of Z'Z.
 pglmm_latent_grad <- function(mode, gradient, lap, map, theta) {
   pair <- map$pair
-  setup <- lap$pre
-  by.value <- (gradient$u[map$row] * mode$cur$v[map$col] + mode$cur$g[map$row] * gradient$lambda.v[map$col])
-  by.pair <- gradient$w.tilde[pair$row] * gradient$Minv[pair$entry] * theta[pair$term] * setup$Z@x[pair$other]
-  sum.by <- function(x, loading) {
-    out <- numeric(map$n.loadings)
-    s <- rowsum(x, loading)
-    out[as.integer(rownames(s))] <- s
-    out
-  }
-  sum.by(by.value, map$loading) - sum.by(by.pair, pair$loading)
+  latent_grad_cpp(map$n.loadings, map$loading, map$row, map$col, gradient$u, mode$cur$v, mode$cur$g, gradient$lambda.v,
+                  pair$loading, pair$other, pair$entry, pair$row, pair$term, gradient$w.tilde, gradient$Minv,
+                  as.numeric(theta), lap$pre$Z@x)
 }
 
 # The functions of the fit: par = c(fixed effects (of the scaled X), standard deviations of
@@ -315,6 +308,9 @@ pglmm_latent_objective <- function(lap, map, scale, prior.sd) {
   state <- new.env(parent = emptyenv())
   state$v <- rep(0, lap$pre$q)
   state$o <- rep(0, lap$n)
+  # (errors of the mode of about 1e-6 for the optimizer, which change the likelihood much less
+  # than its tolerance; see precise())
+  state$tol <- 1e-12
   cache <- new.env(parent = emptyenv())
   penalty <- function(loadings) if (is.finite(prior.sd)) 0.5 * sum(loadings^2) / prior.sd^2 else 0
   at <- function(par) {
@@ -345,8 +341,16 @@ pglmm_latent_objective <- function(lap, map, scale, prior.sd) {
        loadings - (if (is.finite(prior.sd)) par[part$loadings] / prior.sd^2 else 0))
   }
   # (frees the last factorization)
-  clear <- function() rm(list = ls(cache), envir = cache)
-  list(fn = fn, gr = gr, at = at, part = part, penalty = penalty, clear = clear)
+  clear <- function() {
+    rm(list = ls(cache), envir = cache)
+    state$L <- NULL
+  }
+  # the next modes with the precision of the other models (estimates, second derivatives)
+  precise <- function() {
+    clear()
+    state$tol <- NULL
+  }
+  list(fn = fn, gr = gr, at = at, part = part, penalty = penalty, clear = clear, precise = precise)
 }
 
 # Starting values of the loadings: the first principal axes of the residuals (score over
@@ -379,20 +383,57 @@ pglmm_latent_rescale <- function(fit, map, species, site) {
   rotated <- raw %*% rotation
   par_at <- function(scale) replace(fit$par, idx, rotated %*% diag(scale, k))
   if (!is.finite(fit$prior.sd)) return(list(par = par_at(rep(1, k)), rotation = rotation, scale = rep(1, k), logLik = NA_real_))
-  species.rows <- split(seq_along(species), species)
+  # The matrices H_j = F' W_j F + I / prior.sd^2, their inverses and log determinants
+  with.loading <- which(!is.na(species))
+  of.species <- as.integer(species)[with.loading]
+  of.site <- as.integer(site)[with.loading]
+  factor.cols <- fit$objective$at(fit$par)$lap$pre$cols[map$n.base + seq_len(k)]
+  species_information <- function(now) {
+    w <- pmax(now$md$cur$w, 0)[with.loading]
+    scores <- matrix(now$md$cur$v[unlist(factor.cols)], ncol = k)[of.site, , drop = FALSE]
+    products <- rowsum(w * scores[, rep(seq_len(k), k), drop = FALSE] * scores[, rep(seq_len(k), each = k), drop = FALSE], of.species)
+    R <- lapply(seq_len(nrow(products)), function(j) chol(matrix(products[j, ], k) + diag(k) / fit$prior.sd^2))
+    list(w = w, scores = scores, R = R, logdet = 2 * sum(vapply(R, function(r) sum(log(diag(r))), 1)))
+  }
   value <- function(log.scale) {
     par <- par_at(exp(log.scale))
     now <- fit$objective$at(par)
     if (is.null(now$md)) return(Inf)
-    w <- pmax(now$md$cur$w, 0)
-    scores <- matrix(now$md$cur$v[unlist(now$lap$pre$cols[map$n.base + seq_len(k)])], ncol = k)[as.integer(site), , drop = FALSE]
-    logdet <- vapply(species.rows, function(rows) {
-      H <- crossprod(scores[rows, , drop = FALSE] * sqrt(w[rows])) + diag(k) / fit$prior.sd^2
-      as.numeric(determinant(H)$modulus)
-    }, 1)
-    fit$objective$fn(par) + 0.5 * sum(logdet)
+    fit$objective$fn(par) + 0.5 * species_information(now)$logdet
   }
-  best <- stats::nlminb(rep(0, k), value, lower = -5, upper = 2, control = list(rel.tol = 1e-7))
+  # its gradient: the log scale of a factor changes eta by a (its part of eta) at fixed random effects,
+  # which change by dv = M^-1 (D Z'g - Theta Z' Wt a) (see pglmm_laplace_curvature())
+  value_gradient <- function(log.scale) {
+    par <- par_at(exp(log.scale))
+    now <- fit$objective$at(par)
+    if (is.null(now$md)) return(rep(0, k))
+    of.objective <- colSums(matrix(fit$objective$gr(par)[idx] * par[idx], ncol = k))
+    setup <- now$lap$pre
+    current <- now$md$cur
+    theta.col <- abs(now$ss[seq_len(now$lap$nt)])[setup$term.of.col]
+    s2 <- if (now$lap$has.obs) now$ss[now$lap$nt + 1L]^2 else 0
+    denom <- 1 + s2 * current$w
+    information <- species_information(now)
+    a <- matrix(0, now$lap$n, k)
+    a[with.loading, ] <- matrix(par[idx], ncol = k)[of.species, ] * information$scores
+    rhs <- -theta.col * pglmm_sptmm(setup$Z, a * (current$w / denom))
+    for (l in seq_len(k)) rhs[factor.cols[[l]], l] <- rhs[factor.cols[[l]], l] + pglmm_sptmv(setup$Z, current$g)[factor.cols[[l]]]
+    dv <- pglmm_sparse_solve(now$md$L, setup, rhs)
+    dw.eta <- (if (is.function(current$dw)) current$dw() else current$dw) * (current$w > 0)
+    # (the scores times H_j^-1, by row)
+    H.inv <- t(vapply(information$R, function(r) as.vector(chol2inv(r)), numeric(k^2)))
+    if (k == 1L) H.inv <- t(H.inv)
+    solved <- vapply(seq_len(k), function(l) rowSums(information$scores * H.inv[of.species, (l - 1L) * k + seq_len(k), drop = FALSE]),
+                     numeric(length(with.loading)))
+    leverage <- rowSums(solved * information$scores)
+    of.logdet <- vapply(seq_len(k), function(l) {
+      dw <- (dw.eta * (a[, l] + pglmm_spmv(setup$Z, theta.col * dv[, l])) / denom)[with.loading]
+      d.scores <- matrix(dv[unlist(factor.cols), l], ncol = k)[of.site, , drop = FALSE]
+      sum(dw * leverage) + 2 * sum(information$w * rowSums(solved * d.scores))
+    }, 1)
+    of.objective + 0.5 * of.logdet
+  }
+  best <- stats::nlminb(rep(0, k), value, value_gradient, lower = -5, upper = 2, control = list(rel.tol = 1e-9))
   scale <- exp(best$par)
   list(par = par_at(scale), rotation = rotation, scale = scale, logLik = -best$objective - length(idx) * log(fit$prior.sd))
 }
@@ -455,6 +496,8 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
     map <- new$map
     lap <- pglmm_laplace_prep(new$setup, X, base$Y / unit.y, base$size, base$family, has.obs,
                               if (!is.null(base$offset)) base$offset / unit.y, wt = pglmm_laplace_wt(base), spec = spec)
+    # (the weights of gaussian models are constant: one factorization gives the mode)
+    lap$reuse.factor <- !gaussian
     no.loadings <- rep(0, map$n.loadings)
     first <- if (is.null(previous)) max(length(priors) - 1L, 1L) else max(match(previous$chosen$prior.sd, priors), min(3L, length(priors)))
     objective <- pglmm_latent_objective(lap, map, scale, priors[first])
@@ -469,74 +512,131 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
       c(list(c(start, pglmm_latent_start(mode0, species, site, k, size))), if (!is.null(warm) && latent$n.start > 1) list(warm),
         lapply(seq_len(n.random), function(i) c(start, stats::rnorm(map$n.loadings, 0, size))))
     })
-    # the optimizer works on parameters times the square roots of their approximate curvatures
-    # (from the weights of the observations: those of abundant species are much larger
-    # than those of rare ones, and the optimizer needed several times more iterations)
-    w <- pmax(mode0$cur$w, 0)
-    w.species <- as.vector(rowsum(w[!is.na(species)], as.integer(species)[!is.na(species)]))
     lower <- c(rep(-Inf, lap$p), rep(0, n.terms + lap$has.obs), if (lap$has.disp) lap$disp.lower, rep(-Inf, map$n.loadings))
+    with.loading <- which(!is.na(species))
     fit_prior <- function(prior.sd, starts) {
       objective <- pglmm_latent_objective(lap, map, scale, prior.sd)
-      curvature <- c(colSums(w * lap$X^2), rep(1, n.terms + lap$has.obs), rep(if (gaussian) 2 * lap$n else 1, lap$ndisp),
-                     rep(w.species + if (is.finite(prior.sd)) 1 / prior.sd^2 else 0, k))
-      unit <- 1 / sqrt(pmax(curvature, 1))
-      runs <- lapply(starts, function(par) {
-        tryCatch(stats::nlminb(par / unit, function(x) objective$fn(x * unit),
-                               function(x) objective$gr(x * unit) * unit, lower = lower / unit,
-                               control = list(iter.max = latent$maxit, eval.max = 2 * latent$maxit, rel.tol = 1e-9,
-                                              trace = as.integer(verbose))),
-                 error = function(e) NULL)
-      })
+      # the optimizer works on parameters times the square roots of their approximate curvatures at the
+      # start par: the average information (pglmm_laplace_curvature()) and, for the loadings, the
+      # weights of the observations of their species (those of abundant species are much larger
+      # than those of rare ones). Without them it needs several times more iterations
+      unit_at <- function(par) {
+        now <- objective$at(par)
+        if (is.null(now$md)) now <- objective$at(c(start, no.loadings))
+        w <- pmax(now$md$cur$w, 0)
+        information <- tryCatch(diag(pglmm_laplace_curvature(now$md, now$ss, now$lap, new.env(), fit.beta = FALSE, phi = now$phi)),
+                                error = function(e) NULL)
+        others <- if (is.null(information) || !all(is.finite(information))) {
+          c(colSums(w * lap$X^2), rep(1, n.terms + lap$has.obs + lap$ndisp))
+        } else {
+          # (over the parameters of the optimizer, and without the standard deviations of the
+          # factors, which are fixed)
+          information[-(lap$p + n.terms + seq_len(k))] *
+            c(rep(1, lap$p), 1 / scale, if (lap$has.obs) 2 * par[part$obs], rep(1, lap$ndisp))^2
+        }
+        of.loadings <- as.vector(rowsum(w[with.loading], as.integer(species)[with.loading])) + if (is.finite(prior.sd)) 1 / prior.sd^2 else 0
+        1 / sqrt(pmax(c(others, rep(of.loadings, k)), 1))
+      }
+      # (the search from another start stops when it is at the best solution found so far: about
+      # the same objective and the same linear predictor)
+      found <- NULL
+      runs <- vector("list", length(starts))
+      for (i in seq_along(starts)) {
+        unit <- unit_at(starts[[i]])
+        gradient <- function(x) {
+          if (!is.null(found) && abs(objective$fn(x * unit) - found$objective) < 0.5) {
+            now <- objective$at(x * unit)$md
+            if (!is.null(now) && sum(found$w * (now$cur$eta - found$eta)^2) < 1) {
+              stop(structure(class = c("phyr_same_solution", "error", "condition"), list(message = "same solution", call = NULL)))
+            }
+          }
+          objective$gr(x * unit) * unit
+        }
+        run <- tryCatch(stats::nlminb(starts[[i]] / unit, function(x) objective$fn(x * unit), gradient, lower = lower / unit,
+                                      control = list(iter.max = latent$maxit, eval.max = 2 * latent$maxit, rel.tol = 1e-9,
+                                                     trace = as.integer(verbose))),
+                        phyr_same_solution = function(e) replace(found, "par", list(found$par / unit)), error = function(e) NULL)
+        if (is.null(run)) next
+        run$par <- run$par * unit
+        runs[[i]] <- run
+        if (i < length(starts) && (is.null(found) || run$objective < found$objective)) {
+          current <- objective$at(run$par)$md$cur
+          found <- c(run[c("par", "objective", "convergence", "iterations", "evaluations", "message")],
+                     list(eta = current$eta, w = pmax(current$w, 0)))
+        }
+      }
       values <- vapply(runs, function(r) if (is.null(r)) Inf else r$objective, 1)
       if (!any(is.finite(values))) return(NULL)
       best <- runs[[which.min(values)]]
-      fit <- list(prior.sd = prior.sd, objective = objective, best = best, values = values, par = best$par * unit)
+      fit <- list(prior.sd = prior.sd, objective = objective, best = best, values = values, par = best$par)
       c(fit, list(rescaled = pglmm_latent_rescale(fit, map, species, site)))
     }
-    # the priors: from the first one to smaller and to larger values, until the marginal
-    # likelihood is so much lower than the best one that the prior has no weight (the
-    # same limit as for the intervals: log(0.02) = -3.9)
     fits <- vector("list", length(priors))
     fits[[first]] <- fit_prior(priors[first], starts)
     if (is.null(fits[[first]])) phyr_abort("The model with latent factors could not be fitted.")
     marginal <- rep(-Inf, length(priors))
     marginal[first] <- fits[[first]]$rescaled$logLik
+    list(k = k, lap = lap, part = part, lower = lower, first = first, fits = fits, marginal = marginal, chosen = fits[[first]],
+         without = without, start = starts[[1]], fit_prior = fit_prior, complete = FALSE)
+  }
+  # The model fitted (fit_factors()) with the other priors: from the first one to smaller and to larger
+  # values, until the marginal likelihood is so much lower than the best one that the prior
+  # has no weight (the same limit as for the intervals: log(0.02) = -3.9)
+  fit_other_priors <- function(fitted) {
+    if (fitted$complete) return(fitted)
+    first <- fitted$first
     for (side in list(rev(seq_len(first - 1L)), seq_along(priors)[-seq_len(first)])) {
-      near <- fits[[first]]$par
+      near <- fitted$fits[[first]]$par
       for (i in side) {
-        # (loadings of zero are a stationary point: not only from there)
-        fit <- fit_prior(priors[i], list(near, starts[[1]]))
+        # (loadings of zero are a stationary point: then not only from there)
+        small <- sqrt(mean(near[fitted$part$loadings]^2)) < 0.1 * priors[i]
+        fit <- fitted$fit_prior(priors[i], c(list(near), if (small) list(fitted$start)))
         if (is.null(fit)) next
-        fits[[i]] <- fit
-        marginal[i] <- fit$rescaled$logLik
+        fitted$fits[[i]] <- fit
+        fitted$marginal[i] <- fit$rescaled$logLik
         near <- fit$par
-        if (marginal[i] < max(marginal) - 4) break
+        if (fitted$marginal[i] < max(fitted$marginal) - 4) break
       }
     }
-    tried <- !vapply(fits, is.null, TRUE)
-    fits <- fits[tried]
-    marginal <- marginal[tried]
-    chosen <- fits[[if (length(fits) > 1) which.max(marginal) else 1L]]
-    list(k = k, lap = lap, part = part, lower = lower, fits = fits, marginal = marginal, chosen = chosen, without = without)
+    # (one prior given by the user can be infinite, without a marginal likelihood)
+    if (length(priors) > 1) fitted$chosen <- fitted$fits[[which.max(fitted$marginal)]]
+    fitted$complete <- TRUE
+    fitted
   }
 
   if (!is.null(latent$k)) {
     k <- latent$k
-    fitted <- fit_factors(k)
+    fitted <- fit_other_priors(fit_factors(k))
     factors <- NULL
   } else {
+    # One factor more until the marginal likelihood does not increase. When it changes by more than
+    # clear with the first prior, the other priors, which change it much less, are not needed
+    # for this decision
+    clear <- 10
+    # (a factor whose loadings are estimated as zero gives the same likelihood as without it, up
+    # to rounding errors: not a gain)
+    min.gain <- 0.01
     k.max <- min(latent$k.max, k.limit)
+    row_of <- function(fitted) data.frame(k = fitted$k, prior.sd = unit.y * fitted$chosen$prior.sd, logLik.marginal = max(fitted$marginal))
     fitted <- fit_factors(1L)
-    factors <- data.frame(k = 0:1, prior.sd = c(NA, unit.y * fitted$chosen$prior.sd),
-                          logLik.marginal = c(fitted$without, max(fitted$marginal)))
-    while (fitted$k < k.max && which.max(factors$logLik.marginal) == nrow(factors)) {
+    if (max(fitted$marginal) < fitted$without + clear) fitted <- fit_other_priors(fitted)
+    factors <- rbind(data.frame(k = 0L, prior.sd = NA, logLik.marginal = fitted$without), row_of(fitted))
+    supported <- max(fitted$marginal) > fitted$without + min.gain
+    while (supported && fitted$k < k.max) {
       more <- fit_factors(fitted$k + 1L, fitted)
-      factors <- rbind(factors, data.frame(k = more$k, prior.sd = unit.y * more$chosen$prior.sd, logLik.marginal = max(more$marginal)))
-      if (max(more$marginal) <= max(fitted$marginal)) break
+      if (more$marginal[more$first] < fitted$marginal[more$first] + clear) {
+        fitted <- fit_other_priors(fitted)
+        factors[nrow(factors), ] <- row_of(fitted)
+        if (more$marginal[more$first] > max(fitted$marginal) - clear) more <- fit_other_priors(more)
+      }
+      factors <- rbind(factors, row_of(more))
+      if (max(more$marginal) <= max(fitted$marginal) + min.gain) break
       fitted <- more
     }
+    fitted <- fit_other_priors(fitted)
     k <- fitted$k
-    if (which.max(factors$logLik.marginal) == 1L) {
+    factors[factors$k == k, ] <- row_of(fitted)
+    if (!supported) {
       phyr_inform("The data support no latent factors: the model with one factor is returned, with loadings close to zero.",
                   if (n.few > 0) paste0(" ", n.few, " species with loadings have less than 4 records, which can hide factors of the other species: see min.n of pglmm_latent()."))
     } else if (k == k.max && k.max < k.limit) {
@@ -547,8 +647,9 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
   lap <- fitted$lap
   part <- fitted$part
   lower <- fitted$lower
-  fits <- fitted$fits
-  marginal <- fitted$marginal
+  tried <- !vapply(fitted$fits, is.null, TRUE)
+  fits <- fitted$fits[tried]
+  marginal <- fitted$marginal[tried]
   chosen <- fitted$chosen
   weights <- if (length(fits) > 1) exp(marginal - max(marginal)) / sum(exp(marginal - max(marginal))) else 1
   prior.sd <- chosen$prior.sd
@@ -561,6 +662,7 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
   if (best$convergence != 0) {
     phyr_warn("The optimizer did not converge: ", best$message, ". Consider increasing maxit of pglmm_latent().")
   }
+  objective$precise()
   now <- objective$at(par)
   current <- now$md$cur
 
@@ -589,26 +691,32 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
     convcode = best$convergence, iterations = best$iterations, objectives = chosen$values, priors = priors, factors = factors,
     latent = latent, family = base$family, base = base, without.loadings = without.loadings,
     par = par, par.mode = chosen$par, lower = lower, objective = objective,
-    # (for the intervals of pglmm_associations(): the fits with the other priors)
+    # (for the intervals of pglmm_associations(): the fits with the other priors, on their
+    # principal axes, so that the simulated loadings do not depend on the rotation found)
     fits = lapply(which(weights > 0.02), function(i) {
       fits[[i]]$objective$clear()
-      list(par = fits[[i]]$par, objective = fits[[i]]$objective, rotation = fits[[i]]$rescaled$rotation,
+      raw <- matrix(fits[[i]]$par[part$loadings], ncol = k) %*% fits[[i]]$rescaled$rotation
+      raw <- raw %*% diag(apply(raw, 2, function(l) if (l[which.max(abs(l))] < 0) -1 else 1), k)
+      list(par = replace(fits[[i]]$par, part$loadings, raw), objective = fits[[i]]$objective,
            scale = fits[[i]]$rescaled$scale, weight = weights[i])
     })
   ), class = "pglmm_latent")
 }
 
 # The covariance matrix of the parameters at the mode par of the penalized likelihood
-# objective: the inverse of the Hessian (central differences of the gradient), without the
+# objective: the inverse of the Hessian (differences of the gradient, whose errors are
+# much smaller than those of the simulated intervals), without the
 # directions of the rotations of the k factors and the variances at zero (lower: the
 # lower bounds)
 pglmm_latent_vcov <- function(par, objective, lower, k) {
   free <- which(par > lower + 1e-3)
+  objective$precise()
   gr <- objective$gr
-  h <- 1e-4 * pmax(abs(par[free]), 1)
+  h <- 1e-5 * pmax(abs(par[free]), 1)
+  at.mode <- gr(par)
   H <- vapply(seq_along(free), function(i) {
     e <- replace(numeric(length(par)), free[i], h[i])
-    (gr(par + e) - gr(par - e))[free] / (2 * h[i])
+    (gr(par + e) - at.mode)[free] / h[i]
   }, numeric(length(free)))
   objective$clear()
   decomposition <- eigen((H + t(H)) / 2, symmetric = TRUE)
@@ -642,7 +750,7 @@ pglmm_latent_draws <- function(object, nsim) {
     root <- decomposition$vectors %*% (sqrt(pmax(decomposition$values, 0)) * t(decomposition$vectors))
     for (draw in which(of.fit == i)) {
       loadings <- matrix(fit$par[idx] + root %*% stats::rnorm(length(idx)), ncol = k)
-      out[, , draw] <- object$unit.y * loadings %*% fit$rotation %*% diag(fit$scale, k)
+      out[, , draw] <- object$unit.y * loadings %*% diag(fit$scale, k)
     }
   }
   out
@@ -652,7 +760,7 @@ pglmm_latent_draws <- function(object, nsim) {
 #' @param object,x A model fitted with `latent`.
 #' @param conf.int Whether to compute intervals of the covariances and correlations, from
 #'   simulated loadings (normal approximation, averaged over the standard deviations of the
-#'   prior that the data support). This takes several times longer than the fit with
+#'   prior that the data support). This can take as long as the fit with
 #'   hundreds of species.
 #' @param level The level of the intervals.
 #' @param nsim The number of simulated loadings.

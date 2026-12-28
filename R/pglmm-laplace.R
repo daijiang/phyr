@@ -173,13 +173,23 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
   w.L <- NULL
   modified <- FALSE
   cols.X <- seq_len(p)
+  # With lap$reuse.factor (latent factors), the first steps use the factorization of the previous
+  # evaluation (previous), of other parameters, as long as they converge fast: most
+  # evaluations then only need the factorization at the mode
+  previous <- isTRUE(lap$reuse.factor) && !fit.beta && !is.null(state$L) && all(state$w.L > 0)
+  if (previous) {
+    L <- state$L
+    w <- state$w.L
+    denom <- 1 + s2 * w
+    w.tilde <- w / denom
+  }
   for (iteration in 0:maxit) {
-    reuse <- FALSE
-    if (!is.null(w.L) && !modified && dec.old < 1e-2 && all(current$w > 0)) {
+    reuse <- previous
+    if (!is.null(w.L) && !modified && all(current$w > 0)) {
       change <- max(abs(current$w / w.L - 1))
       # (at most about 3 chord steps to go: the decrement decreases with the
-      # square of the error)
-      reuse <- change < 1e-8 || log(tol / dec.old) / (2 * log(change)) < 3
+      # square of the error; the weights of gaussian models do not change)
+      reuse <- change < 1e-8 || (dec.old < 1e-2 && log(tol / dec.old) / (2 * log(change)) < 3)
     }
     if (!reuse) {
       w <- current$w
@@ -233,6 +243,15 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
     # Newton decrement: the step times the gradient of the log joint density
     newton.dec <- sum((dA + do) * res) - sum(dv * current$Qv) -
       (if (s2 > 0) sum(do * current$o) / s2 else 0)
+    if (previous && newton.dec >= tol) {
+      # (too slow with the previous factorization, from the ratio of the last two decrements)
+      rate <- newton.dec / dec.old
+      if (!is.finite(newton.dec) || (iteration > 0 && (rate > 0.3 || log(tol / newton.dec) / log(rate) > 6))) {
+        previous <- FALSE
+        dec.old <- Inf
+        next
+      }
+    }
     if (!is.finite(newton.dec)) break
     # converged, or no more progress (rounding errors)
     if (newton.dec < tol || (newton.dec < 1e-12 && newton.dec > 0.5 * dec.old)) {
@@ -257,6 +276,11 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
       if (step < 1e-10) break
     }
     if (step < 1e-10) {
+      if (previous) {
+        previous <- FALSE
+        dec.old <- Inf
+        next
+      }
       converged <- newton.dec < 1e-8
       break
     }
@@ -279,6 +303,10 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
       R <- theta.col * pglmm_sptmm(Z, w.tilde.X)
       G <- crossprod(X, w.tilde.X) - crossprod(R, pglmm_sparse_solve(L, setup, R))
     }
+  }
+  if (isTRUE(lap$reuse.factor)) {
+    state$L <- L
+    state$w.L <- current$w
   }
   logdetK <- if (isTRUE(setup$ldl)) {
     sum(log(abs(Matrix::diag(L))))
@@ -378,6 +406,7 @@ pglmm_laplace_reset <- function(state) {
   state$theta <- NULL
   state$eta <- NULL
   state$path <- NULL
+  state$L <- NULL
 }
 
 # M = Q / s2 + Z' W Z of pglmm_laplace_mode() for the weights w of the

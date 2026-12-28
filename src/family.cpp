@@ -497,3 +497,36 @@ List family_zi_obs_cpp(int kind, const NumericVector& eta, const NumericVector& 
   return List::create(_["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = logp, _["lz"] = outl, _["gz"] = gz,
                       _["wz"] = wz, _["ls"] = ls, _["gs"] = gs, _["ws"] = ws);
 }
+
+// The binomial family with a probit link, at eta (see pglmm_family_binomial()): only the
+// tail(s) of the normal distribution that the data of a record need
+// [[Rcpp::export]]
+List family_probit_cpp(const NumericVector& eta, const NumericVector& y, const NumericVector& size) {
+  const R_xlen_t n = eta.size();
+  if (y.size() != n || size.size() != n) stop("family_probit: different lengths");
+  NumericVector m(no_init(n)), g(no_init(n)), w(no_init(n)), dw(no_init(n));
+  const double eps = std::numeric_limits<double>::epsilon();
+  long double logp = 0;
+  for (R_xlen_t i = 0; i < n; ++i) {
+    const double e = eta[i], fail = size[i] - y[i];
+    const double log_dens = -(M_LN_SQRT_2PI + 0.5 * e * e);
+    double r = 0, s = 0, lp = 0, lq = 0;
+    if (y[i] > 0) {
+      lp = R::pnorm(e, 0.0, 1.0, 1, 1);
+      r = std::exp(log_dens - lp);
+      logp += y[i] * lp;
+    }
+    if (fail > 0) {
+      lq = R::pnorm(e, 0.0, 1.0, 0, 1);
+      s = std::exp(log_dens - lq);
+      logp += fail * lq;
+    }
+    const double prob = y[i] > 0 ? std::exp(lp) : (fail > 0 ? -std::expm1(lq) : R::pnorm(e, 0.0, 1.0, 1, 0));
+    m[i] = size[i] * std::min(std::max(prob, eps), 1 - eps);
+    const double gi = y[i] * r - fail * s, q2 = y[i] * r * r + fail * s * s;
+    g[i] = gi;
+    w[i] = q2 + e * gi;
+    dw[i] = -(2 * y[i] * r * r * r - 2 * fail * s * s * s + 3 * e * q2 + (e * e - 1) * gi);
+  }
+  return List::create(_["m"] = m, _["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = static_cast<double>(logp));
+}

@@ -255,3 +255,41 @@ NumericMatrix unprune_tree_cpp(const IntegerVector& parent, const NumericVector&
   if (i != node.size()) stop("unprune_tree: the nodes are not sorted by site");
   return out;
 }
+
+// Latent factors (pglmm_latent_update()): the products x[a] * x[b] of pairs of values of Z, at
+// their positions (all the indices start at 1)
+// [[Rcpp::export]]
+NumericVector latent_products_cpp(const NumericVector& x, const IntegerVector& a, const IntegerVector& b,
+                                  const IntegerVector& position) {
+  const R_xlen_t n = a.size();
+  if (b.size() != n || position.size() != n) stop("latent_products: different lengths");
+  NumericVector out(n);
+  for (R_xlen_t i = 0; i < n; ++i) out[position[i] - 1] = x[a[i] - 1] * x[b[i] - 1];
+  return out;
+}
+
+// Gradient over the loadings (pglmm_latent_grad()): the sums over the values of Z that are
+// loadings of u_i v_c + g_i lambda_c, minus those over the pairs of values of the
+// same row of wt_i Minv theta z (all the indices start at 1)
+// [[Rcpp::export]]
+NumericVector latent_grad_cpp(int n_loadings, const IntegerVector& loading, const IntegerVector& row,
+                              const IntegerVector& col, const NumericVector& u, const NumericVector& v,
+                              const NumericVector& g, const NumericVector& lambda,
+                              const IntegerVector& pair_loading, const IntegerVector& pair_other,
+                              const IntegerVector& pair_entry, const IntegerVector& pair_row,
+                              const IntegerVector& pair_term, const NumericVector& wt, const NumericVector& Minv,
+                              const NumericVector& theta, const NumericVector& x) {
+  NumericVector out(n_loadings);
+  const R_xlen_t n = loading.size(), n_pairs = pair_loading.size();
+  if (row.size() != n || col.size() != n || pair_other.size() != n_pairs || pair_entry.size() != n_pairs ||
+      pair_row.size() != n_pairs || pair_term.size() != n_pairs) stop("latent_grad: different lengths");
+  for (R_xlen_t i = 0; i < n; ++i) {
+    const int r = row[i] - 1, c = col[i] - 1;
+    out[loading[i] - 1] += u[r] * v[c] + g[r] * lambda[c];
+  }
+  for (R_xlen_t i = 0; i < n_pairs; ++i) {
+    out[pair_loading[i] - 1] -= wt[pair_row[i] - 1] * Minv[pair_entry[i] - 1] * theta[pair_term[i] - 1] *
+      x[pair_other[i] - 1];
+  }
+  return out;
+}
