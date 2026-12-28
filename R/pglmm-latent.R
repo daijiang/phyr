@@ -60,10 +60,16 @@
 #' the correlations are 1 or -1, whatever the data: use the covariances.
 #'
 #' Available for `bayes = FALSE` and `REML = FALSE`, for gaussian models (whose likelihood is
-#' exact) and the families fitted with the Laplace approximation, without nested, spatial or
-#' temporal terms, repulsion, `samp_var` or `ziformula`. Gaussian models have the same residual
+#' exact) and the families fitted with the Laplace approximation, with nested terms (e.g.
+#' `(1 | sp__@site)`) but without spatial or temporal terms, repulsion, `samp_var` or `ziformula`. Gaussian models have the same residual
 #' variance for all species: standardize the response of each species if their scales
 #' differ.
+#'
+#' With a nested term `(1 | sp__@site)`, the covariance matrix of the species of a site is the
+#' sum of a part that follows the phylogeny (closely related species occur together) and of
+#' \eqn{\Omega}{Omega}, the associations that the phylogeny does not explain. If related species
+#' occur together, include this term: without it, the factors describe that pattern too, and
+#' `k` is often too large.
 #'
 #' @param formula A formula `~ species | site`: the variable with loadings, and
 #'   that with scores.
@@ -189,19 +195,29 @@ pglmm_latent_records <- function(base, species) {
   )
 }
 
-# The setup (pglmm_sparse_setup()) of the terms of the fit base and of k factors, and the
+# The random terms of the fit base (Z, Q, logdetQ, aux), and a function that gives all the random
+# effects of the fit from those of these terms. Nested terms of a phylogeny with incomplete data
+# are estimated with the trees of the species of each site (pglmm_prune_terms()), as in base
+pglmm_latent_terms <- function(base) {
+  pre <- base$sparse$pre
+  if (isTRUE(base$sparse$reduced)) {
+    reduced <- pglmm_field_restore_reduced(base, start = "fit")
+    if (is.null(reduced)) phyr_abort("internal error: the terms of the fit could not be restored")
+    return(list(terms = lapply(reduced$terms, function(z) z[c("Z", "Q", "logdetQ", "aux")]),
+                expand = function(u) pglmm_field_expand(u, reduced$setup, pre, list(), reduced$terms)))
+  }
+  if (is.null(pre$parts)) phyr_abort("internal error: the fit has no parts of its setup")
+  terms <- lapply(seq_along(pre$parts), function(t) {
+    z <- pre$parts[[t]]
+    list(Z = pre$Z[, pre$cols[[t]], drop = FALSE], Q = z$Q, logdetQ = z$logdetQ, aux = z$aux)
+  })
+  list(terms = terms, expand = identity)
+}
+
+# The setup (pglmm_sparse_setup()) of the random terms parts (pglmm_latent_terms()) and of k factors, and the
 # positions of the loadings in its matrices. species: NA for the rows of the species without
 # loadings, which have no values in the columns of the factors
-pglmm_latent_setup <- function(base, X, species, site, k) {
-  pre <- base$sparse$pre
-  parts <- if (is.null(pre$parts)) {
-    phyr_abort("internal error: the fit has no parts of its setup")
-  } else {
-    lapply(seq_along(pre$parts), function(t) {
-      z <- pre$parts[[t]]
-      list(Z = pre$Z[, pre$cols[[t]], drop = FALSE], Q = z$Q, logdetQ = z$logdetQ, aux = z$aux)
-    })
-  }
+pglmm_latent_setup <- function(parts, X, species, site, k) {
   n <- length(species)
   n.site <- nlevels(site)
   # (values of one, for the pattern)
@@ -352,7 +368,9 @@ pglmm_latent_start <- function(mode, species, site, k, size) {
 #   log posterior(Lambda diag(c)) - sum_j log|F' W_j F + I / prior.sd^2| / 2,
 # with the scores F and weights W_j (of species j) at the mode for these loadings. Returns
 # the parameters with these loadings, the rotation and the scales, and the
-# approximate log marginal likelihood (up to a constant).
+# approximate log marginal likelihood (up to a constant). (Weights that also include the
+# variance of the nested terms gave false factors in 4 of 24 simulated data sets without
+# factors, these weights in none, with similar estimates and intervals.)
 pglmm_latent_rescale <- function(fit, map, species, site) {
   k <- map$k
   idx <- fit$objective$part$loadings
@@ -382,13 +400,12 @@ pglmm_latent_rescale <- function(fit, map, species, site) {
 # Adds the latent factors latent (pglmm_latent()) to the fitted model base
 pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
   gaussian <- identical(base$engine, "sparse_gaussian")
-  if (!(gaussian || identical(base$engine, "laplace")) || isTRUE(base$sparse$reduced) || length(base$sparse$fields)) {
+  if (!(gaussian || identical(base$engine, "laplace")) || length(base$sparse$fields)) {
     phyr_abort("Latent factors are only available for gaussian models with the sparse code (without samp_var) and with the ",
                "Laplace approximation, without spatial or temporal terms.")
   }
-  if (any(vapply(base$sparse$terms, function(z) isTRUE(z$nested), TRUE)) ||
-      any(vapply(base$sparse$pre$parts, function(z) length(z$aux) > 0, TRUE))) {
-    phyr_abort("Latent factors are not available with nested terms (e.g. (1 | sp__@site)) or repulsion yet.")
+  if (any(vapply(base$sparse$pre$parts, function(z) length(z$aux) > 0, TRUE))) {
+    phyr_abort("Latent factors are not available with repulsion yet.")
   }
   for (v in c(latent$species, latent$site)) {
     if (!v %in% names(base$data)) phyr_abort("The variable ", v, " of pglmm_latent() is not in data.")
@@ -406,6 +423,7 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
     phyr_abort("The number of latent factors (k = ", max(latent$k, 1), ") should be less than the numbers of species ",
                if (length(without.loadings)) "with loadings ", "(", nlevels(species), ") and sites (", nlevels(site), ").")
   }
+  base.terms <- pglmm_latent_terms(base)
   # gaussian models: fitted to the response divided by the residual standard deviation without
   # factors (unit.y), so that the starting values and the priors do not depend on its units
   unit.y <- if (gaussian) sqrt(as.numeric(base$s2resid)) else 1
@@ -419,7 +437,7 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
   } else {
     latent$prior.sd / unit.y
   }
-  n.terms <- length(base$sparse$pre$parts)
+  n.terms <- length(base.terms$terms)
   scale <- sqrt(unname(base$sparse$sf[seq_len(n.terms)]))
 
   # from the estimates without factors, with the variances away from zero, where the
@@ -433,7 +451,7 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
 
   # The model with k factors. previous: that with k - 1 factors, if fitted
   fit_factors <- function(k, previous = NULL) {
-    new <- pglmm_latent_setup(base, X, species, site, k)
+    new <- pglmm_latent_setup(base.terms$terms, X, species, site, k)
     map <- new$map
     lap <- pglmm_laplace_prep(new$setup, X, base$Y / unit.y, base$size, base$family, has.obs,
                               if (!is.null(base$offset)) base$offset / unit.y, wt = pglmm_laplace_wt(base), spec = spec)
@@ -565,9 +583,9 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
     logLik = now$ll - (if (gaussian) lap$n * log(unit.y) else 0), penalty = objective$penalty(loadings),
     prior.sd = prior.sd * unit.y, unit.y = unit.y,
     # (the free parameters of the loadings, without the rotations)
-    df = length(par) - k * (k - 1) / 2, nobs = lap$n, eta = unit.y * current$eta, u = unit.y * unname(c(
+    df = length(par) - k * (k - 1) / 2, nobs = lap$n, eta = unit.y * current$eta, u = unit.y * unname(as.vector(base.terms$expand(
       (par[part$theta] / scale)[now$lap$pre$term.of.col[now$lap$pre$term.of.col <= n.terms]] *
-        current$v[now$lap$pre$term.of.col <= n.terms])),
+        current$v[now$lap$pre$term.of.col <= n.terms]))),
     convcode = best$convergence, iterations = best$iterations, objectives = chosen$values, priors = priors, factors = factors,
     latent = latent, family = base$family, base = base, without.loadings = without.loadings,
     par = par, par.mode = chosen$par, lower = lower, objective = objective,
@@ -694,7 +712,8 @@ predict.pglmm_latent <- function(object, newdata = NULL, type = c("link", "respo
     base$B[] <- object$B
     base$sparse$u <- object$u
     base$sparse$theta[] <- sqrt(object$s2[seq_along(base$sparse$theta)] / (if (is.null(object$s2resid)) 1 else object$s2resid))
-    base$ss[] <- sqrt(c(object$s2, object$s2resid))
+    # (gaussian models: relative to the residual standard deviation, except this one)
+    base$ss[] <- if (is.null(object$s2resid)) sqrt(object$s2) else c(base$sparse$theta, sqrt(object$s2resid))
     eta <- stats::predict(base, newdata = newdata, type = "link", allow.new.levels = TRUE)
     eta <- as.numeric(if (is.data.frame(eta)) eta[[1]] else as.matrix(eta)[, 1])
     sp <- match(as.character(newdata[[object$latent$species]]), rownames(object$loadings))

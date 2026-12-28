@@ -175,6 +175,74 @@ test_that("one factor: the correlations are not informative", {
   expect_equal(abs(range(a$cor)), c(1, 1))
 })
 
+test_that("nested terms with latent factors", {
+  b <- latent_data(8, m = 8, n = 25)
+  phy.site <- ape::rcoal(25, tip.label = levels(b$d$site))
+  chol.phy <- t(chol(ape::vcv(b$phy, corr = TRUE)))
+  set.seed(8)
+  nested <- as.vector(chol.phy %*% matrix(rnorm(200, 0, 0.6), 8))
+  signal <- 0.3 + nested + b$loadings[b$d$sp, 1] * rnorm(25)[b$d$site]
+  b$d$count <- rpois(200, exp(signal))
+  b$d$value <- 3 * (signal + rnorm(200, 0, 0.4))
+  d <- b$d[-c(3, 50:60, 190), ]
+  fit <- function(formula, family, ...) {
+    qpglmm(formula, data = d, family = family, cov_ranef = list(sp = b$phy, site = phy.site), add.obs.re = FALSE, ...)
+  }
+  for (family in c("gaussian", "poisson")) {
+    for (term in c("(1 | sp__@site)", "(1 | sp__@site) + (1 | sp@site__)")) {
+      formula <- as.formula(paste(if (family == "gaussian") "value" else "count", "~ x + (1 | sp) +", term))
+      # equal loadings: a random intercept of the sites
+      with.site <- fit(update(formula, . ~ . + (1 | site)), family)
+      m <- fit(formula, family, latent = pglmm_latent(~ sp | site, k = 1, prior.sd = 0.6 * if (family == "gaussian") 3 else 1, n.start = 1))
+      part <- m$objective$part
+      s2 <- c(with.site$s2r, with.site$s2n)
+      par <- m$par
+      par[part$beta] <- solve(pglmm_x_cond(with.site$X)$A, with.site$B[, 1]) / m$unit.y
+      par[part$theta] <- sqrt(s2[names(m$s2)] * m$base$sparse$sf) / m$unit.y
+      if (family == "gaussian") par[part$phi] <- log(sqrt(with.site$s2resid) / m$unit.y)
+      par[part$loadings] <- sqrt(s2["1|site"]) / m$unit.y
+      expect_equal(m$objective$at(par)$ll - nrow(d) * log(m$unit.y), with.site$logLik, tolerance = 1e-8)
+      set.seed(1)
+      par <- m$par + rnorm(length(m$par), 0, 0.03)
+      par[part$theta] <- 0.4
+      numeric.gradient <- vapply(seq_along(par), function(i) {
+        e <- replace(numeric(length(par)), i, 1e-4)
+        (m$objective$fn(par + e) - m$objective$fn(par - e)) / 2e-4
+      }, 1)
+      expect_equal(m$objective$gr(par), numeric.gradient, tolerance = 1e-5)
+      expect_equal(predict(m, newdata = d), m$eta, tolerance = 1e-7)
+    }
+  }
+
+  # gaussian: the predictions of cells that are not in the data are their conditional means
+  # (the second time with many missing cells and more species: the nested term is estimated with
+  # the trees of the species of each site)
+  big <- latent_data(9, m = 20, n = 40)
+  big$d$value <- big$d$x + as.vector(t(chol(ape::vcv(big$phy, corr = TRUE))) %*% matrix(rnorm(800), 20)) +
+    big$loadings[big$d$sp, 1] * rnorm(40)[big$d$site] + rnorm(800, 0, 0.4)
+  cases <- list(list(data = b$d, phy = b$phy, rows = setdiff(1:200, c(3, 50:60, 190))),
+                list(data = big$d, phy = big$phy, rows = sort(sample(800, 250))))
+  for (case in cases) {
+    d <- case$data[case$rows, ]
+    held.out <- case$data[-case$rows, ]
+    m <- qpglmm(value ~ x + (1 | sp) + (1 | sp__@site), data = d, cov_ranef = list(sp = case$phy),
+                latent = pglmm_latent(~ sp | site, k = 1, prior.sd = 1))
+    expect_identical(isTRUE(m$base$sparse$reduced), nrow(case$data) == 800)
+    expect_equal(predict(m, newdata = d), m$eta, tolerance = 1e-7)
+    both <- rbind(d, held.out)
+    sp <- as.character(both$sp)
+    same.site <- outer(as.character(both$site), as.character(both$site), "==")
+    covariance <- m$s2["1|sp"] * outer(sp, sp, "==") +
+      same.site * (m$s2["1|sp__@site"] * ape::vcv(case$phy, corr = TRUE)[sp, sp] + tcrossprod(m$loadings)[sp, sp])
+    old <- seq_len(nrow(d))
+    fixed <- m$B[1] + m$B[2] * both$x
+    V <- covariance[old, old] + diag(m$s2resid, length(old))
+    expected <- fixed[-old] + covariance[-old, old] %*% solve(V, d$value - fixed[old])
+    expect_gt(m$s2["1|sp__@site"], 0.1)
+    expect_equal(predict(m, newdata = held.out), as.vector(expected), tolerance = 1e-5)
+  }
+})
+
 test_that("errors for what latent factors do not support", {
   b <- latent_data()
   fit <- function(..., formula = y ~ x + (1 | sp), latent = pglmm_latent(~ sp | site), family = "poisson") {
@@ -192,7 +260,8 @@ test_that("errors for what latent factors do not support", {
   expect_error(quiet(pglmm(y ~ x + (1 | sp), data = b$d, samp_var = v, latent = pglmm_latent(~ sp | site))), "samp_var")
   expect_error(fit(latent = pglmm_latent(~ sp | plot)), "not in data")
   expect_error(fit(latent = pglmm_latent(~ sp | site, k = 8)), "less than")
-  expect_error(fit(formula = y ~ x + (1 | sp@site), family = "nbinomial"), "nested")
+  expect_error(quiet(pglmm(y ~ x + (1 | sp__) + (1 | sp__@site), data = b$d, family = "poisson", cov_ranef = list(sp = b$phy),
+                           repulsion = TRUE, latent = pglmm_latent(~ sp | site))), "repulsion")
   expect_error(pglmm_associations(1), "latent")
 })
 

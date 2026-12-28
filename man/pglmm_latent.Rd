@@ -112,10 +112,16 @@ rotated): interpret \code{pglmm_associations()} rather than single loadings. Wit
 the correlations are 1 or -1, whatever the data: use the covariances.
 
 Available for \code{bayes = FALSE} and \code{REML = FALSE}, for gaussian models (whose likelihood is
-exact) and the families fitted with the Laplace approximation, without nested, spatial or
-temporal terms, repulsion, \code{samp_var} or \code{ziformula}. Gaussian models have the same residual
+exact) and the families fitted with the Laplace approximation, with nested terms (e.g.
+\code{(1 | sp__@site)}) but without spatial or temporal terms, repulsion, \code{samp_var} or \code{ziformula}. Gaussian models have the same residual
 variance for all species: standardize the response of each species if their scales
 differ.
+
+With a nested term \code{(1 | sp__@site)}, the covariance matrix of the species of a site is the
+sum of a part that follows the phylogeny (closely related species occur together) and of
+\eqn{\Omega}{Omega}, the associations that the phylogeny does not explain. If related species
+occur together, include this term: without it, the factors describe that pattern too, and
+\code{k} is often too large.
 }
 \examples{
 \donttest{
