@@ -420,10 +420,11 @@ test_that("pglmm_boot_LRT(): refits that do not converge are fitted again, or co
   m1 <- fit(f1, maxit = 1)
   m0 <- fit(f0, maxit = 1)
   expect_true(m1$convcode != 0)
+  old <- options(phyr.fast_refit = TRUE)
+  on.exit(options(old))
   for (fast in c(TRUE, FALSE)) {
-    withr::with_options(list(phyr.fast_refit = fast), {
-      b1 <- pglmm_boot_LRT(m1, m0, nsim = 5, seed = 1)
-    })
+    options(phyr.fast_refit = fast)
+    b1 <- pglmm_boot_LRT(m1, m0, nsim = 5, seed = 1)
     expect_equal(b1$n.failed, 0)
     expect_true(all(is.finite(b1$stat.sim)))
   }
