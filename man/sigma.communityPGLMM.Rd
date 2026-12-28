@@ -23,8 +23,8 @@ A number.
 \code{bayes = TRUE}). For Gamma models it is the square root of the dispersion
 (\code{1 / shape}, as \code{sigma()} of \code{\link[lme4:glmer]{lme4::glmer()}} and \code{glmmTMB}). As \code{sigma()} of
 \code{glmmTMB}, it is the dispersion parameter \code{theta} of negative binomial models
-(also zero-inflated ones) and the precision parameter \code{phi} of beta and
-beta-binomial models; 1 for binomial and poisson models and their
+(also zero-inflated ones) and the precision parameter \code{phi} of beta, ordered beta
+and beta-binomial models; 1 for binomial and poisson models and their
 zero-inflated versions (no dispersion parameter).
 The probability of zero inflation \code{zi} is not part of \code{sigma()}.
 }

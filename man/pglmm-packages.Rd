@@ -50,7 +50,9 @@ marginaleffects accepts only the model classes it knows: until it knows
 those of phyr, set \code{options(marginaleffects_model_classes = "communityPGLMM")}
 before using it with \code{pglmm()} models. For zero-inflated models fitted with \code{bayes = FALSE}, the
 standard errors include the uncertainty of the coefficients of zero inflation (named \code{zi~x}, as in
-\code{confint()}).
+\code{confint()}), and for ordered beta models, that of the cutpoints. emmeans (\code{type = "response"})
+gives the mean \code{mu} of the beta distribution of ordered beta models, not the mean of the response with
+its values of 0 and 1, which marginaleffects, ggeffects and \code{predict(type = "response")} give.
 
 Other packages that work with these models, through \code{coef()}, \code{vcov()},
 \code{terms()}, \code{model.matrix()}, \code{logLik()}, \code{nobs()} and \code{update()}: Wald tests

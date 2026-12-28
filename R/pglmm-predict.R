@@ -311,8 +311,8 @@ residuals.communityPGLMM <- function(
       response = y - resp.mean,
       pearson = (y - resp.mean) / sqrt(pglmm_response_var(fam, mu, wt, value, spec$family, zi.family)),
       working = {
-        if (zi.family) {
-          phyr_abort("no working residuals for zero-inflated families")
+        if (!is.null(spec$response)) {
+          phyr_abort("no working residuals for ", if (zi.family) "zero-inflated" else "ordered beta", " families")
         }
         (y - mu) / fam$mu.eta(fam$linkfun(mu))
       }
@@ -341,9 +341,10 @@ pglmm_obs_names <- function(object, x) {
 #' @param \dots Additional arguments passed to [pglmm_predicted_values()] for
 #'   gaussian models fitted with `bayes = FALSE` (e.g. `gaussian.pred`).
 #' @return Fitted values: the means of the response, i.e. mu, the inverse link of
-#'   the linear predictor (for binomial models, the probabilities of success), and
-#'   for the zero-inflated families \eqn{(1 - zi) \mu}{(1 - zi) mu}, the mean of the
-#'   zero-inflated distribution.
+#'   the linear predictor (for binomial models, the probabilities of success), for
+#'   the zero-inflated families \eqn{(1 - zi) \mu}{(1 - zi) mu}, the mean of the
+#'   zero-inflated distribution, and for ordered beta models, the mean of the response
+#'   with its values of 0 and 1.
 #' @examples
 #' # community data: presence or absence of each species at each site
 #' dat <- data.frame(
@@ -699,6 +700,10 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   # the mean of zero-inflated models, (1 - zi) mu: its standard errors by the
   # delta method, with the uncertainty of zi and its covariance with the fixed
   # effects, and the intervals from those of its log (positive)
+  # (the mean of ordered beta models depends on the cutpoints too)
+  if (want.se && type == "response" && identical(object$family, "ordbeta")) {
+    return(pglmm_predict_ordbeta(object, newX$X, eta, se, fit, isTRUE(se.fit), interval, level))
+  }
   zi.joint <- if (want.se && type == "response") pglmm_zi_joint(object, newdata, newX$X)
   if (!is.null(zi.joint)) {
     spec <- pglmm_family_spec(object$family)
@@ -725,6 +730,33 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   if (!isTRUE(se.fit)) return(fit)
   if (type == "response") se <- se * abs(pglmm_mu_eta(object, eta, newdata))
   list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
+}
+
+# predict(type = "response") with standard errors or intervals of ordered beta models: by the
+# delta method for the mean of y, a function of the linear predictor eta (standard errors se)
+# and of the cutpoints, with their covariance matrix (cut.cov) and their covariances with
+# the fixed effects (cut.Bcov; without them, e.g. if the Hessian failed, the uncertainty of
+# eta only). The intervals are from the logit of the mean.
+pglmm_predict_ordbeta <- function(object, X, eta, se, fit, se.fit, interval, level) {
+  value <- pglmm_disp_value(object)
+  at <- pglmm_ordbeta_mean(eta, value)
+  v <- (at$d.eta * se)^2
+  if (!is.null(object$cut.Bcov) && !anyNA(object$cut.cov)) {
+    d.cut <- at$d.cut[, is.finite(value[2:3]), drop = FALSE]
+    # (the covariances with X b as its variances, see pglmm_fixed_var())
+    scaled <- object$B.cov.scaled
+    XC <- if (is.null(scaled$zi)) X %*% object$cut.Bcov else (X %*% scaled$A) %*% scaled$zi
+    v <- v + rowSums((d.cut %*% object$cut.cov) * d.cut) + 2 * at$d.eta * rowSums(XC * d.cut)
+  }
+  se.mean <- sqrt(pmax(as.vector(v), 0))
+  if (interval == "confidence") {
+    z <- stats::qnorm(1 - (1 - level) / 2)
+    logit <- log(at$mean) - log(at$complement)
+    se.logit <- se.mean / (at$mean * at$complement)
+    fit <- cbind(fit, lower = stats::plogis(logit - z * se.logit), upper = stats::plogis(logit + z * se.logit))
+  }
+  if (!se.fit) return(fit)
+  list(fit = fit, se.fit = stats::setNames(se.mean, rownames(fit)))
 }
 
 # Variances of X b, for the rows of X (bayes = FALSE), from the covariance matrix
@@ -930,6 +962,7 @@ pglmm_quantile <- function(x, p) if (anyNA(x)) NA_real_ else stats::quantile(x, 
 pglmm_mu_eta <- function(object, eta, newdata = NULL) {
   spec <- pglmm_family_spec(object$family)
   link <- if (is.null(spec)) "identity" else spec$link
+  if (identical(object$family, "ordbeta")) return(pglmm_ordbeta_mean(eta, pglmm_disp_value(object))$d.eta)
   # (zero-inflated families: times 1 - zi)
   pglmm_response_mean(object, stats::make.link(link)$mu.eta(eta), spec, newdata)
 }

@@ -42,6 +42,8 @@
 #     "theta"), label = for the summary, value = function(phi) giving it,
 #     phi = its inverse, lower = lower bound of phi)
 #   check(Y, size): stops if the response is not valid for the family
+#   for_response(Y): the family spec without the parameters that the response Y does not
+#     determine (the cutpoints of "ordbeta"; NULL: always the same parameters)
 #   start(formula, data, X, Y, size, offset): starting values list(B, phi)
 #     (phi NULL without dispersion), from glm()
 #   glm.family(value): stats family object (deviance residuals, family()),
@@ -52,6 +54,7 @@
 # inflation in the reported dispersion value (a vector: one per observation
 # with ziformula), response(mu, value), the mean of y, and laplace(Y, size,
 # wt, Zz), with Zz the model matrix of a ziformula (NULL: a constant zi).
+# "ordbeta" has response(mu, value) too.
 
 # family spec of a family name (NULL for gaussian and unknown families)
 pglmm_family_spec <- function(family) {
@@ -60,6 +63,7 @@ pglmm_family_spec <- function(family) {
     binomial = pglmm_family_binomial(pglmm_family_link(family, "logit")),
     betabinomial = pglmm_family_betabinomial(),
     beta = pglmm_family_beta(),
+    ordbeta = pglmm_family_ordbeta(),
     zeroinflated.poisson = pglmm_family_zi("poisson"),
     zeroinflated.nbinomial = pglmm_family_zi("nbinomial"),
     zeroinflated.binomial = pglmm_family_zib(),
@@ -77,9 +81,9 @@ pglmm_family_spec <- function(family) {
 }
 
 # families fitted with method = "Laplace", and those fitted only with it
-pglmm_laplace_families <- c("binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta",
+pglmm_laplace_families <- c("binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta", "ordbeta",
                             "zeroinflated.poisson", "zeroinflated.nbinomial", "zeroinflated.binomial")
-pglmm_laplace_only_families <- c("nbinomial", "Gamma", "betabinomial", "beta", "zeroinflated.poisson",
+pglmm_laplace_only_families <- c("nbinomial", "Gamma", "betabinomial", "beta", "ordbeta", "zeroinflated.poisson",
                                  "zeroinflated.nbinomial", "zeroinflated.binomial")
 
 # binomial families (responses of 0/1, cbind(successes, failures) or proportions)
@@ -100,7 +104,7 @@ pglmm_family_name <- function(family) {
   if (inherits(family, "family")) {
     links <- list(binomial = c("logit", "probit", "cloglog"), poisson = "log",
                   gaussian = "identity", Gamma = "log", nbinomial = "log", beta = "logit",
-                  betabinomial = "logit")
+                  betabinomial = "logit", ordbeta = "logit")
     nm <- pglmm_family_alias(family$family)
     if (nm %in% names(links) && !family$link %in% links[[nm]]) {
       phyr_abort("The link \"", family$link, "\" is not available for family = \"", nm, "\"; the links are ",
@@ -125,7 +129,7 @@ pglmm_family_name <- function(family) {
 # The names of the families of other packages (glmmTMB, MASS) that are
 # families of pglmm(): the negative binomial of glmmTMB (nbinom2(), "nbinom2")
 # and its beta family (beta_family(), whose $family is "beta"; "beta_family");
-# betabinomial() of glmmTMB has the name of pglmm(). The other negative
+# betabinomial() and ordbeta() of glmmTMB have the names of pglmm(). The other negative
 # binomials of glmmTMB (nbinom1, nbinom12) are an error, and the
 # negative binomial of MASS (negative.binomial(theta), with theta fixed, which
 # pglmm() estimates) too. (The other families, e.g. "tweedie", are an error
@@ -547,8 +551,8 @@ pglmm_family_beta <- function() {
     check = function(Y, size) {
       if (any(Y <= 0 | Y >= 1)) {
         phyr_abort('family = "beta" needs a response strictly between 0 and 1; for proportions that ',
-                   "can be 0 or 1, transform them, e.g. (y * (n - 1) + 0.5) / n with n the number of ",
-                   "observations (Smithson and Verkuilen 2006), or use \"betabinomial\" for counts.")
+                   "can be 0 or 1, use family = \"ordbeta\" (ordered beta regression), or \"betabinomial\" for ",
+                   "numbers of successes out of trials.")
       }
       invisible(NULL)
     },
@@ -582,6 +586,224 @@ pglmm_beta_family <- function(phi = NULL) {
     h <- function(exp.eta) stats::qlogis(y) - digamma(stats::plogis(exp.eta) * phi) + digamma(stats::plogis(-exp.eta) * phi)
     sat.ll <- ll(y, stats::plogis(pglmm_root_logit(h, length(y))))
     2 * wt * (sat.ll - ll(y, mu))
+  }
+  fam
+}
+
+# The ordered beta family (Kubinec 2023) for proportions that can be exactly 0 or 1, as
+# glmmTMB (ordbeta()): with the linear predictor eta, mu = plogis(eta) and two cutpoints
+# c0 < c1, A = plogis(eta - c0) = P(y > 0) and B = plogis(eta - c1) = P(y = 1), and
+# y ~ beta(mu phi, (1 - mu) phi) with probability A - B. As
+#   A - B = A (1 - B) (1 - exp(-(c1 - c0))),
+# the log density is that of the beta family (for 0 < y < 1), plus
+#   log(A) or log(1 - A) for y > 0 or y = 0, for all y < 1,
+#   log(B) or log(1 - B) for y = 1 or y < 1, for all y > 0,
+#   log(1 - exp(-(c1 - c0))) for 0 < y < 1,
+# i.e. two logistic regressions, log-concave in eta. The mean of y is
+# B + (A - B) mu. The parameters are 1 / phi (as the beta family), c0, and log(c1 - c0).
+# Without any 0 in the data, the estimate of c0 is -Inf (P(y = 0) = 0), and without any
+# 1, that of c1 is Inf: they are then not parameters (cuts = whether c0 and c1 are
+# estimated, see for_response()); with one of them only, the parameter is its value.
+pglmm_family_ordbeta <- function(cuts = c(TRUE, TRUE)) {
+  beta.spec <- pglmm_family_beta()
+  link.funs <- stats::make.link("logit")
+  n.cuts <- sum(cuts)
+  # c(c0, c1) from the parameters phi, and back
+  cutpoints <- function(phi) {
+    if (all(cuts)) return(c(phi[2], phi[2] + exp(phi[3])))
+    c(if (cuts[1]) phi[2] else -Inf, if (cuts[2]) phi[2] else Inf)
+  }
+  list(
+    family = "ordbeta", link = "logit", label = "ordered beta",
+    linkfun = link.funs$linkfun, linkinv = link.funs$linkinv,
+    disp = list(name = c("phi", "cutzero", "cutone"),
+                label = c(beta.spec$disp$label, "Cutpoint between 0 and larger values (cutzero, logit scale)",
+                          "Cutpoint between smaller values and 1 (cutone, logit scale)"),
+                value = function(phi) c(1 / phi[1], cutpoints(phi)),
+                phi = function(v) c(1 / v[1], if (all(cuts)) c(v[2], log(v[3] - v[2])) else v[-1][cuts]),
+                lower = c(beta.spec$disp$lower, rep(-Inf, n.cuts))),
+    cuts = cuts,
+    # d(c0, c1) / d parameters, for the covariances of the cutpoints estimated
+    cut.jacobian = function(phi) {
+      if (all(cuts)) rbind(c(1, 0), c(1, exp(phi[3]))) else diag(1, n.cuts)
+    },
+    for_response = function(Y) pglmm_family_ordbeta(c(any(Y == 0), any(Y == 1))),
+    response = function(mu, value) pglmm_ordbeta_mean(stats::qlogis(mu), value)$mean,
+    laplace = function(Y, size, wt = NULL) {
+      n <- length(Y)
+      wt <- if (is.null(wt)) rep(1, n) else rep_len(wt, n)
+      inside <- which(Y > 0 & Y < 1)
+      beta.lap <- beta.spec$laplace(Y[inside], NULL, wt[inside])
+      wt.inside <- sum(wt[inside])
+      # the observations of the two logistic regressions: weights (0: not in it) and signs
+      # (1: above the cutpoint)
+      w0 <- if (cuts[1]) wt * (Y < 1) else 0
+      w1 <- if (cuts[2]) wt * (Y > 0) else 0
+      s0 <- ifelse(Y > 0, 1, -1)
+      s1 <- ifelse(Y == 1, 1, -1)
+      list(
+        fam = function(eta, phi) {
+          cut <- cutpoints(phi)
+          mu <- stats::plogis(eta)
+          f <- beta.lap$fam(eta[inside], phi[1])
+          g <- w <- dw <- numeric(n)
+          g[inside] <- f$g
+          w[inside] <- f$w
+          dw[inside] <- f$dw
+          logp <- f$logp
+          if (cuts[1]) {
+            x <- eta - cut[1]
+            A <- stats::plogis(x)
+            v <- w0 * A * stats::plogis(-x)
+            g <- g + w0 * s0 * stats::plogis(-s0 * x)
+            w <- w + v
+            dw <- dw + v * (1 - 2 * A)
+            logp <- logp + sum(w0 * stats::plogis(s0 * x, log.p = TRUE))
+          }
+          if (cuts[2]) {
+            x <- eta - cut[2]
+            B <- stats::plogis(x)
+            v <- w1 * B * stats::plogis(-x)
+            g <- g + w1 * s1 * stats::plogis(-s1 * x)
+            w <- w + v
+            dw <- dw + v * (1 - 2 * B)
+            logp <- logp + sum(w1 * stats::plogis(s1 * x, log.p = TRUE))
+          }
+          if (all(cuts)) logp <- logp + wt.inside * log(-expm1(-exp(phi[3])))
+          list(m = mu, g = g, w = w, dw = dw, logp = logp)
+        },
+        const = 0,
+        dphi = function(eta, phi) {
+          cut <- cutpoints(phi)
+          d <- beta.lap$dphi(eta[inside], phi[1])
+          g.phi <- w.phi <- numeric(n)
+          g.phi[inside] <- d$gphi
+          w.phi[inside] <- d$wphi
+          # the derivatives in one cutpoint: those in eta with the opposite sign
+          d_cut <- function(w.obs, s, cut) {
+            x <- eta - cut
+            p <- stats::plogis(x)
+            v <- w.obs * p * stats::plogis(-x)
+            list(l = -sum(w.obs * s * stats::plogis(-s * x)), g = v, w = -v * (1 - 2 * p))
+          }
+          out <- list(lphi = d$lphi, gphi = g.phi, wphi = w.phi)
+          if (!n.cuts) return(out)
+          d0 <- if (cuts[1]) d_cut(w0, s0, cut[1])
+          d1 <- if (cuts[2]) d_cut(w1, s1, cut[2])
+          if (all(cuts)) {
+            # (c1 = c0 + gap, gap = exp(phi[3]))
+            gap <- exp(phi[3])
+            d.c0 <- list(l = d0$l + d1$l, g = d0$g + d1$g, w = d0$w + d1$w)
+            d.gap <- list(l = gap * d1$l + wt.inside * gap / expm1(gap), g = gap * d1$g, w = gap * d1$w)
+            return(list(lphi = c(out$lphi, d.c0$l, d.gap$l), gphi = cbind(out$gphi, d.c0$g, d.gap$g, deparse.level = 0),
+                        wphi = cbind(out$wphi, d.c0$w, d.gap$w, deparse.level = 0)))
+          }
+          one <- if (cuts[1]) d0 else d1
+          list(lphi = c(out$lphi, one$l), gphi = cbind(out$gphi, one$g, deparse.level = 0),
+               wphi = cbind(out$wphi, one$w, deparse.level = 0))
+        }
+      )
+    },
+    check = function(Y, size) {
+      if (any(Y < 0 | Y > 1)) {
+        phyr_abort('family = "ordbeta" needs a response between 0 and 1 (0 and 1 included); divide percentages ',
+                   "by 100.")
+      }
+      if (!any(Y > 0 & Y < 1)) {
+        phyr_abort('family = "ordbeta" needs some values between 0 and 1: the response has only ',
+                   "0 and 1; use family = \"binomial\".")
+      }
+      invisible(NULL)
+    },
+    # starting values: glm() with quasibinomial(), the precision from the mean and variance of
+    # the values inside (0, 1), and the cutpoints from the proportions of 0 and 1 at the mean
+    # of the linear predictor
+    start = function(formula, data, X, Y, size, offset) {
+      B <- stats::coef(pglmm_glm(formula, data, stats::quasibinomial))
+      y <- Y[Y > 0 & Y < 1]
+      precision <- if (length(y) > 1 && stats::var(y) > 0) mean(y) * (1 - mean(y)) / stats::var(y) - 1 else 1
+      eta <- stats::qlogis(mean(Y))
+      c0 <- eta + stats::qlogis(mean(Y == 0))
+      c1 <- eta - stats::qlogis(mean(Y == 1))
+      list(B = B, phi = c(1 / max(precision, 1), if (all(cuts)) c(c0, log(c1 - c0)) else c(c0, c1)[cuts]))
+    },
+    glm.family = function(value = NULL) pglmm_ordbeta_family(value),
+    simulate = function(mu, value, size) {
+      eta <- stats::qlogis(mu)
+      u <- stats::runif(length(mu))
+      y <- stats::rbeta(length(mu), mu * value[1], (1 - mu) * value[1])
+      y[u >= stats::plogis(eta - value[2])] <- 0 # (P(y > 0))
+      y[u < stats::plogis(eta - value[3])] <- 1
+      y
+    }
+  )
+}
+
+# The mean of y of the ordered beta family for the linear predictor eta and value = c(phi, c0,
+# c1), 1 - mean (accurate when it is small), and the derivatives of the mean in eta, c0 and c1
+pglmm_ordbeta_mean <- function(eta, value) {
+  mu <- stats::plogis(eta)
+  mu1 <- stats::plogis(-eta)
+  # (an infinite cutpoint, also when eta is infinite: P(y > 0) = 1, P(y = 1) = 0)
+  above <- function(cut, lower.tail) {
+    if (is.infinite(cut)) return(as.numeric((cut < 0) == lower.tail) + 0 * mu)
+    stats::plogis(eta - cut, lower.tail = lower.tail)
+  }
+  A <- above(value[2], TRUE)
+  A1 <- above(value[2], FALSE)
+  B <- above(value[3], TRUE)
+  B1 <- above(value[3], FALSE)
+  # A - B, as a product
+  between <- A * B1 * -expm1(value[2] - value[3])
+  list(mean = B + between * mu, complement = A1 + between * mu1,
+       d.eta = B * B1 * mu1 + A * A1 * mu + between * mu * mu1, d.cut = cbind(-A * A1 * mu, -B * B1 * mu1))
+}
+
+# family object of the ordered beta distribution with value = c(phi, c0, c1) (for family()
+# and residuals; mu is plogis(eta), as for the beta family): the variance of y, and the
+# deviance residuals: twice the difference of the log density at its maximum over eta (0
+# for y = 0 and y = 1) and at the fitted eta
+pglmm_ordbeta_family <- function(value = NULL) {
+  fam <- stats::quasibinomial()
+  fam$family <- "ordbeta"
+  if (is.null(value) || anyNA(value)) return(fam)
+  phi <- value[1]
+  fam$variance <- function(mu) {
+    eta <- stats::qlogis(mu)
+    B <- pglmm_ordbeta_mean(eta, value)
+    p1 <- if (is.infinite(value[3])) 0 else stats::plogis(eta - value[3])
+    # (E(y) = p1 + p.between mu, and E(y^2) = p1 + p.between (Var + mu^2) of the beta)
+    p.between <- (if (is.infinite(value[2])) 1 else stats::plogis(eta - value[2])) - p1
+    second <- p1 + p.between * (mu * (1 - mu) / (1 + phi) + mu^2)
+    pmax(second - B$mean^2, 0)
+  }
+  spec <- pglmm_family_ordbeta(is.finite(value[2:3]))
+  par <- spec$disp$phi(value)
+  # the log density of each y, for its eta
+  ll <- function(y, eta) {
+    out <- numeric(length(y))
+    p.above <- function(cut, sign) if (is.infinite(cut)) 0 else stats::plogis(sign * (eta - cut), log.p = TRUE)
+    zero <- y == 0
+    one <- y == 1
+    inside <- !zero & !one
+    mu <- stats::plogis(eta)
+    out[zero] <- rep_len(p.above(value[2], -1), length(y))[zero]
+    out[one] <- rep_len(p.above(value[3], 1), length(y))[one]
+    out[inside] <- (p.above(value[2], 1) + p.above(value[3], -1) + log(-expm1(value[2] - value[3])) +
+                      stats::dbeta(y, mu * phi, stats::plogis(-eta) * phi, log = TRUE))[inside]
+    out
+  }
+  fam$dev.resids <- function(y, mu, wt) {
+    eta <- stats::qlogis(mu)
+    fitted.ll <- ll(y, eta)
+    sat.ll <- numeric(length(y))
+    inside <- which(y > 0 & y < 1)
+    if (length(inside)) {
+      score <- spec$laplace(y[inside], NULL)$fam
+      best <- pglmm_root_logit(function(e) score(e, par)$g, length(inside))
+      sat.ll[inside] <- pmax(ll(y[inside], best), fitted.ll[inside])
+    }
+    2 * wt * (sat.ll - fitted.ll)
   }
   fam
 }
@@ -858,6 +1080,8 @@ pglmm_disp_value <- function(object, spec = pglmm_family_spec(object$family), ne
 # coefficients of its ziformula
 pglmm_n_disp <- function(object, spec = pglmm_family_spec(object$family)) {
   if (is.null(spec) || is.null(spec$disp)) return(0L)
+  # (the infinite cutpoints of ordered beta models are not parameters)
+  if (identical(spec$family, "ordbeta")) return(sum(is.finite(pglmm_disp_value(object, spec))))
   length(spec$disp$name) - (!is.null(object$zi.coef)) + length(object$zi.coef)
 }
 

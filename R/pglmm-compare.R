@@ -112,11 +112,12 @@
 #' Rows with missing values in the response, the predictors or the weights are
 #' dropped, with their species from the phylogeny, and with a message.
 #' @param family Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
-#'   "nbinomial" (negative binomial), "Gamma", "beta", "betabinomial", "zeroinflated.poisson",
+#'   "nbinomial" (negative binomial), "Gamma", "beta", "ordbeta", "betabinomial", "zeroinflated.poisson",
 #'   "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized Linear Mixed Models,
 #'   as a character string or a family object (e.g. \code{binomial(link = "probit")}, or
 #'   \code{glmmTMB::nbinom2()} for "nbinomial", as for [pglmm()]); all are
-#'   available with \code{bayes = FALSE} and \code{bayes = TRUE}. See the argument \code{family}
+#'   available with \code{bayes = FALSE} and \code{bayes = TRUE} (except "ordbeta", with
+#'   \code{bayes = FALSE} only). See the argument \code{family}
 #'   of [pglmm()] for the links and the parameters of each family.
 #'   Binomial data can be either presence/absence, a two-column array of 'successes' and
 #'   'failures', or proportions with the numbers of trials as \code{weights}.

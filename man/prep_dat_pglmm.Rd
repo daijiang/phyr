@@ -123,13 +123,14 @@ repulsion to be something like \code{c(TRUE, FALSE, TRUE, TRUE)} (length of 4).}
 
 \item{family}{Either "gaussian" for a Linear Mixed Model, or
 "binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta",
-"zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
+"ordbeta", "zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
 Linear Mixed Models.
 "family" should be specified as a character string (i.e., quoted), or as a family
 object (e.g. \code{binomial(link = "cloglog")}). The family objects and names of
 glmmTMB for these families are also accepted (glmmTMB is not needed: they are matched
 by their names and links): \code{nbinom2()} or \code{"nbinom2"} for \code{"nbinomial"},
 \code{beta_family()} or \code{"beta_family"} for \code{"beta"}, \code{betabinomial()},
+\code{ordbeta()},
 and \code{Gamma(link = "log")} for \code{"Gamma"} (whose link is the log); links other
 than those of the families of \code{pglmm()}, the other negative binomials of glmmTMB
 (\code{nbinom1}) and \code{MASS::negative.binomial(theta)} (whose \code{theta} is
@@ -170,7 +171,7 @@ that parameter, with a warning.}
 
 \item{bayes}{Whether to fit the model with the package \code{INLA} (\code{TRUE}), or to
 estimate the parameters by (restricted) maximum likelihood (\code{FALSE}, the default).
-Both fit the same models, for all the families, and give similar estimates;
+Both fit the same models, for all the families but "ordbeta", and give similar estimates;
 \code{bayes = FALSE} is faster, and \code{bayes = TRUE} gives posterior distributions.
 See \link{pglmm-bayes} for when to use each, the priors and the other options.}
 

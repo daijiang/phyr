@@ -675,8 +675,8 @@ family.communityPGLMM <- function(object, ...) {
 #' `bayes = TRUE`). For Gamma models it is the square root of the dispersion
 #' (`1 / shape`, as `sigma()` of [lme4::glmer()] and `glmmTMB`). As `sigma()` of
 #' `glmmTMB`, it is the dispersion parameter `theta` of negative binomial models
-#' (also zero-inflated ones) and the precision parameter `phi` of beta and
-#' beta-binomial models; 1 for binomial and poisson models and their
+#' (also zero-inflated ones) and the precision parameter `phi` of beta, ordered beta
+#' and beta-binomial models; 1 for binomial and poisson models and their
 #' zero-inflated versions (no dispersion parameter).
 #' The probability of zero inflation `zi` is not part of `sigma()`.
 #'
@@ -711,7 +711,7 @@ sigma.communityPGLMM <- function(object, ...) {
       !is.null(object$theta)) {
     return(as.numeric(object$theta[[1]]))
   }
-  if (isTRUE(object$family %in% c("beta", "betabinomial")) && !is.null(object$phi)) {
+  if (isTRUE(object$family %in% c("beta", "betabinomial", "ordbeta")) && !is.null(object$phi)) {
     return(as.numeric(object$phi[[1]]))
   }
   if (isTRUE(object$family %in% c("binomial", "poisson", "zeroinflated.poisson",

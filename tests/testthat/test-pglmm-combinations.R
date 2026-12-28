@@ -24,6 +24,7 @@ combination_data <- function(seed = 3, n = 180) {
   d$nbinomial <- rnbinom(n, mu = exp(eta), size = 2)
   d$Gamma <- rgamma(n, 3, 3 / exp(eta))
   d$beta <- beta(8)
+  d$ordbeta <- replace(replace(d$beta, d$beta < 0.25, 0), d$beta > 0.9, 1)
   d$zeroinflated.poisson <- present * d$poisson
   d$zeroinflated.nbinomial <- present * d$nbinomial
   d$n <- sample(2:6, n, replace = TRUE)
@@ -49,7 +50,7 @@ expect_same_model <- function(a, b, info, shift = 0) {
   expect_lt(max(abs(c(a$s2r, a$s2n) - c(b$s2r, b$s2n))), 1e-2, label = info)
 }
 
-all.families <- c("poisson", "binomial", "nbinomial", "Gamma", "beta", "betabinomial", "zeroinflated.poisson",
+all.families <- c("poisson", "binomial", "nbinomial", "Gamma", "beta", "ordbeta", "betabinomial", "zeroinflated.poisson",
                   "zeroinflated.nbinomial")
 
 test_that("temporal terms of all the families are the models with their covariance matrix", {

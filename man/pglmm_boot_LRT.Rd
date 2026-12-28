@@ -93,7 +93,7 @@ m1 <- pglmm(pa ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
             cov_ranef = list(sp = phy), REML = FALSE)
 m0 <- pglmm(pa ~ 1 + (1 | sp__) + (1 | site), data = d, family = "binomial",
             cov_ranef = list(sp = phy), REML = FALSE)
-pglmm_boot_LRT(m1, m0, nsim = 50, seed = 2)
+pglmm_boot_LRT(m1, m0, nsim = 20, seed = 2)
 }
 }
 \seealso{

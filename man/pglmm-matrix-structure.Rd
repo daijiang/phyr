@@ -82,13 +82,14 @@ effects are dropped, together with their values in \code{random.effects}.}
 
 \item{family}{Either "gaussian" for a Linear Mixed Model, or
 "binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta",
-"zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
+"ordbeta", "zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
 Linear Mixed Models.
 "family" should be specified as a character string (i.e., quoted), or as a family
 object (e.g. \code{binomial(link = "cloglog")}). The family objects and names of
 glmmTMB for these families are also accepted (glmmTMB is not needed: they are matched
 by their names and links): \code{nbinom2()} or \code{"nbinom2"} for \code{"nbinomial"},
 \code{beta_family()} or \code{"beta_family"} for \code{"beta"}, \code{betabinomial()},
+\code{ordbeta()},
 and \code{Gamma(link = "log")} for \code{"Gamma"} (whose link is the log); links other
 than those of the families of \code{pglmm()}, the other negative binomials of glmmTMB
 (\code{nbinom1}) and \code{MASS::negative.binomial(theta)} (whose \code{theta} is

@@ -188,13 +188,14 @@
 #'   effects are dropped, together with their values in \code{random.effects}.
 #' @param family Either "gaussian" for a Linear Mixed Model, or
 #'   "binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta",
-#'   "zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
+#'   "ordbeta", "zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
 #'   Linear Mixed Models.
 #'   "family" should be specified as a character string (i.e., quoted), or as a family
 #'   object (e.g. \code{binomial(link = "cloglog")}). The family objects and names of
 #'   glmmTMB for these families are also accepted (glmmTMB is not needed: they are matched
 #'   by their names and links): \code{nbinom2()} or \code{"nbinom2"} for \code{"nbinomial"},
 #'   \code{beta_family()} or \code{"beta_family"} for \code{"beta"}, \code{betabinomial()},
+#'   \code{ordbeta()},
 #'   and \code{Gamma(link = "log")} for \code{"Gamma"} (whose link is the log); links other
 #'   than those of the families of \code{pglmm()}, the other negative binomials of glmmTMB
 #'   (\code{nbinom1}) and \code{MASS::negative.binomial(theta)} (whose \code{theta} is
@@ -302,7 +303,7 @@
 #'   optimization.
 #' @param bayes Whether to fit the model with the package \code{INLA} (\code{TRUE}), or to
 #'   estimate the parameters by (restricted) maximum likelihood (\code{FALSE}, the default).
-#'   Both fit the same models, for all the families, and give similar estimates;
+#'   Both fit the same models, for all the families but "ordbeta", and give similar estimates;
 #'   \code{bayes = FALSE} is faster, and \code{bayes = TRUE} gives posterior distributions.
 #'   See [pglmm-bayes] for when to use each, the priors and the other options.
 #' @param prior The prior of the variances of the random terms (\code{bayes = TRUE}):
@@ -442,7 +443,7 @@
 #'   (\code{repulsion}); \code{NULL} with \code{random.effects}}
 #' \item{data}{the dataset}
 #' \item{family}{the family, as a character string: \code{"gaussian"}, \code{"binomial"},
-#'   \code{"poisson"}, \code{"nbinomial"}, \code{"Gamma"}, \code{"beta"}, \code{"betabinomial"},
+#'   \code{"poisson"}, \code{"nbinomial"}, \code{"Gamma"}, \code{"beta"}, \code{"ordbeta"}, \code{"betabinomial"},
 #'   \code{"zeroinflated.poisson"}, \code{"zeroinflated.nbinomial"} or
 #'   \code{"zeroinflated.binomial"}; for binomial models with the probit or cloglog link, with the
 #'   link as its attribute \code{"link"}}
@@ -457,7 +458,9 @@
 #'   with the credible interval in \code{shape.ci}.}
 #' \item{phi}{for beta and beta-binomial models, the estimate of the precision parameter
 #'   \eqn{\phi}{phi}; \code{sigma()} of \code{glmmTMB()} models. For \code{bayes = TRUE}, its
-#'   posterior summary, with the credible interval in \code{phi.ci}.}
+#'   posterior summary, with the credible interval in \code{phi.ci}. Also for ordered beta models.}
+#' \item{cutzero, cutone, cut.cov, cut.Bcov}{for ordered beta models, the cutpoints (logit scale), the
+#'   covariance matrix of those estimated, and their covariances with the fixed effects}
 #' \item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation
 #'   (with \code{ziformula}, one for each observation).
 #'   For \code{bayes = TRUE}, its posterior summary, with the credible interval in
@@ -624,6 +627,8 @@
 #' @references Li, D., Ives, A. R., & Waller, D. M. 2017.
 #' Can functional traits account for phylogenetic signal in community composition?
 #' New Phytologist, 214(2), 607-618.
+#' @references Kubinec, R. 2023. Ordered beta regression: a parsimonious, well-fitting model for
+#'   continuous data with lower and upper bounds. Political Analysis 31:519-536.
 #' @references Li, D. and A. R. Ives. 2017. The statistical need to include
 #' phylogeny in trait-based analyses of community composition.
 #' Methods in Ecology and Evolution 8:1192-1199. \doi{10.1111/2041-210X.12767}
@@ -833,13 +838,7 @@
 #'             family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree))
 #' summary(m5)
 #'
-#' # the Bayesian fit of the same model, with credible intervals
-#' if (requireNamespace("INLA", quietly = TRUE)) {
-#'   m5b <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
-#'                family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree),
-#'                bayes = TRUE)
-#'   print(summary(m5b))
-#' }
+#' # the Bayesian fit of the same models (bayes = TRUE): see ?`pglmm-bayes`
 #'
 #' #############################################
 #' ### Brief summary of models and their use ###
@@ -1816,12 +1815,27 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'   and \eqn{Var(y) = \mu (1 - \mu) / (1 + \phi)}{Var(y) = mu (1 - mu) / (1 + phi)} (as
 #'   \code{glmmTMB(family = beta_family())}, whose \code{sigma()} is \eqn{\phi}{phi}).
 #'   \eqn{\phi}{phi} is estimated with the other parameters (element \code{phi} of the fitted
-#'   model). Responses of exactly 0 or 1 are not allowed: transform them (e.g.
-#'   \eqn{(y (n - 1) + 0.5) / n}{(y (n - 1) + 0.5) / n}, Smithson and Verkuilen 2006), or
-#'   use "betabinomial" for counts. Prior weights multiply the log density. With
+#'   model). Responses of exactly 0 or 1 are not allowed: use "ordbeta", or
+#'   "betabinomial" for numbers of successes out of trials. Prior weights multiply the log density. With
 #'   \code{bayes = FALSE}, only with \code{method = "Laplace"}; with \code{bayes = TRUE}, with the
 #'   beta likelihood of INLA, whose precision parameter is \eqn{\phi}{phi} (with INLA's prior,
 #'   log-gamma(1, 0.1) on it).
+#'
+#'   "ordbeta" is ordered beta regression (Kubinec 2023), for proportions that can be exactly 0
+#'   or 1 (e.g. percent cover with absences), as \code{glmmTMB(family = ordbeta())}; with
+#'   \code{bayes = FALSE} only. One linear predictor \eqn{\eta}{eta} (logit link) and two cutpoints
+#'   \eqn{c_0 < c_1}{c0 < c1} give the probabilities of 0,
+#'   \eqn{1 - logit^{-1}(\eta - c_0)}{1 - plogis(eta - c0)}, and of 1,
+#'   \eqn{logit^{-1}(\eta - c_1)}{plogis(eta - c1)}; the other values have the "beta" distribution with
+#'   mean \eqn{\mu = logit^{-1}(\eta)}{mu = plogis(eta)} and precision \eqn{\phi}{phi}. The elements
+#'   \code{phi}, \code{cutzero} and \code{cutone} of the fitted model are their estimates.
+#'   Without any 0 in the data, \code{cutzero} is \code{-Inf} (0 has a probability of zero), and
+#'   without any 1, \code{cutone} is \code{Inf}; without both, it is the "beta" model.
+#'   \code{fitted()} and \code{predict(type = "response")} give the mean of the response with its
+#'   values of 0 and 1, and \code{predict(type = "conditional")} gives \eqn{\mu}{mu} (as
+#'   \code{predict(type = "response")} of \code{glmmTMB}, version 1.1.15). The same effects apply to
+#'   the presence and to the proportion where present: if they can differ, fit two models
+#'   (e.g. "binomial" for the presence, and "beta" for the values above zero).
 #'
 #'   "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and negative binomial
 #'   distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from
@@ -2027,7 +2041,7 @@ NULL
 #' @section Maximum likelihood or Bayesian fit (`bayes`):
 #'   Whether to fit a Bayesian version of the PGLMM with the package \code{INLA}
 #'   (\code{TRUE}), or to estimate the parameters by (restricted) maximum likelihood
-#'   (\code{FALSE}, the default). Both fit the same models, for all the families, and give
+#'   (\code{FALSE}, the default). Both fit the same models, for all the families but "ordbeta", and give
 #'   similar estimates: in simulations of \code{y ~ x + (1|sp__) + (1|site) + (1|sp__@site)}
 #'   (200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects
 #'   agreed to about 0.02, the nested and dispersion parameters to a few percent, and the
@@ -2166,5 +2180,18 @@ NULL
 #'   (ladder-like) phylogeny of 1000 species. Use it when the posterior of the rates is of
 #'   interest.
 #' @seealso [pglmm()], [pglmm-families], [pglmm-engines]
+#' @examples
+#' \donttest{
+#' if (requireNamespace("INLA", quietly = TRUE)) {
+#'   set.seed(1)
+#'   tree <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+#'   d <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:8), stringsAsFactors = FALSE)
+#'   d$x <- rnorm(nrow(d))
+#'   d$count <- rpois(nrow(d), exp(0.5 + 0.4 * d$x + rnorm(8, 0, 0.4)[as.integer(factor(d$site))]))
+#'   fit <- pglmm(count ~ x + (1 | sp__) + (1 | site), data = d, family = "poisson",
+#'                cov_ranef = list(sp = tree), bayes = TRUE)
+#'   print(summary(fit)) # posterior summaries, with credible intervals
+#' }
+#' }
 #' @name pglmm-bayes
 NULL

@@ -55,12 +55,27 @@ cover, relative abundance), with the logit link, mean \eqn{\mu}{mu} and precisio
 and \eqn{Var(y) = \mu (1 - \mu) / (1 + \phi)}{Var(y) = mu (1 - mu) / (1 + phi)} (as
 \code{glmmTMB(family = beta_family())}, whose \code{sigma()} is \eqn{\phi}{phi}).
 \eqn{\phi}{phi} is estimated with the other parameters (element \code{phi} of the fitted
-model). Responses of exactly 0 or 1 are not allowed: transform them (e.g.
-\eqn{(y (n - 1) + 0.5) / n}{(y (n - 1) + 0.5) / n}, Smithson and Verkuilen 2006), or
-use "betabinomial" for counts. Prior weights multiply the log density. With
+model). Responses of exactly 0 or 1 are not allowed: use "ordbeta", or
+"betabinomial" for numbers of successes out of trials. Prior weights multiply the log density. With
 \code{bayes = FALSE}, only with \code{method = "Laplace"}; with \code{bayes = TRUE}, with the
 beta likelihood of INLA, whose precision parameter is \eqn{\phi}{phi} (with INLA's prior,
 log-gamma(1, 0.1) on it).
+
+"ordbeta" is ordered beta regression (Kubinec 2023), for proportions that can be exactly 0
+or 1 (e.g. percent cover with absences), as \code{glmmTMB(family = ordbeta())}; with
+\code{bayes = FALSE} only. One linear predictor \eqn{\eta}{eta} (logit link) and two cutpoints
+\eqn{c_0 < c_1}{c0 < c1} give the probabilities of 0,
+\eqn{1 - logit^{-1}(\eta - c_0)}{1 - plogis(eta - c0)}, and of 1,
+\eqn{logit^{-1}(\eta - c_1)}{plogis(eta - c1)}; the other values have the "beta" distribution with
+mean \eqn{\mu = logit^{-1}(\eta)}{mu = plogis(eta)} and precision \eqn{\phi}{phi}. The elements
+\code{phi}, \code{cutzero} and \code{cutone} of the fitted model are their estimates.
+Without any 0 in the data, \code{cutzero} is \code{-Inf} (0 has a probability of zero), and
+without any 1, \code{cutone} is \code{Inf}; without both, it is the "beta" model.
+\code{fitted()} and \code{predict(type = "response")} give the mean of the response with its
+values of 0 and 1, and \code{predict(type = "conditional")} gives \eqn{\mu}{mu} (as
+\code{predict(type = "response")} of \code{glmmTMB}, version 1.1.15). The same effects apply to
+the presence and to the proportion where present: if they can differ, fit two models
+(e.g. "binomial" for the presence, and "beta" for the values above zero).
 
 "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and negative binomial
 distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from

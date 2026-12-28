@@ -59,12 +59,16 @@
 # observed information w, and the log density logp (without const). offset:
 # the offset of the linear predictor (NULL if none).
 pglmm_laplace_prep <- function(setup, X, Y, size, family, has.obs, offset = NULL, wt = NULL,
-                               Zz = NULL) {
+                               Zz = NULL, spec = NULL) {
   Qmult <- pglmm_laplace_qmult(setup)
   # the functions of the family (see pglmm_family_spec()): fam(eta, phi) gives
   # m, g, w, dw (the derivative of w in eta, for the gradient,
   # pglmm_laplace_grad()) and logp
-  spec <- pglmm_family_spec(family)
+  # (spec: that of the fit for refits to other responses, with the same parameters)
+  if (is.null(spec)) {
+    spec <- pglmm_family_spec(family)
+    if (!is.null(spec$for_response)) spec <- spec$for_response(Y)
+  }
   if (is.null(spec)) phyr_abort("internal error: no Laplace code for family ", family)
   # wt: prior weights (not for binomial models); Zz: the model matrix of the
   # ziformula of zero-inflated families (NULL: a constant zi)
@@ -1279,6 +1283,12 @@ pglmm_engine_laplace <- function(model) {
   lap <- pglmm_laplace_prep(setup, X, Y, size, model$family, has.obs, offset, wt = model.data$wt, Zz = zi.X)
   spec <- lap$spec
   spec$check(Y, size)
+  if (identical(spec$family, "ordbeta") && !all(spec$cuts)) {
+    phyr_inform("The response has no value of ", if (any(spec$cuts)) which(!spec$cuts) - 1 else "0 or 1",
+                ": the model gives ", if (any(spec$cuts)) "it" else "them", " a probability of zero (",
+                paste0(c("cutzero = -Inf", "cutone = Inf")[!spec$cuts], collapse = ", "), ")",
+                if (!any(spec$cuts)) ", and is that of family = \"beta\"", ".")
+  }
   has.disp <- lap$has.disp # e.g. the dispersion of negative binomial models
   n.disp <- lap$ndisp
   idx.var <- seq_len(q)
@@ -1471,6 +1481,15 @@ pglmm_engine_laplace <- function(model) {
     if (lap$nzi) {
       results$zi.Bcov <- fit$zi.Bcov %*% t(zi.scaling$A)
       if (!is.null(results$B.cov.scaled)) results$B.cov.scaled$zi <- results$B.cov.scaled$zi %*% t(zi.scaling$A)
+    } else if (!is.null(spec$cuts)) {
+      # (ordered beta models: the cutpoints estimated, see pglmm_cut_joint())
+      J <- spec$cut.jacobian(phi)
+      results$cut.Bcov <- fit$zi.Bcov %*% t(J)
+      if (!is.null(results$B.cov.scaled)) results$B.cov.scaled$zi <- results$B.cov.scaled$zi %*% t(J)
+      results$cut.cov <- J %*% fit$zi.var %*% t(J)
+      cut.names <- c("cutzero", "cutone")[spec$cuts]
+      dimnames(results$cut.cov) <- list(cut.names, cut.names)
+      colnames(results$cut.Bcov) <- cut.names
     } else {
       odds <- phi[which(spec$disp$name == "zi")]
       results$zi.Bcov <- fit$zi.Bcov / odds
@@ -1535,7 +1554,16 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   # the fixed effects (zi.Bcov: the uncertainty of predictions of the mean of
   # the response, (1 - zi) mu, includes that of zi), and for a constant zi,
   # the variance of its odds (zi.var)
-  zi.at <- if (lap$nzi) nzi.at else if (has.disp) which(lap$spec$disp$name == "zi") else integer(0)
+  # (and the same for the cutpoints of ordered beta models, after 1 / phi)
+  zi.at <- if (lap$nzi) {
+    nzi.at
+  } else if (!is.null(lap$spec$cuts)) {
+    1L + seq_len(sum(lap$spec$cuts))
+  } else if (has.disp) {
+    which(lap$spec$disp$name == "zi")
+  } else {
+    integer(0)
+  }
   zi.Bcov <- NULL
   zi.var <- NULL
   lower <- c(rep(pglmm_var_lb, q), if (has.disp) lap$disp.lower)

@@ -75,8 +75,12 @@ pglmm_check_dup_labels <- function(x, g, what = paste0("cov_ranef$", g)) {
 # The family: a name of the families of pglmm(), with a suggestion for a
 # misspelled one
 pglmm_check_family <- function(family, bayes) {
-  # (the same families with bayes = TRUE and FALSE)
+  # (the same families with bayes = TRUE and FALSE, except the ordered beta)
   fams <- c("gaussian", pglmm_laplace_families)
+  if (bayes && identical(as.character(family), "ordbeta")) {
+    phyr_abort("family = \"ordbeta\" is available with bayes = FALSE only for now.")
+  }
+  if (bayes) fams <- setdiff(fams, "ordbeta")
   if (is.character(family) && length(family) == 1 && family %in% fams) return(invisible(NULL))
   near <- if (is.character(family) && length(family) == 1) {
     fams[utils::adist(tolower(family), tolower(fams)) <= 2]
@@ -362,7 +366,7 @@ pglmm_check_response <- function(y, family = NULL, data = NULL, bayes = FALSE) {
   }
   # (also Gamma and beta: their dispersion went to its bound, with a large
   # log-likelihood and no message)
-  if (!is.null(family) && family %in% c("gaussian", "Gamma", "gamma", "beta") && is.numeric(y) &&
+  if (!is.null(family) && family %in% c("gaussian", "Gamma", "gamma", "beta", "ordbeta") && is.numeric(y) &&
       length(y) > 1 && all(is.finite(y)) &&
       diff(range(y)) == 0 && !(".pglmm_samp_var" %in% names(data))) {
     phyr_abort("The response is ", format(y[1]), " for all observations, so the model cannot be fitted.")
@@ -448,7 +452,7 @@ pglmm_check_extreme_levels <- function(formula, data, family) {
 # combination) already found are left out.
 pglmm_extreme_levels <- function(formula, data, family, interactions = FALSE) {
   fam <- if (is.character(family)) family else family$family
-  binom <- fam %in% c("binomial", "betabinomial")
+  binom <- fam %in% c("binomial", "betabinomial", "ordbeta")
   cnt <- fam %in% c("poisson", "nbinomial")
   if (!binom && !cnt) return(character(0))
   fixed.formula <- pglmm_nobars(formula)
@@ -480,7 +484,9 @@ pglmm_extreme_levels <- function(formula, data, family, interactions = FALSE) {
       y.lev <- y[rows]
       y.lev <- y.lev[!is.na(y.lev)]
       if (!length(y.lev) || all(found[rows])) next
-      bound <- if (all(y.lev == 0)) "all 0" else if (binom && all(y.lev == 1)) "all successes"
+      bound <- if (all(y.lev == 0)) "all 0" else if (binom && all(y.lev == 1)) {
+        if (fam == "ordbeta") "all 1" else "all successes"
+      }
       if (is.null(bound)) next
       lev <- vapply(values, function(x) x[rows[1]], "")
       bad <- c(bad, paste0(paste(vars, lev, sep = " = ", collapse = " and "), " (", bound, ")"))

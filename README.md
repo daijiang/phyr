@@ -76,7 +76,7 @@ The phyr package has four groups of functions:
     sparse matrices that scale to tens of thousands of species, and a
     Bayesian model fitting framework based on INLA.
     - Gaussian, binomial (logit, probit and cloglog links), poisson,
-      negative binomial (`"nbinomial"`), Gamma, beta, beta-binomial, and
+      negative binomial (`"nbinomial"`), Gamma, beta, ordered beta, beta-binomial, and
       zero-inflated poisson, negative binomial and binomial families,
       with maximum likelihood (the Laplace approximation for the
       non-gaussian families) or with INLA (`bayes = TRUE`); the maximum

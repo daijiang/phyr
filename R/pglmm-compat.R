@@ -50,7 +50,9 @@
 #' those of phyr, set `options(marginaleffects_model_classes = "communityPGLMM")`
 #' before using it with `pglmm()` models. For zero-inflated models fitted with `bayes = FALSE`, the
 #' standard errors include the uncertainty of the coefficients of zero inflation (named `zi~x`, as in
-#' `confint()`).
+#' `confint()`), and for ordered beta models, that of the cutpoints. emmeans (`type = "response"`)
+#' gives the mean `mu` of the beta distribution of ordered beta models, not the mean of the response with
+#' its values of 0 and 1, which marginaleffects, ggeffects and `predict(type = "response")` give.
 #'
 #' Other packages that work with these models, through `coef()`, `vcov()`,
 #' `terms()`, `model.matrix()`, `logLik()`, `nobs()` and `update()`: Wald tests
@@ -292,6 +294,15 @@ pglmm_emm_zi_terms <- function(object) {
 # pglmm_zi_joint())
 pglmm_marginaleffects_zi <- function(model) {
   if (pglmm_is_bayes(model)) return(NULL)
+  if (identical(model$family, "ordbeta")) {
+    # (the cutpoints of ordered beta models, cutzero and cutone)
+    if (is.null(model$cut.Bcov) || anyNA(model$cut.cov) || anyNA(model$cut.Bcov)) return(NULL)
+    cut.names <- colnames(model$cut.cov)
+    all.names <- c(pglmm_coef_names(model), cut.names)
+    V <- rbind(cbind(vcov(model), model$cut.Bcov), cbind(t(model$cut.Bcov), model$cut.cov))
+    dimnames(V) <- list(all.names, all.names)
+    return(list(coef = unlist(model[cut.names]), cov = V))
+  }
   zi.coefs <- pglmm_zi_coefs(model)
   if (is.null(zi.coefs) || is.null(model$zi.Bcov) || anyNA(zi.coefs$cov) || anyNA(model$zi.Bcov)) return(NULL)
   coefs <- stats::setNames(as.numeric(zi.coefs$coef), paste0("zi~", names(zi.coefs$coef)))
@@ -312,7 +323,9 @@ set_coef.communityPGLMM <- function(model, coefs, ...) {
   zi.joint <- pglmm_marginaleffects_zi(model)
   zi.names <- names(zi.joint$coef)
   if (length(zi.names) && all(zi.names %in% names(coefs))) {
-    if (is.null(model$zi.coef)) {
+    if (identical(model$family, "ordbeta")) {
+      model[zi.names] <- as.list(unname(coefs[zi.names]))
+    } else if (is.null(model$zi.coef)) {
       model$zi <- unname(stats::plogis(coefs[[zi.names]]))
     } else {
       model$zi.coef[] <- coefs[zi.names]
@@ -513,7 +526,12 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
   }
   ci <- !is.null(ci_level) && !is.na(ci_level)
   se <- ci && !pglmm_is_bayes(model)
-  linkinv <- family.communityPGLMM(model)$linkinv
+  # (ordered beta models: the mean of the response, with its values of 0 and 1)
+  linkinv <- if (identical(model$family, "ordbeta")) {
+    pglmm_linkinv("ordbeta", model)
+  } else {
+    family.communityPGLMM(model)$linkinv
+  }
   # zero-inflated types: the mean times 1 - zi, as predict(type = "response")
   # (with a ziformula, zi of each row of the grid)
   scale <- if (type %in% c("zero_inflated", "zero_inflated_random")) {

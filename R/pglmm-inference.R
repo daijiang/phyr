@@ -275,7 +275,7 @@ pglmm_lrt_result <- function(lldiff, df, method, n.cor = 0) {
 #'             cov_ranef = list(sp = phy), REML = FALSE)
 #' m0 <- pglmm(pa ~ 1 + (1 | sp__) + (1 | site), data = d, family = "binomial",
 #'             cov_ranef = list(sp = phy), REML = FALSE)
-#' pglmm_boot_LRT(m1, m0, nsim = 50, seed = 2)
+#' pglmm_boot_LRT(m1, m0, nsim = 20, seed = 2)
 #' }
 pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getOption("phyr.ncores", 1L)) {
   mods <- list(full, reduced)
@@ -1408,7 +1408,7 @@ pglmm_refitter <- function(object, start = c("default", "fit"), status = FALSE, 
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
       lap <- pglmm_laplace_prep(setup, X, y, size, family, has.obs, object$offset, wt = wt,
-                               Zz = object$sparse$Zz)
+                               Zz = object$sparse$Zz, spec = lap0$spec)
       lap$spec$check(y, size)
       fit <- pglmm_laplace_fit(lap, sparse.info$sf, sparse.info$pairs, var.init, B.init, REML, control.fit$reltol, control.fit$maxit,
                                cov = FALSE, fields = fields)

@@ -641,6 +641,7 @@ test_that("the C++ code of the families: gamma functions, and derivatives of the
   cases <- list(
     list("nbinomial", rnbinom(n, mu = 3, size = 1), 0.4),
     list("beta", rbeta(n, 2, 2), 0.3),
+    list("ordbeta", replace(rbeta(n, 2, 2), 1:20, rep(0:1, c(12, 8))), c(0.3, -1, 0.7)),
     list("betabinomial", rbinom(n, size, 0.4), 0.3),
     list("betabinomial", rbinom(n, 100 * size, 0.4), 0.3, 100 * size), # (no sums over k < y)
     list("zeroinflated.poisson", rpois(n, 1), 0.5),
