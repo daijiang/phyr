@@ -103,7 +103,7 @@
 #'   likelihood estimates be calculated and used as initial values for
 #'   the Bayesian model fit? Sometimes this can be helpful, but it may not help (INLA can
 #'   then find another mode of the posterior); thus, the default, \code{NULL}, is \code{FALSE}, except
-#'   for zero-inflated models with \code{repulsion} (see [pglmm-bayes]). The
+#'   for zero-inflated models with \code{repulsion} and ordered beta models (see [pglmm-bayes]). The
 #'   estimates are those of the fit with \code{bayes = FALSE} and the sparse code (with the
 #'   Laplace approximation for the families other than gaussian), for all families; with
 #'   \code{sparse = FALSE}, of the dense code for gaussian models, of PQL for binomial and

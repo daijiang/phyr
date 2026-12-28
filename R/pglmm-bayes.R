@@ -18,7 +18,8 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                                  prior_alpha = 0.1, prior_mu = 1, bayes_options = NULL,
                                  posterior.sample = TRUE,
                                  return.fitted.marginals = TRUE,
-                                 sparse_terms = NULL, field.init = NULL, ziformula = NULL, zi.init = NULL) {
+                                 sparse_terms = NULL, field.init = NULL, ziformula = NULL, zi.init = NULL,
+                                 disp.init = NULL) {
   mframe <- model.frame(formula = formula, data = data, na.action = NULL)
   X <- model.matrix(attr(mframe, "terms"), data = mframe)
   Y <- model.response(mframe)
@@ -44,7 +45,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   # zero inflation with covariates (see pglmm_bayes_zi_setup())
   zi.setup <- if (!is.null(ziformula)) pglmm_bayes_zi_setup(ziformula, data, zi.init)
   # the cutpoints of ordered beta models (see pglmm_bayes_cut_setup())
-  cut.setup <- if (base_family == "ordbeta") pglmm_bayes_cut_setup(Y)
+  cut.setup <- if (base_family == "ordbeta") pglmm_bayes_cut_setup(Y, disp.init)
   init <- pglmm_bayes_init(formula, data, family, base_family, link, prior.weights, s2.init, B.init,
                            p, q, sparse, sparse_terms, random.effects, y.scale)
   B.init <- init$B.init
@@ -1192,7 +1193,8 @@ pglmm_inla_vb_limit <- function(bayes_options) {
 # NULL, with a warning, if this fit fails.
 pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects, REML,
                                 add.obs.re, maxit, standardize_cov, phylo_only, terms,
-                                repulsion = FALSE, B.init = NULL, ziformula = NULL) {
+                                repulsion = FALSE, B.init = NULL, ziformula = NULL,
+                                quiet = FALSE) {
   # (the families of bayes = FALSE)
   if (family %nin% c("gaussian", pglmm_laplace_families)) {
     phyr_warn("ML.init is not available for family = \"", family, "\" (it has no maximum likelihood ",
@@ -1208,18 +1210,18 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
     bayes = FALSE, sparse = TRUE, method = "Laplace", standardize_cov = standardize_cov,
     phylo_only = phylo_only, repulsion = repulsion, B.init = B.init, ziformula = ziformula
   )), warning = function(w) {
-    if (grepl("degenerate solution|huge or not available|smaller than possible", conditionMessage(w))) degenerate <<- TRUE
+    if (grepl("degenerate solution|huge or not available|smaller than possible|limit of its range", conditionMessage(w))) degenerate <<- TRUE
     tryInvokeRestart("muffleWarning")
   }), silent = TRUE)
   # (such a fit is a bad start: the posterior of the zero inflation of models with
   # repulsion was then wrong)
   if (degenerate) {
-    phyr_inform("The maximum likelihood fit of ML.init = TRUE is not reliable for these data: INLA starts from its default ",
+    if (!quiet) phyr_inform("The maximum likelihood fit of ML.init = TRUE is not reliable for these data: INLA starts from its default ",
                 "values.")
     return(NULL)
   }
   if (inherits(ml, "try-error")) {
-    warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
+    if (!quiet) warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
             call. = FALSE)
     return(NULL)
   }
@@ -1228,7 +1230,11 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
   if (family == "gaussian") s2 <- c(s2, v["residual", "Variance"])
   # INLA starts from the log precisions: no zero variances
   s2[is.na(s2)] <- 0.25
+  # (ordered beta models: not from small ones either: the posterior is flat there, and with
+  # few data, INLA could then give standard deviations far too large)
+  if (family == "ordbeta") s2 <- pmax(s2, 0.1)
   # (see pglmm_bayes_init())
   # (spatial terms: the ranges, by term)
-  list(s2 = s2, B = ml$B[, 1, drop = TRUE], field = ml$spatial, zi.coef = ml$zi.coef)
+  list(s2 = s2, B = ml$B[, 1, drop = TRUE], field = ml$spatial, zi.coef = ml$zi.coef,
+       disp = if (family == "ordbeta") c(ml$phi, ml$cutzero, ml$cutone))
 }

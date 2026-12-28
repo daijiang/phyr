@@ -111,6 +111,9 @@ given in \code{bayes_options}): from the default starting values, INLA could tak
 and end in a mode far from that of the posterior (e.g. a nested variance of 20 instead of
 0.2), and its posterior means varied, because the log density of a zero of these families
 is not concave and the contrasts of sister species have large variances under repulsion.
+
+Ordered beta models (\code{"ordbeta"}) also use it, unless \code{ML.init} or \code{s2.init} is
+given: INLA then needs about half of the evaluations or fewer, with the same results.
 }
 
 \section{Phylogenetic terms in INLA (\code{sparse_method})}{

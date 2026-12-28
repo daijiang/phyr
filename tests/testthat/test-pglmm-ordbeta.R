@@ -191,3 +191,17 @@ test_that("ordered beta models: as glmmTMB(family = ordbeta())", {
   g <- glmmTMB::glmmTMB(y ~ x + (1 | spf) + propto(0 + spf | g, C) + (1 | site), d, family = glmmTMB::ordbeta())
   expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
 })
+
+test_that("beta and ordered beta: a warning when the values between 0 and 1 are fitted exactly", {
+  set.seed(1)
+  d <- data.frame(g = rep(letters[1:4], each = 10), y = rep(0:1, 20))
+  d$y[c(3, 14, 25, 36)] <- c(0.2, 0.35, 0.5, 0.7)
+  w <- character()
+  m <- withCallingHandlers(suppressMessages(pglmm(y ~ g + (1 | obs), transform(d, obs = seq_len(40)), "ordbeta")),
+                           warning = function(e) {
+                             w <<- c(w, conditionMessage(e))
+                             invokeRestart("muffleWarning")
+                           })
+  expect_true(any(grepl("fits the 4 values between 0 and 1 almost exactly", w)))
+  expect_gt(m$phi, 1e6)
+})

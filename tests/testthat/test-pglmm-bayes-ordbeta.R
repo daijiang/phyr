@@ -127,3 +127,29 @@ test_that("ordbeta with bayes = TRUE: marginaleffects gives about the results of
   pr <- suppressWarnings(as.data.frame(marginaleffects::predictions(b, newdata = nd, re.form = NA)))
   expect_equal(pr$estimate, unname(predict(b, nd, re.form = NA, type = "response")[, 1]), tolerance = 0.03)
 })
+
+test_that("ordbeta with bayes = TRUE starts from the maximum likelihood fit, with the same results", {
+  skip_if_no_inla()
+  s <- ordbeta_bayes_data()
+  fits <- list(default = fit_bayes(y ~ x + (1 | sp), s, family = "ordbeta"),
+               no.init = fit_bayes(y ~ x + (1 | sp), s, family = "ordbeta", ML.init = FALSE))
+  par <- lapply(fits, function(m) c(m$B, m$phi, m$cutzero, m$cutone, m$ss))
+  expect_equal(par$default, par$no.init, tolerance = 0.02)
+  expect_equal(fits$default$logLik, fits$no.init$logLik, tolerance = 1e-3)
+  evaluations <- vapply(fits, function(m) as.numeric(m$inla.model$misc$nfunc), 0)
+  expect_lt(evaluations[["default"]], evaluations[["no.init"]])
+
+  # few data, with a variance of about 0 by maximum likelihood: INLA started from it gave
+  # standard deviations of 2 to 5
+  set.seed(5001)
+  phy <- ape::rcoal(12)
+  d <- expand.grid(sp = 1:12, site = 1:8)
+  d$x <- rnorm(96)
+  eta <- 0.2 + 0.4 * d$x + rnorm(12, 0, 0.5)[d$sp] + rnorm(8, 0, 0.4)[d$site]
+  d$y <- phyr:::pglmm_family_ordbeta()$simulate(plogis(eta), c(6, -4, -2), 1)
+  d$sp <- paste0("sp", d$sp)
+  d$site <- paste0("s", d$site)
+  few <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d, "ordbeta", bayes = TRUE,
+                     bayes_options = list(num.threads = "1:1")))
+  expect_true(all(few$ss < 1.5))
+})

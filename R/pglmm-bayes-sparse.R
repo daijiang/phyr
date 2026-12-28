@@ -638,11 +638,12 @@ pglmm_bayes_prior_check <- function(out, variances, family, base_family, random.
 # (gaussian, binomial and poisson models), or of the sparse code (Laplace)
 # for the other families, whose terms have the names of random.effects. m:
 # the list of pglmm_fit(); formula, data and random.effects: those of the
-# dense code (prep_dat_pglmm()). Returns list(s2.init, B.init).
+# dense code (prep_dat_pglmm()). Returns list(s2.init, B.init, disp.init).
 pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
   family <- m$family
   s2.init <- m$s2.init
   B.init <- m$B.init
+  disp.init <- NULL
   if (!m$ML.init) return(list(s2.init = s2.init, B.init = B.init))
   # INLA takes the variances in the order of random.effects; the fit gives
   # those of the terms with one value per level (s2r) and of the nested terms
@@ -689,15 +690,16 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
       formula = m$fm_original, data = data, family = family, cov_ranef = m$cov_ranef,
       random.effects = NULL, REML = m$REML, add.obs.re = m$add.obs.re, maxit = m$maxit,
       standardize_cov = m$standardize_cov, phylo_only = m$phylo_only, terms = names(random.effects),
-      repulsion = m$repulsion, B.init = B.init
+      repulsion = m$repulsion, B.init = B.init, quiet = m$ML.init.quiet
     )
     if (!is.null(init)) {
       s2.init <- init$s2
       B.init <- init$B
+      disp.init <- init$disp
     }
   } else {
     phyr_warn("ML.init is only available with random terms in the formula for family = \"", family,
               "\" and sparse = FALSE.")
   }
-  list(s2.init = s2.init, B.init = B.init)
+  list(s2.init = s2.init, B.init = B.init, disp.init = disp.init)
 }

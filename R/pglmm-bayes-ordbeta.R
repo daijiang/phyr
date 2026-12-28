@@ -14,8 +14,9 @@
 # both, the likelihood is "beta".
 
 # What the engine needs: which cutpoints are estimated (cuts), the fixed value of loc (NULL:
-# estimated), and the hyperparameters, with starting values from the proportions of 0 and 1
-pglmm_bayes_cut_setup <- function(Y, far = 10) {
+# estimated), and the hyperparameters, with starting values from the proportions of 0 and 1,
+# or init: phi and the cutpoints of the fit by maximum likelihood
+pglmm_bayes_cut_setup <- function(Y, init = NULL, far = 10) {
   Y <- Y[!is.na(Y)]
   spec <- pglmm_family_ordbeta()
   spec$check(Y, 1)
@@ -23,14 +24,16 @@ pglmm_bayes_cut_setup <- function(Y, far = 10) {
   pglmm_ordbeta_inform(cuts)
   eta <- stats::qlogis(mean(Y))
   cut <- c(eta + stats::qlogis(mean(Y == 0)), eta - stats::qlogis(mean(Y == 1)))
+  if (!is.null(init)) cut <- init[2:3]
   loc <- if (all(cuts)) NULL else if (cuts[2]) -far else far
   hyper <- if (all(cuts)) {
     list(loc = list(prior = "normal", param = c(0, 1 / 25), initial = mean(cut)),
          width = list(prior = "loggamma", param = c(1, 0.1), initial = log(diff(cut) / 2)))
   } else if (any(cuts)) {
     list(loc = list(initial = loc, fixed = TRUE),
-         width = list(prior = "loggamma", param = c(far^2, far) / 25, initial = log(abs(cut[cuts] - loc))))
+         width = list(prior = "loggamma", param = c(far^2, far) / 25, initial = log(max(abs(cut[cuts] - loc), 0.1))))
   }
+  if (any(cuts) && !is.null(init)) hyper$phi <- list(initial = log(init[1]))
   list(cuts = cuts, loc = loc, hyper = hyper)
 }
 

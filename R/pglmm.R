@@ -1329,7 +1329,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
   if (prep_re) pglmm_repulsion_message(re.store, repulsion)
   if (bayes) {
     bayes.defaults <- pglmm_bayes_fit_defaults(family, re.store, prep_re, ML.init, ML.init.given, bayes_options,
-                                   B.init)
+                                               B.init, s2.init)
     ML.init <- bayes.defaults$ML.init
     bayes_options <- bayes.defaults$bayes_options
   }
@@ -1352,7 +1352,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     maxit = maxit, tol.pql = tol.pql, maxit.pql = maxit.pql, verbose = verbose, cpp = cpp,
     optimizer = optimizer, optimizer.given = optimizer.given,
     marginal.summ = marginal.summ, calc.DIC = calc.DIC, calc.WAIC = calc.WAIC, prior = prior,
-    prior_alpha = prior_alpha, prior_mu = prior_mu, ML.init = ML.init, bayes_options = bayes_options,
+    prior_alpha = prior_alpha, prior_mu = prior_mu, ML.init = ML.init, ML.init.quiet = bayes && bayes.defaults$ML.init.quiet, bayes_options = bayes_options,
     bayes_nested_matrix_as_list = bayes_nested_matrix_as_list, posterior.sample = posterior.sample,
     return.fitted.marginals = return.fitted.marginals, sparse_method = sparse_method
   )
@@ -1551,9 +1551,9 @@ pglmm_fit_terms <- function(formula, data, phylo_only, zi.vars, na.action, has.s
 }
 
 # Defaults of bayes = TRUE that depend on the model (pglmm_fit()). Returns
-# list(ML.init, bayes_options).
+# list(ML.init, bayes_options, ML.init.quiet).
 pglmm_bayes_fit_defaults <- function(family, re.store, prep_re, ML.init, ML.init.given, bayes_options,
-                                     B.init) {
+                                     B.init, s2.init = NULL) {
   # Zero-inflated models with repulsion (bayes = TRUE): from the default
   # starting values, INLA can end, after minutes, in a mode of the
   # hyperparameters far below the posterior mode (e.g. a nested variance of 20
@@ -1571,13 +1571,19 @@ pglmm_bayes_fit_defaults <- function(family, re.store, prep_re, ML.init, ML.init
     if (!ML.init.given) ML.init <- TRUE
     if (is.null(bayes_options$control.inla$cmin)) bayes_options$control.inla$cmin <- 0
   }
+  # Ordered beta models: from the default starting values, INLA needs two to three times as
+  # many evaluations to find the mode of its 5 or more hyperparameters, and the fit by
+  # maximum likelihood takes a small part of the time of INLA. (Without a message if that fit
+  # is not reliable: INLA then starts from its default values.)
+  ML.init.quiet <- family == "ordbeta" && prep_re && !ML.init.given && is.null(s2.init)
+  if (ML.init.quiet) ML.init <- TRUE
   # B.init only starts the fit by maximum likelihood of ML.init = TRUE (the
   # families of bayes = FALSE): INLA finds the fixed effects itself
   if (!is.null(B.init) && !(ML.init && family %in% c("gaussian", pglmm_laplace_families))) {
     phyr_warn("B.init is not used with bayes = TRUE: INLA finds the fixed effects from its own ",
               "initial values (B.init only starts the maximum likelihood fit of ML.init = TRUE).")
   }
-  list(ML.init = ML.init, bayes_options = bayes_options)
+  list(ML.init = ML.init, bayes_options = bayes_options, ML.init.quiet = ML.init.quiet)
 }
 
 # Hints (messages shown once per session) and the checks of pglmm_fit() that
@@ -1655,7 +1661,7 @@ pglmm_fit_bayes_sparse <- function(model) {
   sparse_terms <- pglmm_bayes_sparse_terms(model.terms, nrow(data), model$sparse_method, has.obs = glmm.data$has.obs)
   s2.init <- model$s2.init
   B.init <- model$B.init
-  field.init <- zi.init <- NULL
+  field.init <- zi.init <- disp.init <- NULL
   if (model$ML.init) {
     # initial values from the fit by (restricted) maximum likelihood with the
     # sparse code (the Laplace approximation for binomial and poisson models),
@@ -1664,13 +1670,15 @@ pglmm_fit_bayes_sparse <- function(model) {
       formula = model$formula, data = data, family = model$family, cov_ranef = model$cov_ranef,
       random.effects = model$random.effects, REML = model$REML, add.obs.re = model$add.obs.re, maxit = model$maxit,
       standardize_cov = model$standardize_cov, phylo_only = model$phylo_only, terms = names(sparse_terms),
-      repulsion = model$repulsion, B.init = B.init, ziformula = model$ziformula
+      repulsion = model$repulsion, B.init = B.init, ziformula = model$ziformula,
+      quiet = model$ML.init.quiet
     )
     if (!is.null(init)) {
       s2.init <- init$s2
       B.init <- init$B
       field.init <- init$field
       zi.init <- init$zi.coef
+      disp.init <- init$disp
     }
   }
   z <- pglmm_engine_bayes(
@@ -1680,7 +1688,7 @@ pglmm_fit_bayes_sparse <- function(model) {
     prior = model$prior, prior_alpha = model$prior_alpha, prior_mu = model$prior_mu,
     bayes_options = model$bayes_options, posterior.sample = model$posterior.sample,
     return.fitted.marginals = model$return.fitted.marginals, sparse_terms = sparse_terms,
-    field.init = field.init, ziformula = model$ziformula, zi.init = zi.init
+    field.init = field.init, ziformula = model$ziformula, zi.init = zi.init, disp.init = disp.init
   )
   z$bayes_sparse$method <- model$sparse_method
   list(z = z, cov_ranef = model.terms$cov_ranef_updated, random.effects = if (!model$prep_re) model$random.effects)
@@ -1727,7 +1735,8 @@ pglmm_fit_dense <- function(model, bayes) {
       marginal.summ = model$marginal.summ, calc.DIC = model$calc.DIC, calc.WAIC = model$calc.WAIC,
       prior = model$prior, prior_alpha = model$prior_alpha, prior_mu = model$prior_mu,
       bayes_options = model$bayes_options, posterior.sample = model$posterior.sample,
-      return.fitted.marginals = model$return.fitted.marginals, ziformula = model$ziformula
+      return.fitted.marginals = model$return.fitted.marginals, ziformula = model$ziformula,
+      disp.init = init$disp.init
     )
   } else if (model$family == "gaussian") {
     z <- pglmm_engine_dense_gaussian(
@@ -2141,6 +2150,9 @@ NULL
 #'   and end in a mode far from that of the posterior (e.g. a nested variance of 20 instead of
 #'   0.2), and its posterior means varied, because the log density of a zero of these families
 #'   is not concave and the contrasts of sister species have large variances under repulsion.
+#'
+#'   Ordered beta models (\code{"ordbeta"}) also use it, unless \code{ML.init} or \code{s2.init} is
+#'   given: INLA then needs about half of the evaluations or fewer, with the same results.
 #'
 #' @section Phylogenetic terms in INLA (`sparse_method`):
 #'   With \code{sparse = TRUE} and \code{bayes = TRUE}, how the

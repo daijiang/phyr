@@ -78,6 +78,50 @@ inline Gammas gammas_diff(double a, double y, bool sums) {
 
 inline double plogis1(double x) { return 1 / (1 + std::exp(-x)); }
 
+// p = plogis(x) and q = 1 - p, without cancellation, from one exponential
+struct Logistic {
+  double p, q, abs_x, e;
+  explicit Logistic(double x) : abs_x(std::fabs(x)), e(std::exp(-abs_x)) {
+    const double big = 1 / (1 + e), small = e * big;
+    p = x >= 0 ? big : small;
+    q = x >= 0 ? small : big;
+    positive = x >= 0;
+  }
+  // log(p) (upper) or log(q)
+  double log_p(bool upper) const { return (upper == positive ? 0 : -abs_x) - std::log1p(e); }
+ private:
+  bool positive;
+};
+
+// The log density of the beta distribution at one value (l), with its derivatives in eta
+// (g, w, dw), or (beta_dphi()) the derivatives of l, g and w in the precision P
+struct BetaTerms { double l, g, w, dw; };
+
+inline BetaTerms beta_eta(const Logistic& mu, double P, const Gammas& gP, double ly, double l1y) {
+  const double d = mu.q - mu.p, f = mu.p * mu.q, f1 = f * d, f2 = f * (d * d - 2 * f), a = mu.p * P, b = mu.q * P;
+  const Gammas A = gammas(a), B = gammas(b);
+  const double T1 = ly - l1y - A.d1 + B.d1, U2 = A.d2 + B.d2, U3 = A.d3 - B.d3;
+  BetaTerms out;
+  out.l = gP.l - A.l - B.l + (a - 1) * ly + (b - 1) * l1y;
+  out.g = P * T1 * f;
+  out.w = P * P * U2 * f * f - P * T1 * f1;
+  out.dw = 3 * P * P * U2 * f * f1 + P * P * P * U3 * f * f * f - P * T1 * f2;
+  return out;
+}
+
+inline BetaTerms beta_dphi(const Logistic& mu, double P, const Gammas& gP, double ly, double l1y) {
+  const double f = mu.p * mu.q, f1 = f * (mu.q - mu.p);
+  const Gammas A = gammas(mu.p * P), B = gammas(mu.q * P);
+  const double T1 = ly - l1y - A.d1 + B.d1, U2 = A.d2 + B.d2;
+  const double V2 = -mu.p * A.d2 + mu.q * B.d2, V3 = mu.p * A.d3 + mu.q * B.d3; // dT1 / dP, dU2 / dP
+  BetaTerms out;
+  out.l = gP.d1 - mu.p * A.d1 - mu.q * B.d1 + mu.p * ly + mu.q * l1y;
+  out.g = f * (T1 + P * V2);
+  out.w = 2 * P * U2 * f * f + P * P * f * f * V3 - f1 * (T1 + P * V2);
+  out.dw = 0;
+  return out;
+}
+
 // vectors of length n, or one value for all observations
 struct Recycled {
   const double* p;
@@ -117,25 +161,101 @@ List family_beta_cpp(const NumericVector& eta, double P, const NumericVector& ly
   NumericVector m(dphi ? 0 : n), g(n), w(n), dw(dphi ? 0 : n);
   double sum = 0;
   for (R_xlen_t i = 0; i < n; i++) {
-    const double mu = plogis1(eta[i]), mu1 = plogis1(-eta[i]); // (1 - mu is 0 for eta > 37)
-    const double f = mu * mu1, f1 = f * (1 - 2 * mu), a = mu * P, b = mu1 * P, wi = wts[i];
-    const Gammas A = gammas(a), B = gammas(b);
-    const double T1 = ly[i] - l1y[i] - A.d1 + B.d1, U2 = A.d2 + B.d2;
-    if (dphi) {
-      const double V2 = -mu * A.d2 + mu1 * B.d2, V3 = mu * A.d3 + mu1 * B.d3; // dT1 / dP, dU2 / dP
-      sum += wi * (gP.d1 - mu * A.d1 - mu1 * B.d1 + mu * ly[i] + mu1 * l1y[i]);
-      g[i] = wi * f * (T1 + P * V2);
-      w[i] = wi * (2 * P * U2 * f * f + P * P * f * f * V3 - f1 * (T1 + P * V2));
-    } else {
-      const double f2 = f * ((1 - 2 * mu) * (1 - 2 * mu) - 2 * f), U3 = A.d3 - B.d3;
-      sum += wi * (gP.l - A.l - B.l + (a - 1) * ly[i] + (b - 1) * l1y[i]);
-      m[i] = mu;
-      g[i] = wi * P * T1 * f;
-      w[i] = -wi * (P * T1 * f1 - P * P * U2 * f * f);
-      dw[i] = -wi * (P * T1 * f2 - 3 * P * P * U2 * f * f1 - P * P * P * U3 * f * f * f);
+    const Logistic mu(eta[i]);
+    const BetaTerms b = dphi ? beta_dphi(mu, P, gP, ly[i], l1y[i]) : beta_eta(mu, P, gP, ly[i], l1y[i]);
+    const double wi = wts[i];
+    sum += wi * b.l;
+    g[i] = wi * b.g;
+    w[i] = wi * b.w;
+    if (!dphi) {
+      m[i] = mu.p;
+      dw[i] = wi * b.dw;
     }
   }
   if (dphi) return List::create(_["lphi"] = sum, _["gphi"] = g, _["wphi"] = w);
+  return List::create(_["m"] = m, _["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
+}
+
+// Ordered beta family (see pglmm_family_ordbeta()): y, and ly and l1y as above (not used
+// where y is 0 or 1); cut0, cut1: the cutpoints (has0, has1: whether the model has them);
+// log_gap: log(1 - exp(-(cut1 - cut0))), the term of the values between 0 and 1 (0 with one
+// cutpoint). dphi = TRUE: the derivatives in P, cut0 and cut1 (those the model has, in this
+// order) of log p, g and w instead, without that of log_gap.
+// [[Rcpp::export]]
+List family_ordbeta_cpp(const NumericVector& eta, double P, double cut0, double cut1, bool has0, bool has1,
+                        double log_gap, const NumericVector& y, const NumericVector& ly, const NumericVector& l1y,
+                        const NumericVector& wt, bool dphi) {
+  const R_xlen_t n = eta.size();
+  if (y.size() != n || ly.size() != n || l1y.size() != n) stop("family_ordbeta: lengths differ");
+  const Recycled wts(wt, n, "wt");
+  const Gammas gP = gammas(P);
+  if (dphi) {
+    const int k = 1 + has0 + has1;
+    NumericVector l(k);
+    NumericMatrix g(n, k), w(n, k);
+    for (R_xlen_t i = 0; i < n; i++) {
+      const double wi = wts[i];
+      const bool above0 = y[i] > 0, is1 = y[i] >= 1;
+      if (above0 && !is1) {
+        const BetaTerms b = beta_dphi(Logistic(eta[i]), P, gP, ly[i], l1y[i]);
+        l[0] += wi * b.l;
+        g(i, 0) = wi * b.g;
+        w(i, 0) = wi * b.w;
+      }
+      // (the derivatives in a cutpoint: those in eta with the opposite sign)
+      if (has0 && !is1) {
+        const Logistic A(eta[i] - cut0);
+        const double v = wi * A.p * A.q;
+        l[1] -= wi * (above0 ? A.q : -A.p);
+        g(i, 1) = v;
+        w(i, 1) = -v * (A.q - A.p);
+      }
+      if (has1 && above0) {
+        const Logistic B(eta[i] - cut1);
+        const double v = wi * B.p * B.q;
+        l[k - 1] -= wi * (is1 ? B.q : -B.p);
+        g(i, k - 1) = v;
+        w(i, k - 1) = -v * (B.q - B.p);
+      }
+    }
+    return List::create(_["lphi"] = l, _["gphi"] = g, _["wphi"] = w);
+  }
+  NumericVector m(n), g(n), w(n), dw(n);
+  double sum = 0;
+  for (R_xlen_t i = 0; i < n; i++) {
+    const Logistic mu(eta[i]);
+    const bool above0 = y[i] > 0, is1 = y[i] >= 1;
+    double li = 0, gi = 0, hi = 0, di = 0;
+    if (above0 && !is1) {
+      const BetaTerms b = beta_eta(mu, P, gP, ly[i], l1y[i]);
+      li = b.l + log_gap;
+      gi = b.g;
+      hi = b.w;
+      di = b.dw;
+    }
+    if (has0 && !is1) {
+      const Logistic A(eta[i] - cut0);
+      const double v = A.p * A.q;
+      li += A.log_p(above0);
+      gi += above0 ? A.q : -A.p;
+      hi += v;
+      di += v * (A.q - A.p);
+    }
+    if (has1 && above0) {
+      const Logistic B(eta[i] - cut1);
+      const double v = B.p * B.q;
+      li += B.log_p(is1);
+      gi += is1 ? B.q : -B.p;
+      hi += v;
+      di += v * (B.q - B.p);
+    }
+    const double wi = wts[i];
+    sum += wi * li;
+    m[i] = mu.p;
+    g[i] = wi * gi;
+    w[i] = wi * hi;
+    dw[i] = wi * di;
+  }
   return List::create(_["m"] = m, _["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
 }
 

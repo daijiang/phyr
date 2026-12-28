@@ -159,6 +159,28 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// family_ordbeta_cpp
+List family_ordbeta_cpp(const NumericVector& eta, double P, double cut0, double cut1, bool has0, bool has1, double log_gap, const NumericVector& y, const NumericVector& ly, const NumericVector& l1y, const NumericVector& wt, bool dphi);
+RcppExport SEXP _phyr_family_ordbeta_cpp(SEXP etaSEXP, SEXP PSEXP, SEXP cut0SEXP, SEXP cut1SEXP, SEXP has0SEXP, SEXP has1SEXP, SEXP log_gapSEXP, SEXP ySEXP, SEXP lySEXP, SEXP l1ySEXP, SEXP wtSEXP, SEXP dphiSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< double >::type P(PSEXP);
+    Rcpp::traits::input_parameter< double >::type cut0(cut0SEXP);
+    Rcpp::traits::input_parameter< double >::type cut1(cut1SEXP);
+    Rcpp::traits::input_parameter< bool >::type has0(has0SEXP);
+    Rcpp::traits::input_parameter< bool >::type has1(has1SEXP);
+    Rcpp::traits::input_parameter< double >::type log_gap(log_gapSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type ly(lySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type l1y(l1ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< bool >::type dphi(dphiSEXP);
+    rcpp_result_gen = Rcpp::wrap(family_ordbeta_cpp(eta, P, cut0, cut1, has0, has1, log_gap, y, ly, l1y, wt, dphi));
+    return rcpp_result_gen;
+END_RCPP
+}
 // family_betabinomial_cpp
 List family_betabinomial_cpp(const NumericVector& eta, double P, const NumericVector& y, const NumericVector& nf, bool sums, bool dphi);
 RcppExport SEXP _phyr_family_betabinomial_cpp(SEXP etaSEXP, SEXP PSEXP, SEXP ySEXP, SEXP nfSEXP, SEXP sumsSEXP, SEXP dphiSEXP) {
@@ -855,6 +877,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_organize_boots", (DL_FUNC) &_phyr_organize_boots, 1},
     {"_phyr_gammas_cpp", (DL_FUNC) &_phyr_gammas_cpp, 1},
     {"_phyr_family_beta_cpp", (DL_FUNC) &_phyr_family_beta_cpp, 6},
+    {"_phyr_family_ordbeta_cpp", (DL_FUNC) &_phyr_family_ordbeta_cpp, 12},
     {"_phyr_family_betabinomial_cpp", (DL_FUNC) &_phyr_family_betabinomial_cpp, 6},
     {"_phyr_family_nbinomial_cpp", (DL_FUNC) &_phyr_family_nbinomial_cpp, 5},
     {"_phyr_family_zeros_cpp", (DL_FUNC) &_phyr_family_zeros_cpp, 11},

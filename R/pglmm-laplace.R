@@ -1364,7 +1364,16 @@ pglmm_engine_laplace <- function(model) {
     phyr_warn("The optimizer (nlminb) did not converge: ", message.opt,
               ". Estimates may be unreliable. Consider increasing maxit.")
   }
-  if (!mode$conv) {
+  # beta and ordered beta models: with few values strictly between 0 and 1, the random effects
+  # can fit them exactly, and the likelihood increases without limit with phi
+  few.inside <- model$family %in% c("beta", "ordbeta") && phi[1] < 1e-6
+  if (few.inside) {
+    phyr_warn("The precision phi of the beta distribution is at the limit of its range (", signif(1 / phi[1], 2),
+              "): the model fits the ", sum(lap$Y > 0 & lap$Y < 1), " values between 0 and 1 almost exactly, and the ",
+              "estimates are not reliable. Use fewer random terms or fixed effects",
+              if (model$family == "ordbeta") ", or model the presence only (family = \"binomial\")", ".")
+  }
+  if (!mode$conv && !few.inside) {
     phyr_warn("The search for the mode of the random effects did not converge.")
   }
   B <- matrix(B, ncol = 1, dimnames = list(colnames(X), NULL))

@@ -57,6 +57,10 @@ family_beta_cpp <- function(eta, P, ly, l1y, wt, dphi) {
     .Call(`_phyr_family_beta_cpp`, eta, P, ly, l1y, wt, dphi)
 }
 
+family_ordbeta_cpp <- function(eta, P, cut0, cut1, has0, has1, log_gap, y, ly, l1y, wt, dphi) {
+    .Call(`_phyr_family_ordbeta_cpp`, eta, P, cut0, cut1, has0, has1, log_gap, y, ly, l1y, wt, dphi)
+}
+
 family_betabinomial_cpp <- function(eta, P, y, nf, sums, dphi) {
     .Call(`_phyr_family_betabinomial_cpp`, eta, P, y, nf, sums, dphi)
 }

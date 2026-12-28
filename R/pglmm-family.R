@@ -630,77 +630,33 @@ pglmm_family_ordbeta <- function(cuts = c(TRUE, TRUE)) {
     for_response = function(Y) pglmm_family_ordbeta(c(any(Y == 0), any(Y == 1))),
     response = function(mu, value) pglmm_ordbeta_mean(stats::qlogis(mu), value)$mean,
     laplace = function(Y, size, wt = NULL) {
-      n <- length(Y)
-      wt <- if (is.null(wt)) rep(1, n) else rep_len(wt, n)
-      inside <- which(Y > 0 & Y < 1)
-      beta.lap <- beta.spec$laplace(Y[inside], NULL, wt[inside])
-      wt.inside <- sum(wt[inside])
-      # the observations of the two logistic regressions: weights (0: not in it) and signs
-      # (1: above the cutpoint)
-      w0 <- if (cuts[1]) wt * (Y < 1) else 0
-      w1 <- if (cuts[2]) wt * (Y > 0) else 0
-      s0 <- ifelse(Y > 0, 1, -1)
-      s1 <- ifelse(Y == 1, 1, -1)
+      if (is.null(wt)) wt <- 1
+      is.inside <- Y > 0 & Y < 1
+      wt.inside <- sum(rep_len(wt, length(Y))[is.inside])
+      ly <- l1y <- numeric(length(Y))
+      ly[is.inside] <- log(Y[is.inside])
+      l1y[is.inside] <- log1p(-Y[is.inside])
+      # one pass over the observations (src/family.cpp)
+      density <- function(eta, phi, dphi) {
+        cut <- cutpoints(phi)
+        family_ordbeta_cpp(eta, 1 / phi[1], cut[1], cut[2], cuts[1], cuts[2],
+                           if (all(cuts)) log(-expm1(-exp(phi[3]))) else 0, Y, ly, l1y, wt, dphi)
+      }
       list(
-        fam = function(eta, phi) {
-          cut <- cutpoints(phi)
-          mu <- stats::plogis(eta)
-          f <- beta.lap$fam(eta[inside], phi[1])
-          g <- w <- dw <- numeric(n)
-          g[inside] <- f$g
-          w[inside] <- f$w
-          dw[inside] <- f$dw
-          logp <- f$logp
-          if (cuts[1]) {
-            x <- eta - cut[1]
-            A <- stats::plogis(x)
-            v <- w0 * A * stats::plogis(-x)
-            g <- g + w0 * s0 * stats::plogis(-s0 * x)
-            w <- w + v
-            dw <- dw + v * (1 - 2 * A)
-            logp <- logp + sum(w0 * stats::plogis(s0 * x, log.p = TRUE))
-          }
-          if (cuts[2]) {
-            x <- eta - cut[2]
-            B <- stats::plogis(x)
-            v <- w1 * B * stats::plogis(-x)
-            g <- g + w1 * s1 * stats::plogis(-s1 * x)
-            w <- w + v
-            dw <- dw + v * (1 - 2 * B)
-            logp <- logp + sum(w1 * stats::plogis(s1 * x, log.p = TRUE))
-          }
-          if (all(cuts)) logp <- logp + wt.inside * log(-expm1(-exp(phi[3])))
-          list(m = mu, g = g, w = w, dw = dw, logp = logp)
-        },
+        fam = function(eta, phi) density(eta, phi, dphi = FALSE),
         const = 0,
         dphi = function(eta, phi) {
-          cut <- cutpoints(phi)
-          d <- beta.lap$dphi(eta[inside], phi[1])
-          g.phi <- w.phi <- numeric(n)
-          g.phi[inside] <- d$gphi
-          w.phi[inside] <- d$wphi
-          # the derivatives in one cutpoint: those in eta with the opposite sign
-          d_cut <- function(w.obs, s, cut) {
-            x <- eta - cut
-            p <- stats::plogis(x)
-            v <- w.obs * p * stats::plogis(-x)
-            list(l = -sum(w.obs * s * stats::plogis(-s * x)), g = v, w = -v * (1 - 2 * p))
-          }
-          out <- list(lphi = d$lphi, gphi = g.phi, wphi = w.phi)
-          if (!n.cuts) return(out)
-          d0 <- if (cuts[1]) d_cut(w0, s0, cut[1])
-          d1 <- if (cuts[2]) d_cut(w1, s1, cut[2])
+          d <- density(eta, phi, dphi = TRUE)
+          # from the derivatives in (precision, c0, c1) to those in the parameters
+          # (c1 = c0 + gap, gap = exp(phi[3]))
+          J <- diag(c(-1 / phi[1]^2, rep(1, n.cuts)), 1 + n.cuts)
           if (all(cuts)) {
-            # (c1 = c0 + gap, gap = exp(phi[3]))
             gap <- exp(phi[3])
-            d.c0 <- list(l = d0$l + d1$l, g = d0$g + d1$g, w = d0$w + d1$w)
-            d.gap <- list(l = gap * d1$l + wt.inside * gap / expm1(gap), g = gap * d1$g, w = gap * d1$w)
-            return(list(lphi = c(out$lphi, d.c0$l, d.gap$l), gphi = cbind(out$gphi, d.c0$g, d.gap$g, deparse.level = 0),
-                        wphi = cbind(out$wphi, d.c0$w, d.gap$w, deparse.level = 0)))
+            J[3, 2:3] <- c(1, gap)
           }
-          one <- if (cuts[1]) d0 else d1
-          list(lphi = c(out$lphi, one$l), gphi = cbind(out$gphi, one$g, deparse.level = 0),
-               wphi = cbind(out$wphi, one$w, deparse.level = 0))
+          out <- list(lphi = as.vector(d$lphi %*% J), gphi = d$gphi %*% J, wphi = d$wphi %*% J)
+          if (all(cuts)) out$lphi[3] <- out$lphi[3] + wt.inside * gap / expm1(gap)
+          out
         }
       )
     },
