@@ -221,7 +221,7 @@ optimization.}
 
 \item{bayes}{Whether to fit the model with the package \code{INLA} (\code{TRUE}), or to
 estimate the parameters by (restricted) maximum likelihood (\code{FALSE}, the default).
-Both fit the same models, for all the families but "ordbeta", and give similar estimates;
+Both fit the same models, for all the families, and give similar estimates;
 \code{bayes = FALSE} is faster, and \code{bayes = TRUE} gives posterior distributions.
 See \link{pglmm-bayes} for when to use each, the priors and the other options.}
 
@@ -393,7 +393,9 @@ with the credible interval in \code{shape.ci}.}
 \eqn{\phi}{phi}; \code{sigma()} of \code{glmmTMB()} models. For \code{bayes = TRUE}, its
 posterior summary, with the credible interval in \code{phi.ci}. Also for ordered beta models.}
 \item{cutzero, cutone, cut.cov, cut.Bcov}{for ordered beta models, the cutpoints (logit scale), the
-covariance matrix of those estimated, and their covariances with the fixed effects}
+covariance matrix of those estimated, and their covariances with the fixed effects; for
+\code{bayes = TRUE}, posterior summaries, with credible intervals in \code{cutzero.ci} and
+\code{cutone.ci}}
 \item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation
 (with \code{ziformula}, one for each observation).
 For \code{bayes = TRUE}, its posterior summary, with the credible interval in

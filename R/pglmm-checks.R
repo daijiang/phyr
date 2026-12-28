@@ -75,12 +75,8 @@ pglmm_check_dup_labels <- function(x, g, what = paste0("cov_ranef$", g)) {
 # The family: a name of the families of pglmm(), with a suggestion for a
 # misspelled one
 pglmm_check_family <- function(family, bayes) {
-  # (the same families with bayes = TRUE and FALSE, except the ordered beta)
+  # (the same families with bayes = TRUE and FALSE)
   fams <- c("gaussian", pglmm_laplace_families)
-  if (bayes && identical(as.character(family), "ordbeta")) {
-    phyr_abort("family = \"ordbeta\" is available with bayes = FALSE only for now.")
-  }
-  if (bayes) fams <- setdiff(fams, "ordbeta")
   if (is.character(family) && length(family) == 1 && family %in% fams) return(invisible(NULL))
   near <- if (is.character(family) && length(family) == 1) {
     fams[utils::adist(tolower(family), tolower(fams)) <= 2]

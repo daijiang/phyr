@@ -1283,12 +1283,7 @@ pglmm_engine_laplace <- function(model) {
   lap <- pglmm_laplace_prep(setup, X, Y, size, model$family, has.obs, offset, wt = model.data$wt, Zz = zi.X)
   spec <- lap$spec
   spec$check(Y, size)
-  if (identical(spec$family, "ordbeta") && !all(spec$cuts)) {
-    phyr_inform("The response has no value of ", if (any(spec$cuts)) which(!spec$cuts) - 1 else "0 or 1",
-                ": the model gives ", if (any(spec$cuts)) "it" else "them", " a probability of zero (",
-                paste0(c("cutzero = -Inf", "cutone = Inf")[!spec$cuts], collapse = ", "), ")",
-                if (!any(spec$cuts)) ", and is that of family = \"beta\"", ".")
-  }
+  if (!is.null(spec$cuts)) pglmm_ordbeta_inform(spec$cuts)
   has.disp <- lap$has.disp # e.g. the dispersion of negative binomial models
   n.disp <- lap$ndisp
   idx.var <- seq_len(q)

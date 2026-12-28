@@ -12,7 +12,7 @@ are those of \code{\link[=pglmm]{pglmm()}} and \code{\link[=pglmm_control]{pglmm
 
 Whether to fit a Bayesian version of the PGLMM with the package \code{INLA}
 (\code{TRUE}), or to estimate the parameters by (restricted) maximum likelihood
-(\code{FALSE}, the default). Both fit the same models, for all the families but "ordbeta", and give
+(\code{FALSE}, the default). Both fit the same models, for all the families, and give
 similar estimates: in simulations of \code{y ~ x + (1|sp__) + (1|site) + (1|sp__@site)}
 (200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects
 agreed to about 0.02, the nested and dispersion parameters to a few percent, and the

@@ -303,7 +303,7 @@
 #'   optimization.
 #' @param bayes Whether to fit the model with the package \code{INLA} (\code{TRUE}), or to
 #'   estimate the parameters by (restricted) maximum likelihood (\code{FALSE}, the default).
-#'   Both fit the same models, for all the families but "ordbeta", and give similar estimates;
+#'   Both fit the same models, for all the families, and give similar estimates;
 #'   \code{bayes = FALSE} is faster, and \code{bayes = TRUE} gives posterior distributions.
 #'   See [pglmm-bayes] for when to use each, the priors and the other options.
 #' @param prior The prior of the variances of the random terms (\code{bayes = TRUE}):
@@ -460,7 +460,9 @@
 #'   \eqn{\phi}{phi}; \code{sigma()} of \code{glmmTMB()} models. For \code{bayes = TRUE}, its
 #'   posterior summary, with the credible interval in \code{phi.ci}. Also for ordered beta models.}
 #' \item{cutzero, cutone, cut.cov, cut.Bcov}{for ordered beta models, the cutpoints (logit scale), the
-#'   covariance matrix of those estimated, and their covariances with the fixed effects}
+#'   covariance matrix of those estimated, and their covariances with the fixed effects; for
+#'   \code{bayes = TRUE}, posterior summaries, with credible intervals in \code{cutzero.ci} and
+#'   \code{cutone.ci}}
 #' \item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation
 #'   (with \code{ziformula}, one for each observation).
 #'   For \code{bayes = TRUE}, its posterior summary, with the credible interval in
@@ -1822,8 +1824,7 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'   log-gamma(1, 0.1) on it).
 #'
 #'   "ordbeta" is ordered beta regression (Kubinec 2023), for proportions that can be exactly 0
-#'   or 1 (e.g. percent cover with absences), as \code{glmmTMB(family = ordbeta())}; with
-#'   \code{bayes = FALSE} only. One linear predictor \eqn{\eta}{eta} (logit link) and two cutpoints
+#'   or 1 (e.g. percent cover with absences), as \code{glmmTMB(family = ordbeta())}. One linear predictor \eqn{\eta}{eta} (logit link) and two cutpoints
 #'   \eqn{c_0 < c_1}{c0 < c1} give the probabilities of 0,
 #'   \eqn{1 - logit^{-1}(\eta - c_0)}{1 - plogis(eta - c0)}, and of 1,
 #'   \eqn{logit^{-1}(\eta - c_1)}{plogis(eta - c1)}; the other values have the "beta" distribution with
@@ -1835,7 +1836,13 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'   values of 0 and 1, and \code{predict(type = "conditional")} gives \eqn{\mu}{mu} (as
 #'   \code{predict(type = "response")} of \code{glmmTMB}, version 1.1.15). The same effects apply to
 #'   the presence and to the proportion where present: if they can differ, fit two models
-#'   (e.g. "binomial" for the presence, and "beta" for the values above zero).
+#'   (e.g. "binomial" for the presence, and "beta" for the values above zero). With
+#'   \code{bayes = FALSE}, only with \code{method = "Laplace"}; with \code{bayes = TRUE}, with the
+#'   likelihood "obeta" of INLA, whose cutpoints are \eqn{m - w}{m - w} and \eqn{m + w}{m + w}, with the
+#'   priors \eqn{m \sim N(0, 5^2)}{m ~ N(0, 5^2)} and \eqn{w}{w} exponential with mean 10 (INLA's
+#'   defaults are much narrower), and INLA's prior of \eqn{\phi}{phi}, log-gamma(1, 0.1). If the response has only 0s or only 1s
+#'   besides the values in between, the other cutpoint is infinite, and the one estimated has a prior
+#'   with mean 0 and standard deviation 5.
 #'
 #'   "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and negative binomial
 #'   distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from
@@ -2041,7 +2048,7 @@ NULL
 #' @section Maximum likelihood or Bayesian fit (`bayes`):
 #'   Whether to fit a Bayesian version of the PGLMM with the package \code{INLA}
 #'   (\code{TRUE}), or to estimate the parameters by (restricted) maximum likelihood
-#'   (\code{FALSE}, the default). Both fit the same models, for all the families but "ordbeta", and give
+#'   (\code{FALSE}, the default). Both fit the same models, for all the families, and give
 #'   similar estimates: in simulations of \code{y ~ x + (1|sp__) + (1|site) + (1|sp__@site)}
 #'   (200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects
 #'   agreed to about 0.02, the nested and dispersion parameters to a few percent, and the

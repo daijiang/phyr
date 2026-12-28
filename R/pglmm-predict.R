@@ -927,7 +927,7 @@ pglmm_bayes_predict_samples <- function(object, newdata, newX, in.sample, no.re,
                                         cov_ranef, nsamp) {
   pred.in <- in.sample && !no.re
   draws <- pglmm_bayes_predict_draws(object, nsamp, predictor = pred.in, ranef = !in.sample && !no.re,
-                                     zi.joint = type == "response" && pglmm_is_zi(object))
+                                     zi.joint = type == "response" && (pglmm_is_zi(object) || identical(object$family, "ordbeta")))
   if (pred.in) {
     samples <- draws$eta
   } else {
@@ -940,6 +940,11 @@ pglmm_bayes_predict_samples <- function(object, newdata, newX, in.sample, no.re,
   }
   spec <- pglmm_family_spec(object$family)
   if (type != "response" || is.null(spec)) return(samples)
+  if (!is.null(draws$cuts)) {
+    # (ordered beta models: with the cutpoints of each sample)
+    for (j in seq_len(ncol(samples))) samples[, j] <- pglmm_ordbeta_mean(samples[, j], c(NA, draws$cuts[, j]))$mean
+    return(samples)
+  }
   samples <- spec$linkinv(samples)
   if (is.null(spec$response)) return(samples)
   # the mean of the response, with zi of each sample

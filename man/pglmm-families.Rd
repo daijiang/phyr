@@ -62,8 +62,7 @@ beta likelihood of INLA, whose precision parameter is \eqn{\phi}{phi} (with INLA
 log-gamma(1, 0.1) on it).
 
 "ordbeta" is ordered beta regression (Kubinec 2023), for proportions that can be exactly 0
-or 1 (e.g. percent cover with absences), as \code{glmmTMB(family = ordbeta())}; with
-\code{bayes = FALSE} only. One linear predictor \eqn{\eta}{eta} (logit link) and two cutpoints
+or 1 (e.g. percent cover with absences), as \code{glmmTMB(family = ordbeta())}. One linear predictor \eqn{\eta}{eta} (logit link) and two cutpoints
 \eqn{c_0 < c_1}{c0 < c1} give the probabilities of 0,
 \eqn{1 - logit^{-1}(\eta - c_0)}{1 - plogis(eta - c0)}, and of 1,
 \eqn{logit^{-1}(\eta - c_1)}{plogis(eta - c1)}; the other values have the "beta" distribution with
@@ -75,7 +74,13 @@ without any 1, \code{cutone} is \code{Inf}; without both, it is the "beta" model
 values of 0 and 1, and \code{predict(type = "conditional")} gives \eqn{\mu}{mu} (as
 \code{predict(type = "response")} of \code{glmmTMB}, version 1.1.15). The same effects apply to
 the presence and to the proportion where present: if they can differ, fit two models
-(e.g. "binomial" for the presence, and "beta" for the values above zero).
+(e.g. "binomial" for the presence, and "beta" for the values above zero). With
+\code{bayes = FALSE}, only with \code{method = "Laplace"}; with \code{bayes = TRUE}, with the
+likelihood "obeta" of INLA, whose cutpoints are \eqn{m - w}{m - w} and \eqn{m + w}{m + w}, with the
+priors \eqn{m \sim N(0, 5^2)}{m ~ N(0, 5^2)} and \eqn{w}{w} exponential with mean 10 (INLA's
+defaults are much narrower), and INLA's prior of \eqn{\phi}{phi}, log-gamma(1, 0.1). If the response has only 0s or only 1s
+besides the values in between, the other cutpoint is infinite, and the one estimated has a prior
+with mean 0 and standard deviation 5.
 
 "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and negative binomial
 distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from

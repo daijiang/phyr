@@ -60,7 +60,7 @@ sim_bayes_sparse_data <- function(nsp = 25, nsite = 6) {
 expect_cor_families <- function(phylo) {
   families <- list(binomial = "binomial", probit = binomial("probit"), cloglog = binomial("cloglog"), trials = "binomial",
                    poisson = "poisson", nbinomial = "nbinomial", Gamma = "Gamma", beta = "beta",
-                   betabinomial = "betabinomial", zeroinflated.poisson = "zeroinflated.poisson",
+                   ordbeta = "ordbeta", betabinomial = "betabinomial", zeroinflated.poisson = "zeroinflated.poisson",
                    zeroinflated.nbinomial = "zeroinflated.nbinomial", zeroinflated.binomial = "zeroinflated.binomial")
   s <- sim_cor_data(nsp = 40, nsite = 20, rho = 0.7, seed = 4, phylo = phylo, keep = 0.7)
   d <- s$d
@@ -79,6 +79,7 @@ expect_cor_families <- function(phylo) {
       nbinomial = rnbinom(n, mu = mu, size = 2),
       Gamma = rgamma(n, 3, 3 / mu),
       beta = beta(8),
+      ordbeta = phyr:::pglmm_family_ordbeta()$simulate(p, c(8, -1.5, 2), 1),
       betabinomial = rbinom(n, 8, beta(6)),
       zeroinflated.poisson = present * rpois(n, mu),
       zeroinflated.nbinomial = present * rnbinom(n, mu = mu, size = 2),

@@ -286,7 +286,7 @@ pglmm_ranef_bayes <- function(object, rows = FALSE) {
 # marginals with their posterior correlations (see pglmm_bayes_draw_fixed():
 # the posterior standard deviations of X beta are those of B.cov, while those
 # of the joint posterior draws differ by a few percent), and zi from its
-# marginal; zi.joint = TRUE (the mean of zero-inflated models): from the joint
+# marginal; zi.joint = TRUE (the mean of zero-inflated and ordered beta models): from the joint
 # posterior, with the correlation of zi and the fixed effects, if the fit has
 # the posterior samples.
 pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALSE, zi.joint = FALSE) {
@@ -308,6 +308,7 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
       zi <- INLA::inla.rmarginal(k, fit$marginals.hyperpar[[i]])
     }
     return(list(beta = pglmm_bayes_draw_fixed(object, k), zi = zi,
+                cuts = if (!is.null(object$cut.setup)) pglmm_bayes_cut_draws(fit, object$cut.setup, k),
                 zi.coef = if (!is.null(zi.A)) pglmm_bayes_zi_draws(fit, zi.A, k)))
   }
   sr.names <- names(fit$summary.random)
@@ -322,6 +323,11 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
   rownames(hyper) <- pglmm_bayes_cor_draw_names(rownames(hyper))
   i <- zi.row(rownames(hyper))
   out <- list(zi = if (!is.na(i)) hyper[i, ],
+              # (the cutpoints of ordered beta models: a 2 x k matrix)
+              cuts = if (!is.null(object$cut.setup)) {
+                x <- hyper[pglmm_bayes_cut_rows(rownames(hyper)), , drop = FALSE]
+                pglmm_bayes_cutpoints(object$cut.setup, if (nrow(x)) x else matrix(0, 1, k))
+              },
               zi.coef = if (!is.null(zi.A)) zi.A %*% hyper[pglmm_bayes_zi_rows(rownames(hyper)), , drop = FALSE])
   if (predictor) {
     out$eta <- latent[seq_len(nrow(object$X)), , drop = FALSE]

@@ -134,7 +134,6 @@ test_that("ordered beta models without 0, without 1, or without both", {
 
   expect_error(pglmm(I(100 * y) ~ x + (1 | sp), d, "ordbeta"), "divide percentages")
   expect_error(pglmm(I(round(y)) ~ x + (1 | sp), d, "ordbeta"), "binomial")
-  expect_error(pglmm(y ~ x + (1 | sp), d, "ordbeta", bayes = TRUE), "bayes = FALSE only")
   expect_error(pglmm(y ~ x + (1 | sp), d, "beta"), "ordbeta")
   d$f <- ifelse(d$y == 0 & seq_len(nrow(d)) < 100, "a", "b")
   expect_error(pglmm(y ~ f + (1 | sp), d, "ordbeta"), "f = a \\(all 0\\)")

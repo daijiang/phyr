@@ -43,6 +43,8 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   y.scale <- pglmm_bayes_y_scale(family, formula, data, prior.weights, bayes_options)
   # zero inflation with covariates (see pglmm_bayes_zi_setup())
   zi.setup <- if (!is.null(ziformula)) pglmm_bayes_zi_setup(ziformula, data, zi.init)
+  # the cutpoints of ordered beta models (see pglmm_bayes_cut_setup())
+  cut.setup <- if (base_family == "ordbeta") pglmm_bayes_cut_setup(Y)
   init <- pglmm_bayes_init(formula, data, family, base_family, link, prior.weights, s2.init, B.init,
                            p, q, sparse, sparse_terms, random.effects, y.scale)
   B.init <- init$B.init
@@ -171,6 +173,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                                  bayes_options, calc.DIC, calc.WAIC, posterior.sample,
                                  return.fitted.marginals, y.scale)
   if (!is.null(zi.setup)) argus <- pglmm_bayes_zi_args(argus, zi.setup, base_family, Y, Ntrials)
+  if (!is.null(cut.setup)) argus <- pglmm_bayes_cut_args(argus, cut.setup)
   # (the quantiles of the results)
   if (!is.null(argus$quantiles)) argus$quantiles <- sort(unique(c(argus$quantiles, 0.025, 0.5, 0.975)))
   out <- if (any(is.cor)) pglmm_bayes_cor_inla(argus) else do.call(INLA::inla, argus)
@@ -184,7 +187,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   # zero inflation) are the first rows of summary.hyperpar, read by position
   # below: one fixed in bayes_options$control.family is not in it, and the
   # others were taken for it (e.g. zi = 156, a precision of a random term)
-  n.lik <- (family == "gaussian") + (base_family %in% c("nbinomial", "Gamma", "beta", "betabinomial")) +
+  n.lik <- (family == "gaussian") + (base_family %in% c("nbinomial", "Gamma", "beta", "betabinomial", "ordbeta")) + sum(cut.setup$cuts) +
     (if (!is.null(zi.setup)) zi.setup$k else grepl("zeroinflated", family))
   n.re <- sum(grepl("inla_effects", rownames(out$summary.hyperpar), fixed = TRUE))
   if (nrow(out$summary.hyperpar) - n.re != n.lik) {
@@ -219,7 +222,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   }
 
   hyper.summ <- pglmm_bayes_hyperpar(out, family, base_family, marginal.summ, prior, random.effects,
-                                     if (sparse) sparse_terms, y.scale, n.zi = zi.setup$k)
+                                     if (sparse) sparse_terms, y.scale, n.zi = zi.setup$k, n.cut = sum(cut.setup$cuts))
   variances <- hyper.summ$variances
   variances.ci <- hyper.summ$variances.ci
   resid_var <- hyper.summ$resid_var
@@ -230,6 +233,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   zi.results <- if (!is.null(zi.setup)) pglmm_bayes_zi_results(out, zi.setup, marginal.summ,
                                                                   if (base_family == "poisson" && !is.null(prior.weights)) prior.weights else 1,
                                                                   priors.given = !is.null(bayes_options$control.family$hyper))
+  cut.results <- if (!is.null(cut.setup)) pglmm_bayes_cut_results(out, cut.setup, marginal.summ)
   zeroinlated_param <- if (is.null(zi.setup)) hyper.summ$zi else zi.results$zi
   zeroinflated_param.ci <- hyper.summ$zi.ci
   hyper.terms <- hyper.summ$hyper.terms
@@ -260,6 +264,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   mu <- out$summary.fitted.values[seq_len(n), marginal.summ, drop = FALSE]
   fit.disp <- list(family = family.given, zi = zeroinlated_param)
   if (!is.null(disp.name)) fit.disp[[disp.name]] <- disp
+  fit.disp <- c(fit.disp, cut.results)
   mean.y <- pglmm_response_mean(fit.disp, mu[, 1])
   H <- (if (!is.null(Ntrials)) Y / Ntrials else Y) - mean.y
 
@@ -301,6 +306,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     results[[disp.name]] <- disp
     results[[paste0(disp.name, ".ci")]] <- disp.ci
   }
+  results[names(cut.results)] <- cut.results
   results[setdiff(names(zi.results), "zi")] <- zi.results[setdiff(names(zi.results), "zi")]
   if (any(is.field)) results$spatial <- hyper.summ$spatial
   if (sparse) {
@@ -358,7 +364,7 @@ pglmm_bayes_response <- function(Y, data, family, base_family) {
   # of INLA); for binomial models, the numbers of trials of a proportion as
   # response (Ntrials, with the numbers of successes as response), also for
   # beta-binomial and zero-inflated binomial models; for poisson, negative
-  # binomial, Gamma and beta models (and their zero-inflated forms), the
+  # binomial, Gamma, beta and ordered beta models (and their zero-inflated forms), the
   # weights multiply the log-likelihood of each observation (weights of INLA)
   prior.weights <- pglmm_prior_weights(data)
   if (!is.null(prior.weights)) {
@@ -604,7 +610,8 @@ pglmm_bayes_init <- function(formula, data, family, base_family, link, prior.wei
     glm_family <- switch(base_family,
       nbinomial = stats::poisson(),
       Gamma = stats::Gamma(link = "log"),
-      beta = stats::quasibinomial(),
+      beta = ,
+      ordbeta = stats::quasibinomial(),
       betabinomial = stats::binomial(),
       binomial = stats::binomial(link = glm_link),
       base_family
@@ -950,7 +957,7 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
   }
   if (!is.null(prior.weights)) {
     if (family == "gaussian") argus$scale <- prior.weights
-    if (family %in% c("poisson", "nbinomial", "gamma", "beta", "zeroinflatedpoisson1",
+    if (family %in% c("poisson", "nbinomial", "gamma", "beta", "ordbeta", "zeroinflatedpoisson1",
                       "zeroinflatednbinomial1")) {
       argus$weights <- prior.weights
     }
@@ -963,7 +970,7 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
 # the residual variance, the dispersion parameter and the zero inflation, with
 # their credible intervals and the name of each hyperparameter (hyper.terms)
 pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior, random.effects,
-                                 sparse_terms = NULL, y.scale = 1, n.zi = NULL) {
+                                 sparse_terms = NULL, y.scale = 1, n.zi = NULL, n.cut = 0) {
   # spatial and temporal terms (see pglmm_bayes_field_term()): their ranges
   # ("Range for ...") and AR1 correlations ("Rho for ...", and "GroupRho for ..." for nested
   # terms of a phylogeny or a mesh), in the order of the terms (the range
@@ -1021,7 +1028,7 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
   # negative binomial models; shape of Gamma models and phi of beta models,
   # the precision parameters of INLA; phi of beta-binomial models, from the
   # overdispersion rho of INLA, phi = (1 - rho) / rho
-  disp.name <- switch(base_family, nbinomial = "theta", Gamma = "shape", beta = "phi",
+  disp.name <- switch(base_family, nbinomial = "theta", Gamma = "shape", beta = "phi", ordbeta = "phi",
                       betabinomial = "phi", NULL)
   disp <- disp.ci <- NULL
   if (!is.null(disp.name)) {
@@ -1038,6 +1045,13 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
     variances <- variances[-1]
     variances.ci <- variances.ci[-1, ]
     hyper.ci <- hyper.ci[-1, ]
+  }
+
+  if (n.cut) {
+    # (the cutpoints of ordered beta models: see pglmm_bayes_cut_results())
+    variances <- variances[-seq_len(n.cut)]
+    variances.ci <- variances.ci[-seq_len(n.cut), ]
+    hyper.ci <- hyper.ci[-seq_len(n.cut), ]
   }
 
   if (!is.null(n.zi)) {
@@ -1061,6 +1075,7 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
 
   # the name of each hyperparameter of INLA, in their order (for confint())
   hyper.terms <- c(if (family == "gaussian") "residual", disp.name,
+                   if (n.cut) utils::tail(c("cut.loc", "cut.width"), n.cut),
                    if (grepl("zeroinflated", family)) rep("zi", if (is.null(n.zi)) 1 else n.zi),
                    re_term_names(list(random.effects = random.effects)))
   if (length(hyper.terms) != nrow(out$summary.hyperpar)) {
