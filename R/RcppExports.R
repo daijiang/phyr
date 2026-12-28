@@ -65,6 +65,10 @@ family_betabinomial_cpp <- function(eta, P, y, nf, sums, dphi) {
     .Call(`_phyr_family_betabinomial_cpp`, eta, P, y, nf, sums, dphi)
 }
 
+family_binomial_cpp <- function(eta, y, nf, link) {
+    .Call(`_phyr_family_binomial_cpp`, eta, y, nf, link)
+}
+
 family_nbinomial_cpp <- function(eta, phi, y, wt, dphi) {
     .Call(`_phyr_family_nbinomial_cpp`, eta, phi, y, wt, dphi)
 }

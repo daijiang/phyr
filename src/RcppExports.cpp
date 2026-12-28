@@ -197,6 +197,20 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// family_binomial_cpp
+List family_binomial_cpp(const NumericVector& eta, const NumericVector& y, const NumericVector& nf, int link);
+RcppExport SEXP _phyr_family_binomial_cpp(SEXP etaSEXP, SEXP ySEXP, SEXP nfSEXP, SEXP linkSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type nf(nfSEXP);
+    Rcpp::traits::input_parameter< int >::type link(linkSEXP);
+    rcpp_result_gen = Rcpp::wrap(family_binomial_cpp(eta, y, nf, link));
+    return rcpp_result_gen;
+END_RCPP
+}
 // family_nbinomial_cpp
 List family_nbinomial_cpp(const NumericVector& eta, double phi, const NumericVector& y, const NumericVector& wt, bool dphi);
 RcppExport SEXP _phyr_family_nbinomial_cpp(SEXP etaSEXP, SEXP phiSEXP, SEXP ySEXP, SEXP wtSEXP, SEXP dphiSEXP) {
@@ -879,6 +893,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_family_beta_cpp", (DL_FUNC) &_phyr_family_beta_cpp, 6},
     {"_phyr_family_ordbeta_cpp", (DL_FUNC) &_phyr_family_ordbeta_cpp, 12},
     {"_phyr_family_betabinomial_cpp", (DL_FUNC) &_phyr_family_betabinomial_cpp, 6},
+    {"_phyr_family_binomial_cpp", (DL_FUNC) &_phyr_family_binomial_cpp, 4},
     {"_phyr_family_nbinomial_cpp", (DL_FUNC) &_phyr_family_nbinomial_cpp, 5},
     {"_phyr_family_zeros_cpp", (DL_FUNC) &_phyr_family_zeros_cpp, 11},
     {"_phyr_family_zeros_dphi_cpp", (DL_FUNC) &_phyr_family_zeros_dphi_cpp, 11},

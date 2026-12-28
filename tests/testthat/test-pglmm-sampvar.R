@@ -26,7 +26,8 @@ samp_var_data <- function(seed = 1, nsp = 60, multi = FALSE) {
 expect_rma <- function(p, r, tol.var = 1e-4) {
   expect_equal(p$logLik, as.numeric(logLik(r)), tolerance = 1e-7)
   expect_equal(unname(p$B[, 1]), unname(coef(r)), tolerance = 1e-5)
-  expect_equal(unname(p$B.se[, 1]), unname(r$se), tolerance = 1e-4)
+  # (metafor: given the variances)
+  expect_equal(unname(sqrt(diag(p$B.cov.given))), unname(r$se), tolerance = 1e-4)
   v <- c(p$s2r, p$s2n, if (p$samp_var.resid) p$s2resid)
   expect_equal(sort(unname(v)), sort(r$sigma2), tolerance = tol.var)
 }

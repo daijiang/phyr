@@ -106,6 +106,18 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
     }
   }
 
+  # the uncertainty of the variances (see pglmm_dense_par_cov(); the residual variance is one
+  # of them)
+  cov.given <- as.matrix(out$B.cov)
+  B.cov.given <- as.matrix(x.scaling$A %*% cov.given %*% t(x.scaling$A))
+  psi <- as.numeric(c(out$s2r, out$s2n, out$s2resid))
+  G <- pglmm_dense_G(Zt, St, nested, out$s2r * (out$s2r > 1e-6 * out$s2resid), out$s2n * (out$s2n > 1e-6 * out$s2resid))
+  factors.V <- pglmm_iV_factors(rep(as.numeric(out$s2resid), n), out$s2r, out$s2n, if (length(out$s2r)) Zt,
+                                if (length(out$s2r)) St, nested)
+  par.cov <- pglmm_dense_par_cov(pglmm_iV_mult_factors(factors.V, diag(n)), X, Y - as.vector(X %*% out$B),
+                                 c(G, list(diag(n))), REML)
+  if (is.null(par.cov)) pglmm_warn_given() else out$B.cov <- pglmm_add_par_cov(cov.given, par.cov)
+  par.cov <- pglmm_dense_keep_par_cov(par.cov, psi, 1e-6 * as.numeric(out$s2resid), cov.given, x.scaling$A)
   # the fixed effects of X
   out$B <- x.scaling$A %*% out$B
   row.names(out$B) <- colnames(X.orig)
@@ -145,7 +157,7 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
 
   results <- list(
     formula = formula, data = data, family = family, random.effects = random.effects,
-    B = out$B, B.se = out$B.se, B.cov = out$B.cov, B.cov.scaled = B.cov.scaled, B.zscore = B.zscore,
+    B = out$B, B.se = out$B.se, B.cov = out$B.cov, B.cov.scaled = B.cov.scaled, B.cov.given = B.cov.given, par.cov = par.cov, B.zscore = B.zscore,
     B.pvalue = B.pvalue, ss = sd.terms, s2n = out$s2n, s2r = out$s2r,
     s2resid = out$s2resid, scale_factors = scale_factors,
     logLik = logLik, df = k, AIC = AIC, BIC = BIC,
@@ -381,12 +393,18 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
   fac.V <- pglmm_iV_factors(
     d.V, s2r, s2n, if (q.nonNested > 0) Zt else NULL, if (q.nonNested > 0) St else NULL, nested
   )
-  B.cov <- solve(crossprod(X, pglmm_iV_mult_factors(fac.V, X)))
+  B.cov <- B.cov.given <- solve(crossprod(X, pglmm_iV_mult_factors(fac.V, X)))
+  # (the uncertainty of the variances, given the weights and the working response)
+  par.cov <- pglmm_dense_par_cov(pglmm_iV_mult_factors(fac.V, diag(n)), X, as.vector(H),
+                                 pglmm_dense_G(Zt, St, nested, s2r * (s2r > 1e-6), s2n * (s2n > 1e-6)), REML)
+  if (is.null(par.cov)) pglmm_warn_given() else B.cov <- pglmm_add_par_cov(B.cov, par.cov)
+  par.cov <- pglmm_dense_keep_par_cov(par.cov, as.numeric(c(s2r, s2n)), 1e-6, B.cov.given, x.scaling$A)
   # the fixed effects of the data (X.orig)
   B <- x.scaling$A %*% B
   row.names(B) <- colnames(X.orig)
   B.cov.scaled <- pglmm_scaled_bcov(x.scaling$A, B.cov)
   B.cov <- as.matrix(x.scaling$A %*% B.cov %*% t(x.scaling$A))
+  B.cov.given <- as.matrix(x.scaling$A %*% B.cov.given %*% t(x.scaling$A))
   dimnames(B.cov) <- list(colnames(X.orig), colnames(X.orig))
   B.init <- B.init.orig
   X <- X.orig
@@ -400,7 +418,7 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
 
   results <- list(
     formula = formula, data = data, family = family, random.effects = random.effects,
-    B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = B.cov.scaled, B.zscore = B.zscore, B.pvalue = B.pvalue,
+    B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = B.cov.scaled, B.cov.given = B.cov.given, par.cov = par.cov, B.zscore = B.zscore, B.pvalue = B.pvalue,
     ss = sd.terms, s2n = s2n, s2r = s2r, s2resid = NULL, scale_factors = scale_factors,
     logLik = logLik, df = k, AIC = AIC,
     BIC = BIC, REML = REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X,

@@ -191,45 +191,16 @@ pglmm_glm <- function(formula, data, family) {
 # log-concave), as the mode search needs.
 pglmm_family_binomial <- function(link = "logit") {
   link.funs <- stats::make.link(link)
-  # r, s, h1, h2, and log p and log(1 - p), for the link
-  parts <- switch(link,
-    probit = function(eta) {
-      log.dens <- stats::dnorm(eta, log = TRUE)
-      log.p <- stats::pnorm(eta, log.p = TRUE)
-      log.q <- stats::pnorm(-eta, log.p = TRUE)
-      list(r = exp(log.dens - log.p), s = exp(log.dens - log.q), h1 = -eta, h2 = eta^2 - 1, lp = log.p, lq = log.q)
-    },
-    cloglog = function(eta) {
-      exp.eta <- exp(pmin(eta, 700))
-      list(r = ifelse(exp.eta > 30, exp.eta * exp(-exp.eta), exp.eta / expm1(exp.eta)), s = exp.eta, h1 = 1 - exp.eta, h2 = (1 - exp.eta)^2 - exp.eta,
-           lp = log(-expm1(-exp.eta)), lq = -exp.eta)
-    }
-  )
+  link.code <- match(link, c("logit", "probit", "cloglog")) - 1L
   list(
     family = "binomial", link = link, label = "binomial",
     linkfun = link.funs$linkfun, linkinv = link.funs$linkinv, disp = NULL,
     laplace = function(Y, size, wt = NULL) {
       if (!is.null(wt)) phyr_abort("internal error: the weights of binomial models are in size")
-      n.fail <- size - Y
+      Y <- as.numeric(Y)
+      n.fail <- rep_len(as.numeric(size), length(Y)) - Y
       list(
-        fam = if (link == "logit") {
-          function(eta, phi = 0) {
-            prob <- stats::plogis(eta)
-            l1pe <- pmax(eta, 0) + log1p(exp(-abs(eta))) # log(1 + exp(eta)), without overflow
-            m <- size * prob
-            w <- size * prob * (1 - prob)
-            list(m = m, g = Y - m, w = w, dw = w * (1 - 2 * prob), logp = sum(Y * eta - size * l1pe))
-          }
-        } else {
-          function(eta, phi = 0) {
-            k <- parts(eta)
-            g <- Y * k$r - n.fail * k$s
-            q2 <- Y * k$r^2 + n.fail * k$s^2
-            list(m = size * link.funs$linkinv(eta), g = g, w = q2 - k$h1 * g,
-                 dw = -(2 * Y * k$r^3 - 2 * n.fail * k$s^3 - 3 * k$h1 * q2 + k$h2 * g),
-                 logp = sum(ifelse(Y > 0, Y * k$lp, 0) + ifelse(n.fail > 0, n.fail * k$lq, 0)))
-          }
-        },
+        fam = function(eta, phi = 0) family_binomial_cpp(eta, Y, n.fail, link.code),
         const = sum(lchoose(size, Y))
       )
     },

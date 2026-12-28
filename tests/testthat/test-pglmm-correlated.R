@@ -65,11 +65,10 @@ test_that("(1 + x | sp__) has the exact likelihood, and predictions of new speci
   ll <- -0.5 * (nrow(d) * log(2 * pi) + as.numeric(determinant(S)$modulus) + sum(r * solve(S, r)))
   expect_equal(fit$logLik, ll, tolerance = 1e-8)
   expect_equal(as.vector(fit$B), as.vector(B), tolerance = 1e-6)
-  p <- predict(fit, newdata = new, cov_ranef = list(sp = s$phy), se.fit = TRUE, allow.new.levels = TRUE)
+  p <- predict(given_par(fit), newdata = new, cov_ranef = list(sp = s$phy), se.fit = TRUE, allow.new.levels = TRUE)
   expect_equal(as.vector(p$fit), as.vector(X[-i, ] %*% B + K[-i, i] %*% solve(S, r)), tolerance = 1e-6)
   A <- X[-i, ] - K[-i, i] %*% W
   se <- sqrt(diag(K[-i, -i] - K[-i, i] %*% solve(S, K[i, -i]) + A %*% XX %*% t(A)))
-  # (the uncertainty of the variances is not in se)
   expect_equal(as.vector(p$se.fit), unname(se), tolerance = 0.02)
 })
 

@@ -291,6 +291,57 @@ List family_betabinomial_cpp(const NumericVector& eta, double P, const NumericVe
   return List::create(_["m"] = m, _["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
 }
 
+// Binomial: y successes and nf failures; link: 0 logit, 1 probit, 2 cloglog.
+// For the last two, with d1, d2 and d3 the derivatives of p in eta, r = d1 / p,
+// s = d1 / (1 - p), h1 = d2 / d1 and h2 = d3 / d1: g = y r - nf s and
+// w = y r^2 + nf s^2 - h1 g.
+// [[Rcpp::export]]
+List family_binomial_cpp(const NumericVector& eta, const NumericVector& y, const NumericVector& nf, int link) {
+  const R_xlen_t n = eta.size();
+  if (y.size() != n || nf.size() != n) stop("family_binomial: lengths differ");
+  NumericVector m(n), g(n), w(n), dw(n);
+  double sum = 0;
+  for (R_xlen_t i = 0; i < n; i++) {
+    const double x = eta[i], size = y[i] + nf[i];
+    if (link == 0) {
+      const Logistic L(x);
+      m[i] = size * L.p;
+      g[i] = y[i] - m[i];
+      w[i] = m[i] * L.q;
+      dw[i] = w[i] * (L.q - L.p);
+      sum += y[i] * x - size * ((x > 0 ? x : 0) + std::log1p(L.e));
+      continue;
+    }
+    double lp, lq, r, s, h1, h2, p;
+    if (link == 1) {
+      R::pnorm_both(x, &lp, &lq, 2, 1);
+      const double ld = -0.5 * x * x - M_LN_SQRT_2PI;
+      r = std::exp(ld - lp);
+      s = std::exp(ld - lq);
+      h1 = -x;
+      h2 = x * x - 1;
+      p = std::exp(lp);
+    } else {
+      const double e = std::exp(x < 700 ? x : 700);
+      p = -std::expm1(-e);
+      r = e > 30 ? e * std::exp(-e) : e / std::expm1(e);
+      s = e;
+      h1 = 1 - e;
+      h2 = h1 * h1 - e;
+      lp = std::log(p);
+      lq = -e;
+    }
+    const double q2 = y[i] * r * r + nf[i] * s * s;
+    m[i] = size * p;
+    g[i] = y[i] * r - nf[i] * s;
+    w[i] = q2 - h1 * g[i];
+    dw[i] = -(2 * y[i] * r * r * r - 2 * nf[i] * s * s * s - 3 * h1 * q2 + h2 * g[i]);
+    if (y[i] > 0) sum += y[i] * lp;
+    if (nf[i] > 0) sum += nf[i] * lq;
+  }
+  return List::create(_["m"] = m, _["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
+}
+
 // Negative binomial family (phi = 1 / theta), log p and its derivative in phi
 // without the sums over k < y (which do not depend on eta).
 // dphi = TRUE: the derivatives in phi instead.

@@ -60,7 +60,7 @@ test_that("pglmm_compare gives the same estimates as the earlier implementation"
     z <- qfit(r$f, family = r$fam, data = cmp$d, phy = cmp$phy, REML = r$REML, add.obs.re = FALSE,
               sparse = FALSE, method = "PQL", reltol = 1e-6, standardize_cov = "det")
     expect_equal(as.vector(z$B), r$B, tolerance = 1e-5)
-    expect_equal(as.vector(z$B.se), r$se, tolerance = 1e-5)
+    expect_equal(unname(sqrt(diag(z$B.cov.given))), r$se, tolerance = 1e-5)
     expect_equal(unname(z$s2n), r$s2n, tolerance = 1e-5)
     if (!is.null(r$s2resid)) expect_equal(unname(z$s2resid), r$s2resid, tolerance = 1e-5)
     expect_equal(z$logLik, r$logLik, tolerance = 1e-6)
@@ -139,7 +139,7 @@ test_that("gaussian pglmm_compare agrees with phylolm", {
         z <- qfit(y ~ x, data = d, phy = phy, REML = reml, sparse = sparse)
         expect_equal(z$logLik, p$logLik, tolerance = 1e-6)
         expect_equal(as.vector(z$B), unname(coef(p)), tolerance = 1e-4)
-        expect_equal(as.vector(z$B.se), unname(se), tolerance = 1e-3)
+        expect_equal(unname(sqrt(diag(z$B.cov.given))), unname(se), tolerance = 1e-3)
       }
     }
   }

@@ -286,7 +286,7 @@ test_that("the contrasts argument gives the fit of lmer(contrasts = ) with all c
   skip_if_not_installed("lme4")
   l <- lme4::lmer(y ~ x + f + (1 | sp), d, contrasts = ctr)
   expect_equal(unname(m$B[, 1]), unname(lme4::fixef(l)), tolerance = 1e-5)
-  expect_equal(unname(m$B.se[, 1]), unname(sqrt(diag(as.matrix(vcov(l))))), tolerance = 1e-4)
+  expect_equal(unname(sqrt(diag(m$B.cov.given))), unname(sqrt(diag(as.matrix(vcov(l))))), tolerance = 1e-4)
   expect_equal(m$logLik, as.numeric(logLik(l)), tolerance = 1e-6)
   # a function, a matrix, and a character variable: the same fit
   expect_equal(pglmm(y ~ x + f + (1 | sp), d, contrasts = list(f = contr.sum), REML = TRUE)$B, m$B)

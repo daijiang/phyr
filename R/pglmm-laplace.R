@@ -863,12 +863,29 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf,
   }
   last.x <- NULL
   last.f <- NULL
+  best.x <- NULL
+  best.f <- Inf
   obj.fun <- function(x) {
     if (!identical(x, last.x)) {
       last.x <<- x
       last.f <<- f(x)
+      if (is.finite(last.f) && last.f < best.f) {
+        best.x <<- x
+        best.f <<- last.f
+      }
     }
     last.f
+  }
+  # nlminb() can return the parameters of a rejected step with the objective of the
+  # best point (seen with "singular convergence"): the best point instead. (Without
+  # this, all the restarts from the solution started from the wrong point.)
+  at_best <- function(fit) {
+    if (!is.null(best.x) && !identical(as.numeric(fit$par), as.numeric(best.x)) &&
+        !isTRUE(obj.fun(fit$par) <= best.f + 1e-9 * (abs(best.f) + 1))) {
+      fit$par <- best.x
+      fit$objective <- best.f
+    }
+    fit
   }
   gradient <- function(x) {
     grad.x <- if (is.null(grad)) rep(NA_real_, length(x)) else grad(x)
@@ -899,6 +916,7 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf,
   }
   opt.fit <- stats::nlminb(x0, obj.fun, if (is.null(hess)) gradient else hess$gradient, hess$hessian, lower = lower,
                            upper = upper, control = control)
+  opt.fit <- at_best(opt.fit)
   if (opt.fit$convergence != 0 && !grepl("limit", opt.fit$message)) {
     # singular or false convergence, which happens on flat or badly
     # conditioned likelihoods (e.g. with variances at zero), where the
@@ -906,7 +924,7 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf,
     # improvement: restart once, then accept the solution if no step along
     # the projected gradient (steps of 1e-7 to 0.1 for its largest element)
     # decreases the function by more than 1e-9 (relative)
-    nlminb.fit <- stats::nlminb(opt.fit$par, obj.fun, gradient, lower = lower, upper = upper, control = control)
+    nlminb.fit <- at_best(stats::nlminb(opt.fit$par, obj.fun, gradient, lower = lower, upper = upper, control = control))
     nlminb.fit$evaluations <- opt.fit$evaluations + nlminb.fit$evaluations
     nlminb.fit$iterations <- opt.fit$iterations + nlminb.fit$iterations
     if (nlminb.fit$objective <= opt.fit$objective) {
@@ -1446,6 +1464,7 @@ pglmm_engine_laplace <- function(model) {
     # spatial terms: their ranges (estimated or fixed), and the parameters
     # estimated (see pglmm_engine_sparse_gaussian())
     spatial = if (length(fields)) pglmm_field_summary(fields, fit$field.par),
+    par.cov = fit$par.cov,
     cov_ranef_updated = model.terms$cov_ranef_updated
   )
   # the dispersion parameter, as reported by the family (e.g. theta = 1 / phi
@@ -1481,14 +1500,17 @@ pglmm_engine_laplace <- function(model) {
   # the covariance of the fixed effects and the coefficients of zero
   # inflation (logit scale: those of the ziformula, or for a constant zi,
   # logit(zi) = log(odds)), see pglmm_zi_joint()
+  W.zi <- fit$par.cov$W.zi
   if (!is.null(fit$zi.Bcov)) {
     if (lap$nzi) {
+      if (!is.null(W.zi)) results$par.cov$W.zi <- W.zi %*% t(zi.scaling$A)
       results$zi.Bcov <- fit$zi.Bcov %*% t(zi.scaling$A)
       if (!is.null(results$B.cov.scaled)) results$B.cov.scaled$zi <- results$B.cov.scaled$zi %*% t(zi.scaling$A)
     } else if (!is.null(spec$cuts)) {
       # (ordered beta models: the cutpoints estimated, see pglmm_cut_joint())
       J <- spec$cut.jacobian(phi)
       results$cut.Bcov <- fit$zi.Bcov %*% t(J)
+      if (!is.null(W.zi)) results$par.cov$W.zi <- W.zi %*% t(J)
       if (!is.null(results$B.cov.scaled)) results$B.cov.scaled$zi <- results$B.cov.scaled$zi %*% t(J)
       results$cut.cov <- J %*% fit$zi.var %*% t(J)
       cut.names <- c("cutzero", "cutone")[spec$cuts]
@@ -1497,6 +1519,7 @@ pglmm_engine_laplace <- function(model) {
     } else {
       odds <- phi[which(spec$disp$name == "zi")]
       results$zi.Bcov <- fit$zi.Bcov / odds
+      if (!is.null(W.zi)) results$par.cov$W.zi <- W.zi / odds
       if (!is.null(results$B.cov.scaled)) results$B.cov.scaled$zi <- results$B.cov.scaled$zi / odds
       results$zi.logit.var <- unname(fit$zi.var[1, 1] / odds^2)
     }
@@ -1570,6 +1593,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   }
   zi.Bcov <- NULL
   zi.var <- NULL
+  par.cov <- NULL
   lower <- c(rep(pglmm_var_lb, q), if (has.disp) lap$disp.lower)
   # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
   # then transformed back: with covariates that have a large mean, the
@@ -1724,6 +1748,12 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
                 q + n.disp + field.keep)
       reml.cov <- if (length(keep)) pglmm_laplace_reml_cov(lap, state, par, keep, fields = fields, unit = par.unit)
       pos.zi <- match(q + zi.at, keep)
+      par.cov <- if (!length(keep)) {
+        list(psi = unname(par), keep = keep, h = numeric(0), W = matrix(0, 0, 0), D = matrix(0, p, 0))
+      } else if (!is.null(reml.cov)) {
+        list(psi = unname(par), keep = keep, h = unname(1e-4 * pmax(abs(par), par.unit)[keep]), W = reml.cov$V, D = reml.cov$J)
+      }
+      cov.given <- B.cov
       if (!is.null(reml.cov)) {
         B.cov <- B.cov + reml.cov$J %*% reml.cov$V %*% t(reml.cov$J)
         if (lap$nzi) zi.cov <- reml.cov$V[match(q + nzi.at, keep), match(q + nzi.at, keep), drop = FALSE]
@@ -1825,14 +1855,25 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       pos.zi.B <- p + q + zi.at
       joint <- length(zi.at) && all(pos.zi.B %in% keep)
       hess.cov <- pglmm_laplace_hess_cov(lap, state, c(nlminb.fit$par, field.est), keep,
-                                   c(list(cols.X, p + q + nzi.at), if (joint) list(c(cols.X, pos.zi.B))),
+                                   c(list(cols.X, p + q + nzi.at, keep), if (joint) list(c(cols.X, pos.zi.B))),
                                    REML = FALSE, fields = fields, unit = c(rep(1, p), par.unit))
       B.cov <- hess.cov[[1]]
       if (lap$nzi) zi.cov <- hess.cov[[2]]
-      if (joint && !is.null(hess.cov[[3]])) {
+      if (joint && !is.null(hess.cov[[4]])) {
         pos.zi <- p + seq_along(zi.at)
-        zi.Bcov <- hess.cov[[3]][cols.X, pos.zi, drop = FALSE]
-        zi.var <- hess.cov[[3]][pos.zi, pos.zi, drop = FALSE]
+        zi.Bcov <- hess.cov[[4]][cols.X, pos.zi, drop = FALSE]
+        zi.var <- hess.cov[[4]][pos.zi, pos.zi, drop = FALSE]
+      }
+      # (the covariance matrix of b and psi as that of psi, W, and of b given psi, with the
+      # regression D of b on psi)
+      if (!is.null(V <- hess.cov[[3]])) {
+        psi.at <- seq_along(keep)[-cols.X]
+        W <- V[psi.at, psi.at, drop = FALSE]
+        D <- if (length(psi.at)) t(solve(W, V[psi.at, cols.X, drop = FALSE], tol = 0)) else matrix(0, p, 0)
+        psi <- unname(c(nlminb.fit$par[-cols.X], field.est))
+        par.cov <- list(psi = psi, keep = keep[psi.at] - p, h = unname(1e-4 * pmax(abs(psi), par.unit)[keep[psi.at] - p]),
+                        W = W, D = D)
+        cov.given <- V[cols.X, cols.X, drop = FALSE] - D %*% W %*% t(D)
       }
       if (is.null(B.cov)) B.cov <- matrix(NA_real_, p, p)
     }
@@ -1846,7 +1887,14 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   if (!is.null(B.cov)) B.cov <- x.scaling$A %*% B.cov %*% t(x.scaling$A)
   if (!is.null(zi.Bcov)) zi.Bcov <- x.scaling$A %*% zi.Bcov
   if (REML) LL <- LL + x.scaling$logdetA
-  list(B = B, B.cov = B.cov, B.cov.scaled = B.cov.scaled, zi.cov = zi.cov, zi.Bcov = zi.Bcov, zi.var = zi.var, ss = sd.terms,
+  # (W.zi: the covariances of psi with the parameters of zi or the cutpoints, for the
+  # predictions of the mean of the response)
+  if (!is.null(par.cov)) {
+    at.zi <- match(q + zi.at, par.cov$keep)
+    W.zi <- if (length(zi.at) && !anyNA(at.zi)) par.cov$W[, at.zi, drop = FALSE]
+    par.cov <- c(pglmm_keep_par_cov(par.cov, cov.given, x.scaling$A), list(W.zi = W.zi))
+  }
+  list(B = B, B.cov = B.cov, B.cov.scaled = B.cov.scaled, par.cov = par.cov, zi.cov = zi.cov, zi.Bcov = zi.Bcov, zi.var = zi.var, ss = sd.terms,
        phi = phi, md = mode, LL = LL,
        convcode = convcode, message.opt = message.opt, n.eval = n.eval,
        # (with fields: the setup and the fields at the estimates)

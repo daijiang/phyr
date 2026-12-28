@@ -513,8 +513,8 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   ([vcov()][vcov.communityPGLMM()]). With the random effects (`re.form =
 #'   NULL`, models fitted with the sparse code or `method = "Laplace"`), they are
 #'   the standard errors of prediction of the fixed and random effects together
-#'   (from the mixed model equations, conditional on the estimated variances,
-#'   as for the conditional modes of [ranef()]); a level of a random term
+#'   (from the mixed model equations), with the uncertainty of the estimated variances and
+#'   other parameters, as those of `glmmTMB`; a level of a random term
 #'   without phylogeny that is not in the data (`allow.new.levels = TRUE`)
 #'   adds the variance of the term, as does a new site of `(1 | sp__@site)` for
 #'   a species of the phylogeny, and other new levels give `NA`. With
@@ -690,9 +690,12 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     se <- if (no.re) {
       sqrt(pglmm_fixed_var(object, newX$X))
     } else {
-      pglmm_predict_se_re(object, newdata, newX$X, allow.new.levels, cov_ranef = cov_ranef)
+      pglmm_predict_se_re(object, newdata, newX$X, allow.new.levels, cov_ranef = cov_ranef, par = TRUE)
     }
   }
+  # (the derivatives of the predictions in the variances and the other parameters)
+  J <- attr(se, "J")
+  se <- as.vector(se)
   # (with a ziformula, the response mean has zi of the rows of newdata)
   linkinv <- pglmm_linkinv(object$family, object, newdata)
   fit <- matrix(if (type == "response") linkinv(eta) else eta, ncol = 1,
@@ -702,10 +705,13 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   # effects, and the intervals from those of its log (positive)
   # (the mean of ordered beta models depends on the cutpoints too)
   if (want.se && type == "response" && identical(object$family, "ordbeta")) {
-    return(pglmm_predict_ordbeta(object, newX$X, eta, se, fit, isTRUE(se.fit), interval, level))
+    return(pglmm_predict_ordbeta(object, newX$X, eta, se, fit, isTRUE(se.fit), interval, level, J))
   }
   zi.joint <- if (want.se && type == "response") pglmm_zi_joint(object, newdata, newX$X)
   if (!is.null(zi.joint)) {
+    if (!no.re && !is.null(J) && !is.null(object$par.cov$W.zi)) {
+      zi.joint$cov <- rowSums((J %*% object$par.cov$W.zi) * zi.joint$Z)
+    }
     spec <- pglmm_family_spec(object$family)
     # (from the derivatives of the log of the mean in the two linear predictors,
     # which are bounded: the mean itself can be as small as 1e-300)
@@ -737,7 +743,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
 # and of the cutpoints, with their covariance matrix (cut.cov) and their covariances with
 # the fixed effects (cut.Bcov; without them, e.g. if the Hessian failed, the uncertainty of
 # eta only). The intervals are from the logit of the mean.
-pglmm_predict_ordbeta <- function(object, X, eta, se, fit, se.fit, interval, level) {
+pglmm_predict_ordbeta <- function(object, X, eta, se, fit, se.fit, interval, level, J = NULL) {
   value <- pglmm_disp_value(object)
   at <- pglmm_ordbeta_mean(eta, value)
   v <- (at$d.eta * se)^2
@@ -745,7 +751,13 @@ pglmm_predict_ordbeta <- function(object, X, eta, se, fit, se.fit, interval, lev
     d.cut <- at$d.cut[, is.finite(value[2:3]), drop = FALSE]
     # (the covariances with X b as its variances, see pglmm_fixed_var())
     scaled <- object$B.cov.scaled
-    XC <- if (is.null(scaled$zi)) X %*% object$cut.Bcov else (X %*% scaled$A) %*% scaled$zi
+    XC <- if (!is.null(J) && !is.null(object$par.cov$W.zi)) {
+      J %*% object$par.cov$W.zi
+    } else if (is.null(scaled$zi)) {
+      X %*% object$cut.Bcov
+    } else {
+      (X %*% scaled$A) %*% scaled$zi
+    }
     v <- v + rowSums((d.cut %*% object$cut.cov) * d.cut) + 2 * at$d.eta * rowSums(XC * d.cut)
   }
   se.mean <- sqrt(pmax(as.vector(v), 0))
@@ -784,7 +796,7 @@ pglmm_zi_joint <- function(object, newdata, X) {
   # (the covariances with X b as its variances, see pglmm_fixed_var())
   scaled <- object$B.cov.scaled
   XC <- if (is.null(scaled$zi)) X %*% object$zi.Bcov else (X %*% scaled$A) %*% scaled$zi
-  list(zi = stats::plogis(eta.zi), var = rowSums((Z$X %*% zi.coefs$cov) * Z$X), cov = rowSums(XC * Z$X))
+  list(zi = stats::plogis(eta.zi), Z = Z$X, var = rowSums((Z$X %*% zi.coefs$cov) * Z$X), cov = rowSums(XC * Z$X))
 }
 
 # The coefficients of zero inflation (logit scale) of a fit and their covariance
@@ -982,7 +994,8 @@ pglmm_mu_eta <- function(object, eta, newdata = NULL) {
 # with T = M^-1 Theta Z' D X, S = X' D X - X' D Z Theta T (the Schur
 # complement: (1 / k) S^-1 is the covariance matrix of the fixed effects
 # given the variances) and k = 1 / s2resid for gaussian models (1 otherwise),
-# conditional on the estimated variances. New levels of terms without
+# conditional on the estimated variances; with par = TRUE, with their uncertainty (see
+# pglmm_fit_derivatives(); the derivatives are then the attribute J). New levels of terms without
 # phylogeny, and new levels of the other variable of nested terms with one (e.g. a
 # species of the phylogeny at a new site), add the variance of the term; other new
 # levels give NA.
@@ -990,7 +1003,7 @@ pglmm_mu_eta <- function(object, eta, newdata = NULL) {
 # their spatial terms are a combination of the values of the reduced terms and
 # an independent part (pglmm_reduced_rows()). whole: with all the nodes of the
 # terms instead (the same values, slower; for the tests).
-pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, cov_ranef = NULL, whole = FALSE) {
+pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, cov_ranef = NULL, whole = FALSE, par = FALSE) {
   if (is.null(object$sparse)) {
     phyr_abort("se.fit and interval with the random effects (re.form = NULL) are available for ",
                "models fitted with the sparse code (sparse = TRUE, the default) or method = ",
@@ -1139,7 +1152,10 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   Tm <- pglmm_sparse_solve(iV.pieces$L, setup, TZ)
   S <- crossprod(X.fit, DX) - crossprod(TZ, Tm)
   A <- X %*% scaling - as.matrix(C %*% Tm)
-  fixed.part <- rowSums((A %*% solve(S)) * A)
+  # (the covariance matrix of the fixed effects given the variances: for non-gaussian ML
+  # fits, from the Hessian of the likelihood)
+  cov.b <- if (par && !is.null(object$par.cov)) object$par.cov$given * iV.pieces$c else solve(S)
+  fixed.part <- rowSums((A %*% cov.b) * A)
   # c' M^-1 c of each row, from the entries of M^-1 at the pairs of its columns
   # (selected inverse) when they are on the pattern of M, by solves otherwise
   Ct.csc <- as(Matrix::t(C), "CsparseMatrix")
@@ -1176,8 +1192,17 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
     R <- as.matrix(Ct.csc[, idx, drop = FALSE])
     quad[idx] <- colSums(R * pglmm_sparse_solve(iV.pieces$L, setup, R))
   }
-  out <- sqrt(pmax((fixed.part + quad) / iV.pieces$c + newvar, 0))
+  # the uncertainty of the variances and the other parameters
+  J <- NULL
+  if (par && length(object$par.cov$keep)) {
+    par.cov <- object$par.cov
+    ranef_of <- function(fit) pglmm_predict_ranef(fit, newdata, allow.new.levels = allow.new.levels, cov_ranef = cov_ranef)
+    J <- tryCatch(X %*% (par.cov$A %*% par.cov$D) + pglmm_fit_derivatives(object, ranef_of)$J, error = function(e) NULL)
+    if (is.null(J)) phyr_warn("The standard errors do not include the uncertainty of the variances, which could not be computed.")
+  }
+  out <- sqrt(pmax((fixed.part + quad) / iV.pieces$c + newvar + pglmm_quad_diag(J, object$par.cov$W), 0))
   out[bad] <- NA
+  if (!is.null(J)) attr(out, "J") <- J
   out
 }
 

@@ -1339,7 +1339,7 @@ pglmm_refitter <- function(object, start = c("default", "fit"), status = FALSE, 
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
       fit <- pglmm_sv_optim(setup, X, y - offset.values, object$samp_var, sparse.info$sf, sparse.info$pairs, REML, has.resid,
-                            s2.init, control.fit$reltol, control.fit$maxit)
+                            s2.init, control.fit$reltol, control.fit$maxit, cov = FALSE)
       result(fit$logLik, fit$convcode, fit$conv.msg)
     })
   }

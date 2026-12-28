@@ -111,15 +111,6 @@ pglmm_sparse_B <- function(setup, bs) {
   B
 }
 
-# Covariance matrix of the coefficients of X, s2 (X' V^-1 X)^-1, from the
-# pieces evaluation of pglmm_sparse_eval() (cov), and that of the coefficients
-# of the centred and scaled Xs = X A, with A (scaled: see pglmm_fixed_var())
-pglmm_sparse_bcov <- function(setup, evaluation, s2) {
-  cov.s <- s2 * solve(evaluation$XiVX)
-  if (is.null(setup$xA)) return(list(cov = cov.s, scaled = NULL))
-  list(cov = setup$xA %*% cov.s %*% t(setup$xA), scaled = pglmm_scaled_bcov(setup$xA, cov.s))
-}
-
 # The element B.cov.scaled of fitted models: the covariance matrix cov of the
 # coefficients of X A, and for zero-inflated models, their covariances with the
 # coefficients of zero inflation (zi)
@@ -649,7 +640,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
                                                model$s2.init, reltol, model$maxit, model$verbose, optimizer)
     # setup.u: the setup of the estimation; setup: that of the fit, for
     # reduced terms only its parts (pglmm_setup_parts())
-    setup.u <- optim.result$setup
+    setup.par <- setup.u <- optim.result$setup
     fields <- optim.result$fields
     setup <- if (is.null(reduced)) setup.u else pglmm_setup_parts(X, terms, fields, prior.weights = prior.weights)
   } else {
@@ -660,9 +651,15 @@ pglmm_engine_sparse_gaussian <- function(model) {
     # (complete data with a nested term: without factorizations)
     balanced <- pglmm_balanced(setup, pglmm_balanced_structure(setup, terms, data), X, Y)
     optim.result <- optimize(balanced)
+    setup.par <- balanced
     if (!is.null(balanced$balanced)) {
       LL <- pglmm_sparse_LL(optim.result$theta, setup, model$REML)
-      if (abs(LL - optim.result$LL) > 1e-7 * (1 + abs(LL))) optim.result <- optimize(setup) else optim.result$LL <- LL
+      if (abs(LL - optim.result$LL) > 1e-7 * (1 + abs(LL))) {
+        optim.result <- optimize(setup)
+        setup.par <- setup
+      } else {
+        optim.result$LL <- LL
+      }
     }
   }
   theta <- optim.result$theta
@@ -680,19 +677,14 @@ pglmm_engine_sparse_gaussian <- function(model) {
 
   s2resid <- evaluation$rss / (if (model$REML) n - p else n)
   B <- matrix(evaluation$B, ncol = 1, dimnames = list(colnames(X), NULL))
-  B.cov.both <- pglmm_sparse_bcov(setup.u, evaluation, s2resid)
-  B.cov <- B.cov.both$cov
-  B.cov.scaled <- B.cov.both$scaled
-  dimnames(B.cov) <- NULL
-  if (length(fields)) {
-    # (spatial and temporal terms: with the uncertainty of the variances and
-    # ranges, as sdmTMB)
-    B.cov.par <- pglmm_field_bcov(setup.u, fields, theta, optim.result$field.par, scale.factors, model$REML)
-    if (!is.null(B.cov.par)) {
-      B.cov <- B.cov + B.cov.par$cov
-      if (!is.null(B.cov.scaled)) B.cov.scaled$cov <- B.cov.scaled$cov + B.cov.par$scaled
-    }
-  }
+  # (with the uncertainty of the variances, ranges and correlations, see pglmm_par_cov())
+  cov.given <- s2resid * solve(evaluation$XiVX)
+  A <- if (is.null(setup.u$xA)) diag(p) else setup.u$xA
+  par.cov <- pglmm_sparse_par_cov(setup.par, fields, theta, optim.result$field.par, scale.factors, model$REML)
+  if (is.null(par.cov)) pglmm_warn_given()
+  B.cov.scaled <- pglmm_scaled_bcov(A, if (is.null(par.cov)) cov.given else pglmm_add_par_cov(cov.given, par.cov))
+  B.cov <- unname(A %*% B.cov.scaled$cov %*% t(A))
+  B.cov.given <- unname(as.matrix(A %*% cov.given %*% t(A)))
   B.se <- matrix(sqrt(diag(B.cov)), ncol = 1)
   H <- Y - as.vector(X %*% B)
   # conditional modes of all levels and nodes: u = Theta M^-1 Theta Z'H
@@ -727,7 +719,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
   results <- list(
     formula = formula.nobars, data = data, family = "gaussian",
     random.effects = random.effects,
-    B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = B.cov.scaled, B.zscore = B.zscore,
+    B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = B.cov.scaled, B.cov.given = B.cov.given, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     ss = ss, s2n = if (any(nested)) s2[nested] else numeric(0),
     s2r = if (any(!nested)) s2[!nested] else numeric(0), s2resid = s2resid,
@@ -751,6 +743,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
     # estimated (e.g. the log range)
     spatial = if (length(fields)) pglmm_field_summary(fields, optim.result$field.par),
     # (and in sparse, what refits and profiles need of them: pglmm_field_restore())
+    par.cov = pglmm_keep_par_cov(par.cov, cov.given, A),
     cov_ranef_updated = model.terms$cov_ranef_updated
   )
   results <- new_communityPGLMM(results, "sparse_gaussian")

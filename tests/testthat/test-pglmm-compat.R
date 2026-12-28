@@ -27,6 +27,14 @@ test_that("terms() and model.matrix() give the fixed effects", {
   expect_error(terms(m, fixed.only = FALSE), "fixed effects")
 })
 
+# The fit with the covariance matrix of the fixed effects given the variances, as lmer()
+given_variances <- function(m) {
+  m$B.cov <- m$B.cov.given
+  m$B.se[] <- sqrt(diag(m$B.cov))
+  m$B.cov.scaled <- NULL
+  m
+}
+
 test_that("emmeans gives the same estimated marginal means as with lmer() and glmer()", {
   skip_on_cran() # (compares with another package)
   skip_if_not_installed("emmeans")
@@ -34,6 +42,7 @@ test_that("emmeans gives the same estimated marginal means as with lmer() and gl
   skip_if_not_installed("lme4")
   d <- compat_data()$d
   p <- qpglmm(y ~ x + trt + (1 | sp) + (1 | site), data = d, REML = FALSE)
+  p <- given_variances(p)
   l <- lme4::lmer(y ~ x + trt + (1 | sp) + (1 | site), data = d, REML = FALSE)
   ep <- as.data.frame(emmeans::emmeans(p, ~ trt))
   el <- as.data.frame(emmeans::emmeans(l, ~ trt, lmer.df = "asymptotic"))
@@ -166,6 +175,7 @@ test_that("marginaleffects gives the same slopes and predictions as with lmer() 
   on.exit(options(op), add = TRUE)
   d <- compat_data()$d
   p <- qpglmm(y ~ x * trt + (1 | sp) + (1 | site), data = d, REML = FALSE)
+  p <- given_variances(p)
   l <- lme4::lmer(y ~ x * trt + (1 | sp) + (1 | site), data = d, REML = FALSE)
   sp <- quiet(marginaleffects::avg_slopes(p, variables = "x"))
   sl <- quiet(marginaleffects::avg_slopes(l, variables = "x"))

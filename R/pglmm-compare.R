@@ -155,7 +155,10 @@
 #' \item{B, B.se, B.cov, B.zscore, B.pvalue}{estimates of the regression
 #'   coefficients, their approximate standard errors, covariance matrix, Z scores and p-values
 #'   (if \code{bayes = TRUE}, \code{B.se} and \code{B.cov} are the posterior standard deviations
-#'   and covariance matrix, and \code{B.zscore} and \code{B.pvalue} are \code{NULL})}
+#'   and covariance matrix, and \code{B.zscore} and \code{B.pvalue} are \code{NULL}). The standard
+#'   errors include the uncertainty of the estimated variances}
+#' \item{B.cov.given}{the covariance matrix of the regression coefficients given the variances (gaussian
+#'   models and \code{method = "PQL"}, with \code{bayes = FALSE}), as those of \code{nlme} and \code{phylolm}}
 #' \item{B.ci}{credible intervals of the regression coefficients if \code{bayes = TRUE}}
 #' \item{s2n}{the phylogenetic variance \code{s2} (and the variance of \code{1|obs} if
 #'   \code{add.obs.re = TRUE})}

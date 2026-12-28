@@ -1015,11 +1015,11 @@ fixef.communityPGLMM <- function(object, ...) {
 #' @aliases ranef random.effects ranef.communityPGLMM
 #' @docType methods
 #' @param object A fitted model with class communityPGLMM.
-#' @param condVar Whether to also return the conditional standard deviations of
-#'   the estimates (column `se`), calculated conditional on the estimated fixed
-#'   effects and variances of random terms, as in `lme4`. They are therefore
-#'   smaller than those of `glmmTMB::ranef(condVar = TRUE)`, which also include
-#'   the uncertainty of these estimates. Only used when `bayes = FALSE`. This
+#' @param condVar Whether to also return the standard errors of the estimates
+#'   (column `se`). With `TRUE`, they include the uncertainty of the estimated fixed effects
+#'   and variances of the random terms, as those of `glmmTMB::ranef(condVar = TRUE)`; with
+#'   `"given"`, they are the conditional standard deviations given these estimates, as in
+#'   `lme4`, which are smaller. Only used when `bayes = FALSE`. This
 #'   needs more computation than the estimates themselves for large data sets.
 #'   Default is `FALSE`.
 #' @param ... Ignored.
@@ -1070,7 +1070,11 @@ ranef.communityPGLMM <- function(object, condVar = FALSE, ...) {
   if (pglmm_is_bayes(object)) {
     out <- pglmm_ranef_bayes(object)
   } else {
-    out <- pglmm_cond_modes(object, condVar = condVar)
+    if (!isTRUE(condVar) && !isFALSE(condVar) && !identical(condVar, "given")) {
+      phyr_abort("condVar should be TRUE, FALSE or \"given\" (given the fixed effects and variances).")
+    }
+    out <- pglmm_cond_modes(object, condVar = !isFALSE(condVar))
+    if (isTRUE(condVar)) out <- pglmm_ranef_add_par(object, out)
   }
   class(out) <- c("ranef.pglmm", "list")
   out

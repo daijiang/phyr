@@ -415,7 +415,9 @@ observations used (\code{samp_var.resid}: whether the model has a residual varia
 see \code{\link[=pglmm_heterogeneity]{pglmm_heterogeneity()}}}
 \item{random.effects}{the list of random effects}
 \item{B}{estimates of the regression coefficients}
-\item{B.se}{approximate standard errors of the fixed effects regression coefficients;
+\item{B.se}{approximate standard errors of the fixed effects regression coefficients. They
+include the uncertainty of the estimated variances of the random terms, for all models and
+methods, as those of \code{glmmTMB} (see \code{B.cov.given});
 with \code{bayes = TRUE}, their posterior standard deviations.}
 \item{B.ci}{approximate Bayesian credible interval of the fixed effects regression coefficients.
 This is set to NULL if \code{bayes = FALSE}}
@@ -425,6 +427,14 @@ of INLA, with the posterior standard deviations \code{B.se}).}
 \item{B.cov.scaled}{with \code{bayes = FALSE}, the covariance matrix \code{cov} of the
 coefficients of \code{X \%*\% A}, the predictors centred and scaled as in the computations,
 used for the standard errors of predictions.}
+\item{B.cov.given}{for gaussian models and \code{method = "PQL"} (\code{bayes = FALSE}), the
+covariance matrix of the fixed effects given the variances of the random terms, as if they
+were known: its standard errors, \code{sqrt(diag(B.cov.given))}, are those of
+\code{lme4::lmer}, \code{nlme}, \code{metafor} and \code{phylolm}, and of earlier versions
+of phyr.}
+\item{par.cov}{with \code{bayes = FALSE}, the uncertainty of the variances and the other parameters
+(\code{W}, their covariance matrix), used for the standard errors of \code{predict()} and
+\code{ranef()}; \code{NULL} if it could not be computed.}
 \item{B.zscore}{approximate Z scores for the fixed effects regression coefficients. This is set to NULL if \code{bayes = TRUE}}
 \item{B.pvalue}{approximate tests for the fixed effects regression coefficients being different from zero. This is set to NULL if \code{bayes = TRUE}}
 \item{ss}{the parameters that are optimized when fitting the model, one for each random term
