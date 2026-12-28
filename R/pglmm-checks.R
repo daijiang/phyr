@@ -430,39 +430,7 @@ pglmm_check_init <- function(s2.init, B.init, xcols) {
 # fixed effect is infinite, and the fits fail with a generic error (or stop
 # with a huge estimate). Stops, naming them.
 pglmm_check_extreme_levels <- function(formula, data, family) {
-  fam <- if (is.character(family)) family else family$family
-  binom <- fam %in% c("binomial", "betabinomial")
-  cnt <- fam %in% c("poisson", "nbinomial")
-  if (!binom && !cnt) return(invisible(NULL))
-  fixed.formula <- pglmm_nobars(formula)
-  mframe <- tryCatch(model.frame(fixed.formula, data = data, na.action = stats::na.omit), error = function(e) NULL)
-  if (is.null(mframe) || !nrow(mframe)) return(invisible(NULL))
-  y <- model.response(mframe)
-  if (is.matrix(y)) {
-    if (ncol(y) != 2) return(invisible(NULL))
-    total <- rowSums(y)
-    y <- ifelse(total > 0, y[, 1] / total, NA)
-  }
-  if (!is.numeric(y) && !is.logical(y)) return(invisible(NULL))
-  y <- as.numeric(y)
-  # (factors with a main effect: those only in interactions, e.g. f:x, can
-  # have levels whose responses are all 0, with finite estimates)
-  vars <- intersect(attr(terms(fixed.formula), "term.labels"), names(mframe))
-  bad <- character(0)
-  for (v in vars) {
-    x <- mframe[[v]]
-    if (!is.factor(x) && !is.character(x) && !is.logical(x)) next
-    x <- as.character(x)
-    for (lev in unique(x)) {
-      y.lev <- y[x == lev & !is.na(y)]
-      if (!length(y.lev)) next
-      if (all(y.lev == 0)) {
-        bad <- c(bad, paste0(v, " = ", lev, " (all 0)"))
-      } else if (binom && all(y.lev == 1)) {
-        bad <- c(bad, paste0(v, " = ", lev, " (all successes)"))
-      }
-    }
-  }
+  bad <- pglmm_extreme_levels(formula, data, family)
   if (length(bad)) {
     phyr_abort("The responses of ", if (length(bad) > 1) "these levels" else "this level",
                " of the fixed effects are all at a bound: ", paste(bad, collapse = ", "),
@@ -471,6 +439,67 @@ pglmm_check_extreme_levels <- function(formula, data, family) {
                "variable as a random term (e.g. (1 | ", sub(" = .*", "", bad[1]), ")).")
   }
   invisible(NULL)
+}
+
+# The levels of the factors with a main effect whose responses are all at a
+# bound, as "v = level (all 0)"; with interactions = TRUE, also the
+# combinations of levels of the interactions between factors, as
+# "v1 = a and v2 = b (all 0)". Combinations within a level (or a smaller
+# combination) already found are left out.
+pglmm_extreme_levels <- function(formula, data, family, interactions = FALSE) {
+  fam <- if (is.character(family)) family else family$family
+  binom <- fam %in% c("binomial", "betabinomial")
+  cnt <- fam %in% c("poisson", "nbinomial")
+  if (!binom && !cnt) return(character(0))
+  fixed.formula <- pglmm_nobars(formula)
+  mframe <- tryCatch(model.frame(fixed.formula, data = data, na.action = stats::na.omit), error = function(e) NULL)
+  if (is.null(mframe) || !nrow(mframe)) return(character(0))
+  y <- model.response(mframe)
+  if (is.matrix(y)) {
+    if (ncol(y) != 2) return(character(0))
+    total <- rowSums(y)
+    y <- ifelse(total > 0, y[, 1] / total, NA)
+  }
+  if (!is.numeric(y) && !is.logical(y)) return(character(0))
+  y <- as.numeric(y)
+  # (factors with a main effect: those only in interactions, e.g. f:x, can
+  # have levels whose responses are all 0, with finite estimates)
+  model.terms <- terms(mframe)
+  in.term <- attr(model.terms, "factors")
+  if (!length(in.term)) return(character(0)) # (no fixed effects but the intercept)
+  is.fac <- vapply(mframe, function(x) is.null(dim(x)) && (is.factor(x) || is.character(x) || is.logical(x)), NA)
+  bad <- character(0)
+  found <- rep(FALSE, length(y)) # rows of the levels found
+  for (k in which(interactions | attr(model.terms, "order") == 1)) { # (by increasing order)
+    vars <- rownames(in.term)[in.term[, k] > 0]
+    if (!all(is.fac[vars])) next
+    values <- lapply(mframe[vars], as.character)
+    cell <- do.call(paste, c(values, sep = "\r"))
+    for (z in unique(cell)) {
+      rows <- which(cell == z)
+      y.lev <- y[rows]
+      y.lev <- y.lev[!is.na(y.lev)]
+      if (!length(y.lev) || all(found[rows])) next
+      bound <- if (all(y.lev == 0)) "all 0" else if (binom && all(y.lev == 1)) "all successes"
+      if (is.null(bound)) next
+      lev <- vapply(values, function(x) x[rows[1]], "")
+      bad <- c(bad, paste0(paste(vars, lev, sep = " = ", collapse = " and "), " (", bound, ")"))
+      if (interactions) found[rows] <- TRUE
+    }
+  }
+  bad
+}
+
+# Sentence for the errors and warnings of fits without finite estimates: the
+# levels and combinations of levels at a bound ("" if there are none)
+pglmm_extreme_levels_msg <- function(formula, data, family, max.show = 5) {
+  bad <- pglmm_extreme_levels(formula, data, family, interactions = TRUE)
+  if (!length(bad)) return("")
+  more <- length(bad) - max.show
+  paste0("The responses of ", if (length(bad) > 1) "these groups are" else "this group are", " all at a bound: ",
+         paste(utils::head(bad, max.show), collapse = ", "), if (more > 0) paste0(", and ", more, " more"),
+         ". Their fixed effects would be infinite (complete separation): drop these rows, merge the ",
+         "levels with others, or leave out the interaction. ")
 }
 
 # Arguments of pglmm() and pglmm_compare() on the rows of the data, as in

@@ -1324,7 +1324,9 @@ pglmm_engine_laplace <- function(model) {
       if (!grepl("NA/NaN|singular", conditionMessage(e))) stop(e)
       phyr_abort("The model could not be fitted: the log-likelihood or the fixed effects could not be computed near the ",
                  "estimates (", conditionMessage(e), "). ",
-                 if (pglmm_trials_family(model$family)) {
+                 if (nzchar(at.bound <- pglmm_extreme_levels_msg(formula.nobars, data, model$family))) {
+                   at.bound
+                 } else if (pglmm_trials_family(model$family)) {
                    paste0("With binomial data, this can happen with complete separation: a predictor ",
                           "(or a combination of them) predicts the response perfectly (glm() then ",
                           "warns that fitted probabilities are numerically 0 or 1). ")
@@ -1377,6 +1379,7 @@ pglmm_engine_laplace <- function(model) {
               " are huge or not available: the data may not determine them, e.g. with ",
               "complete separation (a predictor, or a combination of them, predicts a ",
               "response at its bound perfectly, as all zeros above a value of a covariate). ",
+              pglmm_extreme_levels_msg(formula.nobars, data, model$family),
               "Check the data and the fixed effects, or simplify the model.")
   }
 
