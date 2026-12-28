@@ -133,6 +133,36 @@ plot_bayes(mod_bayes, sort = TRUE)
 
 What we are looking for is that the posterior distribution mode is well away from zero, and that it looks relatively symmetrical. If it were skewed and crammed up against the left side of the plot, near zero, we would conclude that the effect is weak (remembering that variance components cannot be less than or equal to zero, so there will always be some positive probability mass). The most obvious effects (well away from zero) are again the species random effect, the species-by-disturbance random effect, and the nested phylogenetic effect. In this plot, the 95% credible interval is also plotted, along with the posterior mean (the point and bar at the bottom of each density). For the random effects these aren't too meaningful, but they can help distinguish genuine effects in the fixed effects. If these credible intervals overlap zero in the fixed effects, the density will be plotted with a lighter color to suggest it is not a strong effect. Here, the credible interval of `disturbance` (`r round(mod_bayes$B.ci["disturbance", 1], 2)` to `r round(mod_bayes$B.ci["disturbance", 2], 2)`) is wider than its Wald interval from the maximum likelihood fit, and the evidence for an effect of disturbance is weaker than that for the species effects. 
 
+## Associations That the Phylogeny Does Not Explain
+
+The nested term only describes associations between related species. Do some species occur together, or avoid each other, for other reasons? We can add latent factors to the same model (experimental, see `?pglmm_latent`): unmeasured variables of the sites, to which each species has its own response, its loading. Many species of these data were found in one or two plots only, which says little about their associations, so we only estimate loadings for species with at least 4 presences (`min.n = 4`); the others stay in the model.
+
+```{r latent}
+mod_latent <- phyr::pglmm(pres ~ disturbance + (1 | sp__) + (1 | site) + 
+                            (disturbance | sp__) + (1 | sp__@site), 
+                          data = oldfield$data, 
+                          cov_ranef = list(sp = oldfield$phy),
+                          family = "binomial",
+                          latent = pglmm_latent(~ sp | site, min.n = 4))
+mod_latent
+mod_latent$factors
+```
+
+The number of factors with the largest approximate marginal likelihood (`logLik.marginal`) is chosen: here one factor, but its support over no factors is modest (a difference of `r round(diff(mod_latent$factors$logLik.marginal[1:2]), 1)`). The variance of the nested term is `r round(mod_latent$s2[["1|sp__@site"]], 2)`, against `r round(mod_latent$base$s2n[["1|sp__@site"]], 2)` without the factor: most of the phylogenetic pattern remains, so the factor mainly describes something else.
+
+The loadings show which species respond in the same direction (same sign) or in opposite ones:
+
+```{r latent_loadings}
+round(sort(mod_latent$loadings[, 1]), 2)
+associations <- pglmm_associations(mod_latent, conf.int = TRUE)
+# pairs of species whose 95% interval of the covariance excludes zero
+pairs <- lower.tri(associations$cov)
+sum(associations$cov.lower[pairs] > 0 | associations$cov.upper[pairs] < 0)
+sum(pairs)
+```
+
+For example, *Solidago altissima* and *Aster novae-angliae* are at one end, *Asclepias syriaca* and *Vitis riparia* at the other. But no single pair has an interval that excludes zero: with 38 plots, this pattern is a hypothesis for new data rather than a result. In a cross-validation, the model with both terms did not predict held-out records better than the model with the nested term only, so we continue with the latter.
+
 ## Model Assumption Checks
 
 The next thing we might want to check is whether assumptions of the model are met by the data. The typical way to do this is by plotting and/or analyzing the model residuals. In non-Gaussian models such as this one, this can be less straightforward. However, `phyr` output supports the `DHARMa` package, which can generate a generalized type of residual known as randomized quantile residuals (or sometimes Dunn-Smyth residuals). These can be calculated and inspected for nearly any error distribution. We can produce standard diagnostic plots for our `pglmm` model by simply calling `DHARMa::simulateResiduals` on the model object.

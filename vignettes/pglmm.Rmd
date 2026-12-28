@@ -69,6 +69,40 @@ With `standardize_cov = "det"` (as in Ives and Helmus 2011), the matrix has a de
 
 Nested terms are for combinations of two grouping variables. With `(1 | sp__@site)`, closely related species have similar abundances at the same site (phylogenetic attraction; with `repulsion = TRUE`, different ones), beyond what the other terms explain; `(1 | sp@site)` has independent values for the combinations. See `?pglmm` for all the forms, and the vignette [Phylogenetic, spatial and temporal models with pglmm()](pglmm-space-time.html) for terms of sites and years.
 
+## Species associations: nested terms, latent factors, or both {#latent}
+
+Species can occur together more (or less) often than their responses to the covariates explain. There are two ways to describe this:
+
+- **A nested phylogenetic term**, `(1 | sp__@site)`: closely related species occur together. It has one parameter, so it needs little data, and it also informs about rare species, from their relatives.
+- **Latent factors**, `latent = pglmm_latent(~ sp | site)` (experimental): unmeasured variables of the sites to which the species respond differently. They describe positive and negative associations between any species, but have one parameter per species and factor, so they need many sites or common species.
+
+```{r latent}
+# associations that follow the phylogeny
+fit_nested <- pglmm(y ~ x + (1 | sp__) + (1 | sp__@site), data = d, family = "poisson",
+                    cov_ranef = list(sp = phy))
+# and also those that do not (the number of factors is chosen from the data)
+fit_both <- pglmm(y ~ x + (1 | sp__) + (1 | sp__@site), data = d, family = "poisson",
+                  cov_ranef = list(sp = phy), latent = pglmm_latent(~ sp | site))
+fit_both$factors                                # the support of each number of factors
+pglmm_associations(fit_both, conf.int = TRUE)   # covariances among species due to the factors
+```
+
+| Question | Model |
+|---|---|
+| Do related species occur together? | nested term |
+| Which species occur together, whatever the reason? | latent factors; add the nested term if related species occur together |
+| Which associations does the phylogeny not explain? | both |
+| Few sites, or mostly rare species | nested term |
+
+Some advice:
+
+- Do not leave the nested term out when related species occur together: the factors then describe this pattern too. In simulated Poisson and Gaussian data with a phylogenetic pattern and no factors, two or three factors were found without the nested term, and none with it.
+- Species with few records can hide the factors of the others. With `pglmm_latent(~ sp | site, min.n = 4)`, species with fewer than 4 records stay in the model without loadings. Choose `min.n` before looking at the results.
+- With one factor, all the correlations are 1 or -1: use the covariances.
+- With small binary data sets, weak factors can be missed, and the intervals of the covariances are often too narrow.
+
+The vignette [pglmm example with empirical data](phyr_example_empirical.html) has an example with real data.
+
 ## Correlated intercepts and slopes {#correlated}
 
 `(1 + x | sp__)` also estimates the correlation between the intercepts and the slopes of the species, as `(1 + x | sp)` of lme4: one for the phylogenetic values and one for the non-phylogenetic values. `(1 | sp__) + (x | sp__)` has the same terms, independent.
