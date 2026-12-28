@@ -255,7 +255,7 @@ test_that("errors for what latent factors do not support", {
   expect_error(pglmm_latent(~ sp | site, k.max = 0), "k.max")
   expect_error(fit(latent = 2), "pglmm_latent")
   expect_error(fit(bayes = TRUE), "bayes")
-  expect_error(fit(REML = TRUE), "REML")
+  expect_error(fit(REML = TRUE), "use REML = FALSE")
   b$d$v <- 0.1
   expect_error(quiet(pglmm(y ~ x + (1 | sp), data = b$d, samp_var = v, latent = pglmm_latent(~ sp | site))), "samp_var")
   expect_error(fit(latent = pglmm_latent(~ sp | plot)), "not in data")

@@ -118,6 +118,14 @@ exact) and the families fitted with the Laplace approximation, with nested terms
 variance for all species: standardize the response of each species if their scales
 differ.
 
+REML is not available because it would change little in most models: it corrects the
+variances for the estimation of the fixed effects, not of the loadings, which are usually
+many more. It would matter with many fixed effects compared with the number of sites, e.g. a
+fixed intercept and slope for each species and few sites: the variances and covariances are
+then somewhat too small (for gaussian models, by a factor of about \eqn{(m - p) / m} with
+\eqn{m} sites and \eqn{p} fixed effects per species). Random effects of species, e.g.
+\code{(1 | sp__)}, avoid this.
+
 With a nested term \code{(1 | sp__@site)}, the covariance matrix of the species of a site is the
 sum of a part that follows the phylogeny (closely related species occur together) and of
 \eqn{\Omega}{Omega}, the associations that the phylogeny does not explain. If related species

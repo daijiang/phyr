@@ -65,6 +65,14 @@
 #' variance for all species: standardize the response of each species if their scales
 #' differ.
 #'
+#' REML is not available because it would change little in most models: it corrects the
+#' variances for the estimation of the fixed effects, not of the loadings, which are usually
+#' many more. It would matter with many fixed effects compared with the number of sites, e.g. a
+#' fixed intercept and slope for each species and few sites: the variances and covariances are
+#' then somewhat too small (for gaussian models, by a factor of about \eqn{(m - p) / m} with
+#' \eqn{m} sites and \eqn{p} fixed effects per species). Random effects of species, e.g.
+#' `(1 | sp__)`, avoid this.
+#'
 #' With a nested term `(1 | sp__@site)`, the covariance matrix of the species of a site is the
 #' sum of a part that follows the phylogeny (closely related species occur together) and of
 #' \eqn{\Omega}{Omega}, the associations that the phylogeny does not explain. If related species
@@ -151,7 +159,14 @@ pglmm_latent_check <- function(latent, bayes, REML, ziformula, random.effects) {
     phyr_abort("latent should be given by pglmm_latent(), e.g. latent = pglmm_latent(~ sp | site).")
   }
   if (!isFALSE(bayes)) phyr_abort("Latent factors are not available with bayes = TRUE yet.")
-  if (!isFALSE(REML)) phyr_abort("Latent factors are not available with REML = TRUE yet.")
+  # (no statistical reason against REML, but log|X' V^-1 X| depends on the loadings too: it would
+  # be needed in the gradients, the scales of the factors and the intervals, for a small gain)
+  if (!isFALSE(REML)) {
+    phyr_abort("Latent factors are not available with REML = TRUE: use REML = FALSE (the default). ",
+               "REML only corrects the variances for the estimation of the fixed effects, which matters little ",
+               "unless there are many of them compared with the number of sites ",
+               "(e.g. a fixed intercept for each species and few sites).")
+  }
   if (!is.null(ziformula)) phyr_abort("Latent factors are not available with ziformula yet.")
   if (!is.null(random.effects)) phyr_abort("Latent factors need random terms in the formula, not random.effects.")
 }
