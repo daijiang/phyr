@@ -189,8 +189,9 @@ is NA.
 ## Beta diversity
 
 [`phylo_beta()`](https://daijiang.github.io/phyr/reference/phylo_beta.md)
-gives dissimilarities between sites, from 0 (the same lineages) to 1 (no
-shared branch):
+gives dissimilarities between sites. PhyloSor and UniFrac go from 0 (the
+same lineages) to 1 (no shared branch); PCD is relative to its expected
+value, and can be larger than 1:
 
 ``` r
 

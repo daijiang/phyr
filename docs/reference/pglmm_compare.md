@@ -56,6 +56,12 @@ simulate(object, nsim = 1, seed = NULL, ...)
 
 # S3 method for class 'pglmm_compare'
 model.frame(formula, ...)
+
+# S3 method for class 'pglmm_compare'
+model.matrix(object, ...)
+
+# S3 method for class 'pglmm_compare'
+weights(object, ...)
 ```
 
 ## Arguments
@@ -712,7 +718,7 @@ ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #> 
 #> 
 #> Call:Y ~ X1
-#> <environment: 0x7c6f7ab0a8>
+#> <environment: 0x777de35000>
 #> 
 #> Random effect (phylogenetic signal s2):
 #>       s2       Pr

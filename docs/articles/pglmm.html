@@ -48,6 +48,7 @@
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
+    <li><a class="dropdown-item" href="../articles/trait-models.html">Phylogenetic signal and correlations of traits</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul>
@@ -570,8 +571,11 @@ levels of the grouping variables: use <code>REML = TRUE</code> when the
 variances are the question, e.g. to measure phylogenetic signal. It is
 the default of <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer()</a></code>. The standard errors of the
 fixed effects include the uncertainty of the estimated variances and
-dispersion parameters for the non-gaussian families, with both (as
-glmmTMB).</p>
+dispersion parameters, for all the families and with both (as glmmTMB).
+The element <code>B.cov.given</code> of a fit has their covariance
+matrix given the variances, as that of lme4. If the uncertainty cannot
+be computed (e.g. a fit at a limit of its parameters), a warning says
+so, and the standard errors are those given the variances.</p>
 <p>Few models need other settings of the optimizer or of INLA. They are
 the arguments of <code><a href="../reference/pglmm_control.html">pglmm_control()</a></code>,
 e.g. <code>pglmm(..., control = pglmm_control(optimizer = "bobyqa", s2.init = 0.1))</code>,

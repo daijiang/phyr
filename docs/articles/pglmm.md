@@ -361,8 +361,11 @@ small, mostly with few levels of the grouping variables: use
 phylogenetic signal. It is the default of
 [`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html). The standard
 errors of the fixed effects include the uncertainty of the estimated
-variances and dispersion parameters for the non-gaussian families, with
-both (as glmmTMB).
+variances and dispersion parameters, for all the families and with both
+(as glmmTMB). The element `B.cov.given` of a fit has their covariance
+matrix given the variances, as that of lme4. If the uncertainty cannot
+be computed (e.g. a fit at a limit of its parameters), a warning says
+so, and the standard errors are those given the variances.
 
 Few models need other settings of the optimizer or of INLA. They are the
 arguments of

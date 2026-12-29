@@ -326,23 +326,23 @@ summary(mod_bayes)
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -611.7          1121.8          1101.1 
+#>          -611.8          1121.8          1101.2 
 #> 
 #> Random effects:
 #>                  Variance Std.Dev  lower.CI upper.CI
-#> 1|sp              2.68697  1.6392 1.3828312   4.8222
-#> 1|sp__            0.65261  0.8078 0.0071502   3.7829
-#> 1|site            0.03305  0.1818 0.0004314   0.1699
-#> disturbance|sp    2.48676  1.5769 1.0655303   4.9004
-#> disturbance|sp__  0.63657  0.7979 0.0055871   4.0174
-#> 1|sp__@site       0.45322  0.6732 0.1488632   0.9990
+#> 1|sp              2.67733  1.6363 1.3784778   4.7960
+#> 1|sp__            0.66364  0.8146 0.0076724   3.8429
+#> 1|site            0.03398  0.1843 0.0004032   0.1778
+#> disturbance|sp    2.48321  1.5758 1.0639780   4.9138
+#> disturbance|sp__  0.63464  0.7966 0.0052154   4.0255
+#> 1|sp__@site       0.45265  0.6728 0.1481563   1.0056
 #> 
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -3.28110   0.46896 -4.31226 -2.44099
-#> disturbance  0.94667   0.43658  0.09809  1.83256
+#> (Intercept) -3.27718   0.46642 -4.29712 -2.44251
+#> disturbance  0.94442   0.44157  0.08356  1.84355
 ```
 
 “pc.prior.auto” is the default prior of
@@ -378,9 +378,10 @@ density). For the random effects these aren’t too meaningful, but they
 can help distinguish genuine effects in the fixed effects. If these
 credible intervals overlap zero in the fixed effects, the density will
 be plotted with a lighter color to suggest it is not a strong effect.
-Here, the credible interval of `disturbance` (0.1 to 1.83) is wider than
-its Wald interval from the maximum likelihood fit, and the evidence for
-an effect of disturbance is weaker than that for the species effects.
+Here, the credible interval of `disturbance` (0.08 to 1.84) is wider
+than its Wald interval from the maximum likelihood fit, and the evidence
+for an effect of disturbance is weaker than that for the species
+effects.
 
 ## Model Assumption Checks
 
@@ -463,7 +464,7 @@ flavors of R², and supports `phyr`’s `pglmm` model object. Let’s try it!
 #> Models of class pglmm do not have a R2_resid method.
 #> Models of class pglmm with bayes = TRUE do not have a R2_lik method.
 #>   R2_pred 
-#> 0.4541243
+#> 0.4535575
 ```
 
 There we go! R²_(pred) = 0.48 for `mod` and 0.45 for `mod_bayes`! We can
@@ -522,13 +523,13 @@ obs_mod_bayes = mod_bayes$data$pres
 roc_mod_bayes <- pROC::roc(obs_mod_bayes, pred_mod_bayes, percent = T,
                            direction = "<", levels = c(0,1))
 (AUC_bayes = pROC::auc(roc_mod_bayes))
-#> Area under the curve: 93.24%
+#> Area under the curve: 93.22%
 (roc_mod_bayes2 <- pROC::coords(roc_mod_bayes, "best", ret = c("sens", "spec"),
                            transpose = F) / 100)
 #>   sensitivity specificity
-#> 1   0.8807018    0.835443
+#> 1   0.8877193   0.8267821
 (TSS_bayes = roc_mod_bayes2[1, "sensitivity"] + roc_mod_bayes2[1, "specificity"] - 1)
-#> [1] 0.7161448
+#> [1] 0.7145014
 plot(ROCR::performance(ROCR::prediction(pred_mod_bayes, obs_mod_bayes), measure = "tpr", 
                         x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
@@ -567,8 +568,8 @@ plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_
 
 Including species’ phylogenetic relationships in the model improved
 these measures. After dropping the phylogenetic random terms from the
-model, `AUC` decreased from 0.9324 to 0.9033 and `TSS` decreased from
-0.7161 to 0.6648. Note that they are calculated with the data used to
+model, `AUC` decreased from 0.9322 to 0.9033 and `TSS` decreased from
+0.7145 to 0.6648. Note that they are calculated with the data used to
 fit the models, and that a model with more random terms follows these
 data more closely; data left out of the fit (cross-validation) would be
 needed to compare how well the models predict new observations.

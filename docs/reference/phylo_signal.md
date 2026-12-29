@@ -107,6 +107,12 @@ no maximum: a warning says so, the estimates are those of the highest
 local maximum, and the test of lambda is not done (`logL0`, `LR` and `P`
 are `NA`).
 
+Without `se`, there is no maximum either when the closest species of an
+ultrametric tree have the same value: the likelihood increases without
+limit as \\\lambda\\ goes to its largest value. The highest local
+maximum below it is used; if there is none, a warning says so, and the
+results are those of a lambda close to the largest one.
+
 The P-value for lambda is that of a chi-square distribution with one
 degree of freedom, as in
 [`phytools::phylosig()`](https://rdrr.io/pkg/phytools/man/phylosig.html).

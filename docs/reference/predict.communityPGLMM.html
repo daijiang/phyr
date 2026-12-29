@@ -30,6 +30,7 @@ for new data."><meta property="og:image" content="https://daijiang.github.io/phy
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
+    <li><a class="dropdown-item" href="../articles/trait-models.html">Phylogenetic signal and correlations of traits</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
@@ -355,18 +356,18 @@ argument <code>random.effects</code> of <code><a href="pglmm.html">pglmm()</a></
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_b</span>, newdata <span class="op">=</span> <span class="va">newdat</span>, re.form <span class="op">=</span> <span class="cn">NA</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Y_hat     lower     upper</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3167497 0.1302207 0.5674144</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4901960 0.2637523 0.7375393</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.3725874 0.1259030 0.6840751</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3167490 0.1302267 0.5674164</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4901937 0.2637534 0.7375423</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.3725872 0.1259037 0.6840770</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $fit</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       Y_hat</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -1.826802</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 -1.270939</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 -0.715075</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        Y_hat</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -1.8267929</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 -1.2709312</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 -0.7150695</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $se.fit</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         1         2         3 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 0.5119781 0.4409786 0.5482101 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 0.5119712 0.4409711 0.5482038 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

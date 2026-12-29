@@ -10,6 +10,11 @@
 - [Plotting the random terms of pglmm()
   models](https://daijiang.github.io/phyr/articles/plot-re.md):
 
+### Traits
+
+- [Phylogenetic signal and correlations of
+  traits](https://daijiang.github.io/phyr/articles/trait-models.md):
+
 ### Phylogenetic diversity
 
 - [Phylogenetic diversity: alpha and

@@ -51,6 +51,7 @@
     <li><a class="dropdown-item" href="articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
+    <li><a class="dropdown-item" href="articles/trait-models.html">Phylogenetic signal and correlations of traits</a></li>
     <li><a class="dropdown-item" href="articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="articles/benchmarks.html">Performance benchmark</a></li>
   </ul>
@@ -93,6 +94,7 @@
 <span></span>
 <span><span class="co"># or</span></span>
 <span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"daijiang/phyr"</span><span class="op">)</span></span></code></pre></div>
+<p>The articles and examples below are for the development version. Since phyr 1.9.9, <code><a href="reference/pglmm.html">pglmm()</a></code> and <code><a href="reference/pglmm_compare.html">pglmm_compare()</a></code> fit models by maximum likelihood by default (<code>REML = FALSE</code>; earlier versions, including the one on CRAN, use <code>REML = TRUE</code>). Use <code>REML = TRUE</code> when the variances of the random terms are the question, or to get the results of earlier versions.</p>
 <p>Bayesian models (<code>pglmm(bayes = TRUE)</code>) need the INLA package, which is not on CRAN:</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"INLA"</span>, repos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"repos"</span><span class="op">)</span>,</span>
@@ -167,16 +169,16 @@
 <span><span class="co">## Number of observations: 2400; groups: sp, 60; site, 40</span></span>
 <span><span class="co">## </span></span>
 <span><span class="co">## Fixed effects:</span></span>
-<span><span class="co">##              Value Std.Error Zscore  Pvalue    </span></span>
-<span><span class="co">## (Intercept) 1.6826    0.5840  2.881 0.00396 ** </span></span>
-<span><span class="co">## shade       0.5137    0.1505  3.414 0.00064 ***</span></span>
+<span><span class="co">##              Value Std.Error Zscore   Pvalue    </span></span>
+<span><span class="co">## (Intercept) 1.6826    0.5844  2.879 0.003988 ** </span></span>
+<span><span class="co">## shade       0.5137    0.1505  3.413 0.000642 ***</span></span>
 <span><span class="co">## ---</span></span>
 <span><span class="co">## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1</span></span>
 <span><span class="co"># Wald intervals for the fixed effects, profile likelihood for the variances</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
 <span><span class="co">##                  2.5 %    97.5 %</span></span>
-<span><span class="co">## (Intercept) 0.53792477 2.8272408</span></span>
-<span><span class="co">## shade       0.21879460 0.8086626</span></span>
+<span><span class="co">## (Intercept) 0.53715096 2.8280147</span></span>
+<span><span class="co">## shade       0.21871873 0.8087385</span></span>
 <span><span class="co">## 1|sp        0.33656438 0.8425152</span></span>
 <span><span class="co">## 1|sp__      0.01626059 3.4348986</span></span>
 <span><span class="co">## 1|site      0.04753343 0.8646775</span></span>
@@ -228,19 +230,27 @@
 <li><a href="https://daijiang.github.io/phyr/articles/phyr_example_empirical.html">“pglmm example with empirical data”</a></li>
 <li><a href="https://daijiang.github.io/phyr/articles/plot-re.html">“Plotting the random terms of pglmm() models”</a></li>
 <li>
+<a href="https://daijiang.github.io/phyr/articles/trait-models.html">“Phylogenetic signal and correlations of traits”</a>: <code><a href="reference/phylo_signal.html">phylo_signal()</a></code> and <code><a href="reference/cor_phylo.html">cor_phylo()</a></code>
+</li>
+<li>
 <a href="https://daijiang.github.io/phyr/articles/benchmarks.html">“Performance benchmark”</a>: speed, and comparisons with other packages</li>
 </ul>
 </div>
 <div class="section level1">
 <h1 id="large-phylogenies">Large phylogenies<a class="anchor" aria-label="anchor" href="#large-phylogenies"></a>
 </h1>
-<p>With phylogenies in <code>cov_ranef</code>, <code><a href="reference/pglmm.html">pglmm()</a></code> uses the sparse precision matrix of the phylogeny (<code>sparse = TRUE</code>, the default when possible), so that time and memory grow about linearly with the number of species. For example, binomial and poisson models with 5000 species at 20 sites (80,000 observations) are fitted by maximum likelihood in about 3 seconds, with the same estimates as <code>glmmTMB()</code>, which needs about 12 minutes for these models:</p>
+<p>With phylogenies in <code>cov_ranef</code>, <code><a href="reference/pglmm.html">pglmm()</a></code> uses the sparse precision matrix of the phylogeny (<code>sparse = TRUE</code>, the default when possible), so that time and memory grow about linearly with the number of species. For example, binomial and poisson models with 5000 species at 20 sites (80,000 observations) are fitted by maximum likelihood in about 3 seconds, with the same estimates as <code>glmmTMB()</code> (same model and Laplace approximation), which needs about 12 minutes; see the <a href="https://daijiang.github.io/phyr/articles/benchmarks.html">benchmarks</a>. Simulated data of this size:</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">nsp</span> <span class="op">&lt;-</span> <span class="fl">5000</span></span>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span>
+<span><span class="va">nsp</span> <span class="op">&lt;-</span> <span class="fl">5000</span></span>
+<span><span class="va">nsite</span> <span class="op">&lt;-</span> <span class="fl">20</span></span>
 <span><span class="va">phy</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/rtree.html" class="external-link">rcoal</a></span><span class="op">(</span><span class="va">nsp</span>, tip.label <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"sp"</span>, <span class="fl">1</span><span class="op">:</span><span class="va">nsp</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span>, site <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"s"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">20</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">$</span><span class="va">tip.label</span>, site <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"s"</span>, <span class="fl">1</span><span class="op">:</span><span class="va">nsite</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">d</span> <span class="op">&lt;-</span> <span class="va">d</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/sample.html" class="external-link">sample</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span>, <span class="fl">0.8</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span><span class="op">)</span>, <span class="op">]</span> <span class="co"># not all the species at all the sites</span></span>
 <span><span class="va">d</span><span class="op">$</span><span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">d</span><span class="op">$</span><span class="va">y</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span>, <span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="fl">0.3</span> <span class="op">*</span> <span class="va">d</span><span class="op">$</span><span class="va">x</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">species</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/rTraitCont.html" class="external-link">rTraitCont</a></span><span class="op">(</span><span class="va">phy</span>, sigma <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">as.character</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">sp</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">site</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="va">nsite</span>, sd <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span><span class="op">[</span><span class="va">d</span><span class="op">$</span><span class="va">site</span><span class="op">]</span></span>
+<span><span class="va">d</span><span class="op">$</span><span class="va">y</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Binomial.html" class="external-link">rbinom</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span>, <span class="fl">1</span>, <span class="fu"><a href="https://rdrr.io/r/stats/Logistic.html" class="external-link">plogis</a></span><span class="op">(</span><span class="fl">0.3</span> <span class="op">*</span> <span class="va">d</span><span class="op">$</span><span class="va">x</span> <span class="op">+</span> <span class="va">species</span> <span class="op">+</span> <span class="va">site</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"binomial"</span>,</span>
 <span>             cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 </div>

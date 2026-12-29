@@ -48,6 +48,7 @@
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
+    <li><a class="dropdown-item" href="../articles/trait-models.html">Phylogenetic signal and correlations of traits</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul>
@@ -302,8 +303,10 @@ is NA.</p>
 <div class="section level2">
 <h2 id="beta-diversity">Beta diversity<a class="anchor" aria-label="anchor" href="#beta-diversity"></a>
 </h2>
-<p><code><a href="../reference/phylo_beta.html">phylo_beta()</a></code> gives dissimilarities between sites, from 0
-(the same lineages) to 1 (no shared branch):</p>
+<p><code><a href="../reference/phylo_beta.html">phylo_beta()</a></code> gives dissimilarities between sites.
+PhyloSor and UniFrac go from 0 (the same lineages) to 1 (no shared
+branch); PCD is relative to its expected value, and can be larger than
+1:</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/phylo_beta.html">phylo_beta</a></span><span class="op">(</span><span class="va">comm_a</span>, <span class="va">phylotree</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">4</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">4</span><span class="op">]</span></span>

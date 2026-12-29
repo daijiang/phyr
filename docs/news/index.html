@@ -28,6 +28,7 @@
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
+    <li><a class="dropdown-item" href="../articles/trait-models.html">Phylogenetic signal and correlations of traits</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
@@ -173,6 +174,23 @@
 <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> and <code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> stop for models with different numbers of trials, weights, sampling variances, link functions, or rows left out for missing values; only the response and the number of rows were compared. <code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> also stops when the fixed effects of the models are not nested.</li>
 <li>
 <code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code>: refits that do not converge are fitted again from other starting values with more iterations, and are left out of the p-value (and counted in <code>n.failed</code>) if they still do not; they were used as if they had converged. A larger model with a lower log-likelihood than the smaller one is also fitted again.</li>
+<li>
+<code><a href="../reference/phylo_signal.html">phylo_signal()</a></code>: the likelihood can have a second, very narrow maximum next to the largest lambda, when the closest species have almost the same value. It was missed when there was another maximum for smaller lambdas (e.g. a log-likelihood of -12.8 instead of -9.5, and P = 0.79 instead of 0.009, in one simulated trait). When the closest species have exactly the same value, the likelihood has no maximum there: another maximum is used, or there is a warning. A species with several values in <code>se</code> is an error (the first one was used), and traits far from zero, such as <code>x + 1e13</code>, are no longer taken for constant ones.</li>
+<li>
+<code><a href="../reference/pglmm_compare.html">pglmm_compare()</a></code>: <code><a href="https://generics.r-lib.org/reference/augment.html" class="external-link">augment()</a></code>, <code><a href="https://rdrr.io/r/stats/model.matrix.html" class="external-link">model.matrix()</a></code> and <code><a href="https://rdrr.io/r/stats/weights.html" class="external-link">weights()</a></code> give their rows in the order of the data, as <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> and <code><a href="https://rdrr.io/r/stats/residuals.html" class="external-link">residuals()</a></code>. They were in the order of the tips of the phylogeny, so that <code><a href="https://generics.r-lib.org/reference/augment.html" class="external-link">augment()</a></code> put the fitted values next to the data of other species.</li>
+<li>
+<code>augment(newdata, na.action = na.omit)</code> gives the rows with predictions only; the predictions were recycled over all the rows, or it stopped.</li>
+<li>
+<code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code> of models fitted with the argument <code>offset</code>: a new <code>offset</code> replaces the previous one (both were used), and <code>offset = NULL</code> removes it (it was kept).</li>
+<li>
+<code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> stops for zero-inflated models whose <code>ziformula</code> are not nested. Refits of the larger model that stay below the log-likelihood of the smaller one are counted as failed. <code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> shows the <code>ziformula</code> of the models.</li>
+<li>
+<code><a href="../reference/pcd.html">pcd()</a></code> and <code>phylo_beta(index = "pcd")</code>: the PCD of two sites with the same species is exactly 0, and its phylogenetic component <code>NA</code> (it is 0/0; it was infinite, from rounding errors). The values of <code>expectation</code> are matched by their numbers of species: with those of <code>psv_bar</code> in another order, the results were wrong with <code>cpp = TRUE</code>.</li>
+<li>
+<code><a href="../reference/cor_phylo.html">cor_phylo()</a></code>: very small P-values of the coefficients are no longer exactly 0. The bootstrap with <code>method = "sann"</code> gives the same results for any number of cores.</li>
+<li>Ordered beta models: <code>predict(type = "response")</code> is accurate for predictions very close to 0 or 1, and their intervals are no longer missing or, rarely, without the estimate.</li>
+<li>
+<code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> with <code>newdata</code> stops for weights, sampling variances or numbers of trials that are not valid, with their rows. One invalid weight set all of them to one, with a warning that they were missing.</li>
 </ul></div>
 <div class="section level3">
 <h3 id="new-features-1-9-9">New features<a class="anchor" aria-label="anchor" href="#new-features-1-9-9"></a></h3>
@@ -203,6 +221,8 @@
 <div class="section level3">
 <h3 id="faster-1-9-9">Faster<a class="anchor" aria-label="anchor" href="#faster-1-9-9"></a></h3>
 <ul><li>
+<code><a href="../reference/phylo_beta.html">phylo_beta()</a></code>: 1.4 to 1.9 times faster for many sites (600 sites and 300 species: 0.03 to 0.06 seconds). <code>simulate(re.form = NA)</code> with <code>newdata</code> and a nested term such as <code>(1 | sp__@site)</code> works site by site, without the covariance matrix of all the combinations, and the standard errors of <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> for many new species need less memory; same results.</li>
+<li>
 <code><a href="../reference/pglmm.html">pglmm()</a></code> with spatial (<code><a href="../reference/pglmm_mesh.html">pglmm_mesh()</a></code>) or temporal (<code><a href="../reference/pglmm_ar1.html">pglmm_ar1()</a></code>) terms: the checks for better local optima of each range and <code>rho</code> stop when they return to the solution already found, which makes these fits about 5 to 25% faster with the same results (log-likelihoods within 0.001 in 2332 simulated data sets).</li>
 <li>Models fitted with <code>bayes = TRUE</code>: <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> with <code>se.fit = TRUE</code> or <code>interval</code>, <code>simulate(full = TRUE)</code> and <code><a href="../reference/ranef.html">ranef()</a></code> of spatial terms draw from the joint posterior with sparse matrices in R instead of starting the INLA program for each of its 15 to 80 configurations, e.g. 0.1 instead of 12 seconds with 100 species, and 3 instead of 29 seconds with 1000 species and a nested term (6,000 observations). The draws have the same distribution, but are not the same numbers for a given seed.</li>
 <li>

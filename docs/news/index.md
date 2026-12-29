@@ -424,6 +424,55 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   counted in `n.failed`) if they still do not; they were used as if they
   had converged. A larger model with a lower log-likelihood than the
   smaller one is also fitted again.
+- [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md):
+  the likelihood can have a second, very narrow maximum next to the
+  largest lambda, when the closest species have almost the same value.
+  It was missed when there was another maximum for smaller lambdas
+  (e.g. a log-likelihood of -12.8 instead of -9.5, and P = 0.79 instead
+  of 0.009, in one simulated trait). When the closest species have
+  exactly the same value, the likelihood has no maximum there: another
+  maximum is used, or there is a warning. A species with several values
+  in `se` is an error (the first one was used), and traits far from
+  zero, such as `x + 1e13`, are no longer taken for constant ones.
+- [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md):
+  [`augment()`](https://generics.r-lib.org/reference/augment.html),
+  [`model.matrix()`](https://rdrr.io/r/stats/model.matrix.html) and
+  [`weights()`](https://rdrr.io/r/stats/weights.html) give their rows in
+  the order of the data, as
+  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
+  [`residuals()`](https://rdrr.io/r/stats/residuals.html). They were in
+  the order of the tips of the phylogeny, so that
+  [`augment()`](https://generics.r-lib.org/reference/augment.html) put
+  the fitted values next to the data of other species.
+- `augment(newdata, na.action = na.omit)` gives the rows with
+  predictions only; the predictions were recycled over all the rows, or
+  it stopped.
+- [`update()`](https://rdrr.io/r/stats/update.html) of models fitted
+  with the argument `offset`: a new `offset` replaces the previous one
+  (both were used), and `offset = NULL` removes it (it was kept).
+- [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  stops for zero-inflated models whose `ziformula` are not nested.
+  Refits of the larger model that stay below the log-likelihood of the
+  smaller one are counted as failed.
+  [`anova()`](https://rdrr.io/r/stats/anova.html) shows the `ziformula`
+  of the models.
+- [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) and
+  `phylo_beta(index = "pcd")`: the PCD of two sites with the same
+  species is exactly 0, and its phylogenetic component `NA` (it is 0/0;
+  it was infinite, from rounding errors). The values of `expectation`
+  are matched by their numbers of species: with those of `psv_bar` in
+  another order, the results were wrong with `cpp = TRUE`.
+- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md):
+  very small P-values of the coefficients are no longer exactly 0. The
+  bootstrap with `method = "sann"` gives the same results for any number
+  of cores.
+- Ordered beta models: `predict(type = "response")` is accurate for
+  predictions very close to 0 or 1, and their intervals are no longer
+  missing or, rarely, without the estimate.
+- [`simulate()`](https://rdrr.io/r/stats/simulate.html) with `newdata`
+  stops for weights, sampling variances or numbers of trials that are
+  not valid, with their rows. One invalid weight set all of them to one,
+  with a warning that they were missing.
 
 ### New features
 
@@ -659,6 +708,13 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Faster
 
+- [`phylo_beta()`](https://daijiang.github.io/phyr/reference/phylo_beta.md):
+  1.4 to 1.9 times faster for many sites (600 sites and 300 species:
+  0.03 to 0.06 seconds). `simulate(re.form = NA)` with `newdata` and a
+  nested term such as `(1 | sp__@site)` works site by site, without the
+  covariance matrix of all the combinations, and the standard errors of
+  [`predict()`](https://rdrr.io/r/stats/predict.html) for many new
+  species need less memory; same results.
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
   spatial
   ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))

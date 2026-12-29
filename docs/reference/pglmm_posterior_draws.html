@@ -32,6 +32,7 @@ compute the posterior of a function of several parameters."><meta property="og:i
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
+    <li><a class="dropdown-item" href="../articles/trait-models.html">Phylogenetic signal and correlations of traits</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
@@ -119,7 +120,7 @@ of the parameters with other levels, <code>confint(fit, level = 0.8)</code>.</p>
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/stats/quantile.html" class="external-link">quantile</a></span><span class="op">(</span><span class="va">draws</span><span class="op">[[</span><span class="st">"1|sp__"</span><span class="op">]</span><span class="op">]</span> <span class="op">/</span> <span class="op">(</span><span class="va">draws</span><span class="op">[[</span><span class="st">"1|sp"</span><span class="op">]</span><span class="op">]</span> <span class="op">+</span> <span class="va">draws</span><span class="op">[[</span><span class="st">"1|sp__"</span><span class="op">]</span><span class="op">]</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.025</span>, <span class="fl">0.5</span>, <span class="fl">0.975</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       2.5%        50%      97.5% </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 0.07598381 0.84212057 0.99802329 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 0.03294265 0.83540320 0.99841930 </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>
