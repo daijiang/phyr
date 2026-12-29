@@ -378,6 +378,16 @@ pglmm_laplace_from_eta <- function(eta, beta, theta, s2, phi, lap, fit.beta) {
   list(beta = beta, v = v, o = o)
 }
 
+# The state of the searches of the mode of the random effects (pglmm_laplace_mode(), which start
+# from the mode of the previous one): without random effects, and with the fixed effects beta
+pglmm_laplace_state <- function(beta, lap) {
+  state <- new.env(parent = emptyenv())
+  state$beta <- state$beta0 <- as.vector(beta)
+  state$v <- rep(0, lap$pre$q)
+  state$o <- rep(0, lap$n)
+  state
+}
+
 # state of pglmm_laplace_mode() without random effects and with the starting
 # fixed effects
 pglmm_laplace_reset <- function(state) {
@@ -1627,10 +1637,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   x.scaling <- pglmm_x_cond(lap$X)
   lap$X <- lap$X %*% x.scaling$A
   B.init <- solve(x.scaling$A, as.vector(B.init))
-  state <- new.env(parent = emptyenv())
-  state$beta <- state$beta0 <- as.vector(B.init)
-  state$v <- rep(0, setup$q)
-  state$o <- rep(0, n)
+  state <- pglmm_laplace_state(B.init, lap)
   n.par <- length(var.init)
   nlminb.control <- list(rel.tol = reltol, eval.max = maxit, iter.max = maxit)
   n.eval <- 0
@@ -2011,10 +2018,7 @@ pglmm_laplace_logLik_at <- function(object, sd.terms) {
   prep <- pglmm_laplace_prep_fit(object, setup)
   lap <- prep$lap
   if (lap$has.disp) sd.terms <- c(sd.terms, pglmm_phi_of(object, lap))
-  state <- new.env(parent = emptyenv())
-  state$beta <- state$beta0 <- prep$B
-  state$v <- rep(0, setup$q)
-  state$o <- rep(0, nrow(object$X))
+  state <- pglmm_laplace_state(prep$B, lap)
   if (isTRUE(object$REML)) {
     pglmm_laplace_ll(sd.terms, lap, state, REML = TRUE) + prep$logdetA
   } else {

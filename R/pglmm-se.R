@@ -197,13 +197,10 @@ pglmm_fit_shifter <- function(object) {
   if (is.null(object$sparse)) return(pglmm_fit_shifter_dense(object, B.at))
   sparse.info <- object$sparse
   X <- object$X
-  reduced <- if (!is.null(sparse.info$pre$parts)) pglmm_field_restore_reduced(object, start = "fit")
-  setup <- if (is.null(reduced)) pglmm_sparse_with_L(pglmm_fit_setup(object)) else reduced$setup
-  fields <- if (!is.null(reduced)) {
-    reduced$fields
-  } else if (length(sparse.info$fields)) {
-    pglmm_field_restore(object, setup, "fit")
-  }
+  # (reduced terms: when the fit keeps the parts of the whole ones, for pglmm_field_expand())
+  restored <- pglmm_fit_restore(object, start = "fit", reduce = !is.null(sparse.info$pre$parts))
+  setup <- restored$setup
+  fields <- restored$fields
   n.field <- length(pglmm_field_par(fields)$par)
   n.terms <- length(sparse.info$terms)
   idx.field <- length(par.cov$psi) - n.field + seq_len(n.field)
@@ -214,10 +211,7 @@ pglmm_fit_shifter <- function(object) {
   if (laplace) {
     prep <- pglmm_laplace_prep_fit(object, setup)
     lap <- prep$lap
-    state <- new.env(parent = emptyenv())
-    state$beta <- state$beta0 <- prep$B
-    state$v <- rep(0, setup$q)
-    state$o <- rep(0, nrow(X))
+    state <- pglmm_laplace_state(prep$B, lap)
   }
   gaussian <- object$family == "gaussian"
   # the random effects of gaussian fits, for the residuals H = y - X b (a matrix: for each column)
@@ -248,7 +242,10 @@ pglmm_fit_shifter <- function(object) {
         lap$field.par <- psi[idx.field]
       }
       phi <- if (lap$has.disp) psi[length(sd.terms) + seq_len(lap$ndisp)] else 0
-      mode <- pglmm_laplace_mode(prep$B + b, sd.terms, lap, state, FALSE, phi = phi)$cur
+      mode <- pglmm_laplace_mode_retry(prep$B + b, sd.terms, lap, state, phi = phi)
+      # (the derivatives from this fit would be wrong: they are not available)
+      if (is.null(mode)) stop("the mode of the random effects was not found")
+      mode <- mode$cur
       if (lap$obs.integrated) mode <- pglmm_laplace_obs_mode(mode, sd.terms[n.terms + 1L]^2, pglmm_laplace_wt(object))
       u <- theta[term.of.col] * mode$v
       if (has.obs) u.obs <- mode$o
@@ -263,7 +260,7 @@ pglmm_fit_shifter <- function(object) {
         if (has.obs) u.obs <- sd.terms[n.terms + 1L]^2 * evaluation$wt * (H - as.vector(at$setup$Z %*% u))
       }
     }
-    if (!is.null(reduced)) u <- pglmm_field_expand(u, at$setup, sparse.info$pre, at$fields, reduced$terms)
+    if (restored$is.reduced) u <- pglmm_field_expand(u, at$setup, sparse.info$pre, at$fields, restored$terms)
     out$sparse$u <- replace(sparse.info$u, TRUE, as.vector(u))
     if (has.obs) out$sparse$u.obs <- unname(u.obs)
     out$sparse$theta <- replace(sparse.info$theta, TRUE, theta)
@@ -276,7 +273,7 @@ pglmm_fit_shifter <- function(object) {
       lapply(seq_len(ncol(U)), function(j) {
         out <- object
         u <- U[, j]
-        if (!is.null(reduced)) u <- pglmm_field_expand(u, setup, sparse.info$pre, fields, reduced$terms)
+        if (restored$is.reduced) u <- pglmm_field_expand(u, setup, sparse.info$pre, fields, restored$terms)
         out$sparse$u <- replace(sparse.info$u, TRUE, as.vector(u))
         out
       })

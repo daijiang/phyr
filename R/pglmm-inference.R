@@ -755,10 +755,7 @@ pglmm_profile_ll_laplace <- function(object, setup, fields, field.info, v, scale
   p <- lap$p
   tnames <- names(object$ss) # the terms in the order of the fit, then 1|obs
   n.terms <- length(tnames) - sparse.info$has.obs
-  state <- new.env(parent = emptyenv())
-  state$beta <- state$beta0 <- prep$B
-  state$v <- rep(0, setup$q)
-  state$o <- rep(0, nrow(object$X))
+  state <- pglmm_laplace_state(prep$B, lap)
   phi0 <- if (lap$has.disp) pglmm_phi_of(object, lap)
   # all parameters y: (b for ML), the variances in the order of tnames,
   # (phi), then the squares of the ranges of the spatial terms (as for
@@ -965,17 +962,10 @@ pglmm_profile_fun <- function(object) {
   samp.var <- !laplace && !is.null(object$samp_var)
   if (!laplace && !samp.var && pglmm_engine(object) != "sparse_gaussian") return(NULL)
   # (nested terms with a mesh: with its values at the sites, as the fit)
-  reduced <- pglmm_field_restore_reduced(object, start = "fit")
-  setup <- if (is.null(reduced)) pglmm_fit_setup(object) else reduced$setup
-  # the factorization of the fit, for the updates of the factorizations
-  # (pglmm_sparse_factor()); fitted models do not keep it
-  M <- setup$M
-  # (none for dense factorizations, see pglmm_dense_factor())
-  if (!isTRUE(setup$dense) && is.null(reduced)) setup$L <- pglmm_cholesky_M(M, isTRUE(setup$ldl))
-  fields <- NULL # (spatial and temporal terms)
-  if (!is.null(sparse.info$fields) && !samp.var) {
-    fields <- if (is.null(reduced)) pglmm_field_restore(object, setup, start = "fit") else reduced$fields
-  } else if (is.null(reduced) && !laplace && !samp.var) {
+  restored <- pglmm_fit_restore(object, start = "fit", fields = !samp.var)
+  setup <- restored$setup
+  fields <- restored$fields # (spatial and temporal terms)
+  if (is.null(fields) && !restored$is.reduced && !laplace && !samp.var) {
     # (complete data with a nested term: without factorizations)
     setup <- pglmm_balanced(setup, pglmm_balanced_of_fit(object, setup), object$X, as.numeric(object$Y) - pglmm_offset(object))
   }
@@ -1347,8 +1337,11 @@ pglmm_refitter <- function(object, start = c("default", "fit"), status = FALSE, 
   # the symbolic factorization (and the positions of the entries of M^-1 of
   # the gradients), once
   # (nested terms with a mesh: with its values at the sites, as the fit)
-  reduced <- pglmm_field_restore_reduced(object, start)
-  setup <- if (is.null(reduced)) pglmm_sparse_with_L(pglmm_fit_setup(object)) else reduced$setup
+  restored <- pglmm_fit_restore(object, start)
+  setup <- restored$setup
+  # (spatial terms: their ranges are estimated again, from the starting values of the fit, or its
+  # estimates with start = "fit")
+  fields <- restored$fields
   REML <- isTRUE(object$REML)
   control.fit <- sparse.info$control
   if (more) control.fit$maxit <- pglmm_more_iterations(control.fit$maxit)
@@ -1380,12 +1373,9 @@ pglmm_refitter <- function(object, start = c("default", "fit"), status = FALSE, 
     if (start == "default") s2.init <- object$s2.init # (NULL: the default of the fit)
     const <- -0.5 * (if (REML) n - p else n) * log(2 * pi)
     offset.values <- pglmm_offset(object) # (the model is fitted to y - offset)
-    # spatial terms: their ranges are estimated again (from the starting
-    # values of the fit, or its estimates with start = "fit")
-    fields <- if (!is.null(reduced)) reduced$fields else if (!is.null(sparse.info$fields)) pglmm_field_restore(object, setup, start)
     # (complete data with a nested term: without factorizations)
     if (!length(fields)) fields <- NULL
-    structure <- if (is.null(fields) && is.null(reduced)) pglmm_balanced_of_fit(object, setup)
+    structure <- if (is.null(fields) && !restored$is.reduced) pglmm_balanced_of_fit(object, setup)
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
@@ -1423,14 +1413,7 @@ pglmm_refitter <- function(object, start = c("default", "fit"), status = FALSE, 
     }
     if (length(var.init) != length(lower)) return(NULL)
     var.init <- pmax(var.init, lower)
-    # spatial terms: their ranges are estimated again (as for gaussian fits)
-    fields <- if (!is.null(reduced)) {
-      reduced$fields
-    } else if (!is.null(sparse.info$fields)) {
-      pglmm_field_restore(object, setup, start)
-    } else {
-      list()
-    }
+    if (is.null(fields)) fields <- list()
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")

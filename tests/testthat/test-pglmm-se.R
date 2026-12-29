@@ -167,3 +167,22 @@ test_that("ranef(condVar = TRUE) of gaussian models: the derivatives in the fixe
     }
   }
 })
+
+test_that("a fit with shifted parameters without a mode of its random effects is an error, not a derivative", {
+  s <- sim_cor_data(phylo = FALSE)
+  m <- quiet(pglmm(count ~ x + (1 | sp) + (1 | site), s$d, "poisson"))
+  fit_at <- phyr:::pglmm_fit_shifter(m)
+  psi <- m$par.cov$psi
+  u <- fit_at(psi)$sparse$u
+  expect_equal(unname(u), unname(m$sparse$u), tolerance = 1e-5)
+  # (exp(eta) overflows)
+  expect_error(fit_at(psi, c(800, 0)), "mode of the random effects was not found")
+  # the next search does not start from the failed one
+  expect_equal(fit_at(psi)$sparse$u, u, tolerance = 1e-8)
+  # the standard errors are then given the parameters, with a warning
+  given <- predict(given_par(m), type = "link", se.fit = TRUE)
+  testthat::local_mocked_bindings(pglmm_laplace_mode_retry = function(...) NULL, .package = "phyr")
+  expect_warning(link <- predict(m, type = "link", se.fit = TRUE), "could not be computed")
+  expect_equal(link$fit, given$fit)
+  expect_true(all(is.finite(link$se.fit)))
+})
