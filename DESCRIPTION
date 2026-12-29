@@ -46,14 +46,12 @@ LinkingTo:
     Rcpp, RcppArmadillo, nloptr
 Suggests: 
     testthat,
-    cli,
     knitr,
     rmarkdown,
     picante,
     INLA,
     fmesher,
     sn,
-    logistf,
     phylolm,
     ggplot2,
     ggridges,

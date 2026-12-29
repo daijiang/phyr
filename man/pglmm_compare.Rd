@@ -420,12 +420,6 @@ if (requireNamespace("phylolm", quietly = TRUE)) {
 # Compare with `glm` that does not account for phylogeny
 summary(glm(Y ~ X1, data = sim.dat, family = "binomial"))
 
-# Compare with logistf() that does not account
-# for phylogeny but is less biased than glm()
-if (requireNamespace("logistf", quietly = TRUE)) {
-  logistf::logistf(Y ~ X1, data = sim.dat)
-}
-
 }
 \references{
 Ives, A. R. and Helmus, M. R. (2011) Generalized linear mixed

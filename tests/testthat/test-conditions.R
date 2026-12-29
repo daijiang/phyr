@@ -25,7 +25,6 @@ test_that("options(phyr.color = ) turns the colored symbols on and off", {
 })
 
 test_that("by default, colors are used only where they are supported", {
-  skip_if_not_installed("cli")
   old_options <- options(phyr.color = NULL, cli.num_colors = 256L, knitr.in.progress = NULL)
   variables <- c("NO_COLOR", "IN_PKGDOWN")
   old_variables <- Sys.getenv(variables, NA)
@@ -39,7 +38,7 @@ test_that("by default, colors are used only where they are supported", {
   expect_true(phyr_use_color())
   options(cli.num_colors = 1L)
   expect_false(phyr_use_color())
-  # (the option is reset before the expectation, for which cli would need knitr)
+  # (the option is reset before the expectation, for which testthat would need knitr)
   options(cli.num_colors = 256L, knitr.in.progress = TRUE)
   in.knitr <- phyr_use_color()
   options(knitr.in.progress = NULL)

@@ -245,12 +245,6 @@
 #' # Compare with `glm` that does not account for phylogeny
 #' summary(glm(Y ~ X1, data = sim.dat, family = "binomial"))
 #'
-#' # Compare with logistf() that does not account
-#' # for phylogeny but is less biased than glm()
-#' if (requireNamespace("logistf", quietly = TRUE)) {
-#'   logistf::logistf(Y ~ X1, data = sim.dat)
-#' }
-#'
 pglmm_compare <- function(formula, family = "gaussian", data = list(), phy, REML = FALSE,
                           add.obs.re = TRUE, verbose = FALSE, bayes = FALSE,
                           prior = "pc.prior.auto", prior_alpha = 0.1, prior_mu = 1,
