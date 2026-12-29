@@ -292,9 +292,13 @@ List family_betabinomial_cpp(const NumericVector& eta, double P, const NumericVe
 }
 
 // Binomial: y successes and nf failures; link: 0 logit, 1 probit, 2 cloglog.
-// For the last two, with d1, d2 and d3 the derivatives of p in eta, r = d1 / p,
+// For probit, with d1, d2 and d3 the derivatives of p in eta, r = d1 / p,
 // s = d1 / (1 - p), h1 = d2 / d1 and h2 = d3 / d1: g = y r - nf s and
-// w = y r^2 + nf s^2 - h1 g.
+// w = y r^2 + nf s^2 - h1 g. For cloglog, with e = exp(eta), these would be differences of large
+// numbers (dw of a failure was 2.6e10 times too large at eta = 30). There, a failure has
+// log(1 - p) = -e, so that g = -e and w = dw = e, and a success, with r = e / expm1(e)
+// and h = r + e - 1 (minus the derivative of log r), has g = r, w = r h and
+// dw = r (e - h (r + h)).
 // [[Rcpp::export]]
 List family_binomial_cpp(const NumericVector& eta, const NumericVector& y, const NumericVector& nf, int link) {
   const R_xlen_t n = eta.size();
@@ -312,25 +316,30 @@ List family_binomial_cpp(const NumericVector& eta, const NumericVector& y, const
       sum += y[i] * x - size * ((x > 0 ? x : 0) + std::log1p(L.e));
       continue;
     }
-    double lp, lq, r, s, h1, h2, p;
-    if (link == 1) {
-      R::pnorm_both(x, &lp, &lq, 2, 1);
-      const double ld = -0.5 * x * x - M_LN_SQRT_2PI;
-      r = std::exp(ld - lp);
-      s = std::exp(ld - lq);
-      h1 = -x;
-      h2 = x * x - 1;
-      p = std::exp(lp);
-    } else {
-      const double e = std::exp(x < 700 ? x : 700);
-      p = -std::expm1(-e);
-      r = e > 30 ? e * std::exp(-e) : e / std::expm1(e);
-      s = e;
-      h1 = 1 - e;
-      h2 = h1 * h1 - e;
-      lp = std::log(p);
-      lq = -e;
+    if (link == 2) {
+      const double e = std::exp(x < 700 ? x : 700), e2 = e * e;
+      // (h by its series for small e, where it is the difference of close numbers)
+      double r, h;
+      if (e < 0.5) {
+        h = e / 2 + e2 * (1.0 / 12 - e2 * (1.0 / 720 - e2 * (1.0 / 30240 - e2 * (1.0 / 1209600 - e2 / 47900160))));
+        r = 1 - e + h;
+      } else {
+        r = e < 700 ? e / std::expm1(e) : 0;
+        h = r + e - 1;
+      }
+      const bool success = y[i] > 0 && r > 0;
+      m[i] = size * -std::expm1(-e);
+      g[i] = (success ? y[i] * r : 0) - nf[i] * e;
+      w[i] = (success ? y[i] * r * h : 0) + nf[i] * e;
+      dw[i] = (success ? y[i] * r * (e - h * (r + h)) : 0) + nf[i] * e;
+      if (y[i] > 0) sum += y[i] * (e < 1e-10 ? x - e / 2 : e < 0.7 ? std::log(-std::expm1(-e)) : std::log1p(-std::exp(-e)));
+      if (nf[i] > 0) sum -= nf[i] * e;
+      continue;
     }
+    double lp, lq;
+    R::pnorm_both(x, &lp, &lq, 2, 1);
+    const double ld = -0.5 * x * x - M_LN_SQRT_2PI, r = std::exp(ld - lp), s = std::exp(ld - lq), h1 = -x,
+      h2 = x * x - 1, p = std::exp(lp);
     const double q2 = y[i] * r * r + nf[i] * s * s;
     m[i] = size * p;
     g[i] = y[i] * r - nf[i] * s;

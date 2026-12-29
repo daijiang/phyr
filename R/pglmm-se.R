@@ -218,10 +218,19 @@ pglmm_fit_shifter <- function(object) {
     state$o <- rep(0, nrow(X))
   }
   gaussian <- object$family == "gaussian"
+  # the random effects of gaussian fits, for the residuals H = y - X b (a matrix: for each column)
+  gaussian_u <- function(setup, theta, H) {
+    w <- if (is.null(object$prior.weights)) 1 else object$prior.weights
+    theta.col <- theta[setup$term.of.col]
+    R <- theta.col * as.matrix(Matrix::crossprod(setup$Z, w * H))
+    theta.col * as.matrix(pglmm_sparse_solve(pglmm_sparse_eval(theta, setup)$L, setup, R))
+  }
   Y <- if (gaussian) as.numeric(object$Y) - pglmm_offset(object) else if (!laplace) as.vector(object$H) + as.vector(X %*% object$B)
-  function(psi, b = numeric(ncol(X))) {
+  fit_at <- function(psi, b = numeric(ncol(X))) {
     out <- object
     out$B <- B.at(b)
+    # (correlated slopes of a covariate far from zero: psi is for the covariate minus its mean)
+    if (!is.null(sparse.info$cor.means)) psi <- pglmm_cor_psi_at_zero(psi, fields, idx.field, sparse.info$cor.means)
     sd.terms <- psi[seq_len(n.terms + (has.obs || isTRUE(object$samp_var.resid)))]
     at <- list(setup = setup, fields = fields)
     if (n.field) {
@@ -239,16 +248,13 @@ pglmm_fit_shifter <- function(object) {
       }
       phi <- if (lap$has.disp) psi[length(sd.terms) + seq_len(lap$ndisp)] else 0
       mode <- pglmm_laplace_mode(prep$B + b, sd.terms, lap, state, FALSE, phi = phi)$cur
-      if (lap$obs.integrated) mode <- pglmm_laplace_obs_mode(mode, sd.terms[n.terms + 1L]^2)
+      if (lap$obs.integrated) mode <- pglmm_laplace_obs_mode(mode, sd.terms[n.terms + 1L]^2, pglmm_laplace_wt(object))
       u <- theta[term.of.col] * mode$v
       if (has.obs) u.obs <- mode$o
     } else {
       H <- Y - as.vector(X %*% out$B)
       if (gaussian && is.null(object$samp_var)) {
-        w <- if (is.null(object$prior.weights)) 1 else object$prior.weights
-        evaluation <- pglmm_sparse_eval(theta, at$setup)
-        th.col <- theta[term.of.col]
-        u <- th.col * as.vector(pglmm_sparse_solve(evaluation$L, at$setup, th.col * as.vector(Matrix::crossprod(at$setup$Z, w * H))))
+        u <- as.vector(gaussian_u(at$setup, theta, H))
       } else {
         w <- if (gaussian) 1 / object$samp_var else sparse.info$w
         evaluation <- pglmm_sparse_weval(sd.terms, at$setup, w, matrix(H), length(sd.terms) > n.terms, full = TRUE)
@@ -262,6 +268,20 @@ pglmm_fit_shifter <- function(object) {
     out$sparse$theta <- replace(sparse.info$theta, TRUE, theta)
     out
   }
+  if (gaussian && is.null(object$samp_var)) {
+    # fits with du / db_j for u, for each coefficient of the scaled X (see pglmm_ranef_db())
+    attr(fit_at, "db") <- function() {
+      U <- -gaussian_u(setup, as.numeric(sparse.info$theta), X %*% par.cov$A)
+      lapply(seq_len(ncol(U)), function(j) {
+        out <- object
+        u <- U[, j]
+        if (!is.null(reduced)) u <- pglmm_field_expand(u, setup, sparse.info$pre, fields, reduced$terms)
+        out$sparse$u <- replace(sparse.info$u, TRUE, as.vector(u))
+        out
+      })
+    }
+  }
+  fit_at
 }
 
 # The same for the fits of the dense code: psi are the variances (of the terms, then the
@@ -295,14 +315,26 @@ pglmm_fit_derivatives <- function(object, f, fixed = FALSE) {
     b <- h * par.cov$D[, i]
     (value(par.cov$psi + step, b) - value(par.cov$psi - step, -b)) / (2 * h)
   })
-  J.b <- if (fixed) {
-    lapply(seq_len(p), function(j) {
+  J.b <- if (fixed) pglmm_ranef_db(f, fit_at)
+  if (fixed && is.null(J.b)) {
+    J.b <- do.call(cbind, lapply(seq_len(p), function(j) {
       h <- 1e-2 * sqrt(par.cov$given[j, j])
       b <- replace(numeric(p), j, h)
       (value(par.cov$psi, b) - value(par.cov$psi, -b)) / (2 * h)
-    })
+    }))
   }
-  list(J = if (length(J)) do.call(cbind, J), J.b = if (fixed) do.call(cbind, J.b))
+  list(J = if (length(J)) do.call(cbind, J), J.b = J.b)
+}
+
+# J.b of pglmm_fit_derivatives() for gaussian fits, whose random effects u are linear in the fixed
+# effects: with one solve for all the coefficients of the scaled X (D: the prior weights, if any),
+#   du / db = - Theta M^-1 Theta Z' D X.
+# f(fit) is linear in u (the estimates of ranef(), also those of spatial and temporal terms at
+# their sites). NULL for other fits.
+pglmm_ranef_db <- function(f, fit_at) {
+  fits <- attr(fit_at, "db")
+  if (is.null(fits)) return(NULL)
+  do.call(cbind, lapply(fits(), f))
 }
 
 # diag(J V J')

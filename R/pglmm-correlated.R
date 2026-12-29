@@ -136,8 +136,11 @@ pglmm_cor_check_model <- function(pairs, family, bayes, sparse, has.sv, laplace)
 # x - m (m: the mean of x) as the covariate of the slopes, with s0c and rc:
 #   s0^2 = s0c^2 - 2 m rc s0c s1 + m^2 s1^2,  r s0 s1 = rc s0c s1 - m s1^2,
 # and the fit of the model itself starts from these values, its optimum, with wider
-# bounds of r. The fixed effects are the same in both, with their covariance matrix,
-# which is taken from the first fit (its derivatives are more accurate).
+# bounds of r (and of s0, see pglmm_laplace_var_upper). The fixed effects are the same in
+# both, with their covariance matrix, which is taken from the first fit (its derivatives are
+# more accurate). So is the uncertainty of the variances and correlations, for the standard
+# errors of the random effects and predictions: par.cov has the parameters s0c, s1 and rc of
+# the first fit, which pglmm_fit_shifter() transforms (cor.means: the means m).
 
 # |mean / sd| of the covariate of each pair (0 for covariates with one or two
 # values, e.g. 0/1, whose zero is a choice), and its mean
@@ -171,7 +174,8 @@ pglmm_cor_fit <- function(engine, model) {
     }
   }
   first <- model
-  first$cor.center <- stats::setNames(shift$mean, names(pairs))
+  first.means <- stats::setNames(shift$mean, names(pairs))
+  first$cor.center <- first.means
   first["s2.init"] <- list(NULL) # (variances at x = 0)
   first <- engine(first)
   start <- first$ss^2
@@ -180,7 +184,7 @@ pglmm_cor_fit <- function(engine, model) {
     pair <- pairs[[nm]]
     at <- pglmm_cor_at_zero(start[[pair[1]]], start[[pair[2]]], cor.start[[nm]], shift$mean[[nm]])
     start[[pair[1]]] <- at$v0
-    cor.start[[nm]] <- at$cor
+    cor.start[[nm]] <- at$atanh.cor
   }
   model$s2.init <- unname(start)
   model$cor.init <- cor.start
@@ -191,10 +195,12 @@ pglmm_cor_fit <- function(engine, model) {
     phyr_warn("The fit is not at the optimum (its log-likelihood is ", signif(first$logLik - z$logLik, 2),
               " too low), because the covariate of ", paste(names(pairs), collapse = ", "),
               " is far from zero: center it, e.g. x - mean(x), and fit the model again.")
+    if (z$convcode == 0) z$convcode <- 1L
   } else {
-    same <- c("B.se", "B.cov", "B.cov.scaled", "B.cov.given", "B.zscore", "B.pvalue", "convcode")
+    same <- c("B.se", "B.cov", "B.cov.scaled", "B.cov.given", "B.zscore", "B.pvalue", "convcode", "par.cov")
     same <- intersect(same, names(first))
     z[same] <- first[same]
+    z$sparse$cor.means <- first.means
   }
   # (whether the correlation is at 1 or -1: at the mean of x, see
   # pglmm_boundary_terms())
@@ -202,15 +208,43 @@ pglmm_cor_fit <- function(engine, model) {
   z
 }
 
-# The variance of the intercept and the correlation at x = 0, from those at x = m
-pglmm_cor_at_zero <- function(v0, v1, r, m) {
+# The variance of the intercept and the correlation at x = 0, from those at x = m (r, or
+# atanh(r) in z); atanh.cor, from the determinant of the covariance matrix, which is the same for
+# both, is accurate for correlations very close to 1 or -1
+pglmm_cor_at_zero <- function(v0, v1, r = tanh(z), m, z = atanh(r)) {
   covariance <- r * sqrt(v0 * v1) - m * v1
   v <- v0 - 2 * m * r * sqrt(v0 * v1) + m^2 * v1
-  list(v0 = v, cor = if (v > 0 && v1 > 0) min(max(covariance / sqrt(v * v1), -1), 1) else 0)
+  if (!(v > 0 && v1 > 0)) return(list(v0 = v, cor = 0, atanh.cor = 0))
+  z0 <- asinh(covariance * cosh(z) / sqrt(v0 * v1))
+  z0 <- min(max(ifelse(is.nan(z0), 0, z0), -pglmm_cor_atanh_max), pglmm_cor_atanh_max)
+  list(v0 = v, cor = min(max(covariance / sqrt(v * v1), -1), 1), atanh.cor = z0)
+}
+
+# The bound of atanh(r) for covariates far from zero: closer to 1, the likelihood is
+# not accurate (its rounding errors gave a log-likelihood 48 units too high at 1 - 1e-13)
+pglmm_cor_atanh_max <- atanh(1 - 1e-10)
+
+# The parameters psi of par.cov (standard deviations of the terms, ..., and those of the
+# fields) of a fit in two steps, from the covariates minus their means m (means, named as
+# the pairs) to the covariates as given
+pglmm_cor_psi_at_zero <- function(psi, fields, idx.field, means) {
+  at <- 0L
+  for (f in fields) {
+    n.par <- if (isTRUE(f$field$fixed)) 0L else length(f$field$par)
+    if (identical(f$field$n.terms, 2L)) {
+      k <- f$k
+      i <- idx.field[at + 1L]
+      new <- pglmm_cor_at_zero(psi[k]^2, psi[k + 1L]^2, z = psi[i], m = means[[f$field$name]])
+      psi[k] <- sqrt(new$v0)
+      psi[i] <- new$atanh.cor
+    }
+    at <- at + n.par
+  }
+  psi
 }
 
 # The terms for the steps of pglmm_cor_fit(): the covariate of the slopes minus
-# model$cor.center, or the starting values model$cor.init of the correlations
+# model$cor.center, or the starting values model$cor.init of atanh of the correlations
 pglmm_cor_terms <- function(terms, model) {
   for (nm in names(model$cor.center)) {
     k <- match(sub("^1[+]", "", nm), names(terms))
@@ -218,9 +252,9 @@ pglmm_cor_terms <- function(terms, model) {
   }
   for (nm in names(model$cor.init)) {
     k <- match(sub("^1[+]", "", nm), names(terms)) - 1L
-    wide <- atanh(1 - 1e-10)
+    wide <- pglmm_cor_atanh_max
     field <- terms[[k]]$field
-    field$par[["atanh.cor"]] <- pmin(pmax(atanh(model$cor.init[[nm]]), -wide + 0.01), wide - 0.01)
+    field$par[["atanh.cor"]] <- pmin(pmax(model$cor.init[[nm]], -wide + 0.01), wide - 0.01)
     field$lower[["atanh.cor"]] <- -wide
     field$upper[["atanh.cor"]] <- wide
     terms[[k]]$field <- field

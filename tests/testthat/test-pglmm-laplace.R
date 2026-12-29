@@ -398,6 +398,30 @@ test_that("nested phylogenetic terms give the same fits as glmmTMB for all famil
            "zeroinflated.nbinomial", list(sp = phy))
 })
 
+test_that("the search for the mode starts again when it ends far from the mode", {
+  # (from exp(eta) = 1e28, 50 iterations are not enough: the log-likelihood was -19613500
+  # the first time and -461.36 the second time)
+  set.seed(1)
+  d <- data.frame(g = factor(rep(1:10, each = 10)), x = rnorm(100))
+  d$y <- rpois(100, exp(1 + 0.3 * d$x + rnorm(10, 0, 0.5)[d$g]))
+  X <- cbind(1, d$x)
+  terms <- phyr:::pglmm_sparse_terms(y ~ x + (1 | g), d, list())$terms
+  setup <- phyr:::pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
+  lap <- phyr:::pglmm_laplace_prep(setup, X, d$y, rep(1, 100), "poisson", FALSE)
+  new_state <- function() list2env(list(beta = c(0, 0), beta0 = c(0, 0), v = rep(0, setup$q), o = rep(0, 100)))
+  ll <- function(beta, state) phyr:::pglmm_laplace_ll(c(beta, 0.5), lap, state)
+  state <- new_state()
+  far <- ll(c(65, 3), state)
+  expect_equal(ll(c(65, 3), state), far, tolerance = 1e-8)
+  expect_equal(ll(c(1, 0.3), state), ll(c(1, 0.3), new_state()), tolerance = 1e-8)
+  # a search that does not reach the mode is a failure, and leaves nothing for the next one
+  if (is.finite(far)) {
+    mode <- phyr:::pglmm_laplace_mode(c(65, 3), 0.5, lap, new_state(), maxit = 500)
+    expect_true(mode$conv)
+    expect_equal(far, mode$ll, tolerance = 1e-8)
+  }
+})
+
 test_that("the derivatives of the mode and the information matrix of the optimizer are right", {
   set.seed(3)
   phy <- ape::rcoal(25, tip.label = paste0("sp", 1:25))

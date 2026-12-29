@@ -1210,7 +1210,7 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
     bayes = FALSE, sparse = TRUE, method = "Laplace", standardize_cov = standardize_cov,
     phylo_only = phylo_only, repulsion = repulsion, B.init = B.init, ziformula = ziformula
   )), warning = function(w) {
-    if (grepl("degenerate solution|huge or not available|smaller than possible|limit of its range", conditionMessage(w))) degenerate <<- TRUE
+    if (grepl("degenerate solution|approximation breaks down|huge or not available|smaller than possible|limit of its range", conditionMessage(w))) degenerate <<- TRUE
     tryInvokeRestart("muffleWarning")
   }), silent = TRUE)
   # (such a fit is a bad start: the posterior of the zero inflation of models with

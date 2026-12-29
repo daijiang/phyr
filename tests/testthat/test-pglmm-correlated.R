@@ -243,6 +243,33 @@ test_that("the variance of the intercept and the correlation at x = 0 are those 
   at <- phyr:::pglmm_cor_at_zero(V[1, 1], V[2, 2], V[1, 2] / sqrt(V[1, 1] * V[2, 2]), 7)
   expect_equal(at$v0, W[1, 1])
   expect_equal(at$cor, W[1, 2] / sqrt(W[1, 1] * W[2, 2]))
+  expect_equal(tanh(at$atanh.cor), at$cor)
+})
+
+test_that("(1 + x | sp) with a covariate 1000 standard deviations from zero is the fit of the centered one", {
+  # (the variance of the intercepts at x = 0 was cut at 100^2: log-likelihood 1.4 units too low)
+  s <- sim_cor_data(phylo = FALSE)
+  for (family in c("gaussian", "poisson")) {
+    f <- if (family == "poisson") count ~ x + (1 + x | sp) + (1 | site) else y ~ x + (1 + x | sp) + (1 | site)
+    fit <- function(shift) {
+      m <- pglmm(f, transform(s$d, x = x + shift), family, add.obs.re = FALSE)
+      list(m = m, link = predict(m, type = "link", se.fit = TRUE), slopes = ranef(m, condVar = TRUE)[["x|sp"]])
+    }
+    centered <- fit(0)
+    for (shift in c(1000, -2000)) {
+      expect_no_warning(raw <- fit(shift))
+      expect_equal(raw$m$logLik, centered$m$logLik, tolerance = 1e-7)
+      expect_identical(as.integer(raw$m$convcode), 0L)
+      expect_equal(raw$link, centered$link, tolerance = 1e-4)
+      expect_equal(raw$slopes, centered$slopes, tolerance = 1e-4)
+    }
+  }
+  # (too far for the likelihood at x = 0: not a converged fit)
+  skip_long_on_cran()
+  s <- sim_cor_data()
+  expect_warning(far <- suppressMessages(pglmm(count ~ x + (1 + x | sp__) + (1 | site), transform(s$d, x = x + 1e6), "poisson",
+                                    cov_ranef = list(sp = s$phy), add.obs.re = FALSE)), "is far from zero: center it")
+  expect_false(far$convcode == 0)
 })
 
 test_that("bayes = TRUE: a covariate far from zero is an error with correlated terms", {

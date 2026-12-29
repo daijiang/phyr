@@ -97,13 +97,15 @@ pglmm_laplace_prep <- function(setup, X, Y, size, family, has.obs, offset = NULL
        offset = if (is.null(offset)) 0 else offset)
 }
 
-# The mode of a fit with 1|obs integrated out in the family, with the values that
-# the Laplace approximation has for 1|obs: o (its posterior mean, s2 g), eta with o, and the
-# weights w given o, such that w / (1 + s2 w) are those of the integrated density
-pglmm_laplace_obs_mode <- function(current, s2) {
-  current$o <- s2 * current$g
+# The mode of a fit with 1|obs integrated out in the family, with the posterior means
+# o = s2 g of 1|obs, and eta with them. wt: the prior weights (NULL: 1). An observation
+# with the weight k stands for k copies of its row, each with its own value of 1|obs, and
+# the score g of the family is the sum over the copies: the mean of one of them is from
+# the score of one copy, g / k. The weights w stay those of the integrated density (the
+# sums over the copies, as the other random terms need), see pglmm_fit_weval().
+pglmm_laplace_obs_mode <- function(current, s2, wt = NULL) {
+  current$o <- s2 * current$g / (if (is.null(wt)) 1 else wt)
   current$eta <- current$eta + current$o
-  current$w <- current$w / pmax(1 - s2 * current$w, 1e-10)
   current
 }
 
@@ -291,8 +293,10 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
     pglmm_factor_logdet(L)
   }
   ll <- current$pen + lap$const - 0.5 * (logdetK - setup$logdetQ) - 0.5 * sum(log1p(s2 * current$w))
-  list(ll = ll, cur = current, L = L, G = G, conv = converged, iterations = iteration,
-       n.factor = n.factor)
+  # near: converged, or the log-likelihood is that of the mode within 1e-4 (half of the
+  # Newton decrement) or its rounding errors (large with e.g. phi of 1e-8)
+  list(ll = ll, cur = current, L = L, G = G, conv = converged,
+       near = converged || (is.finite(newton.dec) && newton.dec < max(2e-4, 10 * .Machine$double.eps * sum(abs(current$w)))), iterations = iteration, n.factor = n.factor)
 }
 
 # The starting point of the mode search (pglmm_laplace_mode(), with its
@@ -434,23 +438,32 @@ pglmm_laplace_factor <- function(setup, M) {
 # pglmm_laplace_mode(), and again from zero random effects (and the starting
 # fixed effects) when it fails: after a large change of the parameters (e.g.
 # from variances near zero, where the values v of the mode can be large), the
-# previous mode can be a bad start (eta and the weights overflow). The
-# penalized log density is concave (w > 0), so the mode does not depend on the
-# start. NULL if both fail.
+# previous mode can be a bad start (eta and the weights overflow, or the search is
+# still far from the mode after its last iteration, e.g. with exp(eta) = 1e28 at the start
+# of a poisson model: the log-likelihood was then -19613500 instead of -461).
+# When the penalized log density is concave (w > 0), the mode does not depend on
+# the start. NULL if both fail, also when the second search ends far from a mode
+# (then from the mode of no parameters: the next one starts from zero too).
 pglmm_laplace_mode_retry <- function(beta, sd.terms, lap, state, fit.beta = FALSE, phi = 0) {
-  mode <- tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi),
-                 error = function(e) NULL)
-  if (is.null(mode) || !is.finite(mode$ll)) {
+  search <- function(maxit = 50) {
+    tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, maxit = maxit, phi = phi), error = function(e) NULL)
+  }
+  found <- function(mode) !is.null(mode) && is.finite(mode$ll) && mode$near
+  mode <- search()
+  if (!found(mode)) {
     pglmm_laplace_reset(state)
-    mode <- tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi),
-                   error = function(e) NULL)
+    mode <- search(200)
+    if (!found(mode)) {
+      pglmm_laplace_reset(state)
+      return(NULL)
+    }
   }
   mode
 }
 
 # pglmm_laplace_mode() at the estimates (after the optimization), again from
-# zero random effects only when its matrix is not positive definite (a bad
-# start): other errors are those of the model (e.g. a singular matrix of the
+# zero random effects only when its matrix is not positive definite or the search does not
+# converge (a bad start): other errors are those of the model (e.g. a singular matrix of the
 # fixed effects with complete separation), and are passed on
 pglmm_laplace_mode_final <- function(beta, sd.terms, lap, state, fit.beta = FALSE, phi = 0) {
   mode <- tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi), error = function(e) e)
@@ -458,6 +471,10 @@ pglmm_laplace_mode_final <- function(beta, sd.terms, lap, state, fit.beta = FALS
     if (!grepl("not positive definite", conditionMessage(mode), fixed = TRUE)) stop(mode)
     pglmm_laplace_reset(state)
     mode <- pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi)
+  } else if (!mode$conv) {
+    pglmm_laplace_reset(state)
+    again <- tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, maxit = 200, phi = phi), error = function(e) NULL)
+    if (!is.null(again) && (again$conv || isTRUE(again$cur$pen > mode$cur$pen))) mode <- again
   }
   mode
 }
@@ -1406,7 +1423,10 @@ pglmm_engine_laplace <- function(model) {
   # not available or huge (e.g. 1e12 with complete separation, which gave no
   # warning)
   bad <- !is.finite(B.se[, 1]) | B.se[, 1] > 1e4 * (1 + abs(B[, 1]))
-  if (any(bad)) {
+  # (first the breakdown of the approximation, which can also make them not available)
+  if (pglmm_laplace_warn_ratio(fit$var.ratio, model$family)) {
+    bad[] <- FALSE
+  } else if (any(bad)) {
     phyr_warn("The standard errors of the fixed effects ", paste(rownames(B)[bad], collapse = ", "),
               " are huge or not available: the data may not determine them, e.g. with ",
               "complete separation (a predictor, or a combination of them, predicts a ",
@@ -1420,17 +1440,18 @@ pglmm_engine_laplace <- function(model) {
     phyr_warn("Some estimates of the fixed effects have no meaning: they only show where the optimizer stopped. ", at.bound)
   }
 
-  pglmm_laplace_warn_degenerate(X, B.se[, 1], mode$cur$w)
+  if (!isTRUE(fit$var.ratio > pglmm_var_ratio_max)) pglmm_laplace_warn_degenerate(X, B.se[, 1], mode$cur$w)
 
   current <- mode$cur
-  if (lap$obs.integrated) current <- pglmm_laplace_obs_mode(current, unname(sd.terms[q])^2)
+  # working residuals, as for PQL (without the offset, and without 1|obs when it is
+  # integrated out in the family)
+  H <- unname(current$eta - as.vector(X %*% B) - lap$offset + current$g / current$w)
+  if (lap$obs.integrated) current <- pglmm_laplace_obs_mode(current, unname(sd.terms[q])^2, model.data$wt)
   theta <- unname(sd.terms[seq_len(n.terms)])
   u <- unname(theta[setup$term.of.col] * current$v)
   u.obs <- if (has.obs) unname(current$o)
   mu <- unname(spec$linkinv(current$eta))
   w <- unname(current$w)
-  # working residuals, as for PQL (without the offset)
-  H <- unname(current$eta - as.vector(X %*% B) - lap$offset + current$g / w)
 
   names(sd.terms) <- c(names(terms), if (has.obs) "1|obs")
   s2 <- sd.terms^2
@@ -1675,7 +1696,9 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   # (the parameters of the fields after the variances and the dispersion)
   var.init <- c(var.init, field.par$par)
   n.par <- length(var.init)
-  upper <- c(rep(pglmm_laplace_var_upper, q), rep(Inf, length(lower) - q), field.par$upper)
+  # (larger when a fit starts from larger variances: that of the intercepts of correlated
+  # slopes at x = 0, far from the data, see pglmm_cor_fit(), or those of s2.init)
+  upper <- c(pmax(pglmm_laplace_var_upper, 100 * var.init[idx.var]), rep(Inf, length(lower) - q), field.par$upper)
   lower <- c(lower, field.par$lower)
   at.field <- n.par - n.field + seq_len(n.field)
   # (each evaluation of models with fields also factors their Q: the
@@ -1902,7 +1925,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   }
   list(B = B, B.cov = B.cov, B.cov.scaled = B.cov.scaled, par.cov = par.cov, zi.cov = zi.cov, zi.Bcov = zi.Bcov, zi.var = zi.var, ss = sd.terms,
        phi = phi, md = mode, LL = LL,
-       convcode = convcode, message.opt = message.opt, n.eval = n.eval,
+       convcode = convcode, message.opt = message.opt, n.eval = n.eval, var.ratio = pglmm_laplace_var_ratio(mode, lap),
        # (with fields: the setup and the fields at the estimates)
        setup = lap$pre, fields = fields,
        field.par = if (n.field) stats::setNames(pglmm_field_par(fields)$par, names(field.par$par)) else numeric(0))
@@ -1928,6 +1951,36 @@ pglmm_laplace_warn_degenerate <- function(X, B.se, w) {
               "or try other starting values (s2.init, e.g. 0.5) and check that the standard errors are plausible.")
   }
   invisible(any(bad))
+}
+
+# Another sign of it: the largest variance of a random effect given the data, relative to
+# its variance in the model (from the diagonals of M^-1 and Q^-1). It is at most 1 when the log
+# density is concave. In a group with only zeros of a zero-inflated model, the posterior can be
+# nearly flat between two explanations (extra zeros, or a small mean): log|M| then goes to -Inf,
+# and the approximate log-likelihood to infinity. Against the likelihood by quadrature (170
+# simulated data sets with 40 groups, most with 4 rows), it was at most 1.4 units too high for
+# ratios up to 6, and 0.9 to 9 units for ratios of 15 to 1e8. NULL when all the weights are positive.
+pglmm_laplace_var_ratio <- function(mode, lap) {
+  w <- mode$cur$w
+  if (all(w >= 0)) return(NULL)
+  setup <- lap$pre
+  at <- seq_len(setup$q) - 1L
+  tryCatch({
+    prior <- pglmm_laplace_factor(setup, pglmm_laplace_mvals(setup$M, setup, numeric(lap$nt), numeric(lap$n), 0))
+    max(pglmm_sparse_inv_at(mode$L, at, at) / pglmm_sparse_inv_at(prior, at, at))
+  }, error = function(e) NULL)
+}
+pglmm_var_ratio_max <- 10
+
+pglmm_laplace_warn_ratio <- function(ratio, family) {
+  if (!isTRUE(ratio > pglmm_var_ratio_max)) return(invisible(FALSE))
+  phyr_warn("The Laplace approximation breaks down at the estimates of this model: the data say almost nothing about the ",
+            "random effects of some levels, ",
+            if (startsWith(family, "zeroinflated.")) "e.g. groups with only zeros, which can be extra zeros or have a small mean, ",
+            "and the log-likelihood is too high there. The estimates, standard errors and tests are not reliable. ",
+            "Simplify the random terms, ", if (startsWith(family, "zeroinflated.")) "compare with the model without zero inflation, ",
+            "or try other starting values (s2.init).")
+  invisible(TRUE)
 }
 
 # prior weights that multiply the log density (NULL for binomial models,

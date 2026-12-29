@@ -86,6 +86,8 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `pglmm()` always names the combinations of factor levels whose responses are all 0, or all successes, when their fixed effects are in the model. There was no warning when the optimizer stopped at a large value (e.g. -37 on the logit scale, with a standard error of 200), in about 4% of our simulated data sets.
 * `pglmm()` with non-gaussian families and `REML = FALSE` (the default) works when the package RTMB is loaded: it stopped with the error `unused argument (tol = 0)`.
 * `simulate()` with `newdata` stops for weights, sampling variances or numbers of trials that are not valid, with their rows. One invalid weight set all of them to one, with a warning that they were missing.
+* Zero-inflated poisson models with `weights` and the observation-level term `1|obs` (added by default, `bayes = FALSE`): the estimates of `1|obs`, and so the fitted values, the predictions for the data of the fit and their standard errors, were wrong for rows with weights other than 1 (e.g. fitted values 17 times too large with a weight of 3). The estimates of the parameters and the log-likelihood were right.
+* `pglmm()` with correlated intercepts and slopes, e.g. `(1 + x | sp)`, of a covariate several hundred standard deviations or more from zero: fits of non-gaussian families were not at the maximum of the likelihood (1.4 log-likelihood units too low at 1000 standard deviations, with a warning to center the covariate). The standard errors of the random effects and predictions are now those of the centered covariate too. A fit that is still worse than that of the centered covariate has a `convcode` of 1 besides the warning.
 
 ## New features
 
@@ -138,6 +140,8 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `pglmm(repulsion = TRUE)` with thousands of species: the diagonal of the inverse of the covariance matrix is computed in one pass along the phylogeny (fits of 8000 species at 2 sites: 0.6 s to 0.12 s, with the same estimates).
 * `pcd_pred()` with a phylogeny does not compute its correlation matrix any more (3000 species: 3 to 4 times faster), and the randomizations of `phylo_signal(method = "K")` without `se` are 1.5 to 2 times faster.
 * `predict()` with `newdata`: new species of `(1 | sp__@site)` at sites with the same species of the fit are predicted together (10 new species at 40 sites with 500 species each: 0.12 s to 0.01 s), and the terms of the fixed effects are kept in the fitted model instead of computed from its data in each call (20 predictions with splines or polynomials and 30,000 observations: 0.09 s to 0.01 s), which also makes marginaleffects faster.
+* `ranef(condVar = TRUE)` of gaussian models: 1.3 to 2.1 times faster with nested terms or many fixed effects.
+* Negative binomial models with large counts: up to 1.3 times faster with counts of 100,000.
 
 ## Bug fixes
 
@@ -152,6 +156,9 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `pglmm()` with `family = "Gamma"` or `"beta"`: when a random term can take (nearly) all the residual variation (e.g. one observation per level of a nested term), the dispersion goes to zero, and the standard errors of the fixed effects could be wrong without a warning (in our simulations, in about 1 of 5 of such fits, and up to 14 times too small), because the search for the mode of the random effects stopped early. The fits now also find the optimum inside when there is one, and the Hessian of the standard errors, of all families, is checked, and computed again when it is not accurate.
 * `pglmm()`: models with a response that is a call and no fixed term, e.g. `log(y) ~ (1 | sp)` or `cbind(k, n - k) ~ (1 | sp)`, no longer stop with "object 'y' not found" (nor `update(fit, . ~ . - x)`, which gives such formulas).
 * `pglmm_plot_ranef()` (`pglmm_plot_re()`) works with spatial (`pglmm_mesh()`) and temporal (`pglmm_ar1()`) terms, whose covariance matrices are those at the estimated range and `rho` (it stopped with "object 'Vphy' not found"), and draws the phylogeny of the sites with `add.tree.site = TRUE` (an error when the simulated images were shown). The species and sites of these images are in the order of the tips of the phylogenies beside them (they were not when the tips of the phylogeny were numbered in another order).
+* `binomial(link = "cloglog")` with `method = "Laplace"`: the derivatives of the log density lost their accuracy for linear predictors above about 15, and were not available below -745 (rare values, met at bad starting points).
+* `method = "Laplace"`: a search for the mode of the random effects that ends far from it (after a bad start, e.g. with expected counts of 1e28) starts again from zero, instead of giving the optimizer a wrong log-likelihood.
+* `method = "Laplace"`: a warning when the approximation breaks down at the estimates, mostly in zero-inflated models with few rows per group, some of them with only zeros (the log-likelihood is then too high, and the standard errors are too small or not available). These fits had other warnings (e.g. about complete separation), or none.
 
 ## Documentation
 

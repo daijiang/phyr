@@ -926,9 +926,24 @@ pglmm_sparse_iV_pieces <- function(object, setup = pglmm_likelihood_setup(object
     list(pre = setup, L = evaluation$L, thc = sp$theta[setup$term.of.col], dw = w.prior,
          c = 1 / as.numeric(object$s2resid))
   } else {
-    evaluation <- pglmm_sparse_weval(object$ss, setup, sp$w, object$X, sp$has.obs, full = TRUE)
+    evaluation <- pglmm_fit_weval(object, setup)
     list(pre = setup, L = evaluation$L, thc = evaluation$th[setup$term.of.col], dw = evaluation$wt, c = 1)
   }
+}
+
+# The pieces of pglmm_sparse_weval() at the estimates of a binomial, poisson, ... fit, with
+# its weights w. With 1|obs integrated out in the family (zero-inflated models), w is already that of the
+# integrated density, with nothing left to do for 1|obs
+pglmm_fit_weval <- function(object, setup) {
+  sp <- object$sparse
+  integrated <- pglmm_obs_is_integrated(object)
+  sd.terms <- if (integrated) object$ss[-length(object$ss)] else object$ss
+  pglmm_sparse_weval(sd.terms, setup, sp$w, object$X, sp$has.obs && !integrated, full = TRUE)
+}
+
+# Whether the 1|obs of a fit is integrated out in its family
+pglmm_obs_is_integrated <- function(object) {
+  isTRUE(object$sparse$has.obs) && object$family %in% pglmm_obs_integrated_families
 }
 
 # V^-1 R (pieces parsed.cov of pglmm_sparse_iV_pieces())
@@ -1012,7 +1027,7 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
     evaluation <- if (has.sv) {
       pglmm_sv_weval(object)
     } else if (glmm) {
-      pglmm_sparse_weval(object$ss, setup, sp$w, object$X, sp$has.obs, full = TRUE)
+      pglmm_fit_weval(object, setup)
     } else {
       pglmm_sparse_eval(sp$theta, setup)
     }
@@ -1103,7 +1118,10 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
           dZ[idx] <- quad_Mi(Et[, idx, drop = FALSE])
         }
       }
-      dV <- evaluation$wt - evaluation$wt^2 * dZ
+      # (integrated out in the family, with prior weights: the weight of one copy of the row)
+      w.obs <- evaluation$wt
+      if (pglmm_obs_is_integrated(object) && !is.null(pglmm_laplace_wt(object))) w.obs <- w.obs / pglmm_laplace_wt(object)
+      dV <- w.obs - w.obs^2 * dZ
       d$se <- sqrt(pmax(s2.obs - s2.obs^2 * dV, 0))
     }
     out[["1|obs"]] <- d

@@ -152,3 +152,18 @@ test_that("standard errors of random effects: the same with the sparse and the d
   expect_equal(ranef(old, condVar = TRUE), ranef(old, condVar = "given"))
   expect_true(all(is.finite(predict(old, se.fit = TRUE)$se.fit)))
 })
+
+test_that("ranef(condVar = TRUE) of gaussian models: the derivatives in the fixed effects are those by differences", {
+  s <- sim_cor_data(nsp = 15, nsite = 8)
+  s$d$w <- rep_len(c(0.5, 1, 2), nrow(s$d))
+  for (f in list(y ~ x + (1 | sp__) + (1 | sp__@site), y ~ x + (1 + x | sp__) + (1 | site))) {
+    m <- qpglmm(f, s$d, cov_ranef = list(sp = s$phy), weights = "w")
+    values <- function(fit) unlist(lapply(phyr:::pglmm_cond_modes(fit), `[[`, "estimate"), use.names = FALSE)
+    J.b <- phyr:::pglmm_fit_derivatives(m, values, fixed = TRUE)$J.b
+    fit_at <- phyr:::pglmm_fit_shifter(m)
+    for (j in 1:2) {
+      b <- replace(c(0, 0), j, 0.1)
+      expect_equal(J.b[, j], (values(fit_at(m$par.cov$psi, b)) - values(fit_at(m$par.cov$psi, -b))) / 0.2, tolerance = 1e-8)
+    }
+  }
+})

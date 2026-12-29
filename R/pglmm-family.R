@@ -186,8 +186,8 @@ pglmm_glm <- function(formula, data, family) {
 #   g = y r - (n - y) s,
 #   w = -d2/deta2 = y r^2 + (n - y) s^2 - h1 g,
 #   dw = -d3/deta3 = -(2 y r^3 - 2 (n - y) s^3 - 3 h1 (y r^2 + (n - y) s^2) + h2 g),
-# computed in forms that do not overflow (for cloglog, s = exp(eta), and
-# r = t / expm1(t) with t = exp(eta)). w > 0 for these links (F and 1 - F are
+# computed in forms that do not overflow (for cloglog, in other forms without
+# differences of large numbers, see family_binomial_cpp()). w > 0 for these links (F and 1 - F are
 # log-concave), as the mode search needs.
 pglmm_family_binomial <- function(link = "logit") {
   link.funs <- stats::make.link(link)
@@ -284,9 +284,10 @@ pglmm_family_nbinomial <- function() {
       # phi from digamma()
       big.y <- ymax > 1e6
       k <- if (!big.y) seq_len(ymax) - 1 # 0, ..., max(y) - 1
-      # number (sum of the weights) of each value 0, ..., max(y)
-      ny <- if (!big.y) {
-        if (is.null(wt)) tabulate(Y + 1, nbins = ymax + 1) else pglmm_sum_by(wt, Y + 1, ymax + 1)
+      # number (sum of the weights) of the observations with y > k, for each k
+      n.above <- if (!big.y) {
+        ny <- if (is.null(wt)) tabulate(Y + 1, nbins = ymax + 1) else pglmm_sum_by(wt, Y + 1, ymax + 1)
+        rev(cumsum(rev(as.numeric(ny))))[-1]
       }
       if (is.null(wt)) wt <- 1
       Y <- as.numeric(Y)
@@ -296,8 +297,8 @@ pglmm_family_nbinomial <- function() {
       cache <- new.env(parent = emptyenv())
       ksums <- function(phi) {
         if (!identical(cache$phi, phi)) {
-          cache$S <- sum(ny * c(0, cumsum(log1p(k * phi))))
-          cache$T <- sum(ny * c(0, cumsum(k / (1 + k * phi))))
+          cache$S <- sum(n.above * log1p(k * phi))
+          cache$T <- sum(n.above * (k / (1 + k * phi)))
           cache$phi <- phi
         }
         cache
@@ -1112,10 +1113,12 @@ pglmm_obs_integrated_families <- c("zeroinflated.poisson", "zeroinflated.binomia
 # after the odds of zero inflation, or the coefficients of the ziformula (Zz).
 # The Laplace approximation is then only over the other random terms.
 # From the score g and w (minus the second derivative) of the integrated log
-# density, the posterior mean of o given eta is s2 g and its variance
-# s2 (1 - s2 w) (see pglmm_laplace_obs_mode()).
+# density of one observation, the posterior mean of o given eta is s2 g and its variance
+# s2 (1 - s2 w).
 # Prior weights multiply the integrated log density, as if the observation
-# were repeated, each time with its own o.
+# were repeated, each time with its own o: fam() and dphi() give the sums over these
+# copies, and the o of one of them is from g and w divided by the weight (see
+# pglmm_laplace_obs_mode()).
 pglmm_zi_laplace_obs <- function(Zz, count, const, Y, size, wt) {
   kind <- match(count, c("poisson", "nbinomial", "binomial")) - 1L
   Y <- as.numeric(Y)

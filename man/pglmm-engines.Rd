@@ -113,7 +113,10 @@ the random effects
 zero-inflated poisson and binomial families, \code{1|obs} is integrated out of the density of each
 observation by numerical quadrature instead: the effect of an observed zero can have two
 modes, an extra zero or a zero of the count distribution, where the Laplace
-approximation breaks down. \code{weights} then multiply the integrated log density.) The
+approximation breaks down. \code{weights} then multiply the integrated log density, as if the
+rows were repeated, each copy with its own value of \code{1|obs}; in the other families, they
+multiply the log density given one value of \code{1|obs} for each row, as in
+\code{glmmTMB()}.) The
 variances of the random terms are estimated first with the fixed effects at the mode
 (as \code{glmer(nAGQ = 0)}); this is the final fit with \code{REML = TRUE}, where the
 fixed effects are integrated out (as \code{glmmTMB(REML = TRUE)}) and their covariance

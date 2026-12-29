@@ -51,6 +51,39 @@ test_that("families: the log densities and their derivatives", {
   check("zeroinflated.binomial", with_zeros(successes), c(0.4, 0.5), obs = TRUE, tolerance = 1e-6)
 })
 
+test_that("binomial(cloglog): the derivatives at large and small linear predictors", {
+  fam <- function(eta, y, n) phyr:::family_binomial_cpp(eta, y, n - y, 2L)
+  # failures: log(1 - p) = -exp(eta), whose derivatives are all -exp(eta) (dw was 2.6e10 times
+  # too large at eta = 30, and NaN at -750)
+  eta <- c(-750, -40, -5, 0, 2, 8, 15, 20, 30, 250)
+  f <- fam(eta, rep(0, 10), rep(3, 10))
+  for (what in c("w", "dw")) expect_equal(f[[what]], 3 * exp(eta), tolerance = 1e-14)
+  expect_equal(f$g, -3 * exp(eta), tolerance = 1e-14)
+  expect_equal(f$logp, -sum(3 * exp(eta)), tolerance = 1e-14)
+  # successes: with e = exp(eta), g = 1 - e / 2 + e^2 / 12, w = e / 2 - e^2 / 6 and dw = e / 2 - e^2 / 3 for small e,
+  # zero for large ones
+  eta <- c(-750, -40, -15)
+  e <- exp(eta)
+  f <- fam(eta, rep(2, 3), rep(2, 3))
+  expect_equal(f$g, 2 - e + e^2 / 6, tolerance = 1e-12)
+  expect_equal(f$w, e - e^2 / 3, tolerance = 1e-12)
+  expect_equal(f$dw, e - 2 * e^2 / 3, tolerance = 1e-12)
+  expect_equal(f$logp, 2 * sum(eta - e / 2), tolerance = 1e-12)
+  f <- fam(c(10, 250, 800), rep(2, 3), rep(2, 3))
+  expect_identical(unlist(f[c("g", "w", "dw", "logp")], use.names = FALSE), numeric(10))
+  # mixed counts: finite, and the sums of both
+  eta <- seq(-20, 5, 0.5)
+  k <- length(eta)
+  f <- fam(eta, rep(2, k), rep(5, k))
+  for (what in c("g", "w", "dw")) {
+    expect_equal(f[[what]], fam(eta, rep(2, k), rep(2, k))[[what]] + fam(eta, rep(0, k), rep(3, k))[[what]], tolerance = 1e-13)
+  }
+  reference <- ref$ref_family_derivatives(ref$ref_density("binomial", "cloglog"), eta[eta > -8 & eta < 3], numeric(0),
+                                          rep(2, 21), rep(5, 21), NULL, 1)
+  f <- fam(eta[eta > -8 & eta < 3], rep(2, 21), rep(5, 21))
+  for (what in c("g", "w", "dw")) expect_lt(rel_diff(f[[what]], reference[[what]]), 1e-9)
+})
+
 # n observations of n.sp species at n.site sites (with coordinates) and years
 rtmb_data <- function(n = 60, n.sp = 7, n.site = 8, years = c(1, 2, 3, 5), seed = 1) {
   set.seed(seed)
