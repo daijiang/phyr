@@ -272,6 +272,72 @@ test_that("(1 + x | sp) with a covariate 1000 standard deviations from zero is t
   expect_false(far$convcode == 0)
 })
 
+test_that("covariates far from zero: standard errors with temporal terms before the correlated pair", {
+  # (the position of the correlation counted a shared parameter once for each term: that of
+  # another term, or none, was transformed)
+  d <- sim_cor_data(phylo = FALSE)$d
+  d$year <- as.integer(factor(d$site))
+  d$temp <- sin(seq_len(nrow(d)))
+  d$month <- rep(1:10, length.out = nrow(d))
+  set.seed(1)
+  d$y <- d$y + as.vector(arima.sim(list(ar = 0.6), 10))[d$month]
+  estimates <- function(f, d, ar1) {
+    m <- quiet(pglmm(f, d, cov_ranef = list(year = ar1, month = pglmm_ar1())))
+    expect_no_warning({
+      link <- predict(m, type = "link", se.fit = TRUE)
+      slopes <- ranef(m, condVar = TRUE)[["x|sp"]]
+    })
+    list(logLik = m$logLik, link = link, slopes = slopes[c("estimate", "se")])
+  }
+  first <- y ~ x + (1 | year__) + (temp | year__) + (1 + x | sp) + (1 | month__)
+  last <- y ~ x + (1 + x | sp) + (1 | year__) + (temp | year__) + (1 | month__)
+  for (ar1 in list(pglmm_ar1(), pglmm_ar1(rho = 0.5))) {
+    near <- estimates(first, d, ar1)
+    for (shift in c(1000, -300)) {
+      far <- transform(d, x = x + shift)
+      expect_equal(estimates(first, far, ar1), near, tolerance = 1e-4)
+      expect_equal(estimates(last, far, ar1), near, tolerance = 1e-4)
+    }
+  }
+})
+
+test_that("the positions of the correlations do not depend on the order of terms that share parameters", {
+  term <- function(k, name, par, share = NULL, n.terms = NULL) {
+    list(k = k, name = name, field = list(par = par, share = share, name = name, n.terms = n.terms))
+  }
+  a <- term(1L, "1|year__", c(rho = 0), share = "year__")
+  b <- term(2L, "x|year__", c(rho = 0), share = "year__")
+  pair <- function(k) term(k, "1+x|sp", c(atanh.cor = 0), n.terms = 2L)
+  positions <- function(...) phyr:::pglmm_cor_psi_positions(list(...), 6:8)[["1+x|sp"]]
+  expect_equal(positions(a, b, pair(3L)), c(intercept = 3, cor = 7))
+  expect_equal(positions(pair(3L), a, b), c(intercept = 3, cor = 6))
+  a$field$share <- b$field$share <- NULL
+  expect_equal(positions(a, b, pair(3L)), c(intercept = 3, cor = 8))
+})
+
+test_that("covariates far from zero: the standard errors are those of the optimum of the estimates", {
+  # (two maxima, 0.13 apart: the fit with x as given is at the better one, the first, with x minus
+  # its mean, at the other one)
+  d <- sim_cor_data(phylo = FALSE)$d
+  set.seed(3)
+  d$year <- as.integer(factor(d$site))
+  d$temp <- sin(seq_len(nrow(d)))
+  d$z <- rnorm(nrow(d))
+  d$g <- gl(12, 1, nrow(d))
+  u <- matrix(rnorm(24), 12)
+  d$y <- d$y + u[d$g, 1] + (0.5 * u[d$g, 1] + u[d$g, 2]) * d$z
+  d$x <- d$x + 1000
+  m <- quiet(pglmm(y ~ x + z + (1 | year__) + (temp | year__) + (1 + x | sp) + (1 + z | g), d,
+                   cov_ranef = list(year = pglmm_ar1())))
+  # the standard deviations of the terms without the intercepts of the pairs, whose psi are at the
+  # means of x and z
+  k <- setdiff(names(m$sparse$theta), c("1|sp", "1|g"))
+  at <- match(k, names(m$sparse$theta))
+  expect_equal(unname(m$par.cov$psi[at]), unname(m$sparse$theta[k]), tolerance = 1e-3)
+  shifted <- phyr:::pglmm_fit_shifter(m)(m$par.cov$psi)
+  expect_equal(as.vector(predict(shifted)), as.vector(fitted(m)), tolerance = 1e-3)
+})
+
 test_that("bayes = TRUE: a covariate far from zero is an error with correlated terms", {
   s <- sim_cor_data(phylo = FALSE)
   s$d$year <- 2010 + s$d$x

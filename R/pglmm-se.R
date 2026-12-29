@@ -207,6 +207,8 @@ pglmm_fit_shifter <- function(object) {
   n.field <- length(pglmm_field_par(fields)$par)
   n.terms <- length(sparse.info$terms)
   idx.field <- length(par.cov$psi) - n.field + seq_len(n.field)
+  # (correlated slopes of a covariate far from zero: psi is for the covariate minus its mean)
+  cor.positions <- if (!is.null(sparse.info$cor.means)) pglmm_cor_psi_positions(fields, idx.field)
   laplace <- pglmm_is_laplace(object)
   has.obs <- isTRUE(sparse.info$has.obs)
   if (laplace) {
@@ -229,8 +231,7 @@ pglmm_fit_shifter <- function(object) {
   fit_at <- function(psi, b = numeric(ncol(X))) {
     out <- object
     out$B <- B.at(b)
-    # (correlated slopes of a covariate far from zero: psi is for the covariate minus its mean)
-    if (!is.null(sparse.info$cor.means)) psi <- pglmm_cor_psi_at_zero(psi, fields, idx.field, sparse.info$cor.means)
+    if (!is.null(cor.positions)) psi <- pglmm_cor_psi_at_zero(psi, cor.positions, sparse.info$cor.means)
     sd.terms <- psi[seq_len(n.terms + (has.obs || isTRUE(object$samp_var.resid)))]
     at <- list(setup = setup, fields = fields)
     if (n.field) {
