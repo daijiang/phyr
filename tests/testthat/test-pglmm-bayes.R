@@ -207,8 +207,9 @@ test_that("the default prior of random slopes does not depend on the units of th
     expect_equal(p1[1], p2[1])
     expect_equal(p2[2:3], p1[2:3] * sqrt(mean(s$d$x^2)) / sqrt(mean(s$d$xs^2)))
     # the same fit: the variances of the slopes of xs are 1e6 times larger (with
-    # the same prior as intercepts, they were shrunk onto zero)
-    expect_equal(unname(m2$s2r[2:3]) / 1e6, unname(m1$s2r[2:3]), tolerance = 2e-2)
+    # the same prior as intercepts, they were shrunk onto zero); INLA's estimates of
+    # such small variances differ by up to 2% on some computers
+    expect_equal(unname(m2$s2r[2:3]) / 1e6, unname(m1$s2r[2:3]), tolerance = 5e-2)
     expect_equal(unname(m2$s2r[1]), unname(m1$s2r[1]), tolerance = 1e-2)
     expect_equal(unname(m2$B[2]) / 1000, unname(m1$B[2]), tolerance = 1e-3)
   }
