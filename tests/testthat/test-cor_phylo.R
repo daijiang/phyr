@@ -806,3 +806,29 @@ test_that("tidy() and glance() give the estimates and intervals of cor_phylo()",
   expect_equal(unname(as.matrix(tidy(fit, conf.int = TRUE, conf.level = 0.9)[6:7])), unname(ci$B0))
   expect_equal(glance(fit)$boot, 10)
 })
+
+test_that("small P-values of the coefficients are not zero", {
+  set.seed(2)
+  phy <- ape::rcoal(30)
+  X <- cbind(a = 3 + rnorm(30), b = rnorm(30))
+  rownames(X) <- phy$tip.label
+  B <- cor_phylo(variates = X, phy = phy, species = phy$tip.label)$B
+  expect_gt(B[1, "Z-score"], 10)
+  expect_equal(B[, "P-value"], 2 * pnorm(-abs(B[, "Z-score"])), tolerance = 1e-10)
+})
+
+test_that("bootstrap replicates with simulated annealing do not depend on the number of cores", {
+  skip_long_on_cran()
+  set.seed(2)
+  phy <- ape::rcoal(20)
+  X <- cbind(a = rnorm(20), b = rnorm(20))
+  rownames(X) <- phy$tip.label
+  fit <- function(ncores) {
+    set.seed(3)
+    m <- quiet(cor_phylo(variates = X, phy = phy, species = phy$tip.label, method = "sann", boot = 3,
+                         keep_boots = "all", sann_options = list(maxit = 200, temp = 0.25), restart = FALSE,
+                         ncores = ncores))
+    list(m$bootstrap$corrs, runif(1))
+  }
+  expect_equal(fit(1), fit(2), tolerance = 1e-8)
+})

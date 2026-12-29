@@ -151,6 +151,14 @@ pglmm_offset <- function(object) {
 # families, (1 - zi) times the inverse link)
 pglmm_linkinv <- function(family, object = NULL, newdata = NULL) {
   spec <- pglmm_family_spec(family)
+  if (identical(family, "ordbeta") && !is.null(object)) {
+    # (from eta, not from the probability of the beta, which is bounded)
+    return(function(eta) {
+      out <- pglmm_ordbeta_mean(eta, pglmm_disp_value(object))$mean
+      attributes(out) <- attributes(eta)
+      out
+    })
+  }
   if (!is.null(spec) && !is.null(object) && !is.null(spec$response)) {
     return(function(eta) pglmm_response_mean(object, spec$linkinv(eta), spec, newdata))
   }
@@ -746,9 +754,10 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
 pglmm_predict_ordbeta <- function(object, X, eta, se, fit, se.fit, interval, level, J = NULL) {
   value <- pglmm_disp_value(object)
   at <- pglmm_ordbeta_mean(eta, value)
-  v <- (at$d.eta * se)^2
+  # (from the linear predictor, not from the bounded probabilities)
+  fit[, 1] <- at$mean
+  XC <- NULL
   if (!is.null(object$cut.Bcov) && !anyNA(object$cut.cov)) {
-    d.cut <- at$d.cut[, is.finite(value[2:3]), drop = FALSE]
     # (the covariances with X b as its variances, see pglmm_fixed_var())
     scaled <- object$B.cov.scaled
     XC <- if (!is.null(J) && !is.null(object$par.cov$W.zi)) {
@@ -758,14 +767,23 @@ pglmm_predict_ordbeta <- function(object, X, eta, se, fit, se.fit, interval, lev
     } else {
       (X %*% scaled$A) %*% scaled$zi
     }
-    v <- v + rowSums((d.cut %*% object$cut.cov) * d.cut) + 2 * at$d.eta * rowSums(XC * d.cut)
   }
-  se.mean <- sqrt(pmax(as.vector(v), 0))
+  # the standard errors of a function with these derivatives
+  delta_se <- function(d) {
+    v <- (d$d.eta * se)^2
+    if (!is.null(XC)) {
+      d.cut <- d$d.cut[, is.finite(value[2:3]), drop = FALSE]
+      v <- v + rowSums((d.cut %*% object$cut.cov) * d.cut) + 2 * d$d.eta * rowSums(XC * d.cut)
+    }
+    sqrt(pmax(as.vector(v), 0))
+  }
+  se.mean <- delta_se(at)
   if (interval == "confidence") {
     z <- stats::qnorm(1 - (1 - level) / 2)
-    logit <- log(at$mean) - log(at$complement)
-    se.logit <- se.mean / (at$mean * at$complement)
-    fit <- cbind(fit, lower = stats::plogis(logit - z * se.logit), upper = stats::plogis(logit + z * se.logit))
+    on.logit <- pglmm_ordbeta_logit_mean(eta, value)
+    se.logit <- delta_se(on.logit)
+    fit <- cbind(fit, lower = stats::plogis(on.logit$logit - z * se.logit),
+                 upper = stats::plogis(on.logit$logit + z * se.logit))
   }
   if (!se.fit) return(fit)
   list(fit = fit, se.fit = stats::setNames(se.mean, rownames(fit)))
@@ -1539,6 +1557,9 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
 simulate.communityPGLMM <- function(object, nsim = 1, seed = NULL,
                                     re.form = NULL, ntry = 5, full = FALSE, newdata = NULL,
                                     allow.new.levels = FALSE, cov_ranef = NULL, ...) {
+  if (!is_whole_number(nsim) || nsim < 1) {
+    phyr_abort("nsim, the number of simulated data sets, should be a positive integer.")
+  }
   # the random number generator as in simulate() of lm() and lme4: with seed,
   # its state is restored afterwards, and the seed is kept in the attribute
   # "seed" of the result
@@ -1736,6 +1757,28 @@ rmvnorm_cov <- function(S, nsim) {
   e$vectors %*% (sqrt(pmax(e$values, 0)) * z)
 }
 
+# The same draws as rmvnorm_cov(C[level, level] * outer(block, block, "=="), nsim), without
+# this matrix: the Cholesky factor of a block, once for the blocks with the same levels
+rmvnorm_blocks <- function(C, level, block, nsim) {
+  n <- length(level)
+  z <- matrix(rnorm(n * nsim), nrow = n)
+  rows <- split(seq_len(n), factor(block, levels = unique(block)))
+  signature <- vapply(rows, function(i) paste(level[i], collapse = "\r"), "")
+  out <- matrix(0, n, nsim)
+  for (same in split(rows, match(signature, unique(signature)))) {
+    levels.block <- level[same[[1]]]
+    R <- tryCatch(chol(C[levels.block, levels.block, drop = FALSE]), error = function(e) NULL)
+    if (is.null(R)) {
+      # (a singular matrix, e.g. two species at distance zero: that of all the blocks)
+      e <- eigen(C[level, level, drop = FALSE] * outer(block, block, "=="), symmetric = TRUE)
+      return(e$vectors %*% (sqrt(pmax(e$values, 0)) * z))
+    }
+    i <- unlist(same, use.names = FALSE)
+    out[i, ] <- crossprod(R, matrix(z[i, ], nrow = length(levels.block)))
+  }
+  out
+}
+
 # The covariance matrix of the levels of the phylogenetic grouping variable v
 # from cov_ranef (as in pglmm(): a phylogeny or a covariance matrix with the
 # names of the levels), or NULL
@@ -1798,8 +1841,8 @@ pglmm_blup_new <- function(lev, groups, phy, newgv, C, estimate = NULL) {
       out[unlist(set$rows)] <- pred[cbind(unlist(set$at), rep(seq_along(set$rows), lengths(set$rows)))]
       next
     }
-    given <- pglmm_blup_given(set, C)
-    cond.var <- diag(given$cov)
+    given <- pglmm_blup_given(set, C, var.only = TRUE)
+    cond.var <- given$var
     for (k in seq_along(set$rows)) {
       for (i in seq_along(set$rows[[k]])) {
         at <- set$at[[k]][i]
@@ -1852,10 +1895,15 @@ pglmm_blup_sets <- function(lev, groups, phy, newgv, C) {
 
 # For a set of pglmm_blup_sets(): the weights of the species with estimates in the
 # predictions of the new ones (w, one column per new species), and the
-# covariance matrix of the new species given them (cov, on the scale of C)
-pglmm_blup_given <- function(set, C) {
+# covariance matrix of the new species given them (cov, on the scale of C), or with
+# var.only, its diagonal only (var)
+pglmm_blup_given <- function(set, C, var.only = FALSE) {
   C.new <- C[set$species, set$new.species, drop = FALSE]
   w <- unname(pglmm_solve_ginv(C[set$species, set$species, drop = FALSE], C.new))
+  if (var.only) {
+    own.var <- C[cbind(match(set$new.species, rownames(C)), match(set$new.species, colnames(C)))]
+    return(list(w = w, var = pmax(own.var - unname(colSums(C.new * w)), 0)))
+  }
   cond.cov <- unname(C[set$new.species, set$new.species, drop = FALSE] - crossprod(C.new, w))
   cond.cov <- (cond.cov + t(cond.cov)) / 2
   diag(cond.cov) <- pmax(diag(cond.cov), 0)
@@ -1990,6 +2038,12 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
     # fit had one trial each
     w <- if (!is.null(object$prior.weights)) pglmm_newdata_arg(object, "weights", newdata)
     if (!is.null(w)) {
+      bad <- which(abs(w - round(w)) > 1e-8)
+      if (length(bad)) {
+        phyr_abort("weights of newdata, the numbers of trials, should be integers (rows ",
+                   paste(utils::head(bad, 5), collapse = ", "), if (length(bad) > 5) ", ...", ").")
+      }
+      w <- round(w)
       mu <- spec$linkinv(sim)
       value <- pglmm_disp_value(object, spec, newdata)
       return(matrix(apply(mu, 2, function(m) spec$simulate(m, value, w)), nrow = n) / w)
@@ -2015,14 +2069,21 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
 
 # The values of an argument of the call of the fit evaluated as a column (or
 # expression of columns) of newdata, e.g. the weights or samp_var: a numeric
-# vector with one value per row, or NULL (only the columns of newdata are
+# vector with one value per row (an error if some are not valid), or NULL without these
+# columns (only the columns of newdata are
 # used, not variables of the same names elsewhere)
 pglmm_newdata_arg <- function(object, name, newdata) {
   e <- object$call[[name]]
   if (is.null(e)) return(NULL)
   v <- tryCatch(eval(e, as.data.frame(newdata), baseenv()), error = function(err) NULL)
   if (is.character(v) && length(v) == 1 && v %in% names(newdata)) v <- newdata[[v]]
-  if (!is.numeric(v) || length(v) != nrow(newdata) || anyNA(v) || any(v <= 0)) return(NULL)
+  if (is.null(v) || length(v) != nrow(newdata)) return(NULL)
+  # (values that are given but cannot be used are an error)
+  if (!is.numeric(v)) phyr_abort(name, " of newdata should be numeric.")
+  bad <- which(!is.finite(v) | v <= 0)
+  if (length(bad)) {
+    phyr_abort(name, " of newdata should be positive and finite (rows ", paste(utils::head(bad, 5), collapse = ", "), if (length(bad) > 5) ", ...", ").")
+  }
   as.numeric(v)
 }
 
@@ -2069,7 +2130,10 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
     }
     # (independent levels: without their covariance matrix, the identity)
     independent <- !any(info$phy)
-    K <- if (!independent) matrix(1, nrow(L), nrow(L))
+    # nested terms with one phylogeny, (1 | sp__@site): the covariance matrix has a block
+    # for each value of the other groups, and is not needed
+    blocks <- length(groups) > 1 && sum(info$phy) == 1 && !any(info$repulsion %in% TRUE)
+    K <- if (!independent && !blocks) matrix(1, nrow(L), nrow(L))
     dfit <- rep(1, nrow(fit.lev))
     for (j in seq_along(groups)) {
       g <- groups[j]
@@ -2103,10 +2167,15 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
           phyr_abort("simulate() with newdata and new values of the random term '", t, "' needs the ",
                      "phylogeny of the species of newdata: give it in cov_ranef.")
         }
-        K <- K * C[levels.g, levels.g, drop = FALSE]
+        if (blocks) {
+          C.phy <- C
+          levels.phy <- levels.g
+        } else {
+          K <- K * C[levels.g, levels.g, drop = FALSE]
+        }
         fit.levels <- as.character(fit.lev[[g]])
         dfit <- dfit * ifelse(fit.levels %in% rownames(C), diag(C)[fit.levels], NA)
-      } else if (!independent) {
+      } else if (!independent && !blocks) {
         K <- K * outer(levels.g, levels.g, "==")
       }
     }
@@ -2114,6 +2183,9 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
     cov.scale <- if (is.null(scale.factor) || is.na(scale.factor) || !any(is.finite(dfit))) 1 else scale.factor / mean(dfit, na.rm = TRUE)
     u <- if (independent) {
       sqrt(cov.scale) * matrix(rnorm(nrow(L) * nsim), nrow = nrow(L))
+    } else if (blocks) {
+      others <- do.call(paste, c(lapply(groups[!info$phy], function(g) as.character(L[[g]])), sep = "\r"))
+      rmvnorm_blocks(cov.scale * C.phy, levels.phy, others, nsim)
     } else {
       rmvnorm_cov(cov.scale * K, nsim)
     }

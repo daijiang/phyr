@@ -46,6 +46,8 @@ install.packages('phyr')
 remotes::install_github("daijiang/phyr")
 ```
 
+The articles and examples below are for the development version. Since phyr 1.9.9, `pglmm()` and `pglmm_compare()` fit models by maximum likelihood by default (`REML = FALSE`; earlier versions, including the one on CRAN, use `REML = TRUE`). Use `REML = TRUE` when the variances of the random terms are the question, or to get the results of earlier versions.
+
 Bayesian models (`pglmm(bayes = TRUE)`) need the INLA package, which is not on CRAN:
 
 ```{r eval = FALSE}
@@ -127,18 +129,24 @@ More examples are in the articles:
 - ["Phylogenetic, spatial and temporal models with pglmm()"](https://daijiang.github.io/phyr/articles/pglmm-space-time.html)
 - ["pglmm example with empirical data"](https://daijiang.github.io/phyr/articles/phyr_example_empirical.html)
 - ["Plotting the random terms of pglmm() models"](https://daijiang.github.io/phyr/articles/plot-re.html)
+- ["Phylogenetic signal and correlations of traits"](https://daijiang.github.io/phyr/articles/trait-models.html): `phylo_signal()` and `cor_phylo()`
 - ["Performance benchmark"](https://daijiang.github.io/phyr/articles/benchmarks.html): speed, and comparisons with other packages
 
 # Large phylogenies
 
-With phylogenies in `cov_ranef`, `pglmm()` uses the sparse precision matrix of the phylogeny (`sparse = TRUE`, the default when possible), so that time and memory grow about linearly with the number of species. For example, binomial and poisson models with 5000 species at 20 sites (80,000 observations) are fitted by maximum likelihood in about 3 seconds, with the same estimates as `glmmTMB()`, which needs about 12 minutes for these models:
+With phylogenies in `cov_ranef`, `pglmm()` uses the sparse precision matrix of the phylogeny (`sparse = TRUE`, the default when possible), so that time and memory grow about linearly with the number of species. For example, binomial and poisson models with 5000 species at 20 sites (80,000 observations) are fitted by maximum likelihood in about 3 seconds, with the same estimates as `glmmTMB()` (same model and Laplace approximation), which needs about 12 minutes; see the [benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html). Simulated data of this size:
 
 ```{r eval = FALSE}
+set.seed(1)
 nsp <- 5000
+nsite <- 20
 phy <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
-d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:20))
+d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:nsite))
+d <- d[sample(nrow(d), 0.8 * nrow(d)), ] # not all the species at all the sites
 d$x <- rnorm(nrow(d))
-d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x))
+species <- ape::rTraitCont(phy, sigma = 0.5)[as.character(d$sp)]
+site <- rnorm(nsite, sd = 0.5)[d$site]
+d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x + species + site))
 fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
              cov_ranef = list(sp = phy))
 ```

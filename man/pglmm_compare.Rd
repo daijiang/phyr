@@ -7,6 +7,8 @@
 \alias{fitted.pglmm_compare}
 \alias{simulate.pglmm_compare}
 \alias{model.frame.pglmm_compare}
+\alias{model.matrix.pglmm_compare}
+\alias{weights.pglmm_compare}
 \title{Phylogenetic Generalized Linear Mixed Model for Comparative Data}
 \usage{
 pglmm_compare(
@@ -42,6 +44,10 @@ pglmm_compare(
 \method{simulate}{pglmm_compare}(object, nsim = 1, seed = NULL, ...)
 
 \method{model.frame}{pglmm_compare}(formula, ...)
+
+\method{model.matrix}{pglmm_compare}(object, ...)
+
+\method{weights}{pglmm_compare}(object, ...)
 }
 \arguments{
 \item{formula}{A two-sided linear formula object describing the

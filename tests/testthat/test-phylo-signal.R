@@ -508,3 +508,45 @@ test_that("nobs() gives the number of species", {
   tr <- ape::rcoal(12)
   expect_equal(nobs(phylo_signal(setNames(rnorm(12), tr$tip.label), tr, test = FALSE)), 12)
 })
+
+test_that("a narrow maximum next to the largest lambda is found when another one is on the grid", {
+  set.seed(1)
+  tr <- ape::rcoal(12)
+  x <- setNames(rnorm(12), tr$tip.label)
+  x[10] <- x[9] + 1e-4 # (the closest species)
+  C <- ape::vcv(tr)
+  limit <- max(diag(C)) / max(C[lower.tri(C)])
+  lambda <- limit - 5.51103e-10
+  R <- chol(lambda * C + (1 - lambda) * diag(diag(C)))
+  z <- backsolve(R, cbind(x, 1), transpose = TRUE)
+  r <- z[, 1] - z[, 2] * sum(z[, 1] * z[, 2]) / sum(z[, 2]^2)
+  ll <- -sum(log(diag(R))) - 6 * (1 + log(2 * pi * mean(r^2)))
+  fit <- phylo_signal(x, tr)
+  expect_gte(fit$logL, ll - 1e-6)
+  expect_equal(phylo_signal(rev(x), tr)$logL, fit$logL)
+  # the same value: the likelihood has no limit there, and the other maximum is used
+  x[10] <- x[9]
+  expect_lt(phylo_signal(x, tr)$lambda, 0.9)
+  expect_equal(phylo_signal(rev(x), tr)$logL, phylo_signal(x, tr)$logL)
+  # (a warning if there is no other maximum)
+  set.seed(4)
+  y <- ape::rTraitCont(tr)
+  y[tr$tip.label[10]] <- y[tr$tip.label[9]]
+  expect_warning(fit <- phylo_signal(y, tr), "no maximum")
+  expect_gt(fit$lambda, 0.99)
+  # with measurement errors, no such maximum
+  se <- setNames(seq(0.1, 0.3, length.out = 12), tr$tip.label)
+  x[10] <- x[9] + 1e-4
+  with.se <- phylo_signal(x, tr, se = se)
+  pr <- ps_prepare(x, tr, se)
+  values <- vapply(pr$max_lambda * (1 - 10^-(1:12)), function(l) ps_profile_sig2(pr, l, (1 - l) * pr$h)[1], 0)
+  expect_gte(with.se$logL, max(values) - 1e-8)
+})
+
+test_that("repeated names of se are an error, and large values with variation are not constant", {
+  tr <- ape::read.tree(text = "(((a:1,b:1):1,c:2):1,d:3);")
+  x <- c(a = 1, b = 2, c = 3, d = 4)
+  expect_error(phylo_signal(x, tr, se = c(a = 0.1, a = 50, b = 0.2, c = 0.3, d = 0.4)), "more than one value")
+  expect_equal(phylo_signal(x + 1e13, tr, method = "K")$K, phylo_signal(x, tr, method = "K")$K, tolerance = 1e-2)
+  expect_error(phylo_signal(0 * x + 1e13, tr), "same value")
+})

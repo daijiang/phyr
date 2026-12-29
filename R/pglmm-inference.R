@@ -451,7 +451,8 @@ pglmm_refit_status <- function(logLik, convcode, message = NULL) {
 # kept. Two fits from different starting values that end at the same
 # log-likelihood are at the maximum, also if the optimizer reports e.g. a false
 # convergence; otherwise, an error if the best fit did not converge. (A
-# variance estimated at zero is a valid fit.)
+# variance estimated at zero is a valid fit.) An error as well if the best fit is still
+# below at.least.
 pglmm_refit_checked <- function(refit, k, at.least = -Inf) {
   first <- refit(FALSE)(k)
   ok <- first$convcode == 0
@@ -464,6 +465,9 @@ pglmm_refit_checked <- function(refit, k, at.least = -Inf) {
   if (best$convcode != 0 && !same) {
     phyr_abort("the optimizer did not converge",
                if (length(best$message)) paste0(" (", paste(best$message, collapse = " "), ")"), ".")
+  }
+  if (best$logLik < at.least) {
+    phyr_abort("the larger model stopped at a local optimum, with a lower log-likelihood than the reduced one.")
   }
   best
 }
@@ -493,6 +497,29 @@ pglmm_check_nested_fixed <- function(small, big) {
   if (any(left > 1e-6 * size)) {
     phyr_abort("The models are not nested: the fixed effects (or the offset) of ", deparse1(formula(small)),
                " are not a special case of those of ", deparse1(formula(big)), ".")
+  }
+  pglmm_check_nested_zi(small, big)
+}
+
+# The same for the model of the zero inflation (constant without a ziformula)
+pglmm_check_nested_zi <- function(small, big) {
+  if (!pglmm_is_zi(small) || !pglmm_is_zi(big)) return(invisible(NULL))
+  design <- function(m) {
+    d <- as.data.frame(m$data)
+    keep <- pglmm_kept_rows(m)
+    if (!is.null(keep) && nrow(d) != nrow(m$X)) d <- d[keep, , drop = FALSE]
+    zi <- pglmm_zi_X(m, d)
+    list(X = zi$X, offset = rep_len(zi$offset, nrow(d)))
+  }
+  a <- design(small)
+  b <- design(big)
+  target <- cbind(a$X, a$offset - b$offset)
+  size <- sqrt(colSums(target^2))
+  left <- sqrt(colSums(as.matrix(qr.resid(qr(b$X), target))^2))
+  if (any(left > 1e-6 * size)) {
+    zi <- function(m) if (is.null(m$ziformula)) "~1" else deparse1(m$ziformula)
+    phyr_abort("The models are not nested: the model of the zero inflation (ziformula) ", zi(small),
+               " is not a special case of ", zi(big), ".")
   }
   invisible(NULL)
 }

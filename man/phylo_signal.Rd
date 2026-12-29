@@ -89,6 +89,11 @@ goes to zero, and has no maximum: a warning says so, the estimates are those of 
 highest local maximum, and the test of lambda is not done (\code{logL0}, \code{LR} and
 \code{P} are \code{NA}).
 
+Without \code{se}, there is no maximum either when the closest species of an ultrametric
+tree have the same value: the likelihood increases without limit as \eqn{\lambda} goes to
+its largest value. The highest local maximum below it is used; if there is none, a warning
+says so, and the results are those of a lambda close to the largest one.
+
 The P-value for lambda is that of a chi-square distribution with one degree of
 freedom, as in \code{phytools::phylosig()}. As lambda = 0 is at the limit of
 its range, it is conservative (about twice that of the mixture of

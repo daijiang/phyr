@@ -686,6 +686,33 @@ pglmm_ordbeta_mean <- function(eta, value) {
        d.eta = B * B1 * mu1 + A * A1 * mu + between * mu * mu1, d.cut = cbind(-A * A1 * mu, -B * B1 * mu1))
 }
 
+# The logit of the mean of an ordered beta distribution, and its derivatives in eta and the
+# cutpoints, from the logs of the terms of pglmm_ordbeta_mean(): also where the mean is
+# zero or one for the computer
+pglmm_ordbeta_logit_mean <- function(eta, value) {
+  above <- function(cut, lower.tail) {
+    if (is.infinite(cut)) return(rep(if ((cut < 0) == lower.tail) 0 else -Inf, length(eta)))
+    stats::plogis(eta - cut, lower.tail = lower.tail, log.p = TRUE)
+  }
+  log_sum <- function(...) {
+    x <- cbind(...)
+    m <- do.call(pmax, as.data.frame(x))
+    m + log(rowSums(exp(x - m)))
+  }
+  mu <- stats::plogis(eta, log.p = TRUE)
+  mu1 <- stats::plogis(-eta, log.p = TRUE)
+  A <- above(value[2], TRUE)
+  A1 <- above(value[2], FALSE)
+  B <- above(value[3], TRUE)
+  B1 <- above(value[3], FALSE)
+  between <- A + B1 + log(-expm1(value[2] - value[3]))
+  mean <- log_sum(B, between + mu)
+  complement <- log_sum(A1, between + mu1)
+  both <- mean + complement
+  list(logit = mean - complement, d.eta = exp(log_sum(B + B1 + mu1, A + A1 + mu, between + mu + mu1) - both),
+       d.cut = cbind(-exp(A + A1 + mu - both), -exp(B + B1 + mu1 - both)))
+}
+
 # family object of the ordered beta distribution with value = c(phi, c0, c1) (for family()
 # and residuals; mu is plogis(eta), as for the beta family): the variance of y, and the
 # deviance residuals: twice the difference of the log density at its maximum over eta (0

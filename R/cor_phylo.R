@@ -1029,7 +1029,11 @@ cor_phylo <- function(variates,
     # the normal deviates of all the replicates, drawn here (as by the
     # replicates in turn) so that the replicates draw no random numbers
     rnd <- matrix(rnorm(nrow(Vphy) * ncol(X) * boot), ncol = boot)
+    # (simulated annealing draws random numbers: a seed for each replicate, so that the
+    # results do not depend on how the replicates are run)
+    seeds <- if (method == "sann") sample.int(.Machine$integer.max, boot)
     .boot_fun <- function(i) {
+      if (!is.null(seeds)) set.seed(seeds[i], kind = "default", normal.kind = "default", sample.kind = "default")
       .rnd_vec <- rnd[, i]
       .bo <- one_boot_cpp(.rnd_vec,
                           output$min_par, output$B, output$d, keep_boots,
@@ -1037,6 +1041,14 @@ cor_phylo <- function(variates,
                           rcond_threshold, rel_tol, max_iter, method, no_corr, 
                           sann, restart)
       return(.bo)
+    }
+    if (!is.null(seeds)) {
+      # (the state of the generator after the call: as if only the seeds were drawn)
+      random.state <- list(kind = RNGkind(), seed = get(".Random.seed", envir = globalenv()))
+      on.exit({
+        do.call(RNGkind, as.list(random.state$kind))
+        assign(".Random.seed", random.state$seed, envir = globalenv())
+      }, add = TRUE)
     }
     boot_list <- phyr_lapply(seq_len(boot), .boot_fun, ncores = ncores)
     failed <- vapply(boot_list, inherits, TRUE, what = "try-error")

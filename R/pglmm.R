@@ -1121,9 +1121,11 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   data <- pglmm_add_samp_var(data, vexpr, formula.env,
                              function() samp_var)
   oexpr <- substitute(offset)
+  formula.given <- NULL
   if (!is.null(oexpr) && inherits(formula, "formula")) {
     offset.info <- pglmm_add_offset(formula, as.data.frame(data), oexpr, formula.env,
                            function() offset)
+    formula.given <- if (isTRUE(offset.info$added)) formula
     formula <- offset.info$formula
     data <- offset.info$data
   }
@@ -1157,6 +1159,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   if (!is.null(group.col.info$cols) && !is.null(z$formula_original)) {
     z$formula_original <- pglmm_group_cols_formula(z$formula_original, group.col.info$cols)
   }
+  z$formula.given <- formula.given
   z$call <- pglmm_store_call(match.call(), environment(),
                              c(list(weights = wexpr, subset = sexpr, samp_var = vexpr, offset = oexpr), dots))
   pglmm_boundary_message(z)

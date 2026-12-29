@@ -142,8 +142,9 @@ standardized effect size is NA.
 
 # Beta diversity
 
-`phylo_beta()` gives dissimilarities between sites, from 0 (the same lineages)
-to 1 (no shared branch):
+`phylo_beta()` gives dissimilarities between sites. PhyloSor and UniFrac go from
+0 (the same lineages) to 1 (no shared branch); PCD is relative to its expected
+value, and can be larger than 1:
 
 ```{r}
 d <- phylo_beta(comm_a, phylotree)

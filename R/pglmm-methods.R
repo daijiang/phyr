@@ -206,7 +206,9 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
     "Pr(>Chisq)" = ifelse(!is.na(df) & df > 0, pchisq(pmax(chisq, 0), df, lower.tail = FALSE), NA),
     row.names = nms[ord.npar], check.names = FALSE
   )
-  forms <- vapply(mods[ord.npar], function(m) deparse1(formula(m)), "")
+  forms <- vapply(mods[ord.npar], function(m) {
+    paste0(deparse1(formula(m)), if (!is.null(m$ziformula)) paste0(", zi ", deparse1(m$ziformula)))
+  }, "")
   structure(tab, heading = c(paste0(nms[ord.npar], ": ", forms, collapse = "\n"), ""),
             class = c("anova", "data.frame"))
 }
@@ -309,16 +311,21 @@ update.communityPGLMM <- function(object, formula., ..., evaluate = TRUE) {
   }
   extras <- match.call(expand.dots = FALSE)$...
   # (the formula of the model, not its expression in the call, which may be a
-  # variable of a function that is gone)
+  # variable of a function that is gone; without the offset() term of the argument
+  # offset, which the fit adds again)
+  model.formula <- if (is.null(object$formula.given)) formula(object) else object$formula.given
   fit.call$formula <- if (!missing(formula.)) {
-    stats::update.formula(formula(object), formula.)
+    stats::update.formula(model.formula, formula.)
   } else {
-    formula(object)
+    model.formula
   }
   # (a new control replaces the settings of the call given directly, which
   # would replace those of control)
   if ("control" %in% names(extras)) fit.call[names(formals(pglmm_control))] <- NULL
-  for (a in names(extras)) fit.call[[a]] <- extras[[a]]
+  for (a in names(extras)) {
+    # (NULL removes an argument; it can be absent)
+    if (is.null(extras[[a]])) fit.call[names(fit.call) %in% a] <- NULL else fit.call[[a]] <- extras[[a]]
+  }
   if (!evaluate) return(fit.call)
   formula.env <- environment(formula(object))
   caller.env <- parent.frame()
@@ -591,6 +598,9 @@ augment.communityPGLMM <- function(x, data = NULL, newdata = NULL, type.predict 
   if (!is.null(newdata)) {
     p <- predict(x, newdata = newdata, type = type.predict, se.fit = se_fit, ...)
     out <- as.data.frame(newdata)
+    # (the rows predicted, without those that na.action = na.omit leaves out)
+    fit <- if (is.list(p) && !is.data.frame(p)) p$fit else p
+    if (nrow(fit) != nrow(out)) out <- out[match(rownames(fit), rownames(out)), , drop = FALSE]
     out$.fitted <- values(p)
     if (se_fit) out$.se.fit <- as.numeric(p$se.fit)
     return(out)

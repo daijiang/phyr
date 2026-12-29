@@ -790,12 +790,14 @@ pglmm_add_offset <- function(formula, data, expr, env, value) {
     if (identical(e[[1]], as.name("offset")) && length(e) == 2 && identical(e[[2]], term)) return(TRUE)
     any(vapply(as.list(e)[-1], has, TRUE))
   }
-  if (!has(formula[[length(formula)]])) {
+  added <- !has(formula[[length(formula)]])
+  if (added) {
     f.env <- environment(formula)
     formula[[length(formula)]] <- call("+", formula[[length(formula)]], call("offset", term))
     environment(formula) <- f.env
   }
-  list(formula = formula, data = data)
+  # (added: whether the term is not in the formula given, for update())
+  list(formula = formula, data = data, added = added)
 }
 
 # the environment of a formula (as model.frame()), or env

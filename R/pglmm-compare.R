@@ -293,6 +293,7 @@ pglmm_compare <- function(formula, family = "gaussian", data = list(), phy, REML
   oexpr <- substitute(offset)
   offset.info <- pglmm_add_offset(formula, data, oexpr, formula.env,
                          function() offset)
+  formula.given <- if (isTRUE(offset.info$added)) formula
   formula <- offset.info$formula
   data <- offset.info$data
   # covariates of the environment of the formula, as columns of data before
@@ -376,6 +377,7 @@ pglmm_compare <- function(formula, family = "gaussian", data = list(), phy, REML
       NULL
     })
   }
+  z$formula.given <- formula.given
   z$call <- pglmm_store_call(match.call(), environment(),
                              c(list(weights = wexpr, subset = sexpr, samp_var = vexpr, offset = oexpr), dots))
   class(z) <- c("pglmm_compare", "communityPGLMM", "pglmm")
@@ -480,6 +482,24 @@ model.frame.pglmm_compare <- function(formula, ...) {
   mf <- pglmm_compare_reorder(formula, mf)
   attr(mf, "terms") <- tt
   mf
+}
+
+#' @rdname pglmm_compare
+#' @method model.matrix pglmm_compare
+#' @export
+model.matrix.pglmm_compare <- function(object, ...) {
+  X <- NextMethod()
+  out <- pglmm_compare_reorder(object, X)
+  # (the terms and the contrasts of its columns)
+  for (a in c("assign", "contrasts")) attr(out, a) <- attr(X, a)
+  out
+}
+
+#' @rdname pglmm_compare
+#' @method weights pglmm_compare
+#' @export
+weights.pglmm_compare <- function(object, ...) {
+  pglmm_napad(object, pglmm_compare_reorder(object, NextMethod()))
 }
 
 # Values of the species of a pglmm_compare() fit (in the order of the tips, as

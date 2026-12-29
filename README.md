@@ -46,6 +46,13 @@ install.packages('phyr')
 remotes::install_github("daijiang/phyr")
 ```
 
+The articles and examples below are for the development version. Since
+phyr 1.9.9, `pglmm()` and `pglmm_compare()` fit models by maximum
+likelihood by default (`REML = FALSE`; earlier versions, including the
+one on CRAN, use `REML = TRUE`). Use `REML = TRUE` when the variances of
+the random terms are the question, or to get the results of earlier
+versions.
+
 Bayesian models (`pglmm(bayes = TRUE)`) need the INLA package, which is
 not on CRAN:
 
@@ -76,12 +83,13 @@ The phyr package has four groups of functions:
     sparse matrices that scale to tens of thousands of species, and a
     Bayesian model fitting framework based on INLA.
     - Gaussian, binomial (logit, probit and cloglog links), poisson,
-      negative binomial (`"nbinomial"`), Gamma, beta, ordered beta, beta-binomial, and
-      zero-inflated poisson, negative binomial and binomial families,
-      with maximum likelihood (the Laplace approximation for the
-      non-gaussian families) or with INLA (`bayes = TRUE`); the maximum
-      likelihood estimates are those of `lme4::glmer()` and `glmmTMB()`
-      (see the table of families in the vignette [“Usage of
+      negative binomial (`"nbinomial"`), Gamma, beta, ordered beta,
+      beta-binomial, and zero-inflated poisson, negative binomial and
+      binomial families, with maximum likelihood (the Laplace
+      approximation for the non-gaussian families) or with INLA
+      (`bayes = TRUE`); the maximum likelihood estimates are those of
+      `lme4::glmer()` and `glmmTMB()` (see the table of families in the
+      vignette [“Usage of
       pglmm()”](https://daijiang.github.io/phyr/articles/pglmm.html)).
     - Random terms that follow phylogenies (one or two, also nested in
       sites), autocorrelation in space (`pglmm_mesh()`) and time
@@ -185,16 +193,16 @@ fit
 ## Number of observations: 2400; groups: sp, 60; site, 40
 ## 
 ## Fixed effects:
-##              Value Std.Error Zscore  Pvalue    
-## (Intercept) 1.6826    0.5840  2.881 0.00396 ** 
-## shade       0.5137    0.1505  3.414 0.00064 ***
+##              Value Std.Error Zscore   Pvalue    
+## (Intercept) 1.6826    0.5844  2.879 0.003988 ** 
+## shade       0.5137    0.1505  3.413 0.000642 ***
 ## ---
 ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 # Wald intervals for the fixed effects, profile likelihood for the variances
 confint(fit)
 ##                  2.5 %    97.5 %
-## (Intercept) 0.53792477 2.8272408
-## shade       0.21879460 0.8086626
+## (Intercept) 0.53715096 2.8280147
+## shade       0.21871873 0.8087385
 ## 1|sp        0.33656438 0.8425152
 ## 1|sp__      0.01626059 3.4348986
 ## 1|site      0.04753343 0.8646775
@@ -255,6 +263,9 @@ More examples are in the articles:
   data”](https://daijiang.github.io/phyr/articles/phyr_example_empirical.html)
 - [“Plotting the random terms of pglmm()
   models”](https://daijiang.github.io/phyr/articles/plot-re.html)
+- [“Phylogenetic signal and correlations of
+  traits”](https://daijiang.github.io/phyr/articles/trait-models.html):
+  `phylo_signal()` and `cor_phylo()`
 - [“Performance
   benchmark”](https://daijiang.github.io/phyr/articles/benchmarks.html):
   speed, and comparisons with other packages
@@ -266,15 +277,22 @@ matrix of the phylogeny (`sparse = TRUE`, the default when possible), so
 that time and memory grow about linearly with the number of species. For
 example, binomial and poisson models with 5000 species at 20 sites
 (80,000 observations) are fitted by maximum likelihood in about 3
-seconds, with the same estimates as `glmmTMB()`, which needs about 12
-minutes for these models:
+seconds, with the same estimates as `glmmTMB()` (same model and Laplace
+approximation), which needs about 12 minutes; see the
+[benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html).
+Simulated data of this size:
 
 ``` r
+set.seed(1)
 nsp <- 5000
+nsite <- 20
 phy <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
-d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:20))
+d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:nsite))
+d <- d[sample(nrow(d), 0.8 * nrow(d)), ] # not all the species at all the sites
 d$x <- rnorm(nrow(d))
-d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x))
+species <- ape::rTraitCont(phy, sigma = 0.5)[as.character(d$sp)]
+site <- rnorm(nsite, sd = 0.5)[d$site]
+d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x + species + site))
 fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
              cov_ranef = list(sp = phy))
 ```

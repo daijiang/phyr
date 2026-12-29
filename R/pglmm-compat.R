@@ -469,6 +469,8 @@ find_formula.communityPGLMM <- function(x, verbose = TRUE, ...) {
 #' @exportS3Method insight::get_data
 get_data.communityPGLMM <- function(x, source = "environment", verbose = TRUE, ...) {
   d <- as.data.frame(x$data)
+  # (in the order of the data given, as fitted(), residuals() and model.frame())
+  if (inherits(x, "pglmm_compare")) d <- pglmm_compare_reorder(x, d)
   arg <- function(nm) {
     e <- x$call[[nm]]
     if (is.name(e)) as.character(e) else if (is.character(e) && length(e) == 1) e

@@ -163,11 +163,9 @@ inline arma::mat flex_pow(const arma::mat& a, const double& b) {
 // pnorm for standard normal (i.e., ~ N(0,1))
 inline arma::vec pnorm_cpp(const arma::vec& values, const bool& lower_tail) {
   
-  arma::vec out = -1 * values * M_SQRT1_2;
-  for (uint_t ii = 0; ii < out.n_elem; ii++) out(ii) = erfc(out(ii));
-  out *= 0.5;
-  
-  if (!lower_tail) out = 1 - out;
+  // (each tail directly: 1 minus the other is zero for small probabilities)
+  arma::vec out = (lower_tail ? -M_SQRT1_2 : M_SQRT1_2) * values;
+  for (uint_t ii = 0; ii < out.n_elem; ii++) out(ii) = 0.5 * erfc(out(ii));
   return out;
 }
 

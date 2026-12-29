@@ -14,6 +14,10 @@ articles:
       - pglmm-space-time
       - phyr_example_empirical
       - plot-re
+  - title: "Traits"
+    navbar: ~
+    contents:
+      - trait-models
   - title: "Phylogenetic diversity"
     navbar: ~
     contents:
@@ -42,18 +46,61 @@ reference:
       - tidy.cor_phylo
       - boot_ci
       - refit_boots
-  - title: "Phylogenetic Generalized Linear Mixed Models"
-    desc: "Functions to fit PGLMMs."
+  - title: "PGLMM: fitting models"
+    desc: "Phylogenetic generalized linear mixed models for communities and comparative data: families, random terms, maximum likelihood or INLA."
     contents:
       - pglmm
-      - pglmm_control
       - pglmm_compare
-      - pglmm-packages
+      - pglmm_control
+      - '`pglmm-families`'
+      - '`pglmm-engines`'
+      - '`pglmm-bayes`'
+      - pglmm_mesh
+      - pglmm_ar1
+      - update.communityPGLMM
+  - title: "PGLMM: estimates and tests"
+    desc: "Coefficients, variances, confidence intervals and model comparison."
+    contents:
+      - summary.communityPGLMM
+      - summary.pglmm_compare
+      - print.communityPGLMM
+      - print.pglmm_compare
+      - fixef
+      - ranef
+      - coef.communityPGLMM
+      - VarCorr
+      - vcov.communityPGLMM
+      - sigma.communityPGLMM
+      - confint.communityPGLMM
+      - anova.communityPGLMM
+      - logLik.communityPGLMM
+      - extractAIC.communityPGLMM
+      - pglmm_profile_LRT
+      - pglmm_boot_LRT
+      - pglmm_heterogeneity
+      - pglmm_is_singular
+      - pglmm_posterior_draws
+      - plot_bayes
+  - title: "PGLMM: predictions and diagnostics"
+    desc: "Predictions, residuals, simulations and plots."
+    contents:
+      - predict.communityPGLMM
+      - pglmm_predicted_values
+      - fitted.communityPGLMM
+      - residuals.communityPGLMM
+      - simulate.communityPGLMM
+      - plot_data
+      - pglmm_plot_ranef
+  - title: "PGLMM: other packages and data of the model"
+    desc: "Tables, marginal effects and the parts of a model."
+    contents:
+      - '`pglmm-packages`'
+      - tidy.communityPGLMM
+      - augment.communityPGLMM
+      - terms.communityPGLMM
       - matches("pglmm")
       - matches("PGLMM")
       - get_design_matrix
-      - plot_data
-      - plot_bayes
   - title: "Phylogenetic Signal"
     desc: "Pagel's lambda and Blomberg's K, with known measurement error, in linear time."
     contents:

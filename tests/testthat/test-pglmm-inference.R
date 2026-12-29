@@ -41,11 +41,12 @@ test_that("profile intervals of Laplace fits are those of glmer", {
 test_that("the profile log-likelihood drops by qchisq(level, 1) / 2 at the limits", {
   dd <- ci_data()
   fits <- list(
-    gaussian_REML = qpglmm(y ~ x + (1 | sp__) + (1 | site), dd$d, cov_ranef = list(sp = dd$phy)),
+    gaussian_REML = qpglmm(y ~ x + (1 | sp__) + (1 | site), dd$d, cov_ranef = list(sp = dd$phy), REML = TRUE),
     poisson_REML = qpglmm(cnt ~ x + (1 | sp__) + (1 | site), dd$d, family = "poisson",
-                          cov_ranef = list(sp = dd$phy))
+                          cov_ranef = list(sp = dd$phy), REML = TRUE)
   )
   for (m in fits) {
+    expect_true(m$REML)
     ci <- confint(m, parm = "random", level = 0.9)
     expect_equal(colnames(ci), c("5 %", "95 %"))
     pf <- pglmm_profile_fun(m)
@@ -143,11 +144,12 @@ test_that("pglmm_boot_LRT() gives the statistic of anova() and a bootstrap p-val
   expect_equal(t2$stat.sim, t1$stat.sim)
   expect_output(print(t1), "Bootstrap")
   # REML fits with different fixed effects are refitted by ML
-  r1 <- qpglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
-  r0 <- qpglmm(y ~ 1 + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
+  r1 <- qpglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy), REML = TRUE)
+  r0 <- qpglmm(y ~ 1 + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy), REML = TRUE)
+  expect_true(r1$REML && r0$REML)
   expect_equal(pglmm_boot_LRT(r1, r0, nsim = 5, seed = 1)$stat, t1$stat, tolerance = 1e-6)
   # a variance: REML fits with the same fixed effects
-  v0 <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = d, cov_ranef = list(sp = phy))
+  v0 <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = d, cov_ranef = list(sp = phy), REML = TRUE)
   tv <- pglmm_boot_LRT(r1, v0, nsim = 9, seed = 2)
   expect_equal(tv$stat, anova(v0, r1)$Chisq[2])
   expect_error(pglmm_boot_LRT(g1, g1, nsim = 5), "nested")
@@ -186,13 +188,13 @@ test_that("pglmm_refitter() reproduces the fits, and the bootstrap matches refit
   fits <- list(
     gaussian.ML = qpglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy),
                          REML = FALSE),
-    gaussian.REML = qpglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy)),
+    gaussian.REML = qpglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy), REML = TRUE),
     gaussian.weights = qpglmm(y ~ x + (1 | sp__), data = d, cov_ranef = list(sp = phy),
                               weights = n),
     binomial.ML = qpglmm(cbind(succ, n - succ) ~ x + (1 | sp__), data = d, family = "binomial",
                          cov_ranef = list(sp = phy), REML = FALSE),
     poisson.REML = qpglmm(cnt ~ x + (1 | sp__), data = d, family = "poisson",
-                          cov_ranef = list(sp = phy))
+                          cov_ranef = list(sp = phy), REML = TRUE)
   )
   for (nm in names(fits)) {
     m <- fits[[nm]]
@@ -406,8 +408,9 @@ test_that("pglmm_boot_LRT(): refits that do not converge are fitted again, or co
   expect_equal(check(refit(st(-5, 1), st(-5 + 1e-6, 1)), 1)$logLik, -5, tolerance = 1e-5)
   # a log-likelihood lower than that of the smaller model: the best of two fits
   expect_equal(check(refit(st(-9, 0), st(-5, 0)), 1, at.least = -6)$logLik, -5)
-  expect_equal(check(refit(st(-9, 0), bad), 1, at.least = -6)$logLik, -9)
-  expect_equal(check(refit(st(-9, 0), st(Inf, 1)), 1, at.least = -6)$logLik, -9)
+  # (an error if it is still lower)
+  expect_error(check(refit(st(-9, 0), bad), 1, at.least = -6), "local optimum")
+  expect_error(check(refit(st(-9, 0), st(Inf, 1)), 1, at.least = -6), "local optimum")
   expect_equal(pglmm_refit_status(Inf, 0)$convcode, 1)
 
   # the fits of the two paths, with one iteration at first: the same statistics
@@ -449,4 +452,33 @@ test_that("pglmm_boot_LRT() refits models with the binomial data in different fo
     expect_equal(z$n.failed, 0)
     expect_equal(z$stat.sim, r[[1]]$stat.sim, tolerance = 1e-5)
   }
+})
+
+test_that("pglmm_boot_LRT() checks that the models of the zero inflation are nested", {
+  skip_on_cran()
+  d <- sim_pglmm_data(20, 10)$d
+  set.seed(5)
+  d$z <- rnorm(nrow(d))
+  d$w <- rnorm(nrow(d))
+  d$cnt[runif(nrow(d)) < plogis(-1 + d$z)] <- 0
+  fit <- function(zi) {
+    qpglmm(cnt ~ x + (1 | sp), d, family = "zeroinflated.poisson", add.obs.re = FALSE, ziformula = zi)
+  }
+  m.w <- fit(~ w)
+  m.zx <- fit(~ z + x)
+  m.z <- fit(~ z)
+  m.1 <- fit(~ 1)
+  expect_error(pglmm_boot_LRT(m.zx, m.w, nsim = 2), "zero inflation")
+  expect_no_error(pglmm_check_nested_fixed(m.z, m.zx))
+  expect_no_error(pglmm_check_nested_fixed(m.1, m.z))
+  expect_error(pglmm_check_nested_fixed(m.z, m.w), "zero inflation")
+  # (the table of anova() shows the models of the zero inflation)
+  expect_match(paste(attr(anova(m.1, m.z), "heading"), collapse = " "), "zi ~z", fixed = TRUE)
+})
+
+test_that("a refit of the larger model that stays below the smaller one is an error", {
+  refit <- function(first, second) function(again) function(k) pglmm_refit_status(if (again) second else first, 0)
+  expect_error(pglmm_refit_checked(refit(-25, -24), 1, at.least = -20), "local optimum")
+  expect_equal(pglmm_refit_checked(refit(-25, -19), 1, at.least = -20)$logLik, -19)
+  expect_equal(pglmm_refit_checked(refit(-19, -30), 1, at.least = -20)$logLik, -19)
 })

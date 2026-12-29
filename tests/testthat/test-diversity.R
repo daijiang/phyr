@@ -843,3 +843,37 @@ test_that("pcd_pred(): the PSV of the pool along the phylogeny is that of its co
   w <- matrix(1, 1, 60, dimnames = list(NULL, tr$tip.label))
   expect_error(pcd_pred(w, tree = tr, reps = 20), "zero or negative variance .* t")
 })
+
+test_that("PCD of sites with the same species, and the names of the expected PSV", {
+  set.seed(1)
+  tr <- ape::rtree(10)
+  comm <- rbind(a = rep(1:0, c(6, 4)), b = rep(1:0, c(6, 4)), c = rep(1:0, c(3, 7)), d = rep(0:1, c(9, 1)),
+                e = rep(0:1, c(9, 1)), f = 1, g = 1)
+  colnames(comm) <- tr$tip.label
+  expected <- pcd_pred(comm, tree = tr, reps = 100)
+  x <- lapply(c(TRUE, FALSE), function(cpp) lapply(pcd(comm, tr, expectation = expected, cpp = cpp), as.matrix))
+  expect_equal(x[[1]], x[[2]])
+  # (no species in common with other sites: 0 for PCD and PCDc, not defined for PCDp)
+  expect_identical(x[[1]]$PCD["a", "b"], 0)
+  expect_identical(x[[1]]$PCDc["a", "b"], 0)
+  expect_true(is.na(x[[1]]$PCDp["a", "b"]))
+  # sites of one species, and with all the species
+  expect_true(is.na(x[[1]]$PCD["d", "e"]))
+  expect_true(is.na(x[[1]]$PCD["f", "g"]))
+  expect_false(any(is.infinite(unlist(x))))
+  parts <- phylo_beta(comm, tr, "pcd", partition = TRUE, expectation = expected)
+  expect_equal(as.matrix(parts$pcd), x[[1]]$PCD, ignore_attr = TRUE)
+  # by names, in any order
+  shuffled <- expected
+  shuffled$psv_bar <- rev(expected$psv_bar)
+  for (cpp in c(TRUE, FALSE)) {
+    expect_equal(pcd(comm, tr, expectation = shuffled, cpp = cpp), pcd(comm, tr, expectation = expected, cpp = cpp))
+  }
+  shuffled$psv_bar <- unname(expected$psv_bar)
+  expect_equal(pcd(comm, tr, expectation = shuffled), pcd(comm, tr, expectation = expected))
+  names(shuffled$psv_bar) <- seq_along(shuffled$psv_bar) + 100
+  expect_error(pcd(comm, tr, expectation = shuffled), "names of psv_bar")
+  shuffled$psv_bar <- expected$psv_bar[-1]
+  expect_error(pcd(comm, tr, expectation = shuffled), "same length")
+  expect_length(quiet(pcd_pred(comm * 0, comm * 0, tr, reps = 10, cpp = FALSE))$psv_bar, 0)
+})

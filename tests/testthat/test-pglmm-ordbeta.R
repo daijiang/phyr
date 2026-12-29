@@ -205,3 +205,31 @@ test_that("beta and ordered beta: a warning when the values between 0 and 1 are 
   expect_true(any(grepl("fits the 4 values between 0 and 1 almost exactly", w)))
   expect_gt(m$phi, 1e6)
 })
+
+test_that("the mean of ordered beta models and its intervals far from zero", {
+  value <- c(8, -2, 2)
+  eta <- c(-3, 0, 1, 4)
+  a <- pglmm_ordbeta_mean(eta, value)
+  b <- pglmm_ordbeta_logit_mean(eta, value)
+  expect_equal(b$logit, log(a$mean) - log(a$complement))
+  expect_equal(b$d.eta, a$d.eta / (a$mean * a$complement))
+  expect_equal(b$d.cut, a$d.cut / (a$mean * a$complement), ignore_attr = TRUE)
+  d <- ordbeta_data()$d
+  m <- qpglmm(y ~ x + (1 | sp) + (1 | site), d, family = "ordbeta")
+  nd <- data.frame(x = c(-2000, -100, -80, 0, 80, 100, 2000))
+  p <- predict(m, nd, re.form = NA, type = "response", se.fit = TRUE, interval = "confidence")
+  p$fit <- as.data.frame(p$fit)
+  expect_true(all(is.finite(unlist(p$fit))))
+  expect_true(all(p$fit$lower <= p$fit$Y_hat & p$fit$Y_hat <= p$fit$upper))
+  expect_true(all(diff(p$fit$Y_hat) >= 0))
+  expect_lt(p$fit$Y_hat[2], p$fit$Y_hat[3])
+  expect_equal(as.vector(predict(m, nd, re.form = NA, type = "response")[, 1]), p$fit$Y_hat)
+  # one infinite cutpoint, or both (the beta distribution)
+  for (cuts in list(c(-Inf, 2), c(-2, Inf), c(-Inf, Inf))) {
+    a <- pglmm_ordbeta_mean(eta, c(8, cuts))
+    b <- pglmm_ordbeta_logit_mean(eta, c(8, cuts))
+    expect_equal(b$logit, log(a$mean) - log(a$complement))
+    expect_equal(b$d.eta, a$d.eta / (a$mean * a$complement))
+    expect_true(all(is.finite(pglmm_ordbeta_logit_mean(c(-2000, 2000), c(8, cuts))$logit)))
+  }
+})

@@ -956,3 +956,41 @@ test_that("simulate(newdata) uses the numbers of trials of newdata after a fit t
   expect_true(all(as.matrix(simulate(binary, newdata = nd, nsim = 5, seed = 1)) %in% 0:1))
   expect_true(all(as.matrix(simulate(props, newdata = nd[c("x", "site")], nsim = 5, seed = 1)) %in% 0:1))
 })
+
+test_that("simulate(newdata) stops for weights that are not valid", {
+  d <- sim_pglmm_data()$d
+  d$w <- 10
+  m <- qpglmm(y ~ x + (1 | sp), d, weights = w)
+  nd <- d[1:4, ]
+  for (bad in c(0, -1, NA, Inf)) {
+    nd$w <- c(100, 100, bad, 100)
+    expect_error(simulate(m, 2, newdata = nd), "rows 3")
+  }
+  nd$w <- NULL
+  expect_warning(simulate(m, 2, newdata = nd), "does not have the prior weights")
+  d$prop <- rbinom(nrow(d), 10, 0.5) / 10
+  b <- qpglmm(prop ~ x + (1 | sp), d, family = "binomial", weights = w)
+  nd <- d[1:4, ]
+  for (n in list(0, 1.5, NA)) expect_error(simulate(b, n), "positive integer")
+  nd$w <- c(10, 2.5, 10, 10)
+  expect_error(simulate(b, 2, newdata = nd), "integers")
+})
+
+test_that("the draws of nested terms by blocks are those of the whole covariance matrix", {
+  set.seed(1)
+  C <- ape::vcv(ape::rcoal(8))
+  d <- expand.grid(sp = rownames(C), site = 1:5, stringsAsFactors = FALSE)
+  same_draws <- function(d, C, tolerance = 1e-10) {
+    force(d)
+    set.seed(2)
+    a <- rmvnorm_blocks(C, d$sp, d$site, 3)
+    set.seed(2)
+    expect_equal(a, unname(rmvnorm_cov(C[d$sp, d$sp] * outer(d$site, d$site, "=="), 3)), tolerance = tolerance)
+  }
+  same_draws(d, C)
+  same_draws(d[sample(40, 25), ], C) # (incomplete and shuffled)
+  same_draws(d[c(1, 9, 17), ], C)
+  C[2, ] <- C[1, ] # (a singular matrix)
+  C[, 2] <- C[, 1]
+  same_draws(d, C, tolerance = 1e-6)
+})
