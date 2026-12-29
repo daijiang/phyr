@@ -144,7 +144,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 ## Documentation
 
 * `?pglmm` has a section on spatial and temporal terms, and `?phyr` lists all the options of the package (`phyr.ncores` and `phyr.dense` were missing). `?pglmm_mesh` said that the standard errors of gaussian models leave out the uncertainty of the range: they include it.
-* The vignette "Performance benchmark" has the times of this version, compared with those of phyr 1.9.1, and new comparisons with glmmTMB and sdmTMB for small data, all families, and models of space and time.
+* The vignette "Performance benchmark" has the times of this version, and new comparisons with glmmTMB and sdmTMB for small data, all families, and models of space and time.
 * New vignette, "Phylogenetic, spatial and temporal models with pglmm()": the spatial, temporal and space-time terms (moved from "Usage of pglmm()"), and a model with phylogeny, space and time in incomplete data, with the choice of its terms, predictions at new sites and maps. "Usage of pglmm()" is in the order of an analysis: fitting models, using the fitted models, special cases.
 
 # phyr 1.9.8
