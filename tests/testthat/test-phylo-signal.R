@@ -68,6 +68,38 @@ test_that("lambda can exceed 1 up to the maximum lambda", {
   expect_gte(fit$lambda, 0)
 })
 
+test_that("the maximum of the likelihood is found very close to the maximum lambda", {
+  # optimise() alone stopped 1.3 log-likelihood units below it with the fifth tree
+  set.seed(32)
+  close_to_max <- 0
+  for (r in 1:20) {
+    tr <- ape::rcoal(200)
+    x <- ape::rTraitCont(tr)
+    pr <- ps_prepare(x, tr, NULL)
+    fit <- phylo_signal(x, tr)
+    distance <- exp(seq(log(1e-12), log(1e-2), length.out = 200))
+    ll <- vapply(pr$max_lambda - distance, function(l) ps_profile_sig2(pr, l, (1 - l) * pr$h)[1], 0)
+    expect_gte(fit$logL, max(ll) - 1e-6)
+    if (distance[which.max(ll)] < 1e-8) close_to_max <- close_to_max + 1
+    expect_lte(fit$lambda, pr$max_lambda)
+  }
+  expect_gt(close_to_max, 0)
+  # when the closest species have the same value, the likelihood increases without limit
+  # towards the maximum lambda: this is not taken as the maximum
+  tr <- ape::rcoal(30)
+  h <- ape::node.depth.edgelength(tr)
+  parent <- tr$edge[tr$edge[, 2] <= 30, 1]
+  closest <- tr$edge[tr$edge[, 1] == parent[which.max(h[parent])], 2]
+  x <- ape::rTraitCont(tr)
+  x[closest] <- x[closest[1]]
+  set.seed(1)
+  noise <- rnorm(30, 0, 0.5)
+  noise[closest] <- noise[closest[1]]
+  fit <- phylo_signal(x + noise, tr)
+  expect_true(is.finite(fit$logL))
+  expect_lt(fit$lambda, 0.999)
+})
+
 test_that("sig2 is profiled correctly at the maximum lambda", {
   # without se the covariance there is singular, or positive only by rounding,
   # so its GLS sig2 is no guide to where sig2 lies; with strong signal the

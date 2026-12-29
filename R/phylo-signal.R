@@ -454,6 +454,32 @@ ps_lambda <- function(pr, test) {
     lambda <- grid[i]
   }
   best <- prof(lambda)
+  # With strong signal, the maximum can be closer to the largest lambda than
+  # optimise() can resolve (about 1.5e-8, whatever its tol), with a log-likelihood up to 2.5
+  # units higher: there, the log of the distance to the largest lambda is searched, on a
+  # grid with steps of 1 whose best local maximum is refined. (Not the end of the
+  # grid: when the closest species have the same value, the likelihood increases without
+  # limit towards the largest lambda.)
+  if (hi == pr$max_lambda) {
+    distance <- seq(log(hi - lo), log(1e-13 * hi), by = -1)
+    prof_distance <- function(d) prof(pr$max_lambda - exp(d))[1]
+    value <- vapply(distance, prof_distance, 0)
+    k <- length(distance)
+    inner <- which(value[-c(1, k)] >= value[-c(k - 1, k)] & value[-c(1, k)] >= value[-(1:2)] &
+                     is.finite(value[-c(1, k)])) + 1
+    if (length(inner)) {
+      j <- inner[which.max(value[inner])]
+      fit <- stats::optimise(function(d) {
+        ll <- prof_distance(d)
+        if (is.finite(ll)) -ll else .Machine$double.xmax
+      }, interval = distance[c(j + 1, j - 1)], tol = 1e-6)
+      # (not for differences of the size of rounding errors)
+      if (-fit$objective > best[1] + 1e-8) {
+        lambda <- pr$max_lambda - exp(fit$minimum)
+        best <- prof(lambda)
+      }
+    }
+  }
   out <- list(lambda = lambda, sig2 = best[2], logL = best[1])
   if (test) {
     out$logL0 <- if (i == 1 && lambda == 0) best[1] else prof(0)[1]
