@@ -1750,13 +1750,13 @@ anova(mod.r, mod.f)
 # gives a parametric bootstrap p-value instead.
 pglmm_profile_LRT(mod.f, re.number = which(names(mod.f$ss) == "1|sp__@site__"))
 #> $LR
-#> [1] 40.48777
+#> [1] 40.4882
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 9.892513e-11
+#> [1] 9.890334e-11
 #> 
 #> $method
 #> [1] "profile"

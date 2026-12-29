@@ -516,6 +516,19 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`pglmm_is_singular()`](https://daijiang.github.io/phyr/reference/pglmm_is_singular.md)
   also finds pairs that are singular at the mean of the covariate. These
   fits are also 2 to 3 times faster.
+- [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
+  and the profile intervals of
+  [`confint()`](https://rdrr.io/r/stats/confint.html) for the variances
+  of random slopes, e.g. `(x | sp)`, depended on the units of the
+  covariate, because a very small variance was used instead of zero.
+  They were wrong with large units, from standard deviations of about
+  10,000 (e.g. areas, or times in seconds): in one simulated data set, P
+  = 0.12 with a covariate in seconds instead of 0.002 in days, and for a
+  slope without variance, P could be close to zero. The estimates were
+  right.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
+  stopped (“system is computationally singular”) with correlated slopes
+  of covariates with a very large mean, such as dates in seconds.
 
 ### New features
 

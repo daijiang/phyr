@@ -207,7 +207,7 @@ test_nested
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 0.0006778235
+#> [1] 0.0006778233
 #> 
 #> $method
 #> [1] "profile"
@@ -217,12 +217,12 @@ LRTs <- sapply(1:6, FUN = function(x) phyr::pglmm_profile_LRT(mod, re.number = x
 colnames(LRTs) <- names(mod$ss)
 t(LRTs)
 #>                  LR           df Pr           method   
-#> 1|sp             34.34424     1  2.308823e-09 "profile"
-#> 1|sp__           2.023626e-11 1  1            "profile"
-#> 1|site           2.023626e-11 1  1            "profile"
-#> disturbance|sp   12.81122     1  0.0001722735 "profile"
-#> disturbance|sp__ 2.023626e-11 1  1            "profile"
-#> 1|sp__@site      10.26518     1  0.0006778235 "profile"
+#> 1|sp             34.34424     1  2.308831e-09 "profile"
+#> 1|sp__           2.387424e-11 1  1            "profile"
+#> 1|site           1.273293e-11 1  1            "profile"
+#> disturbance|sp   12.81122     1  0.0001722734 "profile"
+#> disturbance|sp__ 1.591616e-11 1  1            "profile"
+#> 1|sp__@site      10.26518     1  0.0006778233 "profile"
 ```
 
 This result shows that the nested phylogenetic effect is statistically
@@ -326,23 +326,23 @@ summary(mod_bayes)
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -611.7          1121.6          1101.2 
+#>          -611.8          1122.2          1101.2 
 #> 
 #> Random effects:
-#>                  Variance Std.Dev  lower.CI upper.CI
-#> 1|sp              2.68120  1.6374 1.3805092   4.8066
-#> 1|sp__            0.65642  0.8102 0.0073120   3.8061
-#> 1|site            0.03262  0.1806 0.0003885   0.1682
-#> disturbance|sp    2.48271  1.5757 1.0635401   4.9107
-#> disturbance|sp__  0.64541  0.8034 0.0055716   4.0906
-#> 1|sp__@site       0.45222  0.6725 0.1477547   1.0051
+#>                  Variance Std.Dev lower.CI upper.CI
+#> 1|sp              2.67633  1.6359 1.380428   4.7840
+#> 1|sp__            0.65630  0.8101 0.008115   3.7647
+#> 1|site            0.04181  0.2045 0.000731   0.2225
+#> disturbance|sp    2.48986  1.5779 1.065104   4.9343
+#> disturbance|sp__  0.61126  0.7818 0.003246   3.9722
+#> 1|sp__@site       0.45211  0.6724 0.147899   1.0036
 #> 
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -3.27778   0.46779 -4.30629 -2.44081
-#> disturbance  0.94496   0.43760  0.09302  1.83287
+#> (Intercept) -3.28763   0.47384 -4.32188 -2.44025
+#> disturbance  0.95366   0.45224  0.07632  1.88710
 ```
 
 “pc.prior.auto” is the default prior of
@@ -378,7 +378,7 @@ density). For the random effects these aren’t too meaningful, but they
 can help distinguish genuine effects in the fixed effects. If these
 credible intervals overlap zero in the fixed effects, the density will
 be plotted with a lighter color to suggest it is not a strong effect.
-Here, the credible interval of `disturbance` (0.09 to 1.83) is wider
+Here, the credible interval of `disturbance` (0.08 to 1.89) is wider
 than its Wald interval from the maximum likelihood fit, and the evidence
 for an effect of disturbance is weaker than that for the species
 effects.
@@ -464,7 +464,7 @@ flavors of R², and supports `phyr`’s `pglmm` model object. Let’s try it!
 #> Models of class pglmm do not have a R2_resid method.
 #> Models of class pglmm with bayes = TRUE do not have a R2_lik method.
 #>   R2_pred 
-#> 0.4535977
+#> 0.4534546
 ```
 
 There we go! R²_(pred) = 0.48 for `mod` and 0.45 for `mod_bayes`! We can
