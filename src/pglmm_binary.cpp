@@ -24,96 +24,6 @@ static arma::sp_mat build_Ut_helper(const NumericVector& par,
   return iC * Zt;
 }
 
-// ============================================================
-// pglmm_iV_logdetV_cpp  (unchanged public API)
-// ============================================================
-// [[Rcpp::export]]
-List pglmm_iV_logdetV_cpp(NumericVector par, arma::vec mu,
-                           const arma::sp_mat& Zt, const arma::sp_mat& St,
-                           const List& nested, bool logdet,
-                           const std::string family, arma::vec totalSize){
-  int q_nn = St.n_rows;
-  arma::sp_mat Ut, U;
-  if(q_nn > 0){
-    IntegerVector idx = seq_len(q_nn) - 1;
-    NumericVector sr0 = par[idx];
-    rowvec sr = real(as<rowvec>(sr0));
-    arma::vec iC1 = vectorise(sr * St, 0);
-    Ut = sp_mat(diagmat(iC1)) * Zt;
-    U  = trans(Ut);
-  }
-  int q_Nested = nested.size();
-  NumericVector sn;
-  if(q_Nested > 0){
-    IntegerVector idx2 = wrap(seq(q_nn, q_nn + q_Nested - 1));
-    NumericVector sn0 = par[idx2];
-    rowvec sn1 = real(as<rowvec>(sn0));
-    sn = as<NumericVector>(wrap(sn1));
-  }
-
-  arma::sp_mat iV0;
-  arma::mat Ishort_Ut_iA_U;
-  double logdetV = 0.0, signV, logdetiA, signiA;
-
-  if(q_Nested == 0){
-    arma::vec pq = totalSize % mu % (1 - mu);
-    arma::sp_mat iA;
-    if(family == "binomial") iA = sp_mat(diagmat(pq));
-    if(family == "poisson")  iA = sp_mat(diagmat(mu));
-    arma::sp_mat Ishort(Ut.n_rows, Ut.n_rows); Ishort.eye();
-    Ishort_Ut_iA_U = mat(Ishort + Ut * iA * U);
-    arma::mat i_Ish = inv(Ishort_Ut_iA_U);
-    iV0 = iA - iA * U * sp_mat(i_Ish) * Ut * iA;
-    if(logdet){
-      log_det(logdetV, signV, Ishort_Ut_iA_U);
-      log_det(logdetiA, signiA, mat(iA));
-      logdetV -= logdetiA;
-      if(std::isinf(logdetV)){
-        arma::mat chol_Ish = arma::chol(Ishort_Ut_iA_U);
-        logdetV = 2*sum(log(chol_Ish.diag())) - logdetiA;
-      }
-    }
-  } else {
-    arma::vec pq = 1.0 / (totalSize % mu % (1 - mu));
-    arma::sp_mat A;
-    if(family == "binomial") A = sp_mat(diagmat(pq));
-    if(family == "poisson")  A = sp_mat(diagmat(1.0/mu));
-    for(int j = 0; j < q_Nested; ++j){
-      double snj2 = pow((double)sn[j], 2);
-      sp_mat nj = nested[j];   // implicit conversion — do not use as<>
-      A = A + snj2 * nj;
-    }
-    arma::mat A1(A);
-    arma::mat chol_A; double logdetA = 0.0;
-    arma::sp_mat iA;
-    if(arma::chol(chol_A, A1)){
-      logdetA = 2.0 * arma::accu(arma::log(chol_A.diag()));
-      // OPT-E: chol2inv instead of inv(trimatu) + multiply
-      iA = sp_mat(phyr_chol2inv(chol_A));
-    } else {
-      double sgn; arma::log_det(logdetA, sgn, A1);
-      iA = sp_mat(arma::inv(A1));
-    }
-    if(q_nn > 0){
-      arma::sp_mat Ishort(Ut.n_rows, Ut.n_rows); Ishort.eye();
-      Ishort_Ut_iA_U = mat(Ishort + Ut * iA * U);
-      iV0 = iA - iA * U * sp_mat(arma::inv_sympd(Ishort_Ut_iA_U)) * Ut * iA;
-    } else {
-      iV0 = iA;
-    }
-    if(logdet){
-      if(q_nn > 0){
-        double s2; log_det(logdetV, s2, Ishort_Ut_iA_U);
-        logdetV += logdetA;
-      } else {
-        logdetV = logdetA;
-      }
-    }
-  }
-  if(logdet) return List::create(_["iV"]=iV0, _["logdetV"]=logdetV);
-  return List::create(_["iV"]=iV0);
-}
-
 // [[Rcpp::export]]
 arma::sp_mat pglmm_V(NumericVector par, const arma::sp_mat& Zt,
                      const arma::sp_mat& St, arma::vec mu,
@@ -201,8 +111,7 @@ double pglmm_LL_cpp(NumericVector par, const arma::vec& H,
 
   // ---- q_Nested>0: Gaussian-style triangular-solve path (no inv, no sp_mat, no List) ----
   } else if(q_Nested > 0){
-    // Build A = diag(pq) + sum_j snj^2 * nj exactly as pglmm_iV_logdetV_cpp does,
-    // so logdetV is bit-identical to the original; then use triangular solves instead
+    // Build A = diag(pq) + sum_j snj^2 * nj for logdetV; then use triangular solves instead
     // of inv()+sp_mat() to eliminate the redundant O(n^3) inversion.
     arma::vec pq;
     if(family=="binomial") pq = 1.0/(totalSize % mu % (1.0-mu));
@@ -216,7 +125,7 @@ double pglmm_LL_cpp(NumericVector par, const arma::vec& H,
       sn = as<NumericVector>(wrap(sn1));
     }
 
-    // Sparse A → dense (identical path to pglmm_iV_logdetV_cpp)
+    // Sparse A → dense
     arma::sp_mat A_sp;
     if(family=="binomial") A_sp = sp_mat(diagmat(pq));
     if(family=="poisson")  A_sp = sp_mat(diagmat(1.0/mu));
@@ -869,10 +778,10 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
           iA_dense(arma::span(s, s+n_sp-1), arma::span(s, s+n_sp-1)) = Ri * Ri.t();
         }
 
-        // Woodbury → dense iV, replicating pglmm_iV_logdetV_cpp sparse path exactly
+        // Woodbury → dense iV
         arma::mat iV_dense;
         if(Q > 0){
-          // Use sparse iA (matches sp_mat(Ri*Ri.t()) in pglmm_iV_logdetV_cpp)
+          // Use sparse iA
           arma::sp_mat iA_sp = arma::sp_mat(iA_dense);
           arma::sp_mat Ut_sp_loc = build_Ut_helper(ss0, St, Zt, q_nn);
           arma::sp_mat U_sp_loc  = arma::trans(Ut_sp_loc);
@@ -915,8 +824,8 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
       }
 
     } else {
-      // Fallback: triangular-solve path (same A construction as pglmm_iV_logdetV_cpp,
-      // but triangular solves instead of inv()+sp_mat — no n×n iV materialized).
+      // Fallback: triangular-solve path (the same A;
+      // triangular solves instead of inv()+sp_mat — no n×n iV materialized).
 
       // Extract sn (nested variances) from ss0 — fixed this outer iteration
       arma::vec sn_fb(q_Nested);
@@ -939,7 +848,7 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
             iteration_m <= maxit_pql){
         oldest_B_m = est_B_m;
 
-        // Build A sparse → dense (same path as pglmm_iV_logdetV_cpp)
+        // Build A sparse → dense
         arma::sp_mat A_sp;
         if(family=="binomial") A_sp = sp_mat(diagmat(1.0/(totalSize%mu%(1.0-mu))));
         if(family=="poisson")  A_sp = sp_mat(diagmat(1.0/mu));
@@ -1196,6 +1105,3 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
                       _["convcode"]=convcode, _["niter"]=niter, _["LL"]=LL,
                       _["iterations.pql"]=(double) iteration);
 }
-
-// [[Rcpp::export]]
-int sexp_type(SEXP x){ return TYPEOF(x); }

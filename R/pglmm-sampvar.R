@@ -72,10 +72,11 @@ pglmm_sv_eval <- function(sd.terms, setup, w, XY, has.resid) {
 # data: B, B.cov, theta (standard deviations of the terms), s2e (residual
 # variance, 0 without residual), the conditional modes u, logLik, and the
 # convergence code and message (NULL if it converged), and the number of
-# evaluations. Used by pglmm_engine_sparse_sv() and
+# evaluations. cov = FALSE: without the uncertainty of the variances in B.cov (refits).
+# Used by pglmm_engine_sparse_sv() and
 # pglmm_refitter().
 pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, has.resid, s2.init = NULL,
-                           reltol = 1e-10, maxit = 500, verbose = FALSE) {
+                           reltol = 1e-10, maxit = 500, verbose = FALSE, cov = TRUE) {
   n <- nrow(X)
   p <- ncol(X)
   n.terms <- length(scale.factors)
@@ -150,10 +151,24 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
   } else {
     -0.5 * n * log(2 * pi) - LL - n * log(sd.y)
   }
-  cov.s <- solve(evaluation$G[cols.X, cols.X, drop = FALSE])
+  cov.s <- cov.given <- solve(evaluation$G[cols.X, cols.X, drop = FALSE])
+  par.cov <- NULL
+  if (cov) {
+    par.cov <- pglmm_weighted_par_cov(sd.terms, setup, w, XY, has.resid, scale.factors, REML)
+    if (is.null(par.cov)) {
+      pglmm_warn_given()
+    } else {
+      cov.s <- pglmm_add_par_cov(cov.s, par.cov)
+      # (in the units of the response: D does not depend on them)
+      par.cov[c("psi", "h")] <- lapply(par.cov[c("psi", "h")], `*`, sd.y)
+      par.cov$W <- par.cov$W * sd.y^2
+    }
+  }
   list(
     B = sd.y * B, B.cov = sd.y^2 * x.scaling$A %*% cov.s %*% t(x.scaling$A),
     B.cov.scaled = pglmm_scaled_bcov(x.scaling$A, sd.y^2 * cov.s),
+    par.cov = pglmm_keep_par_cov(par.cov, sd.y^2 * cov.given, x.scaling$A),
+    B.cov.given = sd.y^2 * x.scaling$A %*% cov.given %*% t(x.scaling$A),
     theta = sd.terms[seq_len(n.terms)] * sd.y, s2e = if (has.resid) sd.terms[q]^2 * sd.y^2 else 0,
     # conditional modes u = Theta M^-1 Theta Z' Wt H
     u = sd.y * evaluation$th[setup$term.of.col] * evaluation$MiR[, p + 1L],
@@ -213,7 +228,7 @@ pglmm_engine_sparse_sv <- function(model) {
   results <- list(
     formula = formula.nobars, data = data, family = "gaussian",
     random.effects = random.effects,
-    B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = fit$B.cov.scaled, B.zscore = B.zscore,
+    B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = fit$B.cov.scaled, B.cov.given = fit$B.cov.given, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     # (standard deviations of the terms, absolute ones, and of the residual)
     ss = c(theta, if (has.resid) c(residual = sqrt(fit$s2e))),
@@ -236,6 +251,7 @@ pglmm_engine_sparse_sv <- function(model) {
       control = list(reltol = reltol, maxit = model$maxit, optimizer = "nlminb"),
       terms = pglmm_sparse_keep_terms(terms)
     ),
+    par.cov = fit$par.cov,
     cov_ranef_updated = model.terms$cov_ranef_updated
   )
   results <- new_communityPGLMM(results, "sparse_sv")

@@ -154,7 +154,8 @@ pglmm_bayes_leave_one_out <- function(x) {
 #' @return A data frame with one row per draw and one column per parameter, with the names of
 #'   [confint()]: the fixed effects, the variances of the random terms (and `residual`), and
 #'   if the model has them, ranges, `rho` and correlations of random terms, the dispersion parameter
-#'   (`theta`, `shape` or `phi`), and the probability of zero inflation `zi` (or the
+#'   (`theta`, `shape` or `phi`), the cutpoints `cutzero` and `cutone` of ordered beta models, and the
+#'   probability of zero inflation `zi` (or the
 #'   coefficients of `ziformula`, `zi~...`). Use [set.seed()] for reproducible draws.
 #' @seealso [plot_bayes()], [confint.communityPGLMM()]
 #' @examples
@@ -217,6 +218,13 @@ pglmm_posterior_draws <- function(object, ndraws = 1000) {
     pglmm_bayes_natural(hyper[[j]], names(fit$internal.marginals.hyperpar)[j], object$hyper.terms[j], fit, j)
   })
   names(natural) <- object$hyper.terms
+  # (ordered beta models: the cutpoints)
+  is.cut <- names(natural) %in% c("cut.loc", "cut.width")
+  if (any(is.cut)) {
+    cuts <- pglmm_bayes_cutpoints(object$cut.setup, do.call(rbind, natural[is.cut]))
+    natural[is.cut] <- lapply(which(object$cut.setup$cuts), function(j) cuts[j, ])
+    names(natural)[is.cut] <- rownames(cuts)[object$cut.setup$cuts]
+  }
   parts <- c(fixed, natural[!is.zi.coef])
   if (any(is.zi.coef)) {
     coefs <- object$zi.scaling %*% do.call(rbind, hyper[is.zi.coef])
@@ -237,7 +245,7 @@ pglmm_posterior_draws <- function(object, ndraws = 1000) {
 # internal: its name in internal.marginals.hyperpar; term: that of object$hyper.terms;
 # j: its position
 pglmm_bayes_natural <- function(value, internal, term, fit, j) {
-  if (term %in% c("theta", "shape", "phi", "zi")) {
+  if (term %in% c("theta", "shape", "phi", "zi", "cut.loc", "cut.width")) {
     value <- vapply(value, function(v) as.numeric(fit$misc$from.theta[[j]](v)), 0)
     # (beta-binomial models: phi from the overdispersion of INLA)
     if (term == "phi" && grepl("overdispersion", internal, fixed = TRUE)) value <- (1 - value) / value

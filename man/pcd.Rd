@@ -30,7 +30,10 @@ from \code{comm} with \code{pcd_pred()}. The species of \code{comm} must be in i
 \value{
 A list of \code{dist} objects: \code{PCD}, its compositional (\code{PCDc}) and
 phylogenetic (\code{PCDp}) components (\code{PCD = PCDc * PCDp}), and the unstandardized
-\code{D_pairwise} and the Sorensen dissimilarity \code{dsor_pairwise}.
+\code{D_pairwise} and the Sorensen dissimilarity \code{dsor_pairwise}. For sites with the
+same species, \code{PCD} and \code{PCDc} are 0 and \code{PCDp}, their ratio, is \code{NA}; all are
+\code{NA} where they are not defined (\code{PCD} of two sites of one species each, or of two
+sites with all the species of the pool).
 }
 \description{
 Calculate pairwise site PCD, users can specify expected values from \code{pcd_pred()}.

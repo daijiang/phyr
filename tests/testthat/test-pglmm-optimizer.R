@@ -422,3 +422,39 @@ test_that("a residual variance of (nearly) zero: the fit is at the optimum, and 
   v <- m$s2n
   expect_true(all(ci[names(v), 1] < v & v < ci[names(v), 2]))
 })
+
+test_that("the solution is the best point when nlminb() returns the parameters of a rejected step", {
+  # (a small data set where it did: the fit was 1.0 log-likelihood units below that of the
+  # model without the nested term, whose variance is zero)
+  set.seed(158)
+  nsp <- sample(c(6, 10, 20), 1)
+  nsite <- sample(c(3, 6, 10), 1)
+  phy <- ape::rcoal(nsp, tip.label = paste0("s", 1:nsp))
+  U <- t(chol(ape::vcv(phy, corr = TRUE)))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("p", 1:nsite), stringsAsFactors = FALSE)
+  i <- match(d$sp, phy$tip.label)
+  j <- match(d$site, unique(d$site))
+  d$x <- rnorm(nsite)[j]
+  d$t <- as.vector(U %*% rnorm(nsp))[i]
+  v <- rexp(3, 3) * rbinom(3, 1, 0.7)
+  eta <- 0.3 + 0.3 * d$x + sqrt(v[1]) * as.vector(U %*% rnorm(nsp))[i] + rnorm(nsp, 0, sqrt(v[2]))[i] +
+    rnorm(nsite, 0, sqrt(v[3]))[j]
+  d$y <- eta + rnorm(nrow(d), 0, 0.7)
+  rpois(nrow(d), exp(eta)) # (the random numbers of the data set)
+  rbinom(nrow(d), 1, plogis(eta))
+  runif(nrow(d))
+  d <- d[sort(sample(nrow(d), ceiling(0.8 * nrow(d)))), ]
+  fit <- function(formula) quiet(pglmm(formula, d, cov_ranef = list(sp = phy), REML = TRUE))
+  without <- fit(y ~ x + t + (1 | sp__) + (1 | site))
+  nested <- fit(y ~ x + t + (1 | sp__) + (1 | site) + (1 | sp__@site))
+  expect_equal(nested$logLik, without$logLik, tolerance = 1e-6)
+  # nlminb() replaced by a function that returns a wrong point
+  wrong <- function(start, objective, ...) {
+    list(par = start, objective = objective(start / 2), convergence = 0L, iterations = 1L,
+         evaluations = c("function" = 2L, gradient = 0L), message = "")
+  }
+  testthat::local_mocked_bindings(nlminb = wrong, .package = "stats")
+  out <- pglmm_laplace_optim(function(x) x^2, 2, 0, list())
+  expect_equal(out$par, 1)
+  expect_equal(out$objective, 1)
+})

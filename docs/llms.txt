@@ -38,6 +38,15 @@ install.packages('phyr')
 remotes::install_github("daijiang/phyr")
 ```
 
+The articles and examples below are for the development version. Since
+phyr 1.9.9,
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
+[`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+fit models by maximum likelihood by default (`REML = FALSE`; earlier
+versions, including the one on CRAN, use `REML = TRUE`). Use
+`REML = TRUE` when the variances of the random terms are the question,
+or to get the results of earlier versions.
+
 Bayesian models (`pglmm(bayes = TRUE)`) need the INLA package, which is
 not on CRAN:
 
@@ -71,11 +80,11 @@ The phyr package has four groups of functions:
     sparse matrices that scale to tens of thousands of species, and a
     Bayesian model fitting framework based on INLA.
     - Gaussian, binomial (logit, probit and cloglog links), poisson,
-      negative binomial (`"nbinomial"`), Gamma, beta, beta-binomial, and
-      zero-inflated poisson, negative binomial and binomial families,
-      with maximum likelihood (the Laplace approximation for the
-      non-gaussian families) or with INLA (`bayes = TRUE`); the maximum
-      likelihood estimates are those of
+      negative binomial (`"nbinomial"`), Gamma, beta, ordered beta,
+      beta-binomial, and zero-inflated poisson, negative binomial and
+      binomial families, with maximum likelihood (the Laplace
+      approximation for the non-gaussian families) or with INLA
+      (`bayes = TRUE`); the maximum likelihood estimates are those of
       [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html) and
       `glmmTMB()` (see the table of families in the vignette [“Usage of
       pglmm()”](https://daijiang.github.io/phyr/articles/pglmm.html)).
@@ -202,16 +211,16 @@ fit
 ## Number of observations: 2400; groups: sp, 60; site, 40
 ## 
 ## Fixed effects:
-##              Value Std.Error Zscore  Pvalue    
-## (Intercept) 1.6826    0.5840  2.881 0.00396 ** 
-## shade       0.5137    0.1505  3.414 0.00064 ***
+##              Value Std.Error Zscore   Pvalue    
+## (Intercept) 1.6826    0.5844  2.879 0.003988 ** 
+## shade       0.5137    0.1505  3.413 0.000642 ***
 ## ---
 ## Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 # Wald intervals for the fixed effects, profile likelihood for the variances
 confint(fit)
 ##                  2.5 %    97.5 %
-## (Intercept) 0.53792477 2.8272408
-## shade       0.21879460 0.8086626
+## (Intercept) 0.53715096 2.8280147
+## shade       0.21871873 0.8087385
 ## 1|sp        0.33656438 0.8425152
 ## 1|sp__      0.01626059 3.4348986
 ## 1|site      0.04753343 0.8646775
@@ -273,6 +282,11 @@ More examples are in the articles:
   data”](https://daijiang.github.io/phyr/articles/phyr_example_empirical.html)
 - [“Plotting the random terms of pglmm()
   models”](https://daijiang.github.io/phyr/articles/plot-re.html)
+- [“Phylogenetic signal and correlations of
+  traits”](https://daijiang.github.io/phyr/articles/trait-models.html):
+  [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)
+  and
+  [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
 - [“Performance
   benchmark”](https://daijiang.github.io/phyr/articles/benchmarks.html):
   speed, and comparisons with other packages
@@ -285,16 +299,24 @@ sparse precision matrix of the phylogeny (`sparse = TRUE`, the default
 when possible), so that time and memory grow about linearly with the
 number of species. For example, binomial and poisson models with 5000
 species at 20 sites (80,000 observations) are fitted by maximum
-likelihood in about 3 seconds, with the same estimates as `glmmTMB()`,
-which needs about 11 minutes for these models:
+likelihood in about 3 seconds, with the same estimates as `glmmTMB()`
+(same model and Laplace approximation), which needs about 12 minutes;
+see the
+[benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html).
+Simulated data of this size:
 
 ``` r
 
+set.seed(1)
 nsp <- 5000
+nsite <- 20
 phy <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
-d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:20))
+d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:nsite))
+d <- d[sample(nrow(d), 0.8 * nrow(d)), ] # not all the species at all the sites
 d$x <- rnorm(nrow(d))
-d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x))
+species <- ape::rTraitCont(phy, sigma = 0.5)[as.character(d$sp)]
+site <- rnorm(nsite, sd = 0.5)[d$site]
+d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x + species + site))
 fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
              cov_ranef = list(sp = phy))
 ```
@@ -378,23 +400,113 @@ relationships.
   Refit bootstrap replicates that failed to converge in a call to
   `cor_phylo`
 
-## Phylogenetic Generalized Linear Mixed Models
+## PGLMM: fitting models
 
-Functions to fit PGLMMs.
+Phylogenetic generalized linear mixed models for communities and
+comparative data: families, random terms, maximum likelihood or INLA.
 
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) :
   Phylogenetic Generalized Linear Mixed Model for Community Data
-
-- [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)
-  : Settings of the optimizer and of INLA for pglmm()
-
 - [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
   [`predict(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
   [`residuals(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
   [`fitted(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
   [`simulate(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
   [`model.frame(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`model.matrix(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`weights(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
   : Phylogenetic Generalized Linear Mixed Model for Comparative Data
+- [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)
+  : Settings of the optimizer and of INLA for pglmm()
+- [`pglmm-families`](https://daijiang.github.io/phyr/reference/pglmm-families.md)
+  : Families of pglmm()
+- [`pglmm-engines`](https://daijiang.github.io/phyr/reference/pglmm-engines.md)
+  : How pglmm() fits models by maximum likelihood
+- [`pglmm-bayes`](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)
+  : Bayesian fits of pglmm() with INLA
+- [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md)
+  : Mesh for a spatial random term of pglmm()
+- [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
+  : Autocorrelation in time (AR1) for a random term of pglmm()
+- [`update(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/update.communityPGLMM.md)
+  : Update and refit a pglmm model
+
+## PGLMM: estimates and tests
+
+Coefficients, variances, confidence intervals and model comparison.
+
+- [`summary(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/summary.communityPGLMM.md)
+  [`print(`*`<summary.communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/summary.communityPGLMM.md)
+  : Summary information of fitted model
+- [`summary(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/summary.pglmm_compare.md)
+  [`print(`*`<summary.pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/summary.pglmm_compare.md)
+  : Summary information of fitted pglmm_compare model
+- [`print(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/print.communityPGLMM.md)
+  : Print summary information of fitted model
+- [`print(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/print.pglmm_compare.md)
+  : Print summary information of fitted model
+- [`fixef(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/fixef.md)
+  : Extract fixed-effects estimates
+- [`ranef(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/ranef.md)
+  [`print(`*`<ranef.pglmm>`*`)`](https://daijiang.github.io/phyr/reference/ranef.md)
+  [`as.data.frame(`*`<ranef.pglmm>`*`)`](https://daijiang.github.io/phyr/reference/ranef.md)
+  : Extract group-level estimates of random effects
+- [`coef(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/coef.communityPGLMM.md)
+  [`df.residual(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/coef.communityPGLMM.md)
+  : Fixed effects of a fitted pglmm
+- [`VarCorr(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/VarCorr.md)
+  : Extract variances of random terms
+- [`vcov(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/vcov.communityPGLMM.md)
+  : Covariance matrix of the fixed effects
+- [`sigma(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/sigma.communityPGLMM.md)
+  [`deviance(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/sigma.communityPGLMM.md)
+  : Residual standard deviation and deviance of a communityPGLMM model
+- [`confint(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/confint.communityPGLMM.md)
+  : Confidence intervals for the parameters of a fitted pglmm
+- [`anova(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/anova.communityPGLMM.md)
+  : Likelihood ratio tests of nested models
+- [`logLik(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/logLik.communityPGLMM.md)
+  : Log-likelihood of a communityPGLMM Model
+- [`extractAIC(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/extractAIC.communityPGLMM.md)
+  : AIC of a communityPGLMM model for drop1() and step()
+- [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
+  : Testing statistical significance of random effect
+- [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  : Parametric bootstrap likelihood ratio test of nested models
+- [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
+  [`print(`*`<pglmm_heterogeneity>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
+  : Heterogeneity of models with known sampling variances
+- [`pglmm_is_singular()`](https://daijiang.github.io/phyr/reference/pglmm_is_singular.md)
+  : Is a fitted PGLMM at the boundary (singular)?
+- [`pglmm_posterior_draws()`](https://daijiang.github.io/phyr/reference/pglmm_posterior_draws.md)
+  : Posterior draws of the parameters of a Bayesian model
+- [`plot_bayes()`](https://daijiang.github.io/phyr/reference/plot_bayes.md)
+  : plot_bayes generic
+
+## PGLMM: predictions and diagnostics
+
+Predictions, residuals, simulations and plots.
+
+- [`predict(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/predict.communityPGLMM.md)
+  : Predict Function for communityPGLMM Model Objects
+- [`pglmm_predicted_values()`](https://daijiang.github.io/phyr/reference/pglmm-predicted-values.md)
+  : Predicted values of PGLMM
+- [`fitted(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/fitted.communityPGLMM.md)
+  : Fitted values for communityPGLMM
+- [`residuals(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/residuals.communityPGLMM.md)
+  : Residuals of communityPGLMM objects
+- [`simulate(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/simulate.communityPGLMM.md)
+  : Simulate from a communityPGLMM object
+- [`plot_data()`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
+  [`plot_bayes(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
+  : Plot the original dataset and predicted values (optional)
+- [`pglmm_plot_ranef()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md)
+  [`pglmm_plot_re()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md)
+  : Visualize random terms of communityPGLMMs
+
+## PGLMM: other packages and data of the model
+
+Tables, marginal effects and the parts of a model.
 
 - [`pglmm-packages`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
   [`pglmm-marginal-effects`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
@@ -403,6 +515,17 @@ Functions to fit PGLMMs.
   [`pglmm-ggeffects`](https://daijiang.github.io/phyr/reference/pglmm-packages.md)
   : Marginal effects, effect plots and tables of pglmm() models with
   other packages
+
+- [`tidy(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/tidy.communityPGLMM.md)
+  [`glance(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/tidy.communityPGLMM.md)
+  : Tidy and glance methods for pglmm fits
+
+- [`augment(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/augment.communityPGLMM.md)
+  : Data with the fitted values and residuals of a pglmm
+
+- [`terms(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/pglmm-terms.md)
+  [`model.matrix(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/pglmm-terms.md)
+  : Terms and model matrix of the fixed effects of a PGLMM
 
 - [`pglmm-bayes`](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)
   : Bayesian fits of pglmm() with INLA
@@ -426,11 +549,27 @@ Functions to fit PGLMMs.
 - [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
   : Testing statistical significance of random effect
 
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) :
+  Phylogenetic Generalized Linear Mixed Model for Community Data
+
 - [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
   : Autocorrelation in time (AR1) for a random term of pglmm()
 
 - [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
   : Parametric bootstrap likelihood ratio test of nested models
+
+- [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`predict(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`residuals(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`fitted(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`simulate(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`model.frame(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`model.matrix(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  [`weights(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  : Phylogenetic Generalized Linear Mixed Model for Comparative Data
+
+- [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)
+  : Settings of the optimizer and of INLA for pglmm()
 
 - [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
   [`print(`*`<pglmm_heterogeneity>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
@@ -471,9 +610,6 @@ Functions to fit PGLMMs.
 - [`anova(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/anova.communityPGLMM.md)
   : Likelihood ratio tests of nested models
 
-- [`augment(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/augment.communityPGLMM.md)
-  : Data with the fitted values and residuals of a pglmm
-
 - [`coef(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/coef.communityPGLMM.md)
   [`df.residual(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/coef.communityPGLMM.md)
   : Fixed effects of a fitted pglmm
@@ -509,10 +645,6 @@ Functions to fit PGLMMs.
   [`plot_bayes(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
   : Plot the original dataset and predicted values (optional)
 
-- [`terms(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/pglmm-terms.md)
-  [`model.matrix(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/pglmm-terms.md)
-  : Terms and model matrix of the fixed effects of a PGLMM
-
 - [`predict(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/predict.communityPGLMM.md)
   : Predict Function for communityPGLMM Model Objects
 
@@ -533,10 +665,6 @@ Functions to fit PGLMMs.
   [`print(`*`<summary.communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/summary.communityPGLMM.md)
   : Summary information of fitted model
 
-- [`tidy(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/tidy.communityPGLMM.md)
-  [`glance(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/tidy.communityPGLMM.md)
-  : Tidy and glance methods for pglmm fits
-
 - [`update(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/update.communityPGLMM.md)
   : Update and refit a pglmm model
 
@@ -548,9 +676,6 @@ Functions to fit PGLMMs.
 
 - [`get_design_matrix()`](https://daijiang.github.io/phyr/reference/get_design_matrix_pglmm.md)
   : Design matrices of a model
-
-- [`plot_bayes()`](https://daijiang.github.io/phyr/reference/plot_bayes.md)
-  : plot_bayes generic
 
 ## Phylogenetic Signal
 
@@ -611,6 +736,11 @@ Example data sets used in the package
   data](https://daijiang.github.io/phyr/articles/phyr_example_empirical.md):
 - [Plotting the random terms of pglmm()
   models](https://daijiang.github.io/phyr/articles/plot-re.md):
+
+### Traits
+
+- [Phylogenetic signal and correlations of
+  traits](https://daijiang.github.io/phyr/articles/trait-models.md):
 
 ### Phylogenetic diversity
 

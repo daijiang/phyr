@@ -599,3 +599,49 @@ test_that("augment() with missing values, other data and new data", {
   nd <- data.frame(sp = "t1", x = 0:1)
   expect_equal(augment(m, newdata = nd)$.fitted, unname(predict(m, newdata = nd)[, 1]))
 })
+
+test_that("augment(newdata) with rows left out by na.action", {
+  d <- sim_pglmm_data()$d
+  m <- qpglmm(y ~ x + (1 | sp), d)
+  for (x in list(c(1, NA, 3, NA), c(1, 2, NA, 4), 1:4)) {
+    nd <- d[1:4, ]
+    nd$x <- x
+    a <- augment(m, newdata = nd, na.action = na.omit, se_fit = TRUE)
+    p <- predict(m, newdata = nd[!is.na(x), ], se.fit = TRUE)
+    expect_equal(a$x, x[!is.na(x)])
+    expect_equal(a$.fitted, as.vector(p$fit[, 1]))
+    expect_equal(a$.se.fit, as.vector(p$se.fit))
+    b <- augment(m, newdata = nd, na.action = na.pass)
+    expect_equal(is.na(b$.fitted), is.na(x))
+  }
+})
+
+test_that("update() replaces and removes the argument offset", {
+  s <- sim_pglmm_data()
+  d <- s$d
+  set.seed(1)
+  d$o <- rnorm(nrow(d))
+  d$p <- rnorm(nrow(d))
+  v <- d$p
+  m <- qpglmm(y ~ x + (1 | sp), d, offset = o)
+  same <- function(a, b) expect_equal(logLik(a), logLik(b), tolerance = 1e-8)
+  m.p <- qpglmm(y ~ x + (1 | sp), d, offset = p)
+  m.0 <- qpglmm(y ~ x + (1 | sp), d)
+  same(quiet(update(m)), m)
+  same(quiet(update(m, offset = p)), m.p)
+  same(quiet(update(m, offset = v)), m.p)
+  same(quiet(update(m, offset = NULL)), m.0)
+  same(quiet(update(quiet(update(m, offset = p)), offset = NULL)), m.0)
+  same(quiet(update(m, . ~ . - x)), qpglmm(y ~ 1 + (1 | sp), d, offset = o))
+  expect_equal(update(m, offset = p, evaluate = FALSE)$formula, y ~ x + (1 | sp), ignore_attr = TRUE)
+  # an offset() term of the formula is kept
+  f <- qpglmm(y ~ x + offset(o) + (1 | sp), d)
+  same(quiet(update(f, offset = NULL)), f)
+  same(quiet(update(f, offset = p)), qpglmm(y ~ x + offset(o + p) + (1 | sp), d))
+  # pglmm_compare()
+  phy <- ape::rcoal(20)
+  e <- data.frame(x = rnorm(20), y = rnorm(20), o = rnorm(20), p = rnorm(20), row.names = phy$tip.label)
+  k <- quiet(pglmm_compare(y ~ x, data = e, phy = phy, offset = o))
+  same(quiet(update(k, offset = p)), quiet(pglmm_compare(y ~ x, data = e, phy = phy, offset = p)))
+  same(quiet(update(k, offset = NULL)), quiet(pglmm_compare(y ~ x, data = e, phy = phy)))
+})

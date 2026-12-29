@@ -30,6 +30,7 @@ for new data."><meta property="og:image" content="https://daijiang.github.io/phy
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
+    <li><a class="dropdown-item" href="../articles/trait-models.html">Phylogenetic signal and correlations of traits</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
@@ -125,8 +126,8 @@ deviations, see Details). For models fitted with <code>bayes = FALSE</code>: wit
 random effects (<code>re.form = NA</code>), they come from the covariance matrix of the fixed effects
 (<a href="vcov.communityPGLMM.html">vcov()</a>). With the random effects (<code>re.form = NULL</code>, models fitted with the sparse code or <code>method = "Laplace"</code>), they are
 the standard errors of prediction of the fixed and random effects together
-(from the mixed model equations, conditional on the estimated variances,
-as for the conditional modes of <code><a href="ranef.html">ranef()</a></code>); a level of a random term
+(from the mixed model equations), with the uncertainty of the estimated variances and
+other parameters, as those of <code>glmmTMB</code>; a level of a random term
 without phylogeny that is not in the data (<code>allow.new.levels = TRUE</code>)
 adds the variance of the term, as does a new site of <code>(1 | sp__@site)</code> for
 a species of the phylogeny, and other new levels give <code>NA</code>. With
@@ -340,9 +341,9 @@ argument <code>random.effects</code> of <code><a href="pglmm.html">pglmm()</a></
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_pa</span>, newdata <span class="op">=</span> <span class="va">newdat</span>, type <span class="op">=</span> <span class="st">"response"</span>, interval <span class="op">=</span> <span class="st">"confidence"</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Y_hat     lower     upper</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3457004 0.1673849 0.5813432</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4706441 0.2726181 0.6783636</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.4033581 0.1855731 0.6673116</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3457004 0.1620966 0.5906673</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4706441 0.2623426 0.6896985</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.4033581 0.1847675 0.6684960</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># bayes = TRUE: posterior standard deviations and credible intervals</span></span></span>
 <span class="r-in"><span><span class="co"># \donttest{</span></span></span>
@@ -355,18 +356,18 @@ argument <code>random.effects</code> of <code><a href="pglmm.html">pglmm()</a></
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_b</span>, newdata <span class="op">=</span> <span class="va">newdat</span>, re.form <span class="op">=</span> <span class="cn">NA</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Y_hat     lower     upper</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3167492 0.1302397 0.5674110</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4901941 0.2637495 0.7375431</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.3725874 0.1259044 0.6840723</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3167501 0.1302354 0.5674080</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4901946 0.2637475 0.7375376</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.3725886 0.1259039 0.6840698</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $fit</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        Y_hat</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -1.8267957</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 -1.2709334</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 -0.7150712</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -1.8268012</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 -1.2709379</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 -0.7150747</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $se.fit</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         1         2         3 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 0.5119738 0.4409740 0.5482060 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 0.5119778 0.4409788 0.5482094 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

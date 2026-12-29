@@ -60,7 +60,7 @@ test_that("pglmm_compare gives the same estimates as the earlier implementation"
     z <- qfit(r$f, family = r$fam, data = cmp$d, phy = cmp$phy, REML = r$REML, add.obs.re = FALSE,
               sparse = FALSE, method = "PQL", reltol = 1e-6, standardize_cov = "det")
     expect_equal(as.vector(z$B), r$B, tolerance = 1e-5)
-    expect_equal(as.vector(z$B.se), r$se, tolerance = 1e-5)
+    expect_equal(unname(sqrt(diag(z$B.cov.given))), r$se, tolerance = 1e-5)
     expect_equal(unname(z$s2n), r$s2n, tolerance = 1e-5)
     if (!is.null(r$s2resid)) expect_equal(unname(z$s2resid), r$s2resid, tolerance = 1e-5)
     expect_equal(z$logLik, r$logLik, tolerance = 1e-6)
@@ -139,7 +139,7 @@ test_that("gaussian pglmm_compare agrees with phylolm", {
         z <- qfit(y ~ x, data = d, phy = phy, REML = reml, sparse = sparse)
         expect_equal(z$logLik, p$logLik, tolerance = 1e-6)
         expect_equal(as.vector(z$B), unname(coef(p)), tolerance = 1e-4)
-        expect_equal(as.vector(z$B.se), unname(se), tolerance = 1e-3)
+        expect_equal(unname(sqrt(diag(z$B.cov.given))), unname(se), tolerance = 1e-3)
       }
     }
   }
@@ -357,4 +357,28 @@ test_that("fit$phy is on the scale of the phylogenetic variance, whatever the un
   }
   expect_equal(covariance(count ~ x, long, family = "poisson"),
                covariance(count ~ x, phy, family = "poisson", standardize_cov = "none"), tolerance = 1e-3)
+})
+
+test_that("augment(), model.matrix() and weights() follow the rows of the data", {
+  set.seed(2)
+  tr <- ape::rcoal(30)
+  d <- data.frame(x = rnorm(30), w = 1:30, g = factor(rep(c("a", "b", "c"), 10)), y = rnorm(30),
+                  sp = 30:1, row.names = rev(tr$tip.label))
+  check <- function(m, rows) {
+    a <- augment(m)
+    expect_equal(a$y, a$.fitted + a$.resid)
+    expect_equal(a, augment(m, data = d[rows, ])[names(a)], ignore_attr = TRUE)
+    expect_equal(rownames(model.frame(m)), rownames(d)[rows])
+    X <- model.matrix(m)
+    expect_equal(X[, "x"], setNames(d$x[rows], rownames(d)[rows]))
+    expect_equal(as.vector(X %*% fixef(m)[, 1]), as.vector(predict(m, re.form = NA)[, 1]))
+    expect_equal(attributes(X)[c("assign", "contrasts")], attributes(m$X)[c("assign", "contrasts")])
+    expect_equal(as.vector(weights(m)), d$w[rows])
+  }
+  check(quiet(pglmm_compare(y ~ x + g, data = d, phy = tr, weights = w)), 1:30)
+  check(quiet(pglmm_compare(y ~ x + g, data = d, phy = tr, weights = w, subset = x > -1)), which(d$x > -1))
+  d$x[4] <- NA
+  check(quiet(pglmm_compare(y ~ x + g, data = d, phy = tr, weights = w)), setdiff(1:30, 4))
+  m <- quiet(pglmm_compare(y ~ x + g, data = d, phy = tr, weights = w, na.action = na.exclude))
+  expect_equal(as.vector(weights(m)), ifelse(is.na(d$x), NA, d$w))
 })

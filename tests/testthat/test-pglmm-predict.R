@@ -416,12 +416,13 @@ test_that("predict(se.fit = TRUE) gives the prediction errors of the mixed model
                                v["1|site", "Variance"] * diag(length(sts))))
   Cm <- rbind(cbind(crossprod(X), crossprod(X, Z)), cbind(crossprod(Z, X), crossprod(Z) + s2 * MASS::ginv(G)))
   pev <- function(W) s2 * rowSums((W %*% MASS::ginv(Cm)) * W)
-  p <- predict(m, se.fit = TRUE)
+  # (given the variances)
+  p <- predict(given_par(m), se.fit = TRUE)
   expect_equal(unname(p$se.fit), sqrt(pev(cbind(X, Z))), tolerance = 1e-8)
   expect_equal(as.vector(p$fit), as.vector(fitted(m)), tolerance = 1e-8)
   # new combinations of levels, and a new site (its variance is added)
   nd <- data.frame(sp = c("sp1", "sp2", "sp3"), site = c("s1", "s2", "new"), x = c(0.5, -1, 0))
-  pn <- predict(m, newdata = nd, se.fit = TRUE, allow.new.levels = TRUE)
+  pn <- predict(given_par(m), newdata = nd, se.fit = TRUE, allow.new.levels = TRUE)
   Wn <- cbind(1, nd$x, zrow(nd$sp, nd$site))
   expect_equal(unname(pn$se.fit), sqrt(pev(Wn) + c(0, 0, v["1|site", "Variance"])), tolerance = 1e-8)
   expect_error(predict(m, newdata = nd, se.fit = TRUE), "allow.new.levels")
@@ -429,7 +430,7 @@ test_that("predict(se.fit = TRUE) gives the prediction errors of the mixed model
   p0 <- predict(m, newdata = nd, re.form = NA, se.fit = TRUE)
   Xn <- cbind(1, nd$x)
   expect_equal(unname(p0$se.fit), sqrt(rowSums((Xn %*% vcov(m)) * Xn)), tolerance = 1e-10)
-  ci <- predict(m, newdata = nd[1:2, ], interval = "confidence", level = 0.9)
+  ci <- predict(given_par(m), newdata = nd[1:2, ], interval = "confidence", level = 0.9)
   expect_equal(colnames(ci), c("Y_hat", "lower", "upper"))
   expect_equal(ci[, "upper"] - ci[, "Y_hat"], qnorm(0.95) * pn$se.fit[1:2], tolerance = 1e-8,
                ignore_attr = TRUE)
@@ -905,8 +906,8 @@ test_that("the predictions of new species at several sites are those of each sit
                      stringsAsFactors = FALSE)
   new <- new[sample(nrow(new), 28), ]
   u <- rnorm(nrow(lev))
-  est <- pglmm_blup_new(lev, c("sp", "site"), c(TRUE, FALSE), new, C, estimate = u)
-  w <- pglmm_blup_new(lev, c("sp", "site"), c(TRUE, FALSE), new, C)
+  est <- pglmm_blup_estimate(pglmm_blup_weights(lev, c("sp", "site"), c(TRUE, FALSE), new, C), u, nrow(new))
+  w <- pglmm_blup_rows(pglmm_blup_weights(lev, c("sp", "site"), c(TRUE, FALSE), new, C), nrow(new))
   for (i in seq_len(nrow(new))) {
     S <- which(lev$site == new$site[i])
     if (new$sp[i] == "unknown" || !length(S)) {
@@ -954,4 +955,93 @@ test_that("simulate(newdata) uses the numbers of trials of newdata after a fit t
   # without numbers of trials: one
   expect_true(all(as.matrix(simulate(binary, newdata = nd, nsim = 5, seed = 1)) %in% 0:1))
   expect_true(all(as.matrix(simulate(props, newdata = nd[c("x", "site")], nsim = 5, seed = 1)) %in% 0:1))
+})
+
+test_that("simulate(newdata) stops for weights that are not valid", {
+  d <- sim_pglmm_data()$d
+  d$w <- 10
+  m <- qpglmm(y ~ x + (1 | sp), d, weights = w)
+  nd <- d[1:4, ]
+  for (bad in c(0, -1, NA, Inf)) {
+    nd$w <- c(100, 100, bad, 100)
+    expect_error(simulate(m, 2, newdata = nd), "rows 3")
+  }
+  nd$w <- NULL
+  expect_warning(simulate(m, 2, newdata = nd), "does not have the prior weights")
+  d$prop <- rbinom(nrow(d), 10, 0.5) / 10
+  b <- qpglmm(prop ~ x + (1 | sp), d, family = "binomial", weights = w)
+  nd <- d[1:4, ]
+  for (n in list(0, 1.5, NA)) expect_error(simulate(b, n), "positive integer")
+  nd$w <- c(10, 2.5, 10, 10)
+  expect_error(simulate(b, 2, newdata = nd), "integers")
+})
+
+test_that("the draws of nested terms by blocks are those of the whole covariance matrix", {
+  set.seed(1)
+  C <- ape::vcv(ape::rcoal(8))
+  d <- expand.grid(sp = rownames(C), site = 1:5, stringsAsFactors = FALSE)
+  same_draws <- function(d, C, tolerance = 1e-10) {
+    force(d)
+    set.seed(2)
+    a <- rmvnorm_blocks(C, d$sp, d$site, 3)
+    set.seed(2)
+    expect_equal(a, unname(rmvnorm_cov(C[d$sp, d$sp] * outer(d$site, d$site, "=="), 3)), tolerance = tolerance)
+  }
+  same_draws(d, C)
+  same_draws(d[sample(40, 25), ], C) # (incomplete and shuffled)
+  same_draws(d[c(1, 9, 17), ], C)
+  C[2, ] <- C[1, ] # (a singular matrix)
+  C[, 2] <- C[, 1]
+  same_draws(d, C, tolerance = 1e-6)
+})
+
+test_that("predictions of new data: the same with and without standard errors, for rows in any order", {
+  # (the rows of newdata are prepared once, for the predictions, their standard errors and the
+  # derivatives of these)
+  s <- sim_cor_data(nsp = 25, nsite = 10)
+  fitted.sp <- s$phy$tip.label[-(1:4)]
+  d <- s$d[s$d$sp %in% fitted.sp, ]
+  # species that were not in the data, a new site, repeated and shuffled rows, and a missing group
+  new <- rbind(s$d[s$d$sp %in% s$phy$tip.label[1:4], c("sp", "site", "x")], d[1:15, c("sp", "site", "x")])
+  new$site[2] <- "elsewhere"
+  new$site[nrow(new)] <- NA
+  set.seed(1)
+  shuffled <- sample(rep(seq_len(nrow(new)), 2))
+  cov <- list(sp = s$phy)
+  for (f in list(y ~ x + (1 | sp__) + (1 | site), y ~ x + (1 + x | sp__) + (1 | site),
+                 y ~ x + (1 | sp__) + (1 | sp__@site), count ~ x + (1 | sp__) + (1 | site))) {
+    m <- qpglmm(f, d, if (identical(f[[2]], quote(count))) "poisson" else "gaussian", cov_ranef = cov)
+    predict_new <- function(newdata, ...) {
+      suppressWarnings(predict(m, newdata, type = "link", allow.new.levels = TRUE, cov_ranef = cov, ...))
+    }
+    fit <- predict_new(new)
+    with.se <- predict_new(new, se.fit = TRUE)
+    expect_identical(with.se$fit, fit)
+    again <- predict_new(new[shuffled, ], se.fit = TRUE)
+    expect_equal(as.vector(again$fit), fit[shuffled], tolerance = 1e-10)
+    expect_equal(as.vector(again$se.fit), unname(with.se$se.fit)[shuffled], tolerance = 1e-8)
+  }
+})
+
+test_that("the weights of new species are the same for estimates in another order", {
+  set.seed(5)
+  tree <- ape::rcoal(12)
+  C <- ape::vcv(tree)
+  lev <- expand.grid(sp = tree$tip.label[1:8], site = c("a", "b", "c"), stringsAsFactors = FALSE)[-c(2, 11), ]
+  new <- data.frame(sp = tree$tip.label[c(9, 10, 9, 12, 11, 2, 9)], site = c("a", "b", "a", "c", "z", "a", NA))
+  new <- new[c(5, 1:4, 6, 7, 1), ]
+  g <- c("sp", "site")
+  phy <- c(TRUE, FALSE)
+  prepared <- phyr:::pglmm_prepare_newdata(list(), new)
+  use <- rep(TRUE, nrow(new))
+  once <- function(lev, rows = use) phyr:::pglmm_blup_once(prepared, "sp__@site", lev, g, phy, new, rows, C)
+  rows <- function(sets, n = nrow(new)) phyr:::pglmm_blup_rows(sets, n)
+  direct <- function(lev, rows = use) phyr:::pglmm_blup_weights(lev, g, phy, new[rows, ], C)
+  expect_equal(once(lev), direct(lev))
+  other <- lev[sample(nrow(lev)), ]
+  expect_equal(rows(once(other)), rows(direct(other)))
+  # other rows, or other levels, are calculated again
+  some <- replace(use, 2, FALSE)
+  expect_equal(rows(once(lev, some), sum(some)), rows(direct(lev, some), sum(some)))
+  expect_equal(rows(once(lev[-1, ])), rows(direct(lev[-1, ])))
 })

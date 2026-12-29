@@ -52,7 +52,10 @@ pcd(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
 A list of `dist` objects: `PCD`, its compositional (`PCDc`) and
 phylogenetic (`PCDp`) components (`PCD = PCDc * PCDp`), and the
 unstandardized `D_pairwise` and the Sorensen dissimilarity
-`dsor_pairwise`.
+`dsor_pairwise`. For sites with the same species, `PCD` and `PCDc` are 0
+and `PCDp`, their ratio, is `NA`; all are `NA` where they are not
+defined (`PCD` of two sites of one species each, or of two sites with
+all the species of the pool).
 
 ## References
 

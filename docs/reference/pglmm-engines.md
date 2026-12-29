@@ -136,10 +136,13 @@ families, `1|obs` is integrated out of the density of each observation
 by numerical quadrature instead: the effect of an observed zero can have
 two modes, an extra zero or a zero of the count distribution, where the
 Laplace approximation breaks down. `weights` then multiply the
-integrated log density.) The variances of the random terms are estimated
-first with the fixed effects at the mode (as `glmer(nAGQ = 0)`); this is
-the final fit with `REML = TRUE`, where the fixed effects are integrated
-out (as `glmmTMB(REML = TRUE)`) and their covariance matrix includes the
+integrated log density, as if the rows were repeated, each copy with its
+own value of `1|obs`; in the other families, they multiply the log
+density given one value of `1|obs` for each row, as in `glmmTMB()`.) The
+variances of the random terms are estimated first with the fixed effects
+at the mode (as `glmer(nAGQ = 0)`); this is the final fit with
+`REML = TRUE`, where the fixed effects are integrated out (as
+`glmmTMB(REML = TRUE)`) and their covariance matrix includes the
 uncertainty of the variances. With `REML = FALSE`, the fixed effects and
 the variances are then estimated jointly (as `glmer(nAGQ = 1)` and
 `glmmTMB`), and the covariance matrix of the fixed effects is from the

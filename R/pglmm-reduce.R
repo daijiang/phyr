@@ -109,8 +109,22 @@ pglmm_fit_setup <- function(object) {
   out
 }
 
+# What the profiles, refits and standard errors need of a fit: its setup, with the factorization, and
+# its fields (NULL without spatial and temporal terms), whose parameters start from the estimates
+# (start = "fit") or from the starting values of the fit ("default"). They are those of its reduced
+# terms (is.reduced, with these terms in terms) if it was estimated with them, or else those of the
+# fit. reduce = FALSE: always those of the fit; fields = FALSE: without the fields
+pglmm_fit_restore <- function(object, start = c("default", "fit"), reduce = TRUE, fields = TRUE) {
+  start <- match.arg(start)
+  reduced <- if (reduce) pglmm_field_restore_reduced(object, start)
+  setup <- if (is.null(reduced)) pglmm_sparse_with_L(pglmm_fit_setup(object)) else reduced$setup
+  has.fields <- fields && length(object$sparse$fields) > 0
+  if (has.fields) fields <- if (is.null(reduced)) pglmm_field_restore(object, setup, start) else reduced$fields
+  list(setup = setup, fields = if (has.fields) fields, terms = reduced$terms, is.reduced = !is.null(reduced))
+}
+
 # A setup with the likelihood of a fit at its estimates: that of its reduced
-# terms if it was estimated with these, or else that of the fit
+# terms if it was estimated with these, or else that of the fit (without the factorization)
 pglmm_likelihood_setup <- function(object) {
   reduced <- if (!is.null(object$sparse$pre$parts)) pglmm_field_restore_reduced(object, start = "fit")
   if (is.null(reduced)) pglmm_fit_setup(object) else reduced$setup

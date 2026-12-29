@@ -112,7 +112,7 @@
 #' Rows with missing values in the response, the predictors or the weights are
 #' dropped, with their species from the phylogeny, and with a message.
 #' @param family Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
-#'   "nbinomial" (negative binomial), "Gamma", "beta", "betabinomial", "zeroinflated.poisson",
+#'   "nbinomial" (negative binomial), "Gamma", "beta", "ordbeta", "betabinomial", "zeroinflated.poisson",
 #'   "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized Linear Mixed Models,
 #'   as a character string or a family object (e.g. \code{binomial(link = "probit")}, or
 #'   \code{glmmTMB::nbinom2()} for "nbinomial", as for [pglmm()]); all are
@@ -155,7 +155,10 @@
 #' \item{B, B.se, B.cov, B.zscore, B.pvalue}{estimates of the regression
 #'   coefficients, their approximate standard errors, covariance matrix, Z scores and p-values
 #'   (if \code{bayes = TRUE}, \code{B.se} and \code{B.cov} are the posterior standard deviations
-#'   and covariance matrix, and \code{B.zscore} and \code{B.pvalue} are \code{NULL})}
+#'   and covariance matrix, and \code{B.zscore} and \code{B.pvalue} are \code{NULL}). The standard
+#'   errors include the uncertainty of the estimated variances}
+#' \item{B.cov.given}{the covariance matrix of the regression coefficients given the variances (gaussian
+#'   models and \code{method = "PQL"}, with \code{bayes = FALSE}), as those of \code{nlme} and \code{phylolm}}
 #' \item{B.ci}{credible intervals of the regression coefficients if \code{bayes = TRUE}}
 #' \item{s2n}{the phylogenetic variance \code{s2} (and the variance of \code{1|obs} if
 #'   \code{add.obs.re = TRUE})}
@@ -242,12 +245,6 @@
 #' # Compare with `glm` that does not account for phylogeny
 #' summary(glm(Y ~ X1, data = sim.dat, family = "binomial"))
 #'
-#' # Compare with logistf() that does not account
-#' # for phylogeny but is less biased than glm()
-#' if (requireNamespace("logistf", quietly = TRUE)) {
-#'   logistf::logistf(Y ~ X1, data = sim.dat)
-#' }
-#'
 pglmm_compare <- function(formula, family = "gaussian", data = list(), phy, REML = FALSE,
                           add.obs.re = TRUE, verbose = FALSE, bayes = FALSE,
                           prior = "pc.prior.auto", prior_alpha = 0.1, prior_mu = 1,
@@ -290,6 +287,7 @@ pglmm_compare <- function(formula, family = "gaussian", data = list(), phy, REML
   oexpr <- substitute(offset)
   offset.info <- pglmm_add_offset(formula, data, oexpr, formula.env,
                          function() offset)
+  formula.given <- if (isTRUE(offset.info$added)) formula
   formula <- offset.info$formula
   data <- offset.info$data
   # covariates of the environment of the formula, as columns of data before
@@ -373,6 +371,7 @@ pglmm_compare <- function(formula, family = "gaussian", data = list(), phy, REML
       NULL
     })
   }
+  z$formula.given <- formula.given
   z$call <- pglmm_store_call(match.call(), environment(),
                              c(list(weights = wexpr, subset = sexpr, samp_var = vexpr, offset = oexpr), dots))
   class(z) <- c("pglmm_compare", "communityPGLMM", "pglmm")
@@ -477,6 +476,24 @@ model.frame.pglmm_compare <- function(formula, ...) {
   mf <- pglmm_compare_reorder(formula, mf)
   attr(mf, "terms") <- tt
   mf
+}
+
+#' @rdname pglmm_compare
+#' @method model.matrix pglmm_compare
+#' @export
+model.matrix.pglmm_compare <- function(object, ...) {
+  X <- NextMethod()
+  out <- pglmm_compare_reorder(object, X)
+  # (the terms and the contrasts of its columns)
+  for (a in c("assign", "contrasts")) attr(out, a) <- attr(X, a)
+  out
+}
+
+#' @rdname pglmm_compare
+#' @method weights pglmm_compare
+#' @export
+weights.pglmm_compare <- function(object, ...) {
+  pglmm_napad(object, pglmm_compare_reorder(object, NextMethod()))
 }
 
 # Values of the species of a pglmm_compare() fit (in the order of the tips, as

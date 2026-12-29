@@ -365,3 +365,32 @@ test_that("the intervals do not depend on the rotation of the loadings found by 
                        latent = pglmm_latent(~ sp | site, k = 2, prior.sd = 0.6, n.start = 3)))
   expect_equal(pglmm_associations(m, TRUE, nsim = 100), pglmm_associations(other, TRUE, nsim = 100), tolerance = 1e-2)
 })
+
+test_that("ordered beta models: only the cutpoints that the data determine, and the mean of the response", {
+  d <- latent_data(3, m = 8, n = 40)$d
+  set.seed(3)
+  eta <- 0.3 * d$x + rnorm(8, 0, 0.8)[as.integer(factor(d$sp))] * rnorm(40)[as.integer(factor(d$site))]
+  d$y <- pmin(pmax(rbeta(nrow(d), plogis(eta) * 6, (1 - plogis(eta)) * 6), 0.01), 0.99)
+  d$y[runif(nrow(d)) > plogis(eta + 2)] <- 0
+  for (one in c(FALSE, TRUE)) {
+    if (one) d$y[runif(nrow(d)) < plogis(eta - 2.5)] <- 1
+    # (without any 1, the upper cutpoint is not a parameter)
+    m <- qpglmm(y ~ x + (1 | sp), data = d, family = "ordbeta", latent = pglmm_latent(~ sp | site, k = 1))
+    expect_length(m$phi, 2 + one)
+    expect_gt(m$logLik, as.numeric(logLik(m$base)))
+    # the gradient, for the cutpoints too
+    par <- m$par.mode + 0.05
+    numeric.grad <- vapply(seq_along(par), function(i) {
+      h <- replace(numeric(length(par)), i, 1e-4)
+      (m$objective$fn(par + h) - m$objective$fn(par - h)) / 2e-4
+    }, 0)
+    expect_equal(as.vector(m$objective$gr(par)), numeric.grad, tolerance = 1e-5)
+    # the mean of y: P(y = 1) + P(0 < y < 1) mu
+    value <- pglmm_latent_spec("ordbeta", d$y)$disp$value(m$phi)
+    link <- predict(m)
+    above <- plogis(link - value[2])
+    at.one <- if (one) plogis(link - value[3]) else 0
+    expect_equal(as.vector(predict(m, type = "response")), at.one + (above - at.one) * plogis(link))
+    expect_equal(as.vector(predict(m, newdata = d)), as.vector(link), tolerance = 1e-6)
+  }
+})

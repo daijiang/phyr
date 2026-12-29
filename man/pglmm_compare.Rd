@@ -7,6 +7,8 @@
 \alias{fitted.pglmm_compare}
 \alias{simulate.pglmm_compare}
 \alias{model.frame.pglmm_compare}
+\alias{model.matrix.pglmm_compare}
+\alias{weights.pglmm_compare}
 \title{Phylogenetic Generalized Linear Mixed Model for Comparative Data}
 \usage{
 pglmm_compare(
@@ -42,6 +44,10 @@ pglmm_compare(
 \method{simulate}{pglmm_compare}(object, nsim = 1, seed = NULL, ...)
 
 \method{model.frame}{pglmm_compare}(formula, ...)
+
+\method{model.matrix}{pglmm_compare}(object, ...)
+
+\method{weights}{pglmm_compare}(object, ...)
 }
 \arguments{
 \item{formula}{A two-sided linear formula object describing the
@@ -53,7 +59,7 @@ gaussian models, with \code{method = "Laplace"} and with \code{bayes = TRUE} (no
 \code{method = "PQL"}).}
 
 \item{family}{Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
-"nbinomial" (negative binomial), "Gamma", "beta", "betabinomial", "zeroinflated.poisson",
+"nbinomial" (negative binomial), "Gamma", "beta", "ordbeta", "betabinomial", "zeroinflated.poisson",
 "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized Linear Mixed Models,
 as a character string or a family object (e.g. \code{binomial(link = "probit")}, or
 \code{glmmTMB::nbinom2()} for "nbinomial", as for \code{\link[=pglmm]{pglmm()}}); all are
@@ -243,7 +249,10 @@ The elements most often used are:
 \item{B, B.se, B.cov, B.zscore, B.pvalue}{estimates of the regression
 coefficients, their approximate standard errors, covariance matrix, Z scores and p-values
 (if \code{bayes = TRUE}, \code{B.se} and \code{B.cov} are the posterior standard deviations
-and covariance matrix, and \code{B.zscore} and \code{B.pvalue} are \code{NULL})}
+and covariance matrix, and \code{B.zscore} and \code{B.pvalue} are \code{NULL}). The standard
+errors include the uncertainty of the estimated variances}
+\item{B.cov.given}{the covariance matrix of the regression coefficients given the variances (gaussian
+models and \code{method = "PQL"}, with \code{bayes = FALSE}), as those of \code{nlme} and \code{phylolm}}
 \item{B.ci}{credible intervals of the regression coefficients if \code{bayes = TRUE}}
 \item{s2n}{the phylogenetic variance \code{s2} (and the variance of \code{1|obs} if
 \code{add.obs.re = TRUE})}
@@ -410,12 +419,6 @@ if (requireNamespace("phylolm", quietly = TRUE)) {
 
 # Compare with `glm` that does not account for phylogeny
 summary(glm(Y ~ X1, data = sim.dat, family = "binomial"))
-
-# Compare with logistf() that does not account
-# for phylogeny but is less biased than glm()
-if (requireNamespace("logistf", quietly = TRUE)) {
-  logistf::logistf(Y ~ X1, data = sim.dat)
-}
 
 }
 \references{

@@ -16,19 +16,19 @@ families, and give similar estimates: in simulations of
 `y ~ x + (1|sp__) + (1|site) + (1|sp__@site)` (200 species at 25 sites
 to 2000 species at 50 sites, all the families), the fixed effects agreed
 to about 0.02, the nested and dispersion parameters to a few percent,
-and the posterior means of the phylogenetic and site variances were up
-to about 15% larger (their posteriors are skewed to the right; with few
-sites, the site variance more). Choose by what you need from the fit,
-not by the size of the data:
+and the posterior means of the phylogenetic and site variances mostly
+within 13% (site variances were often larger, as their posteriors are
+skewed to the right). Choose by what you need from the fit, not by the
+size of the data:
 
 - `bayes = FALSE` is faster at all the sizes we tried: `bayes = TRUE`
   took 2 to 6 times as long (INLA also has a fixed cost of 1 to 2
   seconds per fit; up to 30 times for gaussian models with complete
-  data), e.g. 7 to 23 s versus 42 to 97 s for 100,000 observations (2000
-  species, 50 sites; see the vignette "Performance benchmark"), and the
-  ratio did not decrease with the size of the data. Its estimates and
-  log-likelihood are those of `lme4` and `glmmTMB`, and it gives REML
-  estimates, likelihood ratio tests
+  data), e.g. 8 to 23 s versus 51 to 110 s for 100,000 observations
+  (2000 species, 50 sites; see the vignette "Performance benchmark"),
+  and the ratio did not decrease with the size of the data. Its
+  estimates and log-likelihood are those of `lme4` and `glmmTMB`, and it
+  gives REML estimates, likelihood ratio tests
   ([`anova()`](https://rdrr.io/r/stats/anova.html),
   [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md),
   [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)),
@@ -47,9 +47,9 @@ not by the size of the data:
 Large data sets are not a reason to use `bayes = TRUE`: with the sparse
 code and the Laplace approximation for all the families, the time of
 `bayes = FALSE` also grows about linearly with the number of species.
-Zero-inflated models with `repulsion = TRUE` are much slower with
-`bayes = TRUE` (e.g. 1 to 4 minutes instead of a few seconds for 500
-species at 30 sites; see `ML.init`).
+With `repulsion = TRUE`, `bayes = TRUE` took 2 to 5 times as long (e.g.
+19 to 32 s instead of 5 to 6 s for zero-inflated models with 500 species
+at 30 sites).
 
 ## Priors (`prior`)
 
@@ -130,6 +130,10 @@ far from that of the posterior (e.g. a nested variance of 20 instead of
 of these families is not concave and the contrasts of sister species
 have large variances under repulsion.
 
+Ordered beta models (`"ordbeta"`) also use it, unless `ML.init` or
+`s2.init` is given: INLA then needs about half of the evaluations or
+fewer, with the same results.
+
 ## Phylogenetic terms in INLA (`sparse_method`)
 
 With `sparse = TRUE` and `bayes = TRUE`, how the phylogenetic terms are
@@ -187,3 +191,43 @@ the rates is of interest.
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md),
 [pglmm-families](https://daijiang.github.io/phyr/reference/pglmm-families.md),
 [pglmm-engines](https://daijiang.github.io/phyr/reference/pglmm-engines.md)
+
+## Examples
+
+``` r
+# \donttest{
+if (requireNamespace("INLA", quietly = TRUE)) {
+  set.seed(1)
+  tree <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  d <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:8), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  d$count <- rpois(nrow(d), exp(0.5 + 0.4 * d$x + rnorm(8, 0, 0.4)[as.integer(factor(d$site))]))
+  fit <- pglmm(count ~ x + (1 | sp__) + (1 | site), data = d, family = "poisson",
+               cov_ranef = list(sp = tree), bayes = TRUE)
+  print(summary(fit)) # posterior summaries, with credible intervals
+}
+#> We add an observation-level random term '1|obs' for poisson and binomial data.
+#> Generalized linear mixed model for poisson data fit by Bayesian INLA
+#> 
+#> Formula: count ~ x + (1 | sp__) + (1 | site)
+#> 
+#> marginal logLik             DIC            WAIC 
+#>          -278.5           523.8           523.9 
+#> 
+#> Random effects:
+#>        Variance Std.Dev  lower.CI upper.CI
+#> 1|sp    0.01082  0.1040 0.0001219  0.05918
+#> 1|sp__  0.02220  0.1490 0.0002627  0.12739
+#> 1|site  0.24442  0.4944 0.0644002  0.67651
+#> 1|obs   0.02618  0.1618 0.0004221  0.12296
+#> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
+#> 
+#> Number of observations: 160; groups: sp, 20; site, 8
+#> 
+#> Fixed effects:
+#>               Value Std.Error lower.CI upper.CI
+#> (Intercept) 0.43971   0.20867  0.01279  0.84925
+#> x           0.40606   0.06295  0.28239  0.52941
+#> 
+# }
+```

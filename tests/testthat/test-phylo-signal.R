@@ -68,6 +68,38 @@ test_that("lambda can exceed 1 up to the maximum lambda", {
   expect_gte(fit$lambda, 0)
 })
 
+test_that("the maximum of the likelihood is found very close to the maximum lambda", {
+  # optimise() alone stopped 1.3 log-likelihood units below it with the fifth tree
+  set.seed(32)
+  close_to_max <- 0
+  for (r in 1:20) {
+    tr <- ape::rcoal(200)
+    x <- ape::rTraitCont(tr)
+    pr <- ps_prepare(x, tr, NULL)
+    fit <- phylo_signal(x, tr)
+    distance <- exp(seq(log(1e-12), log(1e-2), length.out = 200))
+    ll <- vapply(pr$max_lambda - distance, function(l) ps_profile_sig2(pr, l, (1 - l) * pr$h)[1], 0)
+    expect_gte(fit$logL, max(ll) - 1e-6)
+    if (distance[which.max(ll)] < 1e-8) close_to_max <- close_to_max + 1
+    expect_lte(fit$lambda, pr$max_lambda)
+  }
+  expect_gt(close_to_max, 0)
+  # when the closest species have the same value, the likelihood increases without limit
+  # towards the maximum lambda: this is not taken as the maximum
+  tr <- ape::rcoal(30)
+  h <- ape::node.depth.edgelength(tr)
+  parent <- tr$edge[tr$edge[, 2] <= 30, 1]
+  closest <- tr$edge[tr$edge[, 1] == parent[which.max(h[parent])], 2]
+  x <- ape::rTraitCont(tr)
+  x[closest] <- x[closest[1]]
+  set.seed(1)
+  noise <- rnorm(30, 0, 0.5)
+  noise[closest] <- noise[closest[1]]
+  fit <- phylo_signal(x + noise, tr)
+  expect_true(is.finite(fit$logL))
+  expect_lt(fit$lambda, 0.999)
+})
+
 test_that("sig2 is profiled correctly at the maximum lambda", {
   # without se the covariance there is singular, or positive only by rounding,
   # so its GLS sig2 is no guide to where sig2 lies; with strong signal the
@@ -475,4 +507,46 @@ test_that("the K of the randomizations (without se) are those of the permuted tr
 test_that("nobs() gives the number of species", {
   tr <- ape::rcoal(12)
   expect_equal(nobs(phylo_signal(setNames(rnorm(12), tr$tip.label), tr, test = FALSE)), 12)
+})
+
+test_that("a narrow maximum next to the largest lambda is found when another one is on the grid", {
+  set.seed(1)
+  tr <- ape::rcoal(12)
+  x <- setNames(rnorm(12), tr$tip.label)
+  x[10] <- x[9] + 1e-4 # (the closest species)
+  C <- ape::vcv(tr)
+  limit <- max(diag(C)) / max(C[lower.tri(C)])
+  lambda <- limit - 5.51103e-10
+  R <- chol(lambda * C + (1 - lambda) * diag(diag(C)))
+  z <- backsolve(R, cbind(x, 1), transpose = TRUE)
+  r <- z[, 1] - z[, 2] * sum(z[, 1] * z[, 2]) / sum(z[, 2]^2)
+  ll <- -sum(log(diag(R))) - 6 * (1 + log(2 * pi * mean(r^2)))
+  fit <- phylo_signal(x, tr)
+  expect_gte(fit$logL, ll - 1e-6)
+  expect_equal(phylo_signal(rev(x), tr)$logL, fit$logL)
+  # the same value: the likelihood has no limit there, and the other maximum is used
+  x[10] <- x[9]
+  expect_lt(phylo_signal(x, tr)$lambda, 0.9)
+  expect_equal(phylo_signal(rev(x), tr)$logL, phylo_signal(x, tr)$logL)
+  # (a warning if there is no other maximum)
+  set.seed(4)
+  y <- ape::rTraitCont(tr)
+  y[tr$tip.label[10]] <- y[tr$tip.label[9]]
+  expect_warning(fit <- phylo_signal(y, tr), "no maximum")
+  expect_gt(fit$lambda, 0.99)
+  # with measurement errors, no such maximum
+  se <- setNames(seq(0.1, 0.3, length.out = 12), tr$tip.label)
+  x[10] <- x[9] + 1e-4
+  with.se <- phylo_signal(x, tr, se = se)
+  pr <- ps_prepare(x, tr, se)
+  values <- vapply(pr$max_lambda * (1 - 10^-(1:12)), function(l) ps_profile_sig2(pr, l, (1 - l) * pr$h)[1], 0)
+  expect_gte(with.se$logL, max(values) - 1e-8)
+})
+
+test_that("repeated names of se are an error, and large values with variation are not constant", {
+  tr <- ape::read.tree(text = "(((a:1,b:1):1,c:2):1,d:3);")
+  x <- c(a = 1, b = 2, c = 3, d = 4)
+  expect_error(phylo_signal(x, tr, se = c(a = 0.1, a = 50, b = 0.2, c = 0.3, d = 0.4)), "more than one value")
+  expect_equal(phylo_signal(x + 1e13, tr, method = "K")$K, phylo_signal(x, tr, method = "K")$K, tolerance = 1e-2)
+  expect_error(phylo_signal(0 * x + 1e13, tr), "same value")
 })

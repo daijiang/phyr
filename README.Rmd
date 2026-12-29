@@ -46,6 +46,8 @@ install.packages('phyr')
 remotes::install_github("daijiang/phyr")
 ```
 
+The articles and examples below are for the development version. Since phyr 1.9.9, `pglmm()` and `pglmm_compare()` fit models by maximum likelihood by default (`REML = FALSE`; earlier versions, including the one on CRAN, use `REML = TRUE`). Use `REML = TRUE` when the variances of the random terms are the question, or to get the results of earlier versions.
+
 Bayesian models (`pglmm(bayes = TRUE)`) need the INLA package, which is not on CRAN:
 
 ```{r eval = FALSE}
@@ -60,7 +62,7 @@ The phyr package has four groups of functions:
 1. community phylogenetic diversity metrics: `phylo_alpha()` (PD, phylogenetic endemism, MPD, MNTD, VPD, PSV, PSR, PSE, PSC, with exact or randomized standardized effect sizes) and `phylo_beta()` (PhyloSor, UniFrac, weighted UniFrac and PCD, with their turnover and nestedness parts), and functions for single indices (`pd`, `mpd`, `psv`, `psr`, `pse`, `psc`, `pcd`, etc.), in C++. See the article ["Phylogenetic diversity: alpha and beta"](https://daijiang.github.io/phyr/articles/phylo-diversity.html).
 2. models to estimate correlation between functional traits while accounting for phylogenetic relationships (`cor_phylo`), which was included in the `ape` package originally. It has new syntax, much improved performance (C++), and an option for bootstrapping.
 3. phylogenetic generalized linear mixed models (`pglmm`), which was originally included in the `pez` package. It has a model formula syntax similar to that of `lme4`, maximum likelihood fits with sparse matrices that scale to tens of thousands of species, and a Bayesian model fitting framework based on INLA.
-    + Gaussian, binomial (logit, probit and cloglog links), poisson, negative binomial (`"nbinomial"`), Gamma, beta, beta-binomial, and zero-inflated poisson, negative binomial and binomial families, with maximum likelihood (the Laplace approximation for the non-gaussian families) or with INLA (`bayes = TRUE`); the maximum likelihood estimates are those of `lme4::glmer()` and `glmmTMB()` (see the table of families in the vignette ["Usage of pglmm()"](https://daijiang.github.io/phyr/articles/pglmm.html)).
+    + Gaussian, binomial (logit, probit and cloglog links), poisson, negative binomial (`"nbinomial"`), Gamma, beta, ordered beta, beta-binomial, and zero-inflated poisson, negative binomial and binomial families, with maximum likelihood (the Laplace approximation for the non-gaussian families) or with INLA (`bayes = TRUE`); the maximum likelihood estimates are those of `lme4::glmer()` and `glmmTMB()` (see the table of families in the vignette ["Usage of pglmm()"](https://daijiang.github.io/phyr/articles/pglmm.html)).
     + Random terms that follow phylogenies (one or two, also nested in sites), autocorrelation in space (`pglmm_mesh()`) and time (`pglmm_ar1()`), and both (e.g. a spatial field that changes over years, or the distributions of related species), in one model.
     + Random slopes, independent of the intercepts, `(x | sp__)`, or correlated with them, `(1 + x | sp__)`.
     + Zero inflation that depends on covariates (`ziformula`), and known sampling variances for phylogenetic meta-analyses (`samp_var`).
@@ -127,18 +129,24 @@ More examples are in the articles:
 - ["Phylogenetic, spatial and temporal models with pglmm()"](https://daijiang.github.io/phyr/articles/pglmm-space-time.html)
 - ["pglmm example with empirical data"](https://daijiang.github.io/phyr/articles/phyr_example_empirical.html)
 - ["Plotting the random terms of pglmm() models"](https://daijiang.github.io/phyr/articles/plot-re.html)
+- ["Phylogenetic signal and correlations of traits"](https://daijiang.github.io/phyr/articles/trait-models.html): `phylo_signal()` and `cor_phylo()`
 - ["Performance benchmark"](https://daijiang.github.io/phyr/articles/benchmarks.html): speed, and comparisons with other packages
 
 # Large phylogenies
 
-With phylogenies in `cov_ranef`, `pglmm()` uses the sparse precision matrix of the phylogeny (`sparse = TRUE`, the default when possible), so that time and memory grow about linearly with the number of species. For example, binomial and poisson models with 5000 species at 20 sites (80,000 observations) are fitted by maximum likelihood in about 3 seconds, with the same estimates as `glmmTMB()`, which needs about 11 minutes for these models:
+With phylogenies in `cov_ranef`, `pglmm()` uses the sparse precision matrix of the phylogeny (`sparse = TRUE`, the default when possible), so that time and memory grow about linearly with the number of species. For example, binomial and poisson models with 5000 species at 20 sites (80,000 observations) are fitted by maximum likelihood in about 3 seconds, with the same estimates as `glmmTMB()` (same model and Laplace approximation), which needs about 12 minutes; see the [benchmarks](https://daijiang.github.io/phyr/articles/benchmarks.html). Simulated data of this size:
 
 ```{r eval = FALSE}
+set.seed(1)
 nsp <- 5000
+nsite <- 20
 phy <- ape::rcoal(nsp, tip.label = paste0("sp", 1:nsp))
-d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:20))
+d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:nsite))
+d <- d[sample(nrow(d), 0.8 * nrow(d)), ] # not all the species at all the sites
 d$x <- rnorm(nrow(d))
-d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x))
+species <- ape::rTraitCont(phy, sigma = 0.5)[as.character(d$sp)]
+site <- rnorm(nsite, sd = 0.5)[d$site]
+d$y <- rbinom(nrow(d), 1, plogis(0.3 * d$x + species + site))
 fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
              cov_ranef = list(sp = phy))
 ```

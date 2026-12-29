@@ -57,8 +57,16 @@ family_beta_cpp <- function(eta, P, ly, l1y, wt, dphi) {
     .Call(`_phyr_family_beta_cpp`, eta, P, ly, l1y, wt, dphi)
 }
 
+family_ordbeta_cpp <- function(eta, P, cut0, cut1, has0, has1, log_gap, y, ly, l1y, wt, dphi) {
+    .Call(`_phyr_family_ordbeta_cpp`, eta, P, cut0, cut1, has0, has1, log_gap, y, ly, l1y, wt, dphi)
+}
+
 family_betabinomial_cpp <- function(eta, P, y, nf, sums, dphi) {
     .Call(`_phyr_family_betabinomial_cpp`, eta, P, y, nf, sums, dphi)
+}
+
+family_binomial_cpp <- function(eta, y, nf, link) {
+    .Call(`_phyr_family_binomial_cpp`, eta, y, nf, link)
 }
 
 family_nbinomial_cpp <- function(eta, phi, y, wt, dphi) {
@@ -75,10 +83,6 @@ family_zeros_dphi_cpp <- function(kind, eta, q, rows, size, lzi, l1zi, ldz, wt, 
 
 family_zi_obs_cpp <- function(kind, eta, y, size, lzi, l1zi, ldz, wt, s2, fineness = 1) {
     .Call(`_phyr_family_zi_obs_cpp`, kind, eta, y, size, lzi, l1zi, ldz, wt, s2, fineness)
-}
-
-family_probit_cpp <- function(eta, y, size) {
-    .Call(`_phyr_family_probit_cpp`, eta, y, size)
 }
 
 predict_cpp <- function(nsr, reps, V, max_all = 500L) {
@@ -105,10 +109,6 @@ pe_cpp <- function(parent, child, len, ntip, nnode, tip_col, comm) {
     .Call(`_phyr_pe_cpp`, parent, child, len, ntip, nnode, tip_col, comm)
 }
 
-pglmm_iV_logdetV_cpp <- function(par, mu, Zt, St, nested, logdet, family, totalSize) {
-    .Call(`_phyr_pglmm_iV_logdetV_cpp`, par, mu, Zt, St, nested, logdet, family, totalSize)
-}
-
 pglmm_V <- function(par, Zt, St, mu, nested, missing_mu, family, totalSize) {
     .Call(`_phyr_pglmm_V`, par, Zt, St, mu, nested, missing_mu, family, totalSize)
 }
@@ -121,24 +121,12 @@ pglmm_internal_cpp <- function(X, Y, Zt, St, nested, REML, verbose, n, p, q, max
     .Call(`_phyr_pglmm_internal_cpp`, X, Y, Zt, St, nested, REML, verbose, n, p, q, maxit, reltol, tol_pql, maxit_pql, optimizer, B_init, ss, family, totalSize)
 }
 
-sexp_type <- function(x) {
-    .Call(`_phyr_sexp_type`, x)
-}
-
 pglmm_internal_q_cpp <- function(X, Y, Zt, St, nested, REML, maxit, reltol, tol_pql, maxit_pql, optimizer, B_init, ss, family, totalSize) {
     .Call(`_phyr_pglmm_internal_q_cpp`, X, Y, Zt, St, nested, REML, maxit, reltol, tol_pql, maxit_pql, optimizer, B_init, ss, family, totalSize)
 }
 
-pglmm_gaussian_predict <- function(iV, H) {
-    .Call(`_phyr_pglmm_gaussian_predict`, iV, H)
-}
-
 pglmm_gaussian_LL_cpp <- function(par, X, Y, Zt, St, nested, REML, verbose) {
     .Call(`_phyr_pglmm_gaussian_LL_cpp`, par, X, Y, Zt, St, nested, REML, verbose)
-}
-
-pglmm_gaussian_LL_calc_cpp <- function(par, X, Y, Zt, St, nested, REML) {
-    .Call(`_phyr_pglmm_gaussian_LL_calc_cpp`, par, X, Y, Zt, St, nested, REML)
 }
 
 pglmm_gaussian_internal_cpp <- function(par, X, Y, Zt, St, nested, REML, verbose, optimizer, maxit, reltol, q, n, p, Pi) {

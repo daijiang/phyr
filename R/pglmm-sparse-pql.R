@@ -356,13 +356,17 @@ pglmm_engine_sparse_pql <- function(model) {
   w <- workW(mu)
   evaluation <- pglmm_sparse_weval(sd.terms, setup, w, cbind(X, H), has.obs, full = TRUE)
   cols.X <- seq_len(p)
-  B.cov <- solve(evaluation$G[cols.X, cols.X, drop = FALSE])
+  B.cov <- B.cov.given <- solve(evaluation$G[cols.X, cols.X, drop = FALSE])
+  par.cov <- pglmm_weighted_par_cov(sd.terms, setup, w, cbind(X, H + as.vector(X %*% B)), has.obs, scale.factors, model$REML)
+  if (is.null(par.cov)) pglmm_warn_given() else B.cov <- pglmm_add_par_cov(B.cov, par.cov)
+  par.cov <- pglmm_keep_par_cov(par.cov, B.cov.given, x.scaling$A)
   # the fixed effects of the data (X.orig); B and X stay centred and scaled for the
   # log-likelihood below
   B.orig <- x.scaling$A %*% B
   rownames(B.orig) <- colnames(X.orig)
   B.cov.scaled <- pglmm_scaled_bcov(x.scaling$A, B.cov)
   B.cov <- as.matrix(x.scaling$A %*% B.cov %*% t(x.scaling$A))
+  B.cov.given <- as.matrix(x.scaling$A %*% B.cov.given %*% t(x.scaling$A))
   dimnames(B.cov) <- list(colnames(X.orig), colnames(X.orig))
   B.se <- as.matrix(unname(diag(B.cov)))^0.5
   B.zscore <- B.orig / B.se
@@ -416,7 +420,7 @@ pglmm_engine_sparse_pql <- function(model) {
 
   results <- list(
     formula = formula.nobars, data = data, family = model$family, random.effects = random.effects,
-    B = B.orig, B.se = B.se, B.cov = B.cov, B.cov.scaled = B.cov.scaled, B.zscore = B.zscore,
+    B = B.orig, B.se = B.se, B.cov = B.cov, B.cov.scaled = B.cov.scaled, B.cov.given = B.cov.given, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     ss = sd.terms, s2n = s2n, s2r = s2r, s2resid = NULL,
     scale_factors = pglmm_sparse_scale_factors(terms, model.terms, has.obs),
@@ -431,6 +435,7 @@ pglmm_engine_sparse_pql <- function(model) {
       formula.order = model.terms$formula.order,
       terms = pglmm_sparse_keep_terms(terms)
     ),
+    par.cov = par.cov,
     cov_ranef_updated = model.terms$cov_ranef_updated
   )
   results <- new_communityPGLMM(results, "sparse_pql")

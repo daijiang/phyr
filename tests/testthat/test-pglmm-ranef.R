@@ -47,7 +47,7 @@ test_that("ranef() of gaussian models agrees with lme4", {
   skip_if_not_installed("lme4")
   m <- pglmm(y ~ x + (1 | sp) + (1 | site), data = d, REML = TRUE)
   l <- lme4::lmer(y ~ x + (1 | sp) + (1 | site), data = d, REML = TRUE)
-  r <- ranef(m, condVar = TRUE)
+  r <- ranef(m, condVar = "given")
   rl <- lme4::ranef(l, condVar = TRUE)
 
   expect_s3_class(r, "ranef.pglmm")
@@ -73,7 +73,7 @@ test_that("as.data.frame() of ranef() gives the long data frame of lme4", {
   skip_if_not_installed("lme4")
   m <- pglmm(y ~ x + (1 | sp) + (x | site), data = d, REML = TRUE)
   l <- lme4::lmer(y ~ x + (1 | sp) + (0 + x | site), data = d, REML = TRUE)
-  r <- ranef(m, condVar = TRUE)
+  r <- ranef(m, condVar = "given")
   a <- as.data.frame(r)
   expect_named(a, c("component", "grpvar", "term", "grp", "condval", "condsd"))
   expect_identical(nrow(a), as.integer(sum(sapply(r, nrow))))
@@ -145,7 +145,7 @@ test_that("ranef() of Laplace fits agrees with glmer at the same parameters", {
     par <- c(unname(ss[paste0("1|", names(glmod$reTrms$cnms))]), as.vector(m$B))
     g <- lme4::mkMerMod(environment(dev), list(par = par, fval = dev(par), conv = 0, message = ""),
                         glmod$reTrms, fr = glmod$fr)
-    r <- ranef(m, condVar = TRUE)
+    r <- ranef(m, condVar = "given")
     rl <- as.data.frame(lme4::ranef(g, condVar = TRUE))
     expect_named(r, c("1|sp", "1|site", if (fam == "poisson") "1|obs"))
     for (nm in names(r)) {
@@ -214,7 +214,7 @@ test_that("ranef() of phylogenetic terms agrees with glmmTMB", {
     "x|sp__" = c("g", "^spfsp[0-9]+:x$"), "1|obs" = c("obsid", "(Intercept)")
   )
   expect_tmb <- function(m, tm, tol = 1e-3) {
-    r <- ranef(m, condVar = TRUE)
+    r <- ranef(m, condVar = "given")
     rt <- tmb_ranef(tm)
     for (nm in names(r)) {
       mp <- map[[nm]]

@@ -445,6 +445,20 @@ test_that("degenerate solutions of the Laplace approximation give a warning", {
   expect_no_warning(pglmm_laplace_warn_degenerate(X, c(NA, NA), rep(1, 100)))
 })
 
+test_that("groups with only zeros where the Laplace approximation breaks down give a warning", {
+  sim <- function(seed) {
+    set.seed(seed)
+    d <- data.frame(g = rep(1:40, each = 4), x = rnorm(160))
+    eta <- 0.5 + 0.4 * d$x + rnorm(40, 0, 1.2)[d$g]
+    d$y <- rbinom(160, 1, 0.65) * rbinom(160, 8, plogis(eta))
+    d
+  }
+  fit <- function(d) suppressMessages(pglmm(cbind(y, 8 - y) ~ x + (1 | g), d, family = "zeroinflated.binomial", add.obs.re = FALSE))
+  # (log-likelihood 7 units higher than that by quadrature)
+  expect_warning(fit(sim(29)), "The Laplace approximation breaks down.*groups with only zeros")
+  expect_no_warning(fit(sim(2)))
+})
+
 test_that("1|obs of zero-inflated models: the integrated log densities and their derivatives", {
   set.seed(1)
   n <- 24
@@ -537,6 +551,50 @@ test_that("1|obs is added to zero-inflated poisson and binomial models (#48)", {
   expect_false("1|obs" %in% names(qpglmm(b ~ x + (1 | sp), d, "zeroinflated.binomial")$s2n))
   expect_message(try(pglmm(y ~ x + (1 | sp) + (1 | sp@site), overdispersed(1, "poisson"), "zeroinflated.poisson"), silent = TRUE),
                  "leave this term out")
+})
+
+test_that("weights of zero-inflated poisson models with 1|obs: the fit of repeated rows", {
+  # (the effects of 1|obs were those of the sums over the copies of a row: fitted values up
+  # to 17 times too large with a weight of 3)
+  set.seed(47)
+  n <- 300
+  d <- data.frame(g = factor(rep(1:30, each = 10)), x = rnorm(n), o = rnorm(n, 0, 0.3), w = rep(1:3, 100))
+  d$y <- rpois(n, exp(1 + d$o + 0.3 * d$x + rnorm(30, 0, 0.6)[d$g] + rnorm(n, 0, 0.8))) * rbinom(n, 1, 0.8)
+  rows <- rep(seq_len(n), d$w)
+  first <- match(seq_len(n), rows)
+  fit <- function(data) {
+    qpglmm(y ~ x + offset(o) + (1 | g), data, family = "zeroinflated.poisson", ziformula = ~ x, weights = "w")
+  }
+  m <- fit(d)
+  r <- fit(transform(d[rows, ], w = 1))
+  expect_equal(m$logLik, r$logLik, tolerance = 1e-7)
+  expect_equal(unname(fitted(m)), unname(fitted(r))[first], tolerance = 1e-3)
+  for (type in c("link", "response")) {
+    a <- predict(m, type = type, se.fit = TRUE)
+    b <- predict(r, type = type, se.fit = TRUE)
+    expect_equal(as.vector(a$fit), as.vector(b$fit)[first], tolerance = 1e-3)
+    expect_equal(unname(a$se.fit), unname(b$se.fit)[first], tolerance = 1e-3)
+  }
+  for (condVar in list("given", TRUE)) {
+    a <- ranef(m, condVar = condVar)
+    b <- ranef(r, condVar = condVar)
+    expect_equal(a[["1|g"]][c("estimate", "se")], b[["1|g"]][c("estimate", "se")], tolerance = 1e-3)
+    expect_equal(a[["1|obs"]][c("estimate", "se")], b[["1|obs"]][first, c("estimate", "se")], tolerance = 1e-3,
+                 ignore_attr = TRUE)
+  }
+  # weights that are not integers: the posterior means of 1|obs by integration of one row
+  d$w <- runif(n, 0.2, 2.5)
+  m <- qpglmm(y ~ x + (1 | g), d, family = "zeroinflated.poisson", weights = "w")
+  o <- ranef(m)[["1|obs"]]$estimate
+  eta <- unname(predict(m, type = "link")) - o
+  s <- m$ss[["1|obs"]]
+  for (k in c(1:5, which(d$y == 0)[1:5])) {
+    moment <- function(p) {
+      f <- function(z) z^p * ((d$y[k] == 0) * m$zi + (1 - m$zi) * dpois(d$y[k], exp(eta[k] + z))) * dnorm(z, 0, s)
+      sum(vapply(c(-1, 0), function(side) integrate(f, o[k] + 6 * s * side, o[k] + 6 * s * (side + 1), rel.tol = 1e-9)$value, 1))
+    }
+    expect_equal(o[k], moment(1) / moment(0), tolerance = 1e-5)
+  }
 })
 
 test_that("the integral over 1|obs in zero-inflated models is accurate", {

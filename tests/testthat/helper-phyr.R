@@ -105,3 +105,10 @@ sim_cor_data <- function(nsp = 40, nsite = 15, rho = 0.6, seed = 2, phylo = TRUE
   d$count <- rpois(nrow(d), exp(0.5 * d$eta + 0.3))
   list(d = d[runif(nrow(d)) < keep, ], phy = phy)
 }
+
+# A fit whose standard errors of predictions are given the variances (as those of fits of
+# earlier versions)
+given_par <- function(m) {
+  m["par.cov"] <- list(NULL)
+  m
+}

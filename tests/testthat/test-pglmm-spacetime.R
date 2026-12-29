@@ -240,10 +240,28 @@ test_that("new species of terms nested with years or sites are predicted from th
     V <- K(d, d) + diag(fit$s2resid, nrow(d))
     A <- cbind(solve(V, t(K(nd, d))))
     fixed <- 1 - colSums(A)
-    p <- predict(fit, newdata = nd, cov_ranef = list(sp = tree), se.fit = TRUE)
+    p <- predict(given_par(fit), newdata = nd, cov_ranef = list(sp = tree), se.fit = TRUE)
     expect_equal(as.vector(p$fit), unname(fit$B[1] + as.vector(crossprod(A, d$y - fit$B[1]))), tolerance = 1e-5)
     v <- diag(K(nd, nd)) - rowSums(K(nd, d) * t(A)) + fixed^2 / sum(solve(V))
     expect_equal(unname(p$se.fit), unname(sqrt(v)), tolerance = 1e-4)
+    # with the uncertainty of the variances: the derivative of the predictions in the variance of the
+    # term relative to that of the residual (r), and the Hessian of the profiled log-likelihood
+    at <- function(log.r) {
+      k <- function(a, b) scale * C[a$sp, b$sp] * other(a, b)
+      R <- exp(log.r) * k(d, d) + diag(nrow(d))
+      one <- rep(1, nrow(d))
+      b <- sum(solve(R, d$y)) / sum(solve(R, one))
+      e <- solve(R, d$y - b)
+      list(fit = b + exp(log.r) * as.vector(k(nd, d) %*% e),
+           LL = as.numeric(determinant(R)$modulus) / 2 + nrow(d) / 2 * log(sum((d$y - b) * e)))
+    }
+    log.r <- log(fit$s2n[[1]] / fit$s2resid)
+    h <- 1e-3
+    side <- lapply(log.r + c(-h, 0, h), at)
+    J <- (side[[3]]$fit - side[[1]]$fit) / (2 * h)
+    W <- h^2 / (side[[1]]$LL - 2 * side[[2]]$LL + side[[3]]$LL)
+    p <- predict(fit, newdata = nd, cov_ranef = list(sp = tree), se.fit = TRUE)
+    expect_equal(unname(p$se.fit), unname(sqrt(v + J^2 * W)), tolerance = 1e-3)
   }
   check(y ~ 1 + (1 | sp__@year__), list(year = pglmm_ar1(rho = 0.6)), function(a, b) 0.6^abs(outer(a$year, b$year, "-")))
   check(y ~ 1 + (1 | sp__@site__), list(site = mesh), function(a, b) site.cov(a$site, b$site))

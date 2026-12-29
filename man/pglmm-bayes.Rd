@@ -16,13 +16,13 @@ Whether to fit a Bayesian version of the PGLMM with the package \code{INLA}
 similar estimates: in simulations of \code{y ~ x + (1|sp__) + (1|site) + (1|sp__@site)}
 (200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects
 agreed to about 0.02, the nested and dispersion parameters to a few percent, and the
-posterior means of the phylogenetic and site variances were up to about 15\% larger
-(their posteriors are skewed to the right; with few sites, the site variance more). Choose
+posterior means of the phylogenetic and site variances mostly within 13\% (site
+variances were often larger, as their posteriors are skewed to the right). Choose
 by what you need from the fit, not by the size of the data:
 \itemize{
 \item \code{bayes = FALSE} is faster at all the sizes we tried: \code{bayes = TRUE} took
 2 to 6 times as long (INLA also has a fixed cost of 1 to 2 seconds per fit; up to 30
-times for gaussian models with complete data), e.g. 7 to 23 s versus 42 to 97 s for
+times for gaussian models with complete data), e.g. 8 to 23 s versus 51 to 110 s for
 100,000 observations (2000 species, 50 sites; see the vignette "Performance benchmark"),
 and the ratio did not decrease with the size of the data. Its estimates
 and log-likelihood are those of \code{lme4} and \code{glmmTMB}, and it gives REML
@@ -37,9 +37,9 @@ parameters, including the variances and dispersion parameters, with priors (see
 DIC and WAIC, and posterior simulations. Use it when you want these.
 }
 Large data sets are not a reason to use \code{bayes = TRUE}: with the sparse code and the Laplace approximation for all the families, the time of
-\code{bayes = FALSE} also grows about linearly with the number of species. Zero-inflated
-models with \code{repulsion = TRUE} are much slower with \code{bayes = TRUE} (e.g. 1 to 4
-minutes instead of a few seconds for 500 species at 30 sites; see \code{ML.init}).
+\code{bayes = FALSE} also grows about linearly with the number of species. With
+\code{repulsion = TRUE}, \code{bayes = TRUE} took 2 to 5 times as long (e.g. 19 to 32 s
+instead of 5 to 6 s for zero-inflated models with 500 species at 30 sites).
 }
 
 \section{Priors (\code{prior})}{
@@ -111,6 +111,9 @@ given in \code{bayes_options}): from the default starting values, INLA could tak
 and end in a mode far from that of the posterior (e.g. a nested variance of 20 instead of
 0.2), and its posterior means varied, because the log density of a zero of these families
 is not concave and the contrasts of sister species have large variances under repulsion.
+
+Ordered beta models (\code{"ordbeta"}) also use it, unless \code{ML.init} or \code{s2.init} is
+given: INLA then needs about half of the evaluations or fewer, with the same results.
 }
 
 \section{Phylogenetic terms in INLA (\code{sparse_method})}{
@@ -160,6 +163,20 @@ community models (species by sites), and 60 times slower for a very unbalanced
 interest.
 }
 
+\examples{
+\donttest{
+if (requireNamespace("INLA", quietly = TRUE)) {
+  set.seed(1)
+  tree <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  d <- expand.grid(sp = tree$tip.label, site = paste0("s", 1:8), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  d$count <- rpois(nrow(d), exp(0.5 + 0.4 * d$x + rnorm(8, 0, 0.4)[as.integer(factor(d$site))]))
+  fit <- pglmm(count ~ x + (1 | sp__) + (1 | site), data = d, family = "poisson",
+               cov_ranef = list(sp = tree), bayes = TRUE)
+  print(summary(fit)) # posterior summaries, with credible intervals
+}
+}
+}
 \seealso{
 \code{\link[=pglmm]{pglmm()}}, \link{pglmm-families}, \link{pglmm-engines}
 }

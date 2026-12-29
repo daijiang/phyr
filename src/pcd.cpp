@@ -332,15 +332,21 @@ List pcd2_loop(arma::vec SSii, arma::vec nsr, double SCii, const arma::mat& comm
         else if (idx[i][a] < idx[j][b]) a++;
         else b++;
       }
+      // (sites with the same species: exactly zero, not rounding errors)
+      if (shared == n1 && shared == n2 && !R_IsNA(D)) D = 0;
       double dsor = 1 - 2 * shared / double(n1 + n2);
       double pred_D = (n1 * ssii_of[n2] + n2 * ssii_of[n1]) / (n1 * SCii + n2 * SCii);
       double pred_dsor = 1 - 2 * n1 * n2 / double((n1 + n2) * double(nsp_pool));
 
-      double PCDij = D/pred_D;
-      double PCDcij = dsor/pred_dsor;
+      // (NA where they are not defined)
+      auto ratio = [](double a, double b) {
+        return (ISNAN(a) || ISNAN(b) || std::abs(b) < 1e-12) ? NA_REAL : a / b;
+      };
+      double PCDij = ratio(D, pred_D);
+      double PCDcij = ratio(dsor, pred_dsor);
       PCD(i, j) = PCDij;
       PCDc(i, j) = PCDcij;
-      PCDp(i, j) = PCDij/PCDcij;
+      PCDp(i, j) = ratio(PCDij, PCDcij);
       D_pairwise(i, j) = D;
       dsor_pairwise(i, j) = dsor;
     }

@@ -1,0 +1,102 @@
+---
+title: "Phylogenetic signal and correlations of traits"
+author: "Daijiang Li"
+date: "`r Sys.Date()`"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Phylogenetic signal and correlations of traits}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+options(digits = 3)
+```
+
+Two functions of phyr answer questions about the traits of species, with one value per species:
+
+* `phylo_signal()`: do related species have similar values of a trait (phylogenetic signal)?
+* `cor_phylo()`: are two or more traits correlated, given the phylogeny?
+
+Both can use the standard errors of the values (measurement errors), which matter when the values are means of a few individuals: errors make species look less similar, and traits less correlated, than they are.
+
+# Data
+
+We simulate two traits of 100 species, which evolved together along the phylogeny (Brownian motion, with a correlation of 0.7), and their estimated means with known standard errors:
+
+```{r}
+library(phyr)
+set.seed(2)
+phy <- ape::rcoal(100, tip.label = paste0("sp", 1:100))
+V <- ape::vcv(phy, corr = TRUE)
+truth <- t(chol(V)) %*% matrix(rnorm(200), 100) %*% chol(matrix(c(1, 0.7, 0.7, 1), 2))
+dat <- data.frame(sp = phy$tip.label,
+                     se_mass = runif(100, 0.1, 0.5),
+                     se_height = runif(100, 0.1, 0.5))
+dat$mass <- truth[, 1] + rnorm(100, sd = dat$se_mass)
+dat$height <- truth[, 2] + rnorm(100, sd = dat$se_height)
+```
+
+The rows can be in any order: the species are matched to the tips of the phylogeny by name. Here we shuffle them, and leave out some species:
+
+```{r}
+dat <- dat[sample(100, 90), ]
+head(dat)
+```
+
+Tips without data are left out of the phylogeny; a species that is not in the phylogeny is an error in `cor_phylo()`. Check the names first:
+
+```{r}
+setdiff(dat$sp, phy$tip.label)
+```
+
+# Phylogenetic signal
+
+Pagel's lambda is 0 when related species are not more similar than others, and 1 when the trait follows Brownian motion along the phylogeny. The test compares the fit with lambda = 0:
+
+```{r}
+phylo_signal(mass, phy, data = dat, species = sp)
+phylo_signal(mass, phy, se = se_mass, data = dat, species = sp)
+```
+
+Without the standard errors, the differences between close relatives that are only measurement errors lower the estimate. Blomberg's K compares the signal with that expected under Brownian motion (K = 1), with a randomization test:
+
+```{r}
+phylo_signal(mass, phy, se = se_mass, data = dat, species = sp, method = "K")
+```
+
+`tidy()` gives the results as a data frame, e.g. for a table of several traits:
+
+```{r}
+rbind(mass = tidy(phylo_signal(mass, phy, se = se_mass, data = dat, species = sp)),
+      height = tidy(phylo_signal(height, phy, se = se_height, data = dat, species = sp)))
+```
+
+# Correlation of traits
+
+`cor_phylo()` estimates the correlation of the traits together with the phylogenetic signal `d` of each (0 for no signal, 1 for Brownian motion; it is the parameter of an Ornstein-Uhlenbeck process, not Pagel's lambda, and the two values are not to be compared):
+
+```{r}
+fit0 <- cor_phylo(variates = ~ mass + height, species = ~ sp, phy = phy, data = dat)
+fit <- cor_phylo(variates = ~ mass + height, species = ~ sp, phy = phy, data = dat,
+                 meas_errors = list(mass ~ se_mass, height ~ se_height))
+fit
+```
+
+Compare the correlations without and with the measurement errors:
+
+```{r}
+c(without = fit0$corrs[1, 2], with = fit$corrs[1, 2])
+```
+
+The confidence interval of the correlation is from a parametric bootstrap: data are simulated from the fit, and fitted again. Use more replicates (e.g. 1000) for a publication; `ncores` runs them in parallel.
+
+```{r}
+set.seed(1)
+fit <- cor_phylo(variates = ~ mass + height, species = ~ sp, phy = phy, data = dat,
+                 meas_errors = list(mass ~ se_mass, height ~ se_height), boot = 100)
+tidy(fit, component = "correlations", conf.int = TRUE)
+```
+
+An interval without 0 means that species with a large mass are also taller (or smaller, for a negative correlation) than expected from the phylogeny alone. If one trait is a response and the others are predictors, use `pglmm_compare()` instead, which is a regression with the phylogeny and also has families for binary traits and counts.

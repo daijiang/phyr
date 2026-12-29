@@ -57,7 +57,11 @@ it with [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
 models. For zero-inflated models fitted with `bayes = FALSE`, the
 standard errors include the uncertainty of the coefficients of zero
 inflation (named `zi~x`, as in
-[`confint()`](https://rdrr.io/r/stats/confint.html)).
+[`confint()`](https://rdrr.io/r/stats/confint.html)), and for ordered
+beta models, that of the cutpoints. emmeans (`type = "response"`) gives
+the mean `mu` of the beta distribution of ordered beta models, not the
+mean of the response with its values of 0 and 1, which marginaleffects,
+ggeffects and `predict(type = "response")` give.
 
 Other packages that work with these models, through
 [`coef()`](https://rdrr.io/r/stats/coef.html),

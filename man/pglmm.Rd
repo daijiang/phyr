@@ -100,13 +100,14 @@ effects are dropped, together with their values in \code{random.effects}.}
 
 \item{family}{Either "gaussian" for a Linear Mixed Model, or
 "binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta",
-"zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
+"ordbeta", "zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
 Linear Mixed Models.
 "family" should be specified as a character string (i.e., quoted), or as a family
 object (e.g. \code{binomial(link = "cloglog")}). The family objects and names of
 glmmTMB for these families are also accepted (glmmTMB is not needed: they are matched
 by their names and links): \code{nbinom2()} or \code{"nbinom2"} for \code{"nbinomial"},
 \code{beta_family()} or \code{"beta_family"} for \code{"beta"}, \code{betabinomial()},
+\code{ordbeta()},
 and \code{Gamma(link = "log")} for \code{"Gamma"} (whose link is the log); links other
 than those of the families of \code{pglmm()}, the other negative binomials of glmmTMB
 (\code{nbinom1}) and \code{MASS::negative.binomial(theta)} (whose \code{theta} is
@@ -380,7 +381,7 @@ nested (\code{nested}) and, for nested terms, whether each covariance matrix is 
 (\code{repulsion}); \code{NULL} with \code{random.effects}}
 \item{data}{the dataset}
 \item{family}{the family, as a character string: \code{"gaussian"}, \code{"binomial"},
-\code{"poisson"}, \code{"nbinomial"}, \code{"Gamma"}, \code{"beta"}, \code{"betabinomial"},
+\code{"poisson"}, \code{"nbinomial"}, \code{"Gamma"}, \code{"beta"}, \code{"ordbeta"}, \code{"betabinomial"},
 \code{"zeroinflated.poisson"}, \code{"zeroinflated.nbinomial"} or
 \code{"zeroinflated.binomial"}; for binomial models with the probit or cloglog link, with the
 link as its attribute \code{"link"}}
@@ -395,7 +396,11 @@ with \code{family = Gamma(link = "log")}. For \code{bayes = TRUE}, its posterior
 with the credible interval in \code{shape.ci}.}
 \item{phi}{for beta and beta-binomial models, the estimate of the precision parameter
 \eqn{\phi}{phi}; \code{sigma()} of \code{glmmTMB()} models. For \code{bayes = TRUE}, its
-posterior summary, with the credible interval in \code{phi.ci}.}
+posterior summary, with the credible interval in \code{phi.ci}. Also for ordered beta models.}
+\item{cutzero, cutone, cut.cov, cut.Bcov}{for ordered beta models, the cutpoints (logit scale), the
+covariance matrix of those estimated, and their covariances with the fixed effects; for
+\code{bayes = TRUE}, posterior summaries, with credible intervals in \code{cutzero.ci} and
+\code{cutone.ci}}
 \item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation
 (with \code{ziformula}, one for each observation).
 For \code{bayes = TRUE}, its posterior summary, with the credible interval in
@@ -415,7 +420,9 @@ observations used (\code{samp_var.resid}: whether the model has a residual varia
 see \code{\link[=pglmm_heterogeneity]{pglmm_heterogeneity()}}}
 \item{random.effects}{the list of random effects}
 \item{B}{estimates of the regression coefficients}
-\item{B.se}{approximate standard errors of the fixed effects regression coefficients;
+\item{B.se}{approximate standard errors of the fixed effects regression coefficients. They
+include the uncertainty of the estimated variances of the random terms, for all models and
+methods, as those of \code{glmmTMB} (see \code{B.cov.given});
 with \code{bayes = TRUE}, their posterior standard deviations.}
 \item{B.ci}{approximate Bayesian credible interval of the fixed effects regression coefficients.
 This is set to NULL if \code{bayes = FALSE}}
@@ -425,6 +432,14 @@ of INLA, with the posterior standard deviations \code{B.se}).}
 \item{B.cov.scaled}{with \code{bayes = FALSE}, the covariance matrix \code{cov} of the
 coefficients of \code{X \%*\% A}, the predictors centred and scaled as in the computations,
 used for the standard errors of predictions.}
+\item{B.cov.given}{for gaussian models and \code{method = "PQL"} (\code{bayes = FALSE}), the
+covariance matrix of the fixed effects given the variances of the random terms, as if they
+were known: its standard errors, \code{sqrt(diag(B.cov.given))}, are those of
+\code{lme4::lmer}, \code{nlme}, \code{metafor} and \code{phylolm}, and of earlier versions
+of phyr.}
+\item{par.cov}{with \code{bayes = FALSE}, the uncertainty of the variances and the other parameters
+(\code{W}, their covariance matrix), used for the standard errors of \code{predict()} and
+\code{ranef()}; \code{NULL} if it could not be computed.}
 \item{B.zscore}{approximate Z scores for the fixed effects regression coefficients. This is set to NULL if \code{bayes = TRUE}}
 \item{B.pvalue}{approximate tests for the fixed effects regression coefficients being different from zero. This is set to NULL if \code{bayes = TRUE}}
 \item{ss}{the parameters that are optimized when fitting the model, one for each random term
@@ -882,13 +897,7 @@ m5 <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
             family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree))
 summary(m5)
 
-# the Bayesian fit of the same model, with credible intervals
-if (requireNamespace("INLA", quietly = TRUE)) {
-  m5b <- pglmm(count0 ~ temp_c + (1 | sp__) + (1 | site), data = comm,
-               family = "poisson", ziformula = ~ wet, cov_ranef = list(sp = tree),
-               bayes = TRUE)
-  print(summary(m5b))
-}
+# the Bayesian fit of the same models (bayes = TRUE): see ?`pglmm-bayes`
 
 #############################################
 ### Brief summary of models and their use ###
@@ -1137,6 +1146,9 @@ Statistical science 32(1): 1-28.
 Li, D., Ives, A. R., & Waller, D. M. 2017.
 Can functional traits account for phylogenetic signal in community composition?
 New Phytologist, 214(2), 607-618.
+
+Kubinec, R. 2023. Ordered beta regression: a parsimonious, well-fitting model for
+continuous data with lower and upper bounds. Political Analysis 31:519-536.
 
 Li, D. and A. R. Ives. 2017. The statistical need to include
 phylogeny in trait-based analyses of community composition.

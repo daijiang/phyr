@@ -65,7 +65,7 @@ test_that("negative binomial pglmm agrees with glmmTMB", {
     se <- sqrt(diag(solve(as.matrix(env$spHess(env$last.par.best, random = TRUE))[ib, ib])))
     blk <- split(seq_along(b), rep(1:3, nlev))
     lev <- list(levels(dn$spf), levels(dn$spf), levels(factor(dn$site)))
-    r <- ranef(m, condVar = TRUE)
+    r <- ranef(m, condVar = "given")
     expect_named(r, c("1|sp", "1|sp__", "1|site"))
     for (k in 1:3) {
       e <- r[[k]]
@@ -353,7 +353,7 @@ test_that("Gamma models give errors when not supported", {
 test_that("binomial models with the probit and cloglog links", {
   skip_on_cran() # (compares with another package)
   # derivatives of the log density in eta (finite differences)
-  for (lk in c("probit", "cloglog")) {
+  for (lk in c("logit", "probit", "cloglog")) {
     f <- phyr:::pglmm_family_spec(structure("binomial", link = lk))$laplace(c(0, 1, 3, 2), c(1, 1, 5, 4))$fam
     for (eta in c(-4, -0.5, 1, 3)) {
       e <- rep(eta, 4)
@@ -641,6 +641,7 @@ test_that("the C++ code of the families: gamma functions, and derivatives of the
   cases <- list(
     list("nbinomial", rnbinom(n, mu = 3, size = 1), 0.4),
     list("beta", rbeta(n, 2, 2), 0.3),
+    list("ordbeta", replace(rbeta(n, 2, 2), 1:20, rep(0:1, c(12, 8))), c(0.3, -1, 0.7)),
     list("betabinomial", rbinom(n, size, 0.4), 0.3),
     list("betabinomial", rbinom(n, 100 * size, 0.4), 0.3, 100 * size), # (no sums over k < y)
     list("zeroinflated.poisson", rpois(n, 1), 0.5),

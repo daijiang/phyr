@@ -78,6 +78,50 @@ inline Gammas gammas_diff(double a, double y, bool sums) {
 
 inline double plogis1(double x) { return 1 / (1 + std::exp(-x)); }
 
+// p = plogis(x) and q = 1 - p, without cancellation, from one exponential
+struct Logistic {
+  double p, q, abs_x, e;
+  explicit Logistic(double x) : abs_x(std::fabs(x)), e(std::exp(-abs_x)) {
+    const double big = 1 / (1 + e), small = e * big;
+    p = x >= 0 ? big : small;
+    q = x >= 0 ? small : big;
+    positive = x >= 0;
+  }
+  // log(p) (upper) or log(q)
+  double log_p(bool upper) const { return (upper == positive ? 0 : -abs_x) - std::log1p(e); }
+ private:
+  bool positive;
+};
+
+// The log density of the beta distribution at one value (l), with its derivatives in eta
+// (g, w, dw), or (beta_dphi()) the derivatives of l, g and w in the precision P
+struct BetaTerms { double l, g, w, dw; };
+
+inline BetaTerms beta_eta(const Logistic& mu, double P, const Gammas& gP, double ly, double l1y) {
+  const double d = mu.q - mu.p, f = mu.p * mu.q, f1 = f * d, f2 = f * (d * d - 2 * f), a = mu.p * P, b = mu.q * P;
+  const Gammas A = gammas(a), B = gammas(b);
+  const double T1 = ly - l1y - A.d1 + B.d1, U2 = A.d2 + B.d2, U3 = A.d3 - B.d3;
+  BetaTerms out;
+  out.l = gP.l - A.l - B.l + (a - 1) * ly + (b - 1) * l1y;
+  out.g = P * T1 * f;
+  out.w = P * P * U2 * f * f - P * T1 * f1;
+  out.dw = 3 * P * P * U2 * f * f1 + P * P * P * U3 * f * f * f - P * T1 * f2;
+  return out;
+}
+
+inline BetaTerms beta_dphi(const Logistic& mu, double P, const Gammas& gP, double ly, double l1y) {
+  const double f = mu.p * mu.q, f1 = f * (mu.q - mu.p);
+  const Gammas A = gammas(mu.p * P), B = gammas(mu.q * P);
+  const double T1 = ly - l1y - A.d1 + B.d1, U2 = A.d2 + B.d2;
+  const double V2 = -mu.p * A.d2 + mu.q * B.d2, V3 = mu.p * A.d3 + mu.q * B.d3; // dT1 / dP, dU2 / dP
+  BetaTerms out;
+  out.l = gP.d1 - mu.p * A.d1 - mu.q * B.d1 + mu.p * ly + mu.q * l1y;
+  out.g = f * (T1 + P * V2);
+  out.w = 2 * P * U2 * f * f + P * P * f * f * V3 - f1 * (T1 + P * V2);
+  out.dw = 0;
+  return out;
+}
+
 // vectors of length n, or one value for all observations
 struct Recycled {
   const double* p;
@@ -117,25 +161,101 @@ List family_beta_cpp(const NumericVector& eta, double P, const NumericVector& ly
   NumericVector m(dphi ? 0 : n), g(n), w(n), dw(dphi ? 0 : n);
   double sum = 0;
   for (R_xlen_t i = 0; i < n; i++) {
-    const double mu = plogis1(eta[i]), mu1 = plogis1(-eta[i]); // (1 - mu is 0 for eta > 37)
-    const double f = mu * mu1, f1 = f * (1 - 2 * mu), a = mu * P, b = mu1 * P, wi = wts[i];
-    const Gammas A = gammas(a), B = gammas(b);
-    const double T1 = ly[i] - l1y[i] - A.d1 + B.d1, U2 = A.d2 + B.d2;
-    if (dphi) {
-      const double V2 = -mu * A.d2 + mu1 * B.d2, V3 = mu * A.d3 + mu1 * B.d3; // dT1 / dP, dU2 / dP
-      sum += wi * (gP.d1 - mu * A.d1 - mu1 * B.d1 + mu * ly[i] + mu1 * l1y[i]);
-      g[i] = wi * f * (T1 + P * V2);
-      w[i] = wi * (2 * P * U2 * f * f + P * P * f * f * V3 - f1 * (T1 + P * V2));
-    } else {
-      const double f2 = f * ((1 - 2 * mu) * (1 - 2 * mu) - 2 * f), U3 = A.d3 - B.d3;
-      sum += wi * (gP.l - A.l - B.l + (a - 1) * ly[i] + (b - 1) * l1y[i]);
-      m[i] = mu;
-      g[i] = wi * P * T1 * f;
-      w[i] = -wi * (P * T1 * f1 - P * P * U2 * f * f);
-      dw[i] = -wi * (P * T1 * f2 - 3 * P * P * U2 * f * f1 - P * P * P * U3 * f * f * f);
+    const Logistic mu(eta[i]);
+    const BetaTerms b = dphi ? beta_dphi(mu, P, gP, ly[i], l1y[i]) : beta_eta(mu, P, gP, ly[i], l1y[i]);
+    const double wi = wts[i];
+    sum += wi * b.l;
+    g[i] = wi * b.g;
+    w[i] = wi * b.w;
+    if (!dphi) {
+      m[i] = mu.p;
+      dw[i] = wi * b.dw;
     }
   }
   if (dphi) return List::create(_["lphi"] = sum, _["gphi"] = g, _["wphi"] = w);
+  return List::create(_["m"] = m, _["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
+}
+
+// Ordered beta family (see pglmm_family_ordbeta()): y, and ly and l1y as above (not used
+// where y is 0 or 1); cut0, cut1: the cutpoints (has0, has1: whether the model has them);
+// log_gap: log(1 - exp(-(cut1 - cut0))), the term of the values between 0 and 1 (0 with one
+// cutpoint). dphi = TRUE: the derivatives in P, cut0 and cut1 (those the model has, in this
+// order) of log p, g and w instead, without that of log_gap.
+// [[Rcpp::export]]
+List family_ordbeta_cpp(const NumericVector& eta, double P, double cut0, double cut1, bool has0, bool has1,
+                        double log_gap, const NumericVector& y, const NumericVector& ly, const NumericVector& l1y,
+                        const NumericVector& wt, bool dphi) {
+  const R_xlen_t n = eta.size();
+  if (y.size() != n || ly.size() != n || l1y.size() != n) stop("family_ordbeta: lengths differ");
+  const Recycled wts(wt, n, "wt");
+  const Gammas gP = gammas(P);
+  if (dphi) {
+    const int k = 1 + has0 + has1;
+    NumericVector l(k);
+    NumericMatrix g(n, k), w(n, k);
+    for (R_xlen_t i = 0; i < n; i++) {
+      const double wi = wts[i];
+      const bool above0 = y[i] > 0, is1 = y[i] >= 1;
+      if (above0 && !is1) {
+        const BetaTerms b = beta_dphi(Logistic(eta[i]), P, gP, ly[i], l1y[i]);
+        l[0] += wi * b.l;
+        g(i, 0) = wi * b.g;
+        w(i, 0) = wi * b.w;
+      }
+      // (the derivatives in a cutpoint: those in eta with the opposite sign)
+      if (has0 && !is1) {
+        const Logistic A(eta[i] - cut0);
+        const double v = wi * A.p * A.q;
+        l[1] -= wi * (above0 ? A.q : -A.p);
+        g(i, 1) = v;
+        w(i, 1) = -v * (A.q - A.p);
+      }
+      if (has1 && above0) {
+        const Logistic B(eta[i] - cut1);
+        const double v = wi * B.p * B.q;
+        l[k - 1] -= wi * (is1 ? B.q : -B.p);
+        g(i, k - 1) = v;
+        w(i, k - 1) = -v * (B.q - B.p);
+      }
+    }
+    return List::create(_["lphi"] = l, _["gphi"] = g, _["wphi"] = w);
+  }
+  NumericVector m(n), g(n), w(n), dw(n);
+  double sum = 0;
+  for (R_xlen_t i = 0; i < n; i++) {
+    const Logistic mu(eta[i]);
+    const bool above0 = y[i] > 0, is1 = y[i] >= 1;
+    double li = 0, gi = 0, hi = 0, di = 0;
+    if (above0 && !is1) {
+      const BetaTerms b = beta_eta(mu, P, gP, ly[i], l1y[i]);
+      li = b.l + log_gap;
+      gi = b.g;
+      hi = b.w;
+      di = b.dw;
+    }
+    if (has0 && !is1) {
+      const Logistic A(eta[i] - cut0);
+      const double v = A.p * A.q;
+      li += A.log_p(above0);
+      gi += above0 ? A.q : -A.p;
+      hi += v;
+      di += v * (A.q - A.p);
+    }
+    if (has1 && above0) {
+      const Logistic B(eta[i] - cut1);
+      const double v = B.p * B.q;
+      li += B.log_p(is1);
+      gi += is1 ? B.q : -B.p;
+      hi += v;
+      di += v * (B.q - B.p);
+    }
+    const double wi = wts[i];
+    sum += wi * li;
+    m[i] = mu.p;
+    g[i] = wi * gi;
+    w[i] = wi * hi;
+    dw[i] = wi * di;
+  }
   return List::create(_["m"] = m, _["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
 }
 
@@ -168,6 +288,66 @@ List family_betabinomial_cpp(const NumericVector& eta, double P, const NumericVe
     }
   }
   if (dphi) return List::create(_["lphi"] = sum, _["gphi"] = g, _["wphi"] = w);
+  return List::create(_["m"] = m, _["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
+}
+
+// Binomial: y successes and nf failures; link: 0 logit, 1 probit, 2 cloglog.
+// For probit, with d1, d2 and d3 the derivatives of p in eta, r = d1 / p,
+// s = d1 / (1 - p), h1 = d2 / d1 and h2 = d3 / d1: g = y r - nf s and
+// w = y r^2 + nf s^2 - h1 g. For cloglog, with e = exp(eta), these would be differences of large
+// numbers (dw of a failure was 2.6e10 times too large at eta = 30). There, a failure has
+// log(1 - p) = -e, so that g = -e and w = dw = e, and a success, with r = e / expm1(e)
+// and h = r + e - 1 (minus the derivative of log r), has g = r, w = r h and
+// dw = r (e - h (r + h)).
+// [[Rcpp::export]]
+List family_binomial_cpp(const NumericVector& eta, const NumericVector& y, const NumericVector& nf, int link) {
+  const R_xlen_t n = eta.size();
+  if (y.size() != n || nf.size() != n) stop("family_binomial: lengths differ");
+  NumericVector m(n), g(n), w(n), dw(n);
+  double sum = 0;
+  for (R_xlen_t i = 0; i < n; i++) {
+    const double x = eta[i], size = y[i] + nf[i];
+    if (link == 0) {
+      const Logistic L(x);
+      m[i] = size * L.p;
+      g[i] = y[i] - m[i];
+      w[i] = m[i] * L.q;
+      dw[i] = w[i] * (L.q - L.p);
+      sum += y[i] * x - size * ((x > 0 ? x : 0) + std::log1p(L.e));
+      continue;
+    }
+    if (link == 2) {
+      const double e = std::exp(x < 700 ? x : 700), e2 = e * e;
+      // (h by its series for small e, where it is the difference of close numbers)
+      double r, h;
+      if (e < 0.5) {
+        h = e / 2 + e2 * (1.0 / 12 - e2 * (1.0 / 720 - e2 * (1.0 / 30240 - e2 * (1.0 / 1209600 - e2 / 47900160))));
+        r = 1 - e + h;
+      } else {
+        r = e < 700 ? e / std::expm1(e) : 0;
+        h = r + e - 1;
+      }
+      const bool success = y[i] > 0 && r > 0;
+      m[i] = size * -std::expm1(-e);
+      g[i] = (success ? y[i] * r : 0) - nf[i] * e;
+      w[i] = (success ? y[i] * r * h : 0) + nf[i] * e;
+      dw[i] = (success ? y[i] * r * (e - h * (r + h)) : 0) + nf[i] * e;
+      if (y[i] > 0) sum += y[i] * (e < 1e-10 ? x - e / 2 : e < 0.7 ? std::log(-std::expm1(-e)) : std::log1p(-std::exp(-e)));
+      if (nf[i] > 0) sum -= nf[i] * e;
+      continue;
+    }
+    double lp, lq;
+    R::pnorm_both(x, &lp, &lq, 2, 1);
+    const double ld = -0.5 * x * x - M_LN_SQRT_2PI, r = std::exp(ld - lp), s = std::exp(ld - lq), h1 = -x,
+      h2 = x * x - 1, p = std::exp(lp);
+    const double q2 = y[i] * r * r + nf[i] * s * s;
+    m[i] = size * p;
+    g[i] = y[i] * r - nf[i] * s;
+    w[i] = q2 - h1 * g[i];
+    dw[i] = -(2 * y[i] * r * r * r - 2 * nf[i] * s * s * s - 3 * h1 * q2 + h2 * g[i]);
+    if (y[i] > 0) sum += y[i] * lp;
+    if (nf[i] > 0) sum += nf[i] * lq;
+  }
   return List::create(_["m"] = m, _["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
 }
 
@@ -496,37 +676,4 @@ List family_zi_obs_cpp(int kind, const NumericVector& eta, const NumericVector& 
   }
   return List::create(_["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = logp, _["lz"] = outl, _["gz"] = gz,
                       _["wz"] = wz, _["ls"] = ls, _["gs"] = gs, _["ws"] = ws);
-}
-
-// The binomial family with a probit link, at eta (see pglmm_family_binomial()): only the
-// tail(s) of the normal distribution that the data of a record need
-// [[Rcpp::export]]
-List family_probit_cpp(const NumericVector& eta, const NumericVector& y, const NumericVector& size) {
-  const R_xlen_t n = eta.size();
-  if (y.size() != n || size.size() != n) stop("family_probit: different lengths");
-  NumericVector m(no_init(n)), g(no_init(n)), w(no_init(n)), dw(no_init(n));
-  const double eps = std::numeric_limits<double>::epsilon();
-  long double logp = 0;
-  for (R_xlen_t i = 0; i < n; ++i) {
-    const double e = eta[i], fail = size[i] - y[i];
-    const double log_dens = -(M_LN_SQRT_2PI + 0.5 * e * e);
-    double r = 0, s = 0, lp = 0, lq = 0;
-    if (y[i] > 0) {
-      lp = R::pnorm(e, 0.0, 1.0, 1, 1);
-      r = std::exp(log_dens - lp);
-      logp += y[i] * lp;
-    }
-    if (fail > 0) {
-      lq = R::pnorm(e, 0.0, 1.0, 0, 1);
-      s = std::exp(log_dens - lq);
-      logp += fail * lq;
-    }
-    const double prob = y[i] > 0 ? std::exp(lp) : (fail > 0 ? -std::expm1(lq) : R::pnorm(e, 0.0, 1.0, 1, 0));
-    m[i] = size[i] * std::min(std::max(prob, eps), 1 - eps);
-    const double gi = y[i] * r - fail * s, q2 = y[i] * r * r + fail * s * s;
-    g[i] = gi;
-    w[i] = q2 + e * gi;
-    dw[i] = -(2 * y[i] * r * r * r - 2 * fail * s * s * s + 3 * e * q2 + (e * e - 1) * gi);
-  }
-  return List::create(_["m"] = m, _["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = static_cast<double>(logp));
 }

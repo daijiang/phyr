@@ -32,6 +32,7 @@ are those of pglmm() and pglmm_control()."><meta property="og:image" content="ht
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
+    <li><a class="dropdown-item" href="../articles/trait-models.html">Phylogenetic signal and correlations of traits</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
@@ -68,11 +69,11 @@ are those of <code><a href="pglmm.html">pglmm()</a></code> and <code><a href="pg
 similar estimates: in simulations of <code>y ~ x + (1|sp__) + (1|site) + (1|sp__@site)</code>
 (200 species at 25 sites to 2000 species at 50 sites, all the families), the fixed effects
 agreed to about 0.02, the nested and dispersion parameters to a few percent, and the
-posterior means of the phylogenetic and site variances were up to about 15% larger
-(their posteriors are skewed to the right; with few sites, the site variance more). Choose
+posterior means of the phylogenetic and site variances mostly within 13% (site
+variances were often larger, as their posteriors are skewed to the right). Choose
 by what you need from the fit, not by the size of the data:</p><ul><li><p><code>bayes = FALSE</code> is faster at all the sizes we tried: <code>bayes = TRUE</code> took
 2 to 6 times as long (INLA also has a fixed cost of 1 to 2 seconds per fit; up to 30
-times for gaussian models with complete data), e.g. 7 to 23 s versus 42 to 97 s for
+times for gaussian models with complete data), e.g. 8 to 23 s versus 51 to 110 s for
 100,000 observations (2000 species, 50 sites; see the vignette "Performance benchmark"),
 and the ratio did not decrease with the size of the data. Its estimates
 and log-likelihood are those of <code>lme4</code> and <code>glmmTMB</code>, and it gives REML
@@ -86,9 +87,9 @@ parameters, including the variances and dispersion parameters, with priors (see
 (where maximum likelihood can give a point estimate of zero), the marginal likelihood,
 DIC and WAIC, and posterior simulations. Use it when you want these.</p></li>
 </ul><p>Large data sets are not a reason to use <code>bayes = TRUE</code>: with the sparse code and the Laplace approximation for all the families, the time of
-<code>bayes = FALSE</code> also grows about linearly with the number of species. Zero-inflated
-models with <code>repulsion = TRUE</code> are much slower with <code>bayes = TRUE</code> (e.g. 1 to 4
-minutes instead of a few seconds for 500 species at 30 sites; see <code>ML.init</code>).</p>
+<code>bayes = FALSE</code> also grows about linearly with the number of species. With
+<code>repulsion = TRUE</code>, <code>bayes = TRUE</code> took 2 to 5 times as long (e.g. 19 to 32 s
+instead of 5 to 6 s for zero-inflated models with 500 species at 30 sites).</p>
     </div>
     <div class="section level2">
     <h2 id="priors-prior-">Priors (<code>prior</code>)<a class="anchor" aria-label="anchor" href="#priors-prior-"></a></h2>
@@ -161,6 +162,8 @@ given in <code>bayes_options</code>): from the default starting values, INLA cou
 and end in a mode far from that of the posterior (e.g. a nested variance of 20 instead of
 0.2), and its posterior means varied, because the log density of a zero of these families
 is not concave and the contrasts of sister species have large variances under repulsion.</p>
+<p>Ordered beta models (<code>"ordbeta"</code>) also use it, unless <code>ML.init</code> or <code>s2.init</code> is
+given: INLA then needs about half of the evaluations or fewer, with the same results.</p>
     </div>
     <div class="section level2">
     <h2 id="phylogenetic-terms-in-inla-sparse-method-">Phylogenetic terms in INLA (<code>sparse_method</code>)<a class="anchor" aria-label="anchor" href="#phylogenetic-terms-in-inla-sparse-method-"></a></h2>
@@ -215,6 +218,45 @@ interest.</p>
     <div class="dont-index"><p><code><a href="pglmm.html">pglmm()</a></code>, <a href="pglmm-families.html">pglmm-families</a>, <a href="pglmm-engines.html">pglmm-engines</a></p></div>
     </div>
 
+    <div class="section level2">
+    <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># \donttest{</span></span></span>
+<span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/ns-load.html" class="external-link">requireNamespace</a></span><span class="op">(</span><span class="st">"INLA"</span>, quietly <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">tree</span> <span class="op">&lt;-</span> <span class="fu">ape</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/ape/man/rtree.html" class="external-link">rcoal</a></span><span class="op">(</span><span class="fl">20</span>, tip.label <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"sp"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">20</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">d</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/expand.grid.html" class="external-link">expand.grid</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">tree</span><span class="op">$</span><span class="va">tip.label</span>, site <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"s"</span>, <span class="fl">1</span><span class="op">:</span><span class="fl">8</span><span class="op">)</span>, stringsAsFactors <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">d</span><span class="op">$</span><span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">d</span><span class="op">$</span><span class="va">count</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fl">0.5</span> <span class="op">+</span> <span class="fl">0.4</span> <span class="op">*</span> <span class="va">d</span><span class="op">$</span><span class="va">x</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">rnorm</a></span><span class="op">(</span><span class="fl">8</span>, <span class="fl">0</span>, <span class="fl">0.4</span><span class="op">)</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/integer.html" class="external-link">as.integer</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/factor.html" class="external-link">factor</a></span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">site</span><span class="op">)</span><span class="op">)</span><span class="op">]</span><span class="op">)</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">count</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"poisson"</span>,</span></span>
+<span class="r-in"><span>               cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">tree</span><span class="op">)</span>, bayes <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">)</span> <span class="co"># posterior summaries, with credible intervals</span></span></span>
+<span class="r-in"><span><span class="op">}</span></span></span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span> We add an observation-level random term '1|obs' for poisson and binomial data.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Generalized linear mixed model for poisson data fit by Bayesian INLA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Formula: count ~ x + (1 | sp__) + (1 | site)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> marginal logLik             DIC            WAIC </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          -278.5           523.8           523.9 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Random effects:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>        Variance Std.Dev  lower.CI upper.CI</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp    0.01082  0.1040 0.0001219  0.05918</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__  0.02220  0.1490 0.0002627  0.12739</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site  0.24442  0.4944 0.0644002  0.67651</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|obs   0.02618  0.1618 0.0004221  0.12296</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 160; groups: sp, 20; site, 8</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>               Value Std.Error lower.CI upper.CI</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.43971   0.20867  0.01279  0.84925</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x           0.40606   0.06295  0.28239  0.52941</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-in"><span><span class="co"># }</span></span></span>
+</code></pre></div>
+    </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>
 

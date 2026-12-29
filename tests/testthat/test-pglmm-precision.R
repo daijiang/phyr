@@ -378,7 +378,7 @@ test_that("pglmm_iV() gives the inverse covariance matrix that is not stored any
     iV <- pglmm_iV(m)
     expect_equal(dim(iV), c(80L, 80L))
     expect_equal(iV, t(iV))
-    expect_equal(solve(t(m$X) %*% iV %*% m$X), as.matrix(m$B.cov), tolerance = 1e-6, ignore_attr = TRUE)
+    expect_equal(solve(t(m$X) %*% iV %*% m$X), as.matrix(m$B.cov.given), tolerance = 1e-6, ignore_attr = TRUE)
     expect_equal(phyr:::pglmm_iV_diag(m), diag(iV), tolerance = 1e-8)
   }
   for (m in fit_all(FALSE)) {
@@ -386,8 +386,8 @@ test_that("pglmm_iV() gives the inverse covariance matrix that is not stored any
     iV <- pglmm_iV(m)
     expect_equal(dim(iV), c(80L, 80L))
     expect_equal(iV, t(iV))
-    # the covariance matrix of fixed effects is the inverse of X' iV X
-    expect_equal(solve(t(m$X) %*% iV %*% m$X), as.matrix(m$B.cov), tolerance = 1e-6, ignore_attr = TRUE)
+    # the covariance matrix of fixed effects given the variances is the inverse of X' iV X
+    expect_equal(solve(t(m$X) %*% iV %*% m$X), as.matrix(m$B.cov.given), tolerance = 1e-6, ignore_attr = TRUE)
     # V built from the estimates and the structure of random terms
     V <- diag(phyr:::pglmm_V_diag_part(m))
     if (length(m$s2r)) {

@@ -32,6 +32,7 @@ bayes = TRUE. The vignette "Usage of pglmm()" has a table of them.'><meta proper
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
+    <li><a class="dropdown-item" href="../articles/trait-models.html">Phylogenetic signal and correlations of traits</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
@@ -103,12 +104,31 @@ cover, relative abundance), with the logit link, mean \(\mu\) and precision
 and \(Var(y) = \mu (1 - \mu) / (1 + \phi)\) (as
 <code>glmmTMB(family = beta_family())</code>, whose <code><a href="https://rdrr.io/r/stats/sigma.html" class="external-link">sigma()</a></code> is \(\phi\)).
 \(\phi\) is estimated with the other parameters (element <code>phi</code> of the fitted
-model). Responses of exactly 0 or 1 are not allowed: transform them (e.g.
-\((y (n - 1) + 0.5) / n\), Smithson and Verkuilen 2006), or
-use "betabinomial" for counts. Prior weights multiply the log density. With
+model). Responses of exactly 0 or 1 are not allowed: use "ordbeta", or
+"betabinomial" for numbers of successes out of trials. Prior weights multiply the log density. With
 <code>bayes = FALSE</code>, only with <code>method = "Laplace"</code>; with <code>bayes = TRUE</code>, with the
 beta likelihood of INLA, whose precision parameter is \(\phi\) (with INLA's prior,
 log-gamma(1, 0.1) on it).</p>
+<p>"ordbeta" is ordered beta regression (Kubinec 2023), for proportions that can be exactly 0
+or 1 (e.g. percent cover with absences), as <code>glmmTMB(family = ordbeta())</code>. One linear predictor \(\eta\) (logit link) and two cutpoints
+\(c_0 &lt; c_1\) give the probabilities of 0,
+\(1 - logit^{-1}(\eta - c_0)\), and of 1,
+\(logit^{-1}(\eta - c_1)\); the other values have the "beta" distribution with
+mean \(\mu = logit^{-1}(\eta)\) and precision \(\phi\). The elements
+<code>phi</code>, <code>cutzero</code> and <code>cutone</code> of the fitted model are their estimates.
+Without any 0 in the data, <code>cutzero</code> is <code>-Inf</code> (0 has a probability of zero), and
+without any 1, <code>cutone</code> is <code>Inf</code>; without both, it is the "beta" model.
+<code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> and <code>predict(type = "response")</code> give the mean of the response with its
+values of 0 and 1, and <code>predict(type = "conditional")</code> gives \(\mu\) (as
+<code>predict(type = "response")</code> of <code>glmmTMB</code>, version 1.1.15). The same effects apply to
+the presence and to the proportion where present: if they can differ, fit two models
+(e.g. "binomial" for the presence, and "beta" for the values above zero). With
+<code>bayes = FALSE</code>, only with <code>method = "Laplace"</code>; with <code>bayes = TRUE</code>, with the
+likelihood "obeta" of INLA, whose cutpoints are \(m - w\) and \(m + w\), with the
+priors \(m \sim N(0, 5^2)\) and \(w\) exponential with mean 10 (INLA's
+defaults are much narrower), and INLA's prior of \(\phi\), log-gamma(1, 0.1). If the response has only 0s or only 1s
+besides the values in between, the other cutpoint is infinite, and the one estimated has a prior
+with mean 0 and standard deviation 5.</p>
 <p>"zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and negative binomial
 distributions with zero inflation: \(y = 0\) with the probability <code>zi</code>, and from
 the count distribution with mean \(\mu\) (log link) otherwise, so that the mean of

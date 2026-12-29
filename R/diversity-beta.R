@@ -91,7 +91,7 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
   } else {
     SSii = vector("numeric", length(nsr))
     n1 = 2  # the number of n1 does not matter
-    for (n2 in 1:length(nsr)) {
+    for (n2 in seq_along(nsr)) {
       temp = array(0, reps)
       for (t in 1:reps) {
         rp = sample(n)
@@ -144,6 +144,32 @@ pcd_pool_tree = function(pool, tree) {
        psv = 1 - (sum(phy$edge.length * s[child]^2) - n) / (n * (n - 1)))
 }
 
+# The expected PSV of pcd_pred() by species richness: nsr and psv_bar in the same order
+# (psv_bar has the richness as names, which can be in another order than nsr if it was
+# changed), checked
+pcd_expected_psv = function(expectation) {
+  psv_bar = expectation$psv_bar
+  nsr = expectation$nsr
+  # (none for communities without species)
+  if (!is.numeric(psv_bar) || !is.numeric(nsr) || length(nsr) != length(psv_bar)) {
+    phyr_abort("`expectation` should be a result of pcd_pred(): psv_bar and nsr should have the same length.")
+  }
+  if (length(nsr) && !is.null(names(psv_bar))) {
+    i = match(as.character(nsr), names(psv_bar))
+    if (anyNA(i) || anyDuplicated(names(psv_bar))) {
+      phyr_abort("`expectation`: the names of psv_bar should be the numbers of species in nsr.")
+    }
+    psv_bar = psv_bar[i]
+  } else {
+    names(psv_bar) = as.character(nsr)
+  }
+  if (anyNA(nsr) || anyDuplicated(nsr) || any(nsr < 1 | nsr != round(nsr) | nsr > expectation$nsp_pool)) {
+    phyr_abort("`expectation`: nsr should be different numbers of species, from one to nsp_pool.")
+  }
+  if (!all(is.finite(psv_bar))) phyr_abort("`expectation`: psv_bar should not have missing or infinite values.")
+  list(nsr = nsr, psv_bar = psv_bar)
+}
+
 #' pairwise site phylogenetic community dissimilarity (PCD) within a community
 #'
 #' Calculate pairwise site PCD, users can specify expected values from \code{pcd_pred()}.
@@ -164,7 +190,10 @@ pcd_pool_tree = function(pool, tree) {
 #'   (e.g. \code{reps}).
 #' @return A list of \code{dist} objects: \code{PCD}, its compositional (\code{PCDc}) and
 #'   phylogenetic (\code{PCDp}) components (\code{PCD = PCDc * PCDp}), and the unstandardized
-#'   \code{D_pairwise} and the Sorensen dissimilarity \code{dsor_pairwise}.
+#'   \code{D_pairwise} and the Sorensen dissimilarity \code{dsor_pairwise}. For sites with the
+#'   same species, \code{PCD} and \code{PCDc} are 0 and \code{PCDp}, their ratio, is \code{NA}; all are
+#'   \code{NA} where they are not defined (\code{PCD} of two sites of one species each, or of two
+#'   sites with all the species of the pool).
 #' @references Ives, A. R., & Helmus, M. R. 2010. Phylogenetic metrics of community similarity. 
 #'   The American Naturalist, 176(5), E128-E142.
 #' @seealso \code{\link{phylo_beta}}, which also gives PCD, with PhyloSor and UniFrac
@@ -185,8 +214,9 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
     expectation = pcd_pred(comm_1 = comm, tree = tree, ...)
   }
   nsp_pool = expectation$nsp_pool
-  nsr = expectation$nsr
-  SSii = expectation$psv_bar
+  expected = pcd_expected_psv(expectation)
+  nsr = expected$nsr
+  SSii = expected$psv_bar
   SCii = expectation$psv_pool
   # the species of the communities must be in the pool of the expectation
   # (sp_pool; not in the results of pcd_pred() of phyr before 1.9.7)
@@ -274,14 +304,18 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
         # (two sites of one species each: 0 / 0, NA)
         D = if (n1 * SC11 + n2 * SC22 > 0) (n1 * SS11 + n2 * SS22)/(n1 * SC11 + n2 * SC22) else NA
 
+        # (sites with the same species: exactly zero, not rounding errors)
+        if (identical(pick1, pick2) && !is.na(D)) D = 0
+
         dsor = 1 - 2 * length(intersect(pick1, pick2))/(n1 + n2)
 
         pred.D = unname((n1 * SSii[as.character(n2)] + n2 * SSii[as.character(n1)])/(n1 * SCii + n2 * SCii))
         pred.dsor = 1 - 2 * n1 * n2/((n1 + n2) * nsp_pool)
 
-        PCD[i, j] = D/pred.D
-        PCDc[i, j] = dsor/pred.dsor
-        PCDp[i, j] = PCD[i, j]/PCDc[i, j]
+        ratio = function(a, b) if (is.na(a) || is.na(b) || abs(b) < 1e-12) NA_real_ else a/b
+        PCD[i, j] = ratio(D, pred.D)
+        PCDc[i, j] = ratio(dsor, pred.dsor)
+        PCDp[i, j] = ratio(PCD[i, j], PCDc[i, j])
         D_pairwise[i, j] = D
         dsor_pairwise[i, j] = dsor
       }
@@ -532,11 +566,11 @@ phylo_beta <- function(comm, tree, index = "phylosor", abundance = FALSE,
       if (!abundance) {
         # unweighted UniFrac has the Jaccard form, PhyloSor the Sorensen form
         x <- beta_from_shared(pres, if (idx == "unifrac") "jaccard" else "sorensen",
-                              pairwise, labs)
+                              pairwise, labs, total.only = !partition)
       } else if (idx == "phylosor") {
         # phylogenetic Bray-Curtis, on the abundances as given
-        x <- beta_from_shared(shared(dat$comm, FALSE), "sorensen", pairwise, labs)
-        names(x)[1:2] <- c("balanced", "gradient")
+        x <- beta_from_shared(shared(dat$comm, FALSE), "sorensen", pairwise, labs, total.only = !partition)
+        names(x)[names(x) != "total"] <- c("balanced", "gradient")
       } else if (!pairwise) {
         x <- list(total = NA_real_)   # weighted UniFrac: no multiple-site version
       } else {
@@ -544,7 +578,7 @@ phylo_beta <- function(comm, tree, index = "phylosor", abundance = FALSE,
         # abundances, without components
         tot <- rowSums(dat$comm[, dat$in_tree, drop = FALSE])
         sh <- shared(dat$comm / ifelse(tot > 0, tot, 1), FALSE)
-        x <- beta_from_shared(sh, "sorensen", pairwise, labs)["total"]
+        x <- beta_from_shared(sh, "sorensen", pairwise, labs, total.only = TRUE)["total"]
       }
       res[[idx]] <- x
     }
@@ -569,25 +603,29 @@ phylo_beta <- function(comm, tree, index = "phylosor", abundance = FALSE,
 
 # Turnover, nestedness and total dissimilarity, pairwise (dist objects with
 # labels labs) or multiple-site, from the result of beta_pd_cpp()
-beta_from_shared <- function(sh, family, pairwise, labs) {
+# Only the total with total.only (without the partition). The matrix is used once, for its lower
+# triangle: the other vectors have one value per pair.
+beta_from_shared <- function(sh, family, pairwise, labs, total.only = FALSE) {
   S <- sh$A
-  # branch length (weighted) of the row site not shared with the column site
-  B <- pmax(diag(S) - S, 0)
-  low <- lower.tri(S)
-  b_ij <- B[low]
-  b_ji <- t(B)[low]
-  mn <- pmin(b_ij, b_ji)
-  mx <- pmax(b_ij, b_ji)
+  n <- nrow(S)
+  own <- diag(S)
+  a <- S[lower.tri(S)]
+  # branch length (weighted) of each site of the pairs not shared with the other
+  b <- pmax(own[sequence((n - 1):0, from = seq_len(n) + 1)] - a, 0)
+  c <- pmax(rep.int(own, (n - 1):0) - a, 0)
   if (pairwise) {
-    lapply(beta_parts(family, S[low], mn, mx), function(v) {
+    parts <- if (total.only) {
+      list(total = (b + c) / (if (family == "sorensen") 2 * a + b + c else a + b + c))
+    } else {
+      beta_parts(family, a, pmin(b, c), pmax(b, c))
+    }
+    lapply(parts, function(v) {
       v[!is.finite(v)] <- NA
-      d <- matrix(0, nrow(S), ncol(S), dimnames = list(labs, labs))
-      d[low] <- v
-      new_dist(d)
+      structure(v, Labels = labs, Size = n, class = "dist", Diag = FALSE, Upper = FALSE)
     })
   } else {
     # multiple-site version (Baselga 2010, 2013; Leprieur et al. 2012)
-    x <- beta_parts(family, sh$multi, sum(mn), sum(mx))
+    x <- beta_parts(family, sh$multi, sum(pmin(b, c)), sum(pmax(b, c)))
     lapply(x, function(v) if (is.finite(v)) v else NA_real_)
   }
 }

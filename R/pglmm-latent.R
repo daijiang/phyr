@@ -198,6 +198,13 @@ pglmm_latent_gaussian <- function() {
   )
 }
 
+# The functions of the family, without the parameters that the response does not determine
+# (the cutpoints of ordered beta models without 0 or 1), as in the fit without factors
+pglmm_latent_spec <- function(family, Y) {
+  spec <- pglmm_family_spec(family)
+  if (is.null(spec$for_response)) spec else spec$for_response(Y)
+}
+
 # The number of records of each species, for the argument min.n of pglmm_latent()
 pglmm_latent_records <- function(base, species) {
   count <- function(x) as.vector(rowsum(as.numeric(x), as.integer(species)))
@@ -483,7 +490,7 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE) {
   # gaussian models: fitted to the response divided by the residual standard deviation without
   # factors (unit.y), so that the starting values and the priors do not depend on its units
   unit.y <- if (gaussian) sqrt(as.numeric(base$s2resid)) else 1
-  spec <- if (gaussian) pglmm_latent_gaussian() else pglmm_family_spec(base$family)
+  spec <- if (gaussian) pglmm_latent_gaussian() else pglmm_latent_spec(base$family, base$Y)
   has.obs <- isTRUE(base$sparse$has.obs)
   scaling <- pglmm_x_cond(base$X)
   X <- base$X %*% scaling$A
@@ -846,7 +853,11 @@ predict.pglmm_latent <- function(object, newdata = NULL, type = c("link", "respo
     part <- rowSums(object$loadings[sp, , drop = FALSE] * object$scores[site, , drop = FALSE])
     eta <- eta + ifelse(is.na(site) | no.loadings, 0, part)
   }
-  if (type == "link" || !is.null(object$s2resid)) eta else pglmm_family_spec(object$family)$linkinv(eta)
+  if (type == "link" || !is.null(object$s2resid)) return(eta)
+  spec <- pglmm_latent_spec(object$family, object$base$Y)
+  mu <- spec$linkinv(eta)
+  # (e.g. ordered beta models: the mean also depends on the cutpoints)
+  if (is.null(spec$response)) mu else spec$response(mu, spec$disp$value(object$phi))
 }
 
 #' @export

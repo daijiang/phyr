@@ -599,54 +599,35 @@ pglmm_field_optim_joint <- function(setup, fields, field.par, scale.factors, pai
        field.par = par)
 }
 
-# The covariance matrix of the fixed effects of a gaussian model with fields
-# that comes from the uncertainty of the parameters psi (the standard deviations
-# theta, relative to the residual one, and those of the fields, par), to be
-# added to that given psi: J V J', with V the inverse of the Hessian of minus
-# the (restricted) log-likelihood profiled over the residual variance, and
-# J = d b / d psi, as the Laplace code (pglmm_laplace_reml_cov()), sdmTMB and
-# glmmTMB: the standard errors given psi were up to 1.4% smaller than those of
-# sdmTMB. Both are from central differences of the analytic gradient and of b.
-# The parameters at zero or at their bounds are left out. NULL if the Hessian
-# is not positive definite.
-pglmm_field_bcov <- function(setup, fields, theta, par, scale.factors, REML) {
+# W and D (see pglmm_add_par_cov()) of a gaussian model, for the parameters psi (the standard deviations theta, relative to the
+# residual one, and those of the fields, par), see pglmm_par_cov(); the residual variance is
+# profiled out (b does not depend on it). The parameters at zero or at their bounds
+# are left out. NULL if the Hessian is not positive definite.
+pglmm_sparse_par_cov <- function(setup, fields, theta, par, scale.factors, REML) {
   n.terms <- length(theta)
-  field.par <- pglmm_field_par(fields)
-  unit <- 1 / sqrt(scale.factors)
-  on <- theta * sqrt(scale.factors) > 1e-4
-  used <- vapply(pglmm_field_vars(fields, 0L), pglmm_field_defined, TRUE, on = on)
-  keep <- c(which(on), if (length(par)) {
-    n.terms + which(par > field.par$lower + 1e-3 & par < field.par$upper - 1e-3 & used)
-  })
   p <- setup$p
-  if (!length(keep)) return(list(cov = matrix(0, p, p), scaled = matrix(0, p, p)))
+  on <- theta * sqrt(scale.factors) > 1e-4
+  keep <- which(on)
+  if (length(par)) {
+    field.par <- pglmm_field_par(fields)
+    used <- vapply(pglmm_field_vars(fields, 0L), pglmm_field_defined, TRUE, on = on)
+    keep <- c(keep, n.terms + which(par > field.par$lower + 1e-3 & par < field.par$upper - 1e-3 & used))
+  }
   psi <- unname(c(theta, par))
+  if (!length(keep)) return(list(psi = psi, keep = keep, h = numeric(0), W = matrix(0, 0, 0), D = matrix(0, p, 0)))
   at <- function(x) {
     th <- x[seq_len(n.terms)]
     updated <- if (length(par)) pglmm_field_update(setup, fields, x[-seq_len(n.terms)]) else list(setup = setup, fields = fields)
     evaluation <- pglmm_sparse_eval(th, updated$setup)
-    Minv <- pglmm_field_Minv(evaluation$L, updated$setup, updated$fields)
+    Minv <- if (length(fields)) pglmm_field_Minv(evaluation$L, updated$setup, updated$fields)
     g <- c(pglmm_sparse_LL_grad(th, updated$setup, evaluation, REML, Minv.ia = Minv$ia),
            if (length(par)) pglmm_field_LL_grad(updated$setup, updated$fields, evaluation, REML, Minv.fields = Minv$fields))
-    list(g = g[keep], b = as.vector(evaluation$B), bs = as.vector(evaluation$Bs))
+    list(g = g[keep], b = as.vector(evaluation$Bs))
   }
-  h <- 1e-4 * pmax(abs(psi), c(unit, rep(1, length(par))))[keep]
-  hess <- matrix(0, length(keep), length(keep))
-  J <- Js <- matrix(0, p, length(keep))
-  for (i in seq_along(keep)) {
-    step <- replace(numeric(length(psi)), keep[i], h[i])
-    side <- tryCatch(list(at(psi + step), at(psi - step)), error = function(e) NULL)
-    if (is.null(side)) return(NULL)
-    hess[, i] <- (side[[1]]$g - side[[2]]$g) / (2 * h[i])
-    J[, i] <- (side[[1]]$b - side[[2]]$b) / (2 * h[i])
-    Js[, i] <- (side[[1]]$bs - side[[2]]$bs) / (2 * h[i])
-  }
-  # (scaled, for its inversion)
-  d <- 1 / sqrt(abs(diag(hess)))
-  V <- tryCatch(solve((hess + t(hess)) / 2 * tcrossprod(d)) * tcrossprod(d), error = function(e) NULL)
-  if (is.null(V) || any(!is.finite(V)) || any(diag(V) <= 0)) return(NULL)
-  # (for the coefficients of X, and of the centred and scaled X)
-  list(cov = J %*% V %*% t(J), scaled = Js %*% V %*% t(Js))
+  h <- 1e-4 * pmax(abs(psi), c(1 / sqrt(scale.factors), rep(1, length(par))))[keep]
+  par.cov <- pglmm_par_cov(at, psi, keep, h)
+  if (is.null(par.cov)) return(NULL)
+  list(psi = psi, keep = keep, h = unname(h), W = par.cov$W, D = par.cov$J$b)
 }
 
 # The profile optimization of pglmm_field_gaussian_optim() (derivative-free
@@ -864,9 +845,10 @@ pglmm_field_keep <- function(fields, reduced = FALSE) {
 pglmm_field_fit_terms <- function(object, lazy = FALSE) {
   rt <- Filter(function(t) isTRUE(t$nested), object$re_terms)
   repul <- unlist(lapply(rt, function(t) t$repulsion[t$phy]))
-  pglmm_sparse_terms(object$formula_original, object$data, object$cov_ranef,
-                     standardize_cov = object$standardize_cov,
-                     repulsion = if (length(repul)) repul else FALSE, lazy = lazy)$terms
+  terms <- pglmm_sparse_terms(object$formula_original, object$data, object$cov_ranef,
+                              standardize_cov = object$standardize_cov,
+                              repulsion = if (length(repul)) repul else FALSE, lazy = lazy)$terms
+  pglmm_cor_terms(terms, object$sparse$cor.basis)
 }
 
 # The covariance matrices of the observations of the spatial and temporal

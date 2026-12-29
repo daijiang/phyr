@@ -81,21 +81,19 @@ predict(
   With the random effects (`re.form = NULL`, models fitted with the
   sparse code or `method = "Laplace"`), they are the standard errors of
   prediction of the fixed and random effects together (from the mixed
-  model equations, conditional on the estimated variances, as for the
-  conditional modes of
-  [`ranef()`](https://daijiang.github.io/phyr/reference/ranef.md)); a
-  level of a random term without phylogeny that is not in the data
-  (`allow.new.levels = TRUE`) adds the variance of the term, as does a
-  new site of `(1 | sp__@site)` for a species of the phylogeny, and
-  other new levels give `NA`. With `type = "response"`, the standard
-  errors are on the scale of the response (delta method; for
-  zero-inflated models, they include the uncertainty of zi and its
-  covariance with the fixed effects, as `glmmTMB`). With
-  `newdata = NULL`, the predictions are those of the rows of the data
-  used for the fit (the same as without `se.fit`, with the estimates of
-  the observation-level term `1|obs` of binomial and poisson models),
-  and the standard errors leave out the uncertainty of the estimates of
-  `1|obs`.
+  model equations), with the uncertainty of the estimated variances and
+  other parameters, as those of `glmmTMB`; a level of a random term
+  without phylogeny that is not in the data (`allow.new.levels = TRUE`)
+  adds the variance of the term, as does a new site of `(1 | sp__@site)`
+  for a species of the phylogeny, and other new levels give `NA`. With
+  `type = "response"`, the standard errors are on the scale of the
+  response (delta method; for zero-inflated models, they include the
+  uncertainty of zi and its covariance with the fixed effects, as
+  `glmmTMB`). With `newdata = NULL`, the predictions are those of the
+  rows of the data used for the fit (the same as without `se.fit`, with
+  the estimates of the observation-level term `1|obs` of binomial and
+  poisson models), and the standard errors leave out the uncertainty of
+  the estimates of `1|obs`.
 
 - interval:
 
@@ -337,9 +335,9 @@ predict(fit_pa, newdata = newdat, re.form = NA, se.fit = TRUE)
 #> 
 predict(fit_pa, newdata = newdat, type = "response", interval = "confidence")
 #>       Y_hat     lower     upper
-#> 1 0.3457004 0.1673849 0.5813432
-#> 2 0.4706441 0.2726181 0.6783636
-#> 3 0.4033581 0.1855731 0.6673116
+#> 1 0.3457004 0.1620966 0.5906673
+#> 2 0.4706441 0.2623426 0.6896985
+#> 3 0.4033581 0.1847675 0.6684960
 
 # bayes = TRUE: posterior standard deviations and credible intervals
 # \donttest{
@@ -352,18 +350,18 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
 }
 #>       Y_hat     lower     upper
-#> 1 0.3167492 0.1302397 0.5674110
-#> 2 0.4901941 0.2637495 0.7375431
-#> 3 0.3725874 0.1259044 0.6840723
+#> 1 0.3167501 0.1302354 0.5674080
+#> 2 0.4901946 0.2637475 0.7375376
+#> 3 0.3725886 0.1259039 0.6840698
 #> $fit
 #>        Y_hat
-#> 1 -1.8267957
-#> 2 -1.2709334
-#> 3 -0.7150712
+#> 1 -1.8268012
+#> 2 -1.2709379
+#> 3 -0.7150747
 #> 
 #> $se.fit
 #>         1         2         3 
-#> 0.5119738 0.4409740 0.5482060 
+#> 0.5119778 0.4409788 0.5482094 
 #> 
 # }
 ```

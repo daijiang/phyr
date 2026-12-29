@@ -94,7 +94,7 @@ names(fit$ss)
 #> [1] "1|sp"     "1|sp__"   "1|site"   "residual"
 pglmm_profile_LRT(fit, re.number = 2)
 #> $LR
-#> [1] 4.604317e-11
+#> [1] 3.774403e-11
 #> 
 #> $df
 #> [1] 1

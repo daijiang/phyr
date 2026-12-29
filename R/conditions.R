@@ -50,16 +50,32 @@ phyr_symbol <- function(text, symbol, color) {
 }
 
 # Are colors used in the conditions? options(phyr.color = TRUE or FALSE), or
-# by default where cli (if installed) finds that stderr() supports them; not in
+# by default where stderr() supports them (phyr_stderr_colors()); not in
 # documents (knitr sets the first option, pkgdown the variable IN_PKGDOWN, with
-# colors turned on in cli) or with the variable NO_COLOR.
+# colors turned on) or with the variable NO_COLOR.
 phyr_use_color <- function() {
   choice <- getOption("phyr.color")
   if (isTRUE(choice) || isFALSE(choice)) return(choice)
   if (isTRUE(getOption("knitr.in.progress")) || nzchar(Sys.getenv("IN_PKGDOWN")) ||
-      nzchar(Sys.getenv("NO_COLOR")) || !requireNamespace("cli", quietly = TRUE)) return(FALSE)
+      nzchar(Sys.getenv("NO_COLOR"))) return(FALSE)
   # (a problem with the colors must not replace the condition)
-  isTRUE(tryCatch(cli::num_ansi_colors("stderr") > 1, error = function(e) FALSE))
+  isTRUE(tryCatch(phyr_stderr_colors(), error = function(e) FALSE))
+}
+
+# Whether the messages are shown where colors are supported: the number of colors set for the
+# package cli, if any (testthat sets it to 1), the console of RStudio, or a terminal
+phyr_stderr_colors <- function() {
+  n <- getOption("cli.num_colors")
+  if (!is.null(n)) return(n > 1)
+  if (sink.number("message") != 2) return(FALSE)
+  if (.Platform$GUI == "RStudio") {
+    return(suppressWarnings(as.integer(Sys.getenv("RSTUDIO_CONSOLE_COLOR", "0"))) > 1)
+  }
+  if (!isatty(stderr())) return(FALSE)
+  if (.Platform$OS.type == "windows") {
+    return(nzchar(Sys.getenv("WT_SESSION")) || Sys.getenv("ConEmuANSI") == "ON" || grepl("color|xterm", Sys.getenv("TERM")))
+  }
+  !Sys.getenv("TERM") %in% c("", "dumb")
 }
 
 # The call shown with errors and warnings: the outermost function of phyr on

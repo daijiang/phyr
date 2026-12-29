@@ -159,6 +159,28 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// family_ordbeta_cpp
+List family_ordbeta_cpp(const NumericVector& eta, double P, double cut0, double cut1, bool has0, bool has1, double log_gap, const NumericVector& y, const NumericVector& ly, const NumericVector& l1y, const NumericVector& wt, bool dphi);
+RcppExport SEXP _phyr_family_ordbeta_cpp(SEXP etaSEXP, SEXP PSEXP, SEXP cut0SEXP, SEXP cut1SEXP, SEXP has0SEXP, SEXP has1SEXP, SEXP log_gapSEXP, SEXP ySEXP, SEXP lySEXP, SEXP l1ySEXP, SEXP wtSEXP, SEXP dphiSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< double >::type P(PSEXP);
+    Rcpp::traits::input_parameter< double >::type cut0(cut0SEXP);
+    Rcpp::traits::input_parameter< double >::type cut1(cut1SEXP);
+    Rcpp::traits::input_parameter< bool >::type has0(has0SEXP);
+    Rcpp::traits::input_parameter< bool >::type has1(has1SEXP);
+    Rcpp::traits::input_parameter< double >::type log_gap(log_gapSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type ly(lySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type l1y(l1ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< bool >::type dphi(dphiSEXP);
+    rcpp_result_gen = Rcpp::wrap(family_ordbeta_cpp(eta, P, cut0, cut1, has0, has1, log_gap, y, ly, l1y, wt, dphi));
+    return rcpp_result_gen;
+END_RCPP
+}
 // family_betabinomial_cpp
 List family_betabinomial_cpp(const NumericVector& eta, double P, const NumericVector& y, const NumericVector& nf, bool sums, bool dphi);
 RcppExport SEXP _phyr_family_betabinomial_cpp(SEXP etaSEXP, SEXP PSEXP, SEXP ySEXP, SEXP nfSEXP, SEXP sumsSEXP, SEXP dphiSEXP) {
@@ -172,6 +194,20 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type sums(sumsSEXP);
     Rcpp::traits::input_parameter< bool >::type dphi(dphiSEXP);
     rcpp_result_gen = Rcpp::wrap(family_betabinomial_cpp(eta, P, y, nf, sums, dphi));
+    return rcpp_result_gen;
+END_RCPP
+}
+// family_binomial_cpp
+List family_binomial_cpp(const NumericVector& eta, const NumericVector& y, const NumericVector& nf, int link);
+RcppExport SEXP _phyr_family_binomial_cpp(SEXP etaSEXP, SEXP ySEXP, SEXP nfSEXP, SEXP linkSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type nf(nfSEXP);
+    Rcpp::traits::input_parameter< int >::type link(linkSEXP);
+    rcpp_result_gen = Rcpp::wrap(family_binomial_cpp(eta, y, nf, link));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -249,19 +285,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< double >::type s2(s2SEXP);
     Rcpp::traits::input_parameter< double >::type fineness(finenessSEXP);
     rcpp_result_gen = Rcpp::wrap(family_zi_obs_cpp(kind, eta, y, size, lzi, l1zi, ldz, wt, s2, fineness));
-    return rcpp_result_gen;
-END_RCPP
-}
-// family_probit_cpp
-List family_probit_cpp(const NumericVector& eta, const NumericVector& y, const NumericVector& size);
-RcppExport SEXP _phyr_family_probit_cpp(SEXP etaSEXP, SEXP ySEXP, SEXP sizeSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
-    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
-    Rcpp::traits::input_parameter< const NumericVector& >::type size(sizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(family_probit_cpp(eta, y, size));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -368,24 +391,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// pglmm_iV_logdetV_cpp
-List pglmm_iV_logdetV_cpp(NumericVector par, arma::vec mu, const arma::sp_mat& Zt, const arma::sp_mat& St, const List& nested, bool logdet, const std::string family, arma::vec totalSize);
-RcppExport SEXP _phyr_pglmm_iV_logdetV_cpp(SEXP parSEXP, SEXP muSEXP, SEXP ZtSEXP, SEXP StSEXP, SEXP nestedSEXP, SEXP logdetSEXP, SEXP familySEXP, SEXP totalSizeSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type par(parSEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type mu(muSEXP);
-    Rcpp::traits::input_parameter< const arma::sp_mat& >::type Zt(ZtSEXP);
-    Rcpp::traits::input_parameter< const arma::sp_mat& >::type St(StSEXP);
-    Rcpp::traits::input_parameter< const List& >::type nested(nestedSEXP);
-    Rcpp::traits::input_parameter< bool >::type logdet(logdetSEXP);
-    Rcpp::traits::input_parameter< const std::string >::type family(familySEXP);
-    Rcpp::traits::input_parameter< arma::vec >::type totalSize(totalSizeSEXP);
-    rcpp_result_gen = Rcpp::wrap(pglmm_iV_logdetV_cpp(par, mu, Zt, St, nested, logdet, family, totalSize));
-    return rcpp_result_gen;
-END_RCPP
-}
 // pglmm_V
 arma::sp_mat pglmm_V(NumericVector par, const arma::sp_mat& Zt, const arma::sp_mat& St, arma::vec mu, const List& nested, bool missing_mu, const std::string family, arma::vec totalSize);
 RcppExport SEXP _phyr_pglmm_V(SEXP parSEXP, SEXP ZtSEXP, SEXP StSEXP, SEXP muSEXP, SEXP nestedSEXP, SEXP missing_muSEXP, SEXP familySEXP, SEXP totalSizeSEXP) {
@@ -454,17 +459,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// sexp_type
-int sexp_type(SEXP x);
-RcppExport SEXP _phyr_sexp_type(SEXP xSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< SEXP >::type x(xSEXP);
-    rcpp_result_gen = Rcpp::wrap(sexp_type(x));
-    return rcpp_result_gen;
-END_RCPP
-}
 // pglmm_internal_q_cpp
 List pglmm_internal_q_cpp(const arma::mat& X, const arma::vec& Y, const arma::sp_mat& Zt, const arma::sp_mat& St, const List& nested, const bool REML, const int maxit, const double reltol, const double tol_pql, const double maxit_pql, const std::string optimizer, arma::mat B_init, arma::vec ss, const std::string family, arma::vec totalSize);
 RcppExport SEXP _phyr_pglmm_internal_q_cpp(SEXP XSEXP, SEXP YSEXP, SEXP ZtSEXP, SEXP StSEXP, SEXP nestedSEXP, SEXP REMLSEXP, SEXP maxitSEXP, SEXP reltolSEXP, SEXP tol_pqlSEXP, SEXP maxit_pqlSEXP, SEXP optimizerSEXP, SEXP B_initSEXP, SEXP ssSEXP, SEXP familySEXP, SEXP totalSizeSEXP) {
@@ -490,18 +484,6 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
-// pglmm_gaussian_predict
-arma::vec pglmm_gaussian_predict(const arma::mat& iV, const arma::mat& H);
-RcppExport SEXP _phyr_pglmm_gaussian_predict(SEXP iVSEXP, SEXP HSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const arma::mat& >::type iV(iVSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type H(HSEXP);
-    rcpp_result_gen = Rcpp::wrap(pglmm_gaussian_predict(iV, H));
-    return rcpp_result_gen;
-END_RCPP
-}
 // pglmm_gaussian_LL_cpp
 double pglmm_gaussian_LL_cpp(NumericVector par, const arma::mat& X, const arma::vec& Y, const arma::sp_mat& Zt, const arma::sp_mat& St, const List& nested, bool REML, bool verbose);
 RcppExport SEXP _phyr_pglmm_gaussian_LL_cpp(SEXP parSEXP, SEXP XSEXP, SEXP YSEXP, SEXP ZtSEXP, SEXP StSEXP, SEXP nestedSEXP, SEXP REMLSEXP, SEXP verboseSEXP) {
@@ -517,23 +499,6 @@ BEGIN_RCPP
     Rcpp::traits::input_parameter< bool >::type REML(REMLSEXP);
     Rcpp::traits::input_parameter< bool >::type verbose(verboseSEXP);
     rcpp_result_gen = Rcpp::wrap(pglmm_gaussian_LL_cpp(par, X, Y, Zt, St, nested, REML, verbose));
-    return rcpp_result_gen;
-END_RCPP
-}
-// pglmm_gaussian_LL_calc_cpp
-List pglmm_gaussian_LL_calc_cpp(NumericVector par, const arma::mat& X, const arma::vec& Y, const arma::sp_mat& Zt, const arma::sp_mat& St, const List& nested, bool REML);
-RcppExport SEXP _phyr_pglmm_gaussian_LL_calc_cpp(SEXP parSEXP, SEXP XSEXP, SEXP YSEXP, SEXP ZtSEXP, SEXP StSEXP, SEXP nestedSEXP, SEXP REMLSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< NumericVector >::type par(parSEXP);
-    Rcpp::traits::input_parameter< const arma::mat& >::type X(XSEXP);
-    Rcpp::traits::input_parameter< const arma::vec& >::type Y(YSEXP);
-    Rcpp::traits::input_parameter< const arma::sp_mat& >::type Zt(ZtSEXP);
-    Rcpp::traits::input_parameter< const arma::sp_mat& >::type St(StSEXP);
-    Rcpp::traits::input_parameter< const List& >::type nested(nestedSEXP);
-    Rcpp::traits::input_parameter< bool >::type REML(REMLSEXP);
-    rcpp_result_gen = Rcpp::wrap(pglmm_gaussian_LL_calc_cpp(par, X, Y, Zt, St, nested, REML));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -909,27 +874,24 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_organize_boots", (DL_FUNC) &_phyr_organize_boots, 1},
     {"_phyr_gammas_cpp", (DL_FUNC) &_phyr_gammas_cpp, 1},
     {"_phyr_family_beta_cpp", (DL_FUNC) &_phyr_family_beta_cpp, 6},
+    {"_phyr_family_ordbeta_cpp", (DL_FUNC) &_phyr_family_ordbeta_cpp, 12},
     {"_phyr_family_betabinomial_cpp", (DL_FUNC) &_phyr_family_betabinomial_cpp, 6},
+    {"_phyr_family_binomial_cpp", (DL_FUNC) &_phyr_family_binomial_cpp, 4},
     {"_phyr_family_nbinomial_cpp", (DL_FUNC) &_phyr_family_nbinomial_cpp, 5},
     {"_phyr_family_zeros_cpp", (DL_FUNC) &_phyr_family_zeros_cpp, 11},
     {"_phyr_family_zeros_dphi_cpp", (DL_FUNC) &_phyr_family_zeros_dphi_cpp, 11},
     {"_phyr_family_zi_obs_cpp", (DL_FUNC) &_phyr_family_zi_obs_cpp, 10},
-    {"_phyr_family_probit_cpp", (DL_FUNC) &_phyr_family_probit_cpp, 3},
     {"_phyr_predict_cpp", (DL_FUNC) &_phyr_predict_cpp, 4},
     {"_phyr_predict_tree_cpp", (DL_FUNC) &_phyr_predict_tree_cpp, 8},
     {"_phyr_pcd2_loop", (DL_FUNC) &_phyr_pcd2_loop, 7},
     {"_phyr_pd_cpp", (DL_FUNC) &_phyr_pd_cpp, 9},
     {"_phyr_beta_pd_cpp", (DL_FUNC) &_phyr_beta_pd_cpp, 8},
     {"_phyr_pe_cpp", (DL_FUNC) &_phyr_pe_cpp, 7},
-    {"_phyr_pglmm_iV_logdetV_cpp", (DL_FUNC) &_phyr_pglmm_iV_logdetV_cpp, 8},
     {"_phyr_pglmm_V", (DL_FUNC) &_phyr_pglmm_V, 8},
     {"_phyr_pglmm_LL_cpp", (DL_FUNC) &_phyr_pglmm_LL_cpp, 11},
     {"_phyr_pglmm_internal_cpp", (DL_FUNC) &_phyr_pglmm_internal_cpp, 19},
-    {"_phyr_sexp_type", (DL_FUNC) &_phyr_sexp_type, 1},
     {"_phyr_pglmm_internal_q_cpp", (DL_FUNC) &_phyr_pglmm_internal_q_cpp, 15},
-    {"_phyr_pglmm_gaussian_predict", (DL_FUNC) &_phyr_pglmm_gaussian_predict, 2},
     {"_phyr_pglmm_gaussian_LL_cpp", (DL_FUNC) &_phyr_pglmm_gaussian_LL_cpp, 8},
-    {"_phyr_pglmm_gaussian_LL_calc_cpp", (DL_FUNC) &_phyr_pglmm_gaussian_LL_calc_cpp, 7},
     {"_phyr_pglmm_gaussian_internal_cpp", (DL_FUNC) &_phyr_pglmm_gaussian_internal_cpp, 15},
     {"_phyr_cov2cor_cpp", (DL_FUNC) &_phyr_cov2cor_cpp, 1},
     {"_phyr_comm_cov_stats_cpp", (DL_FUNC) &_phyr_comm_cov_stats_cpp, 5},

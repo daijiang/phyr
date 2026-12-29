@@ -40,6 +40,7 @@ tips."><meta property="og:image" content="https://daijiang.github.io/phyr/logo.p
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
+    <li><a class="dropdown-item" href="../articles/trait-models.html">Phylogenetic signal and correlations of traits</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
@@ -167,6 +168,10 @@ with the same trait value), the likelihood increases without limit as \(\sigma^2
 goes to zero, and has no maximum: a warning says so, the estimates are those of the
 highest local maximum, and the test of lambda is not done (<code>logL0</code>, <code>LR</code> and
 <code>P</code> are <code>NA</code>).</p>
+<p>Without <code>se</code>, there is no maximum either when the closest species of an ultrametric
+tree have the same value: the likelihood increases without limit as \(\lambda\) goes to
+its largest value. The highest local maximum below it is used; if there is none, a warning
+says so, and the results are those of a lambda close to the largest one.</p>
 <p>The P-value for lambda is that of a chi-square distribution with one degree of
 freedom, as in <code><a href="https://rdrr.io/pkg/phytools/man/phylosig.html" class="external-link">phytools::phylosig()</a></code>. As lambda = 0 is at the limit of
 its range, it is conservative (about twice that of the mixture of

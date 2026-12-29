@@ -28,6 +28,7 @@
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
+    <li><a class="dropdown-item" href="../articles/trait-models.html">Phylogenetic signal and correlations of traits</a></li>
     <li><a class="dropdown-item" href="../articles/phylo-diversity.html">Phylogenetic diversity: alpha and beta</a></li>
     <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance benchmark</a></li>
   </ul></li>
@@ -96,7 +97,10 @@ from <code>comm</code> with <code><a href="pcd_pred.html">pcd_pred()</a></code>.
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A list of <code>dist</code> objects: <code>PCD</code>, its compositional (<code>PCDc</code>) and
 phylogenetic (<code>PCDp</code>) components (<code>PCD = PCDc * PCDp</code>), and the unstandardized
-<code>D_pairwise</code> and the Sorensen dissimilarity <code>dsor_pairwise</code>.</p>
+<code>D_pairwise</code> and the Sorensen dissimilarity <code>dsor_pairwise</code>. For sites with the
+same species, <code>PCD</code> and <code>PCDc</code> are 0 and <code>PCDp</code>, their ratio, is <code>NA</code>; all are
+<code>NA</code> where they are not defined (<code>PCD</code> of two sites of one species each, or of two
+sites with all the species of the pool).</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>

@@ -55,6 +55,11 @@
 #' highest local maximum, and the test of lambda is not done (\code{logL0}, \code{LR} and
 #' \code{P} are \code{NA}).
 #'
+#' Without \code{se}, there is no maximum either when the closest species of an ultrametric
+#' tree have the same value: the likelihood increases without limit as \eqn{\lambda} goes to
+#' its largest value. The highest local maximum below it is used; if there is none, a warning
+#' says so, and the results are those of a lambda close to the largest one.
+#'
 #' The P-value for lambda is that of a chi-square distribution with one degree of
 #' freedom, as in \code{phytools::phylosig()}. As lambda = 0 is at the limit of
 #' its range, it is conservative (about twice that of the mixture of
@@ -251,6 +256,8 @@ ps_prepare <- function(x, phy, se) {
       names(se) <- names(x)
     }
     if (!all(names(x) %in% names(se))) phyr_abort("se is missing values for some species in x.")
+    dup <- unique(names(se)[duplicated(names(se)) & names(se) %in% names(x)])
+    if (length(dup)) phyr_abort("se has more than one value for some species: ", ps_some(dup), ".")
     se <- se[names(x)]
     if (any(is.na(se) & !is.na(x))) phyr_abort("se has NA values.")
     if (any(se < 0, na.rm = TRUE)) phyr_abort("se should be non-negative.")
@@ -288,7 +295,7 @@ ps_prepare <- function(x, phy, se) {
   n <- length(phy$tip.label)
   if (n < 3) phyr_abort("at least 3 species are needed.")
   # (constant up to rounding errors, whose signal was reported)
-  if (diff(range(x)) <= 1e-12 * max(abs(x))) {
+  if (diff(range(x)) <= ps_same * max(abs(x))) {
     phyr_abort("x has the same value (", signif(x[[1]], 6), ") for all species, so it has no variation to measure ",
                "the phylogenetic signal of.")
   }
@@ -316,9 +323,26 @@ ps_prepare <- function(x, phy, se) {
     n = n, nnode = phy$Nnode, y = y, se2 = se2, h = h,
     has_se = any(se2 > 0),
     unbounded = ps_unbounded(y, se2, max(abs(x))),
-    max_lambda = max_lambda, tips = phy$tip.label
+    max_lambda = max_lambda, tips = phy$tip.label,
+    tied = ultrametric && max_inner > 0 && ps_tied(phy, dep, max_inner, y, se2)
   )
 }
+
+# Whether the likelihood increases without limit as lambda goes to its largest value: the
+# covariance matrix is then singular, with zero variance for the contrasts of the closest
+# species, those of the deepest nodes. This is so when they have the same value, without
+# measurement error; otherwise, the likelihood goes to zero.
+ps_tied <- function(phy, dep, max_inner, y, se2) {
+  n <- length(phy$tip.label)
+  deepest <- n + which(dep[-(1:n)] >= max_inner * (1 - 1e-12))
+  all(vapply(split(phy$edge[, 2], phy$edge[, 1])[as.character(deepest)], function(tips) {
+    all(tips <= n) && all(se2[tips] == 0) && all(y[tips] == y[tips[1]])
+  }, TRUE))
+}
+
+# Values whose relative difference is at most this are the same, up to the rounding
+# errors of their calculation
+ps_same <- 64 * .Machine$double.eps
 
 # Whether the likelihood of V = sig2 V1 + diag(se2) increases without limit as
 # sig2 goes to zero: the mean can then be the value of the species without
@@ -326,7 +350,7 @@ ps_prepare <- function(x, phy, se) {
 # of zero and variances that go to zero.
 ps_unbounded <- function(y, se2, size) {
   exact <- se2 == 0
-  any(exact) && !all(exact) && diff(range(y[exact])) <= 1e-12 * size
+  any(exact) && !all(exact) && diff(range(y[exact])) <= ps_same * size
 }
 
 ps_warn_unbounded <- function(exact) {
@@ -425,7 +449,9 @@ ps_lambda <- function(pr, test) {
   prof <- function(lambda) ps_profile_sig2(pr, s1 = lambda, d1 = (1 - lambda) * h)
   # the grid includes the maximum lambda itself, where the estimate often lands
   # when signal is strong; if V is singular there, the likelihood is -Inf
-  grid <- seq(0, pr$max_lambda, length.out = 21)
+  # (without a maximum there, see ps_tied(): only the maxima below it)
+  top <- if (pr$tied) pr$max_lambda * (1 - 1e-6) else pr$max_lambda
+  grid <- seq(0, top, length.out = 21)
   gl <- vapply(grid, function(l) prof(l)[1], numeric(1))
   if (all(gl == -Inf)) {
     if (pr$unbounded) ps_no_maximum()
@@ -437,26 +463,71 @@ ps_lambda <- function(pr, test) {
                                         ps_some(zero), "). Give their standard errors (se), or",
                                         " fix the branch lengths") else "", ".")
   }
-  i <- which.max(gl)
-  lo <- grid[max(i - 1, 1)]
-  hi <- grid[min(i + 1, length(grid))]
   # (a large finite value where V is not a covariance, instead of Inf, which
   # optimise() warns about)
-  fit <- stats::optimise(function(l) {
-    ll <- prof(l)[1]
-    if (is.finite(ll)) -ll else .Machine$double.xmax
-  }, interval = c(lo, hi), tol = 1e-10)
-  # (not if equal: with sig2 = 0, the likelihood does not depend on lambda, and
-  # the first value of the grid, 0, is kept)
-  if (-fit$objective > gl[i]) {
-    lambda <- fit$minimum
-  } else {
-    lambda <- grid[i]
+  minimize <- function(f, interval, tol) {
+    stats::optimise(function(z) {
+      ll <- f(z)
+      if (is.finite(ll)) -ll else .Machine$double.xmax
+    }, interval = interval, tol = tol)
+  }
+  # each local maximum of the grid is refined, and the best is kept (not if
+  # equal: with sig2 = 0, the likelihood does not depend on lambda, and the first value
+  # of the grid, 0, is kept)
+  k <- length(grid)
+  best.value <- max(gl)
+  lambda <- grid[which.max(gl)]
+  peaks <- which(is.finite(gl) & gl >= c(-Inf, gl[-k]) & gl >= c(gl[-1], -Inf))
+  # (a flat likelihood is one peak)
+  if (length(peaks) > 1) peaks <- peaks[c(TRUE, diff(peaks) > 1 | diff(gl[peaks]) != 0)]
+  if (pr$tied) {
+    peaks <- setdiff(peaks, k)
+    if (length(peaks)) {
+      best.value <- max(gl[peaks])
+      lambda <- grid[peaks[which.max(gl[peaks])]]
+    } else {
+      phyr_warn("The likelihood has no maximum: it increases without limit as lambda goes to its largest value, ",
+                signif(pr$max_lambda, 6), ", because the closest species have the same value, without ",
+                "measurement error. The log-likelihood and the test are those of a lambda close to it. Give ",
+                "the standard errors of the values (se), if they are known.")
+    }
+  }
+  for (i in peaks) {
+    fit <- minimize(function(l) prof(l)[1], grid[c(max(i - 1, 1), min(i + 1, k))], 1e-10)
+    if (pr$tied && fit$minimum > top * (1 - 1e-6)) next
+    if (-fit$objective > best.value) {
+      best.value <- -fit$objective
+      lambda <- fit$minimum
+    }
+  }
+  # The likelihood can have another, very narrow maximum next to the largest lambda, for
+  # strong signal, or when the closest species have almost the same value: closer than
+  # optimise() can resolve (about 1.5e-8, whatever its tol), and not seen on the grid. The
+  # log of the distance to the largest lambda is searched, on a grid with steps of 1 whose
+  # local maxima are refined.
+  # With measurement errors for all species, the likelihood does not change any more at
+  # distances whose variance is far below the errors.
+  closest <- if (all(pr$se2 > 0)) max(1e-13, 1e-5 * min(pr$se2) / stats::var(pr$y)) else 1e-13
+  distance <- seq(log(grid[k] - grid[k - 1]), min(log(closest * grid[k]), log(grid[k] - grid[k - 1]) - 3), by = -1)
+  prof_distance <- function(d) prof(pr$max_lambda - exp(d))[1]
+  value <- if (pr$tied) numeric(0) else vapply(distance, prof_distance, 0)
+  k <- length(distance)
+  mid <- if (pr$tied) numeric(0) else value[-c(1, k)]
+  local.maximum <- if (!pr$tied) is.finite(mid) & mid >= value[-c(k - 1, k)] & mid >= value[-(1:2)]
+  for (j in which(local.maximum %in% TRUE) + 1) {
+    # (steps of 1 are small for these maxima: those far below the best one are left out)
+    if (value[j] < best.value - 2) next
+    fit <- minimize(prof_distance, distance[c(j + 1, j - 1)], 1e-6)
+    # (not for differences of the size of rounding errors)
+    if (-fit$objective > best.value + 1e-8) {
+      best.value <- -fit$objective
+      lambda <- pr$max_lambda - exp(fit$minimum)
+    }
   }
   best <- prof(lambda)
   out <- list(lambda = lambda, sig2 = best[2], logL = best[1])
   if (test) {
-    out$logL0 <- if (i == 1 && lambda == 0) best[1] else prof(0)[1]
+    out$logL0 <- gl[1]
     if (pr$unbounded) out$logL0 <- NA_real_
     out$LR <- max(2 * (out$logL - out$logL0), 0)
     out$P <- stats::pchisq(out$LR, df = 1, lower.tail = FALSE)

@@ -206,7 +206,9 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
     "Pr(>Chisq)" = ifelse(!is.na(df) & df > 0, pchisq(pmax(chisq, 0), df, lower.tail = FALSE), NA),
     row.names = nms[ord.npar], check.names = FALSE
   )
-  forms <- vapply(mods[ord.npar], function(m) deparse1(formula(m)), "")
+  forms <- vapply(mods[ord.npar], function(m) {
+    paste0(deparse1(formula(m)), if (!is.null(m$ziformula)) paste0(", zi ", deparse1(m$ziformula)))
+  }, "")
   structure(tab, heading = c(paste0(nms[ord.npar], ": ", forms, collapse = "\n"), ""),
             class = c("anova", "data.frame"))
 }
@@ -309,16 +311,21 @@ update.communityPGLMM <- function(object, formula., ..., evaluate = TRUE) {
   }
   extras <- match.call(expand.dots = FALSE)$...
   # (the formula of the model, not its expression in the call, which may be a
-  # variable of a function that is gone)
+  # variable of a function that is gone; without the offset() term of the argument
+  # offset, which the fit adds again)
+  model.formula <- if (is.null(object$formula.given)) formula(object) else object$formula.given
   fit.call$formula <- if (!missing(formula.)) {
-    stats::update.formula(formula(object), formula.)
+    stats::update.formula(model.formula, formula.)
   } else {
-    formula(object)
+    model.formula
   }
   # (a new control replaces the settings of the call given directly, which
   # would replace those of control)
   if ("control" %in% names(extras)) fit.call[names(formals(pglmm_control))] <- NULL
-  for (a in names(extras)) fit.call[[a]] <- extras[[a]]
+  for (a in names(extras)) {
+    # (NULL removes an argument; it can be absent)
+    if (is.null(extras[[a]])) fit.call[names(fit.call) %in% a] <- NULL else fit.call[[a]] <- extras[[a]]
+  }
   if (!evaluate) return(fit.call)
   formula.env <- environment(formula(object))
   caller.env <- parent.frame()
@@ -591,6 +598,9 @@ augment.communityPGLMM <- function(x, data = NULL, newdata = NULL, type.predict 
   if (!is.null(newdata)) {
     p <- predict(x, newdata = newdata, type = type.predict, se.fit = se_fit, ...)
     out <- as.data.frame(newdata)
+    # (the rows predicted, without those that na.action = na.omit leaves out)
+    fit <- if (is.list(p) && !is.data.frame(p)) p$fit else p
+    if (nrow(fit) != nrow(out)) out <- out[match(rownames(fit), rownames(out)), , drop = FALSE]
     out$.fitted <- values(p)
     if (se_fit) out$.se.fit <- as.numeric(p$se.fit)
     return(out)
@@ -675,8 +685,8 @@ family.communityPGLMM <- function(object, ...) {
 #' `bayes = TRUE`). For Gamma models it is the square root of the dispersion
 #' (`1 / shape`, as `sigma()` of [lme4::glmer()] and `glmmTMB`). As `sigma()` of
 #' `glmmTMB`, it is the dispersion parameter `theta` of negative binomial models
-#' (also zero-inflated ones) and the precision parameter `phi` of beta and
-#' beta-binomial models; 1 for binomial and poisson models and their
+#' (also zero-inflated ones) and the precision parameter `phi` of beta, ordered beta
+#' and beta-binomial models; 1 for binomial and poisson models and their
 #' zero-inflated versions (no dispersion parameter).
 #' The probability of zero inflation `zi` is not part of `sigma()`.
 #'
@@ -711,7 +721,7 @@ sigma.communityPGLMM <- function(object, ...) {
       !is.null(object$theta)) {
     return(as.numeric(object$theta[[1]]))
   }
-  if (isTRUE(object$family %in% c("beta", "betabinomial")) && !is.null(object$phi)) {
+  if (isTRUE(object$family %in% c("beta", "betabinomial", "ordbeta")) && !is.null(object$phi)) {
     return(as.numeric(object$phi[[1]]))
   }
   if (isTRUE(object$family %in% c("binomial", "poisson", "zeroinflated.poisson",
@@ -1015,11 +1025,11 @@ fixef.communityPGLMM <- function(object, ...) {
 #' @aliases ranef random.effects ranef.communityPGLMM
 #' @docType methods
 #' @param object A fitted model with class communityPGLMM.
-#' @param condVar Whether to also return the conditional standard deviations of
-#'   the estimates (column `se`), calculated conditional on the estimated fixed
-#'   effects and variances of random terms, as in `lme4`. They are therefore
-#'   smaller than those of `glmmTMB::ranef(condVar = TRUE)`, which also include
-#'   the uncertainty of these estimates. Only used when `bayes = FALSE`. This
+#' @param condVar Whether to also return the standard errors of the estimates
+#'   (column `se`). With `TRUE`, they include the uncertainty of the estimated fixed effects
+#'   and variances of the random terms, as those of `glmmTMB::ranef(condVar = TRUE)`; with
+#'   `"given"`, they are the conditional standard deviations given these estimates, as in
+#'   `lme4`, which are smaller. Only used when `bayes = FALSE`. This
 #'   needs more computation than the estimates themselves for large data sets.
 #'   Default is `FALSE`.
 #' @param ... Ignored.
@@ -1070,7 +1080,11 @@ ranef.communityPGLMM <- function(object, condVar = FALSE, ...) {
   if (pglmm_is_bayes(object)) {
     out <- pglmm_ranef_bayes(object)
   } else {
-    out <- pglmm_cond_modes(object, condVar = condVar)
+    if (!isTRUE(condVar) && !isFALSE(condVar) && !identical(condVar, "given")) {
+      phyr_abort("condVar should be TRUE, FALSE or \"given\" (given the fixed effects and variances).")
+    }
+    out <- pglmm_cond_modes(object, condVar = !isFALSE(condVar))
+    if (isTRUE(condVar)) out <- pglmm_ranef_add_par(object, out)
   }
   class(out) <- c("ranef.pglmm", "list")
   out
@@ -1764,8 +1778,14 @@ pglmm_zero_terms <- function(x, tol = 1e-4) {
 pglmm_boundary_terms <- function(x, tol = 1e-4) {
   cor <- pglmm_cor_values(x, tol)
   if (!length(cor)) return(pglmm_zero_terms(x, tol))
-  # (covariates far from zero: the correlation at their means, pglmm_cor_fit())
-  if (!is.null(x$sparse$cor.centered)) cor <- ifelse(is.na(cor), NA, x$sparse$cor.centered[names(cor)]) |> stats::setNames(names(cor))
+  # (covariates far from zero, whose correlation at zero is always close to 1 or -1: that at
+  # their means, or 1 when the values at the means have no variance, see pglmm_cor_fit())
+  first <- x$sparse$cor.first
+  for (nm in names(first$means)) {
+    intercept <- match(pglmm_cor_pairs(x)[[nm]][1], names(x$ss))
+    sf <- if (length(x$sparse$sf) >= intercept) x$sparse$sf[[intercept]] else 1
+    if (!is.na(cor[[nm]])) cor[[nm]] <- if (first$theta[[intercept]] * sqrt(sf) < tol) 1 else tanh(first$par[[paste0(nm, ":atanh.cor")]])
+  }
   c(pglmm_zero_terms(x, tol), paste0(names(cor), rep(":cor", length(cor)))[!is.na(cor) & abs(cor) > 0.999])
 }
 
@@ -1782,7 +1802,11 @@ pglmm_boundary_message <- function(x) {
     phyr_inform("boundary (singular) fit: ",
                 paste(c(part(b[!is.cor], "variance", "zero"), part(sub(":cor$", "", b[is.cor]), "correlation", "1 or -1")),
                       collapse = "; "),
-                if (any(is.cor)) {
+                if (any(sub(":cor$", "", b[is.cor]) %in% names(x$sparse$cor.first$means))) {
+                  # (independent terms would depend on where the covariate is zero)
+                  paste0(". The data do not determine the variation of the intercepts apart from that of the slopes well, also at the ",
+                         "mean of the covariate, which is far from zero: center it to see which variance or correlation is at its limit")
+                } else if (any(is.cor)) {
                   paste0(". The data do not determine the correlation", if (sum(is.cor) > 1) "s",
                          " well: bayes = TRUE gives estimates away from these limits, with credible intervals, or use ",
                          "independent terms, (1 | g) + (x | g)")

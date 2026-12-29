@@ -449,6 +449,63 @@ test_that("complete separation by a covariate gives a warning (huge standard err
                  "complete separation")
 })
 
+test_that("groups with responses at a bound are named, also combinations of levels", {
+  set.seed(1)
+  d <- expand.grid(rep = 1:20, sex = c("female", "male"), region = c("back", "belly", "crown"))
+  d$g <- factor(rep(1:10, length.out = nrow(d)))
+  d$y <- rep(0:1, length.out = nrow(d))
+  f <- y ~ region * sex + (1 | g)
+  expect_identical(pglmm_extreme_levels(f, d, "binomial", interactions = TRUE), character(0))
+  d$y[d$sex == "female" & d$region == "back"] <- 0
+  d$y[d$sex == "male" & d$region == "crown"] <- 1
+  # (only the levels of the main effects stop pglmm() before the fit)
+  expect_identical(pglmm_extreme_levels(f, d, "binomial"), character(0))
+  back <- "region = back and sex = female (all 0)"
+  expect_identical(pglmm_extreme_levels(f, d, "binomial", interactions = TRUE),
+                   c(back, "region = crown and sex = male (all successes)"))
+  # counts: only zeros are at a bound; no interaction in the model: finite estimates
+  expect_identical(pglmm_extreme_levels(f, d, "poisson", interactions = TRUE), back)
+  expect_identical(pglmm_extreme_levels(y ~ region + sex + (1 | g), d, "binomial", interactions = TRUE), character(0))
+  expect_identical(pglmm_extreme_levels(y ~ 1 + (1 | g), d, "binomial", interactions = TRUE), character(0))
+  # a level is not repeated for its combinations
+  d$y[d$region == "back"] <- 0
+  expect_identical(pglmm_extreme_levels(f, d, "binomial", interactions = TRUE)[1:2],
+                   c("region = back (all 0)", "region = crown and sex = male (all successes)"))
+  # in the error or the warning of pglmm() (it depends on where the optimizer stops)
+  d$y <- rep(0:1, length.out = nrow(d))
+  d$y[d$sex == "female" & d$region == "back"] <- 0
+  messages <- character(0)
+  tryCatch(
+    withCallingHandlers(suppressMessages(pglmm(f, d, family = "binomial")), warning = function(w) {
+      messages <<- c(messages, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }),
+    error = function(e) messages <<- c(messages, conditionMessage(e))
+  )
+  expect_true(any(grepl(back, messages, fixed = TRUE)))
+  # also when the optimizer stops at a large finite estimate, without huge standard errors
+  # (whatever the way the fit ends on this computer)
+  for (k in c(33, 57, 58, 184)) {
+    set.seed(k)
+    n <- sample(c(10, 20, 30), 1)
+    e <- expand.grid(rep = seq_len(n), sex = c("female", "male"), region = c("back", "belly", "crown"))
+    e$g <- factor(rep(1:10, length.out = nrow(e)))
+    e$y <- if (k %% 2) rep(0:1, length.out = nrow(e)) else rbinom(nrow(e), 1, 0.5)
+    e$y[e$sex == "female" & e$region == "back"] <- 0
+    e <- e[sample(nrow(e)), ]
+    messages <- character(0)
+    tryCatch(
+      withCallingHandlers(suppressMessages(pglmm(f, e, family = if (k %% 3) "binomial" else "poisson")),
+                          warning = function(w) {
+                            messages <<- c(messages, conditionMessage(w))
+                            invokeRestart("muffleWarning")
+                          }),
+      error = function(e) messages <<- c(messages, conditionMessage(e))
+    )
+    expect_true(any(grepl(back, messages, fixed = TRUE)), info = k)
+  }
+})
+
 test_that("responses of the wrong type, no complete rows and duplicated tip labels give clear errors", {
   b <- err_data()
   d <- b$d
