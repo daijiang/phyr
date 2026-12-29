@@ -469,6 +469,16 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 - Ordered beta models: `predict(type = "response")` is accurate for
   predictions very close to 0 or 1, and their intervals are no longer
   missing or, rarely, without the estimate.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) always
+  names the combinations of factor levels whose responses are all 0, or
+  all successes, when their fixed effects are in the model. There was no
+  warning when the optimizer stopped at a large value (e.g. -37 on the
+  logit scale, with a standard error of 200), in about 4% of our
+  simulated data sets.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  non-gaussian families and `REML = FALSE` (the default) works when the
+  package RTMB is loaded: it stopped with the error
+  `unused argument (tol = 0)`.
 - [`simulate()`](https://rdrr.io/r/stats/simulate.html) with `newdata`
   stops for weights, sampling variances or numbers of trials that are
   not valid, with their rows. One invalid weight set all of them to one,

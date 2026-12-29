@@ -190,6 +190,10 @@
 <code><a href="../reference/cor_phylo.html">cor_phylo()</a></code>: very small P-values of the coefficients are no longer exactly 0. The bootstrap with <code>method = "sann"</code> gives the same results for any number of cores.</li>
 <li>Ordered beta models: <code>predict(type = "response")</code> is accurate for predictions very close to 0 or 1, and their intervals are no longer missing or, rarely, without the estimate.</li>
 <li>
+<code><a href="../reference/pglmm.html">pglmm()</a></code> always names the combinations of factor levels whose responses are all 0, or all successes, when their fixed effects are in the model. There was no warning when the optimizer stopped at a large value (e.g. -37 on the logit scale, with a standard error of 200), in about 4% of our simulated data sets.</li>
+<li>
+<code><a href="../reference/pglmm.html">pglmm()</a></code> with non-gaussian families and <code>REML = FALSE</code> (the default) works when the package RTMB is loaded: it stopped with the error <code>unused argument (tol = 0)</code>.</li>
+<li>
 <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> with <code>newdata</code> stops for weights, sampling variances or numbers of trials that are not valid, with their rows. One invalid weight set all of them to one, with a warning that they were missing.</li>
 </ul></div>
 <div class="section level3">

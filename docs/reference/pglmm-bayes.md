@@ -216,18 +216,18 @@ if (requireNamespace("INLA", quietly = TRUE)) {
 #> 
 #> Random effects:
 #>        Variance Std.Dev  lower.CI upper.CI
-#> 1|sp    0.01081  0.1040 0.0001220  0.05911
-#> 1|sp__  0.02223  0.1491 0.0002622  0.12772
-#> 1|site  0.24443  0.4944 0.0644135  0.67660
-#> 1|obs   0.02618  0.1618 0.0004219  0.12299
+#> 1|sp    0.01082  0.1040 0.0001220   0.0592
+#> 1|sp__  0.02222  0.1491 0.0002634   0.1275
+#> 1|site  0.24442  0.4944 0.0643925   0.6765
+#> 1|obs   0.02618  0.1618 0.0004220   0.1230
 #> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 
 #> Number of observations: 160; groups: sp, 20; site, 8
 #> 
 #> Fixed effects:
 #>               Value Std.Error lower.CI upper.CI
-#> (Intercept) 0.43972   0.20865  0.01284  0.84922
-#> x           0.40606   0.06295  0.28238  0.52940
+#> (Intercept) 0.43971   0.20867  0.01278  0.84926
+#> x           0.40606   0.06295  0.28239  0.52941
 #> 
 # }
 ```
