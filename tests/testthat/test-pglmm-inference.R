@@ -535,3 +535,33 @@ test_that("a likelihood that cannot be calculated again accurately gives missing
   expect_warning(ci <- suppressMessages(confint(m, parm = "1|sp")), "not available")
   expect_true(all(is.na(ci)))
 })
+
+test_that("the tests and profile intervals of slopes do not depend on the units of the covariate", {
+  # (the variance of zero was the lower bound of the optimizer, not small in large units: P = 0.59 instead of
+  # 1e-12 with x in units of 2e-6, and P = 5e-6 for a slope without variance)
+  d <- sim_cor_data(phylo = FALSE)$d
+  set.seed(98)
+  d$flat <- rnorm(nrow(d)) + rnorm(40)[as.integer(factor(d$sp))] + rnorm(15)[as.integer(factor(d$site))]
+  d$V <- runif(nrow(d), 0.5, 1.5)
+  in_units <- function(k, response, terms, family = "gaussian", null = c("x", "(1 | sp)", "(1 | site)"), test = "x|sp", ...) {
+    a <- transform(d, x = x * k)
+    fit <- function(terms) quiet(pglmm(reformulate(terms, response), a, family, add.obs.re = FALSE, ...))
+    m <- fit(terms)
+    out <- list(LR = pglmm_profile_LRT(m, re.number = match(test, names(m$ss)))$LR,
+                ci = suppressMessages(confint(m, parm = "x|sp"))[1, ] * k^2)
+    # (the model without the terms)
+    expect_equal(out$LR, 2 * (m$logLik - fit(null)$logLik), tolerance = 1e-4)
+    out
+  }
+  correlated <- c("x", "(1 + x | sp)", "(1 | site)")
+  independent <- c("x", "(1 | sp)", "(x | sp)", "(1 | site)")
+  cases <- list(
+    list("y", correlated), list("count", correlated, "poisson"), list("count", independent, "poisson"),
+    list("flat", independent), list("y", independent, samp_var = d$V), list("y", correlated, REML = TRUE),
+    list("y", correlated, null = c("x", "(1 | site)"), test = c("1|sp", "x|sp"))
+  )
+  for (case in cases) {
+    near <- do.call(in_units, c(1, case))
+    for (k in c(1e-5, 5e5)) expect_equal(do.call(in_units, c(k, case)), near, tolerance = 1e-3)
+  }
+})

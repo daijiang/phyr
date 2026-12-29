@@ -479,3 +479,31 @@ test_that("covariates far from zero: fits saved and read again", {
     unlink(file)
   }
 })
+
+test_that("covariates far from zero in other units, e.g. dates in seconds", {
+  # (solve() stopped for the matrix of the change of origin)
+  d <- sim_cor_data(phylo = FALSE)$d
+  results <- function(k) {
+    a <- transform(d, x = (x + 2000) * k)
+    m <- quiet(pglmm(y ~ x + (1 + x | sp) + (1 | site), a))
+    list(m$logLik, m$B.se[2] * k, predict(m, a[1:20, ], type = "link", se.fit = TRUE), ranef(m, condVar = TRUE)[["x|sp"]]$se * k)
+  }
+  days <- results(1)
+  for (k in c(86400, 1e-6)) expect_equal(results(k), days, tolerance = 1e-4)
+})
+
+test_that("covariates far from zero: the correlation reported is not limited", {
+  # (at the limit of the likelihood, 1 - 1e-10, it was outside of its interval)
+  d <- sim_cor_data(phylo = FALSE)$d
+  fit <- function(shift) quiet(pglmm(y ~ x + (1 + x | sp) + (1 | site), transform(d, x = x + shift)))
+  intercept <- fit(0)$s2r[["1|sp"]]
+  for (shift in c(2000, 1e6, -1e6)) {
+    m <- fit(shift)
+    r <- m$spatial$cor[[1]]
+    ci <- suppressMessages(confint(m, parm = "1+x|sp:cor"))
+    expect_true(ci[1] < r && r < ci[2])
+    # the variance of the values at x = shift, the zero of d$x
+    v <- m$s2r[c("1|sp", "x|sp")]
+    expect_equal(v[[1]] + shift^2 * v[[2]] + 2 * shift * r * sqrt(prod(v)), intercept, tolerance = 1e-3)
+  }
+})

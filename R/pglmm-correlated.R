@@ -178,7 +178,7 @@ pglmm_cor_fit <- function(engine, model) {
   model$cor.basis <- pglmm_cor_basis(m)
   model["s2.init"] <- list(NULL) # (variances at x = 0)
   first <- engine(model)
-  z <- pglmm_cor_transform(first, lapply(model$cor.basis, solve))
+  z <- pglmm_cor_transform(first, lapply(model$cor.basis, pglmm_cor_inverse))
   z$sparse$cor.first <- list(means = m, theta = first$sparse$theta, par = first$spatial$par)
   z
 }
@@ -188,15 +188,21 @@ pglmm_cor_fit <- function(engine, model) {
 # pairs). For covariates minus their means m: b0 + m b1, the value at the mean, and b1
 pglmm_cor_basis <- function(m) lapply(m, function(m) matrix(c(1, 0, m, 1), 2))
 
+# The inverse of T (solve() stops with large means, e.g. dates in seconds)
+pglmm_cor_inverse <- function(T) {
+  matrix(c(T[2, 2], -T[2, 1], -T[1, 2], T[1, 1]), 2) / (T[1, 1] * T[2, 2] - T[1, 2] * T[2, 1])
+}
+
 # The variances v0 and v1 and atanh of the correlation z of the coefficients of a pair, for T times
-# them. The correlation from the determinant of the covariance matrix, the same for both bases, is
-# accurate when it is very close to 1 or -1; its limit (max) is that of the likelihood
+# them, and this correlation (cor). From the determinant of the covariance matrix, the same for both bases,
+# it is accurate when it is very close to 1 or -1. Only z has the limit of the likelihood (max)
 pglmm_cor_map <- function(v0, v1, z, T, max = pglmm_cor_atanh_max) {
   covariance <- tanh(z) * sqrt(v0 * v1)
   new.var <- T[, 1]^2 * v0 + 2 * T[, 1] * T[, 2] * covariance + T[, 2]^2 * v1
   new.cov <- T[1, 1] * T[2, 1] * v0 + (T[1, 1] * T[2, 2] + T[1, 2] * T[2, 1]) * covariance + T[1, 2] * T[2, 2] * v1
   z <- asinh(new.cov * cosh(z) / sqrt(v0 * v1))
-  list(v = pmax(new.var, 0), z = if (is.nan(z)) 0 else min(max(z, -max), max))
+  if (is.nan(z)) z <- 0
+  list(v = pmax(new.var, 0), z = min(max(z, -max), max), cor = tanh(z))
 }
 
 # The bound of atanh(r) for covariates far from zero: closer to 1, the likelihood is
@@ -223,7 +229,7 @@ pglmm_cor_transform <- function(object, basis, estimates = NULL, as = NULL) {
     theta[k] <- if (is.null(estimates)) sqrt(new$v) else estimates$theta[k]
     z <- if (is.null(estimates)) new$z else estimates$par[[par.name]]
     par[[par.name]] <- z
-    object$spatial$cor[[nm]] <- tanh(z)
+    object$spatial$cor[[nm]] <- if (is.null(estimates)) new$cor else tanh(z)
     object$ss[k] <- theta[k]
     object$s2r[pair] <- theta[k]^2 * (if (object$family == "gaussian") pglmm_gaussian_scale(object) else 1)
     # (Z b = Z T^-1 (T b))
@@ -260,7 +266,7 @@ pglmm_cor_transform <- function(object, basis, estimates = NULL, as = NULL) {
 
 # The columns of Z of the intercepts (Z0) and slopes (Z1) of a pair, in the basis T
 pglmm_cor_design <- function(Z0, Z1, T) {
-  inverse <- solve(T)
+  inverse <- pglmm_cor_inverse(T)
   cbind(inverse[1, 1] * Z0 + inverse[2, 1] * Z1, inverse[1, 2] * Z0 + inverse[2, 2] * Z1)
 }
 
@@ -291,7 +297,13 @@ pglmm_cor_centered <- function(object, at.zero = character(0), flip = character(
     # at the mean, b0 + m b1
     values <- lapply(first$means[at.zero], function(m) matrix(c(1 / m, 1, -1, 0), 2))
     out <- pglmm_cor_transform(out, values)
-    for (nm in at.zero) basis[[nm]] <- values[[nm]] %*% basis[[nm]]
+    for (nm in at.zero) {
+      basis[[nm]] <- values[[nm]] %*% basis[[nm]]
+      # the scale factors (pglmm_sparse_sf()) with the new columns of Z (those of the intercepts were 1)
+      k <- match(pglmm_cor_pairs(out)[[nm]], vapply(out$sparse$terms, function(z) z$name, ""))
+      rms <- vapply(out$sparse$pre$cols[k], function(cols) pglmm_rms(out$sparse$pre$Z[, cols, drop = FALSE]), 0)
+      out$sparse$sf[k] <- out$sparse$sf[[k[1]]] * rms^2
+    }
   }
   if (length(flip)) {
     out <- pglmm_cor_transform(out, lapply(first$means[flip], function(m) diag(c(1, -1))))

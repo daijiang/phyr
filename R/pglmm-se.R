@@ -199,7 +199,7 @@ pglmm_fit_shifter <- function(object, restored = NULL) {
   if (!is.null(first <- object$sparse$cor.first)) {
     # (correlated slopes of a covariate far from zero: psi is for the covariate minus its mean)
     centered_at <- pglmm_fit_shifter(pglmm_cor_centered(object))
-    at_zero <- function(fit) pglmm_cor_transform(fit, lapply(pglmm_cor_basis(first$means), solve), as = object)
+    at_zero <- function(fit) pglmm_cor_transform(fit, lapply(pglmm_cor_basis(first$means), pglmm_cor_inverse), as = object)
     moved_at <- function(psi, b = numeric(ncol(object$X))) at_zero(centered_at(psi, b))
     if (!is.null(db <- attr(centered_at, "db"))) attr(moved_at, "db") <- function() lapply(db(), at_zero)
     return(moved_at)

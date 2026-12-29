@@ -795,7 +795,8 @@ pglmm_profile_ll_laplace <- function(object, setup, fields, field.info, v, scale
   idx.range <- length(par.hat) - length(range.names) + seq_along(range.names)
   par.scale <- c(if (!REML) prep$B.se, 1 / scale.factors[tnames], rep(1, lap$ndisp), range.hat^2)
   par.scale[!is.finite(par.scale) | par.scale <= 0] <- 1
-  lower <- c(if (!REML) rep(-Inf, p), rep(pglmm_var_lb, length(tnames)),
+  # (relative to the scales, as in the fit: the bounds depended on the units of the covariates)
+  lower <- c(if (!REML) rep(-Inf, p), pglmm_var_lb * par.scale[idx.var.par],
              if (lap$has.disp) lap$disp.lower, field.info$s.lower^2)
   # (the parameters of the fields stay within the bounds of the fit)
   upper <- c(rep(Inf, length(lower) - length(range.names)), field.info$s.upper^2)
@@ -1004,6 +1005,9 @@ pglmm_profile_fun <- function(object, cor.at.zero = NULL) {
   scale.factors <- ifelse(vnames %in% names(scale.factors.all), scale.factors.all[vnames], 1)
   scale.factors[!is.finite(scale.factors) | scale.factors <= 0] <- 1
   names(scale.factors) <- vnames
+  # (those of the fit, with the units of the covariates of random slopes, see pglmm_sparse_sf())
+  term.names <- setdiff(names(object$ss), "residual")
+  if (length(sparse.info$sf) == length(term.names)) scale.factors[term.names] <- sparse.info$sf
   v <- setNames(var.corr$Variance, vnames)
 
   # the log-likelihood over all the parameters
@@ -1056,7 +1060,8 @@ pglmm_profile_fun <- function(object, cor.at.zero = NULL) {
       if (is.finite(r)) env$better <- max(env$better, r - ll.hat)
       return(r)
     }
-    curve <- env$curve
+    # (no gradient over a variance of zero)
+    curve <- if (!any(k %in% var.names & value <= 0)) env$curve
     x0 <- env$start[[key]]
     if (is.null(x0)) x0 <- par.hat[free] / par.scale[free]
     x.lower <- lower[free] / par.scale[free]
@@ -1104,7 +1109,7 @@ pglmm_profile_fun <- function(object, cor.at.zero = NULL) {
     }
     fits <- lapply(starts, optimize_from)
     opt.fit <- fits[[max(which.min(vapply(fits, function(z) z$objective, 0)), 1)]]
-    env$curve <- opt.fit$curve
+    if (!is.null(curve)) env$curve <- opt.fit$curve
     env$start[[key]] <- opt.fit$par
     r <- -unname(opt.fit$objective)
     if (is.finite(r)) env$better <- max(env$better, r - ll.hat)
@@ -1164,11 +1169,14 @@ pglmm_profile_fun <- function(object, cor.at.zero = NULL) {
     v.x <- tryCatch(solve(env$curve.hat$H)[j, j], error = function(e) NA_real_)
     if (is.finite(v.x) && v.x > 0) sqrt(v.x) * par.scale[[j]] / (2 * sqrt(par.hat[[j]])) else NA_real_
   }
-  # (zero: the values of the parameters for a variance of zero, their lower bounds)
+  # (zero: the values for models without the terms: exactly zero for their variances. With the lower bound of the
+  # optimizer, the tests and intervals of slopes were wrong with covariates in small units, e.g. seconds)
+  zero <- stats::setNames(lower[idx.var], names(idx.var))
+  zero[setdiff(var.names, "residual")] <- 0
   log.scale <- !is.null(cor.at.zero)
   # (bounds of the correlation at x = 0, on the scale of pglmm_profile_ci())
   bounds <- if (log.scale) c(0, log(upper[[idx.var[[cor.at.zero$name]]]]) / 2 + 2 * pglmm_cor_at_zero_max)
-  list(v = v[names(idx.var)], zero = stats::setNames(lower[idx.var], names(idx.var)), ll0 = ll.hat, consistent = consistent,
+  list(v = v[names(idx.var)], zero = zero, ll0 = ll.hat, consistent = consistent,
        prof = prof, env = env, reset = reset, curvature = curvature, se.sd = se.sd, fields = length(range.names) > 0,
        sf = scale.factors[names(idx.var)], log.scale = log.scale, bounds = bounds,
        scale = scale)
