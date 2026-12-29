@@ -1778,8 +1778,14 @@ pglmm_zero_terms <- function(x, tol = 1e-4) {
 pglmm_boundary_terms <- function(x, tol = 1e-4) {
   cor <- pglmm_cor_values(x, tol)
   if (!length(cor)) return(pglmm_zero_terms(x, tol))
-  # (covariates far from zero: the correlation at their means, pglmm_cor_fit())
-  if (!is.null(x$sparse$cor.centered)) cor <- ifelse(is.na(cor), NA, x$sparse$cor.centered[names(cor)]) |> stats::setNames(names(cor))
+  # (covariates far from zero, whose correlation at zero is always close to 1 or -1: that at
+  # their means, or 1 when the values at the means have no variance, see pglmm_cor_fit())
+  first <- x$sparse$cor.first
+  for (nm in names(first$means)) {
+    intercept <- match(pglmm_cor_pairs(x)[[nm]][1], names(x$ss))
+    sf <- if (length(x$sparse$sf) >= intercept) x$sparse$sf[[intercept]] else 1
+    if (!is.na(cor[[nm]])) cor[[nm]] <- if (first$theta[[intercept]] * sqrt(sf) < tol) 1 else tanh(first$par[[paste0(nm, ":atanh.cor")]])
+  }
   c(pglmm_zero_terms(x, tol), paste0(names(cor), rep(":cor", length(cor)))[!is.na(cor) & abs(cor) > 0.999])
 }
 
@@ -1796,7 +1802,11 @@ pglmm_boundary_message <- function(x) {
     phyr_inform("boundary (singular) fit: ",
                 paste(c(part(b[!is.cor], "variance", "zero"), part(sub(":cor$", "", b[is.cor]), "correlation", "1 or -1")),
                       collapse = "; "),
-                if (any(is.cor)) {
+                if (any(sub(":cor$", "", b[is.cor]) %in% names(x$sparse$cor.first$means))) {
+                  # (independent terms would depend on where the covariate is zero)
+                  paste0(". The data do not determine the variation of the intercepts apart from that of the slopes well, also at the ",
+                         "mean of the covariate, which is far from zero: center it to see which variance or correlation is at its limit")
+                } else if (any(is.cor)) {
                   paste0(". The data do not determine the correlation", if (sum(is.cor) > 1) "s",
                          " well: bayes = TRUE gives estimates away from these limits, with credible intervals, or use ",
                          "independent terms, (1 | g) + (x | g)")

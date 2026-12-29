@@ -174,7 +174,7 @@ pglmm_engine_laplace <- function(model) {
   model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
                                  model$re.terms, model$re.parsed, lazy = TRUE)
-  terms <- pglmm_cor_terms(model.terms$terms, model$cor.origin)
+  terms <- pglmm_cor_terms(model.terms$terms, model$cor.basis)
   n.terms <- length(terms)
   nested <- model.terms$nested
   # (terms estimated with less random effects, see pglmm_reduce())

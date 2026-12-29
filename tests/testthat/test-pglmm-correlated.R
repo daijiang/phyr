@@ -240,10 +240,13 @@ test_that("the variance of the intercept and the correlation at x = 0 are those 
   V <- matrix(c(2, 0.4, 0.4, 0.5), 2)
   A <- matrix(c(1, 0, -7, 1), 2) # b0 = c0 - 7 c1
   W <- A %*% V %*% t(A)
-  at <- phyr:::pglmm_cor_at_zero(V[1, 1], V[2, 2], V[1, 2] / sqrt(V[1, 1] * V[2, 2]), 7)
-  expect_equal(at$v0, W[1, 1])
-  expect_equal(at$cor, W[1, 2] / sqrt(W[1, 1] * W[2, 2]))
-  expect_equal(tanh(at$atanh.cor), at$cor)
+  z <- atanh(V[1, 2] / sqrt(V[1, 1] * V[2, 2]))
+  at <- phyr:::pglmm_cor_map(V[1, 1], V[2, 2], z, A)
+  expect_equal(at$v, diag(W))
+  expect_equal(tanh(at$z), W[1, 2] / sqrt(W[1, 1] * W[2, 2]))
+  # and back
+  back <- phyr:::pglmm_cor_map(at$v[1], at$v[2], at$z, solve(A))
+  expect_equal(c(back$v, back$z), c(diag(V), z))
 })
 
 test_that("(1 + x | sp) with a covariate 1000 standard deviations from zero is the fit of the centered one", {
@@ -374,7 +377,7 @@ test_that("a fit with a covariate far from zero moves between the covariate and 
     # (the parts of the setup are those of the correlation)
     expect_equal(phyr:::pglmm_fit_setup(m)$logdetQ, phyr:::pglmm_fit_setup(m.c)$logdetQ -
                    2 * nlevels(factor(d$sp)) * (log(cosh(m.c$spatial$par[[1]])) - log(cosh(m$spatial$par[[1]]))))
-    back <- phyr:::pglmm_cor_move(m.c, mean(d$x) |> stats::setNames("1+x|sp"))
+    back <- phyr:::pglmm_cor_transform(m.c, list(`1+x|sp` = A))
     expect_equal(back$ss, m$ss)
     expect_equal(back$sparse$u, m$sparse$u)
     # other fits are not changed
@@ -412,4 +415,67 @@ test_that("bayes = TRUE: a covariate far from zero is an error with correlated t
   expect_true(phyr:::pglmm_cor_check_shift(list(c("1|sp", "x|sp")), s$d))
   skip_if_no_inla()
   expect_error(pglmm(y ~ year + (1 + year | sp), s$d, bayes = TRUE), "standard deviations from zero")
+})
+
+test_that("covariates with two values far from zero are centered, but not 0/1 or -1/1", {
+  shift_of <- function(x) unlist(phyr:::pglmm_cor_shift(list(c("1|sp", "x|sp")), data.frame(x = x)))
+  for (x in list(0:1, c(-1, 1), c(0, 5), c(3, 3), 7)) expect_equal(unname(shift_of(x)), c(0, 0))
+  expect_equal(unname(shift_of(c(2000, 2001, 2001))), c(6002 / 3, 6002 / 3 / sd(c(0, 1, 1))))
+  s <- sim_cor_data(phylo = FALSE)
+  d <- s$d[-(1:7), ] # (species with other numbers of rows)
+  d$x <- as.numeric(d$x > 0.3)
+  for (family in c("gaussian", "poisson")) {
+    f <- if (family == "poisson") count ~ x + (1 + x | sp) + (1 | site) else y ~ x + (1 + x | sp) + (1 | site)
+    results <- function(shift) {
+      far <- transform(d, x = x + shift)
+      m <- quiet(pglmm(f, far, family, add.obs.re = FALSE))
+      list(logLik = m$logLik, slope = c(m$B[2], m$B.se[2], m$s2r[["x|sp"]]), singular = c(pglmm_is_singular(m)),
+           link = predict(m, newdata = far[1:30, ], type = "link", se.fit = TRUE))
+    }
+    near <- results(0)
+    for (shift in c(2000, -2001)) expect_equal(results(shift), near, tolerance = 1e-4, ignore_attr = TRUE)
+  }
+})
+
+test_that("covariates far from zero: a pair that is singular at the mean of the covariate", {
+  s <- sim_cor_data(phylo = FALSE)
+  d <- s$d
+  singular <- function(d, shift) {
+    m <- quiet(pglmm(y ~ x + (1 + x | sp) + (1 | site), transform(d, x = x + shift)))
+    list(singular = c(pglmm_is_singular(m)), terms = phyr:::pglmm_boundary_terms(m), m = m)
+  }
+  x.c <- d$x - mean(d$x)
+  # species without intercepts (at the mean), or without slopes
+  no.intercepts <- transform(d, y = y - ave(y, sp))
+  slopes <- vapply(split(data.frame(y = d$y, x = d$x), d$sp), function(z) coef(lm(y ~ x, z))[[2]], 0)
+  no.slopes <- transform(d, y = y - slopes[as.character(sp)] * x.c)
+  for (shift in c(0, 2000, -2000)) {
+    expect_true(singular(no.intercepts, shift)$singular)
+    expect_true(singular(no.slopes, shift)$singular)
+    expect_false(singular(d, shift)$singular)
+  }
+  # the variance of the intercepts at x = 0 is not reported as zero
+  far <- singular(no.intercepts, 2000)
+  expect_identical(far$terms, "1+x|sp:cor")
+  expect_gt(far$m$s2r[["1|sp"]], 1)
+  withr_options <- options(phyr.boundary.message = TRUE)
+  on.exit(options(withr_options))
+  expect_message(phyr:::pglmm_boundary_message(far$m), "far from zero: center it")
+})
+
+test_that("covariates far from zero: fits saved and read again", {
+  s <- sim_cor_data(phylo = FALSE)
+  d <- transform(s$d, x = x + 1000)
+  for (family in c("gaussian", "poisson")) {
+    f <- if (family == "poisson") count ~ x + (1 + x | sp) + (1 | site) else y ~ x + (1 + x | sp) + (1 | site)
+    m <- quiet(pglmm(f, d, family, add.obs.re = FALSE))
+    results <- function(m) {
+      list(predict(m, d[1:20, ], type = "link", se.fit = TRUE), ranef(m, condVar = TRUE), c(pglmm_is_singular(m)))
+    }
+    expected <- results(m)
+    file <- tempfile(fileext = ".rds")
+    saveRDS(m, file)
+    expect_equal(results(readRDS(file)), expected)
+    unlink(file)
+  }
 })

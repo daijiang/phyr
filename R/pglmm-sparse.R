@@ -619,7 +619,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
   model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
                                  model$re.terms, model.data$re, lazy = TRUE)
-  terms <- pglmm_cor_terms(model.terms$terms, model$cor.origin)
+  terms <- pglmm_cor_terms(model.terms$terms, model$cor.basis)
   n.terms <- length(terms)
   nested <- model.terms$nested
   # (terms estimated with less random effects, see pglmm_reduce())
@@ -1011,7 +1011,7 @@ pglmm_sparse_quad_rows <- function(Et, L) {
 # estimates s2_obs V^-1 H, with var = s2_obs - s2_obs^2 diag(V^-1).
 pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
   sp <- object$sparse
-  if (condVar && !is.null(sp$cor.first)) {
+  if (condVar && !is.null(object$sparse$cor.first)) {
     # correlated slopes of a covariate far from zero: the standard errors from the fit for the
     # covariate minus its mean (below, also those of the intercepts at zero)
     out <- pglmm_cond_modes_sparse(object, nodes = nodes)

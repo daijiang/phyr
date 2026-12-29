@@ -482,3 +482,56 @@ test_that("a refit of the larger model that stays below the smaller one is an er
   expect_equal(pglmm_refit_checked(refit(-25, -19), 1, at.least = -20)$logLik, -19)
   expect_equal(pglmm_refit_checked(refit(-19, -30), 1, at.least = -20)$logLik, -19)
 })
+
+test_that("covariates far from zero: the test and the profile intervals of the parameters at x = 0", {
+  # (from about 1e5, the likelihood at x = 0 was not accurate: LR = 67.5, or 0, instead of 53.6)
+  d <- sim_cor_data(phylo = FALSE)$d
+  for (family in c("gaussian", "poisson")) {
+    response <- if (family == "poisson") "count" else "y"
+    fit <- function(terms, x) quiet(pglmm(reformulate(terms, response), transform(d, x = x), family, add.obs.re = FALSE))
+    for (shift in c(2000, -1e5, 1e6)) {
+      m <- fit(c("x", "(1 + x | sp)", "(1 | site)"), d$x + shift)
+      # without the intercepts at x = 0: slopes only, of x / shift
+      null <- fit(c("x", "(x | sp)", "(1 | site)"), d$x / shift + 1)
+      expect_no_warning(test <- pglmm_profile_LRT(m, re.number = 1))
+      expect_equal(test$LR, 2 * (m$logLik - null$logLik), tolerance = 1e-3)
+    }
+  }
+})
+
+test_that("covariates far from zero: the profile intervals of the variance of the intercepts and the correlation", {
+  skip_long_on_cran()
+  d <- sim_cor_data(phylo = FALSE)$d
+  parm <- c("1|sp", "x|sp", "1+x|sp:cor")
+  limits <- function(shift) {
+    m <- quiet(pglmm(y ~ x + (1 + x | sp) + (1 | site), transform(d, x = x + shift)))
+    expect_no_warning(ci <- suppressMessages(confint(m, parm = parm)))
+    ci
+  }
+  # near: the likelihood for the covariate as given
+  given <- limits(5)
+  # (the same shift, from the centered covariate)
+  m <- quiet(pglmm(y ~ x + (1 + x | sp) + (1 | site), transform(d, x = x + 12)))
+  expect_false(is.null(m$sparse$cor.first))
+  direct <- m
+  direct$sparse$cor.first <- NULL
+  expect_equal(suppressMessages(confint(m, parm = parm)), quiet(confint(direct, parm = parm)), tolerance = 1e-3)
+  # very far: the values at zero are those of the slopes times the shift
+  for (shift in c(-1e5, 1e6)) {
+    far <- limits(shift)
+    expect_equal(far["x|sp", ], given["x|sp", ], tolerance = 1e-3)
+    expect_equal(far["1|sp", ] / shift^2, far["x|sp", ], tolerance = 1e-3)
+    expect_true(all(sign(far["1+x|sp:cor", ]) == -sign(shift)))
+    expect_true(all(abs(far["1+x|sp:cor", ]) > 1 - 1e-6))
+  }
+})
+
+test_that("a likelihood that cannot be calculated again accurately gives missing tests and intervals", {
+  d <- sim_cor_data(phylo = FALSE)$d
+  m <- quiet(pglmm(y ~ x + (1 | sp) + (1 | site), d))
+  m$logLik <- m$logLik + 5
+  expect_warning(test <- pglmm_profile_LRT(m, re.number = 1), "not available")
+  expect_true(is.na(test$LR) && is.na(test$Pr))
+  expect_warning(ci <- suppressMessages(confint(m, parm = "1|sp")), "not available")
+  expect_true(all(is.na(ci)))
+})

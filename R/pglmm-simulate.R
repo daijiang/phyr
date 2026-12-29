@@ -31,7 +31,9 @@
 #'   row. For binomial models, the numbers of trials are taken
 #'   from the response of `newdata` (`cbind(successes, failures)`), or from the variable of
 #'   the weights of proportions; they are needed if the data of the fit had more than one trial
-#'   (otherwise, one trial is the default). Gaussian responses are simulated without prior weights;
+#'   (otherwise, one trial is the default). For gaussian models with
+#'   prior weights, those of the rows of `newdata` are taken from its variable of the weights (one,
+#'   with a warning, if `newdata` does not have it);
 #'   with known sampling variances (`samp_var`), those of the variable of `samp_var` in
 #'   `newdata` are added.
 #' @param allow.new.levels,cov_ranef As for [predict.communityPGLMM()] (with `newdata`);

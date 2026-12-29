@@ -135,25 +135,26 @@ pglmm_cor_check_model <- function(pairs, family, bayes, sparse, has.sv, laplace)
 # years, and s0 and r are nearly confounded. These models are first fitted with
 # x - m (m: the mean of x) as the covariate of the slopes, with s0c and rc:
 #   s0^2 = s0c^2 - 2 m rc s0c s1 + m^2 s1^2,  r s0 s1 = rc s0c s1 - m s1^2,
-# which give the fit of the model itself (pglmm_cor_move()): the likelihood, the fixed effects and
+# which give the fit of the model itself (pglmm_cor_transform()): the likelihood, the fixed effects and
 # the linear predictor are the same. It is not fitted again at x = 0, where the search was slower and
-# could end at another optimum. For the same reason, refits, profiles, the predictions and their standard errors go
-# back to the centred covariates (pglmm_cor_centered(); sparse$cor.first: the estimates there, and
-# the means m).
+# could end at another optimum. For the same reason, refits, profiles, the predictions and their standard
+# errors go back to the centred covariates (pglmm_cor_centered(); sparse$cor.first: the estimates there,
+# and the means m).
 
-# |mean / sd| of the covariate of each pair (0 for covariates with one or two
-# values, e.g. 0/1, whose zero is a choice), and its mean
+# |mean / sd| of the covariate of each pair, and its mean. 0 for constant covariates, and for those with
+# two values whose zero is a choice, e.g. 0/1 or -1/1 (but not 2000/2001)
 pglmm_cor_shift <- function(pairs, data) {
   out <- lapply(pairs, function(pair) {
     x <- as.numeric(data[[sub("[|].*$", "", pair[2])]])
     x <- x[is.finite(x)]
-    if (length(unique(x)) < 3) return(c(mean = 0, ratio = 0))
+    values <- unique(x)
+    if (length(values) < 2 || (length(values) == 2 && prod(sign(values)) <= 0)) return(c(mean = 0, ratio = 0))
     c(mean = mean(x), ratio = abs(mean(x)) / stats::sd(x))
   })
   list(mean = vapply(out, `[[`, 0, "mean"), ratio = vapply(out, `[[`, 0, "ratio"))
 }
 
-# The fit of an engine for bayes = FALSE, in two steps if it is needed
+# The fit of an engine for bayes = FALSE, for the centred covariates if it is needed
 pglmm_cor_fit <- function(engine, model) {
   pairs <- model$re.parsed$cor.pairs
   if (!length(pairs)) return(engine(model))
@@ -172,117 +173,239 @@ pglmm_cor_fit <- function(engine, model) {
       return(z)
     }
   }
-  model$cor.origin <- stats::setNames(shift$mean, names(pairs))
+  # (the other covariates, with a mean near zero, as they are)
+  m <- stats::setNames(shift$mean, names(pairs))[shift$ratio > 1]
+  model$cor.basis <- pglmm_cor_basis(m)
   model["s2.init"] <- list(NULL) # (variances at x = 0)
   first <- engine(model)
-  z <- pglmm_cor_move(first, model$cor.origin)
-  z$sparse$cor.first <- list(means = model$cor.origin, theta = first$sparse$theta, par = first$spatial$par)
-  # (whether the correlation is at 1 or -1: at the mean of x, see
-  # pglmm_boundary_terms())
-  z$sparse$cor.centered <- first$spatial$cor
+  z <- pglmm_cor_transform(first, lapply(model$cor.basis, solve))
+  z$sparse$cor.first <- list(means = m, theta = first$sparse$theta, par = first$spatial$par)
   z
 }
 
-# A fit with correlated slopes for the covariates x (their random intercepts at x = 0), from the same
-# fit for x - m (m: named as the pairs of terms). estimates: their standard deviations theta and
-# parameters par of spatial, instead of calculated ones. as: a fit for x, whose matrices are used for the
-# result (for many fits of the same model, pglmm_fit_shifter())
-pglmm_cor_move <- function(object, m, estimates = NULL, as = NULL) {
-  sparse.info <- object$sparse
-  setup <- sparse.info$pre
-  theta <- sparse.info$theta
-  par <- object$spatial$par
-  term.names <- vapply(sparse.info$terms, function(z) z$name, "")
-  field.names <- vapply(sparse.info$fields, function(f) f$name, "")
-  for (nm in names(m)) {
-    k <- match(pglmm_cor_pairs(object)[[nm]], term.names)
-    par.name <- paste0(nm, ":atanh.cor")
-    new <- pglmm_cor_at_zero(theta[[k[1]]]^2, theta[[k[2]]]^2, z = par[[par.name]], m = m[[nm]])
-    theta[[k[1]]] <- sqrt(max(new$v0, 0))
-    par[[par.name]] <- new$atanh.cor
-    # b0 + b1 (x - m) = (b0 - m b1) + b1 x
-    cols <- setup$cols[k]
-    sparse.info$u[cols[[1]]] <- sparse.info$u[cols[[1]]] - m[[nm]] * sparse.info$u[cols[[2]]]
-    if (is.null(as)) setup$Z[, cols[[2]]] <- setup$Z[, cols[[2]]] + m[[nm]] * setup$Z[, cols[[1]]]
-  }
-  if (!is.null(estimates)) {
-    theta <- replace(theta, TRUE, estimates$theta)
-    par <- replace(par, TRUE, estimates$par)
-  }
-  for (nm in names(m)) {
-    pair <- pglmm_cor_pairs(object)[[nm]]
-    k <- match(pair, term.names)
-    z <- par[[paste0(nm, ":atanh.cor")]]
-    object$spatial$cor[[nm]] <- tanh(z)
-    object$ss[k] <- theta[k]
-    object$s2r[pair] <- theta[k]^2 * (if (object$family == "gaussian") pglmm_gaussian_scale(object) else 1)
-    if (is.null(as)) {
-      # (the precision matrix of the pair: that of the correlation and that of the levels)
-      cor <- pglmm_field_cor()
-      n.levels <- length(setup$cols[[k[1]]])
-      i <- match(nm, field.names)
-      part <- setup$parts[[k[1]]]
-      part$logdetQ <- part$logdetQ + n.levels * (cor$logdet(z) - cor$logdet(sparse.info$fields[[i]]$par[[1]]))
-      part$kron.factors[[2]] <- pglmm_field_Q(cor, z)
-      setup$parts[[k[1]]] <- part
-      sparse.info$fields[[i]]$par[] <- z
-      # (at x = 0 the correlation can be closer to 1 or -1)
-      wide <- if (is.null(estimates)) pglmm_cor_atanh_max else atanh(pglmm_cor_max)
-      sparse.info$fields[[i]]$lower[] <- -wide
-      sparse.info$fields[[i]]$upper[] <- wide
-    }
-  }
-  sparse.info$theta <- theta
-  object$spatial$par <- par
-  sparse.info$pre <- if (is.null(as)) setup else as$sparse$pre
-  if (!is.null(as)) sparse.info[c("fields", "cor.first", "cor.centered")] <- as$sparse[c("fields", "cor.first", "cor.centered")]
-  object$sparse <- sparse.info
-  object
-}
+# The random line of a level, b0 + b1 x, has the coefficients b = (b0, b1). In another basis,
+# they are T b, with a 2 x 2 matrix T of determinant 1 or -1 for each pair of correlated terms (named as the
+# pairs). For covariates minus their means m: b0 + m b1, the value at the mean, and b1
+pglmm_cor_basis <- function(m) lapply(m, function(m) matrix(c(1, 0, m, 1), 2))
 
-# A fit of pglmm_cor_fit() for its covariates minus their means (other fits: unchanged), with
-# sparse$cor.origin: these means, for the terms and new data
-pglmm_cor_centered <- function(object) {
-  first <- object$sparse$cor.first
-  if (is.null(first)) return(object)
-  object$sparse$cor.first <- NULL
-  out <- pglmm_cor_move(object, -first$means, estimates = first)
-  out$sparse$cor.origin <- first$means
-  out
-}
-
-# The variance of the intercept and the correlation at x = 0, from those at x = m (r, or
-# atanh(r) in z); atanh.cor, from the determinant of the covariance matrix, which is the same for
-# both, is accurate for correlations very close to 1 or -1
-pglmm_cor_at_zero <- function(v0, v1, r = tanh(z), m, z = atanh(r)) {
-  covariance <- r * sqrt(v0 * v1) - m * v1
-  v <- v0 - 2 * m * r * sqrt(v0 * v1) + m^2 * v1
-  if (!(v > 0 && v1 > 0)) return(list(v0 = v, cor = 0, atanh.cor = 0))
-  z0 <- asinh(covariance * cosh(z) / sqrt(v0 * v1))
-  z0 <- min(max(ifelse(is.nan(z0), 0, z0), -pglmm_cor_atanh_max), pglmm_cor_atanh_max)
-  list(v0 = v, cor = min(max(covariance / sqrt(v * v1), -1), 1), atanh.cor = z0)
+# The variances v0 and v1 and atanh of the correlation z of the coefficients of a pair, for T times
+# them. The correlation from the determinant of the covariance matrix, the same for both bases, is
+# accurate when it is very close to 1 or -1; its limit (max) is that of the likelihood
+pglmm_cor_map <- function(v0, v1, z, T, max = pglmm_cor_atanh_max) {
+  covariance <- tanh(z) * sqrt(v0 * v1)
+  new.var <- T[, 1]^2 * v0 + 2 * T[, 1] * T[, 2] * covariance + T[, 2]^2 * v1
+  new.cov <- T[1, 1] * T[2, 1] * v0 + (T[1, 1] * T[2, 2] + T[1, 2] * T[2, 1]) * covariance + T[1, 2] * T[2, 2] * v1
+  z <- asinh(new.cov * cosh(z) / sqrt(v0 * v1))
+  list(v = pmax(new.var, 0), z = if (is.nan(z)) 0 else min(max(z, -max), max))
 }
 
 # The bound of atanh(r) for covariates far from zero: closer to 1, the likelihood is
 # not accurate (its rounding errors gave a log-likelihood 48 units too high at 1 - 1e-13)
 pglmm_cor_atanh_max <- atanh(1 - 1e-10)
 
-# The terms with the covariates of the slopes minus their means cor.origin (named as the pairs)
-pglmm_cor_terms <- function(terms, cor.origin) {
-  for (nm in names(cor.origin)) {
-    k <- match(sub("^1[+]", "", nm), names(terms))
-    terms[[k]]$Z <- terms[[k]]$Z - cor.origin[[nm]] * terms[[k - 1L]]$Z
+# A fit with correlated slopes in another basis (pglmm_cor_basis()) of the coefficients of its pairs.
+# estimates: its standard deviations theta and parameters par of spatial, instead of
+# calculated ones. as: a fit in the new basis, whose matrices are used for the result (for many
+# fits of the same model, pglmm_fit_shifter())
+pglmm_cor_transform <- function(object, basis, estimates = NULL, as = NULL) {
+  sparse.info <- object$sparse
+  setup <- sparse.info$pre
+  theta <- sparse.info$theta
+  par <- object$spatial$par
+  term.names <- vapply(sparse.info$terms, function(z) z$name, "")
+  field.names <- vapply(sparse.info$fields, function(f) f$name, "")
+  for (nm in names(basis)) {
+    T <- basis[[nm]]
+    pair <- pglmm_cor_pairs(object)[[nm]]
+    k <- match(pair, term.names)
+    par.name <- paste0(nm, ":atanh.cor")
+    new <- pglmm_cor_map(theta[[k[1]]]^2, theta[[k[2]]]^2, par[[par.name]], T)
+    theta[k] <- if (is.null(estimates)) sqrt(new$v) else estimates$theta[k]
+    z <- if (is.null(estimates)) new$z else estimates$par[[par.name]]
+    par[[par.name]] <- z
+    object$spatial$cor[[nm]] <- tanh(z)
+    object$ss[k] <- theta[k]
+    object$s2r[pair] <- theta[k]^2 * (if (object$family == "gaussian") pglmm_gaussian_scale(object) else 1)
+    # (Z b = Z T^-1 (T b))
+    cols <- setup$cols[k]
+    u <- cbind(sparse.info$u[cols[[1]]], sparse.info$u[cols[[2]]]) %*% t(T)
+    for (i in 1:2) sparse.info$u[cols[[i]]] <- u[, i]
+    if (!is.null(as)) next
+    setup$Z[, unlist(cols)] <- pglmm_cor_design(setup$Z[, cols[[1]]], setup$Z[, cols[[2]]], T)
+    # the precision matrix of the pair (that of the correlation and that of the levels), and its
+    # log determinant, in the setup and in the field
+    cor <- pglmm_field_cor()
+    i <- match(nm, field.names)
+    field <- sparse.info$fields[[i]]
+    part <- setup$parts[[k[1]]]
+    change <- length(cols[[1]]) * (cor$logdet(z) - cor$logdet(field$par[[1]]))
+    part$logdetQ <- part$logdetQ + change
+    if (!is.null(field$logdetQ)) field$logdetQ <- field$logdetQ + change
+    part$kron.factors[[2]] <- pglmm_field_Q(cor, z)
+    setup$parts[[k[1]]] <- part
+    field$par[] <- z
+    # (the correlation can be closer to 1 or -1 than in the basis of the fit)
+    wide <- max(atanh(pglmm_cor_max), abs(z))
+    field$lower[] <- -wide
+    field$upper[] <- wide
+    sparse.info$fields[[i]] <- field
+  }
+  sparse.info$theta <- theta
+  object$spatial$par <- par
+  sparse.info$pre <- if (is.null(as)) setup else as$sparse$pre
+  if (!is.null(as)) sparse.info[c("fields", "cor.first")] <- as$sparse[c("fields", "cor.first")]
+  object$sparse <- sparse.info
+  object
+}
+
+# The columns of Z of the intercepts (Z0) and slopes (Z1) of a pair, in the basis T
+pglmm_cor_design <- function(Z0, Z1, T) {
+  inverse <- solve(T)
+  cbind(inverse[1, 1] * Z0 + inverse[2, 1] * Z1, inverse[1, 2] * Z0 + inverse[2, 2] * Z1)
+}
+
+# The terms with the pairs in the bases of basis (pglmm_cor_basis(), named as the pairs)
+pglmm_cor_terms <- function(terms, basis) {
+  for (nm in names(basis)) {
+    k <- match(sub("^1[+]", "", nm), names(terms)) - 0:1
+    n <- ncol(terms[[k[2]]]$Z)
+    Z <- pglmm_cor_design(terms[[k[2]]]$Z, terms[[k[1]]]$Z, basis[[nm]])
+    terms[[k[2]]]$Z <- Z[, seq_len(n), drop = FALSE]
+    terms[[k[1]]]$Z <- Z[, n + seq_len(n), drop = FALSE]
   }
   terms
 }
 
-# The fit whose likelihood is profiled for the parameters k (variances, correlations): that for the covariates
-# minus their means, except for the parameters that depend on where x is zero
-pglmm_cor_profiled <- function(object, k) {
-  pairs <- pglmm_cor_pairs(object)[names(object$sparse$cor.first$means)]
-  at.zero <- c(vapply(pairs, `[`, "", 1), paste0(names(pairs), ":cor"))
-  if (any(k %in% at.zero)) object else pglmm_cor_centered(object)
+# A fit of pglmm_cor_fit() for its covariates minus their means (other fits: unchanged), with
+# sparse$cor.basis: the bases of the pairs, and sparse$cor.origin: these means, for new data. at.zero: the
+# pairs in the basis of the profile of the variance of their intercepts at x = 0 (pglmm_cor_profiled()); flip:
+# those with the slopes of -x
+pglmm_cor_centered <- function(object, at.zero = character(0), flip = character(0)) {
+  first <- object$sparse$cor.first
+  if (is.null(first)) return(object)
+  object$sparse$cor.first <- NULL
+  basis <- pglmm_cor_basis(first$means)
+  out <- pglmm_cor_transform(object, basis, estimates = first)
+  if (length(at.zero)) {
+    # the value at x = 0, b0 / m (its variance is then in the units of that of the slopes), and that
+    # at the mean, b0 + m b1
+    values <- lapply(first$means[at.zero], function(m) matrix(c(1 / m, 1, -1, 0), 2))
+    out <- pglmm_cor_transform(out, values)
+    for (nm in at.zero) basis[[nm]] <- values[[nm]] %*% basis[[nm]]
+  }
+  if (length(flip)) {
+    out <- pglmm_cor_transform(out, lapply(first$means[flip], function(m) diag(c(1, -1))))
+    for (nm in flip) basis[[nm]] <- diag(c(1, -1)) %*% basis[[nm]]
+  }
+  out$sparse$cor.basis <- basis
+  out$sparse$cor.origin <- first$means
+  out
 }
+
+# Profiles of covariates far from zero ----
+#
+# The profile likelihood (pglmm_profile_fun()) of a variance or a correlation of a fit of pglmm_cor_fit() is that for
+# the covariates minus their means, except for the parameters that depend on where x is zero, whose
+# likelihood would be inaccurate, or not available, for the covariates as given:
+# - the variance of the intercepts at x = 0: that of the value at zero, b0 / m, when the other
+#   coefficient is the value at the mean. With a variance of zero, the model is that of random slopes only,
+#   for x / m;
+# - the correlation at x = 0, a function of the parameters for the centred covariate
+#   (pglmm_cor_profile_at_zero()).
+
+# Which of these profiles is that of the terms k (variances or correlations): the name of the pair and the
+# parameter, or "" for the others
+pglmm_cor_profile_key <- function(object, k) {
+  key <- ""
+  for (nm in names(object$sparse$cor.first$means)) {
+    pair <- pglmm_cor_pairs(object)[[nm]]
+    if (paste0(nm, ":cor") %in% k) key <- c(key, paste0(nm, ":cor"))
+    if (pair[1] %in% k && !pair[2] %in% k) key <- c(key, nm)
+  }
+  paste(key[nzchar(key)], collapse = "\r")
+}
+
+# This profile, with unit: what its values of the variances are multiplied by (named; 1 for the others)
+pglmm_cor_profiled <- function(object, k) {
+  first <- object$sparse$cor.first
+  if (is.null(first)) return(pglmm_profile_fun(object))
+  key <- strsplit(pglmm_cor_profile_key(object, k), "\r", fixed = TRUE)[[1]]
+  key <- key[key %in% c(names(first$means), paste0(names(first$means), ":cor"))]
+  at.zero <- intersect(key, names(first$means))
+  # (the correlation of slopes without variance is not defined: its likelihood is flat)
+  cor.name <- setdiff(key, at.zero)
+  if (length(cor.name) && is.na(pglmm_cor_values(object)[[sub(":cor$", "", cor.name)]])) return(pglmm_profile_fun(object))
+  # (for a mean below zero, r0 is close to 1: that of the slopes of -x, close to -1, is profiled)
+  cor.pair <- sub(":cor$", "", cor.name)
+  flip <- cor.pair[first$means[cor.pair] < 0]
+  prof <- pglmm_profile_fun(pglmm_cor_centered(object, at.zero, flip), cor.at.zero = if (length(cor.name)) {
+    list(name = cor.name, m = abs(first$means[[cor.pair]]))
+  })
+  if (is.null(prof)) return(NULL)
+  prof$flip <- length(flip) > 0
+  prof$unit <- stats::setNames(first$means[at.zero]^2, vapply(pglmm_cor_pairs(object)[at.zero], `[`, "", 1))
+  prof
+}
+
+# The likelihood of a profile (pglmm_profile_ll_laplace() or pglmm_profile_ll_gaussian()) with the
+# correlation r0 at x = 0 as a parameter, instead of the variance v0 of the values at the mean m. With z =
+# atanh(r) at the mean and z0 = atanh(r0),
+#   sinh(z0) = sinh(z) - m sqrt(v1 / v0) cosh(z),  v0 = v1 (m cosh(z) / (sinh(z) - sinh(z0)))^2,
+# so that the other parameters, v1 and z, are well determined by the data. m is above zero. (Correlations are
+# exp(4 z) here, see pglmm_field_profile_info())
+pglmm_cor_profile_at_zero <- function(likelihood, pair, name, m) {
+  i0 <- likelihood$idx.var[[pair[1]]]
+  i1 <- likelihood$idx.var[[pair[2]]]
+  iz <- likelihood$idx.var[[name]]
+  ll <- likelihood$ll
+  grad <- likelihood$grad
+  difference <- function(y) sinh(log(y[iz]) / 4) - sinh(log(y[i0]) / 4)
+  centred <- function(y) {
+    replace(y, i0, max(y[i1] * (m * cosh(log(y[iz]) / 4) / difference(y))^2, likelihood$lower[i0]))
+  }
+  valid <- function(y) isTRUE(difference(y) > 0)
+  z.max <- pglmm_cor_at_zero_max
+  par.hat <- likelihood$par.hat
+  z <- log(par.hat[[iz]]) / 4
+  z0 <- asinh(sinh(z) - m * sqrt(par.hat[[i1]] / par.hat[[i0]]) * cosh(z))
+  # (z is larger than z0)
+  z.upper <- log(likelihood$upper[[iz]]) / 4
+  z0.upper <- z.upper - 0.05
+  z0 <- min(max(z0, -z.max), z0.upper)
+  # the starting points for the parameters y: y itself, and the best of a grid of z (above z0) and v1. When
+  # the values at the mean vary little, the likelihood with r0 fixed has several maxima
+  likelihood$starts <- function(y) {
+    z0 <- log(y[i0]) / 4
+    grid <- expand.grid(z = seq(max(z0 + 0.05, -z.upper), z.upper, length.out = 12), times = c(1, 0.3, 0.1, 0.01))
+    v1 <- max(y[i1], par.hat[[i1]])
+    points <- lapply(seq_len(nrow(grid)), function(i) replace(y, c(iz, i1), c(exp(4 * grid$z[i]), v1 * grid$times[i])))
+    values <- vapply(points, function(y) likelihood$ll(y), 0)
+    values[!is.finite(values)] <- -Inf
+    c(if (valid(y)) list(y), if (any(values > -Inf)) points[which.max(values)])
+  }
+  likelihood$ll <- function(y) if (valid(y)) ll(centred(y)) else -Inf
+  likelihood$grad <- function(y) {
+    if (!valid(y)) return(rep(NA_real_, length(y)))
+    y.c <- centred(y)
+    g <- grad(y.c)
+    g0 <- g[i0] * y.c[i0]
+    z <- log(y[iz]) / 4
+    z0 <- log(y[i0]) / 4
+    g[i1] <- g[i1] + g0 / y[i1]
+    g[iz] <- g[iz] + g0 * 2 * (tanh(z) - cosh(z) / difference(y)) / (4 * y[iz])
+    g[i0] <- g0 * 2 * cosh(z0) / difference(y) / (4 * y[i0])
+    g
+  }
+  likelihood$par.hat[i0] <- likelihood$par.scale[i0] <- exp(4 * z0)
+  likelihood$lower[i0] <- exp(-4 * z.max)
+  likelihood$upper[i0] <- exp(4 * z0.upper)
+  likelihood$idx.var <- likelihood$idx.var[names(likelihood$idx.var) != pair[1]]
+  likelihood$idx.var[[name]] <- i0
+  likelihood
+}
+
+# The limit of atanh(r0) of these profiles (r0 is 1 or -1 to 17 digits)
+pglmm_cor_at_zero_max <- 20
 
 # With bayes = TRUE, the priors are those of the intercepts at x = 0: an error for
 # a covariate far from zero, whose slopes had a variance near zero (raw years)

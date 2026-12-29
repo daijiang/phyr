@@ -55,7 +55,9 @@ values for the others). The observation-level term \code{1|obs} is drawn anew fo
 row. For binomial models, the numbers of trials are taken
 from the response of \code{newdata} (\code{cbind(successes, failures)}), or from the variable of
 the weights of proportions; they are needed if the data of the fit had more than one trial
-(otherwise, one trial is the default). Gaussian responses are simulated without prior weights;
+(otherwise, one trial is the default). For gaussian models with
+prior weights, those of the rows of \code{newdata} are taken from its variable of the weights (one,
+with a warning, if \code{newdata} does not have it);
 with known sampling variances (\code{samp_var}), those of the variable of \code{samp_var} in
 \code{newdata} are added.}
 
