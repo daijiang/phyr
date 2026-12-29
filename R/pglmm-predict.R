@@ -673,7 +673,10 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
 
   newdata <- pglmm_add_group_cols_newdata(object, as.data.frame(newdata)) # (and tibbles)
   newX <- pglmm_predict_X(object, newdata)
-  prepared <- pglmm_prepare_newdata(object, newdata, cov_ranef)
+  # (with correlated slopes of covariates far from zero, the sum of the random terms is
+  # more accurate for the covariates minus their means)
+  fit.re <- if (is.null(re.terms)) pglmm_cor_centered(object) else object
+  prepared <- pglmm_prepare_newdata(fit.re, newdata, cov_ranef)
   if (in.sample && is.null(re.terms) || in.sample && no.re) {
     # the predictions of the fit (as without se.fit), with the modes of the
     # observation-level term 1|obs
@@ -686,7 +689,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
       eta <- eta + newX$offset
     }
     if (!no.re) {
-      eta <- eta + pglmm_predict_ranef(object, newdata, allow.new.levels = allow.new.levels,
+      eta <- eta + pglmm_predict_ranef(fit.re, newdata, allow.new.levels = allow.new.levels,
                                        cov_ranef = cov_ranef, terms = re.terms, prepared = prepared)
     }
   }
@@ -699,7 +702,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     se <- if (no.re) {
       sqrt(pglmm_fixed_var(object, newX$X))
     } else {
-      pglmm_predict_se_re(object, newdata, newX$X, allow.new.levels, cov_ranef = cov_ranef, par = TRUE, prepared = prepared)
+      pglmm_predict_se_re(fit.re, newdata, newX$X, allow.new.levels, cov_ranef = cov_ranef, par = TRUE, prepared = prepared)
     }
   }
   # (the derivatives of the predictions in the variances and the other parameters)

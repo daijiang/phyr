@@ -174,7 +174,7 @@ pglmm_engine_laplace <- function(model) {
   model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
                                  model$re.terms, model$re.parsed, lazy = TRUE)
-  terms <- pglmm_cor_terms(model.terms$terms, model)
+  terms <- pglmm_cor_terms(model.terms$terms, model$cor.origin)
   n.terms <- length(terms)
   nested <- model.terms$nested
   # (terms estimated with less random effects, see pglmm_reduce())
@@ -573,8 +573,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   # (the parameters of the fields after the variances and the dispersion)
   var.init <- c(var.init, field.par$par)
   n.par <- length(var.init)
-  # (larger when a fit starts from larger variances: that of the intercepts of correlated
-  # slopes at x = 0, far from the data, see pglmm_cor_fit(), or those of s2.init)
+  # (larger when a fit starts from larger variances, those of s2.init)
   upper <- c(pmax(pglmm_laplace_var_upper, 100 * var.init[idx.var]), rep(Inf, length(lower) - q), field.par$upper)
   lower <- c(lower, field.par$lower)
   at.field <- n.par - n.field + seq_len(n.field)

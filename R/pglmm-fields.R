@@ -845,9 +845,10 @@ pglmm_field_keep <- function(fields, reduced = FALSE) {
 pglmm_field_fit_terms <- function(object, lazy = FALSE) {
   rt <- Filter(function(t) isTRUE(t$nested), object$re_terms)
   repul <- unlist(lapply(rt, function(t) t$repulsion[t$phy]))
-  pglmm_sparse_terms(object$formula_original, object$data, object$cov_ranef,
-                     standardize_cov = object$standardize_cov,
-                     repulsion = if (length(repul)) repul else FALSE, lazy = lazy)$terms
+  terms <- pglmm_sparse_terms(object$formula_original, object$data, object$cov_ranef,
+                              standardize_cov = object$standardize_cov,
+                              repulsion = if (length(repul)) repul else FALSE, lazy = lazy)$terms
+  pglmm_cor_terms(terms, object$sparse$cor.origin)
 }
 
 # The covariance matrices of the observations of the spatial and temporal

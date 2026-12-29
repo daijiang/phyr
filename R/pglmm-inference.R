@@ -72,7 +72,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   # sparse gaussian and Laplace fits: the profile likelihood, with the other
   # parameters optimized with the variances re.number at zero (as
   # confint.communityPGLMM())
-  prof <- if (!is.null(x$sparse) && !pglmm_is_pql(x)) pglmm_profile_fun(x)
+  prof <- if (!is.null(x$sparse) && !pglmm_is_pql(x)) pglmm_profile_fun(pglmm_cor_profiled(x, names(x$ss)[re.number]))
   if (!is.null(prof)) {
     k <- names(x$ss)[re.number]
     if (anyNA(k) || "residual" %in% k) {
@@ -691,8 +691,14 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
   }
   parm.var <- intersect(parm, c(vnames, rnames))
   if (!length(parm.var)) return(out)
-  prof <- pglmm_profile_fun(object)
-  if (is.null(prof)) {
+  # (correlated slopes of covariates far from zero: two of them, see pglmm_cor_profiled())
+  which.prof <- vapply(stats::setNames(nm = parm.var), function(k) {
+    if (is.null(pglmm_cor_profiled(object, k)$sparse$cor.origin)) "given" else "centered"
+  }, "")
+  profs <- lapply(stats::setNames(nm = unique(which.prof)), function(w) {
+    pglmm_profile_fun(if (w == "centered") pglmm_cor_centered(object) else object)
+  })
+  if (is.null(profs[[1]])) {
     phyr_inform("Profile intervals of the variances are only available for models fitted with ",
                 "bayes = FALSE and sparse = TRUE (gaussian) or method = \"Laplace\"; ",
                 "they are NA here.")
@@ -703,13 +709,14 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
   # the future package; see phyr_lapply()), each with the largest increase of
   # the log-likelihood found by its profile
   jobs <- expand.grid(dir = c(-1, 1), k = parm.var, stringsAsFactors = FALSE)
-  prof$curvature()
+  for (prof in profs) prof$curvature()
   # (the parameters of the fields: their profiles stop at their bounds, on the
   # scale s of pglmm_field_profile_info())
   field.info <- if (length(rnames)) pglmm_field_profile_info(object)
   res <- phyr_lapply(seq_len(nrow(jobs)), function(i) {
     # (each limit from the state at the fit, not from the last point of the
     # previous one: the same limits however they are run)
+    prof <- profs[[which.prof[[jobs$k[i]]]]]
     prof$reset()
     j <- match(jobs$k[i], field.info$names)
     bounds <- if (is.na(j)) c(0, Inf) else c(field.info$s.lower[j], field.info$s.upper[j])
@@ -1327,6 +1334,7 @@ pglmm_bayes_ci <- function(object, bnames, vnames, alpha) {
 # than the fit.
 pglmm_refitter <- function(object, start = c("default", "fit"), status = FALSE, more = FALSE) {
   start <- match.arg(start)
+  object <- pglmm_cor_centered(object)
   result <- function(logLik, convcode, message) {
     if (status) pglmm_refit_status(logLik, convcode, message) else logLik
   }

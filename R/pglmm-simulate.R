@@ -372,6 +372,8 @@ pglmm_sim_ranef <- function(object, nsim) {
 # Cholesky factorization of the precision matrix Q = P' L L' P (Matrix
 # convention), v = P' L'^-1 z; the random effects are u = Theta v.
 pglmm_sim_ranef_sparse <- function(object, nsim) {
+  # (the same distribution, more accurate with covariates far from zero)
+  object <- pglmm_cor_centered(object)
   sparse.info <- object$sparse
   setup <- sparse.info$pre
   if (setup$qa > setup$q) {
@@ -407,6 +409,8 @@ pglmm_sim_ranef_sparse <- function(object, nsim) {
 # identity, times the covariate of slopes.
 # Returns a matrix with one row per row of newdata and nsim columns.
 pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NULL) {
+  # (correlated terms are drawn together: see pglmm_sim_ranef_sparse())
+  object <- pglmm_cor_centered(object)
   n <- nrow(newdata)
   out <- matrix(0, n, nsim)
   s2 <- c(object$s2r, object$s2n)

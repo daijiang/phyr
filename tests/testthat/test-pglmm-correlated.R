@@ -264,12 +264,39 @@ test_that("(1 + x | sp) with a covariate 1000 standard deviations from zero is t
       expect_equal(raw$slopes, centered$slopes, tolerance = 1e-4)
     }
   }
-  # (too far for the likelihood at x = 0: not a converged fit)
-  skip_long_on_cran()
+  # (too far for the likelihood at x = 0, which is not used)
   s <- sim_cor_data()
-  expect_warning(far <- suppressMessages(pglmm(count ~ x + (1 + x | sp__) + (1 | site), transform(s$d, x = x + 1e6), "poisson",
-                                    cov_ranef = list(sp = s$phy), add.obs.re = FALSE)), "is far from zero: center it")
-  expect_false(far$convcode == 0)
+  f <- count ~ x + (1 + x | sp__) + (1 | site)
+  fit <- function(shift) pglmm(f, transform(s$d, x = x + shift), "poisson", cov_ranef = list(sp = s$phy), add.obs.re = FALSE)
+  centered <- quiet(fit(0))
+  expect_no_warning(far <- suppressMessages(fit(1e6)))
+  expect_equal(far$logLik, centered$logLik, tolerance = 1e-6)
+  expect_equal(unname(fitted(far)), unname(fitted(centered)), tolerance = 1e-3)
+})
+
+test_that("covariates far from zero: profiles, refits and predictions are those of the centered covariate", {
+  # (they were computed at x = 0, where the likelihood is not accurate: profile intervals of the
+  # variance of the slopes with a limit missing or wrong, and refits of the parametric bootstrap that
+  # stopped too early)
+  s <- sim_cor_data(seed = 5)
+  cov <- list(sp = s$phy)
+  known <- s$phy$tip.label[-(1:3)]
+  new <- rbind(s$d[s$d$sp %in% s$phy$tip.label[1:3], ], s$d[1:10, ])
+  for (family in c("gaussian", "poisson")) {
+    f <- if (family == "poisson") count ~ x + (1 + x | sp__) + (1 | site) else y ~ x + (1 + x | sp__) + (1 | site)
+    results <- function(shift) {
+      d <- transform(s$d, x = x + shift)
+      m <- quiet(pglmm(f, d[d$sp %in% known, ], family, cov_ranef = cov, add.obs.re = FALSE))
+      refit <- phyr:::pglmm_refitter(m)
+      set.seed(1)
+      y <- if (family == "poisson") rpois(nrow(m$X), 2) else rnorm(nrow(m$X))
+      list(logLik = m$logLik, refit = refit(y),
+           ci = quiet(confint(m, parm = c("x|sp__", "1|site"))), lrt = quiet(pglmm_profile_LRT(m, which(names(m$ss) == "x|sp__")))$LR,
+           new = quiet(predict(m, transform(new, x = x + shift), type = "link", se.fit = TRUE, allow.new.levels = TRUE, cov_ranef = cov)))
+    }
+    centered <- results(0)
+    for (shift in c(300, -5000)) expect_equal(results(shift), centered, tolerance = 1e-3)
+  }
 })
 
 test_that("covariates far from zero: standard errors with temporal terms before the correlated pair", {
@@ -301,23 +328,63 @@ test_that("covariates far from zero: standard errors with temporal terms before 
   }
 })
 
-test_that("the positions of the correlations do not depend on the order of terms that share parameters", {
-  term <- function(k, name, par, share = NULL, n.terms = NULL) {
-    list(k = k, name = name, field = list(par = par, share = share, name = name, n.terms = n.terms))
+test_that("covariates far from zero: V, simulations and standard errors of the random effects", {
+  # (from the fit at x = 0, whose correlation is bounded, the standard deviations of the simulated
+  # responses were 2% off at 1e4 standard deviations, and more than 70% at 1e6)
+  s <- sim_cor_data(seed = 41, nsp = 20, nsite = 8)
+  results <- function(shift) {
+    d <- transform(s$d, x = x + shift)
+    m <- quiet(pglmm(y ~ x + (1 + x | sp__) + (1 | site), d, cov_ranef = list(sp = s$phy)))
+    sd_of <- function(...) apply(quiet(simulate(m, 20, seed = 1, re.form = NA, ...)), 1, sd)
+    r <- ranef(m, condVar = "given")
+    # the intercepts at the zero of s$d$x
+    list(V = pglmm_iV(m), sim = sd_of(), new = sd_of(newdata = d[1:20, ]), slopes = r[["x|sp__"]]$se,
+         m = m, intercepts = r[["1|sp__"]])
   }
-  a <- term(1L, "1|year__", c(rho = 0), share = "year__")
-  b <- term(2L, "x|year__", c(rho = 0), share = "year__")
-  pair <- function(k) term(k, "1+x|sp", c(atanh.cor = 0), n.terms = 2L)
-  positions <- function(...) phyr:::pglmm_cor_psi_positions(list(...), 6:8)[["1+x|sp"]]
-  expect_equal(positions(a, b, pair(3L)), c(intercept = 3, cor = 7))
-  expect_equal(positions(pair(3L), a, b), c(intercept = 3, cor = 6))
-  a$field$share <- b$field$share <- NULL
-  expect_equal(positions(a, b, pair(3L)), c(intercept = 3, cor = 8))
+  near <- results(0)
+  far <- results(-1e6)
+  for (what in c("V", "sim", "new", "slopes")) expect_equal(far[[what]], near[[what]], tolerance = 1e-4)
+  # (the intercepts so far from the data: only the uncertainty of the slopes)
+  expect_equal(far$intercepts$se, 1e6 * far$slopes, tolerance = 1e-3)
+  # the standard errors of the intercepts at x = 0 are those of the fit with x as given
+  at.zero <- results(30)$m
+  direct <- at.zero
+  direct$sparse$cor.first <- NULL
+  expect_equal(ranef(at.zero, condVar = "given"), ranef(direct, condVar = "given"), tolerance = 1e-5)
+})
+
+test_that("a fit with a covariate far from zero moves between the covariate and the centered one", {
+  s <- sim_cor_data(phylo = FALSE)
+  d <- transform(s$d, x = x + 50)
+  for (family in c("gaussian", "poisson")) {
+    f <- if (family == "poisson") count ~ x + (1 + x | sp) + (1 | site) else y ~ x + (1 + x | sp) + (1 | site)
+    m <- quiet(pglmm(f, d, family, add.obs.re = FALSE))
+    m.c <- phyr:::pglmm_cor_centered(m)
+    # the same linear predictor, likelihood and covariance matrix of the pair
+    expect_equal(as.vector(m.c$sparse$pre$Z %*% m.c$sparse$u), as.vector(m$sparse$pre$Z %*% m$sparse$u))
+    slopes <- m$sparse$pre$cols[[2]]
+    expect_equal(Matrix::rowSums(m$sparse$pre$Z[, slopes]), d$x, ignore_attr = TRUE)
+    expect_equal(Matrix::rowSums(m.c$sparse$pre$Z[, slopes]), d$x - mean(d$x), ignore_attr = TRUE)
+    cov_of <- function(m) {
+      sds <- sqrt(m$s2r[c("1|sp", "x|sp")])
+      outer(sds, sds) * matrix(c(1, m$spatial$cor, m$spatial$cor, 1), 2)
+    }
+    A <- matrix(c(1, 0, -mean(d$x), 1), 2)
+    expect_equal(unname(cov_of(m)), A %*% unname(cov_of(m.c)) %*% t(A), tolerance = 1e-6)
+    # (the parts of the setup are those of the correlation)
+    expect_equal(phyr:::pglmm_fit_setup(m)$logdetQ, phyr:::pglmm_fit_setup(m.c)$logdetQ -
+                   2 * nlevels(factor(d$sp)) * (log(cosh(m.c$spatial$par[[1]])) - log(cosh(m$spatial$par[[1]]))))
+    back <- phyr:::pglmm_cor_move(m.c, mean(d$x) |> stats::setNames("1+x|sp"))
+    expect_equal(back$ss, m$ss)
+    expect_equal(back$sparse$u, m$sparse$u)
+    # other fits are not changed
+    near <- quiet(pglmm(f, s$d, family, add.obs.re = FALSE))
+    expect_identical(phyr:::pglmm_cor_centered(near), near)
+  }
 })
 
 test_that("covariates far from zero: the standard errors are those of the optimum of the estimates", {
-  # (two maxima, 0.13 apart: the fit with x as given is at the better one, the first, with x minus
-  # its mean, at the other one)
+  # (the likelihood has two maxima, 0.13 apart)
   d <- sim_cor_data(phylo = FALSE)$d
   set.seed(3)
   d$year <- as.integer(factor(d$site))

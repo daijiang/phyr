@@ -196,6 +196,14 @@ pglmm_fit_shifter <- function(object, restored = NULL) {
   B.at <- function(b) replace(object$B, TRUE, as.vector(object$B) + as.vector(par.cov$A %*% b))
   if (is.null(object$sparse)) return(pglmm_fit_shifter_dense(object, B.at))
   sparse.info <- object$sparse
+  if (!is.null(sparse.info$cor.first)) {
+    # (correlated slopes of a covariate far from zero: psi is for the covariate minus its mean)
+    centered_at <- pglmm_fit_shifter(pglmm_cor_centered(object))
+    at_zero <- function(fit) pglmm_cor_move(fit, sparse.info$cor.first$means, as = object)
+    moved_at <- function(psi, b = numeric(ncol(object$X))) at_zero(centered_at(psi, b))
+    if (!is.null(db <- attr(centered_at, "db"))) attr(moved_at, "db") <- function() lapply(db(), at_zero)
+    return(moved_at)
+  }
   X <- object$X
   # (reduced terms: when the fit keeps the parts of the whole ones, for pglmm_field_expand())
   if (is.null(restored)) restored <- pglmm_fit_restore(object, start = "fit", reduce = !is.null(sparse.info$pre$parts))
@@ -204,8 +212,6 @@ pglmm_fit_shifter <- function(object, restored = NULL) {
   n.field <- length(pglmm_field_par(fields)$par)
   n.terms <- length(sparse.info$terms)
   idx.field <- length(par.cov$psi) - n.field + seq_len(n.field)
-  # (correlated slopes of a covariate far from zero: psi is for the covariate minus its mean)
-  cor.positions <- if (!is.null(sparse.info$cor.means)) pglmm_cor_psi_positions(fields, idx.field)
   laplace <- pglmm_is_laplace(object)
   has.obs <- isTRUE(sparse.info$has.obs)
   if (laplace) {
@@ -225,7 +231,6 @@ pglmm_fit_shifter <- function(object, restored = NULL) {
   fit_at <- function(psi, b = numeric(ncol(X))) {
     out <- object
     out$B <- B.at(b)
-    if (!is.null(cor.positions)) psi <- pglmm_cor_psi_at_zero(psi, cor.positions, sparse.info$cor.means)
     sd.terms <- psi[seq_len(n.terms + (has.obs || isTRUE(object$samp_var.resid)))]
     at <- list(setup = setup, fields = fields)
     if (n.field) {

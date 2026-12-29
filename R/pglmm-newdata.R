@@ -6,7 +6,8 @@
 #   term(name): the variables of the term called name: info (pglmm_term_info()), the grouping variables
 #     (group; without info, the argument group), the covariate of its slopes (slope, NULL if
 #     none), the variables that newdata does not have (missing), and, for each row of newdata,
-#     the values of the covariate (x, 1 without one), the key of its level (pglmm_level_key()) and
+#     the values of the covariate (x, 1 without one; minus its mean for the fits of
+#     pglmm_cor_centered()), the key of its level (pglmm_level_key()) and
 #     whether it has a missing group (na)
 #   cov(v): the covariance matrix of the species of the variable v (pglmm_predict_cov_new())
 #   once(what, name, value): value, calculated the first time only, for quantities that depend on
@@ -24,7 +25,10 @@ pglmm_prepare_newdata <- function(object, newdata, cov_ranef = NULL) {
     slope <- if (!is.null(info) && !identical(info$lhs, "1")) info$lhs
     out <- list(info = info, group = group, slope = slope, missing = setdiff(c(group, slope), names(newdata)))
     if (is.null(group) || length(out$missing)) return(out)
-    c(out, list(x = if (is.null(slope)) rep(1, nrow(newdata)) else as.numeric(newdata[[slope]]),
+    x <- if (is.null(slope)) rep(1, nrow(newdata)) else as.numeric(newdata[[slope]])
+    center <- object$sparse$cor.origin
+    if (paste0("1+", name) %in% names(center)) x <- x - center[[paste0("1+", name)]]
+    c(out, list(x = x,
                 key = pglmm_level_key(newdata, group), na = !stats::complete.cases(newdata[group])))
   }
   list(

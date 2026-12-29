@@ -619,7 +619,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
   model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
                                  model$re.terms, model.data$re, lazy = TRUE)
-  terms <- pglmm_cor_terms(model.terms$terms, model)
+  terms <- pglmm_cor_terms(model.terms$terms, model$cor.origin)
   n.terms <- length(terms)
   nested <- model.terms$nested
   # (terms estimated with less random effects, see pglmm_reduce())
@@ -914,7 +914,13 @@ pglmm_sparse_stop <- function(object, what) {
 # pieces of pglmm_sparse_iV_mult() and pglmm_sparse_iV_diag().
 # (setup: that of all the nodes of the terms, or of the reduced terms, which
 # have the same V, see pglmm_likelihood_setup())
-pglmm_sparse_iV_pieces <- function(object, setup = pglmm_likelihood_setup(object)) {
+# (with correlated slopes of covariates far from zero: for the covariates minus their means,
+# which have the same V)
+pglmm_sparse_iV_pieces <- function(object, setup = NULL) {
+  if (is.null(setup)) {
+    object <- pglmm_cor_centered(object)
+    setup <- pglmm_likelihood_setup(object)
+  }
   sp <- object$sparse
   if (!is.null(object$samp_var)) {
     # known sampling variances: D = diag(v + s2_e), Theta absolute
@@ -1005,6 +1011,14 @@ pglmm_sparse_quad_rows <- function(Et, L) {
 # estimates s2_obs V^-1 H, with var = s2_obs - s2_obs^2 diag(V^-1).
 pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
   sp <- object$sparse
+  if (condVar && !is.null(sp$cor.first)) {
+    # correlated slopes of a covariate far from zero: the standard errors from the fit for the
+    # covariate minus its mean (below, also those of the intercepts at zero)
+    out <- pglmm_cond_modes_sparse(object, nodes = nodes)
+    with.se <- pglmm_cond_modes_sparse(pglmm_cor_centered(object), condVar = TRUE, nodes = nodes)
+    for (k in names(out)) out[[k]]$se <- with.se[[k]]$se
+    return(out)
+  }
   reduced <- if (condVar && !is.null(sp$pre$parts)) pglmm_field_restore_reduced(object, start = "fit")
   if (!is.null(reduced)) {
     # the standard errors with the reduced terms of the fit, which have all the
@@ -1075,6 +1089,15 @@ pglmm_cond_modes_sparse <- function(object, condVar = FALSE, nodes = FALSE) {
     }
     s2 <- if (glmm) 1 else pglmm_gaussian_scale(object)
     se <- sp$theta[setup$term.of.col] * sqrt(s2 * pmax(diag.Minv, 0))
+    for (nm in names(sp$cor.origin)) {
+      # the intercepts at zero, b0 - m b1, with b0 those at the mean m of the covariate
+      k <- match(pglmm_cor_pairs(object)[[nm]], vapply(sp$terms, function(z) z$name, ""))
+      m <- sp$cor.origin[[nm]]
+      cols <- offset[k[1]] + pick[[k[1]]]
+      slopes <- offset[k[2]] + pick[[k[1]]]
+      covariance <- s2 * prod(sp$theta[k]) * pglmm_sparse_inv_at(evaluation$L, cols - 1L, slopes - 1L)
+      se[cols] <- sqrt(pmax(se[cols]^2 - 2 * m * covariance + m^2 * se[slopes]^2, 0))
+    }
   }
   out <- lapply(seq_along(sp$terms), function(k) {
     z <- sp$terms[[k]]
