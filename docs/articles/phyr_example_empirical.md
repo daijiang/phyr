@@ -216,13 +216,13 @@ test_nested
 LRTs <- sapply(1:6, FUN = function(x) phyr::pglmm_profile_LRT(mod, re.number = x))
 colnames(LRTs) <- names(mod$ss)
 t(LRTs)
-#>                  LR          df Pr           method   
-#> 1|sp             34.34424    1  2.308823e-09 "profile"
-#> 1|sp__           1.72804e-11 1  1            "profile"
-#> 1|site           1.72804e-11 1  1            "profile"
-#> disturbance|sp   12.81122    1  0.0001722735 "profile"
-#> disturbance|sp__ 1.72804e-11 1  1            "profile"
-#> 1|sp__@site      10.26518    1  0.0006778235 "profile"
+#>                  LR           df Pr           method   
+#> 1|sp             34.34424     1  2.308823e-09 "profile"
+#> 1|sp__           2.023626e-11 1  1            "profile"
+#> 1|site           2.023626e-11 1  1            "profile"
+#> disturbance|sp   12.81122     1  0.0001722735 "profile"
+#> disturbance|sp__ 2.023626e-11 1  1            "profile"
+#> 1|sp__@site      10.26518     1  0.0006778235 "profile"
 ```
 
 This result shows that the nested phylogenetic effect is statistically
@@ -326,23 +326,23 @@ summary(mod_bayes)
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -611.7          1121.7          1101.1 
+#>          -611.7          1121.8          1101.1 
 #> 
 #> Random effects:
 #>                  Variance Std.Dev  lower.CI upper.CI
-#> 1|sp              2.68052  1.6372 1.3795408    4.801
-#> 1|sp__            0.66120  0.8131 0.0074889    3.832
-#> 1|site            0.03267  0.1807 0.0003909    0.169
-#> disturbance|sp    2.48148  1.5753 1.0625711    4.905
-#> disturbance|sp__  0.64403  0.8025 0.0057231    4.068
-#> 1|sp__@site       0.45186  0.6722 0.1474488    1.004
+#> 1|sp              2.68697  1.6392 1.3828312   4.8222
+#> 1|sp__            0.65261  0.8078 0.0071502   3.7829
+#> 1|site            0.03305  0.1818 0.0004314   0.1699
+#> disturbance|sp    2.48676  1.5769 1.0655303   4.9004
+#> disturbance|sp__  0.63657  0.7979 0.0055871   4.0174
+#> 1|sp__@site       0.45322  0.6732 0.1488632   0.9990
 #> 
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -3.27755   0.46731 -4.30505 -2.44113
-#> disturbance  0.94524   0.43675  0.09548  1.83090
+#> (Intercept) -3.28110   0.46896 -4.31226 -2.44099
+#> disturbance  0.94667   0.43658  0.09809  1.83256
 ```
 
 “pc.prior.auto” is the default prior of
@@ -463,7 +463,7 @@ flavors of R², and supports `phyr`’s `pglmm` model object. Let’s try it!
 #> Models of class pglmm do not have a R2_resid method.
 #> Models of class pglmm with bayes = TRUE do not have a R2_lik method.
 #>   R2_pred 
-#> 0.4536878
+#> 0.4541243
 ```
 
 There we go! R²_(pred) = 0.48 for `mod` and 0.45 for `mod_bayes`! We can
@@ -522,13 +522,13 @@ obs_mod_bayes = mod_bayes$data$pres
 roc_mod_bayes <- pROC::roc(obs_mod_bayes, pred_mod_bayes, percent = T,
                            direction = "<", levels = c(0,1))
 (AUC_bayes = pROC::auc(roc_mod_bayes))
-#> Area under the curve: 93.23%
+#> Area under the curve: 93.24%
 (roc_mod_bayes2 <- pROC::coords(roc_mod_bayes, "best", ret = c("sens", "spec"),
                            transpose = F) / 100)
 #>   sensitivity specificity
-#> 1   0.8807018   0.8347768
+#> 1   0.8807018    0.835443
 (TSS_bayes = roc_mod_bayes2[1, "sensitivity"] + roc_mod_bayes2[1, "specificity"] - 1)
-#> [1] 0.7154786
+#> [1] 0.7161448
 plot(ROCR::performance(ROCR::prediction(pred_mod_bayes, obs_mod_bayes), measure = "tpr", 
                         x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
@@ -567,8 +567,8 @@ plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_
 
 Including species’ phylogenetic relationships in the model improved
 these measures. After dropping the phylogenetic random terms from the
-model, `AUC` decreased from 0.9323 to 0.9033 and `TSS` decreased from
-0.7155 to 0.6648. Note that they are calculated with the data used to
+model, `AUC` decreased from 0.9324 to 0.9033 and `TSS` decreased from
+0.7161 to 0.6648. Note that they are calculated with the data used to
 fit the models, and that a model with more random terms follows these
 data more closely; data left out of the fit (cross-validation) would be
 needed to compare how well the models predict new observations.

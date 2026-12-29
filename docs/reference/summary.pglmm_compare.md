@@ -66,7 +66,7 @@ summary(fit)
 #> 
 #> Fixed effects:
 #>                 Value Std.Error  Zscore Pvalue    
-#> (Intercept) 0.0478109 0.0981419   0.487  0.626    
+#> (Intercept) 0.0478109 0.0981522   0.487  0.626    
 #> x           0.5005408 0.0007308 684.923 <2e-16 ***
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1

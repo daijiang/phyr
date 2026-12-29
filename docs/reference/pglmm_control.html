@@ -203,7 +203,7 @@ reference. See <a href="pglmm-engines.html">pglmm-engines</a> for how the models
 likelihood estimates be calculated and used as initial values for
 the Bayesian model fit? Sometimes this can be helpful, but it may not help (INLA can
 then find another mode of the posterior); thus, the default, <code>NULL</code>, is <code>FALSE</code>, except
-for zero-inflated models with <code>repulsion</code> (see <a href="pglmm-bayes.html">pglmm-bayes</a>). The
+for zero-inflated models with <code>repulsion</code> and ordered beta models (see <a href="pglmm-bayes.html">pglmm-bayes</a>). The
 estimates are those of the fit with <code>bayes = FALSE</code> and the sparse code (with the
 Laplace approximation for the families other than gaussian), for all families; with
 <code>sparse = FALSE</code>, of the dense code for gaussian models, of PQL for binomial and

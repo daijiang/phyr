@@ -71,11 +71,11 @@ The phyr package has four groups of functions:
     sparse matrices that scale to tens of thousands of species, and a
     Bayesian model fitting framework based on INLA.
     - Gaussian, binomial (logit, probit and cloglog links), poisson,
-      negative binomial (`"nbinomial"`), Gamma, beta, beta-binomial, and
-      zero-inflated poisson, negative binomial and binomial families,
-      with maximum likelihood (the Laplace approximation for the
-      non-gaussian families) or with INLA (`bayes = TRUE`); the maximum
-      likelihood estimates are those of
+      negative binomial (`"nbinomial"`), Gamma, beta, ordered beta,
+      beta-binomial, and zero-inflated poisson, negative binomial and
+      binomial families, with maximum likelihood (the Laplace
+      approximation for the non-gaussian families) or with INLA
+      (`bayes = TRUE`); the maximum likelihood estimates are those of
       [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html) and
       `glmmTMB()` (see the table of families in the vignette [“Usage of
       pglmm()”](https://daijiang.github.io/phyr/articles/pglmm.html)).
@@ -286,7 +286,7 @@ when possible), so that time and memory grow about linearly with the
 number of species. For example, binomial and poisson models with 5000
 species at 20 sites (80,000 observations) are fitted by maximum
 likelihood in about 3 seconds, with the same estimates as `glmmTMB()`,
-which needs about 11 minutes for these models:
+which needs about 12 minutes for these models:
 
 ``` r
 

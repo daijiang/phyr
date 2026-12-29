@@ -518,7 +518,7 @@ predict(fit_st, newdata = data.frame(site = "new", X = 50, Y = 50, year = 2011, 
 #> 
 #> $se.fit
 #>         1 
-#> 0.7602445
+#> 0.7611959
 ```
 
 ## Phylogeny, space and time in one model

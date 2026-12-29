@@ -73,8 +73,8 @@ model.frame(formula, ...)
 - family:
 
   Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
-  "nbinomial" (negative binomial), "Gamma", "beta", "betabinomial",
-  "zeroinflated.poisson", "zeroinflated.nbinomial" or
+  "nbinomial" (negative binomial), "Gamma", "beta", "ordbeta",
+  "betabinomial", "zeroinflated.poisson", "zeroinflated.nbinomial" or
   "zeroinflated.binomial" for Generalized Linear Mixed Models, as a
   character string or a family object (e.g. `binomial(link = "probit")`,
   or
@@ -401,7 +401,14 @@ The elements most often used are:
   estimates of the regression coefficients, their approximate standard
   errors, covariance matrix, Z scores and p-values (if `bayes = TRUE`,
   `B.se` and `B.cov` are the posterior standard deviations and
-  covariance matrix, and `B.zscore` and `B.pvalue` are `NULL`)
+  covariance matrix, and `B.zscore` and `B.pvalue` are `NULL`). The
+  standard errors include the uncertainty of the estimated variances
+
+- B.cov.given:
+
+  the covariance matrix of the regression coefficients given the
+  variances (gaussian models and `method = "PQL"`, with
+  `bayes = FALSE`), as those of `nlme` and `phylolm`
 
 - B.ci:
 
@@ -605,22 +612,22 @@ fit
 #> Formula: Y ~ X1
 #> 
 #> logLik    AIC    BIC 
-#> -65.47 136.94 144.76 
+#> -64.35 134.70 142.51 
 #> 
 #> Phylogenetic random effects variance (s2):
 #>    Variance Std.Dev
-#> s2    2.572   1.604
+#> s2    0.635  0.7968
 #> 
 #> Number of species: 100
 #> 
 #> Test of phylogenetic signal (H0: s2 = 0, likelihood ratio test):
-#>       LR       df       Pr 
-#> 7.333359 1.000000 0.003384 
+#>      LR      df      Pr 
+#> 4.33872 1.00000 0.01863 
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore Pvalue  
-#> (Intercept) -0.5642    0.8949 -0.630 0.5284  
-#> X1           0.8055    0.4886  1.649 0.0992 .
+#> (Intercept) -0.1731    0.5022 -0.345 0.7303  
+#> X1           0.3301    0.1370  2.410 0.0159 *
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
@@ -628,13 +635,13 @@ fit
 # test of phylogenetic signal (also printed above)
 fit$LRT
 #> $LR
-#> [1] 7.333359
+#> [1] 4.338717
 #> 
 #> $df
 #> [1] 1
 #> 
 #> $Pr
-#> [1] 0.003384322
+#> [1] 0.0186275
 #> 
 #> $method
 #> [1] "profile"
@@ -642,24 +649,24 @@ fit$LRT
 # methods of pglmm() models
 fixef(fit)
 #>                  Value Std.Error     Zscore     Pvalue
-#> (Intercept) -0.5641943 0.8948794 -0.6304696 0.52838735
-#> X1           0.8054733 0.4885699  1.6486346 0.09922251
+#> (Intercept) -0.1730917 0.5021805 -0.3446802 0.73033480
+#> X1           0.3300983 0.1369598  2.4101839 0.01594448
 VarCorr(fit)
-#>        Variance  Std.Dev
-#> 1|sp__ 2.572088 1.603773
+#>         Variance   Std.Dev
+#> 1|sp__ 0.6349621 0.7968451
 head(ranef(fit, condVar = TRUE)[["1|sp__"]])
-#>    sp   estimate        se
-#> 1 t17 -0.8111208 0.6980445
-#> 2 t27 -0.8111526 0.6980462
-#> 3 t48 -0.4393677 0.6285676
-#> 4 t50 -0.4138671 0.6286148
-#> 5  t4 -0.4433155 0.6289703
-#> 6 t35 -0.4176200 0.6290086
+#>    sp  estimate        se
+#> 1 t41 0.7267514 0.6987258
+#> 2 t33 0.7204980 0.6970234
+#> 3 t99 0.6604518 0.6801224
+#> 4 t13 0.8804630 0.7189833
+#> 5 t97 0.8744110 0.7166056
+#> 6 t81 0.8728084 0.7146421
 predict(fit, newdata = sim.dat[1:3, ], type = "response")
 #>         Y_hat
-#> t17 0.5395730
-#> t27 0.5407961
-#> t48 0.5720544
+#> t41 0.4581857
+#> t33 0.4331881
+#> t99 0.5774943
 
 # the same model fitted by PQL with the dense covariance matrix (the defaults
 # before phyr 1.5.0; PQL underestimates the phylogenetic variance of binary data)
@@ -667,8 +674,8 @@ fit_pql <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
                          method = "PQL", sparse = FALSE)
 cbind(Laplace = fit$B[, 1], PQL = fit_pql$B[, 1])
 #>                Laplace        PQL
-#> (Intercept) -0.5641943 -0.4758757
-#> X1           0.8054733  0.6912391
+#> (Intercept) -0.1730917 -0.1675122
+#> X1           0.3300983  0.3104902
 
 # restricted maximum likelihood estimates, whose variances are less biased
 fit_reml <- pglmm_compare(Y ~ X1, family = "binomial", phy = phy, data = sim.dat,
@@ -679,22 +686,24 @@ fit_reml
 #> Formula: Y ~ X1
 #> 
 #> logLik    AIC    BIC 
-#> -64.42 134.85 142.66 
+#> -65.13 136.26 144.07 
 #> 
 #> Phylogenetic random effects variance (s2):
 #>    Variance Std.Dev
-#> s2    4.076   2.019
+#> s2    1.006   1.003
 #> 
 #> Number of species: 100
 #> 
 #> Test of phylogenetic signal (H0: s2 = 0, likelihood ratio test):
-#>        LR        df        Pr 
-#> 1.220e+01 1.000e+00 2.387e-04 
+#>       LR       df       Pr 
+#> 6.727065 1.000000 0.004748 
 #> 
 #> Fixed effects:
-#>               Value Std.Error Zscore Pvalue
-#> (Intercept) -0.5566    1.0924 -0.509  0.610
-#> X1           0.8163    0.5208  1.567  0.117
+#>               Value Std.Error Zscore Pvalue  
+#> (Intercept) -0.1668    0.6053 -0.276 0.7829  
+#> X1           0.3210    0.1384  2.319 0.0204 *
+#> ---
+#> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
 
 # Compare with `binaryPGLMM`, whose s2 is on the scale of a covariance matrix
@@ -703,16 +712,16 @@ ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #> 
 #> 
 #> Call:Y ~ X1
-#> <environment: 0x7652d71c08>
+#> <environment: 0x7c6f7ab0a8>
 #> 
 #> Random effect (phylogenetic signal s2):
-#>     s2       Pr
-#> 1 2.93 3.59e-07
+#>       s2       Pr
+#> 1 0.8707 0.004181
 #> 
 #> Fixed effects:
 #>                Value Std.Error  Zscore  Pvalue  
-#> (Intercept) -0.52218   0.93461 -0.5587 0.57635  
-#> X1           0.76095   0.45726  1.6642 0.09608 .
+#> (Intercept) -0.16726   0.56918 -0.2939 0.76887  
+#> X1           0.31909   0.13544  2.3560 0.01847 *
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
@@ -725,25 +734,29 @@ if (requireNamespace("phylolm", quietly = TRUE)) {
 #>   method         from 
 #>   logLik.phylolm MuMIn
 #>   nobs.phylolm   MuMIn
+#> Warning: the estimate of 'alpha' (54.2199998765808) reached the upper bound (54.5981500331442).
+#>  This may simply reflect a flat likelihood at large alpha values,
+#>  meaning that the phylogenetic correlation is estimated to be negligible.
+#> Warning: phyloglm failed to converge.
 #> 
 #> Call:
 #> phylolm::phyloglm(formula = Y ~ X1, data = sim.dat, phy = phy)
 #>        AIC     logLik Pen.logLik 
-#>     133.43     -63.71     -62.36 
+#>     141.43     -67.72     -64.10 
 #> 
 #> Method: logistic_MPLE
 #> Mean tip height: 1
 #> Parameter estimate(s):
-#> alpha: 1.240348 
+#> alpha: 54.22 
 #> 
 #> Coefficients:
-#>             Estimate   StdErr z.value  p.value   
-#> (Intercept) -0.48489  0.73861 -0.6565 0.511512   
-#> X1           0.94181  0.35724  2.6363 0.008381 **
+#>             Estimate   StdErr z.value p.value  
+#> (Intercept) -0.42625  0.23147 -1.8414 0.06556 .
+#> X1           0.23289  0.11629  2.0026 0.04522 *
 #> ---
 #> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
-#> Note: Wald-type p-values for coefficients, conditional on alpha=1.240348
+#> Note: Wald-type p-values for coefficients, conditional on alpha=54.22
 #> 
 
 # Compare with `glm` that does not account for phylogeny
@@ -753,17 +766,19 @@ summary(glm(Y ~ X1, data = sim.dat, family = "binomial"))
 #> glm(formula = Y ~ X1, family = "binomial", data = sim.dat)
 #> 
 #> Coefficients:
-#>             Estimate Std. Error z value Pr(>|z|)
-#> (Intercept) -0.08018    0.20036  -0.400    0.689
-#> X1           0.08766    0.19817   0.442    0.658
+#>             Estimate Std. Error z value Pr(>|z|)  
+#> (Intercept)  -0.1243     0.2057  -0.604   0.5457  
+#> X1            0.2381     0.1074   2.217   0.0267 *
+#> ---
+#> Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
 #> 
 #> (Dispersion parameter for binomial family taken to be 1)
 #> 
-#>     Null deviance: 138.47  on 99  degrees of freedom
-#> Residual deviance: 138.27  on 98  degrees of freedom
-#> AIC: 142.27
+#>     Null deviance: 138.27  on 99  degrees of freedom
+#> Residual deviance: 133.04  on 98  degrees of freedom
+#> AIC: 137.04
 #> 
-#> Number of Fisher Scoring iterations: 3
+#> Number of Fisher Scoring iterations: 4
 #> 
 
 # Compare with logistf() that does not account
@@ -780,8 +795,8 @@ if (requireNamespace("logistf", quietly = TRUE)) {
 #> 
 #> Coefficients:
 #> (Intercept)          X1 
-#> -0.07893014  0.08513650 
+#>  -0.1229902   0.2300680 
 #> 
-#> Likelihood ratio test=0.191053 on 1 df, p=0.6620416, n=100
+#> Likelihood ratio test=5.061576 on 1 df, p=0.02446199, n=100
 #> 
 ```

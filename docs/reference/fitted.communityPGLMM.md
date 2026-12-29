@@ -27,8 +27,9 @@ fitted(object, ...)
 
 Fitted values: the means of the response, i.e. mu, the inverse link of
 the linear predictor (for binomial models, the probabilities of
-success), and for the zero-inflated families \\(1 - zi) \mu\\, the mean
-of the zero-inflated distribution.
+success), for the zero-inflated families \\(1 - zi) \mu\\, the mean of
+the zero-inflated distribution, and for ordered beta models, the mean of
+the response with its values of 0 and 1.
 
 ## Examples
 

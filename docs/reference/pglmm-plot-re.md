@@ -145,16 +145,17 @@ pglmm_plot_re(
 - family:
 
   Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
-  "nbinomial", "Gamma", "betabinomial", "beta", "zeroinflated.poisson",
-  "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
-  Linear Mixed Models. "family" should be specified as a character
-  string (i.e., quoted), or as a family object (e.g.
-  `binomial(link = "cloglog")`). The family objects and names of glmmTMB
-  for these families are also accepted (glmmTMB is not needed: they are
-  matched by their names and links): `nbinom2()` or `"nbinom2"` for
-  `"nbinomial"`, `beta_family()` or `"beta_family"` for `"beta"`,
-  `betabinomial()`, and `Gamma(link = "log")` for `"Gamma"` (whose link
-  is the log); links other than those of the families of
+  "nbinomial", "Gamma", "betabinomial", "beta", "ordbeta",
+  "zeroinflated.poisson", "zeroinflated.nbinomial" or
+  "zeroinflated.binomial" for Generalized Linear Mixed Models. "family"
+  should be specified as a character string (i.e., quoted), or as a
+  family object (e.g. `binomial(link = "cloglog")`). The family objects
+  and names of glmmTMB for these families are also accepted (glmmTMB is
+  not needed: they are matched by their names and links): `nbinom2()` or
+  `"nbinom2"` for `"nbinomial"`, `beta_family()` or `"beta_family"` for
+  `"beta"`, `betabinomial()`, `ordbeta()`, and `Gamma(link = "log")` for
+  `"Gamma"` (whose link is the log); links other than those of the
+  families of
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md), the
   other negative binomials of glmmTMB (`nbinom1`) and
   `MASS::negative.binomial(theta)` (whose `theta` is fixed; that of

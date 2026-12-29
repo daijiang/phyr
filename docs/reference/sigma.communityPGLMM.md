@@ -10,9 +10,9 @@ models it is the square root of the dispersion (`1 / shape`, as
 `glmmTMB`). As [`sigma()`](https://rdrr.io/r/stats/sigma.html) of
 `glmmTMB`, it is the dispersion parameter `theta` of negative binomial
 models (also zero-inflated ones) and the precision parameter `phi` of
-beta and beta-binomial models; 1 for binomial and poisson models and
-their zero-inflated versions (no dispersion parameter). The probability
-of zero inflation `zi` is not part of
+beta, ordered beta and beta-binomial models; 1 for binomial and poisson
+models and their zero-inflated versions (no dispersion parameter). The
+probability of zero inflation `zi` is not part of
 [`sigma()`](https://rdrr.io/r/stats/sigma.html).
 
 ## Usage

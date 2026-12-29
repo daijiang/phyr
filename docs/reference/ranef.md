@@ -23,13 +23,14 @@ as.data.frame(x, row.names = NULL, optional = FALSE, ...)
 
 - condVar:
 
-  Whether to also return the conditional standard deviations of the
-  estimates (column `se`), calculated conditional on the estimated fixed
-  effects and variances of random terms, as in `lme4`. They are
-  therefore smaller than those of `glmmTMB::ranef(condVar = TRUE)`,
-  which also include the uncertainty of these estimates. Only used when
-  `bayes = FALSE`. This needs more computation than the estimates
-  themselves for large data sets. Default is `FALSE`.
+  Whether to also return the standard errors of the estimates (column
+  `se`). With `TRUE`, they include the uncertainty of the estimated
+  fixed effects and variances of the random terms, as those of
+  `glmmTMB::ranef(condVar = TRUE)`; with `"given"`, they are the
+  conditional standard deviations given these estimates, as in `lme4`,
+  which are smaller. Only used when `bayes = FALSE`. This needs more
+  computation than the estimates themselves for large data sets. Default
+  is `FALSE`.
 
 - ...:
 
@@ -237,10 +238,10 @@ VarCorr(fit)
 # all the random terms in one data frame, as lme4
 head(as.data.frame(ranef(fit, condVar = TRUE)))
 #>   component grpvar        term                       grp    condval    condsd
-#> 1      1|sp     sp (Intercept)               Acer_rubrum  2.5070362 0.4098066
-#> 2      1|sp     sp (Intercept)      Achillea_millefolium -0.3262581 0.4098066
-#> 3      1|sp     sp (Intercept)           Amelanchier_spp -0.1202004 0.4098066
-#> 4      1|sp     sp (Intercept)       Andropogon_gerardii -0.3777726 0.4098066
-#> 5      1|sp     sp (Intercept)      Anemone_quinquefolia -0.4292870 0.4098066
-#> 6      1|sp     sp (Intercept) Apocynum_androsaemifolium  0.4464585 0.4098066
+#> 1      1|sp     sp (Intercept)               Acer_rubrum  2.5070362 0.5326232
+#> 2      1|sp     sp (Intercept)      Achillea_millefolium -0.3262581 0.4553257
+#> 3      1|sp     sp (Intercept)           Amelanchier_spp -0.1202004 0.4540754
+#> 4      1|sp     sp (Intercept)       Andropogon_gerardii -0.3777726 0.4558176
+#> 5      1|sp     sp (Intercept)      Anemone_quinquefolia -0.4292870 0.4563810
+#> 6      1|sp     sp (Intercept) Apocynum_androsaemifolium  0.4464585 0.4565845
 ```

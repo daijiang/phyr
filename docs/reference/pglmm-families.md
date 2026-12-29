@@ -68,12 +68,37 @@ with mean 0 and standard deviation 1.6 on the logit of \\\rho\\).
 `glmmTMB(family = beta_family())`, whose
 [`sigma()`](https://rdrr.io/r/stats/sigma.html) is \\\phi\\). \\\phi\\
 is estimated with the other parameters (element `phi` of the fitted
-model). Responses of exactly 0 or 1 are not allowed: transform them
-(e.g. \\(y (n - 1) + 0.5) / n\\, Smithson and Verkuilen 2006), or use
-"betabinomial" for counts. Prior weights multiply the log density. With
-`bayes = FALSE`, only with `method = "Laplace"`; with `bayes = TRUE`,
-with the beta likelihood of INLA, whose precision parameter is \\\phi\\
-(with INLA's prior, log-gamma(1, 0.1) on it).
+model). Responses of exactly 0 or 1 are not allowed: use "ordbeta", or
+"betabinomial" for numbers of successes out of trials. Prior weights
+multiply the log density. With `bayes = FALSE`, only with
+`method = "Laplace"`; with `bayes = TRUE`, with the beta likelihood of
+INLA, whose precision parameter is \\\phi\\ (with INLA's prior,
+log-gamma(1, 0.1) on it).
+
+"ordbeta" is ordered beta regression (Kubinec 2023), for proportions
+that can be exactly 0 or 1 (e.g. percent cover with absences), as
+`glmmTMB(family = ordbeta())`. One linear predictor \\\eta\\ (logit
+link) and two cutpoints \\c_0 \< c_1\\ give the probabilities of 0,
+\\1 - logit^{-1}(\eta - c_0)\\, and of 1, \\logit^{-1}(\eta - c_1)\\;
+the other values have the "beta" distribution with mean \\\mu =
+logit^{-1}(\eta)\\ and precision \\\phi\\. The elements `phi`, `cutzero`
+and `cutone` of the fitted model are their estimates. Without any 0 in
+the data, `cutzero` is `-Inf` (0 has a probability of zero), and without
+any 1, `cutone` is `Inf`; without both, it is the "beta" model.
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
+`predict(type = "response")` give the mean of the response with its
+values of 0 and 1, and `predict(type = "conditional")` gives \\\mu\\ (as
+`predict(type = "response")` of `glmmTMB`, version 1.1.15). The same
+effects apply to the presence and to the proportion where present: if
+they can differ, fit two models (e.g. "binomial" for the presence, and
+"beta" for the values above zero). With `bayes = FALSE`, only with
+`method = "Laplace"`; with `bayes = TRUE`, with the likelihood "obeta"
+of INLA, whose cutpoints are \\m - w\\ and \\m + w\\, with the priors
+\\m \sim N(0, 5^2)\\ and \\w\\ exponential with mean 10 (INLA's defaults
+are much narrower), and INLA's prior of \\\phi\\, log-gamma(1, 0.1). If
+the response has only 0s or only 1s besides the values in between, the
+other cutpoint is infinite, and the one estimated has a prior with mean
+0 and standard deviation 5.
 
 "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and
 negative binomial distributions with zero inflation: \\y = 0\\ with the

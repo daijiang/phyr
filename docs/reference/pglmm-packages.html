@@ -84,7 +84,9 @@ the scale of the link function.</p>
 those of phyr, set <code>options(marginaleffects_model_classes = "communityPGLMM")</code>
 before using it with <code><a href="pglmm.html">pglmm()</a></code> models. For zero-inflated models fitted with <code>bayes = FALSE</code>, the
 standard errors include the uncertainty of the coefficients of zero inflation (named <code>zi~x</code>, as in
-<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>).</p>
+<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>), and for ordered beta models, that of the cutpoints. emmeans (<code>type = "response"</code>)
+gives the mean <code>mu</code> of the beta distribution of ordered beta models, not the mean of the response with
+its values of 0 and 1, which marginaleffects, ggeffects and <code>predict(type = "response")</code> give.</p>
 <p>Other packages that work with these models, through <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>,
 <code><a href="https://rdrr.io/r/stats/terms.html" class="external-link">terms()</a></code>, <code><a href="https://rdrr.io/r/stats/model.matrix.html" class="external-link">model.matrix()</a></code>, <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code>, <code><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs()</a></code> and <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code>: Wald tests
 of the terms with <code><a href="https://rdrr.io/pkg/car/man/Anova.html" class="external-link">car::Anova()</a></code> and of linear hypotheses with

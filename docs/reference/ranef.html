@@ -72,11 +72,11 @@
 
 
 <dt id="arg-condvar">condVar<a class="anchor" aria-label="anchor" href="#arg-condvar"></a></dt>
-<dd><p>Whether to also return the conditional standard deviations of
-the estimates (column <code>se</code>), calculated conditional on the estimated fixed
-effects and variances of random terms, as in <code>lme4</code>. They are therefore
-smaller than those of <code>glmmTMB::ranef(condVar = TRUE)</code>, which also include
-the uncertainty of these estimates. Only used when <code>bayes = FALSE</code>. This
+<dd><p>Whether to also return the standard errors of the estimates
+(column <code>se</code>). With <code>TRUE</code>, they include the uncertainty of the estimated fixed effects
+and variances of the random terms, as those of <code>glmmTMB::ranef(condVar = TRUE)</code>; with
+<code>"given"</code>, they are the conditional standard deviations given these estimates, as in
+<code>lme4</code>, which are smaller. Only used when <code>bayes = FALSE</code>. This
 needs more computation than the estimates themselves for large data sets.
 Default is <code>FALSE</code>.</p></dd>
 
@@ -270,12 +270,12 @@ posterior standard deviation of <code>bayes = TRUE</code>); for <code>bayes = TR
 <span class="r-in"><span><span class="co"># all the random terms in one data frame, as lme4</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="fu">ranef</span><span class="op">(</span><span class="va">fit</span>, condVar <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   component grpvar        term                       grp    condval    condsd</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1      1|sp     sp (Intercept)               Acer_rubrum  2.5070362 0.4098066</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2      1|sp     sp (Intercept)      Achillea_millefolium -0.3262581 0.4098066</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3      1|sp     sp (Intercept)           Amelanchier_spp -0.1202004 0.4098066</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4      1|sp     sp (Intercept)       Andropogon_gerardii -0.3777726 0.4098066</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5      1|sp     sp (Intercept)      Anemone_quinquefolia -0.4292870 0.4098066</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6      1|sp     sp (Intercept) Apocynum_androsaemifolium  0.4464585 0.4098066</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1      1|sp     sp (Intercept)               Acer_rubrum  2.5070362 0.5326232</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2      1|sp     sp (Intercept)      Achillea_millefolium -0.3262581 0.4553257</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3      1|sp     sp (Intercept)           Amelanchier_spp -0.1202004 0.4540754</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4      1|sp     sp (Intercept)       Andropogon_gerardii -0.3777726 0.4558176</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5      1|sp     sp (Intercept)      Anemone_quinquefolia -0.4292870 0.4563810</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6      1|sp     sp (Intercept) Apocynum_androsaemifolium  0.4464585 0.4565845</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

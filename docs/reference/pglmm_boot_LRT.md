@@ -122,15 +122,15 @@ m1 <- pglmm(pa ~ x + (1 | sp__) + (1 | site), data = d, family = "binomial",
 m0 <- pglmm(pa ~ 1 + (1 | sp__) + (1 | site), data = d, family = "binomial",
             cov_ranef = list(sp = phy), REML = FALSE)
 #> boundary (singular) fit: the variances of 1|sp__, 1|site are (close to) zero; see ?pglmm_is_singular
-pglmm_boot_LRT(m1, m0, nsim = 50, seed = 2)
+pglmm_boot_LRT(m1, m0, nsim = 20, seed = 2)
 #> Parametric bootstrap likelihood ratio test
 #>   reduced: pa ~ 1 + (1 | sp__) + (1 | site) 
 #>   full:    pa ~ x + (1 | sp__) + (1 | site) 
 #> 
 #>              stat df p.value
 #> Chi-square 0.4519  1  0.5015
-#> Bootstrap  0.4519 NA  0.4314
+#> Bootstrap  0.4519 NA  0.4286
 #> 
-#> 50 simulated data sets
+#> 20 simulated data sets
 # }
 ```

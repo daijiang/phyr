@@ -137,13 +137,14 @@ effects are dropped, together with their values in <code>random.effects</code>.<
 <dt id="arg-family">family<a class="anchor" aria-label="anchor" href="#arg-family"></a></dt>
 <dd><p>Either "gaussian" for a Linear Mixed Model, or
 "binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta",
-"zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
+"ordbeta", "zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
 Linear Mixed Models.
 "family" should be specified as a character string (i.e., quoted), or as a family
 object (e.g. <code>binomial(link = "cloglog")</code>). The family objects and names of
 glmmTMB for these families are also accepted (glmmTMB is not needed: they are matched
 by their names and links): <code>nbinom2()</code> or <code>"nbinom2"</code> for <code>"nbinomial"</code>,
 <code>beta_family()</code> or <code>"beta_family"</code> for <code>"beta"</code>, <code>betabinomial()</code>,
+<code>ordbeta()</code>,
 and <code>Gamma(link = "log")</code> for <code>"Gamma"</code> (whose link is the log); links other
 than those of the families of <code><a href="pglmm.html">pglmm()</a></code>, the other negative binomials of glmmTMB
 (<code>nbinom1</code>) and <code>MASS::negative.binomial(theta)</code> (whose <code>theta</code> is

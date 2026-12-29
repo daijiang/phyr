@@ -85,11 +85,12 @@ Li</h4>
 <div class="section level2">
 <h2 id="benchmark-for-phylogenetic-diversity-functions">Benchmark for phylogenetic diversity functions<a class="anchor" aria-label="anchor" href="#benchmark-for-phylogenetic-diversity-functions"></a>
 </h2>
-<p>The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB
-of memory) with R 4.6.0, phyr 1.9.3 (1.9.8 for <code><a href="../reference/pcd.html">pcd()</a></code>; the
-other functions are as fast in 1.9.8), picante 1.8.4 and betapart 1.6.1.
-Times are elapsed seconds per call; calls of less than a second were
-repeated and their mean taken.</p>
+<p>All the benchmarks of this vignette were run in December 2026 with
+phyr 1.9.9, on a MacBook Pro (Apple M1 Pro, 32 GB of memory) with R
+4.6.0 and Apple’s Accelerate BLAS library. Those of this section are
+compared with picante 1.8.4 and betapart 1.6.1. Times are elapsed
+seconds per call; calls of less than a second were repeated and their
+mean taken.</p>
 <div class="section level3">
 <h3 id="simulated-data">Simulated data<a class="anchor" aria-label="anchor" href="#simulated-data"></a>
 </h3>
@@ -131,71 +132,71 @@ of mean 2.</p>
 <td><code><a href="../reference/psd.html">psv()</a></code></td>
 <td align="right">500</td>
 <td align="right">100</td>
-<td align="right">0.0042</td>
-<td align="right">0.68</td>
+<td align="right">0.0047</td>
+<td align="right">0.67</td>
 </tr>
 <tr class="even">
 <td><code><a href="../reference/psd.html">pse()</a></code></td>
 <td align="right">500</td>
 <td align="right">100</td>
-<td align="right">0.0038</td>
-<td align="right">0.010</td>
+<td align="right">0.0037</td>
+<td align="right">0.009</td>
 </tr>
 <tr class="odd">
 <td><code><a href="../reference/psd.html">psc()</a></code></td>
 <td align="right">500</td>
 <td align="right">100</td>
-<td align="right">0.0036</td>
-<td align="right">0.033</td>
+<td align="right">0.0031</td>
+<td align="right">0.042</td>
 </tr>
 <tr class="even">
 <td><code><a href="../reference/psd.html">psd()</a></code></td>
 <td align="right">500</td>
 <td align="right">100</td>
-<td align="right">0.0038</td>
-<td align="right">1.38</td>
+<td align="right">0.0044</td>
+<td align="right">1.36</td>
 </tr>
 <tr class="odd">
 <td><code><a href="../reference/psd.html">psv()</a></code></td>
 <td align="right">2000</td>
 <td align="right">100</td>
 <td align="right">0.024</td>
-<td align="right">33.8</td>
+<td align="right">33.5</td>
 </tr>
 <tr class="even">
 <td><code><a href="../reference/psd.html">pse()</a></code></td>
 <td align="right">2000</td>
 <td align="right">100</td>
-<td align="right">0.027</td>
-<td align="right">0.11</td>
+<td align="right">0.026</td>
+<td align="right">0.12</td>
 </tr>
 <tr class="odd">
 <td><code><a href="../reference/psd.html">psc()</a></code></td>
 <td align="right">2000</td>
 <td align="right">100</td>
-<td align="right">0.034</td>
-<td align="right">0.42</td>
+<td align="right">0.032</td>
+<td align="right">0.38</td>
 </tr>
 <tr class="even">
 <td><code><a href="../reference/psd.html">psd()</a></code></td>
 <td align="right">2000</td>
 <td align="right">100</td>
-<td align="right">0.040</td>
-<td align="right">67.6</td>
+<td align="right">0.037</td>
+<td align="right">66.8</td>
 </tr>
 <tr class="odd">
 <td><code><a href="../reference/pcd.html">pcd()</a></code></td>
 <td align="right">100</td>
 <td align="right">30</td>
-<td align="right">0.0035</td>
+<td align="right">0.0032</td>
 <td align="right">1.06</td>
 </tr>
 <tr class="even">
 <td><code><a href="../reference/pcd.html">pcd()</a></code></td>
 <td align="right">500</td>
 <td align="right">30</td>
-<td align="right">0.036</td>
-<td align="right">13.7</td>
+<td align="right">0.033</td>
+<td align="right">14.4</td>
 </tr>
 </tbody>
 </table>
@@ -234,48 +235,48 @@ randomizations too, with the same null model
 <td>PD</td>
 <td align="right">500</td>
 <td align="right">100</td>
-<td align="right">0.0031</td>
-<td align="right">89.3</td>
+<td align="right">0.0039</td>
+<td align="right">86.2</td>
 </tr>
 <tr class="even">
 <td>PD</td>
 <td align="right">1000</td>
 <td align="right">100</td>
-<td align="right">0.0073</td>
-<td align="right">175</td>
+<td align="right">0.0075</td>
+<td align="right">172</td>
 </tr>
 <tr class="odd">
 <td>MPD</td>
 <td align="right">500</td>
 <td align="right">100</td>
-<td align="right">0.0029</td>
-<td align="right">5.04</td>
+<td align="right">0.0026</td>
+<td align="right">4.78</td>
 </tr>
 <tr class="even">
 <td>MPD</td>
 <td align="right">1000</td>
 <td align="right">100</td>
-<td align="right">0.0073</td>
-<td align="right">15.7</td>
+<td align="right">0.0069</td>
+<td align="right">12.9</td>
 </tr>
 <tr class="odd">
 <td>MNTD</td>
 <td align="right">500</td>
 <td align="right">100</td>
-<td align="right">0.97</td>
-<td align="right">14.0</td>
+<td align="right">0.51</td>
+<td align="right">12.9</td>
 </tr>
 <tr class="even">
 <td>MNTD</td>
 <td align="right">1000</td>
 <td align="right">100</td>
-<td align="right">2.62</td>
-<td align="right">34.1</td>
+<td align="right">1.36</td>
+<td align="right">30.6</td>
 </tr>
 </tbody>
 </table>
 <p>Time (seconds). PD, MPD and MNTD are the same as those of picante,
-within 6e-14; for PD and MPD, phyr is 1,700 to 29,000 times faster, and
+within 6e-14; for PD and MPD, phyr is 1,800 to 23,000 times faster, and
 its standardized effect sizes have no random error.</p>
 </div>
 <div class="section level3">
@@ -312,18 +313,18 @@ betapart prune the phylogeny for each pair of sites.</p>
 <tr class="odd">
 <td align="right">500</td>
 <td align="right">100</td>
-<td align="right">0.0039</td>
-<td align="right">5.99</td>
+<td align="right">0.0032</td>
 <td align="right">5.89</td>
-<td align="right">5.88</td>
+<td align="right">5.87</td>
+<td align="right">5.99</td>
 </tr>
 <tr class="even">
 <td align="right">2000</td>
 <td align="right">100</td>
-<td align="right">0.0087</td>
-<td align="right">30.7</td>
-<td align="right">30.7</td>
+<td align="right">0.011</td>
 <td align="right">30.8</td>
+<td align="right">30.6</td>
+<td align="right">30.5</td>
 </tr>
 </tbody>
 </table>
@@ -370,7 +371,7 @@ for picante, which returns the similarity).</p>
 <code><a href="../reference/phylo_beta.html">phylo_beta()</a></code>, PhyloSor and UniFrac with parts</td>
 <td align="right">20,000</td>
 <td align="right">500</td>
-<td align="right">0.28</td>
+<td align="right">0.33</td>
 </tr>
 <tr class="odd">
 <td>
@@ -378,7 +379,7 @@ for picante, which returns the similarity).</p>
 UniFrac</td>
 <td align="right">20,000</td>
 <td align="right">500</td>
-<td align="right">0.44</td>
+<td align="right">0.50</td>
 </tr>
 <tr class="even">
 <td>
@@ -392,7 +393,7 @@ UniFrac</td>
 <code><a href="../reference/psd.html">psd()</a></code>, with expected variances</td>
 <td align="right">4000</td>
 <td align="right">1000</td>
-<td align="right">0.13</td>
+<td align="right">0.14</td>
 </tr>
 <tr class="even">
 <td>
@@ -408,7 +409,7 @@ sizes</td>
 for PE, MNTD, VPD, PSE and PSC</td>
 <td align="right">4000</td>
 <td align="right">1000</td>
-<td align="right">100</td>
+<td align="right">102</td>
 </tr>
 </tbody>
 </table>
@@ -418,12 +419,12 @@ for PE, MNTD, VPD, PSE and PSC</td>
 <div class="section level2">
 <h2 id="benchmark-for-pglmm">Benchmark for <code>pglmm()</code><a class="anchor" aria-label="anchor" href="#benchmark-for-pglmm"></a>
 </h2>
-<p>The benchmarks below were run on a MacBook Pro (Apple M1 Pro, 32 GB
-of memory) with R 4.6.0 and Apple’s Accelerate BLAS library, with lme4
-2.0.1, glmmTMB 1.1.15.2 and phyr 1.9.8 (whose times and memory were
-measured in December 2026). Each model was fitted once, in a new R
-session; times are elapsed seconds, and memory is the peak memory of the
-R session (which uses about 0.2 GB with the packages loaded).</p>
+<p>The benchmarks below were run on the same computer, with lme4 2.1.0
+and glmmTMB 1.1.15.2. Each model was fitted once, in a new R session,
+one at a time; times are elapsed seconds, and memory is the largest
+amount of physical memory that the R session used at once (its maximum
+resident set size; about 0.25 GB with the packages loaded and small
+data).</p>
 <p>This vignette is about speed. For why phylogenetic random terms
 matter (without them, tests of the effects of traits on community
 composition reject a true null hypothesis far too often), see Li, D.
@@ -490,84 +491,83 @@ by maximum likelihood with <code><a href="../reference/pglmm.html">pglmm()</a></
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td>gaussian</td>
-<td align="right">0.11</td>
-<td align="right">0.62</td>
-<td align="right">1.71</td>
+<td align="right">0.12</td>
+<td align="right">0.12</td>
+<td align="right">0.79</td>
 </tr>
 <tr class="even">
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td>binomial</td>
+<td align="right">0.28</td>
+<td align="right">1.50</td>
+<td align="right">0.90</td>
+</tr>
+<tr class="odd">
+<td align="right">1000</td>
+<td align="right">16,000</td>
+<td>poisson</td>
 <td align="right">0.30</td>
-<td align="right">1.68</td>
-<td align="right">1.79</td>
-</tr>
-<tr class="odd">
-<td align="right">1000</td>
-<td align="right">16,000</td>
-<td>poisson</td>
-<td align="right">0.27</td>
-<td align="right">1.60</td>
-<td align="right">1.63</td>
+<td align="right">1.52</td>
+<td align="right">0.73</td>
 </tr>
 <tr class="even">
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>gaussian</td>
-<td align="right">0.15</td>
-<td align="right">0.72</td>
-<td align="right">2.39</td>
+<td align="right">0.16</td>
+<td align="right">0.24</td>
+<td align="right">1.53</td>
 </tr>
 <tr class="odd">
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>binomial</td>
-<td align="right">0.49</td>
-<td align="right">3.33</td>
-<td align="right">2.58</td>
+<td align="right">0.43</td>
+<td align="right">3.24</td>
+<td align="right">1.72</td>
 </tr>
 <tr class="even">
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>poisson</td>
-<td align="right">0.47</td>
-<td align="right">2.77</td>
-<td align="right">2.22</td>
+<td align="right">0.53</td>
+<td align="right">3.27</td>
+<td align="right">1.35</td>
 </tr>
 <tr class="odd">
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>gaussian</td>
-<td align="right">0.47</td>
-<td align="right">1.16</td>
-<td align="right">4.94</td>
+<td align="right">0.45</td>
+<td align="right">0.60</td>
+<td align="right">4.03</td>
 </tr>
 <tr class="even">
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>binomial</td>
-<td align="right">1.24</td>
-<td align="right">8.44</td>
-<td align="right">5.04</td>
+<td align="right">1.14</td>
+<td align="right">9.26</td>
+<td align="right">4.23</td>
 </tr>
 <tr class="odd">
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>poisson</td>
-<td align="right">1.31</td>
-<td align="right">9.43</td>
-<td align="right">5.04</td>
+<td align="right">1.39</td>
+<td align="right">10.5</td>
+<td align="right">4.25</td>
 </tr>
 </tbody>
 </table>
-<p>Time (seconds). With 5000 species, the R sessions used 0.3 to 0.4 GB
-of memory with phyr, 0.6 to 0.8 GB with lme4, and 1.0 to 1.2 GB with
-glmmTMB. The three packages give the same estimates: the log-likelihoods
-of phyr and glmmTMB agree to 1e-7, their slopes to 1e-6 and the standard
-errors of the slopes to 2e-5 (relative); lme4 stops slightly earlier for
-binomial and poisson models (log-likelihoods lower by up to 1e-3), and
-its standard errors of the slopes of these models are up to 1.6% smaller
-(they are computed differently).</p>
+<p>Time (seconds). With 5000 species, the R sessions used 0.5 to 0.6 GB
+of memory with phyr and lme4, and 0.9 to 1.2 GB with glmmTMB. The three
+packages give the same estimates: the log-likelihoods agree to 1e-7 and
+the slopes to 4e-6, and the standard errors of the slopes of phyr and
+glmmTMB to 4e-7 (relative). Those of lme4 agree to 1e-4, except for
+binomial models, where they are up to 1.6% smaller (they are computed
+differently).</p>
 <p>Models with a phylogenetic term, <code>(1 | sp__) + (1 | site)</code>
 in phyr, which is
 <code>(1 | sp) + propto(0 + sp | g, C) + (1 | site)</code> in glmmTMB
@@ -607,109 +607,109 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 <td align="right">300</td>
 <td align="right">4,800</td>
 <td>gaussian</td>
-<td align="right">0.10</td>
-<td align="right">1.87</td>
+<td align="right">0.11</td>
+<td align="right">1.05</td>
 <td align="right">0.2</td>
-<td align="right">0.6</td>
+<td align="right">0.5</td>
 </tr>
 <tr class="even">
 <td align="right">300</td>
 <td align="right">4,800</td>
 <td>binomial</td>
-<td align="right">0.32</td>
-<td align="right">2.06</td>
-<td align="right">0.2</td>
+<td align="right">0.30</td>
+<td align="right">1.26</td>
+<td align="right">0.3</td>
 <td align="right">0.5</td>
 </tr>
 <tr class="odd">
 <td align="right">300</td>
 <td align="right">4,800</td>
 <td>poisson</td>
-<td align="right">0.26</td>
-<td align="right">1.77</td>
-<td align="right">0.2</td>
-<td align="right">0.6</td>
+<td align="right">0.29</td>
+<td align="right">0.93</td>
+<td align="right">0.3</td>
+<td align="right">0.5</td>
 </tr>
 <tr class="even">
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td>gaussian</td>
-<td align="right">0.18</td>
-<td align="right">12.2</td>
-<td align="right">0.2</td>
+<td align="right">0.20</td>
+<td align="right">11.7</td>
+<td align="right">0.3</td>
 <td align="right">2.1</td>
 </tr>
 <tr class="odd">
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td>binomial</td>
-<td align="right">0.61</td>
-<td align="right">11.3</td>
-<td align="right">0.2</td>
-<td align="right">2.1</td>
+<td align="right">0.60</td>
+<td align="right">10.9</td>
+<td align="right">0.3</td>
+<td align="right">2.0</td>
 </tr>
 <tr class="even">
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td>poisson</td>
-<td align="right">0.53</td>
-<td align="right">12.0</td>
-<td align="right">0.2</td>
-<td align="right">2.1</td>
+<td align="right">0.56</td>
+<td align="right">11.6</td>
+<td align="right">0.3</td>
+<td align="right">2.0</td>
 </tr>
 <tr class="odd">
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>gaussian</td>
-<td align="right">0.28</td>
-<td align="right">73.8</td>
-<td align="right">0.2</td>
-<td align="right">7.4</td>
+<td align="right">0.33</td>
+<td align="right">73.6</td>
+<td align="right">0.3</td>
+<td align="right">6.6</td>
 </tr>
 <tr class="even">
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>binomial</td>
-<td align="right">1.31</td>
-<td align="right">66.2</td>
-<td align="right">0.3</td>
-<td align="right">7.1</td>
+<td align="right">1.29</td>
+<td align="right">65.8</td>
+<td align="right">0.4</td>
+<td align="right">7.2</td>
 </tr>
 <tr class="odd">
 <td align="right">2000</td>
 <td align="right">32,000</td>
 <td>poisson</td>
-<td align="right">1.38</td>
-<td align="right">63.0</td>
-<td align="right">0.3</td>
+<td align="right">1.42</td>
+<td align="right">63.4</td>
+<td align="right">0.4</td>
 <td align="right">7.2</td>
 </tr>
 <tr class="even">
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>gaussian</td>
-<td align="right">0.89</td>
-<td align="right">703</td>
-<td align="right">0.3</td>
-<td align="right">13.0</td>
+<td align="right">0.96</td>
+<td align="right">792</td>
+<td align="right">0.6</td>
+<td align="right">13.1</td>
 </tr>
 <tr class="odd">
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>binomial</td>
-<td align="right">3.32</td>
-<td align="right">671</td>
-<td align="right">0.4</td>
-<td align="right">12.5</td>
+<td align="right">3.19</td>
+<td align="right">701</td>
+<td align="right">0.7</td>
+<td align="right">9.6</td>
 </tr>
 <tr class="even">
 <td align="right">5000</td>
 <td align="right">80,000</td>
 <td>poisson</td>
-<td align="right">3.25</td>
-<td align="right">708</td>
-<td align="right">0.4</td>
-<td align="right">11.7</td>
+<td align="right">3.17</td>
+<td align="right">718</td>
+<td align="right">0.7</td>
+<td align="right">10.7</td>
 </tr>
 </tbody>
 </table>
@@ -717,18 +717,17 @@ phylogenetic covariance matrix); lme4 cannot fit phylogenetic terms:</p>
 matrix of the species, so its time and memory grow much faster than the
 number of species, while phyr uses the sparse precision matrix of the
 phylogeny (<code>sparse = TRUE</code>, the default): with 5000 species,
-phyr is about 200 to 790 times faster, with less than a twentieth of the
-memory. The estimates are the same: log-likelihoods within 4e-7, slopes
-within 3e-6, and standard errors within 5e-5 (relative).</p>
+phyr is about 220 to 820 times faster, with less than a tenth of the
+memory. The estimates are the same: log-likelihoods within 6e-7, slopes
+within 3e-6, and standard errors within 2e-7 (relative).</p>
 </div>
 <div class="section level3">
 <h3 id="large-phylogenies">Large phylogenies<a class="anchor" aria-label="anchor" href="#large-phylogenies"></a>
 </h3>
 <p>The full model of the simulated data,
 <code>y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site)</code>, fitted
-by REML (the default of <code><a href="../reference/pglmm.html">pglmm()</a></code> before phyr 1.9.9), with
-the Laplace approximation for binomial and poisson models and the sparse
-code:</p>
+by REML, with the Laplace approximation for binomial and poisson models
+and the sparse code:</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">s</span> <span class="op">&lt;-</span> <span class="fu">sim_data</span><span class="op">(</span><span class="fl">10000</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">pa</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">@</span><span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">s</span><span class="op">$</span><span class="va">d</span>,</span>
@@ -746,34 +745,34 @@ code:</p>
 <tr class="odd">
 <td align="right">1000</td>
 <td align="right">16,000</td>
-<td align="right">1.89</td>
-<td align="right">4.89</td>
-<td align="right">3.60</td>
-<td align="right">0.4</td>
+<td align="right">2.17</td>
+<td align="right">4.63</td>
+<td align="right">3.52</td>
+<td align="right">0.4 to 0.5</td>
 </tr>
 <tr class="even">
 <td align="right">2000</td>
 <td align="right">32,000</td>
-<td align="right">3.21</td>
-<td align="right">5.96</td>
-<td align="right">6.56</td>
-<td align="right">0.5 to 0.7</td>
+<td align="right">3.72</td>
+<td align="right">6.01</td>
+<td align="right">6.59</td>
+<td align="right">0.7 to 0.9</td>
 </tr>
 <tr class="odd">
 <td align="right">5000</td>
 <td align="right">80,000</td>
-<td align="right">7.57</td>
-<td align="right">18.7</td>
-<td align="right">21.4</td>
-<td align="right">0.9 to 1.4</td>
+<td align="right">8.89</td>
+<td align="right">17.1</td>
+<td align="right">20.3</td>
+<td align="right">1.2 to 1.9</td>
 </tr>
 <tr class="even">
 <td align="right">10000</td>
 <td align="right">160,000</td>
-<td align="right">21.9</td>
-<td align="right">32.5</td>
-<td align="right">45.5</td>
-<td align="right">1.6 to 2.1</td>
+<td align="right">22.8</td>
+<td align="right">32.0</td>
+<td align="right">49.4</td>
+<td align="right">2.2 to 2.9</td>
 </tr>
 </tbody>
 </table>
@@ -784,12 +783,13 @@ it, the models with 5000 species of the previous section took 1 to 3
 seconds (fitted by maximum likelihood).</p>
 </div>
 <div class="section level3">
-<h3 id="dense-and-sparse-code-and-earlier-versions-of-phyr">Dense and sparse code, and earlier versions of phyr<a class="anchor" aria-label="anchor" href="#dense-and-sparse-code-and-earlier-versions-of-phyr"></a>
+<h3 id="dense-and-sparse-code">Dense and sparse code<a class="anchor" aria-label="anchor" href="#dense-and-sparse-code"></a>
 </h3>
-<p>The same full model, fitted with the sparse code (the default), with
-the dense code (<code>sparse = FALSE</code>, the covariance matrices of
-the species), and with phyr 1.1.3 (the dense code, and penalized
-quasi-likelihood for binomial models):</p>
+<p>The same full model, fitted with the sparse code (the default) and
+with the dense code (<code>sparse = FALSE</code>, the covariance
+matrices of the species), and the binomial model by penalized
+quasi-likelihood (<code>method = "PQL"</code>) and with the Laplace
+approximation (the default):</p>
 <table class="table">
 <colgroup>
 <col width="12%">
@@ -804,210 +804,72 @@ quasi-likelihood for binomial models):</p>
 <thead><tr class="header">
 <th align="right">Species</th>
 <th align="right">Observations</th>
-<th align="right">gaussian, 1.1.3</th>
 <th align="right">gaussian, dense</th>
 <th align="right">gaussian, sparse</th>
-<th align="right">binomial PQL, 1.1.3</th>
 <th align="right">binomial PQL, sparse</th>
 <th align="right">binomial Laplace, sparse</th>
+<th align="right">Memory, gaussian dense (GB)</th>
+<th align="right">Memory, gaussian sparse (GB)</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
 <td align="right">50</td>
 <td align="right">800</td>
-<td align="right">16.6</td>
-<td align="right">0.32</td>
-<td align="right">0.12</td>
-<td align="right">30.2</td>
-<td align="right">0.20</td>
-<td align="right">0.26</td>
+<td align="right">0.38</td>
+<td align="right">0.15</td>
+<td align="right">0.21</td>
+<td align="right">0.30</td>
+<td align="right">0.3</td>
+<td align="right">0.2</td>
 </tr>
 <tr class="even">
 <td align="right">100</td>
 <td align="right">1,600</td>
-<td align="right">139</td>
-<td align="right">1.45</td>
-<td align="right">0.20</td>
-<td align="right">313</td>
-<td align="right">0.62</td>
+<td align="right">1.72</td>
+<td align="right">0.25</td>
+<td align="right">0.82</td>
 <td align="right">0.96</td>
+<td align="right">0.5</td>
+<td align="right">0.2</td>
 </tr>
 <tr class="odd">
 <td align="right">200</td>
 <td align="right">3,200</td>
-<td align="right">&gt; 900</td>
-<td align="right">8.70</td>
-<td align="right">0.40</td>
-<td align="right">&gt; 900</td>
-<td align="right">1.07</td>
-<td align="right">0.84</td>
+<td align="right">9.51</td>
+<td align="right">0.46</td>
+<td align="right">1.27</td>
+<td align="right">0.82</td>
+<td align="right">1.5</td>
+<td align="right">0.3</td>
 </tr>
 <tr class="even">
 <td align="right">400</td>
 <td align="right">6,400</td>
-<td align="right"></td>
-<td align="right">100</td>
-<td align="right">0.90</td>
-<td align="right"></td>
-<td align="right">2.65</td>
-<td align="right">1.56</td>
+<td align="right">70.0</td>
+<td align="right">0.96</td>
+<td align="right">2.88</td>
+<td align="right">1.44</td>
+<td align="right">3.3</td>
+<td align="right">0.3</td>
 </tr>
 <tr class="odd">
 <td align="right">1000</td>
 <td align="right">16,000</td>
 <td align="right"></td>
-<td align="right">742</td>
-<td align="right">1.89</td>
+<td align="right">2.17</td>
+<td align="right">4.43</td>
+<td align="right">4.63</td>
 <td align="right"></td>
-<td align="right">3.89</td>
-<td align="right">4.89</td>
+<td align="right">0.4</td>
 </tr>
 </tbody>
 </table>
-<p>Time (seconds; phyr 1.1.3 was stopped after 900 seconds; the times of
-the dense code with 400 and 1000 species are those of phyr 1.4.0). The
-dense code needed 3.3 GB of memory with 400 species and 9.3 GB with 1000
-species, the sparse code 0.3 to 0.4 GB. With up to 400 species, the
-estimates of phyr 1.1.3 and 1.4.0, and of the dense and sparse code, are
-the same within the tolerances of the optimizers (variances within
-0.006, slopes within 2e-4). With 1000 species, the optimizer of the
-dense code (L-BFGS) failed after one iteration, with a warning, and the
-dense fit is 668 units of log-likelihood below the sparse one: use the
-sparse code (the default) for large models.</p>
-<p>The earlier versions of this vignette were measured with phyr 1.9.1.
-The same models, on the same computer, one fit each in a new R session
-(phyr 1.9.1 → phyr 1.9.8, and how many times faster). The models are
-<code>(1 | sp) + (1 | site)</code> (no phylogeny) and
-<code>(1 | sp__) + (1 | site)</code> (phylogeny), by maximum likelihood,
-and <code>(1 | sp__) + (1 | site) + (1 | sp__@site)</code> (nested), by
-REML:</p>
-<table class="table">
-<colgroup>
-<col width="15%">
-<col width="21%">
-<col width="21%">
-<col width="21%">
-<col width="21%">
-</colgroup>
-<thead><tr class="header">
-<th>Model</th>
-<th align="right">Species</th>
-<th align="right">gaussian</th>
-<th align="right">binomial</th>
-<th align="right">poisson</th>
-</tr></thead>
-<tbody>
-<tr class="odd">
-<td>no phylogeny</td>
-<td align="right">1000</td>
-<td align="right">0.10 → 0.11 (1.0)</td>
-<td align="right">0.55 → 0.30 (1.8)</td>
-<td align="right">0.43 → 0.27 (1.6)</td>
-</tr>
-<tr class="even">
-<td>no phylogeny</td>
-<td align="right">2000</td>
-<td align="right">0.13 → 0.15 (0.9)</td>
-<td align="right">0.75 → 0.49 (1.5)</td>
-<td align="right">0.75 → 0.47 (1.6)</td>
-</tr>
-<tr class="odd">
-<td>no phylogeny</td>
-<td align="right">5000</td>
-<td align="right">0.40 → 0.47 (0.8)</td>
-<td align="right">2.01 → 1.24 (1.6)</td>
-<td align="right">2.00 → 1.31 (1.5)</td>
-</tr>
-<tr class="even">
-<td>phylogeny</td>
-<td align="right">300</td>
-<td align="right">0.10 → 0.10 (0.9)</td>
-<td align="right">0.28 → 0.32 (0.9)</td>
-<td align="right">0.31 → 0.26 (1.2)</td>
-</tr>
-<tr class="odd">
-<td>phylogeny</td>
-<td align="right">1000</td>
-<td align="right">0.22 → 0.18 (1.2)</td>
-<td align="right">1.26 → 0.61 (2.0)</td>
-<td align="right">1.19 → 0.53 (2.2)</td>
-</tr>
-<tr class="even">
-<td>phylogeny</td>
-<td align="right">2000</td>
-<td align="right">0.34 → 0.28 (1.2)</td>
-<td align="right">2.64 → 1.31 (2.0)</td>
-<td align="right">2.43 → 1.38 (1.8)</td>
-</tr>
-<tr class="odd">
-<td>phylogeny</td>
-<td align="right">5000</td>
-<td align="right">0.99 → 0.89 (1.1)</td>
-<td align="right">6.36 → 3.32 (1.9)</td>
-<td align="right">6.25 → 3.25 (1.9)</td>
-</tr>
-<tr class="even">
-<td>nested</td>
-<td align="right">100</td>
-<td align="right">0.36 → 0.20 (1.8)</td>
-<td align="right">0.40 → 0.96 (0.4)</td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td>nested</td>
-<td align="right">200</td>
-<td align="right">0.68 → 0.40 (1.7)</td>
-<td align="right">1.34 → 0.84 (1.6)</td>
-<td align="right"></td>
-</tr>
-<tr class="even">
-<td>nested</td>
-<td align="right">400</td>
-<td align="right">1.55 → 0.90 (1.7)</td>
-<td align="right">3.86 → 1.56 (2.5)</td>
-<td align="right"></td>
-</tr>
-<tr class="odd">
-<td>nested</td>
-<td align="right">1000</td>
-<td align="right">4.49 → 1.89 (2.4)</td>
-<td align="right">9.14 → 4.89 (1.9)</td>
-<td align="right">9.22 → 3.60 (2.6)</td>
-</tr>
-<tr class="even">
-<td>nested</td>
-<td align="right">2000</td>
-<td align="right">5.09 → 3.21 (1.6)</td>
-<td align="right">15.7 → 5.96 (2.6)</td>
-<td align="right">17.8 → 6.56 (2.7)</td>
-</tr>
-<tr class="odd">
-<td>nested</td>
-<td align="right">5000</td>
-<td align="right">12.2 → 7.57 (1.6)</td>
-<td align="right">48.4 → 18.7 (2.6)</td>
-<td align="right">52.2 → 21.4 (2.4)</td>
-</tr>
-<tr class="even">
-<td>nested</td>
-<td align="right">10000</td>
-<td align="right">28.0 → 21.9 (1.3)</td>
-<td align="right">74.4 → 32.5 (2.3)</td>
-<td align="right">90.1 → 45.5 (2.0)</td>
-</tr>
-</tbody>
-</table>
-<p>Time (seconds). The log-likelihoods of the two versions agree within
-4e-6 and the slopes within 3e-6. The fits are 1.3 to 2.7 times faster
-with a nested term and at least 200 species, about 2 times faster for
-binomial and poisson models without one, and about as fast for the
-gaussian models without one, which take less than a second (at most 0.07
-seconds more). <strong>Small binomial models are slower</strong>: up to
-0.6 seconds more with 100 species (0.05 seconds with 50), because phyr
-now restarts the optimizer from more points, as it stopped at a worse
-optimum in some small data sets. With penalized quasi-likelihood
-(<code>method = "PQL"</code>), the times are about the same, except for
-these restarts.</p>
+<p>Time (seconds) and memory. The dense code was not run with 1000
+species, for which we expect it to need about 20 GB. With up to 400
+species, the dense and the sparse code give the same fits
+(log-likelihoods within 1e-7, slopes and standard errors within 2e-7,
+and variances within 3e-5). Use the sparse code for all but the smallest
+data.</p>
 </div>
 <div class="section level3">
 <h3 id="small-data-all-families-and-models-of-space-and-time">Small data, all families, and models of space and time<a class="anchor" aria-label="anchor" href="#small-data-all-families-and-models-of-space-and-time"></a>
@@ -1049,113 +911,125 @@ two):</p>
 <tbody>
 <tr class="odd">
 <td>gaussian</td>
-<td align="right">0.01 (4.1)</td>
-<td align="right">0.01 (4.3)</td>
-<td align="right">0.03 (2.6)</td>
-<td align="right">0.09 (3.2)</td>
-<td align="right">0.03 (2.2)</td>
-<td align="right">0.03 (3.1)</td>
-<td align="right">0.10 (6.7)</td>
-<td align="right">0.13 (58)</td>
+<td align="right">0.01 (3.6)</td>
+<td align="right">0.01 (3.7)</td>
+<td align="right">0.03 (2.3)</td>
+<td align="right">0.10 (2.8)</td>
+<td align="right">0.04 (1.9)</td>
+<td align="right">0.04 (2.0)</td>
+<td align="right">0.10 (6.3)</td>
+<td align="right">0.17 (43)</td>
 </tr>
 <tr class="even">
 <td>binomial</td>
-<td align="right">0.02 (1.7)</td>
-<td align="right">0.03 (1.9)</td>
-<td align="right">0.12 (0.8)</td>
-<td align="right">0.21 (1.3)</td>
-<td align="right">0.07 (1.1)</td>
-<td align="right">0.07 (1.6)</td>
-<td align="right">0.17 (4.0)</td>
-<td align="right">0.20 (36)</td>
+<td align="right">0.02 (1.8)</td>
+<td align="right">0.03 (2.0)</td>
+<td align="right">0.09 (0.9)</td>
+<td align="right">0.20 (1.3)</td>
+<td align="right">0.09 (0.9)</td>
+<td align="right">0.11 (1.0)</td>
+<td align="right">0.19 (3.5)</td>
+<td align="right">0.27 (23)</td>
 </tr>
 <tr class="odd">
 <td>poisson</td>
-<td align="right">0.03 (1.6)</td>
-<td align="right">0.03 (2.0)</td>
+<td align="right">0.02 (1.6)</td>
+<td align="right">0.03 (1.9)</td>
 <td align="right">0.10 (0.7)</td>
-<td align="right">0.20 (1.4)</td>
-<td align="right">0.07 (1.1)</td>
-<td align="right">0.07 (1.6)</td>
-<td align="right">0.19 (3.6)</td>
-<td align="right">0.21 (33)</td>
+<td align="right">0.21 (1.5)</td>
+<td align="right">0.09 (0.8)</td>
+<td align="right">0.11 (0.9)</td>
+<td align="right">0.21 (3.0)</td>
+<td align="right">0.30 (24)</td>
 </tr>
 <tr class="even">
 <td>nbinomial</td>
-<td align="right">0.04 (3.3)</td>
+<td align="right">0.03 (3.4)</td>
 <td align="right">0.04 (3.4)</td>
 <td align="right">0.09 (1.6)</td>
-<td align="right">0.29 (1.7)</td>
-<td align="right">0.09 (2.5)</td>
-<td align="right">0.12 (2.1)</td>
-<td align="right">0.20 (4.5)</td>
-<td align="right">0.27 (33)</td>
+<td align="right">0.25 (1.6)</td>
+<td align="right">0.10 (2.0)</td>
+<td align="right">0.15 (1.5)</td>
+<td align="right">0.22 (3.9)</td>
+<td align="right">0.35 (24)</td>
 </tr>
 <tr class="odd">
 <td>Gamma</td>
-<td align="right">0.03 (1.7)</td>
+<td align="right">0.03 (1.8)</td>
 <td align="right">0.04 (1.9)</td>
 <td align="right">0.08 (1.0)</td>
-<td align="right">0.31 (1.4)</td>
-<td align="right">0.10 (1.1)</td>
-<td align="right">0.10 (1.3)</td>
-<td align="right">0.26 (2.9)</td>
-<td align="right">0.28 (31)</td>
+<td align="right">0.25 (1.4)</td>
+<td align="right">0.11 (0.9)</td>
+<td align="right">0.15 (0.9)</td>
+<td align="right">0.26 (2.6)</td>
+<td align="right">0.37 (21)</td>
 </tr>
 <tr class="even">
 <td>beta</td>
-<td align="right">0.04 (4.2)</td>
-<td align="right">0.05 (4.2)</td>
-<td align="right">0.12 (2.1)</td>
-<td align="right">0.38 (1.4)</td>
-<td align="right">0.11 (2.6)</td>
-<td align="right">0.12 (2.6)</td>
-<td align="right">0.27 (3.4)</td>
-<td align="right">0.39 (25)</td>
+<td align="right">0.04 (4.3)</td>
+<td align="right">0.05 (4.1)</td>
+<td align="right">0.09 (2.2)</td>
+<td align="right">0.35 (1.4)</td>
+<td align="right">0.13 (2.2)</td>
+<td align="right">0.17 (1.7)</td>
+<td align="right">0.31 (3.1)</td>
+<td align="right">0.48 (19)</td>
 </tr>
 <tr class="odd">
 <td>betabinomial</td>
-<td align="right">0.04 (9.5)</td>
-<td align="right">0.04 (9.7)</td>
-<td align="right">0.15 (2.5)</td>
-<td align="right">0.29 (2.7)</td>
-<td align="right">0.10 (6.6)</td>
-<td align="right">0.10 (6.3)</td>
-<td align="right">0.20 (5.8)</td>
-<td align="right">0.26 (35)</td>
+<td align="right">0.03 (9.7)</td>
+<td align="right">0.04 (9.8)</td>
+<td align="right">0.12 (2.8)</td>
+<td align="right">0.28 (2.6)</td>
+<td align="right">0.13 (4.8)</td>
+<td align="right">0.15 (4.5)</td>
+<td align="right">0.23 (5.3)</td>
+<td align="right">0.35 (24)</td>
 </tr>
 <tr class="even">
-<td>zeroinflated.poisson</td>
-<td align="right">0.03 (1.8)</td>
-<td align="right">0.04 (1.8)</td>
-<td align="right">0.13 (0.6)</td>
-<td align="right">0.30 (1.1)</td>
-<td align="right">0.11 (0.8)</td>
-<td align="right">0.09 (1.6)</td>
+<td>ordbeta</td>
+<td align="right">0.05 (3.7)</td>
+<td align="right">0.06 (3.9)</td>
+<td align="right">0.12 (1.9)</td>
+<td align="right">0.36 (1.5)</td>
+<td align="right">0.14 (2.2)</td>
+<td align="right">0.18 (1.8)</td>
 <td align="right"></td>
 <td align="right"></td>
 </tr>
 <tr class="odd">
+<td>zeroinflated.poisson</td>
+<td align="right">0.03 (1.8)</td>
+<td align="right">0.04 (1.8)</td>
+<td align="right">0.12 (0.7)</td>
+<td align="right">0.28 (1.1)</td>
+<td align="right">0.13 (0.7)</td>
+<td align="right">0.14 (0.9)</td>
+<td align="right"></td>
+<td align="right"></td>
+</tr>
+<tr class="even">
 <td>zeroinflated.nbinomial</td>
 <td align="right">0.05 (2.2)</td>
 <td align="right">0.06 (2.1)</td>
-<td align="right">0.16 (1.0)</td>
-<td align="right">0.38 (1.2)</td>
-<td align="right">0.16 (1.5)</td>
-<td align="right">0.16 (1.6)</td>
+<td align="right">0.15 (1.2)</td>
+<td align="right">0.36 (1.2)</td>
+<td align="right">0.16 (1.4)</td>
+<td align="right">0.20 (1.3)</td>
 <td align="right"></td>
 <td align="right"></td>
 </tr>
 </tbody>
 </table>
 <p>phyr was slower only for some models with a phylogenetic term of 40
-species (by less than 0.06 seconds) and one with a temporal term. Of the
-816 pairs of fits, 809 had the same log-likelihood (within 1e-3) and the
-same estimates (slopes within 0.002 standard errors); in 6, the range of
-the spatial term was at the lower bound of phyr (twice the edges of the
-mesh, with a warning; sdmTMB has no bound), with log-likelihoods up to
-0.6 lower, and in one the correlation between years was at its upper
-bound (0.002 lower).</p>
+species or a temporal term (by at most 0.05 seconds). Of the 888 pairs
+of fits, 878 had the same log-likelihood (within 1e-3) and the same
+estimates (slopes within 0.002 standard errors). In three, phyr had a
+higher log-likelihood (by 0.1 to 0.9). In six, the range of the spatial
+term was at the lower bound of phyr (twice the edges of the mesh, with a
+warning; sdmTMB has no bound), with log-likelihoods up to 0.6 lower, and
+in one the correlation between years was at its upper bound (0.002
+lower).</p>
 </div>
 <div class="section level3">
 <h3 id="maximum-likelihood-and-bayesian-fits">Maximum likelihood and Bayesian fits<a class="anchor" aria-label="anchor" href="#maximum-likelihood-and-bayesian-fits"></a>
@@ -1167,17 +1041,16 @@ by REML (<code>bayes = FALSE, REML = TRUE</code>) and with INLA
 <code>prior = "pc.prior.auto"</code>,
 <code>posterior.sample = TRUE</code> and
 <code>return.fitted.marginals = TRUE</code>), for each family, with all
-the combinations of species and sites observed. These were run on the
-same computer with phyr 1.9.8, R 4.6.0, Matrix 1.7.6 and INLA 25.10.19
-(with its default of 10 threads); the data were simulated with
+the combinations of species and sites observed. These were run with INLA
+25.10.19 (with its default of 10 threads); the data were simulated with
 phylogenetic (variance 0.5), species (0.25), site (0.16) and nested
 phylogenetic (0.3) effects, a slope of 0.5, and the dispersion
 parameters <code>theta = 2</code>, <code>shape = 3</code>,
-<code>phi = 8</code> (beta) and 4 (beta-binomial), and
+<code>phi = 8</code> (beta and ordered beta) and 4 (beta-binomial), and
 <code>zi = 0.3</code>:</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_reml</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">@</span><span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>,</span>
-<span>                  family <span class="op">=</span> <span class="st">"nbinomial"</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span><span class="op">)</span></span>
+<span>                  family <span class="op">=</span> <span class="st">"nbinomial"</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span>, REML <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="va">fit_bayes</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">@</span><span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>,</span>
 <span>                   family <span class="op">=</span> <span class="st">"nbinomial"</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span>, bayes <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
 <table class="table">
@@ -1198,91 +1071,98 @@ parameters <code>theta = 2</code>, <code>shape = 3</code>,
 <tbody>
 <tr class="odd">
 <td>gaussian</td>
-<td align="right">0.13 / 3.84</td>
-<td align="right">0.42 / 7.36</td>
-<td align="right">1.04 / 17.6</td>
-<td align="right">6.91 / 41.8</td>
+<td align="right">0.15 / 4.54</td>
+<td align="right">0.47 / 8.45</td>
+<td align="right">1.04 / 19.6</td>
+<td align="right">8.36 / 51.2</td>
 </tr>
 <tr class="even">
 <td>binomial</td>
-<td align="right">0.88 / 4.18</td>
-<td align="right">2.91 / 9.29</td>
-<td align="right">7.96 / 22.9</td>
-<td align="right">18.8 / 57.6</td>
+<td align="right">0.89 / 4.84</td>
+<td align="right">2.77 / 10.1</td>
+<td align="right">7.50 / 24.7</td>
+<td align="right">18.4 / 58.9</td>
 </tr>
 <tr class="odd">
 <td>poisson</td>
-<td align="right">0.88 / 4.33</td>
-<td align="right">2.90 / 10.3</td>
-<td align="right">6.77 / 23.0</td>
-<td align="right">21.8 / 76.2</td>
+<td align="right">0.93 / 5.26</td>
+<td align="right">3.10 / 11.9</td>
+<td align="right">6.90 / 25.8</td>
+<td align="right">21.5 / 74.6</td>
 </tr>
 <tr class="even">
 <td>nbinomial</td>
-<td align="right">1.22 / 4.69</td>
-<td align="right">3.48 / 12.1</td>
-<td align="right">8.37 / 29.0</td>
-<td align="right">22.9 / 91.2</td>
+<td align="right">1.30 / 5.49</td>
+<td align="right">3.35 / 13.3</td>
+<td align="right">8.04 / 32.7</td>
+<td align="right">22.7 / 87.6</td>
 </tr>
 <tr class="odd">
 <td>Gamma</td>
-<td align="right">1.09 / 5.23</td>
-<td align="right">3.79 / 16.8</td>
-<td align="right">9.54 / 49.3</td>
+<td align="right">1.12 / 5.98</td>
+<td align="right">3.74 / 20.8</td>
+<td align="right">9.29 / 51.1</td>
 <td align="right"></td>
 </tr>
 <tr class="even">
 <td>beta</td>
-<td align="right">1.82 / 5.12</td>
-<td align="right">6.74 / 16.6</td>
-<td align="right">15.4 / 35.8</td>
+<td align="right">1.85 / 6.13</td>
+<td align="right">6.45 / 17.5</td>
+<td align="right">15.4 / 37.5</td>
 <td align="right"></td>
 </tr>
 <tr class="odd">
 <td>betabinomial</td>
-<td align="right">1.01 / 5.63</td>
-<td align="right">3.87 / 14.4</td>
-<td align="right">10.7 / 30.7</td>
+<td align="right">1.03 / 5.90</td>
+<td align="right">4.05 / 15.1</td>
+<td align="right">10.4 / 31.9</td>
 <td align="right"></td>
 </tr>
 <tr class="even">
-<td>zeroinflated.poisson</td>
-<td align="right">1.36 / 5.48</td>
-<td align="right">3.44 / 15.5</td>
-<td align="right">12.3 / 39.7</td>
-<td align="right">22.9 / 97.1</td>
+<td>ordbeta</td>
+<td align="right">1.76 / 8.82</td>
+<td align="right">6.69 / 23.3</td>
+<td align="right">14.5 / 52.5</td>
+<td align="right"></td>
 </tr>
 <tr class="odd">
-<td>zeroinflated.nbinomial</td>
-<td align="right">1.58 / 6.42</td>
-<td align="right">5.00 / 19.6</td>
-<td align="right">12.6 / 52.1</td>
-<td align="right"></td>
+<td>zeroinflated.poisson</td>
+<td align="right">1.30 / 5.86</td>
+<td align="right">3.57 / 17.1</td>
+<td align="right">12.4 / 40.9</td>
+<td align="right">22.9 / 110</td>
 </tr>
 <tr class="even">
+<td>zeroinflated.nbinomial</td>
+<td align="right">1.73 / 6.55</td>
+<td align="right">5.07 / 20.6</td>
+<td align="right">11.8 / 52.3</td>
+<td align="right"></td>
+</tr>
+<tr class="odd">
 <td>zeroinflated.binomial</td>
-<td align="right">1.05 / 6.41</td>
-<td align="right">3.92 / 21.3</td>
-<td align="right">9.88 / 41.7</td>
+<td align="right">1.12 / 6.44</td>
+<td align="right">3.68 / 21.9</td>
+<td align="right">9.19 / 42.8</td>
 <td align="right"></td>
 </tr>
 </tbody>
 </table>
 <p>Time (seconds, REML / <code>bayes = TRUE</code>) for species × sites
 (5000 to 100,000 observations). <code>bayes = TRUE</code> took 2 to 6
-times as long (17 to 30 times for gaussian models with up to 1000
+times as long (18 to 30 times for gaussian models with up to 1000
 species, whose REML fits with complete data need no factorizations), and
 the ratio did not decrease with the size of the data. The estimates were
-similar: the slopes agreed within 0.02, the nested variances and the
-dispersion parameters within a few percent, and the posterior means of
-the phylogenetic and site variances were up to about 15% larger than the
-REML estimates (their posteriors are skewed to the right; with 50 sites,
-the site variance of the gaussian model was 0.18 instead of 0.12).</p>
-<p>With <code>repulsion = TRUE</code>, the ratios were similar for most
-families, but zero-inflated models were much slower with INLA (1 to 4
-minutes instead of 5 to 8 seconds by REML with 500 species at 30 sites),
-even when starting from the maximum likelihood fit
-(<code>ML.init = TRUE</code>, their default).</p>
+similar: the slopes agreed within 0.02, and the nested variances within
+7%. The posterior means of the phylogenetic and site variances were
+within 13% of the REML estimates (most site variances were larger, as
+their posteriors are skewed to the right) in 33 of the 38 data sets; in
+the other five (gaussian, Gamma and beta-binomial models), one of them
+differed by 13 to 41%, in either direction.</p>
+<p>With <code>repulsion = TRUE</code> and 500 species at 30 sites, REML
+took 3.5 to 8.3 seconds, and <code>bayes = TRUE</code> 2 to 5 times as
+long (10 to 33 seconds; the slowest were ordered beta and zero-inflated
+negative binomial models).</p>
 </div>
 </div>
 <div class="section level2">
@@ -1300,10 +1180,9 @@ with known standard errors
 (<code>phylolm(..., measurement_error = TRUE)</code> estimates an
 unknown error variance instead, a different model), and only phytools
 fits K with them.</p>
-<p>The benchmarks were run on the same computer as those of
-<code><a href="../reference/pglmm.html">pglmm()</a></code> (Apple M1 Pro, 32 GB, R 4.6.0 with Accelerate
-BLAS), with phytools 2.5.2, geiger 2.0.12, phylosignal 1.3.1, picante
-1.8.4, phylolm 2.6.5, caper 1.0.4 and nlme 3.1.172, on one core.</p>
+<p>The benchmarks were run on the same computer as the others, with
+phytools 2.5.2, geiger 2.0.12, phylosignal 1.3.1, picante 1.8.4, phylolm
+2.6.5, caper 1.0.4 and nlme 3.1.172, on one core.</p>
 <div class="section level3">
 <h3 id="simulated-data-2">Simulated data<a class="anchor" aria-label="anchor" href="#simulated-data-2"></a>
 </h3>
@@ -1376,48 +1255,48 @@ the packages that do not take it):</p>
 <td align="right">1000</td>
 <td align="right">&lt; 0.01</td>
 <td align="right">0.03</td>
-<td align="right">1.5</td>
-<td align="right">1.1</td>
-<td align="right">0.07</td>
-<td align="right">1.5</td>
-<td align="right">4.7</td>
-<td align="right">5.2</td>
-<td align="right">113</td>
-<td align="right">63</td>
+<td align="right">2.0</td>
+<td align="right">1.0</td>
+<td align="right">0.06</td>
+<td align="right">1.8</td>
+<td align="right">3.9</td>
+<td align="right">6.3</td>
+<td align="right">103</td>
+<td align="right">54</td>
 </tr>
 <tr class="even">
 <td align="right">2000</td>
 <td align="right">&lt; 0.01</td>
-<td align="right">0.07</td>
-<td align="right">2.2</td>
-<td align="right">1.7</td>
-<td align="right">0.14</td>
-<td align="right">10.5</td>
-<td align="right">36</td>
+<td align="right">0.06</td>
+<td align="right">2.5</td>
+<td align="right">2.4</td>
+<td align="right">0.15</td>
+<td align="right">9.9</td>
+<td align="right">43</td>
 <td align="right">34</td>
-<td align="right">533</td>
-<td align="right">241</td>
+<td align="right">571</td>
+<td align="right">237</td>
 </tr>
 <tr class="odd">
 <td align="right">5000</td>
-<td align="right">0.01</td>
-<td align="right">0.13</td>
+<td align="right">&lt; 0.01</td>
+<td align="right">0.15</td>
+<td align="right">4.9</td>
 <td align="right">4.5</td>
-<td align="right">4.2</td>
-<td align="right">0.41</td>
-<td align="right">273</td>
-<td align="right">683</td>
-<td align="right">342</td>
+<td align="right">0.30</td>
+<td align="right">266</td>
+<td align="right">669</td>
+<td align="right">356</td>
 <td align="right"></td>
 <td align="right"></td>
 </tr>
 <tr class="even">
 <td align="right">20000</td>
 <td align="right">0.02</td>
-<td align="right">0.52</td>
-<td align="right">15.9</td>
-<td align="right">15.2</td>
-<td align="right">1.39</td>
+<td align="right">0.39</td>
+<td align="right">22.8</td>
+<td align="right">15.3</td>
+<td align="right">1.21</td>
 <td align="right"></td>
 <td align="right"></td>
 <td align="right"></td>
@@ -1451,8 +1330,8 @@ maximize:</p>
 <span><span class="op">}</span></span></code></pre></div>
 <p>Across 80 simulated data sets (lambda of 0, 0.3, 0.7 and 1, 10 data
 sets each, with 100 and 300 species), the number of data sets where the
-estimate of each package is below the maximum (the log-likelihood of
-phyr’s estimate) by more than 0.001 and by more than 1:</p>
+estimate of each package is below the maximum (the highest of the valid
+estimates of all packages) by more than 0.001 and by more than 1:</p>
 <table class="table">
 <colgroup>
 <col width="9%">
@@ -1483,62 +1362,73 @@ phyr’s estimate) by more than 0.001 and by more than 1:</p>
 <td align="right">0</td>
 <td align="right">0</td>
 <td align="right">0</td>
-<td align="right">13</td>
+<td align="right">19</td>
 </tr>
 <tr class="even">
+<td>Not valid (lambda below 0 or too large)</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">0</td>
+<td align="right">9</td>
+</tr>
+<tr class="odd">
 <td>Below by &gt; 0.001</td>
 <td align="right">0</td>
-<td align="right">12</td>
-<td align="right">21</td>
-<td align="right">21</td>
-<td align="right">32</td>
-<td align="right">33</td>
-<td align="right">4</td>
-</tr>
-<tr class="odd">
-<td>Below by &gt; 1</td>
-<td align="right">0</td>
-<td align="right">3</td>
-<td align="right">3</td>
-<td align="right">3</td>
-<td align="right">10</td>
-<td align="right">10</td>
-<td align="right">4</td>
+<td align="right">11</td>
+<td align="right">20</td>
+<td align="right">20</td>
+<td align="right">37</td>
+<td align="right">38</td>
+<td align="right">1</td>
 </tr>
 <tr class="even">
-<td>Largest difference</td>
+<td>Below by &gt; 1</td>
 <td align="right">0</td>
-<td align="right">3.1</td>
-<td align="right">3.1</td>
-<td align="right">3.1</td>
-<td align="right">5.9</td>
-<td align="right">5.6</td>
-<td align="right"></td>
+<td align="right">1</td>
+<td align="right">2</td>
+<td align="right">2</td>
+<td align="right">9</td>
+<td align="right">9</td>
+<td align="right">0</td>
 </tr>
 <tr class="odd">
+<td>Largest difference</td>
+<td align="right">0</td>
+<td align="right">2.3</td>
+<td align="right">2.4</td>
+<td align="right">2.4</td>
+<td align="right">9.4</td>
+<td align="right">8.9</td>
+<td align="right">0.004</td>
+</tr>
+<tr class="even">
 <td>Median time, 300 species (s)</td>
 <td align="right">0.001</td>
-<td align="right">0.88</td>
+<td align="right">0.94</td>
 <td align="right">0.02</td>
-<td align="right">3.5</td>
-<td align="right">0.36</td>
-<td align="right">0.09</td>
-<td align="right">0.45</td>
+<td align="right">2.3</td>
+<td align="right">0.35</td>
+<td align="right">0.10</td>
+<td align="right">0.26</td>
 </tr>
 </tbody>
 </table>
-<p>The estimates agree on average, and most differences are in data sets
-with lambda = 1, where the maximum can be slightly above 1: lambda can
-be as large as the height of the tree over the height of its deepest
-internal node (for these trees, about 1.00002), and without measurement
-error the likelihood rises steeply in that narrow interval. geiger,
-phylolm and caper keep lambda below 1; phytools and phylosignal search
-up to the maximum with one call to <code><a href="https://rdrr.io/r/stats/optimize.html" class="external-link">optimize()</a></code>, whose
-precision (about 1e-4) is coarser than the interval. phylolm and caper
-also stopped at their lower bound (lambda of 1e-7) in one data set whose
-estimate is 0.16. nlme did not converge in 13 data sets, and does not
-bound lambda: it returned values below 0 or above the maximum in 4
-others (where the covariance matrix is not valid).</p>
+<p>The estimates agree on average, and all the differences above 0.01
+are in data sets with lambda = 1, where the maximum can be slightly
+above 1: lambda can be as large as the height of the tree over the
+height of its deepest internal node (for these trees, about 1.00002),
+and without measurement error the likelihood rises steeply in that
+narrow interval, with a maximum that can be within 1e-9 of its end.
+geiger, phylolm and caper keep lambda below 1; phytools and phylosignal
+search up to the end with one call to <code><a href="https://rdrr.io/r/stats/optimize.html" class="external-link">optimize()</a></code>, whose
+precision (about 1e-4) is coarser than the interval.
+<code><a href="../reference/phylo_signal.html">phylo_signal()</a></code> also searches the logarithm of the distance
+to the largest lambda. nlme did not converge in 19 data sets, and does
+not bound lambda: it returned values below 0 in 8 others, and above the
+largest lambda in one (where the covariance matrix is not valid).</p>
 <table class="table">
 <thead><tr class="header">
 <th>With measurement error</th>
@@ -1550,51 +1440,50 @@ others (where the covariance matrix is not valid).</p>
 <tr class="odd">
 <td>Below by &gt; 0.001</td>
 <td align="right">0</td>
-<td align="right">5</td>
-<td align="right">7</td>
+<td align="right">10</td>
+<td align="right">15</td>
 </tr>
 <tr class="even">
 <td>Below by &gt; 1</td>
 <td align="right">0</td>
 <td align="right">0</td>
-<td align="right">7</td>
+<td align="right">13</td>
 </tr>
 <tr class="odd">
 <td>Largest difference</td>
 <td align="right">0</td>
-<td align="right">0.04</td>
-<td align="right">101</td>
+<td align="right">0.02</td>
+<td align="right">137</td>
 </tr>
 <tr class="even">
 <td>Mean lambda, true lambda 0 (300 species)</td>
-<td align="right">0.001</td>
-<td align="right">0.001</td>
-<td align="right">0.100</td>
+<td align="right">&lt; 0.001</td>
+<td align="right">&lt; 0.001</td>
+<td align="right">0.200</td>
 </tr>
 <tr class="odd">
 <td>Mean lambda, true lambda 0.3 (300 species)</td>
-<td align="right">0.265</td>
-<td align="right">0.265</td>
-<td align="right">0.470</td>
+<td align="right">0.202</td>
+<td align="right">0.202</td>
+<td align="right">0.378</td>
 </tr>
 <tr class="even">
 <td>Median time, 300 species (s)</td>
-<td align="right">0.014</td>
-<td align="right">0.76</td>
-<td align="right">10</td>
+<td align="right">0.018</td>
+<td align="right">0.54</td>
+<td align="right">5.5</td>
 </tr>
 </tbody>
 </table>
 <p>With measurement error, phytools stopped at a local maximum near
-lambda = 1 in 7 of the 80 data sets (37 to 101 units of log-likelihood
-below the maximum), which also changes its test of lambda = 0 from P of
-about 1 to P of about 0, and biases its mean estimate upwards. The small
-differences of geiger are data sets whose maximum is above 1.
-<code><a href="../reference/phylo_signal.html">phylo_signal()</a></code> evaluates the profile likelihood on a grid
-of lambda between 0 and the maximum before refining the best value, so
-it does not depend on starting values. For each lambda, it also searches
-a grid of the variance, as the likelihood can have several maxima when
-the standard errors differ among species.</p>
+lambda = 1 in 13 of the 80 data sets (32 to 137 units of log-likelihood
+below the maximum), which biases its mean estimate upwards. The small
+differences of geiger are data sets with lambda = 1, whose maximum is
+above 1. <code><a href="../reference/phylo_signal.html">phylo_signal()</a></code> evaluates the profile likelihood on
+a grid of lambda between 0 and the maximum before refining the best
+value, so it does not depend on starting values. For each lambda, it
+also searches a grid of the variance, as the likelihood can have several
+maxima when the standard errors differ among species.</p>
 </div>
 <div class="section level3">
 <h3 id="blombergs-k">Blomberg’s K<a class="anchor" aria-label="anchor" href="#blombergs-k"></a>
@@ -1618,23 +1507,23 @@ the standard errors differ among species.</p>
 <tr class="odd">
 <td align="right">500</td>
 <td align="right">0.02</td>
-<td align="right">0.18</td>
-<td align="right">0.39</td>
+<td align="right">0.09</td>
+<td align="right">0.33</td>
 <td align="right">1.1</td>
 </tr>
 <tr class="even">
 <td align="right">1000</td>
-<td align="right">0.04</td>
-<td align="right">0.75</td>
-<td align="right">1.9</td>
-<td align="right">4.3</td>
+<td align="right">0.03</td>
+<td align="right">0.39</td>
+<td align="right">2.0</td>
+<td align="right">4.2</td>
 </tr>
 <tr class="odd">
 <td align="right">2000</td>
-<td align="right">0.07</td>
-<td align="right">4.5</td>
-<td align="right">14.8</td>
-<td align="right">18.5</td>
+<td align="right">0.06</td>
+<td align="right">3.2</td>
+<td align="right">15.9</td>
+<td align="right">19.4</td>
 </tr>
 </tbody>
 </table>
@@ -1642,23 +1531,24 @@ the standard errors differ among species.</p>
 randomizations, without measurement error. The four packages give the
 same K (to 8 significant digits), and P-values that agree within the
 error of the randomizations. With measurement error (<code>se</code>), K
-and its test took 0.35 seconds with phyr and 36 seconds with phytools
-for 300 species (the same K), and 0.7 and 3.5 seconds with phyr for 1000
+and its test took 0.34 seconds with phyr and 34 seconds with phytools
+for 300 species (the same K), and 0.8 and 3.5 seconds with phyr for 1000
 and 5000 species.</p>
 </div>
 </div>
 <div class="section level2">
 <h2 id="benchmark-for-cor_phylo">Benchmark for <code>cor_phylo()</code><a class="anchor" aria-label="anchor" href="#benchmark-for-cor_phylo"></a>
 </h2>
-<p>The benchmarks below were run on the same computer (Apple M1 Pro, R
-4.6.0), with ape 5.8.1. <code><a href="../reference/cor_phylo.html">cor_phylo()</a></code> of phyr 1.9.1 ran
-Nelder-Mead (<code>method = "nelder-mead-r"</code>) once, as
-<code><a href="https://rdrr.io/pkg/ape/man/corphylo.html" class="external-link">ape::corphylo()</a></code> does; phyr 1.9.8 computes the
-log-likelihood from one Cholesky factorization instead of inverting the
-covariance matrix, by default uses its analytic gradient
-(<code>method = "lbfgs"</code>), and restarts the optimizer from its
-solution until the log-likelihood stops improving
-(<code>restart = TRUE</code>).</p>
+<p>The benchmarks below were run on the same computer, with ape 5.8.1.
+<code><a href="https://rdrr.io/pkg/ape/man/corphylo.html" class="external-link">ape::corphylo()</a></code> runs Nelder-Mead once.
+<code><a href="../reference/cor_phylo.html">cor_phylo()</a></code> computes the log-likelihood from one Cholesky
+factorization instead of inverting the covariance matrix, by default
+uses its analytic gradient (<code>method = "lbfgs"</code>), and restarts
+the optimizer from its solution until the log-likelihood stops improving
+(<code>restart = TRUE</code>). For comparison, it was also run with
+Nelder-Mead once
+(<code>method = "nelder-mead-r", restart = FALSE</code>), as ape
+does.</p>
 <div class="section level3">
 <h3 id="simulated-data-3">Simulated data<a class="anchor" aria-label="anchor" href="#simulated-data-3"></a>
 </h3>
@@ -1707,35 +1597,37 @@ the example of <code><a href="https://rdrr.io/pkg/ape/man/corphylo.html" class="
 <table class="table">
 <thead><tr class="header">
 <th align="right">Species</th>
-<th align="right">phyr 1.9.1</th>
 <th align="right">phyr</th>
+<th align="right">phyr, one run of Nelder-Mead</th>
 <th align="right">ape</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
 <td align="right">50</td>
-<td align="right">0.16</td>
-<td align="right">0.022</td>
-<td align="right">0.24</td>
+<td align="right">0.020</td>
+<td align="right">0.020</td>
+<td align="right">0.22</td>
 </tr>
 <tr class="even">
 <td align="right">200</td>
-<td align="right">7.45</td>
 <td align="right">0.25</td>
-<td align="right">4.76</td>
+<td align="right">0.49</td>
+<td align="right">5.02</td>
 </tr>
 <tr class="odd">
 <td align="right">500</td>
-<td align="right">44.3</td>
-<td align="right">3.77</td>
-<td align="right">18.5</td>
+<td align="right">3.67</td>
+<td align="right">6.37</td>
+<td align="right">19.4</td>
 </tr>
 </tbody>
 </table>
-<p>Time (seconds). phyr 1.9.1 gave the estimates of ape (within 1e-7).
-The default of phyr 1.9.8 reaches a log-likelihood at least as high as
+<p>Time (seconds). The estimated correlations of ape are those of phyr
+with one run of Nelder-Mead within 0.004. The default of
+<code><a href="../reference/cor_phylo.html">cor_phylo()</a></code> reaches a log-likelihood at least as high as
 one run of Nelder-Mead (higher by up to 2e-4), with estimates that
-differ by less than 0.003.</p>
+differ by up to 0.003. With 50 species, 20 bootstrap replicates took
+0.43 s, and all converged.</p>
 </div>
 <div class="section level3">
 <h3 id="restarts">Restarts<a class="anchor" aria-label="anchor" href="#restarts"></a>
@@ -1743,51 +1635,60 @@ differ by less than 0.003.</p>
 <p>On other data, one run of an optimizer can stop far from the optimum.
 With the simulation of the tests (<code>R</code> with correlations of
 0.6, Brownian motion, measurement errors of 0.2, a covariate of the
-second variate), phyr 1.9.1 stopped at a much lower log-likelihood, or
-at the iteration limit, while phyr 1.9.8 reaches the optimum, with
-L-BFGS or bobyqa (the same log-likelihoods within 0.03):</p>
-<table class="table">
+second variate), one run of Nelder-Mead stopped at its iteration limit,
+and one run of L-BFGS at a worse local optimum with three variates,
+while L-BFGS with restarts (the default) and bobyqa with restarts reach
+the same log-likelihood (within 0.003):</p>
+<table style="width:100%;" class="table">
 <colgroup>
-<col width="20%">
-<col width="20%">
-<col width="20%">
-<col width="20%">
-<col width="20%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
+<col width="14%">
 </colgroup>
 <thead><tr class="header">
 <th align="right">Species</th>
 <th align="right">Variates</th>
-<th align="right">phyr 1.9.1: log-likelihood below the optimum</th>
-<th align="right">time, phyr 1.9.1</th>
-<th align="right">time, phyr 1.9.8</th>
+<th align="right">Nelder-Mead, one run: below the optimum</th>
+<th align="right">L-BFGS, one run: below the optimum</th>
+<th align="right">time, Nelder-Mead, one run</th>
+<th align="right">time, L-BFGS, one run</th>
+<th align="right">time, default</th>
 </tr></thead>
 <tbody>
 <tr class="odd">
 <td align="right">200</td>
 <td align="right">2</td>
-<td align="right">105.9</td>
-<td align="right">7.15</td>
-<td align="right">0.48</td>
+<td align="right">30.5</td>
+<td align="right">0</td>
+<td align="right">1.66</td>
+<td align="right">0.35</td>
+<td align="right">0.46</td>
 </tr>
 <tr class="even">
 <td align="right">500</td>
 <td align="right">2</td>
-<td align="right">56.3</td>
-<td align="right">105</td>
-<td align="right">3.07</td>
+<td align="right">0.005</td>
+<td align="right">0</td>
+<td align="right">12.7</td>
+<td align="right">2.18</td>
+<td align="right">3.06</td>
 </tr>
 <tr class="odd">
 <td align="right">200</td>
 <td align="right">3</td>
-<td align="right">278.1 (iteration limit)</td>
-<td align="right">46.1</td>
-<td align="right">2.42</td>
+<td align="right">197.5</td>
+<td align="right">215.1</td>
+<td align="right">3.82</td>
+<td align="right">1.17</td>
+<td align="right">2.34</td>
 </tr>
 </tbody>
 </table>
-<p>Time (seconds). With 50 species and 20 bootstrap replicates, phyr
-1.9.1 took 6.0 s, and 4 replicates failed to converge; phyr 1.9.8 takes
-0.42 s, and all converge.</p>
+<p>Time (seconds), and units of log-likelihood below the optimum.</p>
 </div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

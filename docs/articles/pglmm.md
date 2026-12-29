@@ -81,9 +81,9 @@ summary(fit)
 #> Number of observations: 900; groups: sp, 60; site, 15
 #> 
 #> Fixed effects:
-#>                Value Std.Error Zscore Pvalue    
-#> (Intercept) -0.48979   0.25082 -1.953 0.0508 .  
-#> x            0.30552   0.03441  8.880 <2e-16 ***
+#>               Value Std.Error Zscore Pvalue    
+#> (Intercept) -0.4898    0.2515 -1.947 0.0515 .  
+#> x            0.3055    0.0345  8.856 <2e-16 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -183,6 +183,7 @@ packages fit only with the full covariance matrix of the observations).
 | `"Gamma"` | positive continuous (e.g. biomass) | log | `shape` | Laplace | yes | `glmmTMB(family = Gamma(link = "log"))` |
 | `"betabinomial"` | overdispersed successes out of trials ([`cbind()`](https://rdrr.io/r/base/cbind.html), or proportions with `weights`) | logit | `phi` (precision) | Laplace | yes | `glmmTMB(family = betabinomial())` |
 | `"beta"` | proportions strictly between 0 and 1 (e.g. cover) | logit | `phi` (precision) | Laplace | yes | `glmmTMB(family = beta_family())` |
+| `"ordbeta"` | proportions with values of exactly 0 or 1 (e.g. cover with absences): ordered beta regression | logit | `phi` (precision), `cutzero` and `cutone` (cutpoints) | Laplace | yes | `glmmTMB(family = ordbeta())` |
 | `"zeroinflated.poisson"` | counts with excess zeros | log | `zi` (probability of zero inflation: the same for all observations, or depending on covariates with `ziformula`) | Laplace | yes | `glmmTMB(family = poisson, ziformula = )` |
 | `"zeroinflated.nbinomial"` | overdispersed counts with excess zeros | log | `theta`, `zi` | Laplace | yes (constant `zi`) | `glmmTMB(family = nbinom2, ziformula = )` |
 | `"zeroinflated.binomial"` | successes out of trials (or 0/1) with excess zeros | logit | `zi` | Laplace | yes | `glmmTMB(family = binomial, ziformula = )` |
@@ -222,6 +223,13 @@ Notes:
   `1|obs` rather than writing `(1 | sp@site)` in the formula: the term
   is the same, but `1|obs` is integrated out exactly (by quadrature) in
   these models, where the Laplace approximation can fail.
+- `"ordbeta"` has one linear predictor for the probabilities of 0 and 1
+  and for the values in between;
+  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
+  `predict(type = "response")` give the mean with the values of 0 and 1.
+  If the predictors can affect the presence and the cover where present
+  in different ways, fit two models (`"binomial"` for the presence, and
+  `"beta"` for the values above zero).
 - `family` also accepts the family objects and names of glmmTMB for
   these families
   (e.g. [`glmmTMB::nbinom2()`](https://rdrr.io/pkg/glmmTMB/man/nbinom2.html),
@@ -389,18 +397,18 @@ similar estimates. In simulations of
 sites to 2000 species at 50 sites, all the families), the fixed effects
 agreed to about 0.02, the nested variance and the dispersion parameters
 to a few percent, and the posterior means of the phylogenetic and site
-variances were up to about 15% larger than the REML estimates (their
-posteriors are skewed to the right).
+variances were mostly within 13% of the REML estimates (site variances
+often larger, as their posteriors are skewed to the right).
 
 Choose by what you need from the fit, not by the size of the data:
 
 - `bayes = FALSE` is faster at all the sizes we tried, and the gap does
   not close for large data: `bayes = TRUE` took 2 to 6 times as long (up
-  to 30 times for gaussian models with complete data), e.g. 7 to 23
-  seconds versus 42 to 97 seconds with 2000 species at 50 sites (100,000
-  observations; see the vignette “Performance benchmark”). Its estimates
-  and log-likelihoods are those of `lme4` and `glmmTMB`, and it gives
-  REML, likelihood ratio tests
+  to 30 times for gaussian models with complete data), e.g. 8 to 23
+  seconds versus 51 to 110 seconds with 2000 species at 50 sites
+  (100,000 observations; see the vignette “Performance benchmark”). Its
+  estimates and log-likelihoods are those of `lme4` and `glmmTMB`, and
+  it gives REML, likelihood ratio tests
   ([`anova()`](https://rdrr.io/r/stats/anova.html),
   [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md),
   [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)),
@@ -437,9 +445,8 @@ predict(fit_b, newdata = data.frame(x = c(-1, 0, 1)), re.form = NA, interval = "
 
 Zero-inflated models with `repulsion = TRUE` are fragile with INLA: they
 start from the maximum likelihood fit (`ML.init = TRUE`, the default for
-them) and still take minutes for a few hundred species and tens of sites
-(1 to 4 minutes with 500 species at 30 sites, instead of a few seconds
-with `bayes = FALSE`).
+them) and took 19 to 32 seconds with 500 species at 30 sites, instead of
+5 to 6 seconds with `bayes = FALSE`.
 
 ## Using the fitted models
 
@@ -470,8 +477,8 @@ are hard to separate, both intervals are wide, and include zero.
 
 confint(fit)
 #>                   2.5 %      97.5 %
-#> (Intercept) -0.98139216 0.001805763
-#> x            0.23808157 0.372951640
+#> (Intercept) -0.98281476 0.003228362
+#> x            0.23790192 0.373131295
 #> 1|sp         0.06627431 0.232958394
 #> 1|sp__       0.01145448 0.444627040
 #> 1|site       0.19707417 0.917457564
@@ -560,10 +567,10 @@ fit_nested <- pglmm(y_nested ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), da
 new <- data.frame(sp = "sp1", site = "s1", x = 0)
 predict(fit_nested, newdata = new, interval = "confidence")
 #>       Y_hat     lower      upper
-#> 1 -1.390621 -2.620329 -0.1609142
+#> 1 -1.390621 -2.624725 -0.1565181
 predict(fit_nested, newdata = new, re.form = NA, interval = "confidence")
-#>        Y_hat     lower      upper
-#> 1 -0.7190386 -1.480759 0.04268225
+#>        Y_hat     lower     upper
+#> 1 -0.7190386 -1.480883 0.0428063
 ```
 
 New species are predicted from the phylogeny too, when `cov_ranef` of
@@ -812,9 +819,9 @@ summary(fit_ma)
 #> Number of observations: 161; groups: sp, 60; study, 25
 #> 
 #> Fixed effects:
-#>                Value Std.Error Zscore   Pvalue    
-#> (Intercept) -0.33275   0.29411 -1.131    0.258    
-#> temp         0.20821   0.03163  6.583 4.61e-11 ***
+#>                Value Std.Error Zscore  Pvalue    
+#> (Intercept) -0.33275   0.29480 -1.129   0.259    
+#> temp         0.20821   0.03171  6.565 5.2e-11 ***
 #> ---
 #> Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
 ```
@@ -871,10 +878,10 @@ factors (also those of `ziformula`):
 fit_s <- pglmm(y ~ x + hab + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy),
                subset = x > -1, contrasts = list(hab = "contr.sum"))
 fixef(fit_s)
-#>                   Value  Std.Error    Zscore       Pvalue
-#> (Intercept) -0.51195127 0.23673797 -2.162523 3.057789e-02
-#> x            0.31922889 0.04937016  6.466029 1.006115e-10
-#> hab1        -0.09577954 0.15499987 -0.617933 5.366195e-01
+#>                   Value  Std.Error     Zscore       Pvalue
+#> (Intercept) -0.51195127 0.23864436 -2.1452478 3.193304e-02
+#> x            0.31922889 0.04938228  6.4644416 1.016736e-10
+#> hab1        -0.09577954 0.15500041 -0.6179309 5.366209e-01
 ```
 
 ### Phylogenetic uncertainty
@@ -902,10 +909,10 @@ summary(mice::pool(mice::as.mira(fits)))
 
 As an example, with 5000 species at 20 sites (80,000 observations), the
 binomial and poisson models `y ~ x + (1 | sp__) + (1 | site)` were
-fitted by maximum likelihood in about 3 seconds each, with less than 0.5
+fitted by maximum likelihood in about 3 seconds each, with less than 1
 GB of memory, while `glmmTMB()` with the same model (a `propto()` term
-with the phylogenetic correlation matrix) needed about 11 to 12 minutes
-and 12 to 13 GB, with the same estimates (see the vignette “Performance
+with the phylogenetic correlation matrix) needed about 12 minutes and 10
+to 11 GB, with the same estimates (see the vignette “Performance
 benchmark”). Nothing special is needed for such models:
 
 ``` r

@@ -161,7 +161,8 @@ pglmm_control(
   be calculated and used as initial values for the Bayesian model fit?
   Sometimes this can be helpful, but it may not help (INLA can then find
   another mode of the posterior); thus, the default, `NULL`, is `FALSE`,
-  except for zero-inflated models with `repulsion` (see
+  except for zero-inflated models with `repulsion` and ordered beta
+  models (see
   [pglmm-bayes](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)).
   The estimates are those of the fit with `bayes = FALSE` and the sparse
   code (with the Laplace approximation for the families other than
