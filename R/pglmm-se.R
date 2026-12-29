@@ -190,15 +190,15 @@ pglmm_warn_given <- function() {
 
 # A function(psi, b) giving the fit object with these parameters: with their B, random
 # effects, variances and the parameters of its spatial and temporal terms (b: the shift of the
-# coefficients of the scaled X)
-pglmm_fit_shifter <- function(object) {
+# coefficients of the scaled X). restored: that of pglmm_fit_restore(), if it is available
+pglmm_fit_shifter <- function(object, restored = NULL) {
   par.cov <- object$par.cov
   B.at <- function(b) replace(object$B, TRUE, as.vector(object$B) + as.vector(par.cov$A %*% b))
   if (is.null(object$sparse)) return(pglmm_fit_shifter_dense(object, B.at))
   sparse.info <- object$sparse
   X <- object$X
   # (reduced terms: when the fit keeps the parts of the whole ones, for pglmm_field_expand())
-  restored <- pglmm_fit_restore(object, start = "fit", reduce = !is.null(sparse.info$pre$parts))
+  if (is.null(restored)) restored <- pglmm_fit_restore(object, start = "fit", reduce = !is.null(sparse.info$pre$parts))
   setup <- restored$setup
   fields <- restored$fields
   n.field <- length(pglmm_field_par(fields)$par)
@@ -302,9 +302,9 @@ pglmm_fit_shifter_dense <- function(object, B.at) {
 
 # The derivatives of f(fit), a vector, along each parameter psi[keep] (J, with b at b(psi)),
 # and with fixed = TRUE, in each coefficient of the scaled X (J.b)
-pglmm_fit_derivatives <- function(object, f, fixed = FALSE) {
+pglmm_fit_derivatives <- function(object, f, fixed = FALSE, restored = NULL) {
   par.cov <- object$par.cov
-  fit_at <- pglmm_fit_shifter(object)
+  fit_at <- pglmm_fit_shifter(object, restored)
   value <- function(psi, b) suppressWarnings(f(fit_at(psi, b)))
   p <- ncol(par.cov$A)
   J <- lapply(seq_along(par.cov$keep), function(i) {

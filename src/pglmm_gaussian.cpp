@@ -12,19 +12,6 @@ using namespace Rcpp;
 using namespace arma;
 
 // [[Rcpp::export]]
-arma::vec pglmm_gaussian_predict(const arma::mat& iV,
-                                 const arma::mat& H){
-  // Conditional mean E[H_i | H_{-i}] via precision matrix identity:
-  //   V[i,-i] * V[-i,-i]^{-1} = -iV[i,-i] / iV[ii]
-  // so h(i) = H[i] - (iV * H)[i] / iV[ii]
-  // Cost: O(n^2) matvec vs the original O(n^4) loop of n matrix inversions.
-  arma::vec Hv      = arma::vectorise(H);   // handles n×1 mat or vec input
-  arma::vec iV_H    = iV * Hv;              // O(n^2) matvec
-  arma::vec diag_iV = iV.diag();            // O(n)
-  return Hv - iV_H / diag_iV;              // O(n) element-wise
-}
-
-// [[Rcpp::export]]
 double pglmm_gaussian_LL_cpp(NumericVector par,
                            const arma::mat& X, const arma::vec& Y,
                            const arma::sp_mat& Zt, const arma::sp_mat& St,
@@ -289,7 +276,6 @@ double pglmm_gaussian_LL_cpp(NumericVector par,
   return LL;
 }
 
-// [[Rcpp::export]]
 List pglmm_gaussian_LL_calc_cpp(NumericVector par,
                                 const arma::mat& X, const arma::vec& Y,
                                 const arma::sp_mat& Zt, const arma::sp_mat& St,
@@ -1225,7 +1211,6 @@ Rcpp::List pglmm_gaussian_internal_cpp(NumericVector par,
 }
 
 /*** R
-# pglmm_gaussian_predict(x$iV, x$H)
 # pglmm_gaussian_internal_cpp(par = s, X, Y, Zt = as(matrix(0, 0, 0), "sparseMatrix"),
 #                             St = as(matrix(0, 0, 0), "sparseMatrix"), nested, REML,
 #                             verbose, optimizer, maxit, 

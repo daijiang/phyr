@@ -109,10 +109,6 @@ pe_cpp <- function(parent, child, len, ntip, nnode, tip_col, comm) {
     .Call(`_phyr_pe_cpp`, parent, child, len, ntip, nnode, tip_col, comm)
 }
 
-pglmm_iV_logdetV_cpp <- function(par, mu, Zt, St, nested, logdet, family, totalSize) {
-    .Call(`_phyr_pglmm_iV_logdetV_cpp`, par, mu, Zt, St, nested, logdet, family, totalSize)
-}
-
 pglmm_V <- function(par, Zt, St, mu, nested, missing_mu, family, totalSize) {
     .Call(`_phyr_pglmm_V`, par, Zt, St, mu, nested, missing_mu, family, totalSize)
 }
@@ -125,24 +121,12 @@ pglmm_internal_cpp <- function(X, Y, Zt, St, nested, REML, verbose, n, p, q, max
     .Call(`_phyr_pglmm_internal_cpp`, X, Y, Zt, St, nested, REML, verbose, n, p, q, maxit, reltol, tol_pql, maxit_pql, optimizer, B_init, ss, family, totalSize)
 }
 
-sexp_type <- function(x) {
-    .Call(`_phyr_sexp_type`, x)
-}
-
 pglmm_internal_q_cpp <- function(X, Y, Zt, St, nested, REML, maxit, reltol, tol_pql, maxit_pql, optimizer, B_init, ss, family, totalSize) {
     .Call(`_phyr_pglmm_internal_q_cpp`, X, Y, Zt, St, nested, REML, maxit, reltol, tol_pql, maxit_pql, optimizer, B_init, ss, family, totalSize)
 }
 
-pglmm_gaussian_predict <- function(iV, H) {
-    .Call(`_phyr_pglmm_gaussian_predict`, iV, H)
-}
-
 pglmm_gaussian_LL_cpp <- function(par, X, Y, Zt, St, nested, REML, verbose) {
     .Call(`_phyr_pglmm_gaussian_LL_cpp`, par, X, Y, Zt, St, nested, REML, verbose)
-}
-
-pglmm_gaussian_LL_calc_cpp <- function(par, X, Y, Zt, St, nested, REML) {
-    .Call(`_phyr_pglmm_gaussian_LL_calc_cpp`, par, X, Y, Zt, St, nested, REML)
 }
 
 pglmm_gaussian_internal_cpp <- function(par, X, Y, Zt, St, nested, REML, verbose, optimizer, maxit, reltol, q, n, p, Pi) {

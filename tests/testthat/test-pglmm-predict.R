@@ -906,7 +906,7 @@ test_that("the predictions of new species at several sites are those of each sit
                      stringsAsFactors = FALSE)
   new <- new[sample(nrow(new), 28), ]
   u <- rnorm(nrow(lev))
-  est <- pglmm_blup_new(lev, c("sp", "site"), c(TRUE, FALSE), new, C, estimate = u)
+  est <- pglmm_blup_estimate(pglmm_blup_weights(lev, c("sp", "site"), c(TRUE, FALSE), new, C), u, nrow(new))
   w <- pglmm_blup_new(lev, c("sp", "site"), c(TRUE, FALSE), new, C)
   for (i in seq_len(nrow(new))) {
     S <- which(lev$site == new$site[i])
@@ -993,4 +993,32 @@ test_that("the draws of nested terms by blocks are those of the whole covariance
   C[2, ] <- C[1, ] # (a singular matrix)
   C[, 2] <- C[, 1]
   same_draws(d, C, tolerance = 1e-6)
+})
+
+test_that("predictions of new data: the same with and without standard errors, for rows in any order", {
+  # (the rows of newdata are prepared once, for the predictions, their standard errors and the
+  # derivatives of these)
+  s <- sim_cor_data(nsp = 25, nsite = 10)
+  fitted.sp <- s$phy$tip.label[-(1:4)]
+  d <- s$d[s$d$sp %in% fitted.sp, ]
+  # species that were not in the data, a new site, repeated and shuffled rows, and a missing group
+  new <- rbind(s$d[s$d$sp %in% s$phy$tip.label[1:4], c("sp", "site", "x")], d[1:15, c("sp", "site", "x")])
+  new$site[2] <- "elsewhere"
+  new$site[nrow(new)] <- NA
+  set.seed(1)
+  shuffled <- sample(rep(seq_len(nrow(new)), 2))
+  cov <- list(sp = s$phy)
+  for (f in list(y ~ x + (1 | sp__) + (1 | site), y ~ x + (1 + x | sp__) + (1 | site),
+                 y ~ x + (1 | sp__) + (1 | sp__@site), count ~ x + (1 | sp__) + (1 | site))) {
+    m <- qpglmm(f, d, if (identical(f[[2]], quote(count))) "poisson" else "gaussian", cov_ranef = cov)
+    predict_new <- function(newdata, ...) {
+      suppressWarnings(predict(m, newdata, type = "link", allow.new.levels = TRUE, cov_ranef = cov, ...))
+    }
+    fit <- predict_new(new)
+    with.se <- predict_new(new, se.fit = TRUE)
+    expect_identical(with.se$fit, fit)
+    again <- predict_new(new[shuffled, ], se.fit = TRUE)
+    expect_equal(as.vector(again$fit), fit[shuffled], tolerance = 1e-10)
+    expect_equal(as.vector(again$se.fit), unname(with.se$se.fit)[shuffled], tolerance = 1e-8)
+  }
 })

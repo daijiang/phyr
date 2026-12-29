@@ -118,6 +118,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Faster
 
+* `predict(se.fit = TRUE)` with new species: 1.3 to 1.7 times faster with 1500 species, because the rows of `newdata` are prepared once for the predictions and their standard errors.
 * `phylo_beta()`: 1.4 to 1.9 times faster for many sites (600 sites and 300 species: 0.03 to 0.06 seconds). `simulate(re.form = NA)` with `newdata` and a nested term such as `(1 | sp__@site)` works site by site, without the covariance matrix of all the combinations, and the standard errors of `predict()` for many new species need less memory; same results.
 * `pglmm()` with spatial (`pglmm_mesh()`) or temporal (`pglmm_ar1()`) terms: the checks for better local optima of each range and `rho` stop when they return to the solution already found, which makes these fits about 5 to 25% faster with the same results (log-likelihoods within 0.001 in 2332 simulated data sets).
 * Models fitted with `bayes = TRUE`: `predict()` with `se.fit = TRUE` or `interval`, `simulate(full = TRUE)` and `ranef()` of spatial terms draw from the joint posterior with sparse matrices in R instead of starting the INLA program for each of its 15 to 80 configurations, e.g. 0.1 instead of 12 seconds with 100 species, and 3 instead of 29 seconds with 1000 species and a nested term (6,000 observations). The draws have the same distribution, but are not the same numbers for a given seed.

@@ -1,4 +1,4 @@
-# Fitted and predicted values, residuals and simulations of fitted models ----
+# Fitted and predicted values and residuals of fitted models ----
 
 #' Predicted values of PGLMM
 #'
@@ -673,6 +673,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
 
   newdata <- pglmm_add_group_cols_newdata(object, as.data.frame(newdata)) # (and tibbles)
   newX <- pglmm_predict_X(object, newdata)
+  prepared <- pglmm_prepare_newdata(object, newdata, cov_ranef)
   if (in.sample && is.null(re.terms) || in.sample && no.re) {
     # the predictions of the fit (as without se.fit), with the modes of the
     # observation-level term 1|obs
@@ -686,7 +687,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     }
     if (!no.re) {
       eta <- eta + pglmm_predict_ranef(object, newdata, allow.new.levels = allow.new.levels,
-                                       cov_ranef = cov_ranef, terms = re.terms)
+                                       cov_ranef = cov_ranef, terms = re.terms, prepared = prepared)
     }
   }
   if (want.se && pglmm_is_bayes(object)) {
@@ -698,7 +699,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     se <- if (no.re) {
       sqrt(pglmm_fixed_var(object, newX$X))
     } else {
-      pglmm_predict_se_re(object, newdata, newX$X, allow.new.levels, cov_ranef = cov_ranef, par = TRUE)
+      pglmm_predict_se_re(object, newdata, newX$X, allow.new.levels, cov_ranef = cov_ranef, par = TRUE, prepared = prepared)
     }
   }
   # (the derivatives of the predictions in the variances and the other parameters)
@@ -1021,7 +1022,8 @@ pglmm_mu_eta <- function(object, eta, newdata = NULL) {
 # their spatial terms are a combination of the values of the reduced terms and
 # an independent part (pglmm_reduced_rows()). whole: with all the nodes of the
 # terms instead (the same values, slower; for the tests).
-pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, cov_ranef = NULL, whole = FALSE, par = FALSE) {
+pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, cov_ranef = NULL, whole = FALSE, par = FALSE,
+                                prepared = pglmm_prepare_newdata(object, newdata, cov_ranef)) {
   if (is.null(object$sparse)) {
     phyr_abort("se.fit and interval with the random effects (re.form = NULL) are available for ",
                "models fitted with the sparse code (sparse = TRUE, the default) or method = ",
@@ -1031,8 +1033,9 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   # (new species in terms nested with a mesh or times: a row then has several
   # nodes of the phylogeny, with all the nodes of the terms)
   whole <- whole || pglmm_field_has_new_species(object, newdata)
-  reduced <- if (!whole && !is.null(sparse.info$pre$parts)) pglmm_field_restore_reduced(object, start = "fit")
-  iV.pieces <- pglmm_sparse_iV_pieces(object, if (is.null(reduced)) pglmm_fit_setup(object) else reduced$setup)
+  restored <- pglmm_fit_restore(object, start = "fit", reduce = !whole && !is.null(sparse.info$pre$parts), fields = !whole)
+  reduced <- if (restored$is.reduced) restored
+  iV.pieces <- pglmm_sparse_iV_pieces(object, restored$setup)
   setup <- iV.pieces$pre
   field.of <- vapply(reduced$fields, function(f) f$k, 1)
   n <- nrow(newdata)
@@ -1048,25 +1051,23 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
     z <- sparse.info$terms[[k]]
     newvar.before <- newvar
     if (!is.null(reduced) && is.null(z$A.levels)) z$pick <- reduced$terms[[k]]$pick
-    info <- pglmm_term_info(object, z$name)
-    groups <- if (is.null(info)) z$group else info$group
-    lhs <- if (is.null(info)) "1" else info$lhs
-    if (!all(groups %in% names(newdata)) || (lhs != "1" && !lhs %in% names(newdata))) {
-      phyr_abort("newdata does not have the variables of the random term '", z$name, "'.")
-    }
-    x <- if (lhs == "1") rep(1, n) else as.numeric(newdata[[lhs]])
+    rows <- prepared$term(z$name, z$group)
+    info <- rows$info
+    groups <- rows$group
+    if (length(rows$missing)) phyr_abort("newdata does not have the variables of the random term '", z$name, "'.")
+    x <- rows$x
     # (as the prediction)
-    bad[!stats::complete.cases(newdata[groups])] <- TRUE
+    bad[rows$na] <- TRUE
     if (!is.null(z$A.levels)) {
       # a spatial term: the rows of A of the sites (and of new locations)
-      field.new <- pglmm_field_term_rows(object, z, newdata, new.species = TRUE, cov_ranef = cov_ranef)
-      miss <- !field.new$known & stats::complete.cases(newdata[groups])
+      field.new <- prepared$once("field", z$name, pglmm_field_term_rows(object, z, newdata, new.species = TRUE, cov_ranef = cov_ranef))
+      miss <- !field.new$known & !rows$na
       if (any(miss)) {
         if (!allow.new.levels) phyr_abort(pglmm_field_rows_msg(object, z, newdata, miss))
       }
       # (the field at an unknown location: its marginal variance; new species:
       # their variance given those of the fit)
-      add <- which(field.new$var > 0 & stats::complete.cases(newdata[groups]) & !is.na(x))
+      add <- which(field.new$var > 0 & !rows$na & !is.na(x))
       newvar[add] <- newvar[add] + iV.pieces$thc[offset[k] + 1L]^2 / iV.pieces$c * x[add]^2 * field.new$var[add]
       if (!is.null(reduced)) {
         new <- pglmm_reduced_rows(reduced$fields[[match(k, field.of)]]$field, sparse.info$pre$parts[[k]], field.new$A)
@@ -1081,16 +1082,13 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
       xx[[k]] <- x[A.trip$i[ok]] * A.trip$x[ok] * iV.pieces$thc[offset[k] + A.trip$j[ok]]
       next
     }
-    key.new <- do.call(paste, c(lapply(groups, function(g) as.character(newdata[[g]])), sep = "\r"))
     if (isTRUE(z$nested)) {
-      lab <- z$labels
-      key <- do.call(paste, c(lapply(groups, function(g) as.character(lab[[g]])), sep = "\r"))
-      col <- z$pick[match(key.new, key)]
+      col <- z$pick[match(rows$key, pglmm_level_key(z$labels, groups))]
     } else {
-      col <- match(key.new, as.character(z$labels))
+      col <- match(rows$key, as.character(z$labels))
       if (isTRUE(z$phy)) col[!col %in% z$level.order] <- NA # internal nodes are not levels
     }
-    miss <- is.na(col) & stats::complete.cases(newdata[groups])
+    miss <- is.na(col) & !rows$na
     is.phy <- if (is.null(info)) z$phy else info$phy
     repul <- !is.null(info) && any(info$repulsion[is.phy])
     if (any(miss) && repul && !allow.new.levels) pglmm_stop_new_repulsion(z$name)
@@ -1099,7 +1097,7 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
       # independent of everything, of variance s2 condvar (C scaled as the
       # covariance matrix of the fit, whose mean variance of the levels is
       # the scale factor of the term)
-      C <- pglmm_predict_cov_new(object, cov_ranef, groups[is.phy])
+      C <- prepared$cov(groups[is.phy])
       if (!is.null(C)) {
         if (isTRUE(z$nested)) {
           lev <- as.data.frame(z$labels)
@@ -1214,8 +1212,11 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   J <- NULL
   if (par && length(object$par.cov$keep)) {
     par.cov <- object$par.cov
-    ranef_of <- function(fit) pglmm_predict_ranef(fit, newdata, allow.new.levels = allow.new.levels, cov_ranef = cov_ranef)
-    J <- tryCatch(X %*% (par.cov$A %*% par.cov$D) + pglmm_fit_derivatives(object, ranef_of)$J, error = function(e) NULL)
+    ranef_of <- function(fit) {
+      pglmm_predict_ranef(fit, newdata, allow.new.levels = allow.new.levels, cov_ranef = cov_ranef, prepared = prepared)
+    }
+    derivatives <- function() pglmm_fit_derivatives(object, ranef_of, restored = if (!whole) restored)$J
+    J <- tryCatch(X %*% (par.cov$A %*% par.cov$D) + derivatives(), error = function(e) NULL)
     if (is.null(J)) phyr_warn("The standard errors do not include the uncertainty of the variances, which could not be computed.")
   }
   out <- sqrt(pmax((fixed.part + quad) / iV.pieces$c + newvar + pglmm_quad_diag(J, object$par.cov$W), 0))
@@ -1286,8 +1287,9 @@ pglmm_predict_X <- function(object, newdata) {
 # with their covariance matrix given the levels of the fit (its diagonal: the variances in
 # the standard errors of bayes = FALSE); other new levels (of phylogenetic
 # terms) are NA. The rows of newdata with the same new level have the same draws.
+# prepared: the rows of newdata (pglmm_prepare_newdata()), when they are used again.
 pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_ranef = NULL,
-                                terms = NULL, draws = NULL) {
+                                terms = NULL, draws = NULL, prepared = pglmm_prepare_newdata(object, newdata, cov_ranef)) {
   # (for sparse_method = "flow" and spatial terms, the estimates without
   # samples of the posterior)
   sparse.report <- object$bayes_sparse$report
@@ -1305,20 +1307,16 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
   use <- !(names(r) == "1|obs" & pglmm_has_obs_term(object) & vapply(re, length, 1L) <= 1)
   if (!is.null(terms)) use <- use & names(r) %in% terms
 
-  # variables of each random term: grouping variables, and the covariate of slopes
-  term.vars <- vector("list", length(r))
   for (i in which(use)) {
     term <- names(r)[i]
-    info <- pglmm_term_info(object, term)
-    groups <- info$group
+    groups <- prepared$term(term)$group
     if (is.null(groups) || !all(groups %in% names(r[[i]]))) {
       phyr_abort("Predictions with newdata are not available for the random term '", term,
               "'; they need random terms specified in the formula. Use re.form = NA for ",
               "predictions without random effects.")
     }
-    term.vars[[i]] <- list(group = groups, slope = if (info$lhs != "1") info$lhs)
   }
-  vars.missing <- setdiff(unlist(term.vars), names(newdata))
+  vars.missing <- unique(unlist(lapply(names(r)[use], function(term) prepared$term(term)$missing)))
   if (length(vars.missing)) {
     phyr_abort("newdata does not have the variable(s) of random terms: ",
             paste(vars.missing, collapse = ", "),
@@ -1342,16 +1340,15 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
   for (i in which(use)) {
     term <- names(r)[i]
     e <- r[[i]]
-    groups <- term.vars[[i]]$group
-    lhs <- term.vars[[i]]$slope
-
-    key.est <- do.call(paste, c(lapply(groups, function(g) as.character(e[[g]])), sep = "\r"))
-    key.new <- do.call(paste, c(lapply(groups, function(g) as.character(newdata[[g]])), sep = "\r"))
-    idx <- match(key.new, key.est)
+    new.rows <- prepared$term(term)
+    info <- new.rows$info
+    groups <- new.rows$group
+    key.new <- new.rows$key
+    idx <- prepared$once("match", term, match(key.new, pglmm_level_key(e, groups)))
     U <- if (!is.null(draws)) draws$u[[i]]
     s2 <- if (!is.null(draws)) draws$s2[i, ]
     est <- if (is.null(draws)) e$estimate[idx] else U[idx, , drop = FALSE]
-    na.group <- !complete.cases(newdata[groups])
+    na.group <- new.rows$na
     new.level <- (if (is.null(draws)) is.na(est) else is.na(idx)) & !na.group
     # (posterior draws: one draw for each new level, the same for all its rows)
     new_draws <- function(sd) {
@@ -1364,14 +1361,13 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     # (not with repulsion, whose covariance matrix of the species, the inverse
     # of that of the phylogeny over the species of the fit, has no covariances
     # with new species)
-    info <- pglmm_term_info(object, term)
     is.phy <- info$phy
     field.term <- pglmm_field_term(object, term)
     if (!is.null(field.term)) {
       # a spatial term: the field at the sites (and new locations) of
       # newdata, from the estimates (or the draws) of the columns of the term
       # (e.g. A u_nodes; bayes = TRUE: the latent values of INLA, to.latent)
-      field.new <- pglmm_field_term_rows(object, field.term, newdata, new.species = TRUE, cov_ranef = cov_ranef)
+      field.new <- prepared$once("field", term, pglmm_field_term_rows(object, field.term, newdata, new.species = TRUE, cov_ranef = cov_ranef))
       A.new <- if (is.null(field.term$to.latent)) field.new$A else field.new$A %*% field.term$to.latent
       est <- if (is.null(draws)) {
         as.vector(A.new %*% pglmm_field_term_values(object, term))
@@ -1393,10 +1389,11 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
       pglmm_stop_new_repulsion(term)
     }
     if (any(new.level) && is.null(field.term) && sum(is.phy) == 1 && !any(info$repulsion[is.phy])) {
-      C <- pglmm_predict_cov_new(object, cov_ranef, groups[is.phy])
+      C <- prepared$cov(groups[is.phy])
       if (!is.null(C) && is.null(draws)) {
-        est[new.level] <- pglmm_blup_new(e[groups], groups, is.phy, newdata[new.level, groups, drop = FALSE], C,
-                                         estimate = e$estimate)
+        # (the weights of the species of the fit do not depend on the parameters)
+        blup <- prepared$once("blup", term, pglmm_blup_weights(e[groups], groups, is.phy, newdata[new.level, groups, drop = FALSE], C))
+        est[new.level] <- pglmm_blup_estimate(blup, e$estimate, sum(new.level))
         new.level <- new.level & is.na(est)
       } else if (!is.null(C)) {
         # one draw for each new level (first: its first row), those of the new
@@ -1450,475 +1447,9 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     # of a new level, zero, as lme4: the prediction without the term)
     na.val <- if (allow.new.levels) 0 else NA
     if (is.null(draws)) est[na.group] <- na.val else est[na.group, ] <- na.val
-    if (!is.null(lhs)) est <- est * as.numeric(newdata[[lhs]])
-    out <- out + est
+    out <- out + (if (is.null(new.rows$slope)) est else est * new.rows$x)
   }
   out
-}
-
-#' Simulate from a communityPGLMM object
-#'
-#' @inheritParams lme4::simulate.merMod
-#' @param re.form (formula, `NULL`, or `NA`) specify which random effects to condition on when predicting.
-#' If `NULL`, include all random effects and the conditional modes of those random effects will be included in the deterministic part of the simulation (i.e Xb + Zu);
-#' if `NA` or `~0`, condition on none of the random effects: new values of the random effects are drawn for each group with the estimated variances of random terms;
-#' a formula with random terms (as for [predict.communityPGLMM()]; `bayes = FALSE`) conditions on these terms and
-#' draws new values of the others (with the observation-level term `1|obs` drawn for each observation).
-#' With `re.form = NA`, simulations are not available yet for models with repulsion fitted with
-#' `sparse = TRUE` or `method = "Laplace"`.
-#' @param object A fitted model object with class 'communityPGLMM'.
-#' @param ntry Number of times to retry simulation in the case of `NA` values. Only applies
-#' to models fit with `bayes = TRUE`. If there are still `NA`s after `ntry` times, the
-#' simulated values will be returned (with `NA`s) with a warning. If you keep getting `NA`s try
-#' rerunning with `full = TRUE`, which simulates in a slower but more stable way.
-#' @param full If `TRUE`, and the model was fit using `bayes = TRUE`, then the simulation will be done
-#' with an approximation of the full joint posterior (rather than the marginal posterior,
-#' which is the default). This method is much slower but is often more stable, and is
-#' technically more accurate. With the default (`full = FALSE`) and `re.form = NULL`, the mean
-#' of each observation is drawn from its own posterior marginal, so that the posterior
-#' correlations between observations (e.g. of a species) are not kept; with `re.form = NA`,
-#' the fixed effects are drawn from their marginals with their posterior correlations.
-#' @param newdata An optional data frame (models fitted with `bayes = FALSE`): responses are
-#'   simulated for its rows, as new observations, from the predictions of [predict()] with
-#'   `newdata` (with `re.form = NULL`, conditional on the estimates of the random effects;
-#'   with `re.form = NA`, with new values of the random effects of the levels of `newdata`,
-#'   drawn with their covariances; with a formula, conditional on its terms and with new
-#'   values for the others). The observation-level term `1|obs` is drawn anew for each
-#'   row. For binomial models, the numbers of trials are taken
-#'   from the response of `newdata` (`cbind(successes, failures)`), or from the variable of
-#'   the weights of proportions; they are needed if the data of the fit had more than one trial
-#'   (otherwise, one trial is the default). Gaussian responses are simulated without prior weights;
-#'   with known sampling variances (`samp_var`), those of the variable of `samp_var` in
-#'   `newdata` are added.
-#' @param allow.new.levels,cov_ranef As for [predict.communityPGLMM()] (with `newdata`);
-#'   with `re.form = NA`, the species of phylogenetic terms must be in the phylogeny of
-#'   the fit or in `cov_ranef`.
-#' @return A data frame of simulated responses, as `simulate()` of [lm()] and `lme4`:
-#'   one row per observation (in the order of the data used in the fit, named as its
-#'   rows, or of `newdata`) and one column per simulation (`sim_1`, `sim_2`, ...), with
-#'   the state of the random number generator (or `seed`) in the attribute `"seed"`.
-#'   With `seed`, the state of the random number generator is restored afterwards.
-#'   (Earlier versions returned a matrix: use `as.matrix()` for one.)
-#'   Binomial responses given as proportions with the numbers of trials as `weights` are
-#'   simulated as proportions. Prior weights are used for gaussian models (the residual
-#'   variance of an observation is `s2resid / w`) and as the numbers of trials of the binomial
-#'   families; the prior weights that multiply the log-likelihood of the other families
-#'   (poisson, negative binomial, Gamma, beta, zero-inflated poisson and negative binomial)
-#'   are ignored, with a warning.
-#'
-#' @section Residual diagnostics with DHARMa:
-#' The DHARMa package calculates scaled (quantile) residuals from simulations
-#' of a fitted model, to check the distribution, dispersion and other
-#' assumptions of the model. `DHARMa::simulateResiduals()` works with models
-#' fitted by [pglmm()] with `bayes = FALSE` (all families), through
-#' `simulate()`, `model.frame()`, `family()` and `predict()`; the simulations
-#' are conditional on the estimated random effects (`re.form = NULL`). DHARMa
-#' warns that the class of the model is not among those it supports (a fixed
-#' list in DHARMa); the residuals are nevertheless correct (we checked the
-#' observed responses, the simulations, and the tests of uniformity and
-#' dispersion with simulated data of each family, including the detection of
-#' overdispersion of counts fitted by a poisson model). With `na.action =
-#' na.exclude`, the residuals are those of the rows used in the fit.
-#'
-#' @examples
-#' # community data: abundance of each species at each site
-#' dat <- data.frame(
-#'   site = rep(rownames(comm_a), times = ncol(comm_a)),
-#'   sp = rep(colnames(comm_a), each = nrow(comm_a)),
-#'   freq = unlist(comm_a, use.names = FALSE)
-#' )
-#' dat$shade <- envi$shade[match(dat$site, envi$site)]
-#' phy <- ape::keep.tip(phylotree, unique(dat$sp))
-#' fit <- pglmm(freq ~ shade + (1 | sp__) + (1 | site),
-#'   data = dat, cov_ranef = list(sp = phy)
-#' )
-#'
-#' # conditional on the estimates of random effects: one column per simulation
-#' sim <- simulate(fit, nsim = 3, seed = 1)
-#' dim(sim)
-#' head(sim)
-#'
-#' # with new values of random effects, drawn with their estimated variances
-#' sim <- simulate(fit, nsim = 3, seed = 1, re.form = NA)
-#' head(sim)
-#'
-#' # residual diagnostics with DHARMa (which warns that the class of the model
-#' # is not among those it lists)
-#' \donttest{
-#' if (requireNamespace("DHARMa", quietly = TRUE)) {
-#'   res <- suppressWarnings(DHARMa::simulateResiduals(fit, n = 250))
-#'   plot(res)
-#'   DHARMa::testDispersion(res)
-#' }
-#' }
-#'
-#' @export
-#'
-simulate.communityPGLMM <- function(object, nsim = 1, seed = NULL,
-                                    re.form = NULL, ntry = 5, full = FALSE, newdata = NULL,
-                                    allow.new.levels = FALSE, cov_ranef = NULL, ...) {
-  if (!is_whole_number(nsim) || nsim < 1) {
-    phyr_abort("nsim, the number of simulated data sets, should be a positive integer.")
-  }
-  # the random number generator as in simulate() of lm() and lme4: with seed,
-  # its state is restored afterwards, and the seed is kept in the attribute
-  # "seed" of the result
-  if (!exists(".Random.seed", envir = .GlobalEnv, inherits = FALSE)) stats::runif(1)
-  if (is.null(seed)) {
-    rng <- get(".Random.seed", envir = .GlobalEnv)
-  } else {
-    old <- get(".Random.seed", envir = .GlobalEnv)
-    on.exit(assign(".Random.seed", old, envir = .GlobalEnv))
-    set.seed(seed)
-    rng <- structure(seed, kind = as.list(RNGkind()))
-  }
-  sim <- pglmm_simulate(object, nsim = nsim, re.form = re.form, ntry = ntry, full = full,
-                        newdata = newdata, allow.new.levels = allow.new.levels,
-                        cov_ranef = cov_ranef, ...)
-  pglmm_sim_frame(sim, rng, if (!is.null(newdata)) rownames(as.data.frame(newdata)))
-}
-
-# The simulations (a matrix, one column per simulation) as simulate() of lm()
-# and lme4 gives them: a data frame with the columns sim_1, sim_2, ..., the
-# rows named as those of the data (or of newdata), and the attribute "seed"
-pglmm_sim_frame <- function(sim, rng, rnames = NULL) {
-  sim <- as.matrix(sim)
-  if (is.null(rownames(sim)) && length(rnames) == nrow(sim)) rownames(sim) <- rnames
-  out <- as.data.frame(sim)
-  names(out) <- paste0("sim_", seq_len(ncol(sim)))
-  attr(out, "seed") <- rng
-  out
-}
-
-# The simulations of simulate.communityPGLMM(), a matrix
-pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FALSE,
-                           newdata = NULL, allow.new.levels = FALSE, cov_ranef = NULL, ...) {
-  if (!is.null(newdata)) {
-    return(pglmm_simulate_newdata(object, newdata, nsim, re.form, allow.new.levels, cov_ranef))
-  }
-  if (pglmm_na_pad(object)) {
-    return(pglmm_napad(object, pglmm_simulate(
-      pglmm_na_strip(object), nsim = nsim, re.form = re.form, ntry = ntry, full = full,
-      allow.new.levels = allow.new.levels, cov_ranef = cov_ranef, ...
-    )))
-  }
-
-  # sim <- INLA::inla.posterior.sample(nsim, object$inla.model)
-
-  if (!pglmm_is_bayes(object)) {
-    n.obs <- nrow(object$X)
-
-    if (is.null(re.form)) {
-      # condition on all random effects: Xb + Zu, with u their estimates
-      sim <- pglmm_predicted_values(object, re.form = NULL, type = "link")$Y_hat
-      sim <- sim %*% matrix(1, 1, nsim)
-    } else if (identical(re.form, NA) ||
-      (inherits(re.form, "formula") && identical(deparse(re.form), "~0"))) {
-      # condition on none of the random effects: Xb + Zu (+ offset), with new
-      # values of u drawn with the estimated variances of random terms
-      sim <- (as.vector(object$X %*% object$B) + pglmm_offset(object)) %*% matrix(1, 1, nsim)
-      sim <- sim + pglmm_sim_ranef(object, nsim)
-    } else {
-      # some of the random terms: condition on them, and draw the others anew
-      if (full) phyr_abort("full = TRUE is available with re.form = NULL or NA.")
-      # (the rows of the fit, with their prior weights and numbers of trials)
-      keep <- pglmm_kept_rows(object)
-      data.used <- if (is.null(keep)) object$data else object$data[keep, , drop = FALSE]
-      sim <- pglmm_simulate_newdata(object, data.used, nsim, re.form, allow.new.levels = FALSE,
-                                    cov_ranef = NULL, in.sample = TRUE)
-      # (rows named as those of the data, as fitted())
-      rownames(sim) <- rownames(data.used)
-      return(sim)
-    }
-    if (object$family == "gaussian") {
-      # with prior weights w, the residual variance is s2resid / w (v + s2_e
-      # with known sampling variances v)
-      sim <- sim + sqrt(pglmm_gaussian_obs_var(object)) * matrix(rnorm(nsim * n.obs), nrow = n.obs)
-    } else {
-      if (!is.null(pglmm_laplace_wt(object))) phyr_warn("ignoring prior weights")
-      # responses drawn from the family (see pglmm_family_spec()), with the
-      # means given by the inverse link of the linear predictor
-      spec <- pglmm_family_spec(object$family)
-      mu_sim <- spec$linkinv(sim)
-      value <- pglmm_disp_value(object, spec)
-      size <- if (pglmm_trials_family(object$family)) pglmm_binomial_size(object) else 1
-      sim <- apply(mu_sim, MARGIN = 2, FUN = function(x) spec$simulate(x, value, size))
-      # binomial proportions with the numbers of trials as weights: proportions,
-      # as the response (as lme4)
-      if (pglmm_trials_family(object$family) && !is.null(object$prior.weights)) {
-        sim <- sim / size
-      }
-    }
-  } else { # beyes version
-
-    sim <- bayes_simulate(object, nsim = nsim, re.form = re.form, ntry = ntry, full = full)
-  }
-
-  # (rows named as those of the data, as fitted())
-  sim <- as.matrix(sim)
-  keep <- pglmm_kept_rows(object)
-  rnames <- rownames(object$data)
-  if (!is.null(keep) && !is.null(rnames) && length(keep) == nrow(sim)) rownames(sim) <- rnames[keep]
-  sim
-}
-
-# Draw new values of the random effects of all random terms with their estimated
-# variances, and sum them for each observation. Returns a matrix with one row
-# per observation and nsim columns.
-pglmm_sim_ranef <- function(object, nsim) {
-  if (!is.null(object$sparse)) return(pglmm_sim_ranef_sparse(object, nsim))
-  n <- nrow(object$X)
-  out <- matrix(0, n, nsim)
-  s2r <- as.numeric(object$s2r)
-  s2n <- as.numeric(object$s2n)
-  if (!is.null(object$Zt) && length(s2r)) {
-    # rows of Zt are chol(C_k) %*% t(Z_k) for the non-nested term k, thus
-    # t(Zt_k) %*% z has covariance matrix Z_k %*% C_k %*% t(Z_k)
-    sd.rows <- sqrt(as.vector(crossprod(object$St, s2r)))
-    z <- sd.rows * matrix(rnorm(nrow(object$Zt) * nsim), ncol = nsim)
-    out <- out + as.matrix(crossprod(object$Zt, z))
-  }
-  for (j in seq_along(object$nested)) {
-    out <- out + sqrt(s2n[j]) * rmvnorm_cov(as.matrix(object$nested[[j]]), nsim)
-  }
-  out
-}
-
-# The same for models fitted with sparse = TRUE or method = "Laplace": the
-# values v of all levels (and nodes) are drawn from N(0, Q^-1) with the
-# Cholesky factorization of the precision matrix Q = P' L L' P (Matrix
-# convention), v = P' L'^-1 z; the random effects are u = Theta v.
-pglmm_sim_ranef_sparse <- function(object, nsim) {
-  sparse.info <- object$sparse
-  setup <- sparse.info$pre
-  if (setup$qa > setup$q) {
-    phyr_abort("simulate() with re.form = NA is not available yet for models with repulsion ",
-               "fitted with sparse = TRUE or method = \"Laplace\".")
-  }
-  if (!is.null(setup$parts) && isTRUE(sparse.info$reduced)) {
-    # (fits with reduced terms, see pglmm_setup_parts())
-    v <- do.call(rbind, lapply(setup$parts, function(z) {
-      if (is.null(z$kron.factors)) pglmm_draw_precision(z$Q, nsim) else pglmm_draw_kron(z$kron.factors, nsim)
-    }))
-  } else {
-    setup <- pglmm_fit_setup(object)
-    Q <- setup$M
-    Q@x <- setup$qx
-    v <- pglmm_draw_precision(Q, nsim)
-  }
-  # standard deviations of the terms: relative to the residual one for
-  # gaussian models
-  theta.k <- sparse.info$theta * (if (object$family == "gaussian") sqrt(pglmm_gaussian_scale(object)) else 1)
-  out <- as.matrix(setup$Z %*% (theta.k[setup$term.of.col] * v))
-  if (isTRUE(sparse.info$has.obs)) {
-    out <- out + matrix(rnorm(length(out), 0, object$ss[[length(object$ss)]]), ncol = nsim)
-  }
-  out
-}
-
-# nsim draws (as columns) from N(0, Q^-1), Q sparse
-pglmm_draw_precision <- function(Q, nsim) {
-  if (methods::is(Q, "diagonalMatrix")) return(matrix(rnorm(nrow(Q) * nsim), ncol = nsim) / sqrt(Matrix::diag(Q)))
-  Q@factors <- list() # not the factorization of M cached by pglmm_sparse_setup()
-  L <- Matrix::Cholesky(Q, perm = TRUE, LDL = FALSE, super = FALSE)
-  z <- matrix(rnorm(nrow(Q) * nsim), ncol = nsim)
-  as.matrix(Matrix::solve(L, Matrix::solve(L, z, system = "Lt"), system = "Pt"))
-}
-
-# the same for Q = Q2 x Q1 (factors: Q1, Q2): with draws R1 of N(0, Q1^-1) in
-# the columns of an n1 x n2 matrix, those of its rows for Q2 are R1 S2', with
-# S2 S2' = Q2^-1
-pglmm_draw_kron <- function(factors, nsim) {
-  n1 <- nrow(factors[[1]])
-  n2 <- nrow(factors[[2]])
-  draws <- pglmm_draw_precision(factors[[1]], n2 * nsim)
-  if (methods::is(factors[[2]], "diagonalMatrix")) {
-    return(matrix(draws * rep(rep(1 / sqrt(Matrix::diag(factors[[2]])), each = n1), nsim), ncol = nsim))
-  }
-  Q2 <- factors[[2]]
-  Q2@factors <- list()
-  L <- Matrix::Cholesky(Q2, perm = TRUE, LDL = FALSE, super = FALSE)
-  vapply(seq_len(nsim), function(s) {
-    W <- t(draws[, (s - 1) * n2 + seq_len(n2), drop = FALSE])
-    as.vector(t(as.matrix(Matrix::solve(L, Matrix::solve(L, W, system = "Lt"), system = "Pt"))))
-  }, numeric(n1 * n2))
-}
-
-# nsim draws (as columns) from a multivariate normal distribution with mean zero
-# and covariance matrix S, which can be singular.
-rmvnorm_cov <- function(S, nsim) {
-  n <- nrow(S)
-  z <- matrix(rnorm(n * nsim), nrow = n)
-  R <- tryCatch(chol(S), error = function(e) NULL)
-  if (!is.null(R)) {
-    return(crossprod(R, z))
-  }
-  e <- eigen(S, symmetric = TRUE)
-  e$vectors %*% (sqrt(pmax(e$values, 0)) * z)
-}
-
-# The same draws as rmvnorm_cov(C[level, level] * outer(block, block, "=="), nsim), without
-# this matrix: the Cholesky factor of a block, once for the blocks with the same levels
-rmvnorm_blocks <- function(C, level, block, nsim) {
-  n <- length(level)
-  z <- matrix(rnorm(n * nsim), nrow = n)
-  rows <- split(seq_len(n), factor(block, levels = unique(block)))
-  signature <- vapply(rows, function(i) paste(level[i], collapse = "\r"), "")
-  out <- matrix(0, n, nsim)
-  for (same in split(rows, match(signature, unique(signature)))) {
-    levels.block <- level[same[[1]]]
-    R <- tryCatch(chol(C[levels.block, levels.block, drop = FALSE]), error = function(e) NULL)
-    if (is.null(R)) {
-      # (a singular matrix, e.g. two species at distance zero: that of all the blocks)
-      e <- eigen(C[level, level, drop = FALSE] * outer(block, block, "=="), symmetric = TRUE)
-      return(e$vectors %*% (sqrt(pmax(e$values, 0)) * z))
-    }
-    i <- unlist(same, use.names = FALSE)
-    out[i, ] <- crossprod(R, matrix(z[i, ], nrow = length(levels.block)))
-  }
-  out
-}
-
-# The covariance matrix of the levels of the phylogenetic grouping variable v
-# from cov_ranef (as in pglmm(): a phylogeny or a covariance matrix with the
-# names of the levels), or NULL
-pglmm_predict_cov <- function(cov_ranef, v) {
-  if (is.null(cov_ranef) || is.null(cov_ranef[[v]])) return(NULL)
-  x <- cov_ranef[[v]]
-  if (inherits(x, "phylo")) {
-    if (is.null(x$edge.length)) phyr_abort("The phylogeny of ", v, " in cov_ranef has no branch lengths.")
-    x <- ape::vcv(x)
-  }
-  x <- as.matrix(x)
-  if (is.null(rownames(x)) || !identical(rownames(x), colnames(x))) {
-    phyr_abort("The covariance matrix of ", v, " in cov_ranef needs the names of the levels as row ",
-               "and column names.")
-  }
-  x
-}
-
-# The same for the new levels of predict(): from cov_ranef if it has the
-# variable v, otherwise the phylogeny (or covariance matrix) of the fit, which
-# has the species of the data only (enough for new combinations of a nested
-# term such as sp__@site: a species at a site where it was not observed)
-pglmm_predict_cov_new <- function(object, cov_ranef, v) {
-  C <- pglmm_predict_cov(cov_ranef, v)
-  if (is.null(C) && is.list(object$cov_ranef) && !inherits(object$cov_ranef[[v]], "pglmm_field_spec")) {
-    C <- pglmm_predict_cov(object$cov_ranef, v)
-  }
-  C
-}
-
-# Error for new levels (new species) of a random term with repulsion: they
-# cannot be predicted from cov_ranef
-pglmm_stop_new_repulsion <- function(term) {
-  phyr_abort("newdata has levels of the random term '", term, "' that were not in the data used to fit ",
-             "the model; their random effects cannot be predicted from cov_ranef in a term with ",
-             "repulsion. Use allow.new.levels = TRUE to set them to zero.")
-}
-
-# Best linear unbiased predictions of the random effects of new levels of a
-# phylogenetic term from the estimates of its levels: for a new species s,
-# u_s = C[s, S] C[S, S]^-1 u_S, with S the species of the estimated levels (for
-# a nested term such as sp__@site, those with the same values of the other
-# grouping variables, e.g. at the same site), and the variance of u_s given
-# u_S, C[s, s] - C[s, S] C[S, S]^-1 C[S, s] (on the scale of C). lev: the group
-# values of the estimated levels (columns groups); newgv: those of the rows to
-# predict; phy: which of groups is phylogenetic (one); C: covariance matrix of the
-# species. Returns a list with one element per row of newgv: NULL (no
-# prediction: a species that is not in C) or list(idx = rows of lev, w =
-# weights, condvar). With the estimates of the levels of lev (estimate): the
-# predictions only, a vector (NA: no prediction), without keeping the weights
-# (as many as species of the site for each row).
-pglmm_blup_new <- function(lev, groups, phy, newgv, C, estimate = NULL) {
-  out <- if (is.null(estimate)) vector("list", nrow(newgv)) else rep(NA_real_, nrow(newgv))
-  for (set in pglmm_blup_sets(lev, groups, phy, newgv, C)) {
-    if (!is.null(estimate)) {
-      # (one column per site)
-      a <- pglmm_solve_ginv(C[set$species, set$species, drop = FALSE],
-                            matrix(estimate[unlist(set$idx)], nrow = length(set$species)))
-      pred <- C[set$new.species, set$species, drop = FALSE] %*% a
-      out[unlist(set$rows)] <- pred[cbind(unlist(set$at), rep(seq_along(set$rows), lengths(set$rows)))]
-      next
-    }
-    given <- pglmm_blup_given(set, C, var.only = TRUE)
-    cond.var <- given$var
-    for (k in seq_along(set$rows)) {
-      for (i in seq_along(set$rows[[k]])) {
-        at <- set$at[[k]][i]
-        out[[set$rows[[k]][i]]] <- list(idx = set$idx[[k]], w = given$w[, at], condvar = cond.var[at])
-      }
-    }
-  }
-  out
-}
-
-# The rows of newgv with predictions of pglmm_blup_new(), by sets of sites (the
-# other grouping variables) with estimates for the same species, whose
-# covariance matrix is then factorized once: a list with, for each set, the
-# species with estimates (species, in the order of C), the new species (new.species), and for each
-# site, its rows of newgv (rows), their positions in new.species (at), and the
-# rows of lev of its species (idx)
-pglmm_blup_sets <- function(lev, groups, phy, newgv, C) {
-  phy.groups <- groups[phy]
-  if (length(phy.groups) != 1 || is.null(C) || !nrow(newgv)) return(list())
-  obs.var <- groups[!phy]
-  sp.new <- as.character(newgv[[phy.groups]])
-  sp.lev <- as.character(lev[[phy.groups]])
-  site_key <- function(d) {
-    if (!length(obs.var)) return(rep("", nrow(d)))
-    do.call(paste, c(lapply(obs.var, function(g) as.character(d[[g]])), sep = "\r"))
-  }
-  ok.new <- !is.na(sp.new) & sp.new %in% rownames(C)
-  for (g in obs.var) ok.new <- ok.new & !is.na(newgv[[g]])
-  key.lev <- site_key(lev)
-  key.new <- site_key(newgv)
-  sites <- intersect(unique(key.new[ok.new]), key.lev)
-  if (!length(sites)) return(list())
-  rows <- split(which(ok.new), factor(key.new[ok.new], levels = sites))
-  # (in the order of C: the same for all sites)
-  position <- match(sp.lev, rownames(C))
-  use <- which(key.lev %in% sites & !is.na(position))
-  use <- use[order(position[use])]
-  idx <- split(use, factor(key.lev[use], levels = sites))
-  some <- lengths(idx) > 0
-  rows <- unname(rows[some])
-  idx <- unname(idx[some])
-  if (!length(idx)) return(list())
-  signature <- vapply(idx, function(i) paste(sp.lev[i], collapse = "\r"), "")
-  lapply(unname(split(seq_along(idx), match(signature, unique(signature)))), function(k) {
-    new.species <- unique(sp.new[unlist(rows[k])])
-    list(species = sp.lev[idx[[k[1]]]], new.species = new.species, rows = rows[k], idx = idx[k],
-         at = lapply(rows[k], function(i) match(sp.new[i], new.species)))
-  })
-}
-
-# For a set of pglmm_blup_sets(): the weights of the species with estimates in the
-# predictions of the new ones (w, one column per new species), and the
-# covariance matrix of the new species given them (cov, on the scale of C), or with
-# var.only, its diagonal only (var)
-pglmm_blup_given <- function(set, C, var.only = FALSE) {
-  C.new <- C[set$species, set$new.species, drop = FALSE]
-  w <- unname(pglmm_solve_ginv(C[set$species, set$species, drop = FALSE], C.new))
-  if (var.only) {
-    own.var <- C[cbind(match(set$new.species, rownames(C)), match(set$new.species, colnames(C)))]
-    return(list(w = w, var = pmax(own.var - unname(colSums(C.new * w)), 0)))
-  }
-  cond.cov <- unname(C[set$new.species, set$new.species, drop = FALSE] - crossprod(C.new, w))
-  cond.cov <- (cond.cov + t(cond.cov)) / 2
-  diag(cond.cov) <- pmax(diag(cond.cov), 0)
-  list(w = w, cov = cond.cov)
-}
-
-pglmm_solve_ginv <- function(A, b) tryCatch(solve(A, b), error = function(e) MASS::ginv(A) %*% b)
-
-# A matrix R with R R' = S, for a covariance matrix S that can be singular
-pglmm_cov_root <- function(S) {
-  if (nrow(S) == 1) return(sqrt(pmax(S, 0)))
-  R <- tryCatch(t(chol(S)), error = function(e) NULL)
-  if (!is.null(R)) return(R)
-  e <- eigen(S, symmetric = TRUE)
-  e$vectors %*% (sqrt(pmax(e$values, 0)) * diag(nrow(S)))
 }
 
 # The random terms of re.form for predict() and simulate(): NULL (all the
@@ -1946,259 +1477,6 @@ pglmm_re_form_terms <- function(object, re.form) {
                ". The terms are ", paste(avail, collapse = ", "), ".")
   }
   nm
-}
-
-# simulate() with newdata (bayes = FALSE): the linear predictor of predict()
-# (conditional on the random terms of re.form), new values of the other random
-# terms for the levels of newdata, of 1|obs for each row, and responses from
-# the family
-# With in.sample = TRUE (simulate(re.form = <formula>) of the data of the
-# fit), the prior weights and the numbers of trials are those of the fit, as
-# with re.form = NULL or NA (the residual variance of gaussian models is
-# s2resid / w; binomial proportions with weights are simulated as proportions;
-# other weights are ignored with a warning).
-pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.levels, cov_ranef,
-                                   in.sample = FALSE) {
-  if (pglmm_is_bayes(object)) {
-    phyr_abort("simulate() with newdata is available for models fitted with bayes = FALSE.")
-  }
-  newdata <- pglmm_add_group_cols_newdata(object, as.data.frame(newdata))
-  n <- nrow(newdata)
-  re.terms <- pglmm_re_form_terms(object, re.form)
-  all.terms <- names(object$ss)[names(object$ss) != "residual"]
-  # (the observation-level term added by pglmm(), not a term of a variable
-  # called obs)
-  obs.term <- if (pglmm_has_obs_term(object)) "1|obs"
-  # the terms conditioned on (predict()), and those drawn anew
-  cond <- if (is.null(re.terms)) setdiff(all.terms, obs.term) else re.terms
-  eta <- predict(object, newdata = newdata, re.form = if (length(cond)) re.form else NA,
-                 type = "link", allow.new.levels = allow.new.levels, cov_ranef = cov_ranef)[, 1]
-  sim <- eta %*% matrix(1, 1, nsim)
-  draw <- setdiff(all.terms, c(cond, obs.term))
-  for (pair in pglmm_cor_pairs(object)) {
-    if (sum(pair %in% draw) == 1) {
-      phyr_abort("simulate() with re.form: the terms ", pair[1], " and ", pair[2], " are correlated; give both in ",
-                 "re.form, (1 + ", sub("|", " | ", pair[2], fixed = TRUE), "), or none.")
-    }
-  }
-  if (length(draw)) sim <- sim + pglmm_sim_ranef_newdata(object, newdata, nsim, draw, cov_ranef)
-  s2 <- c(object$s2r, object$s2n)
-  if (!is.null(obs.term) && object$family != "gaussian") {
-    sim <- sim + matrix(rnorm(n * nsim, 0, sqrt(as.numeric(s2[["1|obs"]]))), n)
-  }
-  prior.w <- if (in.sample && !is.null(object$prior.weights)) object$prior.weights else 1
-  if (object$family == "gaussian" && !in.sample && !is.null(object$prior.weights)) {
-    # (the weights of the rows of newdata, as for the other families)
-    prior.w <- pglmm_newdata_arg(object, "weights", newdata)
-    if (is.null(prior.w)) {
-      phyr_warn("simulate() with newdata: newdata does not have the prior weights of its rows; ",
-                "weights of one are used.")
-      prior.w <- 1
-    }
-  }
-  if (object$family == "gaussian") {
-    # (known sampling variances: those of the fit in sample; for new
-    # observations, those of the variable of samp_var in newdata, with the
-    # residual variance; without it, the residual variance only, with a
-    # warning: models without a residual (add.obs.re = FALSE) had no noise)
-    s2.resid <- if (is.null(object$s2resid)) 0 else as.numeric(object$s2resid)
-    obs.var <- if (in.sample && !is.null(object$samp_var)) {
-      pglmm_gaussian_obs_var(object)
-    } else if (!is.null(object$samp_var)) {
-      v <- pglmm_newdata_arg(object, "samp_var", newdata)
-      if (is.null(v)) {
-        phyr_warn("simulate() with newdata: newdata does not have the sampling variances (samp_var) ",
-                  "of its rows; the simulations have the residual variance only.")
-        s2.resid
-      } else {
-        v + s2.resid
-      }
-    } else {
-      s2.resid / prior.w
-    }
-    return(sim + matrix(rnorm(n * nsim, 0, 1), n) * sqrt(obs.var))
-  }
-  spec <- pglmm_family_spec(object$family)
-  if (is.null(spec)) phyr_abort("simulate() with newdata is not available for family ", object$family, ".")
-  trials <- pglmm_trials_family(object$family)
-  size <- 1
-  if (in.sample) {
-    if (!trials && !is.null(pglmm_laplace_wt(object))) phyr_warn("ignoring prior weights")
-    if (trials) {
-      size <- pglmm_binomial_size(object)
-      mu <- spec$linkinv(sim)
-      out <- matrix(apply(mu, 2, function(m) spec$simulate(m, pglmm_disp_value(object, spec), size)), nrow = n)
-      # (proportions with the numbers of trials as weights: proportions)
-      return(if (!is.null(object$prior.weights)) out / size else out)
-    }
-  } else if (trials) {
-    # the numbers of trials of newdata: from the variable of the weights of
-    # proportions (simulated as proportions, as the response; this was an
-    # error), or from the response cbind(successes, failures), also when the data of the
-    # fit had one trial each
-    w <- if (!is.null(object$prior.weights)) pglmm_newdata_arg(object, "weights", newdata)
-    if (!is.null(w)) {
-      bad <- which(abs(w - round(w)) > 1e-8)
-      if (length(bad)) {
-        phyr_abort("weights of newdata, the numbers of trials, should be integers (rows ",
-                   paste(utils::head(bad, 5), collapse = ", "), if (length(bad) > 5) ", ...", ").")
-      }
-      w <- round(w)
-      mu <- spec$linkinv(sim)
-      value <- pglmm_disp_value(object, spec, newdata)
-      return(matrix(apply(mu, 2, function(m) spec$simulate(m, value, w)), nrow = n) / w)
-    }
-    mframe <- tryCatch(model.frame(object$formula, data = newdata, na.action = NULL),
-                   error = function(e) NULL)
-    y <- if (!is.null(mframe)) model.response(mframe)
-    if (is.matrix(y) && ncol(y) == 2) {
-      size <- rowSums(y)
-      if (all(pglmm_binomial_size(object) == 1)) size[is.na(size)] <- 1
-    } else if (any(pglmm_binomial_size(object) != 1)) {
-      phyr_abort("simulate() with newdata needs the numbers of trials of this binomial model: give the ",
-                 "response, cbind(successes, failures), or the variable of the weights, in newdata.")
-    }
-    # (otherwise binary data: one trial)
-  }
-  mu <- spec$linkinv(sim)
-  # (with a ziformula, zi of the rows of newdata)
-  value <- pglmm_disp_value(object, spec, if (!in.sample) newdata)
-  out <- apply(mu, 2, function(m) spec$simulate(m, value, size))
-  matrix(out, nrow = n)
-}
-
-# The values of an argument of the call of the fit evaluated as a column (or
-# expression of columns) of newdata, e.g. the weights or samp_var: a numeric
-# vector with one value per row (an error if some are not valid), or NULL without these
-# columns (only the columns of newdata are
-# used, not variables of the same names elsewhere)
-pglmm_newdata_arg <- function(object, name, newdata) {
-  e <- object$call[[name]]
-  if (is.null(e)) return(NULL)
-  v <- tryCatch(eval(e, as.data.frame(newdata), baseenv()), error = function(err) NULL)
-  if (is.character(v) && length(v) == 1 && v %in% names(newdata)) v <- newdata[[v]]
-  if (is.null(v) || length(v) != nrow(newdata)) return(NULL)
-  # (values that are given but cannot be used are an error)
-  if (!is.numeric(v)) phyr_abort(name, " of newdata should be numeric.")
-  bad <- which(!is.finite(v) | v <= 0)
-  if (length(bad)) {
-    phyr_abort(name, " of newdata should be positive and finite (rows ", paste(utils::head(bad, 5), collapse = ", "), if (length(bad) > 5) ", ...", ").")
-  }
-  as.numeric(v)
-}
-
-# New values of the random effects of the terms (names) for the rows of
-# newdata: for each term, the levels of newdata are drawn from N(0, s2 K), with
-# K the product over the grouping variables of the covariance matrix of the
-# phylogeny (scaled as in the fit, whose mean variance of the levels, or of the
-# observations for nested terms, is the scale factor of the term) or of the
-# identity, times the covariate of slopes.
-# Returns a matrix with one row per row of newdata and nsim columns.
-pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NULL) {
-  n <- nrow(newdata)
-  out <- matrix(0, n, nsim)
-  s2 <- c(object$s2r, object$s2n)
-  r <- ranef(object)
-  # (the draws of the levels, of variance one, for the slopes correlated with an
-  # intercept)
-  u.of <- list()
-  for (t in terms[order(!terms %in% vapply(pglmm_cor_pairs(object), `[`, "", 1))]) {
-    info <- pglmm_term_info(object, t)
-    if (is.null(info) || is.null(info$group)) {
-      phyr_abort("simulate() with newdata is not available for the random term '", t, "' (random ",
-                 "terms specified with random.effects).")
-    }
-    groups <- info$group
-    if (!all(groups %in% names(newdata)) || (info$lhs != "1" && !info$lhs %in% names(newdata))) {
-      phyr_abort("newdata does not have the variables of the random term '", t, "'.")
-    }
-    ok <- stats::complete.cases(newdata[groups])
-    if (!is.null(object$sparse$terms[[t]]$A.levels)) {
-      # a spatial term: new values of the field at the sites of newdata
-      out <- out + pglmm_field_sim_newdata(object, t, newdata, nsim, as.numeric(s2[[t]]))
-      next
-    }
-    key <- do.call(paste, c(lapply(groups, function(g) as.character(newdata[[g]])), sep = "\r"))
-    L <- unique(newdata[ok, groups, drop = FALSE])
-    keyL <- do.call(paste, c(lapply(groups, function(g) as.character(L[[g]])), sep = "\r"))
-    fit.lev <- r[[t]]
-    if (length(groups) > 1 && is.null(object$call$random.effects) && all(groups %in% names(object$data))) {
-      # nested terms: the scale factor is the mean over the observations of the
-      # fit, not over the combinations of levels
-      keep <- pglmm_kept_rows(object)
-      if (!is.null(keep)) fit.lev <- as.data.frame(object$data)[keep, groups, drop = FALSE]
-    }
-    # (independent levels: without their covariance matrix, the identity)
-    independent <- !any(info$phy)
-    # nested terms with one phylogeny, (1 | sp__@site): the covariance matrix has a block
-    # for each value of the other groups, and is not needed
-    blocks <- length(groups) > 1 && sum(info$phy) == 1 && !any(info$repulsion %in% TRUE)
-    K <- if (!independent && !blocks) matrix(1, nrow(L), nrow(L))
-    dfit <- rep(1, nrow(fit.lev))
-    for (j in seq_along(groups)) {
-      g <- groups[j]
-      levels.g <- as.character(L[[g]])
-      if (isTRUE(info$phy[j]) && isTRUE(info$repulsion[j])) {
-        # repulsion: the covariance matrix of the species is the inverse of
-        # that of the phylogeny over the species of the fit (as in the fit);
-        # species that were not in the fit have no covariance in the model
-        fit.levels.g <- unique(as.character(fit.lev[[g]]))
-        if (!all(levels.g %in% fit.levels.g)) {
-          phyr_abort("simulate() with newdata is not available for species that were not in the data ",
-                     "of the fit in the random term '", t, "' with repulsion.")
-        }
-        C <- pglmm_predict_cov(if (is.list(object$cov_ranef)) object$cov_ranef, g)
-        if (is.null(C) || !all(fit.levels.g %in% rownames(C))) C <- pglmm_predict_cov(cov_ranef, g)
-        if (is.null(C) || !all(fit.levels.g %in% rownames(C))) {
-          phyr_abort("simulate() with newdata and new values of the random term '", t, "' needs the ",
-                     "phylogeny of the species of the fit: give it in cov_ranef.")
-        }
-        C <- solve(C[fit.levels.g, fit.levels.g, drop = FALSE])
-        K <- K * C[levels.g, levels.g, drop = FALSE]
-        fit.levels <- as.character(fit.lev[[g]])
-        dfit <- dfit * diag(C)[fit.levels]
-      } else if (isTRUE(info$phy[j])) {
-        C <- pglmm_predict_cov(cov_ranef, g)
-        if (is.null(C) || !all(levels.g %in% rownames(C))) {
-          cov.g <- pglmm_predict_cov(if (is.list(object$cov_ranef)) object$cov_ranef, g)
-          if (!is.null(cov.g) && all(levels.g %in% rownames(cov.g))) C <- cov.g
-        }
-        if (is.null(C) || !all(levels.g %in% rownames(C))) {
-          phyr_abort("simulate() with newdata and new values of the random term '", t, "' needs the ",
-                     "phylogeny of the species of newdata: give it in cov_ranef.")
-        }
-        if (blocks) {
-          C.phy <- C
-          levels.phy <- levels.g
-        } else {
-          K <- K * C[levels.g, levels.g, drop = FALSE]
-        }
-        fit.levels <- as.character(fit.lev[[g]])
-        dfit <- dfit * ifelse(fit.levels %in% rownames(C), diag(C)[fit.levels], NA)
-      } else if (!independent && !blocks) {
-        K <- K * outer(levels.g, levels.g, "==")
-      }
-    }
-    scale.factor <- object$scale_factors[t]
-    cov.scale <- if (is.null(scale.factor) || is.na(scale.factor) || !any(is.finite(dfit))) 1 else scale.factor / mean(dfit, na.rm = TRUE)
-    u <- if (independent) {
-      sqrt(cov.scale) * matrix(rnorm(nrow(L) * nsim), nrow = nrow(L))
-    } else if (blocks) {
-      others <- do.call(paste, c(lapply(groups[!info$phy], function(g) as.character(L[[g]])), sep = "\r"))
-      rmvnorm_blocks(cov.scale * C.phy, levels.phy, others, nsim)
-    } else {
-      rmvnorm_cov(cov.scale * K, nsim)
-    }
-    cor.with <- pglmm_cor_partner(object, t)
-    if (!is.null(cor.with)) u <- cor.with$cor * u.of[[cor.with$partner]] + sqrt(1 - cor.with$cor^2) * u
-    u.of[[t]] <- u
-    u <- sqrt(as.numeric(s2[[t]])) * u
-    v <- matrix(0, n, nsim)
-    v[ok, ] <- u[match(key[ok], keyL), , drop = FALSE]
-    if (info$lhs != "1") v <- v * as.numeric(newdata[[info$lhs]])
-    out <- out + v
-  }
-  out
 }
 
 # Whether a family is zero-inflated (zeroinflated.poisson, ...)
