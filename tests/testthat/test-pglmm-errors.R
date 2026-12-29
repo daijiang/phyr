@@ -483,6 +483,27 @@ test_that("groups with responses at a bound are named, also combinations of leve
     error = function(e) messages <<- c(messages, conditionMessage(e))
   )
   expect_true(any(grepl(back, messages, fixed = TRUE)))
+  # also when the optimizer stops at a large finite estimate, without huge standard errors
+  # (whatever the way the fit ends on this computer)
+  for (k in c(33, 57, 58, 184)) {
+    set.seed(k)
+    n <- sample(c(10, 20, 30), 1)
+    e <- expand.grid(rep = seq_len(n), sex = c("female", "male"), region = c("back", "belly", "crown"))
+    e$g <- factor(rep(1:10, length.out = nrow(e)))
+    e$y <- if (k %% 2) rep(0:1, length.out = nrow(e)) else rbinom(nrow(e), 1, 0.5)
+    e$y[e$sex == "female" & e$region == "back"] <- 0
+    e <- e[sample(nrow(e)), ]
+    messages <- character(0)
+    tryCatch(
+      withCallingHandlers(suppressMessages(pglmm(f, e, family = if (k %% 3) "binomial" else "poisson")),
+                          warning = function(w) {
+                            messages <<- c(messages, conditionMessage(w))
+                            invokeRestart("muffleWarning")
+                          }),
+      error = function(e) messages <<- c(messages, conditionMessage(e))
+    )
+    expect_true(any(grepl(back, messages, fixed = TRUE)), info = k)
+  }
 })
 
 test_that("responses of the wrong type, no complete rows and duplicated tip labels give clear errors", {

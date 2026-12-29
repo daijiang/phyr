@@ -1413,6 +1413,11 @@ pglmm_engine_laplace <- function(model) {
               "response at its bound perfectly, as all zeros above a value of a covariate). ",
               pglmm_extreme_levels_msg(formula.nobars, data, model$family),
               "Check the data and the fixed effects, or simplify the model.")
+  } else if (any(abs(B[, 1]) > 10 | B.se[, 1] > 10) &&
+             nzchar(at.bound <- pglmm_extreme_levels_msg(formula.nobars, data, model$family))) {
+    # (the optimizer can also stop at a large finite value, e.g. -37 with a standard error
+    # of 200, where the likelihood is flat)
+    phyr_warn("Some estimates of the fixed effects have no meaning: they only show where the optimizer stopped. ", at.bound)
   }
 
   pglmm_laplace_warn_degenerate(X, B.se[, 1], mode$cur$w)
@@ -1869,7 +1874,8 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       if (!is.null(V <- hess.cov[[3]])) {
         psi.at <- seq_along(keep)[-cols.X]
         W <- V[psi.at, psi.at, drop = FALSE]
-        D <- if (length(psi.at)) t(solve(W, V[psi.at, cols.X, drop = FALSE], tol = 0)) else matrix(0, p, 0)
+        # (solve.default(): with RTMB loaded, solve() has no argument tol)
+        D <- if (length(psi.at)) t(solve.default(W, V[psi.at, cols.X, drop = FALSE], tol = 0)) else matrix(0, p, 0)
         psi <- unname(c(nlminb.fit$par[-cols.X], field.est))
         par.cov <- list(psi = psi, keep = keep[psi.at] - p, h = unname(1e-4 * pmax(abs(psi), par.unit)[keep[psi.at] - p]),
                         W = W, D = D)
@@ -1939,7 +1945,7 @@ pglmm_laplace_prep_fit <- function(object, setup) {
   scaling <- pglmm_x_cond(object$X)
   lap <- pglmm_laplace_prep(setup, object$X %*% scaling$A, object$Y, object$size, object$family,
                             object$sparse$has.obs, object$offset, wt = pglmm_laplace_wt(object), Zz = object$sparse$Zz)
-  back <- if (ncol(object$X)) solve(scaling$A, tol = 0) else scaling$A
+  back <- if (ncol(object$X)) solve.default(scaling$A, tol = 0) else scaling$A
   list(lap = lap, B = as.vector(back %*% as.vector(object$B)),
        B.se = sqrt(pmax(diag(back %*% object$B.cov %*% t(back)), 0)), logdetA = scaling$logdetA)
 }

@@ -83,6 +83,8 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `pcd()` and `phylo_beta(index = "pcd")`: the PCD of two sites with the same species is exactly 0, and its phylogenetic component `NA` (it is 0/0; it was infinite, from rounding errors). The values of `expectation` are matched by their numbers of species: with those of `psv_bar` in another order, the results were wrong with `cpp = TRUE`.
 * `cor_phylo()`: very small P-values of the coefficients are no longer exactly 0. The bootstrap with `method = "sann"` gives the same results for any number of cores.
 * Ordered beta models: `predict(type = "response")` is accurate for predictions very close to 0 or 1, and their intervals are no longer missing or, rarely, without the estimate.
+* `pglmm()` always names the combinations of factor levels whose responses are all 0, or all successes, when their fixed effects are in the model. There was no warning when the optimizer stopped at a large value (e.g. -37 on the logit scale, with a standard error of 200), in about 4% of our simulated data sets.
+* `pglmm()` with non-gaussian families and `REML = FALSE` (the default) works when the package RTMB is loaded: it stopped with the error `unused argument (tol = 0)`.
 * `simulate()` with `newdata` stops for weights, sampling variances or numbers of trials that are not valid, with their rows. One invalid weight set all of them to one, with a warning that they were missing.
 
 ## New features
