@@ -718,7 +718,7 @@ ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #> 
 #> 
 #> Call:Y ~ X1
-#> <environment: 0x7a05f32d28>
+#> <environment: 0x78a8d28820>
 #> 
 #> Random effect (phylogenetic signal s2):
 #>       s2       Pr
@@ -785,24 +785,5 @@ summary(glm(Y ~ X1, data = sim.dat, family = "binomial"))
 #> AIC: 137.04
 #> 
 #> Number of Fisher Scoring iterations: 4
-#> 
-
-# Compare with logistf() that does not account
-# for phylogeny but is less biased than glm()
-if (requireNamespace("logistf", quietly = TRUE)) {
-  logistf::logistf(Y ~ X1, data = sim.dat)
-}
-#> Registered S3 method overwritten by 'logistf':
-#>   method       from 
-#>   nobs.logistf MuMIn
-#> logistf::logistf(formula = Y ~ X1, data = sim.dat)
-#> Model fitted by Penalized ML
-#> Confidence intervals and p-values by Profile Likelihood 
-#> 
-#> Coefficients:
-#> (Intercept)          X1 
-#>  -0.1229902   0.2300680 
-#> 
-#> Likelihood ratio test=5.061576 on 1 df, p=0.02446199, n=100
 #> 
 ```

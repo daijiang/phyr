@@ -483,6 +483,39 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   stops for weights, sampling variances or numbers of trials that are
   not valid, with their rows. One invalid weight set all of them to one,
   with a warning that they were missing.
+- Zero-inflated poisson models with `weights` and the observation-level
+  term `1|obs` (added by default, `bayes = FALSE`): the estimates of
+  `1|obs`, and so the fitted values, the predictions for the data of the
+  fit and their standard errors, were wrong for rows with weights other
+  than 1 (e.g. fitted values 17 times too large with a weight of 3). The
+  estimates of the parameters and the log-likelihood were right.
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  correlated intercepts and slopes, e.g. `(1 + x | sp)`, of a covariate
+  far from zero (e.g. raw years): everything is now calculated for the
+  covariate minus its mean, and only reported for the covariate as
+  given. Fits of non-gaussian families could stop below the maximum of
+  the likelihood (1.4 log-likelihood units too low at 1000 standard
+  deviations from zero).
+  [`confint()`](https://rdrr.io/r/stats/confint.html) could give a wrong
+  or missing limit for the variance of the slopes, without a warning;
+  the refits of
+  [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  could stop too early; and the standard errors of the random effects
+  and predictions could be those of another maximum of the likelihood.
+  The results are now those of the centered covariate (checked up to 1e6
+  standard deviations from zero), except the intercept variance and the
+  correlation, which are at `x = 0`. This includes covariates with two
+  values far from zero, such as the years 2000 and 2001 (but not 0/1),
+  whose fit was 13 log-likelihood units too low in one data set. The
+  test of the intercept variance by
+  [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
+  and the profile intervals of this variance and of the correlation,
+  which could be wrong from about 1e5 standard deviations (or `P = 1`),
+  are right too; if the likelihood cannot be computed accurately, they
+  are `NA` with a warning.
+  [`pglmm_is_singular()`](https://daijiang.github.io/phyr/reference/pglmm_is_singular.md)
+  also finds pairs that are singular at the mean of the covariate. These
+  fits are also 2 to 3 times faster.
 
 ### New features
 
@@ -669,9 +702,9 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`offset()`](https://rdrr.io/r/stats/offset.html) is now available.
 
 - Errors, warnings and messages start with a colored symbol (a red `x`,
-  a yellow `!` or a cyan `i`) in consoles that support colors, when the
-  package cli is installed; `options(phyr.color = FALSE)` turns it off.
-  Their text and classes do not change.
+  a yellow `!` or a cyan `i`) in consoles that support colors;
+  `options(phyr.color = FALSE)` turns it off. Their text and classes do
+  not change.
 
 - Models fitted with `bayes = TRUE` work with emmeans, marginaleffects
   and effects (also
@@ -718,6 +751,12 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Faster
 
+- `predict(se.fit = TRUE)` with new species: 1.3 to 1.7 times faster
+  with 1500 species, because the rows of `newdata` are prepared once for
+  the predictions and their standard errors. It is much faster when new
+  species are on the other side of the root of the phylogeny from the
+  species of the data (12 to 0.06 seconds with 1200 species in one
+  simulated data set).
 - [`phylo_beta()`](https://daijiang.github.io/phyr/reference/phylo_beta.md):
   1.4 to 1.9 times faster for many sites (600 sites and 300 species:
   0.03 to 0.06 seconds). `simulate(re.form = NA)` with `newdata` and a
@@ -871,6 +910,10 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   call (20 predictions with splines or polynomials and 30,000
   observations: 0.09 s to 0.01 s), which also makes marginaleffects
   faster.
+- `ranef(condVar = TRUE)` of gaussian models: 1.3 to 2.1 times faster
+  with nested terms or many fixed effects.
+- Negative binomial models with large counts: up to 1.3 times faster
+  with counts of 100,000.
 
 ### Bug fixes
 
@@ -941,6 +984,19 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   simulated images were shown). The species and sites of these images
   are in the order of the tips of the phylogenies beside them (they were
   not when the tips of the phylogeny were numbered in another order).
+- `binomial(link = "cloglog")` with `method = "Laplace"`: the
+  derivatives of the log density lost their accuracy for linear
+  predictors above about 15, and were not available below -745 (rare
+  values, met at bad starting points).
+- `method = "Laplace"`: a search for the mode of the random effects that
+  ends far from it (after a bad start, e.g. with expected counts of
+  1e28) starts again from zero, instead of giving the optimizer a wrong
+  log-likelihood.
+- `method = "Laplace"`: a warning when the approximation breaks down at
+  the estimates, mostly in zero-inflated models with few rows per group,
+  some of them with only zeros (the log-likelihood is then too high, and
+  the standard errors are too small or not available). These fits had
+  other warnings (e.g. about complete separation), or none.
 
 ### Documentation
 

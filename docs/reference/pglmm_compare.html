@@ -654,7 +654,7 @@ package <span class="pkg">phylolm</span> and its function <code>phyloglm</code>;
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Call:Y ~ X1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x7a05f32d28&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x78a8d28820&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effect (phylogenetic signal s2):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       s2       Pr</span>
@@ -721,25 +721,6 @@ package <span class="pkg">phylolm</span> and its function <code>phyloglm</code>;
 <span class="r-out co"><span class="r-pr">#&gt;</span> AIC: 137.04</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of Fisher Scoring iterations: 4</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># Compare with logistf() that does not account</span></span></span>
-<span class="r-in"><span><span class="co"># for phylogeny but is less biased than glm()</span></span></span>
-<span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/ns-load.html" class="external-link">requireNamespace</a></span><span class="op">(</span><span class="st">"logistf"</span>, quietly <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
-<span class="r-in"><span>  <span class="fu">logistf</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/logistf/man/logistf.html" class="external-link">logistf</a></span><span class="op">(</span><span class="va">Y</span> <span class="op">~</span> <span class="va">X1</span>, data <span class="op">=</span> <span class="va">sim.dat</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="op">}</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Registered S3 method overwritten by 'logistf':</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   method       from </span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   nobs.logistf MuMIn</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> logistf::logistf(formula = Y ~ X1, data = sim.dat)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Model fitted by Penalized ML</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Confidence intervals and p-values by Profile Likelihood </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Coefficients:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept)          X1 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>  -0.1229902   0.2300680 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Likelihood ratio test=5.061576 on 1 df, p=0.02446199, n=100</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 </code></pre></div>

@@ -44,7 +44,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Simulate from a communityPGLMM object</h1>
-      <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/R/pglmm-predict.R" class="external-link"><code>R/pglmm-predict.R</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/R/pglmm-simulate.R" class="external-link"><code>R/pglmm-simulate.R</code></a></small>
       <div class="d-none name"><code>simulate.communityPGLMM.Rd</code></div>
     </div>
 
@@ -123,7 +123,9 @@ values for the others). The observation-level term <code>1|obs</code> is drawn a
 row. For binomial models, the numbers of trials are taken
 from the response of <code>newdata</code> (<code>cbind(successes, failures)</code>), or from the variable of
 the weights of proportions; they are needed if the data of the fit had more than one trial
-(otherwise, one trial is the default). Gaussian responses are simulated without prior weights;
+(otherwise, one trial is the default). For gaussian models with
+prior weights, those of the rows of <code>newdata</code> are taken from its variable of the weights (one,
+with a warning, if <code>newdata</code> does not have it);
 with known sampling variances (<code>samp_var</code>), those of the variable of <code>samp_var</code> in
 <code>newdata</code> are added.</p></dd>
 

@@ -72,9 +72,8 @@ and `phyr.fast_refit` are `TRUE` by default.
 
   whether errors, warnings and messages of the package start with a
   colored symbol (a red `x`, a yellow `!` or a cyan `i`): by default,
-  when the package cli is installed and finds that the console supports
-  colors (not in documents, or with the environment variable
-  `NO_COLOR`); `TRUE` or `FALSE` forces the choice.
+  when the console supports colors (not in documents, or with the
+  environment variable `NO_COLOR`); `TRUE` or `FALSE` forces the choice.
 
 - `phyr.fast_refit`:
 
