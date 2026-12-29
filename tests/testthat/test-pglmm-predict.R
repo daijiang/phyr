@@ -907,7 +907,7 @@ test_that("the predictions of new species at several sites are those of each sit
   new <- new[sample(nrow(new), 28), ]
   u <- rnorm(nrow(lev))
   est <- pglmm_blup_estimate(pglmm_blup_weights(lev, c("sp", "site"), c(TRUE, FALSE), new, C), u, nrow(new))
-  w <- pglmm_blup_new(lev, c("sp", "site"), c(TRUE, FALSE), new, C)
+  w <- pglmm_blup_rows(pglmm_blup_weights(lev, c("sp", "site"), c(TRUE, FALSE), new, C), nrow(new))
   for (i in seq_len(nrow(new))) {
     S <- which(lev$site == new$site[i])
     if (new$sp[i] == "unknown" || !length(S)) {
@@ -1021,4 +1021,27 @@ test_that("predictions of new data: the same with and without standard errors, f
     expect_equal(as.vector(again$fit), fit[shuffled], tolerance = 1e-10)
     expect_equal(as.vector(again$se.fit), unname(with.se$se.fit)[shuffled], tolerance = 1e-8)
   }
+})
+
+test_that("the weights of new species are the same for estimates in another order", {
+  set.seed(5)
+  tree <- ape::rcoal(12)
+  C <- ape::vcv(tree)
+  lev <- expand.grid(sp = tree$tip.label[1:8], site = c("a", "b", "c"), stringsAsFactors = FALSE)[-c(2, 11), ]
+  new <- data.frame(sp = tree$tip.label[c(9, 10, 9, 12, 11, 2, 9)], site = c("a", "b", "a", "c", "z", "a", NA))
+  new <- new[c(5, 1:4, 6, 7, 1), ]
+  g <- c("sp", "site")
+  phy <- c(TRUE, FALSE)
+  prepared <- phyr:::pglmm_prepare_newdata(list(), new)
+  use <- rep(TRUE, nrow(new))
+  once <- function(lev, rows = use) phyr:::pglmm_blup_once(prepared, "sp__@site", lev, g, phy, new, rows, C)
+  rows <- function(sets, n = nrow(new)) phyr:::pglmm_blup_rows(sets, n)
+  direct <- function(lev, rows = use) phyr:::pglmm_blup_weights(lev, g, phy, new[rows, ], C)
+  expect_equal(once(lev), direct(lev))
+  other <- lev[sample(nrow(lev)), ]
+  expect_equal(rows(once(other)), rows(direct(other)))
+  # other rows, or other levels, are calculated again
+  some <- replace(use, 2, FALSE)
+  expect_equal(rows(once(lev, some), sum(some)), rows(direct(lev, some), sum(some)))
+  expect_equal(rows(once(lev[-1, ])), rows(direct(lev[-1, ])))
 })

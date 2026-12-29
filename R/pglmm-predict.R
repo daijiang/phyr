@@ -1109,7 +1109,7 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
           level.cols <- z$level.order
           lev <- stats::setNames(data.frame(as.character(z$labels)[level.cols]), groups)
         }
-        blup <- pglmm_blup_new(lev, groups, is.phy, newdata[miss, groups, drop = FALSE], C)
+        blup <- pglmm_blup_rows(pglmm_blup_once(prepared, z$name, lev, groups, is.phy, newdata, miss, C), sum(miss))
         cov.scale <- pglmm_new_level_scale(object, z$name, C, groups[is.phy], isTRUE(z$nested), lev[[groups[is.phy]]])
         theta.k <- iV.pieces$thc[offset[k] + 1L]
         rows.miss <- which(miss)
@@ -1157,8 +1157,10 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
     jj[[k]] <- offset[k] + col[ok]
     xx[[k]] <- x[ok] * iV.pieces$thc[offset[k] + col[ok]]
   }
-  C <- Matrix::sparseMatrix(i = c(unlist(ii), unlist(ii.extra)), j = c(unlist(jj), unlist(jj.extra)),
-                            x = c(unlist(xx), unlist(xx.extra)), dims = c(n, q))
+  # (without zeros, e.g. the weights of a new species that is on the other side of the root of the phylogeny:
+  # their pairs of columns, below, took most of the time)
+  C <- Matrix::drop0(Matrix::sparseMatrix(i = c(unlist(ii), unlist(ii.extra)), j = c(unlist(jj), unlist(jj.extra)),
+                                          x = c(unlist(xx), unlist(xx.extra)), dims = c(n, q)))
   # rows with many columns: by solves
   many <- Matrix::rowSums(C != 0) > 30
   # T = M^-1 Theta Z' D X and S
@@ -1394,8 +1396,7 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     if (any(new.level) && is.null(field.term) && sum(is.phy) == 1 && !any(info$repulsion[is.phy])) {
       C <- prepared$cov(groups[is.phy])
       if (!is.null(C) && is.null(draws)) {
-        # (the weights of the species of the fit do not depend on the parameters)
-        blup <- prepared$once("blup", term, pglmm_blup_weights(e[groups], groups, is.phy, newdata[new.level, groups, drop = FALSE], C))
+        blup <- pglmm_blup_once(prepared, term, e[groups], groups, is.phy, newdata, new.level, C)
         est[new.level] <- pglmm_blup_estimate(blup, e$estimate, sum(new.level))
         new.level <- new.level & is.na(est)
       } else if (!is.null(C)) {

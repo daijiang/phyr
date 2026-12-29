@@ -89,30 +89,45 @@ pglmm_stop_new_repulsion <- function(term) {
 # u_S, C[s, s] - C[s, S] C[S, S]^-1 C[S, s] (on the scale of C). lev: the group
 # values of the estimated levels (columns groups); newgv: those of the rows to
 # predict; phy: which of groups is phylogenetic (one); C: covariance matrix of the
-# species. Returns a list with one element per row of newgv: NULL (no
-# prediction: a species that is not in C) or list(idx = rows of lev, w =
-# weights, condvar). For the predictions only: pglmm_blup_weights().
-pglmm_blup_new <- function(lev, groups, phy, newgv, C) {
-  out <- vector("list", nrow(newgv))
-  for (set in pglmm_blup_sets(lev, groups, phy, newgv, C)) {
-    given <- pglmm_blup_given(set, C, var.only = TRUE)
-    cond.var <- given$var
+# species. The sets of pglmm_blup_sets() with these weights w and variances var (pglmm_blup_given())
+pglmm_blup_weights <- function(lev, groups, phy, newgv, C) {
+  lapply(pglmm_blup_sets(lev, groups, phy, newgv, C), function(set) c(set, pglmm_blup_given(set, C, var.only = TRUE)))
+}
+
+# pglmm_blup_weights() for these rows of newdata, calculated once for the predictions and their standard
+# errors (they do not depend on the parameters), whose levels lev can be in another order
+pglmm_blup_once <- function(prepared, term, lev, groups, phy, newdata, rows, C) {
+  rows <- which(rows)
+  levels <- pglmm_level_key(lev, groups)
+  weights_of <- function() pglmm_blup_weights(lev, groups, phy, newdata[rows, groups, drop = FALSE], C)
+  kept <- prepared$once("blup", term, list(rows = rows, levels = levels, sets = weights_of()))
+  if (!identical(kept$rows, rows) || length(kept$levels) != length(levels)) return(weights_of())
+  if (identical(kept$levels, levels)) return(kept$sets)
+  at <- match(kept$levels, levels)
+  if (anyNA(at)) return(weights_of())
+  lapply(kept$sets, function(set) {
+    set$idx <- lapply(set$idx, function(i) at[i])
+    set
+  })
+}
+
+# The sets of pglmm_blup_weights() for each of the n rows: NULL (no prediction: a species that is
+# not in C) or list(idx = rows of lev, w = weights, condvar)
+pglmm_blup_rows <- function(sets, n) {
+  out <- vector("list", n)
+  for (set in sets) {
     for (k in seq_along(set$rows)) {
       for (i in seq_along(set$rows[[k]])) {
         at <- set$at[[k]][i]
-        out[[set$rows[[k]][i]]] <- list(idx = set$idx[[k]], w = given$w[, at], condvar = cond.var[at])
+        out[[set$rows[[k]][i]]] <- list(idx = set$idx[[k]], w = set$w[, at], condvar = set$var[at])
       }
     }
   }
   out
 }
 
-# The sets of pglmm_blup_sets() with their weights w (pglmm_blup_given()), and the predictions of
-# the n new levels from them, for the estimates of the levels of the fit (NA: not available)
-pglmm_blup_weights <- function(lev, groups, phy, newgv, C) {
-  lapply(pglmm_blup_sets(lev, groups, phy, newgv, C), function(set) c(set, pglmm_blup_given(set, C, var.only = TRUE)["w"]))
-}
-
+# The predictions of the n rows from these sets, for the estimates of the levels of the fit (NA: not
+# available)
 pglmm_blup_estimate <- function(sets, estimate, n) {
   out <- rep(NA_real_, n)
   for (set in sets) {
@@ -123,7 +138,7 @@ pglmm_blup_estimate <- function(sets, estimate, n) {
   out
 }
 
-# The rows of newgv with predictions of pglmm_blup_new(), by sets of sites (the
+# The rows of newgv with predictions (pglmm_blup_weights()), by sets of sites (the
 # other grouping variables) with estimates for the same species, whose
 # covariance matrix is then factorized once: a list with, for each set, the
 # species with estimates (species, in the order of C), the new species (new.species), and for each
