@@ -66,6 +66,41 @@ test_that("standard errors of PQL fits: the same with the sparse and the dense c
   }
 })
 
+test_that("the dense code computes the information of the variances without n by n matrices", {
+  s <- se_data()
+  d <- s$d
+  n <- nrow(d)
+  X <- cbind(1, d$x)
+  Z.sp <- Matrix::Matrix(t(chol(s$V))[match(d$sp, rownames(s$V)), ], sparse = TRUE)
+  Z.site <- Matrix::sparse.model.matrix(~ 0 + site, d)
+  Zt <- Matrix::t(cbind(Z.sp, Z.site))
+  St <- rbind(rep(1:0, c(12, 8)), rep(0:1, c(12, 8)))
+  nested <- list(Matrix::Matrix(s$V[d$sp, d$sp] * outer(d$site, d$site, "=="), sparse = TRUE))
+  s2r <- c(0.5, 0.3)
+  s2n <- 0.4
+  iV.factors <- pglmm_iV_factors(rep(1.2, n), s2r, s2n, Zt, St, nested)
+  G <- pglmm_dense_G(Zt, St, nested, s2r, s2n, residual = TRUE)
+  # the formula, with the matrices
+  G.full <- list(as.matrix(Matrix::tcrossprod(Z.sp)), as.matrix(Matrix::tcrossprod(Z.site)), as.matrix(nested[[1]]), diag(n))
+  iV <- solve(s2r[1] * G.full[[1]] + s2r[2] * G.full[[2]] + s2n * G.full[[3]] + 1.2 * G.full[[4]])
+  cov.b <- solve(t(X) %*% iV %*% X)
+  P <- iV - iV %*% X %*% cov.b %*% t(X) %*% iV
+  r <- d$y - as.vector(X %*% (cov.b %*% t(X) %*% iV %*% d$y))
+  for (reml in c(FALSE, TRUE)) {
+    A <- if (reml) P else iV
+    G.iV.r <- sapply(G.full, function(g) g %*% iV %*% r)
+    traces <- outer(1:4, 1:4, Vectorize(function(i, j) sum(diag(A %*% G.full[[i]] %*% A %*% G.full[[j]]))))
+    information <- t(G.iV.r) %*% P %*% G.iV.r - traces / 2
+    W <- pglmm_solve_information(information)
+    expect_false(is.null(W))
+    for (block in c(7L, 500L)) {
+      par.cov <- pglmm_dense_par_cov(iV.factors, X, r, G, reml, block = block)
+      expect_equal(par.cov$W, W, tolerance = 1e-8, ignore_attr = TRUE)
+      expect_equal(as.matrix(par.cov$D), -cov.b %*% t(X) %*% iV %*% G.iV.r, tolerance = 1e-8, ignore_attr = TRUE)
+    }
+  }
+})
+
 test_that("the inverse of a singular information matrix", {
   H <- matrix(1, 2, 2) # only the sum of two variances is estimated
   W <- pglmm_solve_information(H)

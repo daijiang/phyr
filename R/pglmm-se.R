@@ -52,36 +52,76 @@ pglmm_solve_information <- function(H, tol = 1e-6) {
   tcrossprod(half)
 }
 
-# W and D (see pglmm_add_par_cov()) for the dense code: exact, from one inverse. iV = V^-1 of the (working) response, X, r = y - X b,
-# and G, the derivatives of V in its variances (matrices; the identity for the residual
-# variance), without those at zero. With P = V^-1 - V^-1 X (X' V^-1 X)^-1 X' V^-1, the
+# W and D (see pglmm_add_par_cov()) for the dense code, exact. iV.factors: of the (working)
+# response (pglmm_iV_factors()), X, r = y - X b, and G, the derivatives of V in its variances
+# (pglmm_dense_G()), without those at zero. With P = V^-1 - V^-1 X (X' V^-1 X)^-1 X' V^-1, the
 # observed information is
 #   r' V^-1 G_i P G_j V^-1 r - tr(A G_i A G_j) / 2,  A = V^-1 (ML) or P (REML).
 # NULL if it is not positive definite.
-pglmm_dense_par_cov <- function(iV, X, r, G, REML) {
+# No n by n matrix is formed (each needs 2 GB with 16,000 observations). For G_i = U_i U_i', the
+# trace is the sum of squares of U_i' A U_j, or the sum of A U_i * G_j A U_i; for the
+# other pairs (nested terms and the residual), it is summed over blocks of columns k:
+# A G_i[, k] * G_j A[, k].
+pglmm_dense_par_cov <- function(iV.factors, X, r, G, REML, block = 500L) {
   p <- ncol(X)
+  n <- nrow(X)
   if (!length(G)) return(list(keep = integer(0), W = matrix(0, 0, 0), D = matrix(0, p, 0)))
-  iV <- as.matrix(iV)
-  iV.X <- iV %*% X
+  iV_mult <- function(M) pglmm_iV_mult_factors(iV.factors, M)
+  iV.X <- iV_mult(X)
   cov.b <- solve(crossprod(X, iV.X))
-  P <- iV - iV.X %*% cov.b %*% t(iV.X)
-  iV.r <- iV %*% r
-  G.iV.r <- vapply(G, function(g) as.vector(g %*% iV.r), numeric(nrow(X)))
-  A.G <- lapply(G, function(g) as.matrix((if (REML) P else iV) %*% g))
-  traces <- outer(seq_along(G), seq_along(G), Vectorize(function(i, j) sum(A.G[[i]] * t(A.G[[j]]))))
-  W <- pglmm_solve_information(crossprod(G.iV.r, P %*% G.iV.r) - traces / 2)
+  P_mult <- function(M) {
+    M <- as.matrix(M)
+    iV_mult(M) - iV.X %*% (cov.b %*% crossprod(iV.X, M))
+  }
+  A_mult <- if (REML) P_mult else iV_mult
+  iV.r <- iV_mult(r)
+  G.iV.r <- vapply(G, function(g) {
+    as.vector(if (g$low.rank) g$U %*% Matrix::crossprod(g$U, iV.r) else if (g$identity) iV.r else g$G %*% iV.r)
+  }, numeric(n))
+  k <- length(G)
+  low.rank <- vapply(G, `[[`, TRUE, "low.rank")
+  traces <- matrix(0, k, k)
+  for (i in which(low.rank)) {
+    A.U <- A_mult(G[[i]]$U)
+    for (j in seq_len(k)) {
+      if (low.rank[j] && j < i) next
+      traces[i, j] <- traces[j, i] <- if (low.rank[j]) {
+        sum(Matrix::crossprod(G[[j]]$U, A.U)^2)
+      } else {
+        sum(A.U * (if (G[[j]]$identity) A.U else as.matrix(G[[j]]$G %*% A.U)))
+      }
+    }
+  }
+  others <- which(!low.rank)
+  if (length(others)) {
+    for (columns in split(seq_len(n), (seq_len(n) - 1L) %/% block)) {
+      identity.columns <- matrix(0, n, length(columns))
+      identity.columns[cbind(columns, seq_along(columns))] <- 1
+      A.columns <- A_mult(identity.columns)
+      G.A <- lapply(G[others], function(g) if (g$identity) A.columns else as.matrix(g$G %*% A.columns))
+      for (a in seq_along(others)) {
+        A.G <- if (G[[others[a]]]$identity) A.columns else A_mult(G[[others[a]]]$G[, columns, drop = FALSE])
+        for (b in a:length(others)) {
+          traces[others[a], others[b]] <- traces[others[a], others[b]] + sum(A.G * G.A[[b]])
+        }
+      }
+    }
+    for (a in others) for (b in others[others > a]) traces[b, a] <- traces[a, b]
+  }
+  W <- pglmm_solve_information(crossprod(G.iV.r, P_mult(G.iV.r)) - traces / 2)
   if (is.null(W)) return(NULL)
   list(keep = seq_along(G), W = W, D = -cov.b %*% crossprod(iV.X, G.iV.r))
 }
 
-# The derivatives G of the covariance matrix V of the dense code (see get_design_matrix()) in
-# the variances of its terms that are not zero
-pglmm_dense_G <- function(Zt, St, nested, s2r, s2n) {
-  G <- c(
-    lapply(which(s2r > 0), function(k) Matrix::crossprod(Zt[St[k, ] != 0, , drop = FALSE])),
-    nested[which(s2n > 0)]
+# The derivatives of the covariance matrix V of the dense code (see get_design_matrix()) in
+# the variances of its terms that are not zero, and in the residual variance (residual =
+# TRUE): U, with the derivative U U', for the terms that are not nested, or G (sparse)
+pglmm_dense_G <- function(Zt, St, nested, s2r, s2n, residual = FALSE) {
+  c(
+    lapply(which(s2r > 0), function(k) list(low.rank = TRUE, U = Matrix::t(Zt[St[k, ] != 0, , drop = FALSE]))),
+    lapply(nested[which(s2n > 0)], function(g) list(low.rank = FALSE, identity = FALSE, G = g)),
+    if (residual) list(list(low.rank = FALSE, identity = TRUE))
   )
-  lapply(G, as.matrix)
 }
 
 # W and D (see pglmm_add_par_cov()) for the sparse code with weights (known sampling variances; PQL, with the weights and

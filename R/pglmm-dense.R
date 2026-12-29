@@ -111,11 +111,11 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
   cov.given <- as.matrix(out$B.cov)
   B.cov.given <- as.matrix(x.scaling$A %*% cov.given %*% t(x.scaling$A))
   psi <- as.numeric(c(out$s2r, out$s2n, out$s2resid))
-  G <- pglmm_dense_G(Zt, St, nested, out$s2r * (out$s2r > 1e-6 * out$s2resid), out$s2n * (out$s2n > 1e-6 * out$s2resid))
+  G <- pglmm_dense_G(Zt, St, nested, out$s2r * (out$s2r > 1e-6 * out$s2resid), out$s2n * (out$s2n > 1e-6 * out$s2resid),
+                     residual = TRUE)
   factors.V <- pglmm_iV_factors(rep(as.numeric(out$s2resid), n), out$s2r, out$s2n, if (length(out$s2r)) Zt,
                                 if (length(out$s2r)) St, nested)
-  par.cov <- pglmm_dense_par_cov(pglmm_iV_mult_factors(factors.V, diag(n)), X, Y - as.vector(X %*% out$B),
-                                 c(G, list(diag(n))), REML)
+  par.cov <- pglmm_dense_par_cov(factors.V, X, Y - as.vector(X %*% out$B), G, REML)
   if (is.null(par.cov)) pglmm_warn_given() else out$B.cov <- pglmm_add_par_cov(cov.given, par.cov)
   par.cov <- pglmm_dense_keep_par_cov(par.cov, psi, 1e-6 * as.numeric(out$s2resid), cov.given, x.scaling$A)
   # the fixed effects of X
@@ -395,7 +395,7 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
   )
   B.cov <- B.cov.given <- solve(crossprod(X, pglmm_iV_mult_factors(fac.V, X)))
   # (the uncertainty of the variances, given the weights and the working response)
-  par.cov <- pglmm_dense_par_cov(pglmm_iV_mult_factors(fac.V, diag(n)), X, as.vector(H),
+  par.cov <- pglmm_dense_par_cov(fac.V, X, as.vector(H),
                                  pglmm_dense_G(Zt, St, nested, s2r * (s2r > 1e-6), s2n * (s2n > 1e-6)), REML)
   if (is.null(par.cov)) pglmm_warn_given() else B.cov <- pglmm_add_par_cov(B.cov, par.cov)
   par.cov <- pglmm_dense_keep_par_cov(par.cov, as.numeric(c(s2r, s2n)), 1e-6, B.cov.given, x.scaling$A)
