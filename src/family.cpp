@@ -677,3 +677,32 @@ List family_zi_obs_cpp(int kind, const NumericVector& eta, const NumericVector& 
   return List::create(_["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = logp, _["lz"] = outl, _["gz"] = gz,
                       _["wz"] = wz, _["ls"] = ls, _["gs"] = gs, _["ws"] = ws);
 }
+
+// The log density of each observation (up to constants) and its derivative over eta, for the
+// Markov chain of latent factors (R/pglmm-latent-mcmc.R). family: 0 binomial (logit), 1 poisson,
+// 2 gaussian with the log standard deviation phi; size: the numbers of trials (binomial models)
+// [[Rcpp::export]]
+List latent_family_rows_cpp(const NumericVector& eta, const NumericVector& y, const NumericVector& size,
+                            const NumericVector& wt, int family, double phi) {
+  const R_xlen_t n = eta.size();
+  if (y.size() != n || size.size() != n || wt.size() != n) stop("latent_family_rows: lengths differ");
+  NumericVector l(n), g(n);
+  const double precision = std::exp(-2 * phi);
+  for (R_xlen_t i = 0; i < n; i++) {
+    const double x = eta[i];
+    if (family == 0) {
+      const Logistic L(x);
+      l[i] = y[i] * x - size[i] * ((x > 0 ? x : 0) + std::log1p(L.e));
+      g[i] = y[i] - size[i] * L.p;
+    } else if (family == 1) {
+      const double mu = std::exp(x);
+      l[i] = wt[i] * (y[i] * x - mu);
+      g[i] = wt[i] * (y[i] - mu);
+    } else {
+      const double r = y[i] - x, w = wt[i] * precision;
+      l[i] = -phi - 0.5 * w * r * r;
+      g[i] = w * r;
+    }
+  }
+  return List::create(_["l"] = l, _["g"] = g);
+}

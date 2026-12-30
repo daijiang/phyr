@@ -342,3 +342,144 @@ NumericMatrix latent_group_score_cpp(const NumericMatrix& B, const IntegerVector
   }
   return out;
 }
+
+// The updates of the scores or loadings (value: one row per group, e.g. a site) of latent factors
+// given the other ones (R/pglmm-latent-mcmc.R), independent among groups:
+//   delta = a move + sqrt(2 a - a^2) U^-1 z,  move = H^-1 (sum_i g_i b_i - precision value),
+// with H = U' U = sum_i w_i b_i b_i' + precision I over the rows i of the group and b_i the row of
+// other of observation i. rows: the positions of these observations in eta. The new values are
+// proposed by latent_propose_cpp(), and accepted or not by latent_accept_cpp(), after their
+// density l_new and its derivative g_new are computed.
+// [[Rcpp::export]]
+List latent_propose_cpp(const NumericMatrix& value, const NumericMatrix& other, const IntegerVector& of_other,
+                        const IntegerVector& group, const IntegerVector& rows, const NumericVector& w,
+                        const NumericVector& g, const NumericVector& eta, double precision, double a,
+                        const NumericMatrix& z) {
+  const R_xlen_t n = group.size();
+  const int K = value.ncol(), m = value.nrow();
+  if (other.ncol() != K || z.ncol() != K || z.nrow() != m || of_other.size() != n || rows.size() != n || w.size() != n || g.size() != eta.size()) {
+    stop("latent_propose: different sizes");
+  }
+  // (one column per group, for the memory cache; b: the rows of other, by column)
+  const int no = other.nrow();
+  std::vector<double> b(static_cast<size_t>(no) * K);
+  for (int k = 0; k < K; ++k) for (int j = 0; j < no; ++j) b[static_cast<size_t>(j) * K + k] = other(j, k);
+  NumericMatrix U(K * K, m), move(K, m), delta(K, m);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    const double *bi = &b[static_cast<size_t>(of_other[i] - 1) * K];
+    double *H = &U(0, group[i] - 1), *s = &move(0, group[i] - 1);
+    const double gi = g[rows[i] - 1];
+    for (int k = 0; k < K; ++k) {
+      s[k] += gi * bi[k];
+      const double wb = w[i] * bi[k];
+      for (int l = 0; l <= k; ++l) H[k * K + l] += wb * bi[l];
+    }
+  }
+  const double noise = std::sqrt(2 * a - a * a);
+  NumericMatrix proposed(m, K);
+  std::vector<double> e(K);
+  for (int j = 0; j < m; ++j) {
+    double *H = &U(0, j), *s = &move(0, j);
+    // the Cholesky factor in the upper triangle
+    for (int c = 0; c < K; ++c) {
+      H[c * K + c] += precision;
+      for (int r = 0; r <= c; ++r) {
+        double sum = H[c * K + r];
+        for (int l = 0; l < r; ++l) sum -= H[r * K + l] * H[c * K + l];
+        H[c * K + r] = r == c ? std::sqrt(sum) : sum / H[r * K + r];
+      }
+    }
+    for (int k = 0; k < K; ++k) s[k] -= precision * value(j, k);
+    for (int r = 0; r < K; ++r) {
+      for (int l = 0; l < r; ++l) s[r] -= H[r * K + l] * s[l];
+      s[r] /= H[r * K + r];
+    }
+    for (int r = K - 1; r >= 0; --r) {
+      double q = z(j, r);
+      for (int l = r + 1; l < K; ++l) {
+        s[r] -= H[l * K + r] * s[l];
+        q -= H[l * K + r] * e[l];
+      }
+      s[r] /= H[r * K + r];
+      e[r] = q / H[r * K + r];
+    }
+    for (int k = 0; k < K; ++k) {
+      delta(k, j) = a * s[k] + noise * e[k];
+      proposed(j, k) = value(j, k) + delta(k, j);
+    }
+  }
+  NumericVector eta_new = clone(eta);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    const double *bi = &b[static_cast<size_t>(of_other[i] - 1) * K], *d = &delta(0, group[i] - 1);
+    double sum = 0;
+    for (int k = 0; k < K; ++k) sum += bi[k] * d[k];
+    eta_new[rows[i] - 1] += sum;
+  }
+  return List::create(_["value"] = proposed, _["eta"] = eta_new, _["U"] = U, _["move"] = move, _["delta"] = delta);
+}
+
+// log_u: the logarithms of uniform random numbers, one per group
+// [[Rcpp::export]]
+List latent_accept_cpp(const List& proposal, const NumericMatrix& value, const NumericMatrix& other,
+                       const IntegerVector& of_other, const IntegerVector& group, const IntegerVector& rows,
+                       const NumericVector& eta, const NumericVector& l, const NumericVector& g,
+                       const NumericVector& l_new, const NumericVector& g_new, double precision, double a,
+                       const NumericVector& log_u) {
+  const R_xlen_t n = group.size();
+  const int K = value.ncol(), m = value.nrow();
+  const NumericMatrix proposed = proposal["value"], U = proposal["U"], move = proposal["move"], delta = proposal["delta"];
+  const NumericVector eta_new = proposal["eta"];
+  if (l_new.size() != eta.size() || g_new.size() != eta.size() || log_u.size() != m) stop("latent_accept: different sizes");
+  NumericMatrix score(m, K);
+  std::vector<double> ratio(m);
+  for (R_xlen_t i = 0; i < n; ++i) ratio[group[i] - 1] += l_new[rows[i] - 1] - l[rows[i] - 1];
+  for (int k = 0; k < K; ++k) {
+    const double *b = &other(0, k);
+    double *to = &score(0, k);
+    for (R_xlen_t i = 0; i < n; ++i) to[group[i] - 1] += g_new[rows[i] - 1] * b[of_other[i] - 1];
+  }
+  const double noise2 = 2 * (2 * a - a * a);
+  std::vector<double> s(K);
+  std::vector<char> yes(m);
+  double rate = 0;
+  for (int j = 0; j < m; ++j) {
+    const double *H = &U(0, j);
+    double prior = 0, forward = 0, backward = 0;
+    for (int k = 0; k < K; ++k) {
+      s[k] = score(j, k) - precision * proposed(j, k);
+      prior += value(j, k) * value(j, k) - proposed(j, k) * proposed(j, k);
+    }
+    for (int r = 0; r < K; ++r) {
+      for (int c = 0; c < r; ++c) s[r] -= H[r * K + c] * s[c];
+      s[r] /= H[r * K + r];
+    }
+    for (int r = K - 1; r >= 0; --r) {
+      for (int c = r + 1; c < K; ++c) s[r] -= H[c * K + r] * s[c];
+      s[r] /= H[r * K + r];
+    }
+    for (int r = 0; r < K; ++r) {
+      double f = 0, b = 0;
+      for (int c = r; c < K; ++c) {
+        f += H[c * K + r] * (delta(c, j) - a * move(c, j));
+        b += H[c * K + r] * (delta(c, j) + a * s[c]);
+      }
+      forward += f * f;
+      backward += b * b;
+    }
+    const double log_ratio = ratio[j] + 0.5 * precision * prior + (forward - backward) / noise2;
+    if (!R_FINITE(log_ratio)) continue;
+    rate += log_ratio < 0 ? std::exp(log_ratio) : 1;
+    yes[j] = log_u[j] < log_ratio;
+  }
+  NumericMatrix value_out = clone(value);
+  for (int k = 0; k < K; ++k) for (int j = 0; j < m; ++j) if (yes[j]) value_out(j, k) = proposed(j, k);
+  NumericVector eta_out = clone(eta), l_out = clone(l), g_out = clone(g);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    if (!yes[group[i] - 1]) continue;
+    const int r = rows[i] - 1;
+    eta_out[r] = eta_new[r];
+    l_out[r] = l_new[r];
+    g_out[r] = g_new[r];
+  }
+  return List::create(_["value"] = value_out, _["eta"] = eta_out, _["l"] = l_out, _["g"] = g_out, _["rate"] = rate / m);
+}

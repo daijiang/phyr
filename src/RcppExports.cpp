@@ -288,6 +288,22 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// latent_family_rows_cpp
+List latent_family_rows_cpp(const NumericVector& eta, const NumericVector& y, const NumericVector& size, const NumericVector& wt, int family, double phi);
+RcppExport SEXP _phyr_latent_family_rows_cpp(SEXP etaSEXP, SEXP ySEXP, SEXP sizeSEXP, SEXP wtSEXP, SEXP familySEXP, SEXP phiSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type size(sizeSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< int >::type family(familySEXP);
+    Rcpp::traits::input_parameter< double >::type phi(phiSEXP);
+    rcpp_result_gen = Rcpp::wrap(latent_family_rows_cpp(eta, y, size, wt, family, phi));
+    return rcpp_result_gen;
+END_RCPP
+}
 // predict_cpp
 NumericVector predict_cpp(const arma::vec& nsr, int reps, const arma::mat& V, int max_all);
 RcppExport SEXP _phyr_predict_cpp(SEXP nsrSEXP, SEXP repsSEXP, SEXP VSEXP, SEXP max_allSEXP) {
@@ -861,6 +877,51 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// latent_propose_cpp
+List latent_propose_cpp(const NumericMatrix& value, const NumericMatrix& other, const IntegerVector& of_other, const IntegerVector& group, const IntegerVector& rows, const NumericVector& w, const NumericVector& g, const NumericVector& eta, double precision, double a, const NumericMatrix& z);
+RcppExport SEXP _phyr_latent_propose_cpp(SEXP valueSEXP, SEXP otherSEXP, SEXP of_otherSEXP, SEXP groupSEXP, SEXP rowsSEXP, SEXP wSEXP, SEXP gSEXP, SEXP etaSEXP, SEXP precisionSEXP, SEXP aSEXP, SEXP zSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type value(valueSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type other(otherSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type of_other(of_otherSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type group(groupSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rows(rowsSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type w(wSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type g(gSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< double >::type precision(precisionSEXP);
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type z(zSEXP);
+    rcpp_result_gen = Rcpp::wrap(latent_propose_cpp(value, other, of_other, group, rows, w, g, eta, precision, a, z));
+    return rcpp_result_gen;
+END_RCPP
+}
+// latent_accept_cpp
+List latent_accept_cpp(const List& proposal, const NumericMatrix& value, const NumericMatrix& other, const IntegerVector& of_other, const IntegerVector& group, const IntegerVector& rows, const NumericVector& eta, const NumericVector& l, const NumericVector& g, const NumericVector& l_new, const NumericVector& g_new, double precision, double a, const NumericVector& log_u);
+RcppExport SEXP _phyr_latent_accept_cpp(SEXP proposalSEXP, SEXP valueSEXP, SEXP otherSEXP, SEXP of_otherSEXP, SEXP groupSEXP, SEXP rowsSEXP, SEXP etaSEXP, SEXP lSEXP, SEXP gSEXP, SEXP l_newSEXP, SEXP g_newSEXP, SEXP precisionSEXP, SEXP aSEXP, SEXP log_uSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const List& >::type proposal(proposalSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type value(valueSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type other(otherSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type of_other(of_otherSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type group(groupSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type rows(rowsSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type l(lSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type g(gSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type l_new(l_newSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type g_new(g_newSEXP);
+    Rcpp::traits::input_parameter< double >::type precision(precisionSEXP);
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type log_u(log_uSEXP);
+    rcpp_result_gen = Rcpp::wrap(latent_accept_cpp(proposal, value, other, of_other, group, rows, eta, l, g, l_new, g_new, precision, a, log_u));
+    return rcpp_result_gen;
+END_RCPP
+}
 // three_point
 NumericVector three_point(const IntegerVector& parent, const IntegerVector& child, const NumericVector& len, const NumericVector& tip_extra, const NumericVector& y, const int ntip, const int nnode);
 RcppExport SEXP _phyr_three_point(SEXP parentSEXP, SEXP childSEXP, SEXP lenSEXP, SEXP tip_extraSEXP, SEXP ySEXP, SEXP ntipSEXP, SEXP nnodeSEXP) {
@@ -925,6 +986,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_family_zeros_cpp", (DL_FUNC) &_phyr_family_zeros_cpp, 11},
     {"_phyr_family_zeros_dphi_cpp", (DL_FUNC) &_phyr_family_zeros_dphi_cpp, 11},
     {"_phyr_family_zi_obs_cpp", (DL_FUNC) &_phyr_family_zi_obs_cpp, 10},
+    {"_phyr_latent_family_rows_cpp", (DL_FUNC) &_phyr_latent_family_rows_cpp, 6},
     {"_phyr_predict_cpp", (DL_FUNC) &_phyr_predict_cpp, 4},
     {"_phyr_predict_tree_cpp", (DL_FUNC) &_phyr_predict_tree_cpp, 8},
     {"_phyr_pcd2_loop", (DL_FUNC) &_phyr_pcd2_loop, 7},
@@ -959,6 +1021,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_latent_row_products_cpp", (DL_FUNC) &_phyr_latent_row_products_cpp, 4},
     {"_phyr_latent_group_crossprod_cpp", (DL_FUNC) &_phyr_latent_group_crossprod_cpp, 5},
     {"_phyr_latent_group_score_cpp", (DL_FUNC) &_phyr_latent_group_score_cpp, 5},
+    {"_phyr_latent_propose_cpp", (DL_FUNC) &_phyr_latent_propose_cpp, 11},
+    {"_phyr_latent_accept_cpp", (DL_FUNC) &_phyr_latent_accept_cpp, 14},
     {"_phyr_three_point", (DL_FUNC) &_phyr_three_point, 7},
     {"_phyr_k_permutations", (DL_FUNC) &_phyr_k_permutations, 7},
     {"_phyr_tree_inverse_diagonal", (DL_FUNC) &_phyr_tree_inverse_diagonal, 3},

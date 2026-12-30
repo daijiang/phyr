@@ -672,3 +672,48 @@ test_that("simulate() and update() with latent factors", {
   expect_equal(rownames(smaller$B), "(Intercept)")
   expect_s3_class(suppressMessages(update(m, latent = NULL)), "communityPGLMM")
 })
+
+test_that("density and gradient of the observations: the C++ code of the sampler", {
+  for (family in c("poisson", "binomial", "gaussian")) {
+    b <- latent_data(2, family = if (family == "gaussian") "poisson" else family)
+    m <- qpglmm(y ~ x + (1 | sp), data = b$d, family = family, add.obs.re = FALSE,
+                latent = pglmm_latent(~ sp | site, k = 1, prior.sd = 0.6, n.start = 1))
+    at.fit <- m$objective$at(m$par)
+    lap <- at.fit$lap
+    set.seed(1)
+    eta <- c(rnorm(lap$n - 2, 0, 3), -40, 40)
+    if (family == "poisson") eta[lap$n] <- 20
+    phi <- if (family == "gaussian") -0.3 else numeric(0)
+    now <- pglmm_latent_rows(lap)(eta, phi)
+    expect_equal(now$l, as.vector(pglmm_latent_row_logp(lap)(eta, phi)) * rep(1, lap$n), tolerance = 1e-12)
+    expect_equal(now$g, as.vector(lap$fam(eta, if (length(phi)) phi else 0)$g), tolerance = 1e-12)
+  }
+})
+
+test_that("large nested terms are updated by site in the sampler", {
+  b <- latent_data(3, m = 10, n = 40)
+  m <- qpglmm(y ~ x + (1 | sp) + (1 | sp__@site), data = b$d, family = "poisson", cov_ranef = list(sp = b$phy),
+              add.obs.re = FALSE, latent = pglmm_latent(~ sp | site, k = 1, prior.sd = 0.6, n.start = 1))
+  split <- pglmm_latent_split
+  seen <- NULL
+  chain <- function(by.site) {
+    testthat::local_mocked_bindings(pglmm_latent_split = function(Z, Q, term.of.col, ...) {
+      out <- split(Z, Q, term.of.col, ...)
+      if (by.site) seen <<- list(split = out, term.of.col = term.of.col, Z = Z)
+      if (by.site) out else 0L * out
+    })
+    pglmm_fixed_seed(pglmm_latent_mcmc(m, 2500))
+  }
+  chains <- list(chain(TRUE), chain(FALSE))
+  # groups for the nested term, each within a site (the two clades of the root are independent too), none for (1 | sp)
+  expect_equal(max(seen$split), 80)
+  expect_true(all((seen$split > 0) == (seen$term.of.col == 2)))
+  nested <- which(seen$split > 0)
+  entries <- as(seen$Z[, nested], "TsparseMatrix")
+  expect_equal(nrow(unique(cbind(seen$split[nested][entries@j + 1], as.integer(factor(b$d$site))[entries@i + 1]))), 80)
+  expect_named(chains[[1]]$a, c("x", "groups", "scores", "loadings"))
+  # the same distribution
+  limits <- lapply(chains, function(x) apply(x$cov, 1, quantile, c(0.05, 0.5, 0.95)))
+  width <- rep(limits[[2]][3, ] - limits[[2]][1, ], each = 3)
+  expect_lt(mean(abs(limits[[1]] - limits[[2]]) / width), 0.05)
+})

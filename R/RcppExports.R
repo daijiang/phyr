@@ -85,6 +85,10 @@ family_zi_obs_cpp <- function(kind, eta, y, size, lzi, l1zi, ldz, wt, s2, finene
     .Call(`_phyr_family_zi_obs_cpp`, kind, eta, y, size, lzi, l1zi, ldz, wt, s2, fineness)
 }
 
+latent_family_rows_cpp <- function(eta, y, size, wt, family, phi) {
+    .Call(`_phyr_latent_family_rows_cpp`, eta, y, size, wt, family, phi)
+}
+
 predict_cpp <- function(nsr, reps, V, max_all = 500L) {
     .Call(`_phyr_predict_cpp`, nsr, reps, V, max_all)
 }
@@ -219,6 +223,14 @@ latent_group_crossprod_cpp <- function(B, ib, w, group, n_groups) {
 
 latent_group_score_cpp <- function(B, ib, g, group, n_groups) {
     .Call(`_phyr_latent_group_score_cpp`, B, ib, g, group, n_groups)
+}
+
+latent_propose_cpp <- function(value, other, of_other, group, rows, w, g, eta, precision, a, z) {
+    .Call(`_phyr_latent_propose_cpp`, value, other, of_other, group, rows, w, g, eta, precision, a, z)
+}
+
+latent_accept_cpp <- function(proposal, value, other, of_other, group, rows, eta, l, g, l_new, g_new, precision, a, log_u) {
+    .Call(`_phyr_latent_accept_cpp`, proposal, value, other, of_other, group, rows, eta, l, g, l_new, g_new, precision, a, log_u)
 }
 
 .three_point <- function(parent, child, len, tip_extra, y, ntip, nnode) {
