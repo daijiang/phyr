@@ -152,8 +152,6 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
   # sim <- INLA::inla.posterior.sample(nsim, object$inla.model)
 
   if (!pglmm_is_bayes(object)) {
-    n.obs <- nrow(object$X)
-
     if (is.null(re.form)) {
       # condition on all random effects: Xb + Zu, with u their estimates
       sim <- pglmm_predicted_values(object, re.form = NULL, type = "link")$Y_hat
@@ -176,25 +174,7 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
       rownames(sim) <- rownames(data.used)
       return(sim)
     }
-    if (object$family == "gaussian") {
-      # with prior weights w, the residual variance is s2resid / w (v + s2_e
-      # with known sampling variances v)
-      sim <- sim + sqrt(pglmm_gaussian_obs_var(object)) * matrix(rnorm(nsim * n.obs), nrow = n.obs)
-    } else {
-      if (!is.null(pglmm_laplace_wt(object))) phyr_warn("ignoring prior weights")
-      # responses drawn from the family (see pglmm_family_spec()), with the
-      # means given by the inverse link of the linear predictor
-      spec <- pglmm_family_spec(object$family)
-      mu_sim <- spec$linkinv(sim)
-      value <- pglmm_disp_value(object, spec)
-      size <- if (pglmm_trials_family(object$family)) pglmm_binomial_size(object) else 1
-      sim <- apply(mu_sim, MARGIN = 2, FUN = function(x) spec$simulate(x, value, size))
-      # binomial proportions with the numbers of trials as weights: proportions,
-      # as the response (as lme4)
-      if (pglmm_trials_family(object$family) && !is.null(object$prior.weights)) {
-        sim <- sim / size
-      }
-    }
+    sim <- pglmm_simulate_response(object, sim)
   } else { # beyes version
 
     sim <- bayes_simulate(object, nsim = nsim, re.form = re.form, ntry = ntry, full = full)
@@ -205,6 +185,31 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
   keep <- pglmm_kept_rows(object)
   rnames <- rownames(object$data)
   if (!is.null(keep) && !is.null(rnames) && length(keep) == nrow(sim)) rownames(sim) <- rnames[keep]
+  sim
+}
+
+# Responses drawn for the observations of the fit (bayes = FALSE), given the linear predictors sim (a
+# matrix, one column per simulation)
+pglmm_simulate_response <- function(object, sim) {
+  if (object$family == "gaussian") {
+    # with prior weights w, the residual variance is s2resid / w (v + s2_e
+    # with known sampling variances v)
+    sim <- sim + sqrt(pglmm_gaussian_obs_var(object)) * matrix(rnorm(length(sim)), nrow = nrow(sim))
+  } else {
+    if (!is.null(pglmm_laplace_wt(object))) phyr_warn("ignoring prior weights")
+    # responses drawn from the family (see pglmm_family_spec()), with the
+    # means given by the inverse link of the linear predictor
+    spec <- pglmm_family_spec(object$family)
+    mu_sim <- spec$linkinv(sim)
+    value <- pglmm_disp_value(object, spec)
+    size <- if (pglmm_trials_family(object$family)) pglmm_binomial_size(object) else 1
+    sim <- apply(mu_sim, MARGIN = 2, FUN = function(x) spec$simulate(x, value, size))
+    # binomial proportions with the numbers of trials as weights: proportions,
+    # as the response (as lme4)
+    if (pglmm_trials_family(object$family) && !is.null(object$prior.weights)) {
+      sim <- sim / size
+    }
+  }
   sim
 }
 

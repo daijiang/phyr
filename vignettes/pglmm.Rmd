@@ -84,6 +84,7 @@ fit_nested <- pglmm(y ~ x + (1 | sp__) + (1 | sp__@site), data = d, family = "po
 fit_both <- pglmm(y ~ x + (1 | sp__) + (1 | sp__@site), data = d, family = "poisson",
                   cov_ranef = list(sp = phy), latent = pglmm_latent(~ sp | site))
 fit_both$factors                                # the support of each number of factors
+summary(fit_both)                               # estimates and standard errors
 pglmm_associations(fit_both, conf.int = TRUE)   # covariances among species due to the factors
 ```
 
@@ -101,6 +102,8 @@ Some advice:
 - If related species may respond similarly to the unmeasured variables, use phylogenetic loadings, `pglmm_latent(~ sp__ | site)`. How strongly the loadings follow the phylogeny is chosen from the data (`signal` in the result), and `predict()` then also works for new species of the phylogeny.
 - With one factor, all the correlations are 1 or -1: use the covariances.
 - With small binary data sets, weak factors can be missed, and the covariances are estimated too close to zero. Use the intervals and the posterior means (`cov.mean`) of `pglmm_associations(fit, conf.int = TRUE)`. If a factor was missed, the intervals are still too narrow: compare them with those of a model with one factor more, `pglmm_latent(~ sp | site, k = 2)`.
+
+- Most methods of the other models work (`summary()`, `confint()`, `residuals()`, `simulate()`, ...; see ``?`pglmm_latent-methods` ``), but not `anova()`: choose the number of factors with `fit$factors`.
 
 The vignette [pglmm example with empirical data](phyr_example_empirical.html) has an example with real data.
 

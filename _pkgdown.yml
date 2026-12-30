@@ -51,6 +51,7 @@ reference:
     contents:
       - pglmm
       - pglmm_latent
+      - '`pglmm_latent-methods`'
       - pglmm_compare
       - pglmm_control
       - '`pglmm-families`'

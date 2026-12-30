@@ -88,7 +88,7 @@ their expected loadings given those of the other species. \code{NULL}: the data 
 }
 \value{
 \code{pglmm_latent()}: a list of settings. \code{pglmm()} with \code{latent} returns an object
-of class \code{"pglmm_latent"}, with the elements \code{loadings}, \code{scores}, \code{B}, \code{s2} (the
+of class \code{"pglmm_latent"}, with the elements \code{loadings}, \code{scores}, \code{B}, \code{B.cov}, \code{s2} (the
 variances of the random terms), \code{s2resid} (gaussian models), \code{logLik} (without the prior), \code{eta}, \code{convcode}, \code{prior.sd}, \code{signal} (phylogenetic loadings), \code{priors}
 (the approximate log marginal likelihood of each \code{prior.sd}, and \code{signal}, tried), \code{factors} (that of
 each number of factors tried; when one more factor increases it by more than 10, the model
@@ -105,7 +105,7 @@ of few sites), the estimates \code{cov} are too close to zero, and \code{cov.mea
 \code{\link[=pglmm]{pglmm()}}: unmeasured variables of the sites to which the species respond differently.
 They describe positive and negative associations among species that do not
 follow the phylogeny. \strong{This is a prototype}: the results and arguments can change, and
-the methods of other \code{pglmm()} models are not available.
+see \code{\link{pglmm_latent-methods}} for the methods available.
 }
 \details{
 The linear predictor of species j at site i has the additional term
@@ -124,7 +124,7 @@ the correlations are 1 or -1, whatever the data: use the covariances.
 
 Available for \code{bayes = FALSE} and \code{REML = FALSE}, for gaussian models (whose likelihood is
 exact) and the families fitted with the Laplace approximation, with nested terms (e.g.
-\code{(1 | sp__@site)}) but without spatial or temporal terms, repulsion, \code{samp_var} or \code{ziformula}. Gaussian models have the same residual
+\code{(1 | sp__@site)}) but without spatial or temporal terms, correlated intercepts and slopes (\code{(1 + x | sp)}: use \code{(1 | sp) + (x | sp)}), repulsion, \code{samp_var} or \code{ziformula}. Gaussian models have the same residual
 variance for all species: standardize the response of each species if their scales
 differ.
 

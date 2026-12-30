@@ -343,7 +343,9 @@ pglmm_update_env <- function(fit.call, envs) {
   in.data <- c("formula", "ziformula", "weights", "samp_var", "offset", "subset")
   args <- as.list(fit.call)[-1]
   args <- args[setdiff(names(args), c("", in.data))]
-  v <- unique(unlist(lapply(args, all.vars)))
+  # (the variables of the formula of pglmm_latent() are in the data too)
+  if (is.call(args$latent)) args$latent <- Filter(function(z) !(is.call(z) && identical(z[[1]], as.name("~"))), as.list(args$latent)[-1])
+  v <- unique(unlist(rapply(args, all.vars, how = "list")))
   for (e in envs) {
     if (all(vapply(v, exists, TRUE, envir = e))) return(e)
   }

@@ -262,6 +262,7 @@ test_that("errors for what latent factors do not support", {
   expect_error(fit(latent = pglmm_latent(~ sp | site, k = 8)), "less than")
   expect_error(quiet(pglmm(y ~ x + (1 | sp__) + (1 | sp__@site), data = b$d, family = "poisson", cov_ranef = list(sp = b$phy),
                            repulsion = TRUE, latent = pglmm_latent(~ sp | site))), "repulsion")
+  expect_error(fit(formula = y ~ x + (1 + x | sp)), "correlated random intercepts")
   expect_error(pglmm_associations(1), "latent")
 })
 
@@ -551,4 +552,123 @@ test_that("intervals of phylogenetic loadings: with an identity matrix, those of
   quantiles <- lapply(chains, function(chain) as.vector(apply(chain$cov, 1, quantile, c(0.05, 0.5, 0.95))))
   expect_equal(unname(coef(lm(quantiles[[2]] ~ 0 + quantiles[[1]]))), 1, tolerance = 0.1)
   expect_gt(cor(quantiles[[1]], quantiles[[2]]), 0.99)
+})
+
+test_that("standard errors of the fixed effects: from the whole Hessian", {
+  seen <- NULL
+  covariance <- pglmm_latent_bcov
+  testthat::local_mocked_bindings(pglmm_latent_bcov = function(fit, lower) {
+    seen <<- list(fit = fit, lower = lower, V = covariance(fit, lower))
+    seen$V
+  })
+  for (case in list(list("poisson", 1), list("binomial", 2))) {
+    b <- latent_data(2, family = case[[1]], k = case[[2]])
+    m <- qpglmm(y ~ x + (1 | sp), data = b$d, family = case[[1]], add.obs.re = FALSE,
+                latent = pglmm_latent(~ sp | site, k = case[[2]], prior.sd = 0.8, n.start = 1))
+    objective <- seen$fit$objective
+    hessian <- function(par, which) {
+      H <- vapply(which, function(i) {
+        e <- replace(numeric(length(par)), i, 1e-4)
+        (objective$gr(par + e) - objective$gr(par - e))[which] / 2e-4
+      }, numeric(length(which)))
+      (H + t(H)) / 2
+    }
+    beta <- objective$part$beta
+    mode <- seen$fit$par
+    decomposition <- eigen(hessian(mode, which(mode > seen$lower + 1e-3)), symmetric = TRUE)
+    # (without the rotation of two factors, whose eigenvalue is zero)
+    keep <- decomposition$values > 1e-3
+    expect_equal(sum(!keep), case[[2]] - 1)
+    inverse <- decomposition$vectors[, keep] %*% (t(decomposition$vectors[, keep]) / decomposition$values[keep])
+    expected <- solve(hessian(seen$fit$rescaled$par, beta)) + inverse[beta, beta] - solve(hessian(mode, beta))
+    expect_equal(seen$V, expected, tolerance = 1e-5)
+    scaling <- pglmm_x_cond(m$base$X)$A
+    expect_equal(vcov(m), scaling %*% expected %*% t(scaling), tolerance = 1e-5, ignore_attr = TRUE)
+  }
+})
+
+test_that("equal loadings: standard errors as with a random intercept of the sites", {
+  # (nearly the same model when the loadings are nearly known: many sites, one factor)
+  set.seed(5)
+  d <- expand.grid(sp = paste0("sp", 1:6), site = paste0("s", 1:150))
+  d$x <- rnorm(150)[d$site]
+  d$y <- 0.3 * d$x + rnorm(150)[d$site] + rnorm(900, 0, 0.5)
+  with.site <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = d)
+  m <- qpglmm(y ~ x + (1 | sp), data = d, latent = pglmm_latent(~ sp | site, k = 1))
+  expect_equal(fixef(m)["x", "Std.Error"], fixef(with.site)["x", "Std.Error"], tolerance = 0.05)
+})
+
+test_that("methods: consistent with the estimates and predictions", {
+  for (family in c("gaussian", "poisson", "binomial")) {
+    b <- latent_data(3, family = if (family == "gaussian") "poisson" else family, k = 1)
+    d <- b$d[-(1:7), ]
+    if (family == "gaussian") d$y <- log(d$y + 1)
+    m <- qpglmm(y ~ x + (1 | sp) + (1 | sp__@site), data = d, family = family, cov_ranef = list(sp = b$phy),
+                add.obs.re = family == "poisson", latent = pglmm_latent(~ sp | site, k = 2, prior.sd = 0.5, n.start = 1))
+    expect_equal(unname(fitted(m)), predict(m, type = "response"), tolerance = 1e-8)
+    expect_equal(names(residuals(m)), rownames(d))
+    expect_equal(unname(residuals(m, type = "response")), d$y - unname(fitted(m)), tolerance = 1e-8)
+    a <- augment(m)
+    expect_equal(a$.fitted, m$eta, tolerance = 1e-8)
+    expect_equal(a$.fixed, as.vector(model.matrix(m) %*% coef(m)), tolerance = 1e-8)
+    # the linear predictor from the random effects and scores of ranef()
+    r <- ranef(m)
+    of.obs <- r[["1|sp"]]$estimate[match(d$sp, r[["1|sp"]]$sp)]
+    nested <- r[["1|sp__@site"]]
+    of.obs <- of.obs + nested$estimate[match(paste(d$sp, d$site), paste(nested$sp, nested$site))]
+    for (j in 1:2) {
+      scores <- r[[paste0("factor", j, "|site")]]
+      of.obs <- of.obs + m$loadings[as.character(d$sp), j] * scores$estimate[match(d$site, scores$site)]
+    }
+    if (family == "poisson") of.obs <- of.obs + r[["1|obs"]]$estimate
+    expect_equal(a$.fixed + of.obs, m$eta, tolerance = 1e-6, ignore_attr = TRUE)
+
+    expect_equal(VarCorr(m)$Variance, unname(c(m$s2, m$s2resid)))
+    expect_equal(fixef(m)$Std.Error, unname(sqrt(diag(vcov(m)))))
+    expect_equal(confint(m)["x", ], coef(m)[["x"]] + c(-1, 1) * qnorm(0.975) * sqrt(vcov(m)["x", "x"]), ignore_attr = TRUE)
+    td <- tidy(m, conf.int = TRUE)
+    expect_equal(td$term[1:2], c("(Intercept)", "x"))
+    expect_true(!anyNA(td$conf.low[1:2]) && all(is.na(td$conf.low[-(1:2)])))
+    expect_equal(glance(m)$AIC, AIC(m))
+    expect_equal(c(nobs(m), df.residual(m), deviance(m)), c(nrow(d), nrow(d) - m$df, -2 * m$logLik))
+    expect_equal(family(m)$family, family)
+    expect_output(print(summary(m)), "2 latent factors.*Std.Error")
+  }
+  expect_error(confint(m, parm = "1|sp"), "fixed effects")
+  expect_error(ranef(m, condVar = TRUE), "standard errors")
+  expect_error(predict(m, se.fit = TRUE), "se.fit")
+  expect_error(anova(m, m), "not available")
+})
+
+test_that("simulate() and update() with latent factors", {
+  set.seed(4)
+  d <- expand.grid(sp = paste0("sp", 1:6), site = paste0("s", 1:50))
+  d$x <- rnorm(50)[d$site]
+  d$y <- 0.3 * d$x + rnorm(6)[d$sp] * rnorm(50)[d$site] + rnorm(300, 0, 0.5)
+  d$y[3] <- NA
+  fit <- function() {
+    local.data <- d
+    k.used <- 1
+    qpglmm(y ~ x + (1 | sp), data = local.data, latent = pglmm_latent(~ sp | site, k = k.used), na.action = na.exclude)
+  }
+  m <- fit()
+  expect_equal(which(is.na(residuals(m))), 3, ignore_attr = TRUE)
+  expect_equal(which(is.na(predict(m))), 3)
+  # given the scores: around the fitted values. New scores: the covariance matrix of the species
+  given <- as.matrix(simulate(m, nsim = 2000, seed = 1))
+  expect_equal(dim(given), c(300, 2000))
+  expect_lt(max(abs(rowMeans(given) - fitted(m)), na.rm = TRUE), 5 * sqrt(m$s2resid / 2000))
+  new <- as.matrix(simulate(m, nsim = 4000, seed = 1, re.form = NA))
+  expect_identical(new, as.matrix(simulate(m, nsim = 4000, seed = 1, re.form = NA)))
+  expected <- tcrossprod(m$loadings) + diag(m$s2[["1|sp"]] + m$s2resid[[1]], 6)
+  size <- sqrt(outer(diag(expected), diag(expected)))
+  expect_lt(max(abs(cov(t(new[7:12, ])) - expected) / size), 0.1)
+  # (independent scores of two sites)
+  expect_lt(max(abs(cov(t(new[7:12, ]), t(new[13:18, ])) - diag(m$s2[["1|sp"]], 6)) / size), 0.1)
+  expect_error(simulate(m, re.form = ~ (1 | sp)), "NULL or NA")
+  # (the data are in the function where the model was fitted)
+  smaller <- suppressMessages(update(m, . ~ . - x))
+  expect_s3_class(smaller, "pglmm_latent")
+  expect_equal(rownames(smaller$B), "(Intercept)")
+  expect_s3_class(suppressMessages(update(m, latent = NULL)), "communityPGLMM")
 })

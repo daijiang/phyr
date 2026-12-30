@@ -43,7 +43,7 @@
 #' [pglmm()]: unmeasured variables of the sites to which the species respond differently.
 #' They describe positive and negative associations among species that do not
 #' follow the phylogeny. **This is a prototype**: the results and arguments can change, and
-#' the methods of other `pglmm()` models are not available.
+#' see [`pglmm_latent-methods`] for the methods available.
 #'
 #' The linear predictor of species j at site i has the additional term
 #' \eqn{\sum_k \lambda_{jk} f_{ik}}, with the scores \eqn{f_{ik} \sim N(0, 1)} of the site
@@ -61,7 +61,7 @@
 #'
 #' Available for `bayes = FALSE` and `REML = FALSE`, for gaussian models (whose likelihood is
 #' exact) and the families fitted with the Laplace approximation, with nested terms (e.g.
-#' `(1 | sp__@site)`) but without spatial or temporal terms, repulsion, `samp_var` or `ziformula`. Gaussian models have the same residual
+#' `(1 | sp__@site)`) but without spatial or temporal terms, correlated intercepts and slopes (`(1 + x | sp)`: use `(1 | sp) + (x | sp)`), repulsion, `samp_var` or `ziformula`. Gaussian models have the same residual
 #' variance for all species: standardize the response of each species if their scales
 #' differ.
 #'
@@ -122,7 +122,7 @@
 #' @param signal For phylogenetic loadings: the share of the phylogeny in the prior variance of the loadings, from
 #'   0 (independent species) to 1. `NULL` (the default): chosen from the data, as `prior.sd`.
 #' @return `pglmm_latent()`: a list of settings. `pglmm()` with `latent` returns an object
-#'   of class `"pglmm_latent"`, with the elements `loadings`, `scores`, `B`, `s2` (the
+#'   of class `"pglmm_latent"`, with the elements `loadings`, `scores`, `B`, `B.cov`, `s2` (the
 #'   variances of the random terms), `s2resid` (gaussian models), `logLik` (without the prior), `eta`, `convcode`, `prior.sd`, `signal` (phylogenetic loadings), `priors`
 #'   (the approximate log marginal likelihood of each `prior.sd`, and `signal`, tried), `factors` (that of
 #'   each number of factors tried; when one more factor increases it by more than 10, the model
@@ -544,10 +544,83 @@ pglmm_latent_rescale <- function(fit, map, species, site) {
   list(par = par_at(scale), rotation = rotation, scale = scale, logLik = -best$objective - length(idx) * log(fit$prior.sd) - (if (is.null(prior.cor)) 0 else 0.5 * k * prior.cor$logdet))
 }
 
+# The covariance matrix of the fixed effects (of the scaled X) of a fit of pglmm_latent_fit(), as
+# in the other models (see R/pglmm-se.R): that given the other parameters (the inverse of the block
+# H_bb of the Hessian), plus the part of the uncertainty of the variances, dispersion and
+# loadings. The first one is at the estimates. The second one is at the maximum of the penalized
+# likelihood, where the Hessian is positive definite (it is not always, at the loadings whose scale was
+# estimated again), as the difference between the block of the fixed effects of its inverse
+# and H_bb^-1. The columns of the inverse are solved with conjugate directions, whose products with the
+# Hessian are differences of gradients: with the scaling of the optimizer, a few tens of gradients,
+# instead of two for each loading. The directions are kept for the next columns.
+# The Hessian is singular along the rotations of the factors, but the solutions are not changed by them.
+pglmm_latent_bcov <- function(fit, lower, tol = 1e-4) {
+  objective <- fit$objective
+  beta <- objective$part$beta
+  p <- length(beta)
+  if (!p) return(matrix(0, 0, 0))
+  given_at <- function(par) {
+    H <- vapply(beta, function(j) {
+      h <- 1e-4 * max(abs(par[j]), 1)
+      e <- replace(numeric(length(par)), j, h)
+      (objective$gr(par + e) - objective$gr(par - e))[beta] / (2 * h)
+    }, numeric(p))
+    tryCatch(solve((H + t(H)) / 2), error = function(e) matrix(NA_real_, p, p))
+  }
+  given <- given_at(fit$rescaled$par)
+  mode <- fit$par
+  scaled <- fit$scaled_at(mode)
+  # (without the variances at zero)
+  free <- as.numeric(mode > lower + 1e-3)
+  gradient_at <- function(par) scaled$to_x_gradient(free * objective$gr(par))
+  H_times <- function(d) {
+    h <- 1e-3 / sqrt(sum(d^2))
+    move <- h * free * scaled$to_par(d)
+    (gradient_at(mode + move) - gradient_at(mode - move)) / (2 * h)
+  }
+  # directions D with D' H D = I, and H D
+  D <- H.D <- matrix(0, length(mode), 0)
+  total <- matrix(0, p, p)
+  failed <- FALSE
+  for (j in seq_len(p)) {
+    rhs <- scaled$to_x_gradient(replace(numeric(length(mode)), beta[j], 1))
+    x <- as.vector(D %*% crossprod(D, rhs))
+    residual <- rhs - as.vector(H.D %*% crossprod(D, rhs))
+    while (sqrt(sum(residual^2)) > tol * sqrt(sum(rhs^2))) {
+      d <- residual - as.vector(D %*% crossprod(H.D, residual))
+      H.d <- H_times(d)
+      size <- sum(d * H.d)
+      failed <- !is.finite(size) || size <= 1e-8 * sum(d^2) || ncol(D) > 2 * sum(free)
+      if (failed) break
+      d <- d / sqrt(size)
+      H.d <- H.d / sqrt(size)
+      D <- cbind(D, d, deparse.level = 0)
+      H.D <- cbind(H.D, H.d, deparse.level = 0)
+      along <- sum(d * residual)
+      x <- x + along * d
+      residual <- residual - along * H.d
+    }
+    if (failed) break
+    total[, j] <- scaled$to_par(x)[beta]
+  }
+  added <- if (!failed) (total + t(total)) / 2 - given_at(mode)
+  if (failed || !all(is.finite(added))) {
+    pglmm_warn_given()
+    return(given)
+  }
+  # (positive semidefinite, up to rounding errors)
+  decomposition <- eigen(added, symmetric = TRUE)
+  given + decomposition$vectors %*% (pmax(decomposition$values, 0) * t(decomposition$vectors))
+}
+
 # Adds the latent factors latent (pglmm_latent()) to the fitted model base
 # (cov_ranef: that given to pglmm(), for phylogenetic loadings)
 pglmm_latent_fit <- function(base, latent, verbose = FALSE, cov_ranef = NULL) {
   gaussian <- identical(base$engine, "sparse_gaussian")
+  if (length(pglmm_cor_pairs(base))) {
+    phyr_abort("Latent factors are not available with correlated random intercepts and slopes yet: use independent ones, ",
+               "e.g. (1 | sp) + (x | sp) instead of (1 + x | sp).")
+  }
   if (!(gaussian || identical(base$engine, "laplace")) || length(base$sparse$fields)) {
     phyr_abort("Latent factors are only available for gaussian models with the sparse code (without samp_var) and with the ",
                "Laplace approximation, without spatial or temporal terms.")
@@ -716,7 +789,11 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE, cov_ranef = NULL) {
       if (!any(is.finite(values))) return(NULL)
       best <- runs[[which.min(values)]]
       fit <- list(prior.sd = prior.sd, i.signal = i.signal, signal = signals[i.signal], objective = objective, best = best, values = values, par = best$par)
-      c(fit, list(rescaled = pglmm_latent_rescale(fit, map, species, site)))
+      scaled_at <- function(par) {
+        scaling <- unit_at(par)
+        list(to_par = function(x) to_par(x, scaling), to_x_gradient = function(g) to_x_gradient(g, scaling))
+      }
+      c(fit, list(scaled_at = scaled_at, rescaled = pglmm_latent_rescale(fit, map, species, site)))
     }
     # (a matrix of fits: prior.sd x signal; not all are tried)
     fits <- matrix(list(), length(priors), length(signals))
@@ -833,6 +910,7 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE, cov_ranef = NULL) {
     phyr_warn("The optimizer did not converge: ", best$message, ". Consider increasing maxit of pglmm_latent().")
   }
   objective$precise()
+  B.cov <- pglmm_latent_bcov(chosen, lower)
   now <- objective$at(par)
   current <- now$md$cur
 
@@ -844,13 +922,15 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE, cov_ranef = NULL) {
   rotation <- rotation %*% diag(sign, k)
   factor.names <- paste0("factor", seq_len(k))
   B <- unit.y * scaling$A %*% par[part$beta]
+  B.cov <- unit.y^2 * scaling$A %*% B.cov %*% t(scaling$A)
   s2 <- (unit.y * c(par[part$theta] / scale, par[part$obs]))^2
   names(s2) <- c(names(base$sparse$theta), if (lap$has.obs) "1|obs")
   if (is.null(names(base$sparse$theta))) names(s2) <- names(base$ss)
   structure(list(
     loadings = matrix(unit.y * loadings %*% rotation, ncol = k, dimnames = list(levels(species), factor.names)),
     scores = matrix(scores %*% rotation, ncol = k, dimnames = list(levels(site), factor.names)),
-    B = matrix(B, ncol = 1, dimnames = list(colnames(base$X), NULL)), s2 = s2,
+    B = matrix(B, ncol = 1, dimnames = list(colnames(base$X), NULL)),
+    B.cov = matrix(B.cov, ncol(X), dimnames = list(colnames(base$X), colnames(base$X))), s2 = s2,
     s2resid = if (gaussian) c(residual = unname(unit.y * exp(par[part$phi]))^2), phi = if (lap$has.disp && !gaussian) par[part$phi],
     logLik = now$ll - (if (gaussian) lap$n * log(unit.y) else 0), penalty = objective$penalty(loadings),
     prior.sd = prior.sd * unit.y, signal = if (latent$phylo) chosen$signal, unit.y = unit.y,
@@ -858,6 +938,7 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE, cov_ranef = NULL) {
     df = length(par) - k * (k - 1) / 2, nobs = lap$n, eta = unit.y * current$eta, u = unit.y * unname(as.vector(base.terms$expand(
       (par[part$theta] / scale)[now$lap$pre$term.of.col[now$lap$pre$term.of.col <= n.terms]] *
         current$v[now$lap$pre$term.of.col <= n.terms]))),
+    u.obs = if (lap$has.obs) unit.y * rep_len(current$o, lap$n),
     convcode = best$convergence, iterations = best$iterations, objectives = chosen$values, priors = priors, factors = factors,
     latent = latent, family = base$family, base = base, without.loadings = without.loadings,
     par = par, par.mode = chosen$par, lower = lower, objective = objective
@@ -950,17 +1031,17 @@ pglmm_latent_new_loadings <- function(object, new) {
 #' @export
 predict.pglmm_latent <- function(object, newdata = NULL, type = c("link", "response"), ...) {
   type <- match.arg(type)
+  unused <- intersect(...names(), c("se.fit", "re.form", "interval"))
+  if (length(unused)) {
+    phyr_abort("predict() does not have the argument ", unused[1], " for models with latent factors.",
+               if (unused[1] == "re.form") " See the column .fixed of augment() for the predictions without random effects and factors.")
+  }
   if (is.null(newdata)) {
-    eta <- object$eta
+    # (with missing values for the rows left out, with na.action = na.exclude)
+    eta <- pglmm_napad(object$base, object$eta)
   } else {
     # the predictions of the model without factors, with the estimates of this one
-    base <- object$base
-    base$B[] <- object$B
-    base$sparse$u <- object$u
-    base$sparse$theta[] <- sqrt(object$s2[seq_along(base$sparse$theta)] / (if (is.null(object$s2resid)) 1 else object$s2resid))
-    # (gaussian models: relative to the residual standard deviation, except this one)
-    base$ss[] <- if (is.null(object$s2resid)) sqrt(object$s2) else c(base$sparse$theta, sqrt(object$s2resid))
-    eta <- stats::predict(base, newdata = newdata, type = "link", allow.new.levels = TRUE)
+    eta <- stats::predict(pglmm_latent_model(object, factors = FALSE), newdata = newdata, type = "link", allow.new.levels = TRUE)
     eta <- as.numeric(if (is.data.frame(eta)) eta[[1]] else as.matrix(eta)[, 1])
     sp <- match(as.character(newdata[[object$latent$species]]), rownames(object$loadings))
     no.loadings <- as.character(newdata[[object$latent$species]]) %in% object$without.loadings
@@ -981,16 +1062,23 @@ predict.pglmm_latent <- function(object, newdata = NULL, type = c("link", "respo
   if (is.null(spec$response)) mu else spec$response(mu, spec$disp$value(object$phi))
 }
 
-#' @export
-logLik.pglmm_latent <- function(object, ...) {
-  structure(object$logLik, df = object$df, nobs = object$nobs, class = "logLik")
-}
-
 #' @rdname pglmm_latent
 #' @param digits The number of significant digits.
 #' @param ... Not used.
 #' @export
 print.pglmm_latent <- function(x, digits = max(3, getOption("digits") - 3), ...) {
+  pglmm_latent_print_title(x, digits)
+  cat("\nVariances of the random terms:\n")
+  print(c(x$s2, x$s2resid), digits = digits)
+  cat("\nFixed effects:\n")
+  print(x$B[, 1], digits = digits)
+  cat("\nMean variance of the species due to the factors:", format(mean(rowSums(x$loadings^2)), digits = digits), "\n")
+  if (x$convcode != 0) cat("The optimizer did not converge.\n")
+  invisible(x)
+}
+
+# The first lines of print() and summary()
+pglmm_latent_print_title <- function(x, digits) {
   cat("pglmm with ", x$latent$k, " latent factor", if (x$latent$k > 1) "s", if (!is.null(x$factors)) " (chosen from the data)",
       " (experimental), family ", x$family, "\n",
       nrow(x$loadings) + length(x$without.loadings), " species (", x$latent$species,
@@ -1000,11 +1088,4 @@ print.pglmm_latent <- function(x, digits = max(3, getOption("digits") - 3), ...)
       "); prior of the loadings N(0, ", format(x$prior.sd, digits = digits), "^2)",
       if (isTRUE(x$latent$phylo)) paste0(", phylogenetic signal ", format(x$signal, digits = digits)),
       if (!is.null(x$priors)) ", chosen from the data", "\n", sep = "")
-  cat("\nVariances of the random terms:\n")
-  print(c(x$s2, x$s2resid), digits = digits)
-  cat("\nFixed effects:\n")
-  print(x$B[, 1], digits = digits)
-  cat("\nMean variance of the species due to the factors:", format(mean(rowSums(x$loadings^2)), digits = digits), "\n")
-  if (x$convcode != 0) cat("The optimizer did not converge.\n")
-  invisible(x)
 }

@@ -227,6 +227,7 @@ pglmm_latent_mcmc <- function(object, n.draws = 1000, thin = 2, burn = 500, sd.m
   low <- lower.tri(diag(m), diag = TRUE)
   out <- matrix(0, sum(low), n.draws)
   trace <- matrix(0, n.draws, 3, dimnames = list(NULL, c("sd", "signal", "variance")))
+  beta <- matrix(0, p, n.draws) # (of the scaled X)
   rates <- numeric(3)
   n.iter <- burn + n.draws * thin
   for (iteration in seq_len(n.iter)) {
@@ -442,11 +443,12 @@ pglmm_latent_mcmc <- function(object, n.draws = 1000, thin = 2, burn = 500, sd.m
       draw <- (iteration - burn) / thin
       omega <- tcrossprod(loadings)
       out[, draw] <- omega[low]
+      beta[, draw] <- x[seq_len(p)]
       trace[draw, ] <- c(prior.sd, signals[i.signal], sum(diag(omega)))
     }
   }
   trace[, "sd"] <- object$unit.y * trace[, "sd"]
-  list(cov = object$unit.y^2 * out, trace = trace, accepted = c(rates / (n.iter - burn)), a = a, step = step)
+  list(cov = object$unit.y^2 * out, beta = object$unit.y * beta, trace = trace, accepted = c(rates / (n.iter - burn)), a = a, step = step)
 }
 
 # The draws, with a longer chain (up to 20 times) if they are worth less than 200 independent ones
