@@ -394,3 +394,87 @@ test_that("ordered beta models: only the cutpoints that the data determine, and 
     expect_equal(as.vector(predict(m, newdata = d)), as.vector(link), tolerance = 1e-6)
   }
 })
+
+test_that("phylogenetic loadings: the independent ones with an identity matrix or without signal", {
+  b <- latent_data(3, m = 10, n = 40, k = 2)
+  b$d$value <- b$d$x + b$loadings[b$d$sp, 1] * rnorm(40)[b$d$site] + rnorm(400, 0, 0.5)
+  identity.cov <- diag(10)
+  dimnames(identity.cov) <- list(levels(b$d$sp), levels(b$d$sp))
+  for (family in c("poisson", "gaussian")) {
+    fit <- function(latent, covariance) {
+      qpglmm(if (family == "gaussian") value ~ x + (1 | sp) else y ~ x + (1 | sp), data = b$d, family = family,
+             cov_ranef = list(sp = covariance), add.obs.re = FALSE, latent = latent)
+    }
+    for (k in 1:2) {
+      independent <- fit(pglmm_latent(~ sp | site, k = k), b$phy)
+      # (the matrix of all the loadings together, against one per species)
+      joint <- fit(pglmm_latent(~ sp__ | site, k = k, signal = 0.5), identity.cov)
+      expect_equal(joint$priors$logLik.marginal, independent$priors$logLik.marginal, tolerance = 1e-9)
+      expect_equal(tcrossprod(joint$loadings), tcrossprod(independent$loadings), tolerance = 1e-6)
+      none <- fit(pglmm_latent(~ sp__ | site, k = k, signal = 0), b$phy)
+      expect_equal(none$loadings, independent$loadings, tolerance = 1e-6)
+    }
+  }
+})
+
+test_that("phylogenetic loadings: gradients, choice of the signal and new species", {
+  set.seed(12)
+  phy <- ape::rcoal(16, tip.label = paste0("sp", 1:16))
+  C <- ape::vcv(phy, corr = TRUE)
+  loadings <- t(chol(C)) %*% matrix(rnorm(32, 0, 0.8), 16)
+  d <- expand.grid(sp = phy$tip.label, site = paste0("s", 1:50))
+  d$x <- rnorm(50)[d$site]
+  d$eta <- 0.3 * d$x + rowSums(loadings[d$sp, ] * matrix(rnorm(100), 50)[d$site, ])
+  d$y <- rpois(800, exp(d$eta))
+  new <- c("sp4", "sp11")
+  old <- d[!d$sp %in% new, ]
+  fit <- function(...) {
+    qpglmm(y ~ x + (1 | sp), data = old, family = "poisson", cov_ranef = list(sp = phy), add.obs.re = FALSE, latent = pglmm_latent(...))
+  }
+  m <- fit(~ sp__ | site)
+  expect_gt(m$signal, 0)
+  expect_true(all(c("signal", "prior.sd") %in% names(m$priors)))
+  expect_named(m$factors, c("k", "prior.sd", "signal", "logLik.marginal"))
+  expect_gt(max(m$factors$logLik.marginal), max(fit(~ sp | site)$factors$logLik.marginal))
+  expect_output(print(m), "phylogenetic signal")
+  expect_equal(predict(m, newdata = old), m$eta, tolerance = 1e-8)
+
+  one <- fit(~ sp__ | site, k = 2, prior.sd = 0.6, signal = 0.9, n.start = 1)
+  par <- one$par + 0.02
+  par[one$objective$part$theta] <- 0.3
+  numeric.gradient <- vapply(seq_along(par), function(i) {
+    e <- replace(numeric(length(par)), i, 1e-4)
+    (one$objective$fn(par + e) - one$objective$fn(par - e)) / 2e-4
+  }, 1)
+  expect_equal(one$objective$gr(par), numeric.gradient, tolerance = 1e-5)
+  # the penalty: the log density of the prior
+  kept <- rownames(one$loadings)
+  root <- min(ape::vcv(phy)[kept, kept])
+  K <- 0.9 * cov2cor(ape::vcv(phy)[kept, kept] - root)
+  diag(K) <- 1
+  raw <- matrix(par[one$objective$part$loadings], ncol = 2)
+  expect_equal(one$objective$penalty(as.vector(raw)), sum(raw * solve(K, raw)) / (2 * 0.6^2), tolerance = 1e-8)
+  again <- pglmm_latent_rescale(list(par = one$par, prior.sd = 0.6, objective = one$objective), list(k = 2, n.base = 1),
+                                factor(one$base$data$sp), factor(one$base$data$site))
+  expect_equal(again$scale, c(1, 1), tolerance = 1e-3)
+
+  # new species: the expected loadings given those of the others, in a multivariate normal distribution
+  held.out <- d[d$sp %in% new, ]
+  K <- m$signal * C
+  diag(K) <- 1
+  expected <- K[new, kept] %*% solve(K[kept, kept], m$loadings)
+  part <- rowSums(expected[as.character(held.out$sp), ] * m$scores[as.character(held.out$site), ])
+  expect_gt(max(abs(part)), 0.1)
+  expect_equal(predict(m, newdata = held.out), m$B[1] + m$B[2] * held.out$x + part, tolerance = 1e-6, ignore_attr = TRUE)
+  held.out$sp <- "unknown"
+  expect_error(predict(m, newdata = held.out), "neither in the fit nor in cov_ranef")
+  held.out$sp <- "sp4"
+  expect_error(predict(fit(~ sp | site, k = 1), newdata = held.out), "phylogenetic loadings")
+
+  expect_error(pglmm_latent(~ sp | site__), "scores of the sites are independent")
+  expect_error(pglmm_latent(~ sp | site, signal = 0.5), "two underscores")
+  expect_error(pglmm_latent(~ sp__ | site, signal = 2), "between 0 and 1")
+  expect_error(qpglmm(y ~ x + (1 | sp), data = old, family = "poisson", latent = pglmm_latent(~ sp__ | site)), "in cov_ranef")
+  expect_error(qpglmm(y ~ x + (1 | sp), data = old, family = "poisson", cov_ranef = list(sp = C[-1, -1]),
+                      latent = pglmm_latent(~ sp__ | site)), "not in cov_ranef")
+})

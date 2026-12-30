@@ -1166,7 +1166,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   z$formula.given <- formula.given
   z$call <- pglmm_store_call(match.call(), environment(),
                              c(list(weights = wexpr, subset = sexpr, samp_var = vexpr, offset = oexpr), dots))
-  if (!is.null(latent)) return(pglmm_latent_fit(z, latent, verbose))
+  if (!is.null(latent)) return(pglmm_latent_fit(z, latent, verbose, cov_ranef))
   pglmm_boundary_message(z)
   z
 }

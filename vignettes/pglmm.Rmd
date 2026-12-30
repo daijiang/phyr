@@ -98,6 +98,7 @@ Some advice:
 
 - Do not leave the nested term out when related species occur together: the factors then describe this pattern too. In simulated Poisson and Gaussian data with a phylogenetic pattern and no factors, two or three factors were found without the nested term, and none with it.
 - Species with few records can hide the factors of the others. With `pglmm_latent(~ sp | site, min.n = 4)`, species with fewer than 4 records stay in the model without loadings. Choose `min.n` before looking at the results.
+- If related species may respond similarly to the unmeasured variables, use phylogenetic loadings, `pglmm_latent(~ sp__ | site)`. How strongly the loadings follow the phylogeny is chosen from the data (`signal` in the result), and `predict()` then also works for new species of the phylogeny.
 - With one factor, all the correlations are 1 or -1: use the covariances.
 - With small binary data sets, weak factors can be missed, and the intervals of the covariances are often too narrow.
 

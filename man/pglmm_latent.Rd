@@ -14,7 +14,8 @@ pglmm_latent(
   n.start = 3,
   maxit = 500,
   k.max = 8,
-  min.n = 1
+  min.n = 1,
+  signal = NULL
 )
 
 pglmm_associations(object, conf.int = FALSE, level = 0.95, nsim = 1000)
@@ -25,7 +26,8 @@ pglmm_associations(object, conf.int = FALSE, level = 0.95, nsim = 1000)
 }
 \arguments{
 \item{formula}{A formula \code{~ species | site}: the variable with loadings, and
-that with scores.}
+that with scores. \code{~ species__ | site}: phylogenetic loadings (see below), with the phylogeny or covariance
+matrix of the species in \code{cov_ranef}.}
 
 \item{k}{The number of factors. \code{NULL} (the default): chosen from the data. Models with 1, 2, ...
 factors are fitted until the approximate marginal likelihood does not increase (this one is
@@ -58,6 +60,9 @@ in the results of \code{pglmm_associations()}. Species with few records say litt
 the factors, and can hide factors of the other species when \code{k} or \code{prior.sd} are chosen from
 the data. The default, 1, only leaves out species without information.}
 
+\item{signal}{For phylogenetic loadings: the share of the phylogeny in the prior variance of the loadings, from
+0 (independent species) to 1. \code{NULL} (the default): chosen from the data, as \code{prior.sd}.}
+
 \item{object, x}{A model fitted with \code{latent}.}
 
 \item{conf.int}{Whether to compute intervals of the covariances and correlations, from
@@ -70,7 +75,8 @@ hundreds of species.}
 \item{nsim}{The number of simulated loadings.}
 
 \item{newdata}{A data frame with the variables of the model, for species and sites of
-the fit (new sites have scores of zero). \code{NULL}: the data of the fit.}
+the fit (new sites have scores of zero). With phylogenetic loadings, also for new species of \code{cov_ranef}, with
+their expected loadings given those of the other species. \code{NULL}: the data of the fit.}
 
 \item{type}{\code{"link"} or \code{"response"}.}
 
@@ -81,8 +87,8 @@ the fit (new sites have scores of zero). \code{NULL}: the data of the fit.}
 \value{
 \code{pglmm_latent()}: a list of settings. \code{pglmm()} with \code{latent} returns an object
 of class \code{"pglmm_latent"}, with the elements \code{loadings}, \code{scores}, \code{B}, \code{s2} (the
-variances of the random terms), \code{s2resid} (gaussian models), \code{logLik} (without the prior), \code{eta}, \code{convcode}, \code{prior.sd}, \code{priors}
-(the approximate log marginal likelihood of each \code{prior.sd} tried), \code{factors} (that of
+variances of the random terms), \code{s2resid} (gaussian models), \code{logLik} (without the prior), \code{eta}, \code{convcode}, \code{prior.sd}, \code{signal} (phylogenetic loadings), \code{priors}
+(the approximate log marginal likelihood of each \code{prior.sd}, and \code{signal}, tried), \code{factors} (that of
 each number of factors tried; when one more factor increases it by more than 10, the model
 with fewer factors is only fitted with the \code{prior.sd} given there, not with its best one) and \code{base} (the model
 without factors), and \code{without.loadings} (the species left out by \code{min.n}).
@@ -132,6 +138,20 @@ sum of a part that follows the phylogeny (closely related species occur together
 occur together, include this term: without it, the factors describe that pattern too, and
 \code{k} is often too large.
 }
+\section{Phylogenetic loadings}{
+
+With \code{~ sp__ | site} (two underscores, as in the random terms), closely related species have
+similar loadings: they respond similarly to the unmeasured variables. The prior correlations
+of the loadings of a factor are \eqn{h C + (1 - h) I}, with the correlations \eqn{C} from
+\code{cov_ranef} and the phylogenetic signal \eqn{h} (\code{signal}), chosen among 0 (the model
+\code{~ sp | site}), 0.5 and 0.95. This helps when the loadings have phylogenetic signal,
+as species then also learn from their relatives, and \code{\link[=predict]{predict()}} gives the
+loadings of new species of the phylogeny. In simulations without signal in the loadings, the estimates were as
+good as those of \code{~ sp | site}; in data without factors, one was found somewhat more
+often (in 4\% instead of 1\% of the data sets). The nested term \code{(1 | sp__@site)} is different:
+it gives related species positive covariances only, the same in all clades.
+}
+
 \examples{
 \donttest{
 set.seed(1)
