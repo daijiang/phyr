@@ -209,6 +209,18 @@ latent_grad_cpp <- function(n_loadings, loading, row, col, u, v, g, lambda, pair
     .Call(`_phyr_latent_grad_cpp`, n_loadings, loading, row, col, u, v, g, lambda, pair_loading, pair_other, pair_entry, pair_row, pair_term, wt, Minv, theta, x)
 }
 
+latent_row_products_cpp <- function(A, B, ia, ib) {
+    .Call(`_phyr_latent_row_products_cpp`, A, B, ia, ib)
+}
+
+latent_group_crossprod_cpp <- function(B, ib, w, group, n_groups) {
+    .Call(`_phyr_latent_group_crossprod_cpp`, B, ib, w, group, n_groups)
+}
+
+latent_group_score_cpp <- function(B, ib, g, group, n_groups) {
+    .Call(`_phyr_latent_group_score_cpp`, B, ib, g, group, n_groups)
+}
+
 .three_point <- function(parent, child, len, tip_extra, y, ntip, nnode) {
     .Call(`_phyr_three_point`, parent, child, len, tip_extra, y, ntip, nnode)
 }

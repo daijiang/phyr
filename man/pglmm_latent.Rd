@@ -65,14 +65,16 @@ the data. The default, 1, only leaves out species without information.}
 
 \item{object, x}{A model fitted with \code{latent}.}
 
-\item{conf.int}{Whether to compute intervals of the covariances and correlations, from
-simulated loadings (normal approximation, averaged over the standard deviations of the
-prior that the data support). This can take as long as the fit with
-hundreds of species.}
+\item{conf.int}{Whether to compute intervals of the covariances and correlations: quantiles of
+draws from the posterior distribution of the model with \code{k} factors (Markov chain Monte Carlo), with
+flat priors for the fixed effects, the standard deviations (also \code{prior.sd}, if it was not given) and the
+dispersion. This often takes longer than the fit.}
 
 \item{level}{The level of the intervals.}
 
-\item{nsim}{The number of simulated loadings.}
+\item{nsim}{The number of draws from the posterior distribution. The chain is made longer (up to
+20 times) if they are strongly correlated, e.g. with binary data of few sites, and a warning is given if
+this is not enough for reliable intervals.}
 
 \item{newdata}{A data frame with the variables of the model, for species and sites of
 the fit (new sites have scores of zero). With phylogenetic loadings, also for new species of \code{cov_ranef}, with
@@ -94,7 +96,9 @@ with fewer factors is only fitted with the \code{prior.sd} given there, not with
 without factors), and \code{without.loadings} (the species left out by \code{min.n}).
 
 \code{pglmm_associations()}: a list with the matrices \code{cov} (\eqn{\Lambda \Lambda^\top}{Lambda Lambda'}) and
-\code{cor}, and, with \code{conf.int = TRUE}, \code{cov.lower}, \code{cov.upper}, \code{cor.lower} and \code{cor.upper}.
+\code{cor}, and, with \code{conf.int = TRUE}, the posterior means \code{cov.mean} and
+\code{cor.mean}, and \code{cov.lower}, \code{cov.upper}, \code{cor.lower} and \code{cor.upper}. With little information (e.g. binary data
+of few sites), the estimates \code{cov} are too close to zero, and \code{cov.mean} is better.
 }
 \description{
 \code{pglmm_latent()} describes latent factors for the argument \code{latent} of

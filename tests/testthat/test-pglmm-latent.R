@@ -363,7 +363,7 @@ test_that("the intervals do not depend on the rotation of the loadings found by 
                    latent = pglmm_latent(~ sp | site, k = 2, prior.sd = 0.6, n.start = 1)))
   other <- quiet(pglmm(y ~ x + (1 | sp), data = b$d, family = "poisson", add.obs.re = FALSE,
                        latent = pglmm_latent(~ sp | site, k = 2, prior.sd = 0.6, n.start = 3)))
-  expect_equal(pglmm_associations(m, TRUE, nsim = 100), pglmm_associations(other, TRUE, nsim = 100), tolerance = 1e-2)
+  expect_equal(quiet(pglmm_associations(m, TRUE, nsim = 300)), quiet(pglmm_associations(other, TRUE, nsim = 300)), tolerance = 1e-2)
 })
 
 test_that("ordered beta models: only the cutpoints that the data determine, and the mean of the response", {
@@ -477,4 +477,78 @@ test_that("phylogenetic loadings: gradients, choice of the signal and new specie
   expect_error(qpglmm(y ~ x + (1 | sp), data = old, family = "poisson", latent = pglmm_latent(~ sp__ | site)), "in cov_ranef")
   expect_error(qpglmm(y ~ x + (1 | sp), data = old, family = "poisson", cov_ranef = list(sp = C[-1, -1]),
                       latent = pglmm_latent(~ sp__ | site)), "not in cov_ranef")
+})
+
+test_that("intervals: the log density of each observation is that of the family", {
+  set.seed(5)
+  n <- 60
+  d <- expand.grid(sp = paste0("sp", 1:6), site = paste0("s", 1:10))
+  eta <- rnorm(n)
+  responses <- list(poisson = rpois(n, exp(eta)), nbinomial = rnbinom(n, size = 2, mu = exp(eta)), Gamma = rgamma(n, 3, scale = exp(eta)),
+                    beta = plogis(eta), betabinomial = rbinom(n, 5, plogis(eta)), binomial = rbinom(n, 5, plogis(eta)),
+                    ordbeta = replace(plogis(eta), c(1:4, 50:53), rep(0:1, each = 4)))
+  setup <- function(family, y, spec) {
+    list(Y = y, size = rep(5, n), family = family, spec = spec, fam = spec$laplace(y, rep(5, n))$fam)
+  }
+  cases <- c(lapply(names(responses), function(f) setup(f, responses[[f]], pglmm_latent_spec(f, responses[[f]]))),
+             lapply(c("probit", "cloglog"), function(link) setup("binomial", responses$binomial, pglmm_family_binomial(link))),
+             list(setup("gaussian", eta, pglmm_latent_gaussian())))
+  for (case in cases) {
+    logp <- pglmm_latent_row_logp(case)
+    phi <- if (case$family == "ordbeta") c(0.3, -1, 0.8) else 0.3
+    # (differences between two values of the parameters: without the constants)
+    expect_equal(sum(logp(eta + 0.2, 1.2 * phi) - logp(eta, phi)), case$fam(eta + 0.2, 1.2 * phi)$logp - case$fam(eta, phi)$logp,
+                 tolerance = 1e-9)
+  }
+})
+
+test_that("intervals: draws from the posterior distribution", {
+  # one site effect with known loadings has no simple posterior, but a gaussian model without
+  # species or site effects has: its draws are compared with those of a Gibbs sampler
+  set.seed(8)
+  m <- 6
+  n <- 40
+  loadings <- rnorm(m, 0, 1)
+  d <- expand.grid(sp = paste0("sp", 1:m), site = paste0("s", 1:n))
+  d$y <- loadings[as.integer(d$sp)] * rnorm(n)[as.integer(d$site)] + rnorm(m * n, 0, 0.6)
+  fit <- qpglmm(y ~ 1 + (1 | sp), data = d, latent = pglmm_latent(~ sp | site, k = 1, prior.sd = 1))
+  chain <- pglmm_fixed_seed(pglmm_latent_mcmc(fit, 3000))
+  Y <- matrix(d$y, m)
+  # (the intercepts of the species are nearly known in both; their variance and the residual one at their estimates)
+  s2 <- unname(fit$s2resid)
+  L <- fit$loadings[levels(d$sp), 1]
+  a <- rowMeans(Y)
+  gibbs <- matrix(0, m * (m + 1) / 2, 6000)
+  for (i in 1:6000) {
+    f <- colSums((Y - a) * L) / (sum(L^2) + s2) + rnorm(n) * sqrt(s2 / (sum(L^2) + s2))
+    L <- as.vector((Y - a) %*% f) / (sum(f^2) + s2) + rnorm(m) * sqrt(s2 / (sum(f^2) + s2))
+    a <- rowMeans(Y - outer(L, f)) + rnorm(m) * sqrt(s2 / n)
+    gibbs[, i] <- tcrossprod(L)[lower.tri(diag(m), diag = TRUE)]
+  }
+  order.fit <- match(rownames(fit$loadings), levels(d$sp))
+  expect_identical(order.fit, 1:m)
+  probs <- c(0.05, 0.5, 0.95)
+  size <- sqrt(mean(gibbs^2))
+  expect_lt(max(abs(apply(chain$cov, 1, quantile, probs) - apply(gibbs, 1, quantile, probs))) / size, 0.15)
+  expect_true(all(chain$a > 0.05 & chain$accepted > 0.2))
+
+  a <- pglmm_associations(fit, conf.int = TRUE, nsim = 200)
+  expect_named(a, c("cov", "cor", "cov.mean", "cor.mean", "cov.lower", "cov.upper", "cor.lower", "cor.upper"))
+  expect_true(isSymmetric(a$cov.mean) && all(a$cov.lower <= a$cov.mean & a$cov.mean <= a$cov.upper))
+  flat <- qpglmm(y ~ 1 + (1 | sp), data = d, latent = pglmm_latent(~ sp | site, k = 1, prior.sd = Inf))
+  expect_error(suppressMessages(pglmm_associations(flat, conf.int = TRUE)), "need a prior")
+})
+
+test_that("intervals of phylogenetic loadings: with an identity matrix, those of independent loadings", {
+  b <- latent_data(3, m = 8, n = 30)
+  identity.cov <- diag(8)
+  dimnames(identity.cov) <- list(levels(b$d$sp), levels(b$d$sp))
+  fit <- function(latent) {
+    qpglmm(y ~ x + (1 | sp) + (1 | sp__@site), data = b$d, family = "poisson", cov_ranef = list(sp = identity.cov), add.obs.re = FALSE, latent = latent)
+  }
+  chains <- lapply(list(pglmm_latent(~ sp | site, k = 1), pglmm_latent(~ sp__ | site, k = 1, signal = 0.5)),
+                   function(latent) pglmm_fixed_seed(pglmm_latent_mcmc(fit(latent), 2500)))
+  quantiles <- lapply(chains, function(chain) as.vector(apply(chain$cov, 1, quantile, c(0.05, 0.5, 0.95))))
+  expect_equal(unname(coef(lm(quantiles[[2]] ~ 0 + quantiles[[1]]))), 1, tolerance = 0.1)
+  expect_gt(cor(quantiles[[1]], quantiles[[2]]), 0.99)
 })

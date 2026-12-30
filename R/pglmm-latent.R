@@ -860,82 +860,24 @@ pglmm_latent_fit <- function(base, latent, verbose = FALSE, cov_ranef = NULL) {
         current$v[now$lap$pre$term.of.col <= n.terms]))),
     convcode = best$convergence, iterations = best$iterations, objectives = chosen$values, priors = priors, factors = factors,
     latent = latent, family = base$family, base = base, without.loadings = without.loadings,
-    par = par, par.mode = chosen$par, lower = lower, objective = objective,
-    # (for the intervals of pglmm_associations(): the fits with the other priors, on their
-    # principal axes, so that the simulated loadings do not depend on the rotation found)
-    fits = lapply(which(weights > 0.02), function(i) {
-      fits[[i]]$objective$clear()
-      raw <- matrix(fits[[i]]$par[part$loadings], ncol = k) %*% fits[[i]]$rescaled$rotation
-      raw <- raw %*% diag(apply(raw, 2, function(l) if (l[which.max(abs(l))] < 0) -1 else 1), k)
-      list(par = replace(fits[[i]]$par, part$loadings, raw), objective = fits[[i]]$objective,
-           scale = fits[[i]]$rescaled$scale, weight = weights[i])
-    })
+    par = par, par.mode = chosen$par, lower = lower, objective = objective
   ), class = "pglmm_latent")
-}
-
-# The covariance matrix of the parameters at the mode par of the penalized likelihood
-# objective: the inverse of the Hessian (differences of the gradient, whose errors are
-# much smaller than those of the simulated intervals), without the
-# directions of the rotations of the k factors and the variances at zero (lower: the
-# lower bounds)
-pglmm_latent_vcov <- function(par, objective, lower, k) {
-  free <- which(par > lower + 1e-3)
-  objective$precise()
-  gr <- objective$gr
-  h <- 1e-5 * pmax(abs(par[free]), 1)
-  at.mode <- gr(par)
-  H <- vapply(seq_along(free), function(i) {
-    e <- replace(numeric(length(par)), free[i], h[i])
-    (gr(par + e) - at.mode)[free] / h[i]
-  }, numeric(length(free)))
-  objective$clear()
-  decomposition <- eigen((H + t(H)) / 2, symmetric = TRUE)
-  keep <- seq_len(length(free) - k * (k - 1) / 2)
-  bad <- decomposition$values[keep] <= 1e-8 * decomposition$values[1]
-  if (any(bad)) {
-    phyr_warn("The Hessian is not positive definite: the intervals are not reliable.")
-    keep <- keep[!bad]
-  }
-  vectors <- decomposition$vectors[, keep, drop = FALSE]
-  V <- matrix(0, length(par), length(par))
-  V[free, free] <- tcrossprod(vectors %*% diag(1 / sqrt(decomposition$values[keep]), length(keep)))
-  V
-}
-
-# nsim draws of the loadings (an array species x factors x draws), from the normal
-# approximation at the mode, with the factors scaled as in the estimates
-# (pglmm_latent_rescale()), and from the fits with the different standard deviations of the
-# prior in proportion to their weights
-pglmm_latent_draws <- function(object, nsim) {
-  k <- object$latent$k
-  n.species <- nrow(object$loadings)
-  weights <- vapply(object$fits, `[[`, 1, "weight")
-  of.fit <- sample.int(length(weights), nsim, replace = TRUE, prob = weights)
-  out <- array(0, c(n.species, k, nsim), dimnames = list(rownames(object$loadings), NULL, NULL))
-  for (i in unique(of.fit)) {
-    fit <- object$fits[[i]]
-    idx <- fit$objective$part$loadings
-    decomposition <- eigen(pglmm_latent_vcov(fit$par, fit$objective, object$lower, k)[idx, idx], symmetric = TRUE)
-    # (the symmetric square root, which is unique: rounding errors change the eigenvectors)
-    root <- decomposition$vectors %*% (sqrt(pmax(decomposition$values, 0)) * t(decomposition$vectors))
-    for (draw in which(of.fit == i)) {
-      loadings <- matrix(fit$par[idx] + root %*% stats::rnorm(length(idx)), ncol = k)
-      out[, , draw] <- object$unit.y * loadings %*% diag(fit$scale, k)
-    }
-  }
-  out
 }
 
 #' @rdname pglmm_latent
 #' @param object,x A model fitted with `latent`.
-#' @param conf.int Whether to compute intervals of the covariances and correlations, from
-#'   simulated loadings (normal approximation, averaged over the standard deviations of the
-#'   prior that the data support). This can take as long as the fit with
-#'   hundreds of species.
+#' @param conf.int Whether to compute intervals of the covariances and correlations: quantiles of
+#'   draws from the posterior distribution of the model with `k` factors (Markov chain Monte Carlo), with
+#'   flat priors for the fixed effects, the standard deviations (also `prior.sd`, if it was not given) and the
+#'   dispersion. This often takes longer than the fit.
 #' @param level The level of the intervals.
-#' @param nsim The number of simulated loadings.
+#' @param nsim The number of draws from the posterior distribution. The chain is made longer (up to
+#'   20 times) if they are strongly correlated, e.g. with binary data of few sites, and a warning is given if
+#'   this is not enough for reliable intervals.
 #' @return `pglmm_associations()`: a list with the matrices `cov` (\eqn{\Lambda \Lambda^\top}{Lambda Lambda'}) and
-#'   `cor`, and, with `conf.int = TRUE`, `cov.lower`, `cov.upper`, `cor.lower` and `cor.upper`.
+#'   `cor`, and, with `conf.int = TRUE`, the posterior means `cov.mean` and
+#'   `cor.mean`, and `cov.lower`, `cov.upper`, `cor.lower` and `cor.upper`. With little information (e.g. binary data
+#'   of few sites), the estimates `cov` are too close to zero, and `cov.mean` is better.
 #' @export
 pglmm_associations <- function(object, conf.int = FALSE, level = 0.95, nsim = 1000) {
   if (!inherits(object, "pglmm_latent")) phyr_abort("pglmm_associations() needs a model fitted with latent factors.")
@@ -955,21 +897,27 @@ pglmm_associations <- function(object, conf.int = FALSE, level = 0.95, nsim = 10
   covariance <- tcrossprod(object$loadings)
   out <- list(cov = covariance, cor = to_cor(covariance))
   if (conf.int) {
-    draws <- pglmm_fixed_seed(pglmm_latent_draws(object, nsim))
+    if (!all(is.finite(object$latent$prior.sd))) {
+      phyr_abort("The intervals need a prior of the loadings: prior.sd should not be Inf in pglmm_latent().")
+    }
+    chain <- pglmm_fixed_seed(pglmm_latent_chain(object, nsim))
+    ess <- chain$ess
+    if (ess < min(100, nsim / 10)) {
+      phyr_warn("The draws of the intervals are strongly correlated (they are worth about ", round(ess),
+                " independent draws), so the intervals are not reliable: increase nsim.")
+    }
     low <- lower.tri(covariance, diag = TRUE)
-    samples <- vapply(seq_len(nsim), function(i) {
-      sample <- tcrossprod(matrix(draws[, , i], nrow(covariance)))
-      c(sample[low], to_cor(sample)[low])
-    }, numeric(2 * sum(low)))
-    limits <- apply(samples, 1, stats::quantile, probs = c((1 - level) / 2, (1 + level) / 2), names = FALSE)
     full <- function(values) {
       M <- covariance
       M[low] <- values
       M[upper.tri(M)] <- t(M)[upper.tri(M)]
       M
     }
+    samples <- rbind(chain$cov, apply(chain$cov, 2, function(draw) to_cor(full(draw))[low]))
+    limits <- apply(samples, 1, stats::quantile, probs = c((1 - level) / 2, (1 + level) / 2), names = FALSE)
+    means <- rowMeans(samples)
     of.cov <- seq_len(sum(low))
-    out <- c(out, list(cov.lower = full(limits[1, of.cov]), cov.upper = full(limits[2, of.cov]),
+    out <- c(out, list(cov.mean = full(means[of.cov]), cor.mean = full(means[-of.cov]), cov.lower = full(limits[1, of.cov]), cov.upper = full(limits[2, of.cov]),
                        cor.lower = full(limits[1, -of.cov]), cor.upper = full(limits[2, -of.cov])))
   }
   out

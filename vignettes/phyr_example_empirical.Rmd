@@ -154,6 +154,11 @@ The loadings show which species respond in the same direction (same sign) or in 
 
 ```{r latent_loadings}
 round(sort(mod_latent$loadings[, 1]), 2)
+```
+
+Which associations are clear? Intervals of the covariances are computed from draws of the posterior distribution (not run here, as this takes more than a minute with these data):
+
+```{r latent_intervals, eval = FALSE}
 associations <- pglmm_associations(mod_latent, conf.int = TRUE)
 # pairs of species whose 95% interval of the covariance excludes zero
 pairs <- lower.tri(associations$cov)
@@ -161,7 +166,7 @@ sum(associations$cov.lower[pairs] > 0 | associations$cov.upper[pairs] < 0)
 sum(pairs)
 ```
 
-For example, *Solidago altissima* and *Aster novae-angliae* are at one end, *Asclepias syriaca* and *Vitis riparia* at the other. But no single pair has an interval that excludes zero: with 38 plots, this pattern is a hypothesis for new data rather than a result. In a cross-validation, the model with both terms did not predict held-out records better than the model with the nested term only, so we continue with the latter.
+For example, *Solidago altissima* and *Aster novae-angliae* are at one end, *Asclepias syriaca* and *Vitis riparia* at the other. Only about 10 of the 210 pairs have an interval that excludes zero, all of them among the few species at the two ends. With 38 plots and so many pairs, this pattern is a hypothesis for new data rather than a result. In a cross-validation, the model with both terms did not predict held-out records better than the model with the nested term only, so we continue with the latter.
 
 ## Model Assumption Checks
 

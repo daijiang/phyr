@@ -293,3 +293,52 @@ NumericVector latent_grad_cpp(int n_loadings, const IntegerVector& loading, cons
   }
   return out;
 }
+
+// Simulated loadings and scores of latent factors (R/pglmm-latent-mcmc.R), for the rows i with the
+// species or site ia[i] in A and ib[i] in B (indices starting at 1): sum_k A(ia, k) B(ib, k) ...
+// [[Rcpp::export]]
+NumericVector latent_row_products_cpp(const NumericMatrix& A, const NumericMatrix& B, const IntegerVector& ia,
+                                      const IntegerVector& ib) {
+  const R_xlen_t n = ia.size();
+  if (ib.size() != n || A.ncol() != B.ncol()) stop("latent_row_products: different sizes");
+  NumericVector out(n);
+  for (int k = 0; k < A.ncol(); ++k) {
+    const double *a = &A(0, k), *b = &B(0, k);
+    for (R_xlen_t i = 0; i < n; ++i) out[i] += a[ia[i] - 1] * b[ib[i] - 1];
+  }
+  return out;
+}
+
+// ... the sums over the rows of each group of w B(ib, k) B(ib, l) (one k x k matrix per row, by column) ...
+// [[Rcpp::export]]
+NumericMatrix latent_group_crossprod_cpp(const NumericMatrix& B, const IntegerVector& ib, const NumericVector& w,
+                                         const IntegerVector& group, int n_groups) {
+  const R_xlen_t n = ib.size();
+  if (w.size() != n || group.size() != n) stop("latent_group_crossprod: different lengths");
+  const int K = B.ncol();
+  NumericMatrix out(n_groups, K * K);
+  for (int k = 0; k < K; ++k) {
+    for (int l = 0; l <= k; ++l) {
+      const double *a = &B(0, k), *b = &B(0, l);
+      double *to = &out(0, k * K + l);
+      for (R_xlen_t i = 0; i < n; ++i) to[group[i] - 1] += w[i] * a[ib[i] - 1] * b[ib[i] - 1];
+      if (l < k) for (int j = 0; j < n_groups; ++j) out(j, l * K + k) = to[j];
+    }
+  }
+  return out;
+}
+
+// ... and of g B(ib, k)
+// [[Rcpp::export]]
+NumericMatrix latent_group_score_cpp(const NumericMatrix& B, const IntegerVector& ib, const NumericVector& g,
+                                     const IntegerVector& group, int n_groups) {
+  const R_xlen_t n = ib.size();
+  if (g.size() != n || group.size() != n) stop("latent_group_score: different lengths");
+  NumericMatrix out(n_groups, B.ncol());
+  for (int k = 0; k < B.ncol(); ++k) {
+    const double *b = &B(0, k);
+    double *to = &out(0, k);
+    for (R_xlen_t i = 0; i < n; ++i) to[group[i] - 1] += g[i] * b[ib[i] - 1];
+  }
+  return out;
+}
