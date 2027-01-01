@@ -53,6 +53,15 @@ statistics of
 (`heterogeneity`: the I2 of each term and the test of residual
 heterogeneity, also printed), and `digits`.
 
+## Details
+
+For models fitted by maximum likelihood (`REML = FALSE`, the default), a
+note gives the grouping variables with few levels: less than 10, or less
+than 30 species for phylogenetic terms (less than 100 for
+[`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md),
+with one value per species). Their variances are underestimated, by more
+than about 10% compared with `REML = TRUE` in simulations.
+
 ## Examples
 
 ``` r
@@ -84,6 +93,8 @@ summary(fit)
 #> residual   3.2601  1.8056
 #> 
 #> Number of observations: 225; groups: sp, 15; site, 15
+#> (maximum likelihood underestimates variances with few levels (sp, 15):
+#>  use REML = TRUE if they are of interest)
 #> 
 #> Fixed effects:
 #>                 Value Std.Error Zscore  Pvalue    

@@ -211,6 +211,8 @@ summary(fit2)
 #> (1|year__, 1|sp__@year__: one rho, year:rho in confint())
 #> 
 #> Number of observations: 300; groups: sp, 10; year, 30
+#> (maximum likelihood underestimates variances with few levels (sp, 10):
+#>  use REML = TRUE if they are of interest)
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore   Pvalue    

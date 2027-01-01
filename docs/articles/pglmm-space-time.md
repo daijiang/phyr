@@ -114,6 +114,8 @@ summary(fit_sp)
 #> 1|site__ 3.317
 #> 
 #> Number of observations: 2000; groups: sp, 20; site, 100
+#> (maximum likelihood underestimates variances with few levels (sp, 20):
+#>  use REML = TRUE if they are of interest)
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore Pvalue    
@@ -186,6 +188,8 @@ summary(fit_sp_pois)
 #> 1|site__  3.19
 #> 
 #> Number of observations: 2000; groups: sp, 20; site, 100
+#> (maximum likelihood underestimates variances with few levels (sp, 20):
+#>  use REML = TRUE if they are of interest)
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore Pvalue    
@@ -451,6 +455,8 @@ summary(fit_ar2)
 #> 1|sp__@year__ 0.7905
 #> 
 #> Number of observations: 177; groups: sp, 20; year, 15
+#> (maximum likelihood underestimates variances with few levels (sp, 20):
+#>  use REML = TRUE if they are of interest)
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore Pvalue  
@@ -640,6 +646,8 @@ summary(fit2)
 #> (1|site__, 1|sp__@site__: one range, site:range in confint())
 #> 
 #> Number of observations: 2213; groups: sp, 25; site, 50; year, 9
+#> (maximum likelihood underestimates variances with few levels (sp, 25; year, 9):
+#>  use REML = TRUE if they are of interest)
 #> 
 #> Fixed effects:
 #>              Value Std.Error Zscore  Pvalue   

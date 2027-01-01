@@ -106,6 +106,14 @@ terms (<code>varcor</code>, as <code><a href="VarCorr.html">VarCorr()</a></code>
 (<code>heterogeneity</code>: the I2 of each term and the test of residual
 heterogeneity, also printed), and <code>digits</code>.</p>
     </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>For models fitted by maximum likelihood (<code>REML = FALSE</code>, the default), a note
+gives the grouping variables with few levels: less than 10, or less than 30
+species for phylogenetic terms (less than 100 for <code><a href="pglmm_compare.html">pglmm_compare()</a></code>, with one value
+per species). Their variances are underestimated, by more than
+about 10% compared with <code>REML = TRUE</code> in simulations.</p>
+    </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
@@ -137,6 +145,8 @@ heterogeneity, also printed), and <code>digits</code>.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> residual   3.2601  1.8056</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 225; groups: sp, 15; site, 15</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (maximum likelihood underestimates variances with few levels (sp, 15):</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>  use REML = TRUE if they are of interest)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>                 Value Std.Error Zscore  Pvalue    </span>

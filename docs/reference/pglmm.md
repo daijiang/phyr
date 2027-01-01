@@ -1611,6 +1611,8 @@ pglmm(Y ~ 1 + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d, cov_ranef = l
 #> residual     0.02117  0.1455
 #> 
 #> Number of observations: 24; groups: sp, 6; site, 4
+#> (maximum likelihood underestimates variances with few levels (sp, 6; site, 4):
+#>  use REML = TRUE if they are of interest)
 #> 
 #> Fixed effects:
 #>              Value Std.Error Zscore Pvalue
@@ -1734,6 +1736,8 @@ mod.f
 #> residual       0.09414  0.3068
 #> 
 #> Number of observations: 300; groups: sp, 20; site, 15
+#> (maximum likelihood underestimates variances with few levels (sp, 20; site, 15):
+#>  use REML = TRUE if they are of interest)
 #> 
 #> Fixed effects:
 #>               Value Std.Error Zscore Pvalue

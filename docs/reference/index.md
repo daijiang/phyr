@@ -118,6 +118,9 @@ Coefficients, variances, confidence intervals and model comparison.
   : Likelihood ratio tests of nested models
 - [`logLik(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/logLik.communityPGLMM.md)
   : Log-likelihood of a communityPGLMM Model
+- [`AIC(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/AIC.communityPGLMM.md)
+  [`BIC(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/AIC.communityPGLMM.md)
+  : AIC and BIC of communityPGLMM models
 - [`extractAIC(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/extractAIC.communityPGLMM.md)
   : AIC of a communityPGLMM model for drop1() and step()
 - [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
@@ -254,6 +257,10 @@ Tables, marginal effects and the parts of a model.
 - [`summary(`*`<pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/summary.pglmm_compare.md)
   [`print(`*`<summary.pglmm_compare>`*`)`](https://daijiang.github.io/phyr/reference/summary.pglmm_compare.md)
   : Summary information of fitted pglmm_compare model
+
+- [`AIC(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/AIC.communityPGLMM.md)
+  [`BIC(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/AIC.communityPGLMM.md)
+  : AIC and BIC of communityPGLMM models
 
 - [`VarCorr(`*`<communityPGLMM>`*`)`](https://daijiang.github.io/phyr/reference/VarCorr.md)
   : Extract variances of random terms

@@ -247,6 +247,8 @@ if (requireNamespace("fmesher", quietly = TRUE)) {
 #> 1|site__ 12.49
 #> 
 #> Number of observations: 300; groups: sp, 5; site, 60
+#> (maximum likelihood underestimates variances with few levels (sp, 5):
+#>  use REML = TRUE if they are of interest)
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore   Pvalue    

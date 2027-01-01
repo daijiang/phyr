@@ -11,11 +11,12 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
   fit models by maximum likelihood by default: `REML = FALSE` (it was
   `REML = TRUE`), as `glmmTMB()` and
-  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html). **The
-  estimates of models fitted without the argument `REML` change**,
-  mostly the variances of random terms with few levels, which are
-  smaller by maximum likelihood; use `REML = TRUE` for those of earlier
-  versions. The log-likelihoods,
+  [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html)
+  ([`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html) uses REML by
+  default). **The estimates of models fitted without the argument `REML`
+  change**, mostly the variances of random terms with few levels, which
+  are smaller by maximum likelihood; use `REML = TRUE` for those of
+  earlier versions. The log-likelihoods,
   [`AIC()`](https://rdrr.io/r/stats/AIC.html) and
   [`BIC()`](https://rdrr.io/r/stats/AIC.html) of models with different
   fixed effects can now be compared without refitting them, and
@@ -26,6 +27,19 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   The default of
   [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
   is still `REML = TRUE`.
+- [`AIC()`](https://rdrr.io/r/stats/AIC.html) and
+  [`BIC()`](https://rdrr.io/r/stats/AIC.html) of several models give a
+  warning when models fitted with `REML = TRUE` have different fixed
+  effects, or are compared with models fitted by maximum likelihood:
+  these values cannot be compared.
+- [`summary()`](https://rdrr.io/r/base/summary.html) and
+  [`print()`](https://rdrr.io/r/base/print.html) of models fitted by
+  maximum likelihood have a note when a grouping variable has few levels
+  (less than 10, or less than 30 species for phylogenetic terms, and 100
+  for
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)):
+  its variance is underestimated, and `REML = TRUE` is better if it is
+  of interest.
 - New function
   [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md),
   and argument `control` of

@@ -59,6 +59,8 @@ summary(fit)
 #> residual 8.407e-11 9.169e-06
 #> 
 #> Number of species: 50
+#> (maximum likelihood underestimates variances with few levels (species, 50):
+#>  use REML = TRUE if they are of interest)
 #> 
 #> Test of phylogenetic signal (H0: s2 = 0, likelihood ratio test):
 #>        LR        df        Pr 

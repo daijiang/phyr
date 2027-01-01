@@ -133,6 +133,8 @@ summary(mod_1)
 ## residual      1.2458  1.1161
 ## 
 ## Number of observations: 35; groups: sp, 7; site, 5
+## (maximum likelihood underestimates variances with few levels (sp, 7; site, 5):
+##  use REML = TRUE if they are of interest)
 ## 
 ## Fixed effects:
 ##              Value Std.Error Zscore   Pvalue    

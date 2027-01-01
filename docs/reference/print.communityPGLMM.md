@@ -59,6 +59,8 @@ print(fit, digits = 3)
 #> residual    3.260    1.81
 #> 
 #> Number of observations: 225; groups: sp, 15; site, 15
+#> (maximum likelihood underestimates variances with few levels (sp, 15):
+#>  use REML = TRUE if they are of interest)
 #> 
 #> Fixed effects:
 #>                Value Std.Error Zscore  Pvalue    
