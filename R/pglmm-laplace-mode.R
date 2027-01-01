@@ -41,6 +41,15 @@ pglmm_laplace_qmult <- function(setup) {
   Qmult
 }
 
+# Whether to use the factorization of the last iteration again in pglmm_laplace_mode(), from the
+# largest relative change of the weights since then: with at most about 3 chord steps to
+# go to the tolerance tol of the decrement (dec: the last one), which decreases with the
+# square of the error, and not if the weights more than doubled (change >= 1: the error does not
+# decrease, and the logarithm is positive)
+pglmm_laplace_chord <- function(change, dec, tol) {
+  change < 1e-8 || (change < 1 && log(tol / dec) / (2 * log(change)) < 3)
+}
+
 # Mode of the random effects and Laplace approximation of the log-likelihood
 # for the fixed effects beta (ignored with fit.beta = TRUE: b is then part of
 # the mode) and the standard deviations sd.terms (terms, then 1|obs if any). state is an
@@ -91,9 +100,7 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
     reuse <- FALSE
     if (!is.null(w.L) && !modified && dec.old < 1e-2 && all(current$w > 0)) {
       change <- max(abs(current$w / w.L - 1))
-      # (at most about 3 chord steps to go: the decrement decreases with the
-      # square of the error)
-      reuse <- change < 1e-8 || log(tol / dec.old) / (2 * log(change)) < 3
+      reuse <- pglmm_laplace_chord(change, dec.old, tol)
     }
     if (!reuse) {
       w <- current$w

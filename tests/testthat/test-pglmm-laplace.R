@@ -489,3 +489,10 @@ test_that("the derivatives of the mode and the information matrix of the optimiz
   }
 })
 
+
+test_that("the search for the mode uses a factorization again only if the steps with it converge", {
+  expect_true(pglmm_laplace_chord(1e-9, 1e-3, 1e-20))
+  expect_true(pglmm_laplace_chord(1e-3, 1e-4, 1e-20)) # 1e-4, 1e-10, 1e-16, 1e-22
+  expect_false(pglmm_laplace_chord(0.1, 1e-4, 1e-20))
+  for (change in c(0.99, 1, 1.5, 1e5)) expect_false(pglmm_laplace_chord(change, 1e-4, 1e-20))
+})
