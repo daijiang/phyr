@@ -433,7 +433,7 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
     ok <- !rows$na
     if (!is.null(object$sparse$terms[[t]]$A.levels)) {
       # a spatial term: new values of the field at the sites of newdata
-      out <- out + pglmm_field_sim_newdata(object, t, newdata, nsim, as.numeric(s2[[t]]))
+      out <- out + pglmm_field_sim_newdata(object, t, newdata, nsim, as.numeric(s2[[t]]), cov_ranef)
       next
     }
     L <- unique(newdata[ok, groups, drop = FALSE])

@@ -21,6 +21,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Changes in results
 
+* Terms of a phylogeny nested with times or a mesh (e.g. `(1 | sp__@year__)`) with a phylogeny that is not ultrametric: the standard errors of the predictions at unknown times or sites used the same variance for all the species. `simulate(newdata = )` draws values for new species of the phylogeny in these terms, which was an error.
 * `predict(gaussian.pred = "tip_rm", se.fit = TRUE)` is an error: it gave the standard errors of the ordinary predictions with the leave-one-out ones. With `allow.new.levels = TRUE`, a missing level of a grouping variable has the standard error of a new level instead of `NA`.
 * `df.residual()` of models with `bayes = TRUE` counts the estimated correlations, ranges and `rho`, as with `bayes = FALSE`.
 * `MuMIn::dredge()` of models with the argument `offset` fitted each model twice, which halved the model weights.

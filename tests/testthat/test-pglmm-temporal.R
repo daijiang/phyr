@@ -512,3 +512,27 @@ test_that("pglmm_ar1(): times from a factor are the values of its levels", {
   expect_equal(times(transform(d, year = as.character(year))), ref)
   expect_error(times(transform(d, year = factor(c("first", 2, 3, 4)))), "should be numbers")
 })
+
+test_that("species x time terms: variances at unknown times and simulations of new species, tree not ultrametric", {
+  set.seed(2)
+  years <- c(2001:2004, 2006:2010)
+  tree <- ape::rtree(13)
+  species <- tree$tip.label[-1]
+  d <- expand.grid(sp = species, year = years, stringsAsFactors = FALSE)
+  d$y <- rnorm(nrow(d)) + rnorm(nrow(d))
+  cr <- list(sp = tree, year = pglmm_ar1(~ year, data = d, group = "year", rho = 0.5))
+  m <- qpglmm(y ~ 1 + (1 | sp__@year__), d, cov_ranef = cr, s2.init = 1)
+  z <- m$sparse$terms[["1|sp__@year__"]]
+  V <- ape::vcv(tree)
+  scale <- mean(diag(V)[species])
+  # an unknown time: the variance of each species
+  rows <- pglmm_field_term_rows(m, z, data.frame(sp = species, year = "unknown"), new.species = TRUE, cov_ranef = cr)
+  expect_false(any(rows$known))
+  expect_equal(rows$var, unname(diag(V)[species] / scale))
+  # new values for a species that is not in the fit, with one that is: their covariances
+  nd <- data.frame(sp = tree$tip.label[c(1, 2, 1, 2)], year = c(2003, 2003, 2004, 2004))
+  sim <- pglmm_field_sim_newdata(m, "1|sp__@year__", nd, 40000, s2 = 2, cov_ranef = cr)
+  expected <- 2 * V[nd$sp, nd$sp] / scale * 0.5^abs(outer(nd$year, nd$year, "-"))
+  expect_equal(cov(t(sim)), unname(expected), tolerance = 0.03)
+  expect_equal(dim(simulate(m, 3, newdata = nd, re.form = NA, cov_ranef = cr)), c(4L, 3L))
+})

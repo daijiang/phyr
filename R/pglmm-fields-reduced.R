@@ -274,6 +274,17 @@ pglmm_field_term_rows <- function(object, z, newdata, new.species = FALSE, cov_r
     var[use] <- pglmm_field_location_var(object, z, z$group[3 - v], other$A[use, , drop = FALSE])
     if (any(known[use])) var[use] <- var[use] * ifelse(known[use], rows[[v]]$cond.var[use], 1)
   }
+  # (an unknown site or time: the variance of the species, which is not one for all of them
+  # with a phylogeny that is not ultrametric)
+  for (v in which(phy & !vapply(z$col.labels[1:2], is.null, TRUE))) {
+    g <- z$group[v]
+    use <- which(!rows[[3 - v]]$known & !is.na(newdata[[g]]))
+    if (!length(use)) next
+    C <- pglmm_predict_cov_new(object, cov_ranef, g)
+    sp <- as.character(newdata[[g]][use])
+    in.C <- sp %in% rownames(C)
+    var[use[in.C]] <- diag(C)[sp[in.C]] * pglmm_new_level_scale(object, z$name, C, g, TRUE)
+  }
   list(A = as(row_kronecker(rows[[1]]$A, rows[[2]]$A), "CsparseMatrix"), known = known, var = var)
 }
 

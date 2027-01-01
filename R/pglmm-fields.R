@@ -1033,10 +1033,10 @@ pglmm_field_natural_of_s <- function(what, s, unit = 1) {
 # rows of newdata: the values of the columns of the term (e.g. the nodes of
 # the mesh) are drawn from N(0, Q^-1) at the estimates (the field's sample()),
 # and those of the rows of newdata are their combinations
-# (pglmm_field_term_rows())
-pglmm_field_sim_newdata <- function(object, term_name, newdata, nsim, s2) {
+# (pglmm_field_term_rows(), also for new species of the phylogeny)
+pglmm_field_sim_newdata <- function(object, term_name, newdata, nsim, s2, cov_ranef = NULL) {
   term <- object$sparse$terms[[term_name]]
-  rows <- pglmm_field_term_rows(object, term, newdata)
+  rows <- pglmm_field_term_rows(object, term, newdata, new.species = TRUE, cov_ranef = cov_ranef)
   miss <- !rows$known & stats::complete.cases(newdata[term$group])
   if (any(miss)) {
     msg <- pglmm_field_rows_msg(object, term, newdata, miss)
@@ -1046,7 +1046,12 @@ pglmm_field_sim_newdata <- function(object, term_name, newdata, nsim, s2) {
   }
   f <- Filter(function(f) f$name == term_name, object$sparse$fields)[[1]]
   field <- pglmm_field_fit_terms(object)[[term_name]]$field
-  out <- sqrt(s2) * as.matrix(rows$A %*% field$sample(f$par, nsim))
+  out <- as.matrix(rows$A %*% field$sample(f$par, nsim))
+  # (new species of the phylogeny: the part given by the species of the fit, above, and the rest)
+  if (isTRUE(term$nested) && any(rows$known & rows$var > 0)) {
+    out <- out + pglmm_field_draw_new_species(object, term, newdata, cov_ranef, nsim)
+  }
+  out <- sqrt(s2) * out
   lhs <- object$re_terms[[term_name]]$lhs
   if (!is.null(lhs) && lhs != "1") out <- out * as.numeric(newdata[[lhs]])
   out
