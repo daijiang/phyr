@@ -492,6 +492,8 @@ test_that("bayes = TRUE: differences of marginal likelihoods do not depend on th
   for (prior in c("pc.prior.auto", "inla.default")) {
     ll <- vapply(c(1, limit), function(k) c(logLik.of(y ~ x + (1 | g), k, prior = prior), logLik.of(y ~ 1 + (1 | g), k, prior = prior)), c(0, 0))
     expect_lt(abs(diff(ll[1, ] - ll[2, ])), 0.05)
+    # (and the log-likelihood follows the units, here by a power of ten; flat prior of the intercept)
+    expect_equal(logLik.of(y ~ x + (1 | g), 1000, prior = prior) + 119 * log(1000), ll[1, 1], tolerance = 1e-4)
   }
 })
 

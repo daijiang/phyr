@@ -190,6 +190,9 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   if (!is.null(argus$quantiles)) argus$quantiles <- sort(unique(c(argus$quantiles, 0.025, 0.5, 0.975)))
   out <- if (any(is.cor)) pglmm_bayes_cor_inla(argus) else do.call(INLA::inla, argus)
   if (any(is.cor)) out <- pglmm_bayes_cor_results(out, sparse_terms)
+  if (family == "gaussian" && !length(pglmm_bayes_in_units(bayes_options))) {
+    out$mlik <- out$mlik + pglmm_bayes_mlik_shift(out, Y, y.scale)
+  }
   if (y.scale != 1) {
     out <- pglmm_bayes_unscale(out, y.scale, n = sum(!is.na(Y)),
                                n.flat = sum(pglmm_bayes_fixed_prec(X, Y, base_family) == 0))
@@ -417,10 +420,7 @@ pglmm_bayes_y_scale <- function(family, formula, data, prior.weights, bayes_opti
   s <- max(stats::sigma(lmod), 1e-6 * stats::sd(y), na.rm = TRUE)
   if (!is.finite(s) || s <= 0) return(1)
   s <- 10^round(log10(s))
-  fixed <- bayes_options$control.fixed
-  in.units <- c("control.family", "control.mode", "control.lincomb", "lincomb")
-  given <- c(intersect(in.units, names(bayes_options)),
-             if (any(grepl("^(prec|mean)", names(fixed)))) "control.fixed")
+  given <- pglmm_bayes_in_units(bayes_options)
   if (s != 1 && length(given)) {
     phyr_inform("The response is given to INLA in its units, as bayes_options has ", paste(given, collapse = " and "),
                 ". INLA can be inaccurate when the residual standard deviation is far from 1 (here about ",
@@ -428,6 +428,29 @@ pglmm_bayes_y_scale <- function(family, formula, data, prior.weights, bayes_opti
     return(1)
   }
   s
+}
+
+# The elements of bayes_options with priors or values in the units of the response
+pglmm_bayes_in_units <- function(bayes_options) {
+  c(intersect(c("control.family", "control.mode", "control.lincomb", "lincomb"), names(bayes_options)),
+    if (any(grepl("^(prec|mean)", names(bayes_options$control.fixed)))) "control.fixed")
+}
+
+# What to add to the marginal log-likelihood of a gaussian model whose response Y was divided by s:
+# the log-gamma priors of precisions (INLA's default for the residual one) are almost
+# flat, and their densities in the units of the response are s^2 times (per unit
+# of shape) those given to INLA. As s depends on the fixed effects, the marginal likelihoods of
+# two models could differ by log(100) from this alone: they are those with the
+# priors for the response divided by the power of ten closest to its standard deviation, the
+# same for all the models of a response, and for all its units
+pglmm_bayes_mlik_shift <- function(out, Y, s) {
+  reference <- 10^round(log10(stats::sd(Y, na.rm = TRUE)))
+  if (!is.finite(reference) || reference <= 0) return(0)
+  hyper <- c(lapply(out$all.hyper$family, `[[`, "hyper"), lapply(out$all.hyper$random, `[[`, "hyper"))
+  shape <- vapply(unlist(hyper, recursive = FALSE), function(h) {
+    if (identical(as.character(h$short.name), "prec") && identical(as.character(h$prior), "loggamma") && !isTRUE(as.logical(h$fixed))) h$param[1] else 0
+  }, 1)
+  2 * sum(shape) * log(reference / s)
 }
 
 # The results of INLA (out) for the response divided by s, in the units of the
@@ -522,16 +545,6 @@ pglmm_bayes_unscale <- function(out, s, n, n.flat) {
 
   # the densities of the observations
   out$mlik <- out$mlik - (n - n.flat) * log(s)
-  # the log-gamma priors of precisions (INLA's default for the residual one), almost flat in the
-  # precision: given for the response divided by s, their densities are s^2 times (per unit of
-  # shape) those of the same priors in the units of the response. As s depends on the fixed
-  # effects, the marginal likelihoods of two models could differ by log(100) from this
-  # alone: they are those with the priors in the units of the response
-  hyper <- c(lapply(out$all.hyper$family, `[[`, "hyper"), lapply(out$all.hyper$random, `[[`, "hyper"))
-  shape <- vapply(unlist(hyper, recursive = FALSE), function(h) {
-    if (identical(as.character(h$short.name), "prec") && identical(as.character(h$prior), "loggamma") && !isTRUE(as.logical(h$fixed))) h$param[1] else 0
-  }, 1)
-  out$mlik <- out$mlik - 2 * sum(shape) * log(s)
   for (k in c("dic", "mean.deviance", "deviance.mean", "family.dic")) {
     if (!is.null(out$dic[[k]])) out$dic[[k]] <- out$dic[[k]] + 2 * n * log(s)
   }
