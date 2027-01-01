@@ -165,7 +165,9 @@ of a fitted model, to check the distribution, dispersion and other
 assumptions of the model. <code><a href="https://florianhartig.github.io/DHARMa/reference/simulateResiduals.html" class="external-link">DHARMa::simulateResiduals()</a></code> works with models
 fitted by <code><a href="pglmm.html">pglmm()</a></code> with <code>bayes = FALSE</code> (all families), through
 <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code>, <code><a href="https://rdrr.io/r/stats/model.frame.html" class="external-link">model.frame()</a></code>, <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">family()</a></code> and <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>; the simulations
-are conditional on the estimated random effects (<code>re.form = NULL</code>). DHARMa
+are conditional on the estimated random effects (<code>re.form = NULL</code>), or with
+<code>simulateREs = "unconditional"</code> (DHARMa &gt;= 0.5.0) or <code>re.form = NA</code>, with new values of them. <code>refit = TRUE</code> refits the
+model to each simulated data set (not for models fitted with <code>random.effects</code>). DHARMa
 warns that the class of the model is not among those it supports (a fixed
 list in DHARMa); the residuals are nevertheless correct (we checked the
 observed responses, the simulations, and the tests of uniformity and

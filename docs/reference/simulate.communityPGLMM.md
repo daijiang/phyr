@@ -136,7 +136,10 @@ works with models fitted by
 [`model.frame()`](https://rdrr.io/r/stats/model.frame.html),
 [`family()`](https://rdrr.io/r/stats/family.html) and
 [`predict()`](https://rdrr.io/r/stats/predict.html); the simulations are
-conditional on the estimated random effects (`re.form = NULL`). DHARMa
+conditional on the estimated random effects (`re.form = NULL`), or with
+`simulateREs = "unconditional"` (DHARMa \>= 0.5.0) or `re.form = NA`,
+with new values of them. `refit = TRUE` refits the model to each
+simulated data set (not for models fitted with `random.effects`). DHARMa
 warns that the class of the model is not among those it supports (a
 fixed list in DHARMa); the residuals are nevertheless correct (we
 checked the observed responses, the simulations, and the tests of

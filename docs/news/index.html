@@ -107,6 +107,8 @@
 <li>
 <code>pglmm_ar1(~ year, data, group)</code> with <code>year</code> a factor used the codes of its levels (1, 2, 3, …) instead of the years, so that gaps between years were ignored.</li>
 <li>Deviance residuals of zero-inflated, ordered beta and beta models could have the wrong sign for responses between the mean of the response and the mean of the saturated model (e.g. counts between <code>(1 - zi) * mu</code> and <code>mu</code>).</li>
+<li>
+<code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code> of models of <code>family = "betabinomial"</code> without overdispersion (<code>phi</code> estimated as <code>Inf</code>) used a probability of 0.5 for all the observations, also in <code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> and DHARMa residuals.</li>
 <li>Models of <code>family = "betabinomial"</code> with numbers of trials that are not exact integers because of rounding errors (e.g. <code>0.29 * 100</code>, which is slightly below 29) had a wrong log-likelihood. Such numbers are rounded, and other numbers of trials that are not integers are an error for all the binomial families. Factor responses work with zero-inflated binomial models.</li>
 <li>
 <code><a href="../reference/cor_phylo.html">cor_phylo()</a></code> with species separated by very short branches (about 1e-9 or less of the height of the phylogeny, e.g. branches of length zero replaced by a tiny value): the optimizer could stop far from the maximum of the likelihood with a convergence code of 0, with wrong correlations (e.g. 0.28 instead of 0.80), or return its starting values with a log-likelihood of -1e10. The default of <code>rcond_threshold</code> is now <code>1e-16</code> (it was <code>1e-10</code>), and it is an error if the likelihood cannot be calculated. Infinite values, variates or covariates that are linear combinations of others, and tips joined by branches of length zero give clear errors, and the names of variables can have spaces.</li>
@@ -199,7 +201,7 @@
 <li>With <code>ncores &gt; 1</code>, on macOS and Windows, the R sessions started for the call use the libraries (<code><a href="https://rdrr.io/r/base/libPaths.html" class="external-link">.libPaths()</a></code>) of the current one; they could use another installed version of phyr. There is a warning if they still do.</li>
 <li>
 <code><a href="../reference/pglmm_heterogeneity.html">pglmm_heterogeneity()</a></code>, and the heterogeneity in <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code>, for models with <code>samp_var</code> and random slopes: the variance of a slope was multiplied twice by the mean square of its covariate, so that its variance, <code>I2</code> and <code>share</code> (and those of the other terms) depended on the units of the covariate. The fits themselves are not affected.</li>
-<li>DHARMa works with models fitted with <code>na.action = na.exclude</code>.</li>
+<li>DHARMa works with models fitted with <code>na.action = na.exclude</code>, and <code>DHARMa::simulateResiduals(simulateREs = "unconditional")</code> simulates new values of the random effects (this argument of DHARMa 0.5.0 was ignored). <code>refit = TRUE</code> works too.</li>
 <li>
 <code>phylo_signal(method = "K")</code>: randomizations with the same K as the data up to rounding errors are counted as ties, e.g. all of them for a star phylogeny (P = 1).</li>
 <li>

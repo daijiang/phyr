@@ -216,9 +216,9 @@ if (requireNamespace("INLA", quietly = TRUE)) {
 #> 
 #> Random effects:
 #>        Variance Std.Dev  lower.CI upper.CI
-#> 1|sp    0.01082  0.1040 0.0001219  0.05917
-#> 1|sp__  0.02219  0.1490 0.0002624  0.12735
-#> 1|site  0.24442  0.4944 0.0644030  0.67652
+#> 1|sp    0.01082  0.1040 0.0001219  0.05918
+#> 1|sp__  0.02220  0.1490 0.0002626  0.12738
+#> 1|site  0.24442  0.4944 0.0644014  0.67652
 #> 1|obs   0.02618  0.1618 0.0004221  0.12296
 #> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 

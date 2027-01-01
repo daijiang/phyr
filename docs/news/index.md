@@ -182,6 +182,11 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   could have the wrong sign for responses between the mean of the
   response and the mean of the saturated model (e.g. counts between
   `(1 - zi) * mu` and `mu`).
+- [`simulate()`](https://rdrr.io/r/stats/simulate.html) of models of
+  `family = "betabinomial"` without overdispersion (`phi` estimated as
+  `Inf`) used a probability of 0.5 for all the observations, also in
+  [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  and DHARMa residuals.
 - Models of `family = "betabinomial"` with numbers of trials that are
   not exact integers because of rounding errors (e.g. `0.29 * 100`,
   which is slightly below 29) had a wrong log-likelihood. Such numbers
@@ -499,7 +504,10 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   twice by the mean square of its covariate, so that its variance, `I2`
   and `share` (and those of the other terms) depended on the units of
   the covariate. The fits themselves are not affected.
-- DHARMa works with models fitted with `na.action = na.exclude`.
+- DHARMa works with models fitted with `na.action = na.exclude`, and
+  `DHARMa::simulateResiduals(simulateREs = "unconditional")` simulates
+  new values of the random effects (this argument of DHARMa 0.5.0 was
+  ignored). `refit = TRUE` works too.
 - `phylo_signal(method = "K")`: randomizations with the same K as the
   data up to rounding errors are counted as ties, e.g. all of them for a
   star phylogeny (P = 1).
