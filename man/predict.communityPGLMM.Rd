@@ -40,7 +40,8 @@ of the response, the inverse link of the linear predictor, times
 \eqn{1 - zi}{1 - zi} for the zero-inflated families). For zero-inflated
 models, as \code{glmmTMB}: \code{"conditional"}, the mean of the count (or
 binomial) distribution, without the zero inflation (the inverse link of
-the linear predictor; for other models, the same as \code{"response"}),
+the linear predictor; for ordered beta models, the mean of the beta distribution, i.e. of the
+responses between 0 and 1; for other models, the same as \code{"response"}),
 \code{"zprob"}, the probability of zero inflation \code{zi}, and \code{"zlink"}, its
 logit (these two do not depend on \code{re.form}; with \code{bayes = TRUE}, for
 models with covariates in \code{ziformula}).}

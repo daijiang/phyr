@@ -50,7 +50,8 @@ nested groups, or a phylogenetic term and its non-phylogenetic partner), the
 weights differ (e.g. 0.40 instead of 0.25 for a statistic of 0 with two terms), and the
 p-value is approximate; \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}} does not need them. The correlation of an intercept and a slope, \code{(1 + x | sp)}, is not defined when one
 of the two variances is zero, and is tested with it: one more degree of freedom
-(for one term, the mixture of 1 and 2 degrees of freedom of Stram and Lee 1994).
+(for one term, the mixture of 1 and 2 degrees of freedom of Stram and Lee 1994). The test of both the
+intercept and the slope together is conservative (about 1\% of rejections at the 5\% level in simulations).
 
 For the families other than gaussian, fitted with \code{method = "Laplace"} (the
 default), the

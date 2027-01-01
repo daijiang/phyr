@@ -512,7 +512,8 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   \eqn{1 - zi}{1 - zi} for the zero-inflated families). For zero-inflated
 #'   models, as `glmmTMB`: `"conditional"`, the mean of the count (or
 #'   binomial) distribution, without the zero inflation (the inverse link of
-#'   the linear predictor; for other models, the same as `"response"`),
+#'   the linear predictor; for ordered beta models, the mean of the beta distribution, i.e. of the
+#'   responses between 0 and 1; for other models, the same as `"response"`),
 #'   `"zprob"`, the probability of zero inflation `zi`, and `"zlink"`, its
 #'   logit (these two do not depend on `re.form`; with `bayes = TRUE`, for
 #'   models with covariates in `ziformula`).

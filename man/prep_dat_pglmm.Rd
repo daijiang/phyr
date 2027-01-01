@@ -55,6 +55,9 @@ Non-linear effects of a covariate are fixed effects such as \code{poly(x, 2)} or
 \code{splines::ns(x, 3)} (a natural spline); the smooth terms \code{s(x)} of mgcv are not
 available.
 
+Nested random slopes, e.g. \code{(x|sp@site)} and \code{(x|sp__@site)}, are only available with
+\code{bayes = TRUE}.
+
 Grouping factors are columns of \code{data}. Their interactions as in \code{lme4},
 e.g. \code{(1|sp:site)}, are fitted as the nested terms \code{(1|sp@site)}, and
 \code{(1|site/sp)} as \code{(1|site) + (1|sp@site)}. With more than two grouping
