@@ -358,3 +358,19 @@ test_that("a single repulsion = TRUE inverts the phylogenies of species only", {
   fit <- function(...) quiet(pglmm(y ~ 1 + (1 | sp__@site__), d, cov_ranef = list(sp = tr, site = ts), ...))
   expect_equal(fit(repulsion = TRUE, sparse = TRUE)$logLik, fit(repulsion = TRUE)$logLik, tolerance = 1e-4)
 })
+
+test_that("pglmm_matrix_structure(): the R code, and models with nested terms only", {
+  s <- sim_pglmm_data(nsp = 6, nsite = 5)
+  re <- list(sp = s$phy)
+  V.sp <- ape::vcv(s$phy)
+  V.sp <- V.sp / mean(diag(V.sp)) # (standardize_cov = "diag")
+  sp <- as.character(s$d$sp)
+  site <- as.character(s$d$site)
+  V.nested <- V.sp[sp, sp] * outer(site, site, "==")
+  for (cpp in c(TRUE, FALSE)) {
+    V <- pglmm_matrix_structure(y ~ 1 + (1 | sp__@site), s$d, "gaussian", re, cpp = cpp)
+    expect_equal(unname(as.matrix(V)), unname(V.nested))
+    V <- pglmm_matrix_structure(y ~ 1 + (1 | site) + (1 | sp__@site), s$d, "gaussian", re, ss = c(1, 2), cpp = cpp)
+    expect_equal(unname(as.matrix(V)), unname(outer(site, site, "==") + 4 * V.nested))
+  }
+})

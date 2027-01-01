@@ -148,7 +148,8 @@ elements (repulsion for sp and repulsion for site). Therefore, if your nested te
 \code{(1|sp__@site) + (1|sp@site__) + (1|sp__@site__)}, then you should set the
 repulsion to be something like \code{c(TRUE, FALSE, TRUE, TRUE)} (length of 4).}
 
-\item{ss}{Which of the \code{random.effects} to produce.}
+\item{ss}{Standard deviation of the random terms: one value for all of them, or one per term in the
+order of the terms of \code{\link[=prep_dat_pglmm]{prep_dat_pglmm()}}.}
 
 \item{cpp}{Whether to use C++ function for optim. Default is TRUE. Only used by the dense
 code (\code{sparse = FALSE}, which is the default only for models that the sparse code does

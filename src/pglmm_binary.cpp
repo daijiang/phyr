@@ -49,7 +49,10 @@ arma::sp_mat pglmm_V(NumericVector par, const arma::sp_mat& Zt,
   }
   arma::mat iW;
   if(missing_mu){
-    iW = mat(Zt.n_cols, Zt.n_cols, fill::zeros);
+    // (without non-nested terms, Zt is empty)
+    uword n_obs = Zt.n_cols;
+    if(q_nn == 0 && q_Nested > 0) n_obs = as<sp_mat>(nested[0]).n_rows;
+    iW = mat(n_obs, n_obs, fill::zeros);
   } else {
     arma::vec pq = 1.0/(totalSize % mu % (1 - mu));
     if(family == "binomial") iW = diagmat(pq);

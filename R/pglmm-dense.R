@@ -1004,7 +1004,7 @@ pglmm.V <- function(par, Zt, St, mu, nested, family, size) {
   q.Nested <- par.split$q.Nested
 
   if (missing(mu)) {
-    iW <- 0 * diag(ncol(Zt))
+    iW <- diag(0, if (is.null(Zt)) nrow(nested[[1]]) else ncol(Zt))
   } else {
     if (family == "binomial") iW <- diag(as.vector(1 / (size * mu * (1 - mu))))
     if (family == "poisson") iW <- diag(as.vector(1 / mu))
@@ -1055,7 +1055,8 @@ pglmm_phylo_only_re <- function(random.effects, terms) {
 #'
 #' \code{pglmm_matrix_structure} produces the entire
 #' covariance matrix structure (V) when you specify random effects.
-#' @param ss Which of the \code{random.effects} to produce.
+#' @param ss Standard deviation of the random terms: one value for all of them, or one per term in the
+#'   order of the terms of [prep_dat_pglmm()].
 #' @rdname pglmm-matrix-structure
 #' @inheritParams pglmm
 #' @inheritParams pglmm_control
@@ -1085,10 +1086,11 @@ pglmm_matrix_structure <- function(formula, data = list(), family = "binomial",
   Zt <- design$Zt
   nested <- design$nested
   size <- design$size
-  # p <- ncol(X)
-  # n <- nrow(X)
 
   if (cpp) {
+    # (only nested terms)
+    if (is.null(St)) St <- as(matrix(0, 0, 0), "sparseMatrix")
+    if (is.null(Zt)) Zt <- as(matrix(0, 0, 0), "sparseMatrix")
     V <- pglmm_V(
       par = array(ss, c(1, length(random.effects))),
       Zt = Zt, mu = matrix(0, nrow(X), 1), St = St,
@@ -1098,7 +1100,7 @@ pglmm_matrix_structure <- function(formula, data = list(), family = "binomial",
   } else {
     V <- pglmm.V(
       par = array(ss, c(1, length(random.effects))),
-      Zt = Zt, St = St, nested = nested, family, size
+      Zt = Zt, St = St, nested = nested, family = family, size = size
     )
   }
 
