@@ -138,7 +138,7 @@ proper_formula <- function(formula, arg, data) {
   if (length(var_names) < min_vars) em("should have >=", min_vars, "variables")
   
   for (v in var_names) {
-    vv <- eval(parse(text = v), data)
+    vv <- eval(as.name(v), data)
     if (arg %in% c("variates", "covariates", "meas_errors")) {
       if (!inherits(vv, c("integer", "numeric"))) {
         em("should point to only numeric or integer variables")
@@ -148,7 +148,7 @@ proper_formula <- function(formula, arg, data) {
   }
   
   if (arg == "species") {
-    mmat <- paste(eval(parse(text = var_names[1]), data))
+    mmat <- paste(eval(as.name(var_names[1]), data))
   } else {
     mmat <- model.matrix(formula, data)
     if ("(Intercept)" %in% colnames(mmat)) {
@@ -156,6 +156,8 @@ proper_formula <- function(formula, arg, data) {
     }
     attr(mmat, "assign") <- NULL
     rownames(mmat) <- NULL
+    # (names with spaces are in backticks in model.matrix())
+    if (!is.null(colnames(mmat))) colnames(mmat) <- gsub("^`([^`]*)`$", "\\1", colnames(mmat))
     if (max_vars == 1) dim(mmat) <- NULL
   }
   
@@ -402,15 +404,39 @@ extract_meas_errors <- function(meas_errors, phy_order, variate_names, data) {
 }
 
 
-#' Get row names for output based on variate names and list of covariate(s).
-#'
-#' @inheritParams variate_names process_cov_me_list
-#' @inheritParams U cor_phylo_cpp
-#'
-#' @return A vector of row names.
-#' 
-#' @noRd
-#'
+# Input with which the model cannot be fitted, with errors that say what is wrong: infinite values,
+# variates or covariates that are linear combinations of others, and covariance matrices of the
+# phylogeny (tree: from a phylogeny) that are singular, e.g. with tips joined by branches of length zero
+cp_check_input <- function(X, U, M, Vphy, tree) {
+  if (any(!is.finite(X)) || any(!is.finite(M)) || any(!is.finite(unlist(U)))) {
+    phyr_abort("In `cor_phylo`, the variates, covariates and measurement errors must not have infinite values ",
+               "(e.g. log(0)).")
+  }
+  # the names of the columns of Z that are linear combinations of the previous ones and a constant
+  aliased <- function(Z) {
+    qr.Z <- qr(cbind(1, scale(Z)))
+    if (qr.Z$rank > ncol(Z)) return(NULL)
+    colnames(Z)[qr.Z$pivot[(qr.Z$rank + 1):(ncol(Z) + 1)] - 1]
+  }
+  bad <- aliased(X)
+  if (length(bad)) {
+    phyr_abort("In `cor_phylo`, the variates must not be linear combinations of each other (e.g. the same variate ",
+               "twice, or in two units): remove ", paste(bad, collapse = ", "), ".")
+  }
+  for (i in seq_along(U)) {
+    bad <- if (!cp_no_covariates(U[[i]])) aliased(U[[i]])
+    if (length(bad)) {
+      phyr_abort("In `cor_phylo`, the covariates of ", names(U)[i], " must not be linear combinations of each other: ",
+                 "remove ", paste(bad, collapse = ", "), ".")
+    }
+  }
+  # (species separated by tiny branches are fine: only matrices that are singular up to rounding)
+  if (!pglmm_is_pd(Vphy, tol = 1e-15)) {
+    phyr_abort(pglmm_cov_problem(Vphy, "`phy`", tree = tree))
+  }
+  invisible(NULL)
+}
+
 # A variate without covariates has a column of zeros without a name.
 cp_no_covariates <- function(u) {
   ncol(u) == 1 && is.null(colnames(u)) && all(u == 0)
@@ -436,6 +462,15 @@ cp_drop_constant_covariates <- function(U) {
   U
 }
 
+#' Get row names for output based on variate names and list of covariate(s).
+#'
+#' @inheritParams variate_names process_cov_me_list
+#' @inheritParams U cor_phylo_cpp
+#'
+#' @return A vector of row names.
+#' 
+#' @noRd
+#'
 cp_get_row_names <- function(variate_names, U) {
   
   cov_names <- lapply(U, colnames)
@@ -676,7 +711,9 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'   convert it to a variance-covariance matrix assuming Brownian motion evolution.
 #'   We will also standardize all var-cov matrices to have determinant of one.
 #'   Species of the phylogeny (or rows and columns of the matrix) without data are dropped,
-#'   with a message.
+#'   with a message. The root of a phylogeny is then the common ancestor of the species
+#'   with data, and the intercepts are the values there, while a matrix keeps the original root: the
+#'   standard errors of the intercepts can differ.
 #' @param covariates A list specifying covariate(s) for each variate.
 #'   The list can contain only two-sided formulas or matrices.
 #'   Formulas should be of the typical form: `y ~ x1 + x2` or `y ~ x1 * x2`.
@@ -752,8 +789,10 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'   matrices inside the log likelihood function. 
 #'   Increasing this threshold makes the optimization process more strongly
 #'   "bounce away" from badly conditioned matrices and can help with convergence
-#'   and with estimates that are nonsensical.
-#'   Defaults to `1e-10`.
+#'   and with estimates that are nonsensical. With species separated by tiny branches, the
+#'   matrices at the maximum of the likelihood are badly conditioned themselves, and a threshold
+#'   above their values stops the optimizer far from it.
+#'   Defaults to `1e-16` (`1e-10` in earlier versions).
 #' @param boot Number of parametric bootstrap replicates. Defaults to `0`.
 #' @param keep_boots Character specifying when to output data (convergence codes
 #'   and simulated variate data) from bootstrap replicates.
@@ -900,7 +939,7 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'           restart = TRUE,
 #'           sann_options = NULL,
 #'           verbose = FALSE,
-#'           rcond_threshold = 1e-10,
+#'           rcond_threshold = 1e-16,
 #'           boot = 0,
 #'           keep_boots = c("fail", "none", "all"),
 #'           ncores = getOption("phyr.ncores", 1L))
@@ -922,7 +961,7 @@ cor_phylo <- function(variates,
                       restart = TRUE,
                       sann_options = NULL,
                       verbose = FALSE,
-                      rcond_threshold = 1e-10,
+                      rcond_threshold = 1e-16,
                       boot = 0,
                       keep_boots = c("fail", "none", "all"),
                       ncores = getOption("phyr.ncores", 1L)) {
@@ -1009,7 +1048,7 @@ cor_phylo <- function(variates,
     phyr_abort("In `cor_phylo`, the measurement errors (standard errors) must not be negative.")
   }
   U <- cp_drop_constant_covariates(U)
-
+  cp_check_input(X, U, M, Vphy, inherits(phy, "phylo"))
 
   # `cor_phylo_cpp` returns a list with the following objects:
   # corrs, d, B, (previously B, B_se, B_zscore, and B_pvalue),

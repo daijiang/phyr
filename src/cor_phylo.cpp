@@ -403,7 +403,7 @@ void fit_cor_phylo_R(LogLikInfo& ll_info,
                      const std::string& method,
                      const std::vector<double>& sann) {
   
-  Rcpp::Environment stats("package:stats"); 
+  Rcpp::Environment stats = Rcpp::Environment::namespace_env("stats"); 
   Rcpp::Function optim = stats["optim"];
   
   Rcpp::Environment phyr_pkg = Rcpp::Environment::namespace_env("phyr");
@@ -872,6 +872,13 @@ List cor_phylo_cpp(const arma::mat& X,
   // `stats::optim`, the others nlopt)
   fit_cor_phylo(ll_info, rel_tol, max_iter, method, sann, restart);
   
+  // (the likelihood could not be evaluated at any point)
+  if (!(ll_info.LL < MAX_RETURN)) {
+    stop("In `cor_phylo`, the likelihood could not be calculated: the covariance matrix of the species is "
+         "(almost) singular, e.g. with species separated by very short branches. Give `meas_errors`, "
+         "drop one of these species, or give a lower `rcond_threshold`.");
+  }
+  
   // Retrieve output from `ll_info` object and convert to list
   // Also do bootstrapping if desired
   List output = cp_get_output(X, U, M, ll_info);
@@ -947,6 +954,9 @@ List one_boot_cpp(const arma::vec& rnd_vec,
   
   // Do the fitting
   fit_cor_phylo(ll_info_new, rel_tol, max_iter, method, sann, restart);
+  
+  // (the likelihood could not be evaluated at any point: not a fit)
+  if (!(ll_info_new.LL < MAX_RETURN) && ll_info_new.convcode == 0) ll_info_new.convcode = 2;
   
   // Primary output objects:
   arma::mat new_corrs;

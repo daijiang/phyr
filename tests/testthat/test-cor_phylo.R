@@ -832,3 +832,69 @@ test_that("bootstrap replicates with simulated annealing do not depend on the nu
   }
   expect_equal(fit(1), fit(2), tolerance = 1e-8)
 })
+
+test_that("cor_phylo() reaches the optimum with species separated by very short branches", {
+  # two sister species separated by a branch of length v: the matrices at the optimum are badly conditioned,
+  # and the fits stopped far from it (logLik = -1e10 at worst), with convcode 0
+  for (v in c(1e-10, 1e-12)) {
+    for (seed in c(101, 106, 108)) {
+      set.seed(seed)
+      phy <- ape::rcoal(40)
+      node <- which(tabulate(phy$edge[phy$edge[, 2] <= 40, 1]) == 2)[1]
+      sisters <- which(phy$edge[, 1] == node)
+      above <- which(phy$edge[, 2] == node)
+      phy$edge.length[above] <- phy$edge.length[above] + phy$edge.length[sisters[1]] - v
+      phy$edge.length[sisters] <- v
+      z <- t(chol(ape::vcv(phy) + diag(1e-14, 40))) %*% matrix(rnorm(80), 40) %*% chol(matrix(c(1, 0.8, 0.8, 1), 2))
+      d <- data.frame(sp = phy$tip.label, a = z[, 1], b = z[, 2])
+      fit <- cor_phylo(~ a + b, species = ~sp, data = d, phy = phy)
+      # the correlation of the independent contrasts, and the likelihood of brownian motion (d = 1), which
+      # that of the fit cannot be much below
+      contrasts <- cbind(ape::pic(z[, 1], phy), ape::pic(z[, 2], phy))
+      R <- crossprod(contrasts)
+      expect_lt(abs(fit$corrs[1, 2] - cov2cor(R)[1, 2]), 0.1)
+      V <- kronecker(R / 39, ape::vcv(phy))
+      X <- kronecker(diag(2), rep(1, 40))
+      V.inv <- solve(V, tol = 0)
+      e <- as.vector(z) - X %*% solve(t(X) %*% V.inv %*% X, t(X) %*% V.inv %*% as.vector(z))
+      logLik.BM <- -0.5 * (78 * log(2 * pi) + determinant(V)$modulus[1] + sum(e * (V.inv %*% e)) +
+                             determinant(t(X) %*% V.inv %*% X)$modulus[1])
+      expect_gt(fit$logLik, logLik.BM - 0.5)
+    }
+  }
+})
+
+test_that("cor_phylo(): input that cannot be fitted gives clear errors", {
+  set.seed(2)
+  phy <- ape::rcoal(20)
+  d <- data.frame(sp = phy$tip.label, a = rnorm(20), b = rnorm(20), x = rnorm(20), se = 0.2)
+  d$x2 <- 2 * d$x + 1
+  d$a2 <- 3 * d$a
+  fit <- function(...) cor_phylo(..., species = ~sp, data = d)
+  expect_error(fit(~ a + b, covariates = list(a ~ x + x2), phy = phy), "covariates of a .*linear combinations.* x2")
+  expect_error(fit(~ a + b + a2, phy = phy), "variates must not be linear combinations.* a2")
+  d.inf <- d
+  d.inf$a[3] <- Inf
+  expect_error(cor_phylo(~ a + b, species = ~sp, data = d.inf, phy = phy), "infinite")
+  V <- ape::vcv(phy)
+  V[1, 2] <- V[2, 1] <- 5
+  expect_error(fit(~ a + b, phy = V), "not positive definite")
+  zero <- phy
+  node <- which(tabulate(zero$edge[zero$edge[, 2] <= 20, 1]) == 2)[1]
+  zero$edge.length[zero$edge[, 1] == node] <- 0
+  expect_error(fit(~ a + b, phy = zero, meas_errors = list(a ~ se)), "branches of length zero")
+  # a threshold that no matrix passes
+  expect_error(fit(~ a + b, phy = phy, rcond_threshold = 1), "likelihood could not be calculated")
+})
+
+test_that("cor_phylo(): names with spaces", {
+  set.seed(3)
+  phy <- ape::rcoal(20)
+  d <- data.frame(sp = phy$tip.label, a = rnorm(20), b = rnorm(20), x = rnorm(20))
+  ref <- cor_phylo(~ a + b, species = ~sp, data = d, phy = phy, covariates = list(a ~ x))
+  names(d) <- c("the species", "body mass", "b", "x 1")
+  fit <- cor_phylo(~ `body mass` + b, species = ~`the species`, data = d, phy = phy, covariates = list(`body mass` ~ `x 1`))
+  expect_equal(unname(fit$corrs), unname(ref$corrs))
+  expect_equal(unname(fit$B), unname(ref$B))
+  expect_equal(colnames(fit$corrs), c("body mass", "b"))
+})
