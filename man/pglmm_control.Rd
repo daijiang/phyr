@@ -145,7 +145,8 @@ when doing a Bayesian PGLMM? Ignored if \code{bayes = FALSE}.}
 names correspond to parameters in the \code{inla} function. One special option is \code{diagonal}: if an
 element in the list is named \code{diagonal}, INLA adds its value to the diagonal of every random-effects
 precision matrix, which can help with numerical stability when the model is ill-conditioned (try
-\code{list(diagonal = 1e-4)} if you see many warnings). To use multiple CPU cores, pass
+\code{list(diagonal = 1e-4)} if you see many warnings; it is not used for the terms with a phylogeny of
+\code{sparse_method = "flow"}). To use multiple CPU cores, pass
 \code{list(num.threads = 4)} (or however many cores are available); this is often the single most
 effective way to speed up INLA. Any \code{control.compute} entries supplied here override the defaults
 set by \code{posterior.sample} and \code{return.fitted.marginals}. The priors of the fixed effects

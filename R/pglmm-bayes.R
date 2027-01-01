@@ -1,10 +1,10 @@
 # bayes = TRUE: models fitted with INLA ----
 
 # Log determinant of the Cmatrix of a 'generic0' term, which INLA leaves out of
-# the marginal likelihood. With bayes_options$diagonal, the matrix used is
-# Cmatrix + diagonal * I; with replicate, it is used once per replicate.
-inla_logdet_cmatrix <- function(C, diagonal = NULL, n.rep = 1) {
-  if (!is.null(diagonal)) C <- C + Matrix::Diagonal(nrow(C), diagonal)
+# the marginal likelihood. With replicate, it is used once per replicate. (Also with
+# bayes_options$diagonal: INLA adds it to the precision matrix of the term, not to
+# Cmatrix, as a small change of the prior.)
+inla_logdet_cmatrix <- function(C, n.rep = 1) {
   C <- Matrix::forceSymmetric(Matrix::Matrix(C))
   n.rep * as.numeric(Matrix::determinant(C, logarithm = TRUE)$modulus)
 }
@@ -284,15 +284,12 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     scale_factors <- vapply(sparse_terms, function(z) z$mean.diag, 1)
     # INLA leaves out log|Cmatrix| / 2 of 'generic0' models from the marginal
     # likelihood (see pglmm_bayes_sparse_terms())
-    logLik <- out$mlik[1, 1] + sum(vapply(sparse_terms, function(z) {
-      if (!is.null(diagonal) && !is.null(z$groups)) return(inla_logdet_cmatrix(z$C, diagonal, max(z$groups)) / 2)
-      if (is.null(diagonal) || z$type %in% c("spde", "ar1", "cor", "cor.copy")) z$logdetC / 2 else inla_logdet_cmatrix(z$C, diagonal) / 2
-    }, 1))
+    logLik <- out$mlik[1, 1] + sum(vapply(sparse_terms, function(z) z$logdetC / 2, 1))
   } else {
     scale_factors <- compute_scale_factors(random.effects)
     logLik <- out$mlik[1, 1] + sum(vapply(seq_along(inla_Cmat), function(i) {
       n.rep <- if (is.null(inla_reps[[i]])) 1 else length(unique(inla_reps[[i]]))
-      inla_logdet_cmatrix(inla_Cmat[[i]], diagonal, n.rep) / 2
+      inla_logdet_cmatrix(inla_Cmat[[i]], n.rep) / 2
     }, 1))
   }
 
@@ -780,7 +777,10 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
              if (!is.null(sparse_terms[[i]]$w)) paste0(", phyr_inla$weights[[", i, "]]"),
              ", model = 'generic0', constr = FALSE, Cmatrix = phyr_inla$Cmat[[", i,
              "]], values = phyr_inla$values[[", i, "]], initial = phyr_inla$s2[", i,
-             "], vb.correct = phyr_inla$vb[[", i, "]], diagonal = phyr_inla$diagonal)")
+             "], vb.correct = phyr_inla$vb[[", i, "]]",
+             # (the precisions of the rates of the flow are the lengths of the branches, of very
+             # different sizes: a value added to all of them changed the model)
+             if (sparse_terms[[i]]$type != "flow") ", diagonal = phyr_inla$diagonal", ")")
     }, "")
     # the variational Bayes correction of the means of INLA (control.vb), of
     # the same random variables as with the dense model: INLA corrects the f()

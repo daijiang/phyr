@@ -494,3 +494,24 @@ test_that("bayes = TRUE: differences of marginal likelihoods do not depend on th
     expect_lt(abs(diff(ll[1, ] - ll[2, ])), 0.05)
   }
 })
+
+test_that("bayes_options$diagonal hardly changes the fit", {
+  skip_if_no_inla()
+  skip_long_on_cran()
+  set.seed(11)
+  phy <- ape::rcoal(40)
+  # (short branches, the precisions of the rates of sparse_method = "flow")
+  d <- expand.grid(sp = phy$tip.label, r = 1:4)
+  C <- ape::vcv(phy) / mean(diag(ape::vcv(phy)))
+  d$y <- drop(t(chol(C)) %*% rnorm(40))[match(d$sp, rownames(C))] + rnorm(160)
+  fit <- function(diagonal, ...) {
+    qpglmm(y ~ 1 + (1 | sp__), d, cov_ranef = list(sp = phy), bayes = TRUE,
+           bayes_options = c(list(num.threads = "1:1"), if (diagonal > 0) list(diagonal = diagonal)), ...)
+  }
+  for (args in list(list(sparse_method = "flow"), list(sparse_method = "precision"), list(sparse = FALSE))) {
+    a <- do.call(fit, c(0, args))
+    b <- do.call(fit, c(1e-4, args))
+    expect_equal(b$logLik, a$logLik, tolerance = 1e-4)
+    expect_equal(b$s2r, a$s2r, tolerance = 0.01)
+  }
+})

@@ -21,6 +21,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Changes in results
 
+* `bayes_options = list(diagonal = )`: the marginal log-likelihood was wrong, and so was the variance of phylogenetic terms with `sparse_method = "flow"`.
 * The marginal log-likelihoods of gaussian models with `bayes = TRUE` could have an error of `log(100)` in comparisons of models with different fixed effects, as the scale of the response given to INLA depends on them.
 * Models with `bayes = TRUE` and `bayes_options = list(control.fixed = )`: `prec` and `mean` given as one value are not applied to the intercept, as in INLA, those given by the names of the fixed effects and for the intercept (`prec.intercept`, `mean.intercept`) are used (they were ignored), and unknown names are an error.
 * Nested random slopes with `bayes = TRUE`, e.g. `(x | sp@site)`, had one slope per observation instead of one per combination of levels with repeated observations, and `(x | sp__@site)` stopped then, as did `(1 | sp__@site__)` with `sparse = FALSE`. `(x | sp__:site)` is the same as `(x | sp__@site)`.
