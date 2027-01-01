@@ -74,6 +74,7 @@ reference:
       - confint.communityPGLMM
       - anova.communityPGLMM
       - logLik.communityPGLMM
+      - AIC.communityPGLMM
       - extractAIC.communityPGLMM
       - pglmm_profile_LRT
       - pglmm_boot_LRT

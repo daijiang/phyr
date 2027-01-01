@@ -221,23 +221,30 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
 # restricted log-likelihood cannot be compared with a full one). With refit =
 # FALSE, a warning instead.
 pglmm_ml_models <- function(mods, refit = TRUE) {
-  reml <- vapply(mods, function(m) isTRUE(m$REML), TRUE)
-  same.fixed <- all(vapply(mods[-1], function(m) {
-    ncol(m$X) == ncol(mods[[1]]$X) && isTRUE(all.equal(unname(m$X), unname(mods[[1]]$X)))
-  }, TRUE))
-  if (any(reml) && (!same.fixed || !all(reml))) {
+  problem <- pglmm_reml_problem(mods)
+  if (!is.null(problem)) {
     if (!refit) {
-      phyr_warn(if (!same.fixed && all(reml)) {
-          "Restricted log-likelihoods (REML = TRUE) of models with different fixed effects "
-        } else {
-          "Restricted log-likelihoods (REML = TRUE) and log-likelihoods (REML = FALSE) "
-        }, "are not comparable; use refit = TRUE.")
+      phyr_warn(problem, " are not comparable; use refit = TRUE.")
     } else {
       phyr_inform("refitting model(s) with ML (instead of REML)")
+      reml <- vapply(mods, function(m) isTRUE(m$REML), TRUE)
       mods[reml] <- lapply(mods[reml], pglmm_refit, REML = FALSE)
     }
   }
   mods
+}
+
+# Why the log-likelihoods of models cannot be compared because of REML (the
+# start of a message), or NULL if they can
+pglmm_reml_problem <- function(mods) {
+  reml <- vapply(mods, function(m) isTRUE(m$REML), TRUE)
+  if (!any(reml)) return(NULL)
+  if (!all(reml)) return("Restricted log-likelihoods (REML = TRUE) and log-likelihoods (REML = FALSE)")
+  X.first <- mods[[1]]$X
+  same.fixed <- all(vapply(mods[-1], function(m) {
+    ncol(m$X) == ncol(X.first) && isTRUE(all.equal(unname(m$X), unname(X.first)))
+  }, TRUE))
+  if (same.fixed) NULL else "Restricted log-likelihoods (REML = TRUE) of models with different fixed effects"
 }
 
 # The model refitted with changed arguments (e.g. REML = FALSE): from its
@@ -808,6 +815,58 @@ pglmm_logLik <- function(object) {
   # the number of parameters (from AIC for fits of older versions of phyr)
   n.par <- if (!is.null(object$df)) object$df else round((as.numeric(object$AIC) + 2 * ll) / 2)
   structure(ll, df = as.numeric(n.par), nobs = nobs(object), class = "logLik")
+}
+
+#' AIC and BIC of communityPGLMM models
+#'
+#' The AIC and BIC of one model, or a table of those of several models, as
+#' [stats::AIC()] and [stats::BIC()]. Those of models fitted by REML
+#' (`REML = TRUE`) can only be compared between models with the same fixed
+#' effects, all fitted by REML: with several models, a warning is given when
+#' their fixed effects differ, or when others are fitted by maximum likelihood
+#' (`REML = FALSE`, the default). Fit the models by maximum likelihood then,
+#' e.g. `update(fit, REML = FALSE)`; [anova()] does it itself. There is no
+#' warning when the AIC of each model is computed with its own call, e.g.
+#' `AIC(fit1) - AIC(fit2)`, or by other packages.
+#'
+#' @param object A model fitted by [pglmm()] or [pglmm_compare()] with
+#'   `bayes = FALSE`.
+#' @param ... Other models fitted to the same data.
+#' @param k The weight of the number of parameters (2 for AIC).
+#' @return With one model, its AIC or BIC; with several, a data frame with the
+#'   number of parameters (`df`) and the AIC or BIC of each.
+#' @example inst/examples/pglmm-fit.R
+#' @examples
+#' fit0 <- pglmm(freq ~ shade + (1 | sp) + (1 | site), data = dat)
+#' AIC(fit0, fit)
+#' BIC(fit0, fit)
+#' @method AIC communityPGLMM
+#' @export
+AIC.communityPGLMM <- function(object, ..., k = 2) {
+  pglmm_warn_reml("AIC", list(object, ...))
+  NextMethod()
+}
+
+#' @rdname AIC.communityPGLMM
+#' @method BIC communityPGLMM
+#' @export
+BIC.communityPGLMM <- function(object, ...) {
+  pglmm_warn_reml("BIC", list(object, ...))
+  NextMethod()
+}
+
+# Warns when the AIC or BIC (criterion) of several models cannot be compared
+# because of REML; models of other packages are not checked
+pglmm_warn_reml <- function(criterion, mods) {
+  mods <- mods[vapply(mods, inherits, TRUE, "communityPGLMM")]
+  # (models with bayes = TRUE have no AIC: an error of logLik())
+  if (length(mods) < 2 || any(vapply(mods, pglmm_is_bayes, TRUE))) return(invisible())
+  problem <- pglmm_reml_problem(mods)
+  if (!is.null(problem)) {
+    phyr_warn(problem, " are not comparable, nor are their ", criterion, ". Fit the models by maximum likelihood ",
+              "to compare them, e.g. update(fit, REML = FALSE).")
+  }
+  invisible()
 }
 
 #' AIC of a communityPGLMM model for drop1() and step()

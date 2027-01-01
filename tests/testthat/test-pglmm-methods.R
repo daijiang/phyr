@@ -240,6 +240,36 @@ test_that("tidy(labels = \"broom.mixed\") labels the random terms as broom.mixed
   expect_equal(r$estimate, bm$estimate, tolerance = 1e-3)
 })
 
+test_that("AIC() and BIC() warn about REML fits that cannot be compared", {
+  d <- methods_data()$d
+  d$x2 <- rnorm(nrow(d))
+  fit <- function(form, ...) qpglmm(form, d, ...)
+  small <- fit(y ~ x + (1 | sp), REML = TRUE)
+  large <- fit(y ~ x + x2 + (1 | sp), REML = TRUE)
+  other.re <- fit(y ~ x + (1 | sp) + (1 | site), REML = TRUE)
+  small.ml <- fit(y ~ x + (1 | sp))
+  large.ml <- fit(y ~ x + x2 + (1 | sp))
+  for (criterion in list(AIC, BIC)) {
+    # (no warning before)
+    expect_warning(criterion(small, large), "different fixed effects are not comparable")
+    expect_warning(criterion(small, small.ml), "log-likelihoods (REML = FALSE) are not comparable", fixed = TRUE)
+    expect_silent(criterion(small, other.re))
+    expect_silent(criterion(small.ml, large.ml))
+    expect_silent(criterion(small))
+    expect_silent(criterion(small.ml, lm(y ~ x, d)))
+  }
+  expect_warning(AIC(small, large), "nor are their AIC")
+  # the values and the names of the models, as stats::AIC()
+  tab <- AIC(small.ml, large.ml)
+  expect_equal(tab, data.frame(df = c(small.ml$df, large.ml$df), AIC = c(small.ml$AIC, large.ml$AIC),
+                               row.names = c("small.ml", "large.ml")))
+  expect_equal(rownames(BIC(small.ml, large.ml)), c("small.ml", "large.ml"))
+  expect_equal(BIC(small.ml, large.ml)$BIC, c(small.ml$BIC, large.ml$BIC))
+  expect_equal(AIC(small.ml, k = 3), small.ml$AIC + small.ml$df)
+  expect_equal(AIC(small.ml, large.ml, k = 3)$AIC, tab$AIC + tab$df)
+  expect_equal(AIC(small), small$AIC)
+})
+
 test_that("weights() gives the prior weights, and extractAIC() lets drop1() and step() compare fixed effects", {
   dd <- methods_data()
   d <- dd$d
