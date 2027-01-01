@@ -390,7 +390,7 @@ pglmm_check_family_response <- function(y, family, data) {
   spec <- pglmm_family_spec(family)
   if (is.null(spec) || is.character(y)) return(invisible(NULL))
   if (pglmm_trials_family(family) && !is.null(pglmm_prior_weights(data))) return(invisible(NULL))
-  if (is.factor(y)) y <- as.numeric(y != levels(y)[1])
+  y <- pglmm_response_numeric(y, family)
   if (is.matrix(y) && ncol(y) == 2) {
     size <- rowSums(y)
     y <- y[, 1]

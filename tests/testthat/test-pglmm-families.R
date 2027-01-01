@@ -673,3 +673,34 @@ test_that("the C++ code of the families: gamma functions, and derivatives of the
     }
   }
 })
+
+test_that("numbers of trials with rounding errors are those of the integers, and others are an error", {
+  set.seed(5)
+  d <- data.frame(g = gl(20, 6), x = rnorm(120))
+  cover <- sample(5:60, 120, TRUE) / 100
+  d$n <- round(cover * 100)
+  d$n.computed <- cover * 100
+  expect_true(any(floor(d$n.computed) != d$n)) # (e.g. 0.29 * 100)
+  p <- plogis(rnorm(20, 0, 0.6)[d$g] + 0.5 * d$x)
+  d$k <- rbinom(120, d$n, rbeta(120, 5 * p, 5 * (1 - p)))
+  d$fail <- d$n.computed - d$k
+  for (family in c("betabinomial", "binomial", "zeroinflated.binomial")) {
+    ref <- qpglmm(k / n ~ x + (1 | g), data = d, weights = n, family = family)
+    fit <- qpglmm(k / n ~ x + (1 | g), data = d, weights = n.computed, family = family)
+    expect_equal(as.numeric(logLik(fit)), as.numeric(logLik(ref)), tolerance = 1e-8)
+    fit <- qpglmm(cbind(k, fail) ~ x + (1 | g), data = d, family = family)
+    expect_equal(as.numeric(logLik(fit)), as.numeric(logLik(ref)), tolerance = 1e-8)
+    d$n.half <- d$n + 0.5
+    expect_error(qpglmm(cbind(k, n.half - k) ~ x + (1 | g), data = d, family = family), "integers")
+  }
+})
+
+test_that("a factor response of zero-inflated binomial models is that of 0 and 1", {
+  set.seed(6)
+  d <- data.frame(g = gl(20, 10), x = rnorm(200))
+  d$y <- rbinom(200, 1, 0.7 * plogis(1 + d$x + rnorm(20)[d$g]))
+  d$f <- factor(ifelse(d$y == 1, "present", "absent"))
+  ref <- qpglmm(y ~ x + (1 | g), data = d, family = "binomial", ziformula = ~1)
+  expect_equal(logLik(qpglmm(f ~ x + (1 | g), data = d, family = "binomial", ziformula = ~1)), logLik(ref))
+  expect_equal(logLik(qpglmm(f ~ x + (1 | g), data = d, family = "zeroinflated.binomial")), logLik(ref), tolerance = 1e-6)
+})

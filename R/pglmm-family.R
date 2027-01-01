@@ -95,6 +95,25 @@ pglmm_trials_family <- function(family) {
   isTRUE(family %in% c("binomial", "betabinomial", "zeroinflated.binomial", "zeroinflatedbinomial1"))
 }
 
+# A factor response of a family with trials as 0 (its first level, a failure) and 1
+# (the others, successes), as glm() does, and a logical response (TRUE: a success) as numbers
+pglmm_response_numeric <- function(Y, family) {
+  if (pglmm_trials_family(family) && is.factor(Y)) Y <- as.numeric(Y != levels(Y)[1])
+  if (is.logical(Y)) Y <- as.numeric(Y)
+  Y
+}
+
+# Numbers of trials (or successes), which must be integers: those computed from others can differ
+# by rounding errors (0.29 * 100 is below 29, and was taken as 28 by the beta-binomial
+# density), and are rounded
+pglmm_round_trials <- function(size) {
+  if (any(abs(size - round(size)) > 1e-7, na.rm = TRUE)) {
+    phyr_abort("The numbers of trials of binomial models (the weights of proportions, or successes + failures) ",
+               "should be integers.")
+  }
+  round(size)
+}
+
 # the name of a family given to pglmm(): "gamma" for "Gamma"; a family object
 # (e.g. binomial(link = "cloglog")) gives its name, with its link as the
 # attribute "link" when it is not the default one of the family (so that

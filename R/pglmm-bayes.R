@@ -342,8 +342,7 @@ pglmm_bayes_response <- function(Y, data, family, base_family) {
   # trials in Ntrials (also for beta-binomial models); a factor response of
   # binomial models is 0 for its first level and 1 for the others, and a
   # logical one 1 for TRUE (as glm() and bayes = FALSE)
-  if (base_family == "binomial" && is.factor(Y)) Y <- as.numeric(Y != levels(Y)[1])
-  if (is.logical(Y)) Y <- as.numeric(Y)
+  Y <- pglmm_response_numeric(Y, family)
   if (is.matrix(Y) && ncol(Y) == 2) { # successes, failures
     Ntrials <- rowSums(Y) # total trials
     Y <- Y[, 1] # successes
@@ -387,6 +386,7 @@ pglmm_bayes_response <- function(Y, data, family, base_family) {
     }
   }
 
+  if (!is.null(Ntrials)) Ntrials <- pglmm_round_trials(Ntrials)
   list(Y = Y, Ntrials = Ntrials, prior.weights = prior.weights)
 }
 

@@ -132,10 +132,7 @@ pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = 
   mframe <- model.frame(formula.nobars, data = data, na.action = NULL)
   X <- model.matrix(attr(mframe, "terms"), data = mframe)
   Y <- model.response(mframe)
-  # a factor response of binomial models: the first level is a failure, the
-  # others successes (as glm()); logical: TRUE is a success
-  if (family == "binomial" && is.factor(Y)) Y <- as.numeric(Y != levels(Y)[1])
-  if (is.logical(Y)) Y <- as.numeric(Y)
+  Y <- pglmm_response_numeric(Y, family)
   if (is.matrix(Y) && ncol(Y) == 2) { # success, failure
     size <- rowSums(Y)
     Y <- Y[, 1]
@@ -168,6 +165,10 @@ pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = 
   # the response is valid for the family (also checked by the Laplace code)
   spec <- pglmm_family_spec(family)
   if (!is.null(spec)) spec$check(Y, size)
+  if (pglmm_trials_family(family)) {
+    size <- pglmm_round_trials(size)
+    Y <- round(Y) # (integers up to rounding errors, see check())
+  }
   # offset() terms of the formula (NULL if none), used with method = "Laplace"
   offset <- model.offset(mframe)
   if (!is.null(offset)) offset <- as.numeric(offset)
