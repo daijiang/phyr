@@ -580,3 +580,17 @@ test_that("responses that are calls work without fixed terms (y ~ (1 | g))", {
   # (update() gives cbind(k, 5 - k) ~ (1 | sp))
   expect_equal(suppressMessages(update(m, . ~ . - x))$logLik, m0$logLik)
 })
+
+test_that("a term with one level per observation is dropped from formulas with names with spaces", {
+  set.seed(4)
+  d <- data.frame(g = gl(10, 6), x = rnorm(60), plot = factor(1:60))
+  d$y <- d$x + rnorm(10)[d$g] + rnorm(60)
+  d[c("a b", "the group", "the plot", "the y")] <- d[c("x", "g", "plot", "y")]
+  ref <- qpglmm(y ~ x + (1 | g) + (1 | plot), data = d)
+  m <- qpglmm(`the y` ~ `a b` + (1 | g) + (1 | plot), data = d)
+  expect_equal(m$logLik, ref$logLik)
+  expect_equal(unname(coef(m)), unname(coef(ref)))
+  f <- pglmm_drop_terms(log(`the y`) ~ `a b` + offset(x / 2) + (1 | `the group`) + (1 | `the plot`), "1|the plot")
+  expect_equal(f, log(`the y`) ~ `a b` + offset(x / 2) + (1 | `the group`))
+  expect_equal(pglmm_drop_terms(y ~ 1 + (1 | g), "1|g"), y ~ 1)
+})

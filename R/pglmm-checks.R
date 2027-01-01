@@ -250,13 +250,14 @@ pglmm_check_obs_terms <- function(terms, data, formula, family, stop.all = FALSE
 pglmm_drop_terms <- function(formula, drop) {
   bars <- reformulas::findbars(formula)
   nm <- vapply(bars, function(b) paste0(deparse1(b[[2]]), "|", deparse1(b[[3]])), "")
-  nm <- gsub(" ", "", nm)
-  keep <- bars[!nm %in% gsub(" ", "", drop)]
+  # (names with spaces, `my x`, have backticks in calls only: the formula is made of calls, not of
+  # strings)
+  plain <- function(x) gsub("[ `]", "", x)
+  keep <- bars[!plain(nm) %in% plain(drop)]
   fixed <- pglmm_nobars(formula)
-  rhs <- c(deparse1(fixed[[length(fixed)]]), vapply(keep, function(b) paste0("(", deparse1(b), ")"), ""))
-  f <- stats::as.formula(paste(deparse1(fixed[[2]]), "~", paste(rhs, collapse = " + ")))
-  environment(f) <- environment(formula)
-  f
+  rhs <- Reduce(function(a, b) call("+", a, call("(", b)), keep, fixed[[length(fixed)]])
+  f <- call("~", fixed[[2]], rhs)
+  stats::as.formula(f, env = environment(formula))
 }
 
 # data with the unused levels of the factors of the fixed effects dropped (as
