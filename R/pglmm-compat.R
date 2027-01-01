@@ -628,11 +628,15 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
 
 # DHARMa compares the simulations with the response of the rows of the fit: with
 # na.action = na.exclude, simulate(), predict() and residuals() have rows of NA
-# for the others, with which it stopped
+# for the others, with which it stopped. simulateREs (DHARMa >= 0.5.0): "unconditional" for new values of
+# the random effects, which its default method ignores (re.form, if given, is used instead)
 #' @exportS3Method DHARMa::getSimulations
-getSimulations.communityPGLMM <- function(object, ...) {
-  if (pglmm_na_pad(object)) return(DHARMa::getSimulations(pglmm_na_strip(object), ...))
-  NextMethod()
+getSimulations.communityPGLMM <- function(object, nsim = 1, simulateREs = "conditional", ...) {
+  dot.args <- list(...)
+  if (identical(simulateREs[1], "unconditional") && "re.form" %nin% names(dot.args)) dot.args$re.form <- NA
+  default.method <- utils::getS3method("getSimulations", "default", envir = asNamespace("DHARMa"))
+  if (pglmm_na_pad(object)) object <- pglmm_na_strip(object)
+  do.call(default.method, c(list(object, nsim = nsim), dot.args))
 }
 
 #' @exportS3Method DHARMa::getFitted

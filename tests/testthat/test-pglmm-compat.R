@@ -516,6 +516,20 @@ test_that("DHARMa works with na.action = na.exclude", {
   expect_equal(nrow(simulate(m)), nrow(s$d))
 })
 
+test_that("DHARMa: simulateREs is conditional on the random effects or not", {
+  skip_if_not_installed("DHARMa", "0.5.0")
+  s <- sim_pglmm_data(seed = 5)
+  s$d$y <- s$d$x + rep(c(-3, 3), length.out = nlevels(factor(s$d$site)))[factor(s$d$site)] + rnorm(nrow(s$d))
+  s$d$y[3] <- NA
+  m <- qpglmm(y ~ x + (1 | site), s$d, na.action = na.exclude)
+  sims <- function(...) quiet(DHARMa::simulateResiduals(m, n = 20, seed = 1, ...))$simulatedResponse
+  by_hand <- function(...) unname(as.matrix(simulate(pglmm_na_strip(m), nsim = 20, seed = 1, ...)))
+  expect_equal(unname(sims()), by_hand())
+  expect_equal(unname(sims(simulateREs = "unconditional")), by_hand(re.form = NA))
+  expect_equal(unname(sims(simulateREs = "user-specified", re.form = NA)), by_hand(re.form = NA))
+  expect_gt(mean(apply(by_hand(re.form = NA), 1, sd)), 1.5 * mean(apply(by_hand(), 1, sd)))
+})
+
 test_that("marginaleffects, augment() and insight with pglmm_compare() and a column sp in the data", {
   set.seed(3)
   phy <- ape::rcoal(25)

@@ -58,7 +58,8 @@
 #' assumptions of the model. `DHARMa::simulateResiduals()` works with models
 #' fitted by [pglmm()] with `bayes = FALSE` (all families), through
 #' `simulate()`, `model.frame()`, `family()` and `predict()`; the simulations
-#' are conditional on the estimated random effects (`re.form = NULL`). DHARMa
+#' are conditional on the estimated random effects (`re.form = NULL`), or with
+#' `simulateREs = "unconditional"` (DHARMa >= 0.5.0) or `re.form = NA`, with new values of them. DHARMa
 #' warns that the class of the model is not among those it supports (a fixed
 #' list in DHARMa); the residuals are nevertheless correct (we checked the
 #' observed responses, the simulations, and the tests of uniformity and
