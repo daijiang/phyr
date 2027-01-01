@@ -485,9 +485,9 @@ test_that("bayes = TRUE: differences of marginal likelihoods do not depend on th
   d$y0 <- 0.35 * d$x + rnorm(20, 0, 0.3)[d$g] + rnorm(120)
   # (the residual sd of the two models on both sides of a limit between two scales of the response given to INLA)
   limit <- sqrt(10) / sqrt(sigma(lm(y0 ~ x, d)) * sigma(lm(y0 ~ 1, d)))
-  logLik.of <- function(f, k, ...) {
+  logLik.of <- function(f, k, ..., options = NULL) {
     d$y <- d$y0 * k
-    qpglmm(f, d, bayes = TRUE, bayes_options = list(num.threads = "1:1"), ...)$logLik
+    qpglmm(f, d, bayes = TRUE, bayes_options = c(list(num.threads = "1:1"), options), ...)$logLik
   }
   for (prior in c("pc.prior.auto", "inla.default")) {
     ll <- vapply(c(1, limit), function(k) c(logLik.of(y ~ x + (1 | g), k, prior = prior), logLik.of(y ~ 1 + (1 | g), k, prior = prior)), c(0, 0))
@@ -495,6 +495,11 @@ test_that("bayes = TRUE: differences of marginal likelihoods do not depend on th
     # (and the log-likelihood follows the units, here by a power of ten; flat prior of the intercept)
     expect_equal(logLik.of(y ~ x + (1 | g), 1000, prior = prior) + 119 * log(1000), ll[1, 1], tolerance = 1e-4)
   }
+  # (nor on giving the default priors of the fixed effects, whose models are given to INLA in the units of the response)
+  y <- d$y0 * 50
+  prec <- unname(pglmm_bayes_fixed_prec(cbind("(Intercept)" = 1, x = d$x), y, "gaussian")[2])
+  expect_equal(logLik.of(y ~ x + (1 | g), 50, options = list(control.fixed = list(prec = prec))),
+               logLik.of(y ~ x + (1 | g), 50), tolerance = 1e-4)
 })
 
 test_that("bayes_options$diagonal hardly changes the fit", {

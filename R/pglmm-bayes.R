@@ -190,7 +190,9 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   if (!is.null(argus$quantiles)) argus$quantiles <- sort(unique(c(argus$quantiles, 0.025, 0.5, 0.975)))
   out <- if (any(is.cor)) pglmm_bayes_cor_inla(argus) else do.call(INLA::inla, argus)
   if (any(is.cor)) out <- pglmm_bayes_cor_results(out, sparse_terms)
-  if (family == "gaussian" && !length(pglmm_bayes_in_units(bayes_options))) {
+  # (also with the priors of the fixed effects in control.fixed, which are in the units of the response: not
+  # with control.family, which has the prior of the residual precision)
+  if (family == "gaussian" && is.null(bayes_options$control.family)) {
     out$mlik <- out$mlik + pglmm_bayes_mlik_shift(out, Y, y.scale)
   }
   if (y.scale != 1) {
