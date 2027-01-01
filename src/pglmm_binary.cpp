@@ -2,7 +2,7 @@
 // [[Rcpp::depends(RcppArmadillo)]]
 // [[Rcpp::depends(nloptr)]]
 #include "RcppArmadillo.h"
-#include "pglmm_utils.h"   // detect_n_sp, verify_block_structure, block_chol, phyr_chol2inv
+#include "pglmm_utils.h"   // find_block_size_all, block_chol, phyr_chol2inv
 #include <nloptrAPI.h>     // OPT-K: NLopt C API for PQL analytic gradient
 using namespace Rcpp;
 using namespace arma;
@@ -645,7 +645,7 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
 
   // Detect block structure once (geometry doesn't change).
   // use_blk is only true when data are sorted site×species AND the nested
-  // matrix is genuinely block-diagonal; verify_block_structure guards against
+  // matrix is genuinely block-diagonal; find_block_size_all() guards against
   // silently wrong results when data ordering doesn't match expectations.
   int n_sp = 0, n_site = 0;
   bool use_blk = false;
@@ -663,7 +663,7 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
   int convcode = 0;
   mat iV;
 
-  Rcpp::Environment stats_env("package:stats");
+  Rcpp::Environment stats_env = Rcpp::Environment::namespace_env("stats");
   Rcpp::Function optim_fn = stats_env["optim"];
   Rcpp::Environment nloptr_pkg = Rcpp::Environment::namespace_env("nloptr");
   Rcpp::Function nloptr = nloptr_pkg["nloptr"];
@@ -751,15 +751,6 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
         }
       }
 
-      // Non-nested Ut/U (fixed this outer iteration)
-      arma::mat Ut_d, U_d;
-      int Q = 0;
-      if(q_nn > 0){
-        arma::sp_mat Ut_sp = build_Ut_helper(ss0, St, Zt, q_nn);
-        Ut_d = arma::mat(Ut_sp); U_d = Ut_d.t();
-        Q = (int)Ut_d.n_rows;
-      }
-
       while(as_scalar(trans(est_B_m-oldest_B_m)*(est_B_m-oldest_B_m)) > tol2 &&
             iteration_m <= maxit_pql){
         oldest_B_m = est_B_m;
@@ -773,28 +764,12 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
         std::vector<arma::mat> chols(n_site);
         block_chol(chols, pq, nj_fixed, n_sp, n_site);
 
-        // Assemble full dense block-diagonal iA from block Cholesky inverses
-        arma::mat iA_dense(n, n, arma::fill::zeros);
+        // V^-1, block-diagonal, from the block Cholesky inverses (no non-nested terms: q_nn == 0)
+        arma::mat iV_dense(n, n, arma::fill::zeros);
         for(int k = 0; k < n_site; ++k){
           int s = k * n_sp;
           arma::mat Ri = arma::inv(arma::trimatu(chols[k]));
-          iA_dense(arma::span(s, s+n_sp-1), arma::span(s, s+n_sp-1)) = Ri * Ri.t();
-        }
-
-        // Woodbury → dense iV
-        arma::mat iV_dense;
-        if(Q > 0){
-          // Use sparse iA
-          arma::sp_mat iA_sp = arma::sp_mat(iA_dense);
-          arma::sp_mat Ut_sp_loc = build_Ut_helper(ss0, St, Zt, q_nn);
-          arma::sp_mat U_sp_loc  = arma::trans(Ut_sp_loc);
-          arma::sp_mat Ish_sp((arma::uword)Q, (arma::uword)Q); Ish_sp.eye();
-          arma::mat Ish_UtAU = arma::mat(Ish_sp + Ut_sp_loc * iA_sp * U_sp_loc);
-          arma::sp_mat M_sp  = arma::sp_mat(arma::inv_sympd(Ish_UtAU));
-          arma::sp_mat iV0   = iA_sp - iA_sp * U_sp_loc * M_sp * Ut_sp_loc * iA_sp;
-          iV_dense = arma::mat(iV0);
-        } else {
-          iV_dense = iA_dense;
+          iV_dense(arma::span(s, s+n_sp-1), arma::span(s, s+n_sp-1)) = Ri * Ri.t();
         }
 
         if(family=="binomial") Z = X*B + b + (Y/totalSize-mu)/(mu%(1.0-mu));
@@ -807,14 +782,13 @@ List pglmm_internal_cpp(const arma::mat& X, const arma::vec& Y,
         arma::vec r    = Z - X * B;
         arma::vec iV_r = iV_dense * r;
 
-        // b = (V - diag(pq)) * iV_r = sum_j snj^2 * nj * iV_r + U*Ut*iV_r
+        // b = (V - diag(pq)) * iV_r = sum_j snj^2 * nj * iV_r
         arma::vec b_vec(n, arma::fill::zeros);
         for(int j = 0; j < q_Nested; ++j){
           double snj2 = sn_vec[j] * sn_vec[j];
           sp_mat njsp = nested[j];   // implicit conversion
           b_vec += snj2 * (njsp * iV_r);
         }
-        if(Q > 0) b_vec += U_d * (Ut_d * iV_r);
         b = b_vec;
 
         beta = join_vert(B, b);

@@ -1034,8 +1034,6 @@ pglmm_family_gamma <- function() {
   )
 }
 
-# the reported value of the dispersion parameter of a fitted model (NULL if
-# its family has none)
 # the mean of the response from the mean mu of the distribution given eta
 # (for zero-inflated families, (1 - zi) mu; mu for the other families)
 pglmm_response_mean <- function(object, mu, spec = pglmm_family_spec(object$family),
@@ -1049,6 +1047,8 @@ pglmm_response_mean <- function(object, mu, spec = pglmm_family_spec(object$fami
   spec$response(mu, pglmm_disp_value(object, spec, newdata))
 }
 
+# the reported value of the dispersion parameter of a fitted model (NULL if
+# its family has none)
 # (with a ziformula, zi has one value per observation of the fit, or of
 # newdata when it is given)
 pglmm_disp_value <- function(object, spec = pglmm_family_spec(object$family), newdata = NULL) {

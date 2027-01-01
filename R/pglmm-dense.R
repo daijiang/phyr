@@ -656,8 +656,7 @@ get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
   Y <- model.response(mframe)
   # a factor response (binomial models): the first level is a failure, the
   # others successes, as glm() and the sparse code; logical: TRUE a success
-  if (is.factor(Y)) Y <- as.numeric(Y != levels(Y)[1])
-  if (is.logical(Y)) Y <- as.numeric(Y)
+  Y <- pglmm_response_numeric(Y, "binomial")
   # offset() terms of the formula (NULL if none; used by gaussian models)
   offset <- model.offset(mframe)
   if (!is.null(offset)) offset <- as.numeric(offset)

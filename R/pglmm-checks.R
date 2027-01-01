@@ -43,12 +43,12 @@ pglmm_check_cov_ranef <- function(cov_ranef) {
                  "covariance matrix, e.g. exp(-as.matrix(d) / range).")
     }
     if (is.data.frame(x) && all(vapply(x, is.numeric, TRUE))) {
-      max.abs <- as.matrix(x)
-      if (is.null(colnames(max.abs)) || is.null(rownames(max.abs)) || identical(rownames(max.abs), as.character(seq_len(nrow(max.abs))))) {
-        rownames(max.abs) <- colnames(max.abs)
+      cov.matrix <- as.matrix(x)
+      if (is.null(colnames(cov.matrix)) || is.null(rownames(cov.matrix)) || identical(rownames(cov.matrix), as.character(seq_len(nrow(cov.matrix))))) {
+        rownames(cov.matrix) <- colnames(cov.matrix)
       }
-      pglmm_check_dup_labels(max.abs, g)
-      cov_ranef[[g]] <- max.abs
+      pglmm_check_dup_labels(cov.matrix, g)
+      cov_ranef[[g]] <- cov.matrix
       next
     }
     phyr_abort("cov_ranef$", g, " should be a phylogeny (class phylo) or a covariance matrix; it is of class ",
@@ -511,5 +511,3 @@ pglmm_extreme_levels_msg <- function(formula, data, family, max.show = 5) {
          ". Their fixed effects would be infinite (complete separation): drop these rows, merge the ",
          "levels with others, or leave out the interaction. ")
 }
-
-# Arguments of pglmm() and pglmm_compare() on the rows of the data, as in

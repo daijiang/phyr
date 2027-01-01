@@ -1,8 +1,6 @@
 # Tests of random terms and of nested models: profile likelihood ratio test
 # and parametric bootstrap ----
 
-# End pglmm.V
-
 #' Testing statistical significance of random effect
 #'
 #' \code{pglmm_profile_LRT} tests statistical significance of one or more

@@ -246,7 +246,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                                                                   if (base_family == "poisson" && !is.null(prior.weights)) prior.weights else 1,
                                                                   priors.given = !is.null(bayes_options$control.family$hyper))
   cut.results <- if (!is.null(cut.setup)) pglmm_bayes_cut_results(out, cut.setup, marginal.summ)
-  zeroinlated_param <- if (is.null(zi.setup)) hyper.summ$zi else zi.results$zi
+  zeroinflated_param <- if (is.null(zi.setup)) hyper.summ$zi else zi.results$zi
   zeroinflated_param.ci <- hyper.summ$zi.ci
   hyper.terms <- hyper.summ$hyper.terms
 
@@ -274,7 +274,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   # count or binomial part, and the mean of the response is (1 - zi) times
   # them, as fitted())
   mu <- out$summary.fitted.values[seq_len(n), marginal.summ, drop = FALSE]
-  fit.disp <- list(family = family.given, zi = zeroinlated_param)
+  fit.disp <- list(family = family.given, zi = zeroinflated_param)
   if (!is.null(disp.name)) fit.disp[[disp.name]] <- disp
   fit.disp <- c(fit.disp, cut.results)
   mean.y <- pglmm_response_mean(fit.disp, mu[, 1])
@@ -300,7 +300,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     B.cov = B.cov, B.zscore = NULL,
     B.pvalue = NULL, ss = sd.terms, s2n = variances[nested], s2r = variances[!nested],
     s2resid = resid_var, scale_factors = scale_factors,
-    zi = zeroinlated_param, s2n.ci = variances.ci[nested, ],
+    zi = zeroinflated_param, s2n.ci = variances.ci[nested, ],
     s2r.ci = variances.ci[!nested, ], s2resid.ci = resid_var.ci,
     zi.ci = zeroinflated_param.ci,
     hyper.terms = hyper.terms,
@@ -1078,9 +1078,9 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
     # (the coefficients of a ziformula: see pglmm_bayes_zi_results())
     variances <- variances[-seq_len(n.zi)]
     variances.ci <- variances.ci[-seq_len(n.zi), ]
-    zeroinlated_param <- zeroinflated_param.ci <- NULL
+    zeroinflated_param <- zeroinflated_param.ci <- NULL
   } else if (grepl("zeroinflated", family)) {
-    zeroinlated_param <- out$summary.hyperpar[if (base_family == "nbinomial") 2 else 1, marginal.summ]
+    zeroinflated_param <- out$summary.hyperpar[if (base_family == "nbinomial") 2 else 1, marginal.summ]
     variances <- variances[-1]
     zeroinflated_param.ci <- hyper.ci[1, ]
     # (named as with bayes = FALSE; it was the name of INLA, e.g. "zero-probability
@@ -1089,7 +1089,7 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
     variances.ci <- variances.ci[-1, ]
     hyper.ci <- hyper.ci[-1, ]
   } else {
-    zeroinlated_param <- NULL
+    zeroinflated_param <- NULL
     zeroinflated_param.ci <- NULL
   }
 
@@ -1119,7 +1119,7 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
 
   list(variances = variances, variances.ci = variances.ci, resid_var = resid_var,
        resid_var.ci = resid_var.ci, disp.name = disp.name, disp = disp, disp.ci = disp.ci,
-       zi = zeroinlated_param, zi.ci = zeroinflated_param.ci, hyper.terms = hyper.terms, spatial = spatial)
+       zi = zeroinflated_param, zi.ci = zeroinflated_param.ci, hyper.terms = hyper.terms, spatial = spatial)
 }
 
 

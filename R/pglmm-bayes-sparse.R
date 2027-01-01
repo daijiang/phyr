@@ -549,10 +549,6 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
   out
 }
 
-# The summaries (marginal.summ: "mean", "0.5quant" or "mode") of the
-# posteriors of 1 / hyperparameter (the square of the standard deviations of
-# spatial terms), from their marginals (1 / the summaries of the
-# hyperparameters when the marginals are not available)
 # The summary (marginal.summ) of a monotone function fun of the hyperparameter
 # i of INLA: its mean, median or mode
 pglmm_bayes_hyper_summary <- function(out, i, fun, marginal.summ) {

@@ -128,11 +128,11 @@ pglmm_merge_rows <- function(V) {
   hash <- signif(as.vector(V %*% (2 + cos(seq_len(n) * 1.2345))), 10)
   cand <- match(hash, unique(hash))
   grp <- seq_len(n)
-  for (max.abs in split(seq_len(n), cand)) {
-    while (length(max.abs) > 1) {
-      same <- vapply(max.abs, function(j) max(abs(V[j, ] - V[max.abs[1], ])) <= tol, TRUE)
-      grp[max.abs[same]] <- max.abs[1]
-      max.abs <- max.abs[!same]
+  for (to.check in split(seq_len(n), cand)) {
+    while (length(to.check) > 1) {
+      same <- vapply(to.check, function(j) max(abs(V[j, ] - V[to.check[1], ])) <= tol, TRUE)
+      grp[to.check[same]] <- to.check[1]
+      to.check <- to.check[!same]
     }
   }
   first <- !duplicated(grp)

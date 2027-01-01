@@ -2,7 +2,7 @@
 // [[Rcpp::depends(RcppArmadillo)]]
 // [[Rcpp::depends(nloptr)]]
 #include "RcppArmadillo.h"
-#include "pglmm_utils.h"   // detect_n_sp, verify_block_structure, block_chol
+#include "pglmm_utils.h"   // find_block_size_all, block_chol
 #include <nloptrAPI.h>     // OPT-D: NLopt C API via R_GetCCallable
 #include <unordered_map>
 #include <string>
@@ -1130,7 +1130,7 @@ Rcpp::List pglmm_gaussian_internal_cpp(NumericVector par,
 
   if (optimizer == "Nelder-Mead") {
     // R optim path (Nelder-Mead / L-BFGS-B): unchanged from original.
-    Rcpp::Environment stats("package:stats");
+    Rcpp::Environment stats = Rcpp::Environment::namespace_env("stats");
     Rcpp::Function optim_fn = stats["optim"];
     Rcpp::Environment phyr_pkg = Rcpp::Environment::namespace_env("phyr");
     Rcpp::Function pglmm_gaussian_LL_cpp_fxn = phyr_pkg["pglmm_gaussian_LL_cpp"];
