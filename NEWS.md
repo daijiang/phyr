@@ -21,6 +21,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Changes in results
 
+* `df.residual()` of models with `bayes = TRUE` counts the estimated correlations, ranges and `rho`, as with `bayes = FALSE`.
 * `MuMIn::dredge()` of models with the argument `offset` fitted each model twice, which halved the model weights.
 * `ggeffects::ggpredict()` of models of `log(y)` and other transformed responses gives predictions on the scale of `y`, as with glmmTMB.
 * `marginaleffects` and other packages that use `insight::get_data()` work with `pglmm_compare()` models whose data have a column `sp`.

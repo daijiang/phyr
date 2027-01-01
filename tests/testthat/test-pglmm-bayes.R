@@ -399,3 +399,18 @@ test_that("marginal.summ = \"median\" and \"mode\": all the estimates are those 
     expect_output(print(summary(fit)), "x")
   }
 })
+
+test_that("df.residual() of bayes = TRUE counts the correlations, ranges and rho", {
+  skip_if_no_rgeneric()
+  skip_long_on_cran()
+  set.seed(1)
+  d <- data.frame(g = gl(15, 10), x = rnorm(150), year = rep(1:10, 15))
+  d$y <- rnorm(15)[d$g] + rnorm(15, 0, 0.5)[d$g] * d$x + as.vector(arima.sim(list(ar = 0.7), 10))[d$year] + rnorm(150)
+  f <- y ~ x + (1 + x | g) + (1 | year__)
+  cr <- list(year = pglmm_ar1())
+  ml <- qpglmm(f, d, cov_ranef = cr)
+  m <- qpglmm(f, d, cov_ranef = cr, bayes = TRUE, bayes_options = list(num.threads = "1:1"))
+  # (2 fixed effects, the variances of VarCorr(), a correlation and rho)
+  expect_equal(df.residual(ml), 150 - 2 - nrow(VarCorr(ml)) - 2)
+  expect_equal(df.residual(m), df.residual(ml))
+})

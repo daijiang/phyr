@@ -85,8 +85,10 @@ df.residual.communityPGLMM <- function(object, ...) {
     attr(pglmm_logLik(object), "df")
   } else {
     # (with the dispersion of the families that have one: theta of negative
-    # binomial models, zi of zero-inflated models)
-    ncol(object$X) + nrow(VarCorr(object)) + pglmm_n_disp(object)
+    # binomial models, zi of zero-inflated models), and the estimated correlations of intercepts
+    # and slopes, ranges and rho
+    n.field <- if (is.null(object$spatial)) 0 else length(pglmm_field_range_names(object))
+    ncol(object$X) + nrow(VarCorr(object)) + pglmm_n_disp(object) + n.field
   }
   n - npar
 }
