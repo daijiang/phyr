@@ -1045,3 +1045,18 @@ test_that("the weights of new species are the same for estimates in another orde
   expect_equal(rows(once(lev, some), sum(some)), rows(direct(lev, some), sum(some)))
   expect_equal(rows(once(lev[-1, ])), rows(direct(lev[-1, ])))
 })
+
+test_that("standard errors: none for leave-one-out predictions, and for missing levels of grouping variables", {
+  s <- sim_pglmm_data(nsp = 10, nsite = 6)
+  m <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = s$d)
+  expect_error(predict(m, gaussian.pred = "tip_rm", se.fit = TRUE), "leave-one-out")
+  expect_error(predict(m, gaussian.pred = "tip_rm", interval = "confidence"), "leave-one-out")
+  expect_equal(nrow(predict(m, gaussian.pred = "tip_rm")), 60)
+  nd <- data.frame(x = 0.3, sp = c(NA, "another", "sp1"), site = "s1")
+  p <- predict(m, newdata = nd, allow.new.levels = TRUE, se.fit = TRUE)
+  # (a missing level is a new level, as lme4)
+  expect_equal(p$fit[1, ], p$fit[2, ], ignore_attr = TRUE)
+  expect_equal(unname(p$se.fit[1]), unname(p$se.fit[2]))
+  expect_gt(p$se.fit[1], p$se.fit[3])
+  expect_true(is.na(predict(m, newdata = nd[c(1, 3), ], se.fit = TRUE)$se.fit[1]))
+})

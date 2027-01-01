@@ -670,6 +670,10 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     phyr_abort("se.fit and interval are available with re.form = NULL (all the random terms) or NA ",
                "(none).")
   }
+  gaussian.pred <- list(...)$gaussian.pred
+  if (want.se && length(gaussian.pred) == 1 && !is.na(pmatch(gaussian.pred, "tip_rm"))) {
+    phyr_abort("se.fit and interval are not available for the leave-one-out predictions (gaussian.pred = \"tip_rm\").")
+  }
   if (is.null(newdata) && !want.se && (is.null(re.terms) || no.re)) {
     out <- as.matrix(pglmm_predicted_values(object, re.form = if (no.re) NA, type = type, ...))
     # (rows named as those of the data, as fitted())
@@ -1071,8 +1075,9 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
     groups <- rows$group
     if (length(rows$missing)) phyr_abort("newdata does not have the variables of the random term '", z$name, "'.")
     x <- rows$x
-    # (as the prediction)
-    bad[rows$na] <- TRUE
+    # (as the prediction: with allow.new.levels = TRUE, a missing level is a new level, except
+    # for the spatial and temporal terms, whose variances need the location)
+    if (!allow.new.levels || !is.null(z$A.levels)) bad[rows$na] <- TRUE
     if (!is.null(z$A.levels)) {
       # a spatial term: the rows of A of the sites (and of new locations)
       field.new <- prepared$once("field", z$name, pglmm_field_term_rows(object, z, newdata, new.species = TRUE, cov_ranef = cov_ranef))
@@ -1148,6 +1153,7 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
         }
       }
     }
+    if (allow.new.levels) miss <- miss | rows$na
     if (any(miss)) {
       if (!allow.new.levels) {
         phyr_abort("newdata has levels of the random term '", z$name, "' that were not in the data ",
