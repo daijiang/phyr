@@ -530,6 +530,45 @@ test_that("DHARMa: simulateREs is conditional on the random effects or not", {
   expect_gt(mean(apply(by_hand(re.form = NA), 1, sd)), 1.5 * mean(apply(by_hand(), 1, sd)))
 })
 
+test_that("DHARMa: refits to the observed response give the same model, for all forms of the response", {
+  skip_if_not_installed("DHARMa")
+  s <- sim_pglmm_data(seed = 5)
+  d <- s$d
+  set.seed(1)
+  d$n <- rep(3:6, length.out = nrow(d))
+  d$k <- rbinom(nrow(d), d$n, 0.4)
+  d$p <- d$k / d$n
+  d$y <- d$x + rnorm(nrow(d))
+  d$o <- rnorm(nrow(d))
+  d$y[4] <- NA
+  same <- function(m, response) {
+    r <- quiet(DHARMa::getRefit(m, response, re.form = NA))
+    expect_equal(as.numeric(logLik(r)), as.numeric(logLik(m)), tolerance = 1e-6)
+    expect_equal(coef(r), coef(m), tolerance = 1e-4)
+  }
+  same(qpglmm(y ~ x + (1 | site), d, offset = o, weights = n, na.action = na.exclude), d$y[-4])
+  same(qpglmm(cbind(k, n - k) ~ x + (1 | site), d, "binomial", add.obs.re = FALSE), d$k)
+  same(qpglmm(p ~ x + (1 | site), d, "binomial", weights = n, add.obs.re = FALSE), d$p)
+  same(qpglmm(cnt ~ x + (1 | sp__), d, "poisson", cov_ranef = list(sp = s$phy), add.obs.re = FALSE), d$cnt)
+  # pglmm_compare(): the rows of the data are not in the order of the tips
+  phy <- ape::rcoal(20)
+  one <- data.frame(x = rnorm(20), row.names = sample(phy$tip.label))
+  one$y <- one$x + rnorm(20)
+  same(quiet(pglmm_compare(y ~ x, data = one, phy = phy)), one$y)
+  expect_error(DHARMa::getRefit(qpglmm(cnt ~ x + (1 | site), d, "poisson"), 1:3), "one value for each row")
+})
+
+test_that("DHARMa::simulateResiduals(refit = TRUE)", {
+  skip_if_not_installed("DHARMa")
+  s <- sim_pglmm_data(seed = 5)
+  m <- qpglmm(cnt ~ x + (1 | site), s$d, "poisson", add.obs.re = FALSE)
+  r <- quiet(DHARMa::simulateResiduals(m, n = 5, refit = TRUE, seed = 1))
+  expect_false(anyNA(r$refittedResiduals))
+  expect_equal(dim(r$refittedFixedEffects), c(2, 5))
+  # (different data sets)
+  expect_equal(anyDuplicated(r$refittedFixedEffects[2, ]), 0)
+})
+
 test_that("marginaleffects, augment() and insight with pglmm_compare() and a column sp in the data", {
   set.seed(3)
   phy <- ape::rcoal(25)

@@ -639,6 +639,26 @@ getSimulations.communityPGLMM <- function(object, nsim = 1, simulateREs = "condi
   do.call(default.method, c(list(object, nsim = nsim), dot.args))
 }
 
+# The model refitted to a simulated response (newresp: a column of simulate(), for the rows of the fit), for
+# simulateResiduals(refit = TRUE). ...: the arguments of simulateResiduals() for the simulations, not used
+#' @exportS3Method DHARMa::getRefit
+getRefit.communityPGLMM <- function(object, newresp, ...) {
+  if (!pglmm_refit_stored(object)) {
+    phyr_abort("refit = TRUE is not available for models fitted with the argument random.effects.")
+  }
+  object <- pglmm_na_strip(object)
+  dat <- object$data
+  if (length(newresp) != nrow(dat)) phyr_abort("The new response should have one value for each row used in the fit.")
+  # (pglmm_compare(): the simulations are in the order of the rows of the data given, the fit in that of the tips)
+  rows <- seq_along(newresp)
+  if (inherits(object, "pglmm_compare")) rows <- as.vector(pglmm_compare_reorder(object, rows))
+  dat$.pglmm_ysim <- NA_real_
+  dat$.pglmm_ysim[rows] <- as.vector(newresp)
+  size <- if (pglmm_trials_family(object$family)) rep_len(pglmm_binomial_size(object), nrow(dat)) else 1
+  dat$.pglmm_size <- size
+  pglmm_refit(object, formula = pglmm_sim_formula(object, size), data = dat)
+}
+
 #' @exportS3Method DHARMa::getFitted
 getFitted.communityPGLMM <- function(object, ...) {
   if (pglmm_na_pad(object)) return(DHARMa::getFitted(pglmm_na_strip(object), ...))

@@ -334,21 +334,8 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
   }
   binom <- pglmm_trials_family(small$family)
   size <- if (binom) rep_len(pglmm_binomial_size(small), length(rows)) else NULL
-  # whether the response of a (binomial) model is a proportion, with the numbers of
-  # trials as weights: the two models can have the same data in different forms
-  has.proportions <- function(m) binom && !is.null(m$prior.weights)
-  # the response of the formula replaced by the simulated one, in the form of
-  # each model: successes and failures for binomial data with trials, proportions with
-  # weights
-  sim_formula <- function(m) {
-    f <- formula(m)
-    f[[2]] <- if (binom && !has.proportions(m) && any(size != 1)) {
-      quote(cbind(.pglmm_ysim, .pglmm_size - .pglmm_ysim))
-    } else {
-      quote(.pglmm_ysim)
-    }
-    f
-  }
+  # (the two models can have the same data in different forms)
+  has.proportions <- pglmm_has_proportions
 
   if (!is.null(seed)) set.seed(seed)
   # (the rows of the fit, also with na.action = na.exclude)
@@ -391,7 +378,7 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
         data.sim$.pglmm_size <- NA_real_
         data.sim$.pglmm_size[rows] <- size
       }
-      call.args <- list(model, formula = sim_formula(model), data = data.sim)
+      call.args <- list(model, formula = pglmm_sim_formula(model, size), data = data.sim)
       if (retry) {
         call.args$maxit <- pglmm_more_iterations(pglmm_call_maxit(model))
         call.args["s2.init"] <- list(0.1)
@@ -534,6 +521,23 @@ pglmm_check_nested_zi <- function(small, big) {
                " is not a special case of ", zi(big), ".")
   }
   invisible(NULL)
+}
+
+# Whether the response of a (binomial) model is a proportion, with the numbers of
+# trials as weights
+pglmm_has_proportions <- function(object) pglmm_trials_family(object$family) && !is.null(object$prior.weights)
+
+# The formula of a model with its response replaced by a simulated one (.pglmm_ysim), in the form of
+# the model: successes and failures for binomial data with trials (size, .pglmm_size), proportions with
+# weights
+pglmm_sim_formula <- function(object, size) {
+  f <- formula(object)
+  f[[2]] <- if (pglmm_trials_family(object$family) && !pglmm_has_proportions(object) && any(size != 1)) {
+    quote(cbind(.pglmm_ysim, .pglmm_size - .pglmm_ysim))
+  } else {
+    quote(.pglmm_ysim)
+  }
+  f
 }
 
 #' @export

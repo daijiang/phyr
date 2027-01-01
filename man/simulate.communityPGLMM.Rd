@@ -93,7 +93,8 @@ assumptions of the model. \code{DHARMa::simulateResiduals()} works with models
 fitted by \code{\link[=pglmm]{pglmm()}} with \code{bayes = FALSE} (all families), through
 \code{simulate()}, \code{model.frame()}, \code{family()} and \code{predict()}; the simulations
 are conditional on the estimated random effects (\code{re.form = NULL}), or with
-\code{simulateREs = "unconditional"} (DHARMa >= 0.5.0) or \code{re.form = NA}, with new values of them. DHARMa
+\code{simulateREs = "unconditional"} (DHARMa >= 0.5.0) or \code{re.form = NA}, with new values of them. \code{refit = TRUE} refits the
+model to each simulated data set (not for models fitted with \code{random.effects}). DHARMa
 warns that the class of the model is not among those it supports (a fixed
 list in DHARMa); the residuals are nevertheless correct (we checked the
 observed responses, the simulations, and the tests of uniformity and
