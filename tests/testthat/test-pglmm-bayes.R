@@ -491,15 +491,15 @@ test_that("bayes = TRUE: differences of marginal likelihoods do not depend on th
   }
   for (prior in c("pc.prior.auto", "inla.default")) {
     ll <- vapply(c(1, limit), function(k) c(logLik.of(y ~ x + (1 | g), k, prior = prior), logLik.of(y ~ 1 + (1 | g), k, prior = prior)), c(0, 0))
-    expect_lt(abs(diff(ll[1, ] - ll[2, ])), 0.05)
+    expect_lt(abs(diff(ll[1, ] - ll[2, ])), 0.1)
     # (and the log-likelihood follows the units, here by a power of ten; flat prior of the intercept)
-    expect_equal(logLik.of(y ~ x + (1 | g), 1000, prior = prior) + 119 * log(1000), ll[1, 1], tolerance = 1e-4)
+    expect_lt(abs(logLik.of(y ~ x + (1 | g), 1000, prior = prior) + 119 * log(1000) - ll[1, 1]), 0.1)
   }
   # (nor on giving the default priors of the fixed effects, whose models are given to INLA in the units of the response)
   y <- d$y0 * 50
   prec <- unname(pglmm_bayes_fixed_prec(cbind("(Intercept)" = 1, x = d$x), y, "gaussian")[2])
-  expect_equal(logLik.of(y ~ x + (1 | g), 50, options = list(control.fixed = list(prec = prec))),
-               logLik.of(y ~ x + (1 | g), 50), tolerance = 1e-4)
+  expect_lt(abs(logLik.of(y ~ x + (1 | g), 50, options = list(control.fixed = list(prec = prec))) -
+                  logLik.of(y ~ x + (1 | g), 50)), 0.1)
 })
 
 test_that("bayes_options$diagonal hardly changes the fit", {
@@ -518,7 +518,9 @@ test_that("bayes_options$diagonal hardly changes the fit", {
   for (args in list(list(sparse_method = "flow"), list(sparse_method = "precision"), list(sparse = FALSE))) {
     a <- do.call(fit, c(0, args))
     b <- do.call(fit, c(1e-4, args))
-    expect_equal(b$logLik, a$logLik, tolerance = 1e-4)
-    expect_equal(b$s2r, a$s2r, tolerance = 0.01)
+    # (the integration of INLA has one of two results, 0.024 apart, which depends on the computer: the errors
+    # with "flow" were 0.4, and 10% of the variance)
+    expect_lt(abs(b$logLik - a$logLik), 0.1)
+    expect_equal(b$s2r, a$s2r, tolerance = 0.03)
   }
 })

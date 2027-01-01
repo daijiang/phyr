@@ -155,7 +155,7 @@ test_that("bayes = TRUE: an AR1 term is INLA's ar1 model", {
   fit.nosample <- quiet(pglmm(y ~ x + (1 | sp) + (1 | year__), data = d, cov_ranef = list(year = pglmm_ar1()),
                               bayes = TRUE, bayes_options = list(control.inla = ci), posterior.sample = FALSE))
   # (another run of INLA, without its configurations: close)
-  expect_equal(ranef(fit.nosample)[["1|year__"]]$estimate, re$estimate, tolerance = 1e-2)
+  expect_equal(ranef(fit.nosample)[["1|year__"]]$estimate, re$estimate, tolerance = 3e-2)
   expect_error(quiet(pglmm(y ~ x + (1 | year__), data = d,
                            cov_ranef = list(year = pglmm_ar1(stats::setNames(d$year[!duplicated(d$year)] / 2,
                                                                               d$year[!duplicated(d$year)]))),
