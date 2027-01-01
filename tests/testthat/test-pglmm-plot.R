@@ -135,3 +135,21 @@ test_that("the variables of the species and the sites are found from the random 
   expect_error(find(y ~ (1 | species), renamed), "not clear")
   expect_error(pglmm_plot_ranef(fit, sp.var = "sp", show.image = FALSE), "is not in the data")
 })
+
+test_that("plots of data with one site or one species", {
+  skip_if_not_installed("gridExtra")
+  s <- sim_pglmm_data(nsp = 8, nsite = 6)
+  one.site <- s$d[s$d$site == s$d$site[1], ]
+  one.sp <- s$d[s$d$sp == s$d$sp[1], ]
+  pdf(NULL)
+  on.exit(dev.off())
+  p <- pglmm_plot_ranef(y ~ 1 + (1 | sp__), data = one.site, cov_ranef = list(sp = s$phy), show.image = FALSE)
+  expect_equal(nrow(p$vcv[[1]]), 8)
+  # (no phylogeny with one species)
+  p <- pglmm_plot_ranef(y ~ 1 + (1 | site), data = one.sp, show.image = FALSE)
+  expect_equal(nrow(p$vcv[[1]]), 6)
+  m <- qpglmm(y ~ 1 + (1 | sp__), data = one.site, cov_ranef = list(sp = s$phy))
+  expect_no_error(plot_data(m, predicted = TRUE))
+  m <- qpglmm(y ~ x + (1 | g), data = transform(rbind(one.sp, one.sp), g = site))
+  expect_no_error(plot_data(m, predicted = TRUE))
+})

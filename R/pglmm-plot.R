@@ -40,7 +40,7 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
   W <- cell.means(x$Y)
   Y <- reshape(W, v.names = "Y", idvar = "sp", timevar = "site", direction = "wide")
   row.names(Y) = Y$sp
-  Y <- Y[, -1]
+  Y <- Y[, -1, drop = FALSE]
   y = as(as.matrix(Y), "dgCMatrix")
   p = image(y, xlab = ifelse(site.var == "site", "Site", site.var), 
             ylab = ifelse(sp.var == "sp", "Species", sp.var), 
@@ -58,7 +58,7 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
     W2 <- cell.means(pglmm_predicted_values(x)$Y_hat)
     Y2 <- reshape(W2, v.names = "Y", idvar = "sp", timevar = "site", direction = "wide")
     row.names(Y2) = Y2$sp
-    Y2 <- Y2[, -1]
+    Y2 <- Y2[, -1, drop = FALSE]
     y2 = as(as.matrix(Y2), "dgCMatrix")
     img = image(y2, xlab = ifelse(site.var == "site", "Site", site.var), 
                ylab = ifelse(sp.var == "sp", "Species", sp.var), 
@@ -462,10 +462,10 @@ pglmm_plot_ranef <- function(
     # reorder data to match cov matrix (or the tips as drawn beside the images)
     if (has.cov) {
       sp.levels <- if (add.tree.sp) clust$labels[clust$order] else pglmm_plot_labels(cov_ranef_update[[sp.var]])
-      if (all(names(Y.mat) %in% sp.levels)) sim[[i]] <- sim[[i]][, sp.levels]
+      if (all(names(Y.mat) %in% sp.levels)) sim[[i]] <- sim[[i]][, sp.levels, drop = FALSE]
       # bipartite problems
       site.levels <- if (add.tree.site) hc_site$labels[hc_site$order] else pglmm_plot_labels(cov_ranef_update[[site.var]])
-      if (all(rownames(Y.mat) %in% site.levels)) sim[[i]] <- sim[[i]][site.levels, ]
+      if (all(rownames(Y.mat) %in% site.levels)) sim[[i]] <- sim[[i]][site.levels, , drop = FALSE]
     }
   }
   names(sim) <- names(random.effects)

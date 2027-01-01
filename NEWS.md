@@ -21,6 +21,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Changes in results
 
+* `pglmm_plot_ranef()` and `plot_data()` work with one site or one species.
 * `confint()` of models with a covariate named as a variance (e.g. `residual`) gave the interval of one of them for both.
 * `pglmm_ar1(~ year, data, group)` with `year` a factor used the codes of its levels (1, 2, 3, ...) instead of the years, so that gaps between years were ignored.
 * Deviance residuals of zero-inflated, ordered beta and beta models could have the wrong sign for responses between the mean of the response and the mean of the saturated model (e.g. counts between `(1 - zi) * mu` and `mu`).
