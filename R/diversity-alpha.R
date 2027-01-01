@@ -134,12 +134,12 @@ psv.spp <- function(comm, tree, scale.vcv = TRUE, prune.tree = FALSE, cpp = TRUE
     d <- diag(Cmatrix)
     tr <- drop(comm %*% d)
     CP <- comm %*% Cmatrix  # (C p_i)_j: sum of C_jk over the species k of site i
-    q <- rowSums(CP * comm)
-    psv_site <- (n * tr - q) / (n * (n - 1))
+    q.sums <- rowSums(CP * comm)
+    psv_site <- (n * tr - q.sums) / (n * (n - 1))
     obs.PSV <- mean(psv_site)
     dd <- matrix(d, nrow(comm), nspecies, byrow = TRUE)
     n1 <- n - 1
-    loo <- (n1 * (tr - dd) - (q - 2 * CP + dd)) / (n1 * (n1 - 1))
+    loo <- (n1 * (tr - dd) - (q.sums - 2 * CP + dd)) / (n1 * (n1 - 1))
     present <- comm > 0
     loo[!present] <- matrix(psv_site, nrow(comm), nspecies)[!present]
     loo[present & n1 < 2] <- NA
@@ -342,8 +342,8 @@ psd_compute <- function(comm, Cmatrix, psv = FALSE, pse = FALSE, psc = FALSE,
         index <- which(pa[i, ] > 0)  # species present
         n <- length(index)  # number of species present
         if (n > 1) {
-          C <- Cmatrix[index, index]  # C for individual locations
-          PSVs[i] <- (n * sum(diag(as.matrix(C))) - sum(C)) / (n * (n - 1))
+          cov.mat <- Cmatrix[index, index]  # C for individual locations
+          PSVs[i] <- (n * sum(diag(as.matrix(cov.mat))) - sum(cov.mat)) / (n * (n - 1))
         } else {
           PSVs[i] <- NA
         }
@@ -356,11 +356,11 @@ psd_compute <- function(comm, Cmatrix, psv = FALSE, pse = FALSE, psc = FALSE,
         index <- which(comm[i, ] > 0)  # species present
         n <- length(index)  # location species richness
         if (n > 1) {
-          C <- Cmatrix[index, index, drop = FALSE]  # C for individual locations
+          cov.mat <- Cmatrix[index, index, drop = FALSE]  # C for individual locations
           N <- sum(comm[i, ])  # location total abundance
           M <- comm[i, index]  # species abundance column
           mbar <- mean(M)  # mean species abundance
-          PSEs[i] <- (N * t(diag(C)) %*% M - t(M) %*% C %*% M) / (N^2 - N * mbar)
+          PSEs[i] <- (N * t(diag(cov.mat)) %*% M - t(M) %*% cov.mat %*% M) / (N^2 - N * mbar)
         } else {
           PSEs[i] <- NA
         }
@@ -373,9 +373,9 @@ psd_compute <- function(comm, Cmatrix, psv = FALSE, pse = FALSE, psc = FALSE,
         index <- which(pa[i, ] > 0)  # species present
         n <- length(index)  # number of species present
         if (n > 1) {
-          C <- Cmatrix[index, index, drop = FALSE]  # C for individual locations
-          diag(C) <- -1
-          PSCs[i] <- 1 - (sum(apply(C, 1, max)) / n)
+          cov.mat <- Cmatrix[index, index, drop = FALSE]  # C for individual locations
+          diag(cov.mat) <- -1
+          PSCs[i] <- 1 - (sum(apply(cov.mat, 1, max)) / n)
         } else {
           PSCs[i] <- NA
         }
@@ -415,11 +415,11 @@ psv_null_moments <- function(Cmatrix, cpp = TRUE) {
 # SES also for sites with all species of the pool.
 psv_null_stats <- function(value, SR, Cmatrix, k = 1, cpp = TRUE,
                            moments = psv_null_moments(Cmatrix, cpp)) {
-  mean <- ifelse(SR > 1, k * moments[1], NA_real_)
-  sd <- k * sqrt(psv_expected_var(SR, Cmatrix, moments = moments))
-  ses <- (value - mean) / sd
+  mean.mpd <- ifelse(SR > 1, k * moments[1], NA_real_)
+  sd.mpd <- k * sqrt(psv_expected_var(SR, Cmatrix, moments = moments))
+  ses <- (value - mean.mpd) / sd.mpd
   ses[!is.finite(ses)] <- NA
-  list(mean = mean, sd = sd, ses = ses)
+  list(mean = mean.mpd, sd = sd.mpd, ses = ses)
 }
 
 psv_expected_var <- function(SR, Cmatrix, cpp = TRUE, moments = psv_null_moments(Cmatrix, cpp)) {
@@ -761,12 +761,12 @@ phylo_alpha <- function(comm, tree,
   if (any(index %nin% tree_idx)) {
     dat <- align_comm_V(comm, tree,
                         prune.tree = prune.tree, scale.vcv = FALSE)
-    C <- dat$Cmatrix
+    cov.mat <- dat$Cmatrix
     if (any(c("psv", "psr", "pse", "psc") %in% index)) {
-      Cs <- C
-      if (scale.vcv && any(abs(diag(C) - 1) > 1e-12)) {
-        check_variances(C)
-        Cs <- C + 0     # a copy, scaled in place
+      Cs <- cov.mat
+      if (scale.vcv && any(abs(diag(cov.mat) - 1) > 1e-12)) {
+        check_variances(cov.mat)
+        Cs <- cov.mat + 0     # a copy, scaled in place
         cov2cor_cpp(Cs)
       }
     }
@@ -784,8 +784,8 @@ phylo_alpha <- function(comm, tree,
   # exact values
   if ("mpd" %in% index && !abundance) {
     # MPD is twice the PSV of the unscaled var-cov matrix
-    vals$MPD <- 2 * psd_compute(pool, C, psv = TRUE)$PSVs
-    if (standardize) z$MPD <- psv_null_stats(vals$MPD, SR, C, k = 2)
+    vals$MPD <- 2 * psd_compute(pool, cov.mat, psv = TRUE)$PSVs
+    if (standardize) z$MPD <- psv_null_stats(vals$MPD, SR, cov.mat, k = 2)
   }
   if (any(c("psv", "psr", "pse", "psc") %in% index)) {
     # one pass for PSV, PSE and PSC
@@ -816,7 +816,7 @@ phylo_alpha <- function(comm, tree,
     }
     if (any(c("mntd", "vpd") %in% index) || ("mpd" %in% index && abundance)) {
       # (MNTD only: without the sums over the pairs)
-      st <- pair_dist_stats_cpp(if (abundance) W else (W > 0) * 1, C,
+      st <- pair_dist_stats_cpp(if (abundance) W else (W > 0) * 1, cov.mat,
                                 pairs = "vpd" %in% index || ("mpd" %in% index && abundance))
       if ("mpd" %in% index && abundance) out$MPD <- st[, 2]
       if ("mntd" %in% index) out$MNTD <- st[, 4]

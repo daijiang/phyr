@@ -441,14 +441,14 @@ fitted.pglmm_compare <- function(object, ...) {
 #' @param nsim,seed As for [simulate.communityPGLMM()].
 #' @export
 simulate.pglmm_compare <- function(object, nsim = 1, seed = NULL, ...) {
-  args <- list(...)
-  if (!is.null(args$newdata)) {
+  dot.args <- list(...)
+  if (!is.null(dot.args$newdata)) {
     # the species of newdata are its row names, as for predict() (it failed
     # with "newdata does not have the variables of the random term"); the
     # rows of the simulations are named as those of newdata
-    newdata.used <- pglmm_compare_newdata(object, args$newdata)
-    args$newdata <- newdata.used
-    sim <- do.call(simulate.communityPGLMM, c(list(object, nsim = nsim, seed = seed), args))
+    newdata.used <- pglmm_compare_newdata(object, dot.args$newdata)
+    dot.args$newdata <- newdata.used
+    sim <- do.call(simulate.communityPGLMM, c(list(object, nsim = nsim, seed = seed), dot.args))
     if (is.null(rownames(sim)) || nrow(sim) == nrow(newdata.used)) rownames(sim) <- rownames(newdata.used)
     return(sim)
   }
@@ -561,18 +561,18 @@ pglmm_compare_print_summary <- function(x, digits) {
   cat("\n\nFormula: ", deparse1(formula(x)), "\n\n", sep = "")
   
   if(pglmm_is_bayes(x)) {
-    logLik <- c("marginal logLik" = unname(x$logLik), "DIC" = unname(x$DIC),
-                "WAIC" = unname(x$WAIC))
-    print(logLik, digits = digits)
+    log.lik <- c("marginal logLik" = unname(x$logLik), "DIC" = unname(x$DIC),
+                 "WAIC" = unname(x$WAIC))
+    print(log.lik, digits = digits)
   } else {
-    logLik = x$logLik
-    AIC = x$AIC
-    BIC = x$BIC
+    log.lik = x$logLik
+    aic = x$AIC
+    bic = x$BIC
     
-    names(logLik) = "logLik"
-    names(AIC) = "AIC"
-    names(BIC) = "BIC"
-    print(c(logLik, AIC, BIC), digits = digits)
+    names(log.lik) = "logLik"
+    names(aic) = "AIC"
+    names(bic) = "BIC"
+    print(c(log.lik, aic, bic), digits = digits)
   }
   
   # (dispersion and zero inflation, with their credible intervals)
@@ -609,11 +609,11 @@ pglmm_compare_print_summary <- function(x, digits) {
   }
   
   cat("\nFixed effects:\n")
-  coef <- fixef.communityPGLMM(x)
+  fixed.table <- fixef.communityPGLMM(x)
   if(pglmm_is_bayes(x)) {
-    printCoefmat(coef, digits = digits, cs.ind = 1:4, tst.ind = integer(0), P.values = FALSE, has.Pvalue = FALSE)
+    printCoefmat(fixed.table, digits = digits, cs.ind = 1:4, tst.ind = integer(0), P.values = FALSE, has.Pvalue = FALSE)
   } else {
-    printCoefmat(coef, digits = digits, P.values = TRUE, has.Pvalue = TRUE)
+    printCoefmat(fixed.table, digits = digits, P.values = TRUE, has.Pvalue = TRUE)
   }
   cat("\n")
 }

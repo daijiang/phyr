@@ -298,17 +298,17 @@ pglmm_marginaleffects_zi <- function(model) {
     # (the cutpoints of ordered beta models, cutzero and cutone)
     if (is.null(model$cut.Bcov) || anyNA(model$cut.cov) || anyNA(model$cut.Bcov)) return(NULL)
     cut.names <- colnames(model$cut.cov)
-    all.names <- c(pglmm_coef_names(model), cut.names)
+    parameter.names <- c(pglmm_coef_names(model), cut.names)
     V <- rbind(cbind(vcov(model), model$cut.Bcov), cbind(t(model$cut.Bcov), model$cut.cov))
-    dimnames(V) <- list(all.names, all.names)
+    dimnames(V) <- list(parameter.names, parameter.names)
     return(list(coef = unlist(model[cut.names]), cov = V))
   }
   zi.coefs <- pglmm_zi_coefs(model)
   if (is.null(zi.coefs) || is.null(model$zi.Bcov) || anyNA(zi.coefs$cov) || anyNA(model$zi.Bcov)) return(NULL)
   coefs <- stats::setNames(as.numeric(zi.coefs$coef), paste0("zi~", names(zi.coefs$coef)))
-  all.names <- c(pglmm_coef_names(model), names(coefs))
+  parameter.names <- c(pglmm_coef_names(model), names(coefs))
   V <- rbind(cbind(vcov(model), model$zi.Bcov), cbind(t(model$zi.Bcov), zi.coefs$cov))
-  dimnames(V) <- list(all.names, all.names)
+  dimnames(V) <- list(parameter.names, parameter.names)
   list(coef = coefs, cov = V)
 }
 
@@ -379,9 +379,9 @@ pglmm_marginaleffects_bayes <- function(model, newdata, type, re.form, nsamp) {
     phyr_abort("marginaleffects of pglmm() models fitted with bayes = TRUE needs re.form = NULL (all the ",
                "random terms) or NA (none).")
   }
-  grid <- pglmm_add_group_cols_newdata(model, newdata)
+  grid.values <- pglmm_add_group_cols_newdata(model, newdata)
   samples <- pglmm_fixed_seed(pglmm_bayes_predict_samples(
-    model, grid, pglmm_predict_X(model, grid), in.sample = FALSE, no.re = no.re,
+    model, grid.values, pglmm_predict_X(model, grid.values), in.sample = FALSE, no.re = no.re,
     type = if (type == "response") "response" else "link", allow.new.levels = TRUE,
     cov_ranef = NULL, nsamp = nsamp
   ))
@@ -553,7 +553,7 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
   }
   # zero-inflated types: the mean times 1 - zi, as predict(type = "response")
   # (with a ziformula, zi of each row of the grid)
-  scale <- if (type %in% c("zero_inflated", "zero_inflated_random")) {
+  scale.value <- if (type %in% c("zero_inflated", "zero_inflated_random")) {
     if (is.null(model$zi.coef)) 1 - model$zi else 1 - pglmm_zi_predict(model, as.data.frame(data_grid))
   } else {
     1
@@ -597,7 +597,7 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
   p <- predict(model, newdata = as.data.frame(data_grid), re.form = if (random) NULL else NA,
                type = "link", se.fit = se, allow.new.levels = TRUE)
   fit <- as.numeric(if (se) p$fit[, 1] else p[, 1])
-  data_grid$predicted <- scale * linkinv(fit)
+  data_grid$predicted <- scale.value * linkinv(fit)
   pred.interval <- FALSE
   if (se) {
     s <- as.numeric(p$se.fit)
@@ -614,8 +614,8 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
       }
     }
     z <- stats::qnorm((1 + ci_level) / 2)
-    data_grid$conf.low <- scale * linkinv(fit - z * s)
-    data_grid$conf.high <- scale * linkinv(fit + z * s)
+    data_grid$conf.low <- scale.value * linkinv(fit - z * s)
+    data_grid$conf.high <- scale.value * linkinv(fit + z * s)
     attr(data_grid, "std.error") <- s
   } else {
     data_grid$conf.low <- data_grid$conf.high <- NA_real_

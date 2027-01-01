@@ -65,20 +65,20 @@ pglmm_balanced_structure <- function(setup, terms, data) {
       if (!all((used + 1) %in% keep)) return(NULL)
     }
     in.k <- which(setup$ti == k & setup$tj == k)
-    offset <- cols[1] - 1L
-    Q <- Matrix::sparseMatrix(i = setup$mi[in.k] + 1L - offset, j = setup$mj[in.k] + 1L - offset, x = setup$qx[in.k],
+    col.offset <- cols[1] - 1L
+    Q <- Matrix::sparseMatrix(i = setup$mi[in.k] + 1L - col.offset, j = setup$mj[in.k] + 1L - col.offset, x = setup$qx[in.k],
                               dims = rep(length(cols), 2), symmetric = TRUE)[keep, keep]
     Z.first <- Z.first[, keep, drop = FALSE]
-    C <- as.matrix(Z.first %*% Matrix::solve(Matrix::forceSymmetric(Q), Matrix::t(Z.first)))
-    (C + t(C)) / 2
+    cov.mat <- as.matrix(Z.first %*% Matrix::solve(Matrix::forceSymmetric(Q), Matrix::t(Z.first)))
+    (cov.mat + t(cov.mat)) / 2
   }
-  C <- NULL
+  cov.mat <- NULL
   for (k in which(vapply(terms, function(z) any(z$phy), TRUE))) {
     C.k <- term.cov(k)
     if (is.null(C.k) || any(!is.finite(C.k))) return(NULL)
-    if (is.null(C)) C <- C.k else if (max(abs(C - C.k)) > 1e-10 * max(abs(C))) return(NULL)
+    if (is.null(cov.mat)) cov.mat <- C.k else if (max(abs(cov.mat - C.k)) > 1e-10 * max(abs(cov.mat))) return(NULL)
   }
-  eig <- if (is.null(C)) list(values = rep(1, n.a), vectors = diag(n.a)) else eigen(C, symmetric = TRUE)
+  eig <- if (is.null(cov.mat)) list(values = rep(1, n.a), vectors = diag(n.a)) else eigen(cov.mat, symmetric = TRUE)
   pieces <- lapply(terms, function(z) {
     values <- if (any(z$phy)) pmax(eig$values, 0) else rep(1, n.a)
     if (isTRUE(z$nested)) {
@@ -110,11 +110,11 @@ pglmm_balanced <- function(setup, structure, X, Y) {
   sums <- matrix(0, n.a * n.b, ncol(XY))
   by.cell <- rowsum(XY, structure$cell)
   sums[as.integer(rownames(by.cell)), ] <- by.cell / sqrt(structure$r)
-  within <- if (structure$r > 1) crossprod(XY - sums[structure$cell, , drop = FALSE] / sqrt(structure$r)) else 0
+  within.cells <- if (structure$r > 1) crossprod(XY - sums[structure$cell, , drop = FALSE] / sqrt(structure$r)) else 0
   W <- array(crossprod(structure$vectors, matrix(sums, n.a)), c(n.a, n.b, ncol(XY)))
   means <- matrix(apply(W, 3, rowMeans), n.a)
   Zd <- matrix(W, n.a) - means[, rep(seq_len(ncol(XY)), each = n.b), drop = FALSE]
-  setup$balanced <- c(structure, list(Z1 = means * sqrt(n.b), Zd = Zd, within = within))
+  setup$balanced <- c(structure, list(Z1 = means * sqrt(n.b), Zd = Zd, within = within.cells))
   setup
 }
 
@@ -122,31 +122,31 @@ pglmm_balanced <- function(setup, structure, X, Y) {
 # gaussian fit, from its setup (with the factorization); NULL also if the
 # likelihood at the estimates is not that of the setup
 pglmm_balanced_of_fit <- function(object, setup) {
-  structure <- pglmm_balanced_structure(setup, object$sparse$terms, object$data)
-  if (is.null(structure)) return(NULL)
-  balanced <- pglmm_balanced(setup, structure, object$X, as.numeric(object$Y) - pglmm_offset(object))
+  balanced.structure <- pglmm_balanced_structure(setup, object$sparse$terms, object$data)
+  if (is.null(balanced.structure)) return(NULL)
+  balanced <- pglmm_balanced(setup, balanced.structure, object$X, as.numeric(object$Y) - pglmm_offset(object))
   theta <- unname(object$sparse$theta)
   REML <- isTRUE(object$REML)
   LL <- pglmm_sparse_LL(theta, setup, REML)
   if (abs(pglmm_sparse_LL(theta, balanced, REML) - LL) > 1e-7 * (1 + abs(LL))) return(NULL)
-  structure
+  balanced.structure
 }
 
 # V^-1 for the mean (g = balanced$g1) or the contrasts (g = balanced$gd), for
 # the variances v relative to the residual one: the functions and values of
 # D + k c c' used below
 pglmm_balanced_V <- function(balanced, g, v) {
-  D <- 1 + as.vector(g %*% v)
+  D.factor <- 1 + as.vector(g %*% v)
   k <- sum(balanced$rank1 * v)
-  c.D <- balanced$c / D
+  c.D <- balanced$c / D.factor
   s <- sum(balanced$c * c.D)
   h <- k / (1 + k * s)
   list(
     solve = function(R) {
-      R.D <- R / D
+      R.D <- R / D.factor
       if (h == 0) R.D else R.D - tcrossprod(c.D, h * crossprod(R.D, balanced$c))
     },
-    diag.inv = 1 / D - h * c.D^2, cVc = s / (1 + k * s), logdet = sum(log(D)) + log1p(k * s)
+    diag.inv = 1 / D.factor - h * c.D^2, cVc = s / (1 + k * s), logdet = sum(log(D.factor)) + log1p(k * s)
   )
 }
 
@@ -181,15 +181,15 @@ pglmm_balanced_grad <- function(theta, setup, evaluation, REML, s2 = NULL) {
   vapply(seq_along(theta), function(k) {
     if (balanced$rank1[k] > 0) {
       dG <- -balanced$rank1[k] * (crossprod(c.P1) + pglmm_balanced_cross(c.Pd, c.Pd, n.b))
-      trace <- balanced$rank1[k] * (evaluation$V1$cVc + (n.b - 1) * evaluation$Vd$cVc)
+      trace.value <- balanced$rank1[k] * (evaluation$V1$cVc + (n.b - 1) * evaluation$Vd$cVc)
     } else {
       dG <- -crossprod(evaluation$P1, balanced$g1[, k] * evaluation$P1) -
         pglmm_balanced_cross(evaluation$Pd, balanced$gd[, k] * evaluation$Pd, n.b)
-      trace <- sum(balanced$g1[, k] * evaluation$V1$diag.inv) + (n.b - 1) * sum(balanced$gd[, k] * evaluation$Vd$diag.inv)
+      trace.value <- sum(balanced$g1[, k] * evaluation$V1$diag.inv) + (n.b - 1) * sum(balanced$gd[, k] * evaluation$Vd$diag.inv)
     }
     d.rss <- sum(contrast * (dG %*% contrast))
     REML.part <- if (REML) sum(XiVX.inv * dG[seq_len(p), seq_len(p)]) else 0
-    theta[k] * (inv.s2 * d.rss + trace + REML.part)
+    theta[k] * (inv.s2 * d.rss + trace.value + REML.part)
   }, 1)
 }
 

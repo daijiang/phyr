@@ -7,15 +7,15 @@
 # cov_ranef.
 pglmm_check_cov_ranef <- function(cov_ranef) {
   if (is.null(cov_ranef)) return(NULL)
-  example <- "e.g. cov_ranef = list(sp = tree, site = Vsite), named by the grouping variables"
+  example.text <- "e.g. cov_ranef = list(sp = tree, site = Vsite), named by the grouping variables"
   if (inherits(cov_ranef, c("phylo", "multiPhylo", "matrix", "Matrix", "dist", "data.frame")) ||
       !is.list(cov_ranef)) {
-    phyr_abort("cov_ranef should be a list of phylogenies or covariance matrices, ", example, ".")
+    phyr_abort("cov_ranef should be a list of phylogenies or covariance matrices, ", example.text, ".")
   }
   if (!length(cov_ranef)) return(NULL)
   nm <- names(cov_ranef)
   if (is.null(nm) || any(is.na(nm) | !nzchar(nm))) {
-    phyr_abort("The elements of cov_ranef should have names, ", example, ".")
+    phyr_abort("The elements of cov_ranef should have names, ", example.text, ".")
   }
   for (g in nm) {
     x <- cov_ranef[[g]]
@@ -141,18 +141,18 @@ pglmm_check_smooths <- function(formula) {
     fun <- get0(f, envir = env, mode = "function")
     is.null(fun) || identical(environmentName(environment(fun)), "mgcv")
   }
-  find <- function(e) {
+  find.smooth <- function(e) {
     if (!is.call(e)) return(NULL)
     f <- e[[1]]
     if (is.name(f) && as.character(f) %in% c("s", "te", "ti", "t2") && is.smooth(as.character(f))) return(e)
     if (is.call(f) && identical(f[[1]], as.name("::")) && identical(f[[2]], as.name("mgcv"))) return(e)
-    for (a in as.list(e)[-1]) if (!is.null(found <- find(a))) return(found)
+    for (a in as.list(e)[-1]) if (!is.null(found <- find.smooth(a))) return(found)
     NULL
   }
-  smooth <- find(formula[[length(formula)]])
-  if (is.null(smooth)) return(invisible(NULL))
-  x <- all.vars(smooth)
-  phyr_abort("Smooth terms such as ", deparse1(smooth), " are not available. For a non-linear effect, use a ",
+  smooth.term <- find.smooth(formula[[length(formula)]])
+  if (is.null(smooth.term)) return(invisible(NULL))
+  x <- all.vars(smooth.term)
+  phyr_abort("Smooth terms such as ", deparse1(smooth.term), " are not available. For a non-linear effect, use a ",
              "spline in the fixed effects, e.g. splines::ns(", if (length(x)) x[1] else "x", ", 3).")
 }
 
@@ -179,11 +179,11 @@ pglmm_check_vars <- function(formula, data) {
 # Random terms whose grouping variable (or combination of variables) has a
 # single level in the data: their variance cannot be estimated (as lme4)
 pglmm_check_levels <- function(terms, data) {
-  for (t in terms) {
-    g <- t$group
+  for (re.term in terms) {
+    g <- re.term$group
     key <- unique(do.call(paste, c(lapply(g, function(v) as.character(data[[v]])), sep = ":")))
     if (length(key) < 2) {
-      phyr_abort("The grouping variable", if (length(g) > 1) "s", " of the random term ", t$name,
+      phyr_abort("The grouping variable", if (length(g) > 1) "s", " of the random term ", re.term$name,
                  " ha", if (length(g) > 1) "ve" else "s", " a single level in the data (", key[1],
                  "), so its variance cannot be estimated: remove the term.")
     }
@@ -220,8 +220,8 @@ pglmm_check_obs_terms <- function(terms, data, formula, family, stop.all = FALSE
            " family, so that the two are hard to separate")
   }
   if (is.null(why)) return(invisible(character(0)))
-  drop <- family == "gaussian" || binary
-  if (drop && stop.all && length(terms) &&
+  to.drop <- family == "gaussian" || binary
+  if (to.drop && stop.all && length(terms) &&
       all(vapply(terms, pglmm_is_obs_term, TRUE, terms = terms, data = data))) {
     nm <- vapply(terms, `[[`, "", "name")
     phyr_abort("The random term", if (length(nm) > 1) "s", " ", paste(nm, collapse = ", "),
@@ -231,15 +231,15 @@ pglmm_check_obs_terms <- function(terms, data, formula, family, stop.all = FALSE
                "random terms: use lm() or glm() for models with fixed effects only.")
   }
   out <- character(0)
-  for (t in terms) {
-    if (pglmm_is_obs_term(t, terms, data)) {
-      phyr_warn("The random term ", t$name, " has one level per observation (one observation for each ",
-                if (length(t$group) > 1) paste0("combination of ", paste(t$group, collapse = " and "))
-                else paste0("level of ", t$group), "): it is an observation-level ",
+  for (re.term in terms) {
+    if (pglmm_is_obs_term(re.term, terms, data)) {
+      phyr_warn("The random term ", re.term$name, " has one level per observation (one observation for each ",
+                if (length(re.term$group) > 1) paste0("combination of ", paste(re.term$group, collapse = " and "))
+                else paste0("level of ", re.term$group), "): it is an observation-level ",
                 "term, and ", why, ". ",
-                if (drop) "It is dropped from the model (with bayes = FALSE)." else "Consider removing it",
-                if (!drop) " (with several observations for some combinations, it is not an observation-level term).")
-      if (drop) out <- c(out, t$name)
+                if (to.drop) "It is dropped from the model (with bayes = FALSE)." else "Consider removing it",
+                if (!to.drop) " (with several observations for some combinations, it is not an observation-level term).")
+      if (to.drop) out <- c(out, re.term$name)
     }
   }
   invisible(out)
@@ -334,15 +334,15 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
   }
   # (centred and scaled as in the fits, so that a covariate with a large mean
   # is not taken for a multiple of the intercept)
-  qr.X <- qr(X %*% pglmm_x_cond(X)$A)
-  if (qr.X$rank < ncol(X)) {
-    alias <- colnames(X)[qr.X$pivot[(qr.X$rank + 1):ncol(X)]]
+  qr.of.X <- qr(X %*% pglmm_x_cond(X)$A)
+  if (qr.of.X$rank < ncol(X)) {
+    aliased.names <- colnames(X)[qr.of.X$pivot[(qr.of.X$rank + 1):ncol(X)]]
     phyr_abort("The fixed effects are not identifiable: ",
-               paste0("\"", alias, "\"", collapse = ", "),
-               if (length(alias) > 1) " are linear combinations" else " is a linear combination",
+               paste0("\"", aliased.names, "\"", collapse = ", "),
+               if (length(aliased.names) > 1) " are linear combinations" else " is a linear combination",
                " of the other columns of the design matrix (e.g. a predictor that is a multiple of ",
                "another, or an interaction of factors with a combination without observations); drop ",
-               if (length(alias) > 1) "them" else "it", " from the formula.")
+               if (length(aliased.names) > 1) "them" else "it", " from the formula.")
   }
   invisible(colnames(X))
 }

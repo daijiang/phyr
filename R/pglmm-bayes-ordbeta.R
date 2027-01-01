@@ -23,15 +23,15 @@ pglmm_bayes_cut_setup <- function(Y, init = NULL, far = 10) {
   cuts <- spec$for_response(Y)$cuts
   pglmm_ordbeta_inform(cuts)
   eta <- stats::qlogis(mean(Y))
-  cut <- c(eta + stats::qlogis(mean(Y == 0)), eta - stats::qlogis(mean(Y == 1)))
-  if (!is.null(init)) cut <- init[2:3]
+  cut.values <- c(eta + stats::qlogis(mean(Y == 0)), eta - stats::qlogis(mean(Y == 1)))
+  if (!is.null(init)) cut.values <- init[2:3]
   loc <- if (all(cuts)) NULL else if (cuts[2]) -far else far
   hyper <- if (all(cuts)) {
-    list(loc = list(prior = "normal", param = c(0, 1 / 25), initial = mean(cut)),
-         width = list(prior = "loggamma", param = c(1, 0.1), initial = log(diff(cut) / 2)))
+    list(loc = list(prior = "normal", param = c(0, 1 / 25), initial = mean(cut.values)),
+         width = list(prior = "loggamma", param = c(1, 0.1), initial = log(diff(cut.values) / 2)))
   } else if (any(cuts)) {
     list(loc = list(initial = loc, fixed = TRUE),
-         width = list(prior = "loggamma", param = c(far^2, far) / 25, initial = log(max(abs(cut[cuts] - loc), 0.1))))
+         width = list(prior = "loggamma", param = c(far^2, far) / 25, initial = log(max(abs(cut.values[cuts] - loc), 0.1))))
   }
   if (any(cuts) && !is.null(init)) hyper$phi <- list(initial = log(init[1]))
   list(cuts = cuts, loc = loc, hyper = hyper)

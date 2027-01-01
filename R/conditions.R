@@ -39,9 +39,9 @@ phyr_inform <- function(..., class = NULL) {
 # pasted without separators), without the symbols of the conditions of phyr
 # whose messages are among the pieces
 phyr_msg <- function(...) {
-  text <- paste(unlist(lapply(list(...), as.character)), collapse = "")
-  if (!grepl("\033[", text, fixed = TRUE, useBytes = TRUE)) return(text)
-  gsub("\033\\[3[136]m[x!i]\033\\[39m ", "", text)
+  msg.text <- paste(unlist(lapply(list(...), as.character)), collapse = "")
+  if (!grepl("\033[", msg.text, fixed = TRUE, useBytes = TRUE)) return(msg.text)
+  gsub("\033\\[3[136]m[x!i]\033\\[39m ", "", msg.text)
 }
 
 # text with a symbol in front, in the color of an ANSI code

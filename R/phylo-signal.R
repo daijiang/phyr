@@ -161,10 +161,10 @@ ps_vars <- function(expr) {
   if (is.symbol(expr)) return(as.character(expr))
   if (!is.call(expr)) return(character(0))
   fn <- expr[[1]]
-  args <- as.list(expr)[-1]
-  if (identical(fn, as.name("$")) || identical(fn, as.name("@"))) args <- args[1]
+  call.args <- as.list(expr)[-1]
+  if (identical(fn, as.name("$")) || identical(fn, as.name("@"))) call.args <- call.args[1]
   if (identical(fn, as.name("::")) || identical(fn, as.name(":::"))) return(character(0))
-  unique(c(if (is.call(fn)) ps_vars(fn), unlist(lapply(args, ps_vars))))
+  unique(c(if (is.call(fn)) ps_vars(fn), unlist(lapply(call.args, ps_vars))))
 }
 
 # Name x (and an unnamed se) by species: from `species`, else the row names of
@@ -233,8 +233,8 @@ ps_some <- function(v, k = 5) {
 # surrounding white space, say so (with an example).
 ps_label_hint <- function(nm, tips) {
   # (spaces and underscores dropped: also "sp 1" vs "sp1")
-  norm <- function(v) tolower(gsub("[[:space:]_]+", "", v))
-  i <- match(norm(nm), norm(tips))
+  normalize.name <- function(v) tolower(gsub("[[:space:]_]+", "", v))
+  i <- match(normalize.name(nm), normalize.name(tips))
   if (all(is.na(i))) return("")
   j <- which(!is.na(i))[1]
   paste0("\n", sum(!is.na(i)), " of them differ from a tip label only in spaces vs underscores,",
@@ -287,10 +287,10 @@ ps_prepare <- function(x, phy, se) {
                ". phylo_signal() needs one value per species: summarize repeated measures",
                " (e.g. the mean, with its standard error as se), or use pglmm().")
   }
-  drop <- setdiff(phy$tip.label, names(x))
-  if (length(drop)) {
-    phyr_inform(length(drop), " tips without data were dropped from phy.")
-    phy <- ape::drop.tip(phy, drop)
+  to.drop <- setdiff(phy$tip.label, names(x))
+  if (length(to.drop)) {
+    phyr_inform(length(to.drop), " tips without data were dropped from phy.")
+    phy <- ape::drop.tip(phy, to.drop)
   }
   n <- length(phy$tip.label)
   if (n < 3) phyr_abort("at least 3 species are needed.")
@@ -390,8 +390,8 @@ ps_profile_sig2 <- function(pr, s1, d1) {
     if (!(sig2 > 0)) return(c(-Inf, NA))
     return(c(-0.5 * (n + n * log(sig2) + tp[1] + n * log(2 * pi)), sig2))
   }
-  nll <- function(ls) {
-    sig2 <- exp(ls)
+  nll <- function(log.values) {
+    sig2 <- exp(log.values)
     ll <- ps_loglik(ps_tp(pr, sig2 * s1, sig2 * d1 + pr$se2), n)
     if (is.finite(ll)) -ll else .Machine$double.xmax
   }
@@ -413,19 +413,19 @@ ps_profile_sig2 <- function(pr, s1, d1) {
   positive <- pr$se2 > 0
   ref_se <- log(min(pr$se2[positive]) / max(pr$h))
   low <- min(ref, ref_gls)
-  ls <- seq(max(min(low, ref_se) - 7, low - 25), max(ref, ref_gls) + 2, by = 1)
-  value <- vapply(ls, nll, 0)
-  k <- length(ls)
+  log.values <- seq(max(min(low, ref_se) - 7, low - 25), max(ref, ref_gls) + 2, by = 1)
+  value <- vapply(log.values, nll, 0)
+  k <- length(log.values)
   while (which.min(value) == k && k < 150) {
-    ls <- c(ls, ls[k] + 1)
-    value <- c(value, nll(ls[k + 1]))
+    log.values <- c(log.values, log.values[k] + 1)
+    value <- c(value, nll(log.values[k + 1]))
     k <- k + 1
   }
   inner <- which(value[-c(1, k)] <= value[-c(k - 1, k)] & value[-c(1, k)] <= value[-(1:2)]) + 1
   best <- c(-Inf, NA)
   for (i in inner) {
     if (value[i] == .Machine$double.xmax) next
-    fit <- stats::optimise(nll, interval = ls[c(i - 1, i + 1)], tol = 1e-10)
+    fit <- stats::optimise(nll, interval = log.values[c(i - 1, i + 1)], tol = 1e-10)
     if (-fit$objective > best[1]) best <- c(-fit$objective, exp(fit$minimum))
   }
   if (all(positive)) {
@@ -438,7 +438,7 @@ ps_profile_sig2 <- function(pr, s1, d1) {
     # inside; when the likelihood increases without limit towards sig2 = 0
     # (ps_unbounded()), they are not an estimate)
     i <- which.min(value)
-    if (value[i] < .Machine$double.xmax) best <- c(-value[i], exp(ls[i]))
+    if (value[i] < .Machine$double.xmax) best <- c(-value[i], exp(log.values[i]))
   }
   best
 }
@@ -451,9 +451,9 @@ ps_lambda <- function(pr, test) {
   # when signal is strong; if V is singular there, the likelihood is -Inf
   # (without a maximum there, see ps_tied(): only the maxima below it)
   top <- if (pr$tied) pr$max_lambda * (1 - 1e-6) else pr$max_lambda
-  grid <- seq(0, top, length.out = 21)
-  gl <- vapply(grid, function(l) prof(l)[1], numeric(1))
-  if (all(gl == -Inf)) {
+  grid.values <- seq(0, top, length.out = 21)
+  grid.ll <- vapply(grid.values, function(l) prof(l)[1], numeric(1))
+  if (all(grid.ll == -Inf)) {
     if (pr$unbounded) ps_no_maximum()
     # the covariance is singular for every lambda: tips at the root (their
     # variance is their height for any lambda) without measurement error
@@ -474,17 +474,17 @@ ps_lambda <- function(pr, test) {
   # each local maximum of the grid is refined, and the best is kept (not if
   # equal: with sig2 = 0, the likelihood does not depend on lambda, and the first value
   # of the grid, 0, is kept)
-  k <- length(grid)
-  best.value <- max(gl)
-  lambda <- grid[which.max(gl)]
-  peaks <- which(is.finite(gl) & gl >= c(-Inf, gl[-k]) & gl >= c(gl[-1], -Inf))
+  k <- length(grid.values)
+  best.value <- max(grid.ll)
+  lambda <- grid.values[which.max(grid.ll)]
+  peaks <- which(is.finite(grid.ll) & grid.ll >= c(-Inf, grid.ll[-k]) & grid.ll >= c(grid.ll[-1], -Inf))
   # (a flat likelihood is one peak)
-  if (length(peaks) > 1) peaks <- peaks[c(TRUE, diff(peaks) > 1 | diff(gl[peaks]) != 0)]
+  if (length(peaks) > 1) peaks <- peaks[c(TRUE, diff(peaks) > 1 | diff(grid.ll[peaks]) != 0)]
   if (pr$tied) {
     peaks <- setdiff(peaks, k)
     if (length(peaks)) {
-      best.value <- max(gl[peaks])
-      lambda <- grid[peaks[which.max(gl[peaks])]]
+      best.value <- max(grid.ll[peaks])
+      lambda <- grid.values[peaks[which.max(grid.ll[peaks])]]
     } else {
       phyr_warn("The likelihood has no maximum: it increases without limit as lambda goes to its largest value, ",
                 signif(pr$max_lambda, 6), ", because the closest species have the same value, without ",
@@ -493,7 +493,7 @@ ps_lambda <- function(pr, test) {
     }
   }
   for (i in peaks) {
-    fit <- minimize(function(l) prof(l)[1], grid[c(max(i - 1, 1), min(i + 1, k))], 1e-10)
+    fit <- minimize(function(l) prof(l)[1], grid.values[c(max(i - 1, 1), min(i + 1, k))], 1e-10)
     if (pr$tied && fit$minimum > top * (1 - 1e-6)) next
     if (-fit$objective > best.value) {
       best.value <- -fit$objective
@@ -508,7 +508,7 @@ ps_lambda <- function(pr, test) {
   # With measurement errors for all species, the likelihood does not change any more at
   # distances whose variance is far below the errors.
   closest <- if (all(pr$se2 > 0)) max(1e-13, 1e-5 * min(pr$se2) / stats::var(pr$y)) else 1e-13
-  distance <- seq(log(grid[k] - grid[k - 1]), min(log(closest * grid[k]), log(grid[k] - grid[k - 1]) - 3), by = -1)
+  distance <- seq(log(grid.values[k] - grid.values[k - 1]), min(log(closest * grid.values[k]), log(grid.values[k] - grid.values[k - 1]) - 3), by = -1)
   prof_distance <- function(d) prof(pr$max_lambda - exp(d))[1]
   value <- if (pr$tied) numeric(0) else vapply(distance, prof_distance, 0)
   k <- length(distance)
@@ -527,7 +527,7 @@ ps_lambda <- function(pr, test) {
   best <- prof(lambda)
   out <- list(lambda = lambda, sig2 = best[2], logL = best[1])
   if (test) {
-    out$logL0 <- gl[1]
+    out$logL0 <- grid.ll[1]
     if (pr$unbounded) out$logL0 <- NA_real_
     out$LR <- max(2 * (out$logL - out$logL0), 0)
     out$P <- stats::pchisq(out$LR, df = 1, lower.tail = FALSE)
@@ -598,7 +598,7 @@ ps_K <- function(pr, test, nsim) {
 
 #' @export
 print.phylo_signal <- function(x, digits = max(3, getOption("digits") - 3), ...) {
-  line <- function(label, value) cat(formatC(label, width = -16), ": ", value, "\n", sep = "")
+  print.line <- function(label, value) cat(formatC(label, width = -16), ": ", value, "\n", sep = "")
   f <- function(v) format(v, digits = digits)
   fp <- function(p) {
     p <- format.pval(p, digits = digits)
@@ -606,22 +606,22 @@ print.phylo_signal <- function(x, digits = max(3, getOption("digits") - 3), ...)
   }
   cat("Phylogenetic signal (", x$n, " species)\n\n", sep = "")
   if (x$method == "lambda") {
-    line("lambda", f(x$lambda))
-    line("sig2", f(x$sig2))
-    line("logLik", f(x$logL))
+    print.line("lambda", f(x$lambda))
+    print.line("sig2", f(x$sig2))
+    print.line("logLik", f(x$logL))
     if (!is.null(x$LR) && is.na(x$LR)) {
-      line("LR (lambda = 0)", "not tested (the likelihood has no maximum)")
+      print.line("LR (lambda = 0)", "not tested (the likelihood has no maximum)")
     } else if (!is.null(x$LR)) {
-      line("LR (lambda = 0)", paste0(f(x$LR), ", P ", fp(x$P)))
+      print.line("LR (lambda = 0)", paste0(f(x$LR), ", P ", fp(x$P)))
     }
   } else {
-    line("K", f(x$K))
+    print.line("K", f(x$K))
     if (!is.na(x$sig2)) {
-      line("sig2", f(x$sig2))
-      line("logLik", f(x$logL))
+      print.line("sig2", f(x$sig2))
+      print.line("logLik", f(x$logL))
     }
     if (!is.null(x$P)) {
-      line("P", paste0(sub("^= ", "", fp(x$P)), " (", length(x$sim_K), " randomizations)"))
+      print.line("P", paste0(sub("^= ", "", fp(x$P)), " (", length(x$sim_K), " randomizations)"))
     }
   }
   invisible(x)

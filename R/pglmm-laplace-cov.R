@@ -43,8 +43,8 @@ pglmm_secant_hessian <- function(info, gradient) {
 # less weight, and H is not used if it is still over 0.2.
 pglmm_hess_asymmetry <- function(H) {
   if (is.null(H)) return(Inf)
-  scale <- sqrt(abs(diag(H)))
-  out <- max(abs(H - t(H)) / outer(scale, scale))
+  scale.value <- sqrt(abs(diag(H)))
+  out <- max(abs(H - t(H)) / outer(scale.value, scale.value))
   if (is.na(out)) Inf else out
 }
 
@@ -111,7 +111,7 @@ pglmm_laplace_at_fields <- function(x, lap, fields) {
 # or too inaccurate (e.g. no derivatives in phi, or badly scaled parameters).
 pglmm_laplace_hess_cov <- function(lap, state, par, keep, blocks, REML = FALSE, fields = list(), unit = 1) {
   fit.beta <- REML
-  q <- lap$nt + lap$has.obs
+  n.re <- lap$nt + lap$has.obs
   fam.at <- function(x1) {
     x <- par
     x[keep] <- x1
@@ -131,7 +131,7 @@ pglmm_laplace_hess_cov <- function(lap, state, par, keep, blocks, REML = FALSE, 
                                              fields = at$fields),
                    error = function(e) NULL)
     if (is.null(grad.list)) return(NULL)
-    -c(if (!fit.beta) grad.list$beta, grad.list$theta, if (lap$has.obs) 2 * cache$ss[q] * grad.list$s2,
+    -c(if (!fit.beta) grad.list$beta, grad.list$theta, if (lap$has.obs) 2 * cache$ss[n.re] * grad.list$s2,
        if (lap$has.disp) grad.list$phi, grad.list$field)[keep]
   }
   block.idx <- lapply(blocks, function(b) match(b, keep))
@@ -153,7 +153,7 @@ pglmm_laplace_hess_cov <- function(lap, state, par, keep, blocks, REML = FALSE, 
 # NULL when the gradient is not available or V is not a covariance matrix
 pglmm_laplace_reml_cov <- function(lap, state, par, keep, fields = list(), unit = 1) {
   h <- 1e-4 * pmax(abs(par), unit)[keep]
-  q <- lap$nt + lap$has.obs
+  n.re <- lap$nt + lap$has.obs
   grad.at <- function(x1) {
     x <- par
     x[keep] <- x1
@@ -166,7 +166,7 @@ pglmm_laplace_reml_cov <- function(lap, state, par, keep, fields = list(), unit 
                                              fields = at$fields),
                    error = function(e) NULL)
     if (is.null(grad.list) || is.null(cache$md$cur$beta)) return(NULL)
-    grad.fun <- -c(grad.list$theta, if (lap$has.obs) 2 * cache$ss[q] * grad.list$s2, if (lap$has.disp) grad.list$phi,
+    grad.fun <- -c(grad.list$theta, if (lap$has.obs) 2 * cache$ss[n.re] * grad.list$s2, if (lap$has.disp) grad.list$phi,
                    grad.list$field)[keep]
     if (length(grad.fun) != length(keep) || any(!is.finite(grad.fun))) return(NULL)
     list(g = grad.fun, b = cache$md$cur$beta)

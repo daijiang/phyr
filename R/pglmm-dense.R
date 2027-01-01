@@ -47,7 +47,7 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
   nested <- design$nested
   p <- ncol(X.orig)
   n <- nrow(X.orig)
-  q <- length(random.effects)
+  n.re <- length(random.effects)
   # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
   # and transformed back: coefficients A b, covariance A C A', and the REML
   # log-likelihood corrected by log|det A|
@@ -67,12 +67,12 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
   # the variances relative to the residual one (s are relative standard
   # deviations): by default, the residual variance of lm() split equally
   # among the random terms
-  if (is.null(s2.init)) s2.init <- 1 / q
+  if (is.null(s2.init)) s2.init <- 1 / n.re
   B <- B.init
   # (one value, one per random term, or these and a last one that is not
   # used, as sd.terms^2 of a fit, as the sparse code: other lengths were recycled or
   # cut without a warning)
-  s.init <- sqrt(pglmm_s2_init(s2.init, q, resid = TRUE))
+  s.init <- sqrt(pglmm_s2_init(s2.init, n.re, has.resid = TRUE))
 
   if (cpp) {
     if (is.null(St)) St <- as(matrix(0, 0, 0), "sparseMatrix")
@@ -80,9 +80,9 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
     out_res <- pglmm_gaussian_internal_cpp(
       par = s.init, X, Y, Zt, St, nested, REML,
       verbose, optimizer, maxit,
-      reltol, q, n, p, pi
+      reltol, n.re, n, p, pi
     )
-    logLik <- out_res$logLik
+    log.lik <- out_res$logLik
     out <- out_res$out
     out$s2r <- as.vector(out$s2r)
     convcode <- out_res$convcode
@@ -100,9 +100,9 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
     out$B.cov <- as.matrix(out$B.cov)
 
     if (REML == TRUE) {
-      logLik <- as.numeric(-0.5 * (n - p) * log(2 * pi) - LL)
+      log.lik <- as.numeric(-0.5 * (n - p) * log(2 * pi) - LL)
     } else {
-      logLik <- as.numeric(-0.5 * n * log(2 * pi) - LL)
+      log.lik <- as.numeric(-0.5 * n * log(2 * pi) - LL)
     }
   }
 
@@ -125,7 +125,7 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
   out$B.cov <- as.matrix(x.scaling$A %*% out$B.cov %*% t(x.scaling$A))
   dimnames(out$B.cov) <- list(colnames(X.orig), colnames(X.orig))
   out$B.se <- as.matrix(sqrt(unname(diag(out$B.cov))))
-  if (REML) logLik <- logLik + x.scaling$logdetA
+  if (REML) log.lik <- log.lik + x.scaling$logdetA
   X <- X.orig
 
   # add names to variance estimates to make sure they are in order
@@ -147,9 +147,9 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
   sd.terms <- c(out$sr, out$sn, out$s2resid^0.5)
   B.zscore <- out$B / out$B.se
   B.pvalue <- 2 * pnorm(abs(B.zscore), lower.tail = FALSE)
-  k <- p + q + 1
-  AIC <- -2 * logLik + 2 * k
-  BIC <- -2 * logLik + k * log(n)
+  k <- p + n.re + 1
+  aic <- -2 * log.lik + 2 * k
+  bic <- -2 * log.lik + k * log(n)
 
   convcode <- pglmm_dense_convcode(convcode, optimizer)
 
@@ -160,7 +160,7 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
     B = out$B, B.se = out$B.se, B.cov = out$B.cov, B.cov.scaled = B.cov.scaled, B.cov.given = B.cov.given, par.cov = par.cov, B.zscore = B.zscore,
     B.pvalue = B.pvalue, ss = sd.terms, s2n = out$s2n, s2r = out$s2r,
     s2resid = out$s2resid, scale_factors = scale_factors,
-    logLik = logLik, df = k, AIC = AIC, BIC = BIC,
+    logLik = log.lik, df = k, AIC = aic, BIC = bic,
     REML = REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y0, X = X, H = out$H,
     offset = design$offset,
     mu = NULL, nested = nested, Zt = Zt, St = St,
@@ -185,7 +185,7 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
   nested <- design$nested
   p <- ncol(X.orig)
   n <- nrow(X.orig)
-  q <- length(random.effects)
+  n.re <- length(random.effects)
   # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
   # and transformed back (as pglmm_engine_dense_gaussian())
   x.scaling <- pglmm_x_cond(X.orig)
@@ -203,12 +203,12 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
   }
   B.init.orig <- B.init
   B.init <- solve(x.scaling$A, B.init)
-  sd.terms <- sqrt(pglmm_s2_init(s2.init, q))
+  sd.terms <- sqrt(pglmm_s2_init(s2.init, n.re))
   iterations.pql <- NA
 
   # Nelder-Mead with one random term: the R code, which uses L-BFGS-B there
   # (optim()'s Nelder-Mead is unreliable in one dimension; the C++ code stopped)
-  if (cpp && optimizer == "Nelder-Mead" && q == 1) cpp <- FALSE
+  if (cpp && optimizer == "Nelder-Mead" && n.re == 1) cpp <- FALSE
   if (cpp) {
     # models with non-nested terms, and nested terms that are all diagonal (or
     # absent): everything is calculated with the unique columns of Zt
@@ -230,7 +230,7 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
       internal_res <- pglmm_internal_cpp(
         X = X, Y = Y, Zt = Zt, St = St,
         nested = nested, REML = REML, verbose = verbose,
-        n = n, p = p, q = q, maxit = maxit,
+        n = n, p = p, q = n.re, maxit = maxit,
         reltol = reltol, tol_pql = tol.pql,
         maxit_pql = maxit.pql, optimizer = optimizer,
         B_init = B.init, ss = sd.terms,
@@ -250,7 +250,7 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
   } else {
     B <- B.init
     b <- matrix(0, nrow = n)
-    beta <- rbind(B, b)
+    B.and.b <- rbind(B, b)
     if (family == "binomial") mu <- plogis(X %*% B)
     if (family == "poisson") mu <- exp(X %*% B)
     XX <- cbind(X, diag(1, nrow = n, ncol = n))
@@ -295,9 +295,9 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
         r <- Z - X %*% B
         iV_r <- as.matrix(iV %*% r)
         b <- r - iW_vec * iV_r
-        beta <- rbind(B, matrix(b))
-        if (family == "binomial") mu <- plogis(XX %*% beta)
-        if (family == "poisson") mu <- exp(XX %*% beta)
+        B.and.b <- rbind(B, matrix(b))
+        if (family == "binomial") mu <- plogis(XX %*% B.and.b)
+        if (family == "poisson") mu <- exp(XX %*% B.and.b)
 
         est.B.m <- B
         if (verbose == TRUE) show(c(iteration, B))
@@ -381,12 +381,12 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
   } else {
     LL_null <- 0.5 * (logdetV_null + HiVH_null)
   }
-  logLik <- logLik.glm + as.numeric(-LL + LL_null)
+  log.lik <- logLik.glm + as.numeric(-LL + LL_null)
   # the fixed effects and the variances (binomial and poisson models have no
   # residual variance)
-  k <- p + q
-  AIC <- -2 * logLik + 2 * k
-  BIC <- -2 * logLik + k * log(n)
+  k <- p + n.re
+  aic <- -2 * log.lik + 2 * k
+  bic <- -2 * log.lik + k * log(n)
 
   # X' iV X without forming the n by n matrix iV
   d.V <- if (family == "binomial") 1 / as.vector(size * mu * (1 - mu)) else 1 / as.vector(mu)
@@ -420,8 +420,8 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
     formula = formula, data = data, family = family, random.effects = random.effects,
     B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = B.cov.scaled, B.cov.given = B.cov.given, par.cov = par.cov, B.zscore = B.zscore, B.pvalue = B.pvalue,
     ss = sd.terms, s2n = s2n, s2r = s2r, s2resid = NULL, scale_factors = scale_factors,
-    logLik = logLik, df = k, AIC = AIC,
-    BIC = BIC, REML = REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X,
+    logLik = log.lik, df = k, AIC = aic,
+    BIC = bic, REML = REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X,
     H = as.matrix(H), mu = mu, nested = nested, Zt = Zt, St = St,
     convcode = convcode, niter = niter, iterations.pql = iterations.pql
   )
@@ -460,19 +460,19 @@ prep_dat_pglmm <- function(formula, data, cov_ranef = NULL, repulsion = FALSE,
   data <- as.data.frame(data) # in case of tibbles
   re <- pglmm_parse_re(formula, data)
   formula.nobars <- pglmm_nobars(re$formula) # fixed terms
-  terms <- re$terms
+  term.list <- re$terms
 
   # grouping variables as factors, with the levels in the order of appearance
-  for (ig in unique(unlist(lapply(terms, `[[`, "group")))) {
+  for (ig in unique(unlist(lapply(term.list, `[[`, "group")))) {
     data[, ig] <- factor(data[, ig], levels = unique(as.character(data[, ig])))
   }
   if (!prep.re.effects) {
     return(list(formula = formula.nobars, random.effects = NULL, cov_ranef_updated = NULL))
   }
-  if (!length(terms)) phyr_abort("No random terms specified, use lm or glm instead.")
+  if (!length(term.list)) phyr_abort("No random terms specified, use lm or glm instead.")
 
   # covariance matrices of the variables with __
-  phy.vars <- pglmm_re_phy_vars(terms)
+  phy.vars <- pglmm_re_phy_vars(term.list)
   if (length(phy.vars)) {
     if (is.null(cov_ranef)) pglmm_stop_no_cov(phy.vars[1], NULL)
     names(cov_ranef) <- gsub("__$", "", names(cov_ranef)) # remove potential trailing __
@@ -489,12 +489,12 @@ prep_dat_pglmm <- function(formula, data, cov_ranef = NULL, repulsion = FALSE,
     cov_ranef_updated <- NULL
   }
 
-  terms <- pglmm_re_repulsion(terms, repulsion)
-  has.obs <- pglmm_re_obs(terms, data, formula.nobars, family, add.obs.re)
-  random.effects <- lapply(terms, pglmm_dense_re_term, data = data, covs = cov_ranef_list,
+  term.list <- pglmm_re_repulsion(term.list, repulsion)
+  has.obs <- pglmm_re_obs(term.list, data, formula.nobars, family, add.obs.re)
+  random.effects <- lapply(term.list, pglmm_dense_re_term, data = data, covs = cov_ranef_list,
                            bayes = bayes, as_list = bayes_nested_matrix_as_list,
                            standardize = standardize_cov)
-  names(random.effects) <- vapply(terms, `[[`, "", "name")
+  names(random.effects) <- vapply(term.list, `[[`, "", "name")
 
   # observation-level variances for poisson and binomial (size > 1) data
   if (has.obs) {
@@ -517,7 +517,7 @@ pglmm_dense_random_effects <- function(object) {
   if (is.null(object$formula_original)) {
     phyr_abort("The covariance matrices of the random terms of this model are not available.")
   }
-  repul <- unlist(lapply(object$re_terms, function(t) if (isTRUE(t$nested)) t$repulsion[t$phy]))
+  repul <- unlist(lapply(object$re_terms, function(re.term) if (isTRUE(re.term$nested)) re.term$repulsion[re.term$phy]))
   if (is.null(repul)) repul <- FALSE
   cov.ranef <- object$cov_ranef
   if (!is.list(cov.ranef)) cov.ranef <- NULL # NA without covariance matrices
@@ -562,13 +562,13 @@ pglmm_dense_random_effects <- function(object) {
 # standardize_cov): with "diag", it has a mean diagonal of one, as the
 # matrices used without repulsion; with "det", it already has a determinant of
 # one (as the matrix it is the inverse of).
-pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
+pglmm_dense_re_term <- function(re.term, data, covs, bayes = FALSE, as_list = FALSE,
                                 standardize = "diag") {
-  covariate <- if (t$lhs == "1") 1 else data[, t$lhs]
-  groups <- t$group
-  if (!t$nested) {
+  covariate <- if (re.term$lhs == "1") 1 else data[, re.term$lhs]
+  groups <- re.term$group
+  if (!re.term$nested) {
     covar.diag <- data[, groups]
-    if (t$phy) {
+    if (re.term$phy) {
       if (groups %nin% names(covs)) pglmm_stop_no_cov(groups, covs)
       out <- list(covariate, covar.diag, covar = covs[[groups]])
       names(out)[2] <- paste0(groups, "__")
@@ -578,11 +578,11 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
     }
     return(out)
   }
-  if (t$lhs != "1" && !bayes) {
+  if (re.term$lhs != "1" && !bayes) {
     phyr_abort("Nested random terms of slopes (e.g. x|sp__@site) are only available with bayes = TRUE ",
                "(and sparse = FALSE, the default for these terms).")
   }
-  phy <- t$phy
+  phy <- re.term$phy
   if (any(groups[phy] %nin% names(covs))) pglmm_stop_no_cov(groups[phy][groups[phy] %nin% names(covs)][1], covs)
   # matrix of each variable: its (inverted with repulsion) covariance matrix,
   # or the identity matrix; rows in the order of the levels
@@ -591,7 +591,7 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
       levels.i <- levels(data[, groups[i]])
       return(matrix(diag(length(levels.i)), length(levels.i), dimnames = list(levels.i, levels.i)))
     }
-    if (!t$repulsion[i]) return(covs[[groups[i]]])
+    if (!re.term$repulsion[i]) return(covs[[groups[i]]])
     S <- solve(covs[[groups[i]]])
     if (standardize == "diag") S <- pglmm_standardize_matrix(S, "diag")
     S
@@ -609,7 +609,7 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
     }
     stats::setNames(list(covariate, data[, groups[1]], var1, data[, groups[2]]), c("", groups[1], "covar", groups[2])) # 1|sp@site, 1|sp__@site
   }
-  if (t$lhs != "1" && !all(phy)) return(as_replicates())
+  if (re.term$lhs != "1" && !all(phy)) return(as_replicates())
   xout <- as(as(kronecker(var2, var1), "generalMatrix"), "CsparseMatrix")
   rownames(xout) <- colnames(xout) <- paste(
     rep(rownames(var2), each = nrow(var1)), rep(rownames(var1), nrow(var2)), sep = "___"
@@ -618,7 +618,7 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
   site_sp_c <- paste(as.character(data[, groups[2]]), as.character(data[, groups[1]]), sep = "___")
   xout <- xout[site_sp_c, site_sp_c]
   # (repeated observations of a combination: see pglmm_bayes_merged())
-  if (t$lhs != "1") return(list(covariate, xout))
+  if (re.term$lhs != "1") return(list(covariate, xout))
 
   # invertible nested matrix for the bayesian version would cause an error
   if (as_list || (bayes && inherits(try(solve(xout), silent = TRUE), "try-error"))) {
@@ -658,8 +658,8 @@ get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
   # others successes, as glm() and the sparse code; logical: TRUE a success
   Y <- pglmm_response_numeric(Y, "binomial")
   # offset() terms of the formula (NULL if none; used by gaussian models)
-  offset <- model.offset(mframe)
-  if (!is.null(offset)) offset <- as.numeric(offset)
+  offset.values <- model.offset(mframe)
+  if (!is.null(offset.values)) offset.values <- as.numeric(offset.values)
   if (is.matrix(Y) && ncol(Y) == 2) { # success, fails for binomial data
     size <- rowSums(Y)
     Y <- Y[, 1]
@@ -678,17 +678,17 @@ get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
   }
 
   re <- random.effects
-  q <- length(re)
+  n.re <- length(re)
 
   re.lengths <- sapply(re, length)
   q.nonNested <- sum(re.lengths == 3)
   q.Nested <- sum(re.lengths %in% c(1, 2, 4)) # make sure to put even just a matrix as a list of 1
   Ztt <- vector("list", length = q.nonNested)
   nested <- vector("list", length = q.Nested)
-  St.lengths <- vector("numeric", length = q)
+  St.lengths <- vector("numeric", length = n.re)
   ii <- 0
   jj <- 0
-  for (i in 1:q) {
+  for (i in 1:n.re) {
     re.i <- re[[i]]
     # non-nested terms
     if (length(re.i) == 3) {
@@ -775,7 +775,7 @@ get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
     pickY <- !is.na(Y)
     Y <- Y[pickY]
     size <- size[pickY]
-    if (!is.null(offset)) offset <- offset[pickY]
+    if (!is.null(offset.values)) offset.values <- offset.values[pickY]
     X <- X[pickY, , drop = FALSE]
     if (q.nonNested > 0) {
       Zt <- Zt[, pickY]
@@ -787,7 +787,7 @@ get_design_matrix <- function(formula, data, random.effects, na.action = NULL) {
 
   return(list(
     St = St, Zt = Zt, X = X, Y = Y, nested = nested,
-    q.nonNested = q.nonNested, q.Nested = q.Nested, size = size, offset = offset
+    q.nonNested = q.nonNested, q.Nested = q.Nested, size = size, offset = offset.values
   ))
 }
 
@@ -1038,16 +1038,16 @@ pglmm.V <- function(par, Zt, St, mu, nested, family, size) {
 pglmm_phylo_only_re <- function(random.effects, terms) {
   random.effects <- random.effects[names(random.effects) %in%
                                      c(vapply(terms, `[[`, "", "name"), "1|obs")]
-  for (t in terms) {
-    if (!isTRUE(t$phylo_only)) next
-    re.i <- random.effects[[t$name]]
-    if (t$lhs != "1") {
+  for (re.term in terms) {
+    if (!isTRUE(re.term$phylo_only)) next
+    re.i <- random.effects[[re.term$name]]
+    if (re.term$lhs != "1") {
       phyr_abort("Only intercepts of phylogenetic terms, e.g. (1 | sp__), are allowed here.")
     }
     group.factor <- re.i[[2]]
     V <- as.matrix(re.i[[3]])[as.integer(group.factor), as.integer(group.factor), drop = FALSE]
     dimnames(V) <- list(as.character(group.factor), as.character(group.factor))
-    random.effects[[t$name]] <- list(V)
+    random.effects[[re.term$name]] <- list(V)
   }
   random.effects
 }

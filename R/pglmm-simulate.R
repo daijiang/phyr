@@ -421,23 +421,23 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
   # intercept)
   u.of <- list()
   prepared <- pglmm_prepare_newdata(object, newdata, cov_ranef)
-  for (t in terms[order(!terms %in% vapply(pglmm_cor_pairs(object), `[`, "", 1))]) {
-    rows <- prepared$term(t)
+  for (re.term in terms[order(!terms %in% vapply(pglmm_cor_pairs(object), `[`, "", 1))]) {
+    rows <- prepared$term(re.term)
     info <- rows$info
     if (is.null(info) || is.null(info$group)) {
-      phyr_abort("simulate() with newdata is not available for the random term '", t, "' (random ",
+      phyr_abort("simulate() with newdata is not available for the random term '", re.term, "' (random ",
                  "terms specified with random.effects).")
     }
     groups <- rows$group
-    if (length(rows$missing)) phyr_abort("newdata does not have the variables of the random term '", t, "'.")
+    if (length(rows$missing)) phyr_abort("newdata does not have the variables of the random term '", re.term, "'.")
     ok <- !rows$na
-    if (!is.null(object$sparse$terms[[t]]$A.levels)) {
+    if (!is.null(object$sparse$terms[[re.term]]$A.levels)) {
       # a spatial term: new values of the field at the sites of newdata
-      out <- out + pglmm_field_sim_newdata(object, t, newdata, nsim, as.numeric(s2[[t]]), cov_ranef)
+      out <- out + pglmm_field_sim_newdata(object, re.term, newdata, nsim, as.numeric(s2[[re.term]]), cov_ranef)
       next
     }
     L <- unique(newdata[ok, groups, drop = FALSE])
-    fit.lev <- r[[t]]
+    fit.lev <- r[[re.term]]
     if (length(groups) > 1 && is.null(object$call$random.effects) && all(groups %in% names(object$data))) {
       # nested terms: the scale factor is the mean over the observations of the
       # fit, not over the combinations of levels
@@ -461,41 +461,41 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
         fit.levels.g <- unique(as.character(fit.lev[[g]]))
         if (!all(levels.g %in% fit.levels.g)) {
           phyr_abort("simulate() with newdata is not available for species that were not in the data ",
-                     "of the fit in the random term '", t, "' with repulsion.")
+                     "of the fit in the random term '", re.term, "' with repulsion.")
         }
-        C <- pglmm_predict_cov(if (is.list(object$cov_ranef)) object$cov_ranef, g)
-        if (is.null(C) || !all(fit.levels.g %in% rownames(C))) C <- pglmm_predict_cov(cov_ranef, g)
-        if (is.null(C) || !all(fit.levels.g %in% rownames(C))) {
-          phyr_abort("simulate() with newdata and new values of the random term '", t, "' needs the ",
+        cov.mat <- pglmm_predict_cov(if (is.list(object$cov_ranef)) object$cov_ranef, g)
+        if (is.null(cov.mat) || !all(fit.levels.g %in% rownames(cov.mat))) cov.mat <- pglmm_predict_cov(cov_ranef, g)
+        if (is.null(cov.mat) || !all(fit.levels.g %in% rownames(cov.mat))) {
+          phyr_abort("simulate() with newdata and new values of the random term '", re.term, "' needs the ",
                      "phylogeny of the species of the fit: give it in cov_ranef.")
         }
-        C <- solve(C[fit.levels.g, fit.levels.g, drop = FALSE])
-        K <- K * C[levels.g, levels.g, drop = FALSE]
+        cov.mat <- solve(cov.mat[fit.levels.g, fit.levels.g, drop = FALSE])
+        K <- K * cov.mat[levels.g, levels.g, drop = FALSE]
         fit.levels <- as.character(fit.lev[[g]])
-        dfit <- dfit * diag(C)[fit.levels]
+        dfit <- dfit * diag(cov.mat)[fit.levels]
       } else if (isTRUE(info$phy[j])) {
-        C <- pglmm_predict_cov(cov_ranef, g)
-        if (is.null(C) || !all(levels.g %in% rownames(C))) {
+        cov.mat <- pglmm_predict_cov(cov_ranef, g)
+        if (is.null(cov.mat) || !all(levels.g %in% rownames(cov.mat))) {
           cov.g <- pglmm_predict_cov(if (is.list(object$cov_ranef)) object$cov_ranef, g)
-          if (!is.null(cov.g) && all(levels.g %in% rownames(cov.g))) C <- cov.g
+          if (!is.null(cov.g) && all(levels.g %in% rownames(cov.g))) cov.mat <- cov.g
         }
-        if (is.null(C) || !all(levels.g %in% rownames(C))) {
-          phyr_abort("simulate() with newdata and new values of the random term '", t, "' needs the ",
+        if (is.null(cov.mat) || !all(levels.g %in% rownames(cov.mat))) {
+          phyr_abort("simulate() with newdata and new values of the random term '", re.term, "' needs the ",
                      "phylogeny of the species of newdata: give it in cov_ranef.")
         }
         if (blocks) {
-          C.phy <- C
+          C.phy <- cov.mat
           levels.phy <- levels.g
         } else {
-          K <- K * C[levels.g, levels.g, drop = FALSE]
+          K <- K * cov.mat[levels.g, levels.g, drop = FALSE]
         }
         fit.levels <- as.character(fit.lev[[g]])
-        dfit <- dfit * ifelse(fit.levels %in% rownames(C), diag(C)[fit.levels], NA)
+        dfit <- dfit * ifelse(fit.levels %in% rownames(cov.mat), diag(cov.mat)[fit.levels], NA)
       } else if (!independent && !blocks) {
         K <- K * outer(levels.g, levels.g, "==")
       }
     }
-    scale.factor <- object$scale_factors[t]
+    scale.factor <- object$scale_factors[re.term]
     cov.scale <- if (is.null(scale.factor) || is.na(scale.factor) || !any(is.finite(dfit))) 1 else scale.factor / mean(dfit, na.rm = TRUE)
     u <- if (independent) {
       sqrt(cov.scale) * matrix(rnorm(nrow(L) * nsim), nrow = nrow(L))
@@ -504,10 +504,10 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
     } else {
       rmvnorm_cov(cov.scale * K, nsim)
     }
-    cor.with <- pglmm_cor_partner(object, t)
+    cor.with <- pglmm_cor_partner(object, re.term)
     if (!is.null(cor.with)) u <- cor.with$cor * u.of[[cor.with$partner]] + sqrt(1 - cor.with$cor^2) * u
-    u.of[[t]] <- u
-    u <- sqrt(as.numeric(s2[[t]])) * u
+    u.of[[re.term]] <- u
+    u <- sqrt(as.numeric(s2[[re.term]])) * u
     v <- matrix(0, n, nsim)
     v[ok, ] <- u[match(rows$key[ok], pglmm_level_key(L, groups)), , drop = FALSE]
     out <- out + (if (is.null(rows$slope)) v else v * rows$x)
@@ -558,18 +558,18 @@ rmvnorm_cov <- function(S, nsim) {
 
 # The same draws as rmvnorm_cov(C[level, level] * outer(block, block, "=="), nsim), without
 # this matrix: the Cholesky factor of a block, once for the blocks with the same levels
-rmvnorm_blocks <- function(C, level, block, nsim) {
+rmvnorm_blocks <- function(cov.mat, level, block, nsim) {
   n <- length(level)
   z <- matrix(rnorm(n * nsim), nrow = n)
   rows <- split(seq_len(n), factor(block, levels = unique(block)))
-  signature <- vapply(rows, function(i) paste(level[i], collapse = "\r"), "")
+  set.key <- vapply(rows, function(i) paste(level[i], collapse = "\r"), "")
   out <- matrix(0, n, nsim)
-  for (same in split(rows, match(signature, unique(signature)))) {
+  for (same in split(rows, match(set.key, unique(set.key)))) {
     levels.block <- level[same[[1]]]
-    R <- tryCatch(chol(C[levels.block, levels.block, drop = FALSE]), error = function(e) NULL)
+    R <- tryCatch(chol(cov.mat[levels.block, levels.block, drop = FALSE]), error = function(e) NULL)
     if (is.null(R)) {
       # (a singular matrix, e.g. two species at distance zero: that of all the blocks)
-      e <- eigen(C[level, level, drop = FALSE] * outer(block, block, "=="), symmetric = TRUE)
+      e <- eigen(cov.mat[level, level, drop = FALSE] * outer(block, block, "=="), symmetric = TRUE)
       return(e$vectors %*% (sqrt(pmax(e$values, 0)) * z))
     }
     i <- unlist(same, use.names = FALSE)

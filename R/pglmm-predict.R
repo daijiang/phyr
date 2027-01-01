@@ -1059,8 +1059,8 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   setup <- iV.pieces$pre
   field.of <- vapply(reduced$fields, function(f) f$k, 1)
   n <- nrow(newdata)
-  q <- setup$q
-  offset <- match(seq_along(sparse.info$terms), setup$term.of.col) - 1L
+  n.latent <- setup$q
+  col.offset <- match(seq_along(sparse.info$terms), setup$term.of.col) - 1L
   ii <- jj <- xx <- list()
   ii.extra <- jj.extra <- xx.extra <- list()
   newvar <- numeric(n)
@@ -1089,27 +1089,27 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
       # (the field at an unknown location: its marginal variance; new species:
       # their variance given those of the fit)
       add <- which(field.new$var > 0 & !rows$na & !is.na(x))
-      newvar[add] <- newvar[add] + iV.pieces$thc[offset[k] + 1L]^2 / iV.pieces$c * x[add]^2 * field.new$var[add]
+      newvar[add] <- newvar[add] + iV.pieces$thc[col.offset[k] + 1L]^2 / iV.pieces$c * x[add]^2 * field.new$var[add]
       if (!is.null(reduced)) {
-        new <- pglmm_reduced_rows(reduced$fields[[match(k, field.of)]]$field, sparse.info$pre$parts[[k]], field.new$A)
-        field.new$A <- new$K
+        new.part <- pglmm_reduced_rows(reduced$fields[[match(k, field.of)]]$field, sparse.info$pre$parts[[k]], field.new$A)
+        field.new$A <- new.part$K
         x.new <- ifelse(is.na(x), 0, x)
-        newvar <- newvar + iV.pieces$thc[offset[k] + 1L]^2 / iV.pieces$c * x.new^2 * new$var
+        newvar <- newvar + iV.pieces$thc[col.offset[k] + 1L]^2 / iV.pieces$c * x.new^2 * new.part$var
       }
       A.trip <- Matrix::summary(as(field.new$A, "generalMatrix"))
       ok <- !is.na(x[A.trip$i])
       ii[[k]] <- A.trip$i[ok]
-      jj[[k]] <- offset[k] + A.trip$j[ok]
-      xx[[k]] <- x[A.trip$i[ok]] * A.trip$x[ok] * iV.pieces$thc[offset[k] + A.trip$j[ok]]
+      jj[[k]] <- col.offset[k] + A.trip$j[ok]
+      xx[[k]] <- x[A.trip$i[ok]] * A.trip$x[ok] * iV.pieces$thc[col.offset[k] + A.trip$j[ok]]
       next
     }
     if (isTRUE(z$nested)) {
-      col <- z$pick[match(rows$key, pglmm_level_key(z$labels, groups))]
+      col.index <- z$pick[match(rows$key, pglmm_level_key(z$labels, groups))]
     } else {
-      col <- match(rows$key, as.character(z$labels))
-      if (isTRUE(z$phy)) col[!col %in% z$level.order] <- NA # internal nodes are not levels
+      col.index <- match(rows$key, as.character(z$labels))
+      if (isTRUE(z$phy)) col.index[!col.index %in% z$level.order] <- NA # internal nodes are not levels
     }
-    miss <- is.na(col) & !rows$na
+    miss <- is.na(col.index) & !rows$na
     is.phy <- if (is.null(info)) z$phy else info$phy
     repul <- !is.null(info) && any(info$repulsion[is.phy])
     if (any(miss) && repul && !allow.new.levels) pglmm_stop_new_repulsion(z$name)
@@ -1118,8 +1118,8 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
       # independent of everything, of variance s2 condvar (C scaled as the
       # covariance matrix of the fit, whose mean variance of the levels is
       # the scale factor of the term)
-      C <- prepared$cov(groups[is.phy])
-      if (!is.null(C)) {
+      cov.mat <- prepared$cov(groups[is.phy])
+      if (!is.null(cov.mat)) {
         if (isTRUE(z$nested)) {
           lev <- as.data.frame(z$labels)
           level.cols <- z$pick
@@ -1127,9 +1127,9 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
           level.cols <- z$level.order
           lev <- stats::setNames(data.frame(as.character(z$labels)[level.cols]), groups)
         }
-        blup <- pglmm_blup_rows(pglmm_blup_once(prepared, z$name, lev, groups, is.phy, newdata, miss, C), sum(miss))
-        cov.scale <- pglmm_new_level_scale(object, z$name, C, groups[is.phy], isTRUE(z$nested), lev[[groups[is.phy]]])
-        theta.k <- iV.pieces$thc[offset[k] + 1L]
+        blup <- pglmm_blup_rows(pglmm_blup_once(prepared, z$name, lev, groups, is.phy, newdata, miss, cov.mat), sum(miss))
+        cov.scale <- pglmm_new_level_scale(object, z$name, cov.mat, groups[is.phy], isTRUE(z$nested), lev[[groups[is.phy]]])
+        theta.k <- iV.pieces$thc[col.offset[k] + 1L]
         rows.miss <- which(miss)
         for (j in seq_along(rows.miss)) {
           b <- blup[[j]]
@@ -1139,13 +1139,13 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
             # species of the phylogeny at a new site: predicted as zero, with
             # the variance of the species
             sp.new <- as.character(newdata[[groups[is.phy]]][r])
-            if (allow.new.levels && isTRUE(z$nested) && sp.new %in% rownames(C)) {
-              newvar[r] <- newvar[r] + theta.k^2 / iV.pieces$c * x[r]^2 * cov.scale * C[sp.new, sp.new]
+            if (allow.new.levels && isTRUE(z$nested) && sp.new %in% rownames(cov.mat)) {
+              newvar[r] <- newvar[r] + theta.k^2 / iV.pieces$c * x[r]^2 * cov.scale * cov.mat[sp.new, sp.new]
               miss[r] <- FALSE
             }
             next
           }
-          cols <- offset[k] + level.cols[b$idx]
+          cols <- col.offset[k] + level.cols[b$idx]
           ii.extra[[length(ii.extra) + 1L]] <- rep(r, length(cols))
           jj.extra[[length(jj.extra) + 1L]] <- cols
           xx.extra[[length(xx.extra) + 1L]] <- x[r] * b$w * iV.pieces$thc[cols]
@@ -1160,7 +1160,7 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
         phyr_abort("newdata has levels of the random term '", z$name, "' that were not in the data ",
                    "used to fit the model. Use allow.new.levels = TRUE.")
       }
-      theta.k <- iV.pieces$thc[offset[k] + 1L]
+      theta.k <- iV.pieces$thc[col.offset[k] + 1L]
       if (!any(z$phy)) newvar[miss] <- newvar[miss] + theta.k^2 / iV.pieces$c * x[miss]^2 else bad[miss] <- TRUE
     }
     # a slope correlated (r) with its intercept: 2 r x s0 s1 c for the new levels, as
@@ -1171,17 +1171,17 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
     if (!is.null(cor.with)) {
       newvar <- newvar + 2 * cor.with$cor * ifelse(is.na(x), 0, sign(x)) * sqrt(newvar.of[[cor.with$partner]] * newvar.of[[z$name]])
     }
-    ok <- !is.na(col) & !is.na(x)
+    ok <- !is.na(col.index) & !is.na(x)
     ii[[k]] <- which(ok)
-    jj[[k]] <- offset[k] + col[ok]
-    xx[[k]] <- x[ok] * iV.pieces$thc[offset[k] + col[ok]]
+    jj[[k]] <- col.offset[k] + col.index[ok]
+    xx[[k]] <- x[ok] * iV.pieces$thc[col.offset[k] + col.index[ok]]
   }
   # (without zeros, e.g. the weights of a new species that is on the other side of the root of the phylogeny:
   # their pairs of columns, below, took most of the time)
-  C <- Matrix::drop0(Matrix::sparseMatrix(i = c(unlist(ii), unlist(ii.extra)), j = c(unlist(jj), unlist(jj.extra)),
-                                          x = c(unlist(xx), unlist(xx.extra)), dims = c(n, q)))
+  C.rows <- Matrix::drop0(Matrix::sparseMatrix(i = c(unlist(ii), unlist(ii.extra)), j = c(unlist(jj), unlist(jj.extra)),
+                                               x = c(unlist(xx), unlist(xx.extra)), dims = c(n, n.latent)))
   # rows with many columns: by solves
-  many <- Matrix::rowSums(C != 0) > 30
+  many <- Matrix::rowSums(C.rows != 0) > 30
   # T = M^-1 Theta Z' D X and S
   # (with X centred and scaled as in the fit: S was singular with e.g. years
   # and their squares, or coordinates in metres)
@@ -1191,25 +1191,25 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   TZ <- iV.pieces$thc * as.matrix(Matrix::crossprod(setup$Z, DX))
   Tm <- pglmm_sparse_solve(iV.pieces$L, setup, TZ)
   S <- crossprod(X.fit, DX) - crossprod(TZ, Tm)
-  A <- X %*% scaling - as.matrix(C %*% Tm)
+  A <- X %*% scaling - as.matrix(C.rows %*% Tm)
   # (the covariance matrix of the fixed effects given the variances: for non-gaussian ML
   # fits, from the Hessian of the likelihood)
   cov.b <- if (par && !is.null(object$par.cov)) object$par.cov$given * iV.pieces$c else solve(S)
   fixed.part <- rowSums((A %*% cov.b) * A)
   # c' M^-1 c of each row, from the entries of M^-1 at the pairs of its columns
   # (selected inverse) when they are on the pattern of M, by solves otherwise
-  Ct.csc <- as(Matrix::t(C), "CsparseMatrix")
+  Ct.csc <- as(Matrix::t(C.rows), "CsparseMatrix")
   n.per.row <- diff(Ct.csc@p)
-  row <- rep.int(seq_len(n), n.per.row)
-  col <- Ct.csc@i
+  row.index <- rep.int(seq_len(n), n.per.row)
+  col.index <- Ct.csc@i
   val <- Ct.csc@x
   quad <- numeric(n)
-  q.aux <- if (is.null(setup$qa)) q else setup$qa
+  q.aux <- if (is.null(setup$qa)) n.latent else setup$qa
   keys <- setup$mi + as.numeric(setup$mj) * q.aux
   a <- b <- list()
   for (k in seq_len(max(c(n.per.row[!many], 1L))) - 1L) {
     t1 <- seq_len(max(length(val) - k, 0))
-    t1 <- t1[row[t1] == row[t1 + k] & !many[row[t1]]]
+    t1 <- t1[row.index[t1] == row.index[t1 + k] & !many[row.index[t1]]]
     a[[k + 1L]] <- t1
     b[[k + 1L]] <- t1 + k
   }
@@ -1218,14 +1218,14 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   b <- unlist(b)
   off.rows <- which(many)
   if (length(a)) {
-    lo <- pmin(col[a], col[b])
-    hi <- pmax(col[a], col[b])
+    lo <- pmin(col.index[a], col.index[b])
+    hi <- pmax(col.index[a], col.index[b])
     on.pattern <- (lo + as.numeric(hi) * q.aux) %in% keys
-    off.rows <- c(off.rows, unique(row[a][!on.pattern]))
-    use <- on.pattern & !row[a] %in% off.rows
-    if (any(use)) {
-      z <- pglmm_sparse_inv_at(iV.pieces$L, lo[use], hi[use])
-      quad <- quad + pglmm_sum_by(mult[use] * val[a][use] * val[b][use] * z, row[a][use], n)
+    off.rows <- c(off.rows, unique(row.index[a][!on.pattern]))
+    use.rows <- on.pattern & !row.index[a] %in% off.rows
+    if (any(use.rows)) {
+      z <- pglmm_sparse_inv_at(iV.pieces$L, lo[use.rows], hi[use.rows])
+      quad <- quad + pglmm_sum_by(mult[use.rows] * val[a][use.rows] * val[b][use.rows] * z, row.index[a][use.rows], n)
     }
   }
   for (idx in split(off.rows, ceiling(seq_along(off.rows) / 200))) {
@@ -1328,10 +1328,10 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
   out <- if (is.null(draws)) rep(0, n) else matrix(0, n, k)
   # observation-level random term added by pglmm(): rows of newdata are new observations
   # (with length 1; bayesian fits with sparse = TRUE keep length-0 placeholders)
-  use <- !(names(r) == "1|obs" & pglmm_has_obs_term(object) & vapply(re, length, 1L) <= 1)
-  if (!is.null(terms)) use <- use & names(r) %in% terms
+  use.terms <- !(names(r) == "1|obs" & pglmm_has_obs_term(object) & vapply(re, length, 1L) <= 1)
+  if (!is.null(terms)) use.terms <- use.terms & names(r) %in% terms
 
-  for (i in which(use)) {
+  for (i in which(use.terms)) {
     term <- names(r)[i]
     groups <- prepared$term(term)$group
     if (is.null(groups) || !all(groups %in% names(r[[i]]))) {
@@ -1340,7 +1340,7 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
               "predictions without random effects.")
     }
   }
-  vars.missing <- unique(unlist(lapply(names(r)[use], function(term) prepared$term(term)$missing)))
+  vars.missing <- unique(unlist(lapply(names(r)[use.terms], function(term) prepared$term(term)$missing)))
   if (length(vars.missing)) {
     phyr_abort("newdata does not have the variable(s) of random terms: ",
             paste(vars.missing, collapse = ", "),
@@ -1361,7 +1361,7 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     noise[[term]] <<- z
     z
   }
-  for (i in which(use)) {
+  for (i in which(use.terms)) {
     term <- names(r)[i]
     e <- r[[i]]
     new.rows <- prepared$term(term)
@@ -1375,10 +1375,10 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     na.group <- new.rows$na
     new.level <- (if (is.null(draws)) is.na(est) else is.na(idx)) & !na.group
     # (posterior draws: one draw for each new level, the same for all its rows)
-    new_draws <- function(sd) {
+    new_draws <- function(std.dev) {
       keys <- unique(key.new[new.level])
       z <- draw_noise(term, length(keys))
-      z[match(key.new[new.level], keys), , drop = FALSE] * sd
+      z[match(key.new[new.level], keys), , drop = FALSE] * std.dev
     }
     # new levels of phylogenetic terms whose species are in the phylogeny of the
     # fit or in cov_ranef: their best linear unbiased predictions
@@ -1413,21 +1413,21 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
       pglmm_stop_new_repulsion(term)
     }
     if (any(new.level) && is.null(field.term) && sum(is.phy) == 1 && !any(info$repulsion[is.phy])) {
-      C <- prepared$cov(groups[is.phy])
-      if (!is.null(C) && is.null(draws)) {
-        blup <- pglmm_blup_once(prepared, term, e[groups], groups, is.phy, newdata, new.level, C)
+      cov.mat <- prepared$cov(groups[is.phy])
+      if (!is.null(cov.mat) && is.null(draws)) {
+        blup <- pglmm_blup_once(prepared, term, e[groups], groups, is.phy, newdata, new.level, cov.mat)
         est[new.level] <- pglmm_blup_estimate(blup, e$estimate, sum(new.level))
         new.level <- new.level & is.na(est)
-      } else if (!is.null(C)) {
+      } else if (!is.null(cov.mat)) {
         # one draw for each new level (first: its first row), those of the new
         # species of a site together
         first <- which(new.level)[!duplicated(key.new[new.level])]
         noise.new <- draw_noise(term, length(first))
         draws.new <- matrix(NA_real_, length(first), k)
-        for (set in pglmm_blup_sets(e[groups], groups, is.phy, newdata[first, groups, drop = FALSE], C)) {
+        for (set in pglmm_blup_sets(e[groups], groups, is.phy, newdata[first, groups, drop = FALSE], cov.mat)) {
           # (C scaled as the covariance matrix of the fit, as in pglmm_predict_se_re())
-          cov.scale <- pglmm_new_level_scale(object, term, C, groups[is.phy], length(groups) > 1, e[[groups[is.phy]]])
-          given <- pglmm_blup_given(set, C)
+          cov.scale <- pglmm_new_level_scale(object, term, cov.mat, groups[is.phy], length(groups) > 1, e[[groups[is.phy]]])
+          given <- pglmm_blup_given(set, cov.mat)
           at <- NULL
           for (site in seq_along(set$rows)) {
             if (!identical(at, set$at[[site]])) {

@@ -373,7 +373,7 @@ pglmm_field_check_model <- function(cov_ranef, family, bayes, sparse, has.sv, pr
 # A message for the meshes and AR1 processes of cov_ranef that no random term
 # uses, e.g. (1 | site) instead of (1 | site__)
 pglmm_field_check_used <- function(cov_ranef, terms) {
-  used <- unlist(lapply(terms, function(rt) rt$group[rt$phy]))
+  used <- unlist(lapply(terms, function(nested.terms) nested.terms$group[nested.terms$phy]))
   fields <- names(cov_ranef)[vapply(cov_ranef, inherits, TRUE, "pglmm_field_spec")]
   for (g in setdiff(fields, used)) {
     phyr_inform("cov_ranef$", g, " (", class(cov_ranef[[g]])[1], ") is not used: no random term has ", g,
@@ -392,10 +392,10 @@ pglmm_field_check_used <- function(cov_ranef, terms) {
 # variables (one column of a level or tip; the rows of A of its site). The
 # estimates are reported for the combinations of levels in the data
 # (A.levels: their rows, see pglmm_field_cond_modes()).
-pglmm_field_term_nested <- function(ctx, rt, term1, term2) {
+pglmm_field_term_nested <- function(ctx, re.term, term1, term2) {
   n <- ctx$n
-  data <- ctx$data
-  group.name <- rt$group
+  dat <- ctx$data
+  group.name <- re.term$group
   field.of <- function(v) if (!is.null(v$field)) v$field else pglmm_field_fixed(v$A, v$logdetF)
   f1 <- field.of(term1)
   f2 <- field.of(term2)
@@ -406,15 +406,15 @@ pglmm_field_term_nested <- function(ctx, rt, term1, term2) {
     Matrix::sparseMatrix(i = seq_len(n), j = v$col, x = 1, dims = c(n, n.cols))
   }
   Z <- as(row_kronecker(rows.of(term1, f1$n), rows.of(term2, f2$n)), "CsparseMatrix")
-  key <- paste(as.character(data[[group.name[1]]]), as.character(data[[group.name[2]]]), sep = "\r")
+  key <- paste(as.character(dat[[group.name[1]]]), as.character(dat[[group.name[2]]]), sep = "\r")
   first <- !duplicated(key)
-  labels <- data.frame(as.character(data[[group.name[1]]])[first], as.character(data[[group.name[2]]])[first],
-                       stringsAsFactors = FALSE)
-  names(labels) <- group.name
+  level.labels <- data.frame(as.character(dat[[group.name[1]]])[first], as.character(dat[[group.name[2]]])[first],
+                             stringsAsFactors = FALSE)
+  names(level.labels) <- group.name
   list(
-    name = rt$name, group = group.name, lhs = rt$lhs, phy = rt$phy, nested = TRUE, repulsion = rt$repulsion,
+    name = re.term$name, group = group.name, lhs = re.term$lhs, phy = re.term$phy, nested = TRUE, repulsion = re.term$repulsion,
     Z = Z, Q = if (!lazy) pglmm_field_Q(field), logdetQ = field$logdet(field$factor(field$par)), aux = list(),
-    field = field, labels = labels, A.levels = Z[first, , drop = FALSE],
+    field = field, labels = level.labels, A.levels = Z[first, , drop = FALSE],
     col.labels = list(term1$col.labels, term2$col.labels), mean.diag = mean(term1$var * term2$var),
     # (Z and the field with the values of the mesh at the sites only, for
     # pglmm_field_reduce())
@@ -469,10 +469,10 @@ pglmm_mesh_check_vars <- function(cov_ranef, data) {
     mesh <- cov_ranef[[g]]
     if (!inherits(mesh, "pglmm_mesh") || is.null(mesh$coord.vars) || is.null(data[[g]])) next
     vars <- intersect(mesh$coord.vars, names(data))
-    row <- match(as.character(data[[g]]), rownames(mesh$coords))
+    row.index <- match(as.character(data[[g]]), rownames(mesh$coords))
     same <- vapply(vars, function(v) {
       x <- data[[v]]
-      is.numeric(x) && all(abs(x - mesh$coords[row, match(v, mesh$coord.vars)]) <= 1e-8 * mesh$diameter, na.rm = TRUE)
+      is.numeric(x) && all(abs(x - mesh$coords[row.index, match(v, mesh$coord.vars)]) <= 1e-8 * mesh$diameter, na.rm = TRUE)
     }, TRUE)
     if (all(same)) next
     phyr_inform("The columns ", paste(vars[!same], collapse = ", "), " of the data are not the coordinates of ", g,

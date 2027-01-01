@@ -34,8 +34,8 @@ vcov.communityPGLMM <- function(object, full = FALSE, ...) {
     if (!is.null(zi.coefs) && !is.null(object$zi.Bcov)) {
       V <- vcov.communityPGLMM(object)
       zi.names <- paste0("zi~", names(zi.coefs$coef))
-      C <- object$zi.Bcov
-      out <- rbind(cbind(V, C), cbind(t(C), zi.coefs$cov))
+      zi.B.cov <- object$zi.Bcov
+      out <- rbind(cbind(V, zi.B.cov), cbind(t(zi.B.cov), zi.coefs$cov))
       dimnames(out) <- list(c(rownames(V), zi.names), c(rownames(V), zi.names))
       return(out)
     }
@@ -151,12 +151,12 @@ formula.communityPGLMM <- function(x, fixed.only = FALSE, ...) {
 #' @export
 anova.communityPGLMM <- function(object, ..., refit = TRUE) {
   mods <- c(list(object), list(...))
-  args <- as.list(match.call(expand.dots = TRUE))[-1]
-  args$refit <- NULL
+  call.args <- as.list(match.call(expand.dots = TRUE))[-1]
+  call.args$refit <- NULL
   # the names of the models as given; models given as objects (do.call()) or
   # as long expressions are named MODEL1, MODEL2, ... (as lme4)
-  nms <- vapply(seq_along(args), function(i) {
-    z <- args[[i]]
+  nms <- vapply(seq_along(call.args), function(i) {
+    z <- call.args[[i]]
     nm <- if (is.name(z) || is.call(z)) deparse1(z) else ""
     if (nm == "" || nchar(nm) > 60) paste0("MODEL", i) else nm
   }, "")
@@ -189,11 +189,11 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
   ord.npar <- order(npar)
   npar <- npar[ord.npar]
   ll.values <- ll.values[ord.npar]
-  nobs <- n[1]
+  n.obs <- n[1]
   chisq <- c(NA, 2 * diff(ll.values))
-  df <- c(NA, diff(npar))
+  chi.df <- c(NA, diff(npar))
   # (a model with more terms cannot have a lower maximum of the likelihood)
-  for (i in which(chisq < -0.02 & df > 0)) {
+  for (i in which(chisq < -0.02 & chi.df > 0)) {
     small <- mods[[ord.npar[i - 1]]]
     large <- mods[[ord.npar[i]]]
     if (all(names(small$ss) %in% names(large$ss)) && all(colnames(small$X) %in% colnames(large$X))) {
@@ -203,9 +203,9 @@ anova.communityPGLMM <- function(object, ..., refit = TRUE) {
     }
   }
   tab <- data.frame(
-    npar = npar, AIC = -2 * ll.values + 2 * npar, BIC = -2 * ll.values + log(nobs) * npar,
-    logLik = ll.values, deviance = -2 * ll.values, Chisq = chisq, Df = df,
-    "Pr(>Chisq)" = ifelse(!is.na(df) & df > 0, pchisq(pmax(chisq, 0), df, lower.tail = FALSE), NA),
+    npar = npar, AIC = -2 * ll.values + 2 * npar, BIC = -2 * ll.values + log(n.obs) * npar,
+    logLik = ll.values, deviance = -2 * ll.values, Chisq = chisq, Df = chi.df,
+    "Pr(>Chisq)" = ifelse(!is.na(chi.df) & chi.df > 0, pchisq(pmax(chisq, 0), chi.df, lower.tail = FALSE), NA),
     row.names = nms[ord.npar], check.names = FALSE
   )
   forms <- vapply(mods[ord.npar], function(m) {
@@ -256,8 +256,8 @@ pglmm_refit <- function(object, ..., data = NULL) {
   }
   env <- environment(formula(object))
   if (is.null(env)) env <- parent.frame(2)
-  args <- list(...)
-  if ("formula" %nin% names(args)) fit.call$formula <- formula(object)
+  dot.args <- list(...)
+  if ("formula" %nin% names(dot.args)) fit.call$formula <- formula(object)
   stored <- pglmm_refit_stored(object)
   if (stored) {
     if (is.null(data)) data <- object$data
@@ -269,9 +269,9 @@ pglmm_refit <- function(object, ..., data = NULL) {
     env$.pglmm_refit_data <- data
     fit.call$data <- quote(.pglmm_refit_data)
   } else if (!is.null(data)) {
-    args$data <- data
+    dot.args$data <- data
   }
-  for (a in names(args)) fit.call[[a]] <- args[[a]]
+  for (a in names(dot.args)) fit.call[[a]] <- dot.args[[a]]
   r <- suppressMessages(eval(fit.call, env))
   if (!stored && is.null(data) && !isTRUE(all.equal(as.vector(r$Y), as.vector(object$Y)))) {
     phyr_abort("The data of the model have changed since it was fitted (its refit, from the data of its ",
@@ -343,9 +343,9 @@ update.communityPGLMM <- function(object, formula., ..., evaluate = TRUE) {
 # are those of this environment.
 pglmm_update_env <- function(fit.call, envs) {
   in.data <- c("formula", "ziformula", "weights", "samp_var", "offset", "subset")
-  args <- as.list(fit.call)[-1]
-  args <- args[setdiff(names(args), c("", in.data))]
-  v <- unique(unlist(lapply(args, all.vars)))
+  call.args <- as.list(fit.call)[-1]
+  call.args <- call.args[setdiff(names(call.args), c("", in.data))]
+  v <- unique(unlist(lapply(call.args, all.vars)))
   for (e in envs) {
     if (all(vapply(v, exists, TRUE, envir = e))) return(e)
   }
@@ -512,16 +512,16 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
       }
     }
     # (the correlations of random intercepts and slopes)
-    cor <- pglmm_cor_values(x)
-    if (length(cor)) {
-      r.cor <- r[rep(1, length(cor)), ]
-      r.cor$group <- names(cor)
+    cor.values <- pglmm_cor_values(x)
+    if (length(cor.values)) {
+      r.cor <- r[rep(1, length(cor.values)), ]
+      r.cor$group <- names(cor.values)
       r.cor$term <- "cor"
-      r.cor$estimate <- unname(cor)
-      if (conf.int) r.cor[c("conf.low", "conf.high")] <- ci[paste0(names(cor), ":cor"), , drop = FALSE]
+      r.cor$estimate <- unname(cor.values)
+      if (conf.int) r.cor[c("conf.low", "conf.high")] <- ci[paste0(names(cor.values), ":cor"), , drop = FALSE]
       if (labels == "broom.mixed") {
-        r.cor$group <- sub("^[^|]*[|]", "", names(cor))
-        r.cor$term <- paste0("cor__(Intercept).", sub("^1[+]", "", sub("[|].*$", "", names(cor))))
+        r.cor$group <- sub("^[^|]*[|]", "", names(cor.values))
+        r.cor$term <- paste0("cor__(Intercept).", sub("^1[+]", "", sub("[|].*$", "", names(cor.values))))
       }
       r <- rbind(r, r.cor)
     }
@@ -806,8 +806,8 @@ pglmm_logLik <- function(object) {
   }
   ll <- as.numeric(object$logLik)
   # the number of parameters (from AIC for fits of older versions of phyr)
-  df <- if (!is.null(object$df)) object$df else round((as.numeric(object$AIC) + 2 * ll) / 2)
-  structure(ll, df = as.numeric(df), nobs = nobs(object), class = "logLik")
+  n.par <- if (!is.null(object$df)) object$df else round((as.numeric(object$AIC) + 2 * ll) / 2)
+  structure(ll, df = as.numeric(n.par), nobs = nobs(object), class = "logLik")
 }
 
 #' AIC of a communityPGLMM model for drop1() and step()
@@ -851,8 +851,8 @@ extractAIC.communityPGLMM <- function(fit, scale = 0, k = 2, ...) {
                "log-likelihood of PQL is that of the working gaussian model.")
   }
   ll <- pglmm_logLik(fit)
-  df <- attr(ll, "df")
-  c(df, -2 * as.numeric(ll) + k * df)
+  n.par <- attr(ll, "df")
+  c(n.par, -2 * as.numeric(ll) + k * n.par)
 }
 
 #' Prior weights of a communityPGLMM model
@@ -973,18 +973,18 @@ fixef.communityPGLMM <- function(object, ...) {
     # (B.se: the posterior standard deviations, NULL for fits of phyr 1.9.7
     # or earlier)
     se <- if (is.null(object$B.se)) NA_real_ else as.vector(object$B.se)
-    coef <- data.frame(
+    coef.table <- data.frame(
       Value = as.vector(object$B), Std.Error = se, lower.CI = object$B.ci[, 1],
       upper.CI = object$B.ci[, 2], row.names = pglmm_coef_names(object)
     )
   } else {
-    coef <- data.frame(
+    coef.table <- data.frame(
       Value = object$B, Std.Error = object$B.se,
       Zscore = object$B.zscore, Pvalue = object$B.pvalue
     )
   }
 
-  coef
+  coef.table
 }
 
 
@@ -1477,10 +1477,10 @@ VarCorr.communityPGLMM <- function(x, sigma = 1, ...) {
     row.names(w) <- re.names
   }
   # (the correlation of a random slope with its intercept, (1 + x | sp))
-  cor <- pglmm_cor_values(object)
-  if (length(cor)) {
+  cor.values <- pglmm_cor_values(object)
+  if (length(cor.values)) {
     w$Corr <- NA_real_
-    w[vapply(pglmm_cor_pairs(object), `[`, "", 2), "Corr"] <- cor
+    w[vapply(pglmm_cor_pairs(object), `[`, "", 2), "Corr"] <- cor.values
   }
 
   w
@@ -1550,21 +1550,21 @@ pglmm_print_summary <- function(x, digits) {
   cat("\n\nFormula: ", deparse1(formula(x)), "\n\n", sep = "")
 
   if (pglmm_is_bayes(x)) {
-    logLik <- c(
+    log.lik <- c(
       "marginal logLik" = unname(x$logLik),
       "DIC" = unname(x$DIC),
       "WAIC" = unname(x$WAIC)
     )
-    print(logLik, digits = digits)
+    print(log.lik, digits = digits)
   } else {
-    logLik <- x$logLik
-    AIC <- x$AIC
-    BIC <- x$BIC
+    log.lik <- x$logLik
+    aic <- x$AIC
+    bic <- x$BIC
 
-    names(logLik) <- "logLik"
-    names(AIC) <- "AIC"
-    names(BIC) <- "BIC"
-    print(c(logLik, AIC, BIC), digits = digits)
+    names(log.lik) <- "logLik"
+    names(aic) <- "AIC"
+    names(bic) <- "BIC"
+    print(c(log.lik, aic, bic), digits = digits)
     if (pglmm_is_pql(x)) {
       cat("(PQL: the log-likelihood of the gaussian model of the working response, which cannot\n",
           "be used to compare models; fit them with method = \"Laplace\" for that)\n", sep = "")
@@ -1590,11 +1590,11 @@ pglmm_print_summary <- function(x, digits) {
   pglmm_print_nobs(x)
 
   cat("\nFixed effects:\n")
-  coef <- fixef.communityPGLMM(x)
+  fixed.table <- fixef.communityPGLMM(x)
   if (pglmm_is_bayes(x)) {
-    printCoefmat(coef, digits = digits, cs.ind = 1:4, tst.ind = integer(0), P.values = FALSE, has.Pvalue = FALSE)
+    printCoefmat(fixed.table, digits = digits, cs.ind = 1:4, tst.ind = integer(0), P.values = FALSE, has.Pvalue = FALSE)
   } else {
-    printCoefmat(coef, digits = digits, P.values = TRUE, has.Pvalue = TRUE)
+    printCoefmat(fixed.table, digits = digits, P.values = TRUE, has.Pvalue = TRUE)
   }
   cat("\n")
 }
@@ -1778,17 +1778,17 @@ pglmm_zero_terms <- function(x, tol = 1e-4) {
 # 0.999 in absolute value: a few fits stop just before the bound of the
 # estimates, pglmm_cor_max): "1+x|sp:cor"
 pglmm_boundary_terms <- function(x, tol = 1e-4) {
-  cor <- pglmm_cor_values(x, tol)
-  if (!length(cor)) return(pglmm_zero_terms(x, tol))
+  cor.values <- pglmm_cor_values(x, tol)
+  if (!length(cor.values)) return(pglmm_zero_terms(x, tol))
   # (covariates far from zero, whose correlation at zero is always close to 1 or -1: that at
   # their means, or 1 when the values at the means have no variance, see pglmm_cor_fit())
   first <- x$sparse$cor.first
   for (nm in names(first$means)) {
     intercept <- match(pglmm_cor_pairs(x)[[nm]][1], names(x$ss))
     sf <- if (length(x$sparse$sf) >= intercept) x$sparse$sf[[intercept]] else 1
-    if (!is.na(cor[[nm]])) cor[[nm]] <- if (first$theta[[intercept]] * sqrt(sf) < tol) 1 else tanh(first$par[[paste0(nm, ":atanh.cor")]])
+    if (!is.na(cor.values[[nm]])) cor.values[[nm]] <- if (first$theta[[intercept]] * sqrt(sf) < tol) 1 else tanh(first$par[[paste0(nm, ":atanh.cor")]])
   }
-  c(pglmm_zero_terms(x, tol), paste0(names(cor), rep(":cor", length(cor)))[!is.na(cor) & abs(cor) > 0.999])
+  c(pglmm_zero_terms(x, tol), paste0(names(cor.values), rep(":cor", length(cor.values)))[!is.na(cor.values) & abs(cor.values) > 0.999])
 }
 
 # Message of pglmm() and pglmm_compare() for a fit at the boundary

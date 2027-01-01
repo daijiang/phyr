@@ -62,13 +62,13 @@ pglmm_field_dQ_mult <- function(field, V, l = 1L, dvalues = NULL) {
   }
   Q <- lapply(1:2, function(side) {
     z <- field$factors[[side]]
-    par <- field$par[field$par.of[[side]]]
+    par.values <- field$par[field$par.of[[side]]]
     l.side <- match(l, field$par.of[[side]]) # (the parameter l is that of one of the factors)
-    pglmm_field_matrix(z, if (is.na(l.side)) z$values(par) else z$dvalues(par)[, l.side])
+    pglmm_field_matrix(z, if (is.na(l.side)) z$values(par.values) else z$dvalues(par.values)[, l.side])
   })
   n1 <- field$factors[[1]]$n
-  matrix(vapply(seq_len(ncol(V)), function(col) {
-    as.vector(as.matrix(Q[[1]] %*% matrix(V[, col], n1)) %*% Q[[2]])
+  matrix(vapply(seq_len(ncol(V)), function(col.index) {
+    as.vector(as.matrix(Q[[1]] %*% matrix(V[, col.index], n1)) %*% Q[[2]])
   }, numeric(field$n)), ncol = ncol(V))
 }
 
@@ -297,9 +297,9 @@ pglmm_field_terms <- function(setup, terms) {
 # One element of pglmm_field_terms()
 pglmm_field_entry <- function(setup, k, name, field, logdetQ) {
   q.aux <- setup$qa
-  offset <- setup$cols[[k]][1] - 1L
+  col.offset <- setup$cols[[k]][1] - 1L
   key.M <- setup$mi + as.numeric(setup$mj) * q.aux
-  pos <- match((field$i + offset) + as.numeric(field$j + offset) * q.aux, key.M)
+  pos <- match((field$i + col.offset) + as.numeric(field$j + col.offset) * q.aux, key.M)
   if (anyNA(pos)) phyr_abort("internal error: the pattern of the spatial term ", name, " is not in that of M")
   list(k = k, name = if (is.null(field$name)) name else field$name, field = field, pos = pos, logdetQ = logdetQ,
        # (positions in setup$L of the entries of M^-1 needed)
@@ -539,7 +539,7 @@ pglmm_field_optim_joint <- function(setup, fields, field.par, scale.factors, pai
                                     verbose) {
   n.terms <- length(scale.factors)
   var.idx <- seq_len(n.terms)
-  var.init <- if (is.null(s2.init)) rep(1, n.terms) else pglmm_s2_init(s2.init, n.terms, resid = TRUE) * scale.factors
+  var.init <- if (is.null(s2.init)) rep(1, n.terms) else pglmm_s2_init(s2.init, n.terms, has.resid = TRUE) * scale.factors
   cache <- new.env(parent = emptyenv())
   fn <- function(x) {
     theta <- sqrt(pmax(x[var.idx], 0) / scale.factors)
@@ -589,14 +589,14 @@ pglmm_field_optim_joint <- function(setup, fields, field.par, scale.factors, pai
   corner.fit <- pglmm_optim_small_residual(run, corner.fit, var.idx)
   cor.vars <- unlist(lapply(Filter(function(v) v$all, pglmm_field_vars(fields, 0L)), `[[`, "vars"))
   if (length(cor.vars)) corner.fit <- pglmm_finish_zeros(corner.fit, fn, gradient, lower, upper, ctrl, cor.vars)
-  par <- corner.fit$par[-var.idx]
-  updated <- pglmm_field_update(setup, fields, par)
+  par.values <- corner.fit$par[-var.idx]
+  updated <- pglmm_field_update(setup, fields, par.values)
   theta <- sqrt(pglmm_var_snap(corner.fit$par[var.idx]) / scale.factors)
   convcode <- corner.fit$convergence
   list(theta = theta, LL = pglmm_sparse_LL(theta, updated$setup, REML), convcode = convcode,
        conv.msg = if (convcode != 0) paste0("nlminb: ", corner.fit$message),
        n.eval = corner.fit$evaluations[["function"]], setup = updated$setup, fields = updated$fields,
-       field.par = par)
+       field.par = par.values)
 }
 
 # W and D (see pglmm_add_par_cov()) of a gaussian model, for the parameters psi (the standard deviations theta, relative to the
@@ -638,7 +638,7 @@ pglmm_field_optim_profile <- function(setup, fields, field.par, scale.factors, p
   cache$s2 <- s2.init
   cache$best <- Inf
   cache$n.eval <- 0
-  profile <- function(par) {
+  profile.at <- function(par) {
     updated <- pglmm_field_update(setup, fields, par)
     result <- pglmm_sparse_gaussian_optim(updated$setup, scale.factors, pairs, REML, cache$s2, reltol, maxit,
                                           FALSE, optimizer)
@@ -652,9 +652,9 @@ pglmm_field_optim_profile <- function(setup, fields, field.par, scale.factors, p
     result$LL
   }
   if (length(field.par$par) == 1) {
-    stats::optimize(profile, c(field.par$lower, field.par$upper), tol = 1e-4)
+    stats::optimize(profile.at, c(field.par$lower, field.par$upper), tol = 1e-4)
   } else {
-    stats::nlminb(field.par$par, profile, lower = field.par$lower, upper = field.par$upper,
+    stats::nlminb(field.par$par, profile.at, lower = field.par$lower, upper = field.par$upper,
                   control = list(rel.tol = 1e-8))
   }
   result <- cache$result
@@ -734,9 +734,9 @@ pglmm_field_cond_modes <- function(z, sp, setup, offset, evaluation, condVar, ob
 
 # The transpose (q rows, a CsparseMatrix) of the rows A over the nodes of a
 # term whose first column in u is offset + 1
-pglmm_field_rows_t <- function(A, offset, q) {
+pglmm_field_rows_t <- function(A, offset, n.latent) {
   At <- as(as(Matrix::t(A), "generalMatrix"), "CsparseMatrix")
-  Matrix::sparseMatrix(i = At@i + offset + 1L, p = At@p, x = At@x, dims = c(q, ncol(At)))
+  Matrix::sparseMatrix(i = At@i + offset + 1L, p = At@p, x = At@x, dims = c(n.latent, ncol(At)))
 }
 
 # The rows of the projector matrix of the mesh of a spatial term (term: the
@@ -817,8 +817,8 @@ pglmm_field_term_values <- function(object, term_name) {
   }
   sp <- object$sparse
   k <- match(term_name, names(sp$terms))
-  offset <- match(k, sp$pre$term.of.col) - 1L
-  sp$u[offset + seq_len(ncol(sp$terms[[k]]$A.levels))]
+  col.offset <- match(k, sp$pre$term.of.col) - 1L
+  sp$u[col.offset + seq_len(ncol(sp$terms[[k]]$A.levels))]
 }
 
 # Refits and profiles ----
@@ -843,12 +843,12 @@ pglmm_field_keep <- function(fields, reduced = FALSE) {
 # formula, data and cov_ranef), for their fields
 # (lazy: see pglmm_terms_complete())
 pglmm_field_fit_terms <- function(object, lazy = FALSE) {
-  rt <- Filter(function(t) isTRUE(t$nested), object$re_terms)
-  repul <- unlist(lapply(rt, function(t) t$repulsion[t$phy]))
-  terms <- pglmm_sparse_terms(object$formula_original, object$data, object$cov_ranef,
-                              standardize_cov = object$standardize_cov,
-                              repulsion = if (length(repul)) repul else FALSE, lazy = lazy)$terms
-  pglmm_cor_terms(terms, object$sparse$cor.basis)
+  nested.terms <- Filter(function(re.term) isTRUE(re.term$nested), object$re_terms)
+  repul <- unlist(lapply(nested.terms, function(re.term) re.term$repulsion[re.term$phy]))
+  term.list <- pglmm_sparse_terms(object$formula_original, object$data, object$cov_ranef,
+                                  standardize_cov = object$standardize_cov,
+                                  repulsion = if (length(repul)) repul else FALSE, lazy = lazy)$terms
+  pglmm_cor_terms(term.list, object$sparse$cor.basis)
 }
 
 # The covariance matrices of the observations of the spatial and temporal
@@ -856,18 +856,18 @@ pglmm_field_fit_terms <- function(object, lazy = FALSE) {
 # ranges and correlations, relative to the variances of the terms; named by term
 pglmm_field_obs_cov <- function(object) {
   # (not the correlated intercepts and slopes: each term has its own matrix)
-  terms <- Filter(function(z) !is.null(z$field) && is.null(z$field$n.terms), pglmm_field_fit_terms(object))
-  names(terms) <- vapply(terms, function(z) z$name, "")
-  lapply(terms, function(z) {
-    par <- z$field$par
+  term.list <- Filter(function(z) !is.null(z$field) && is.null(z$field$n.terms), pglmm_field_fit_terms(object))
+  names(term.list) <- vapply(term.list, function(z) z$name, "")
+  lapply(term.list, function(z) {
+    par.values <- z$field$par
     what <- pglmm_field_pars(z$field)$what
     if (length(what)) {
-      par[] <- z$field$unnatural(vapply(what, function(w) object$spatial[[w]][[z$name]], 1, USE.NAMES = FALSE))
+      par.values[] <- z$field$unnatural(vapply(what, function(w) object$spatial[[w]][[z$name]], 1, USE.NAMES = FALSE))
     }
     Q <- if (identical(z$field$type, "kron")) {
-      pglmm_kron_Q(lapply(1:2, function(side) pglmm_field_Q(z$field$factors[[side]], par[z$field$par.of[[side]]])))
+      pglmm_kron_Q(lapply(1:2, function(side) pglmm_field_Q(z$field$factors[[side]], par.values[z$field$par.of[[side]]])))
     } else {
-      pglmm_field_Q(z$field, par)
+      pglmm_field_Q(z$field, par.values)
     }
     Matrix::forceSymmetric(z$Z %*% Matrix::solve(Q, Matrix::t(z$Z)))
   })
@@ -880,13 +880,13 @@ pglmm_field_obs_cov <- function(object) {
 # from their starting values of the fit, with "fit" from the estimates
 pglmm_field_restore <- function(object, setup, start = c("default", "fit")) {
   start <- match.arg(start)
-  terms <- pglmm_field_fit_terms(object)
+  term.list <- pglmm_field_fit_terms(object)
   lapply(object$sparse$fields, function(f) {
-    field <- terms[[f$k]]$field
+    field <- term.list[[f$k]]$field
     if (is.null(f$pos)) { # (fits estimated with reduced terms, pglmm_setup_parts())
-      par <- replace(field$par, seq_along(field$par), f$par)
-      f <- pglmm_field_entry(setup, f$k, f$name, field, field$logdet(field$factor(par)))[c("k", "name", "pos", "logdetQ", "mult", "field")]
-      f$par <- par
+      par.values <- replace(field$par, seq_along(field$par), f$par)
+      f <- pglmm_field_entry(setup, f$k, f$name, field, field$logdet(field$factor(par.values)))[c("k", "name", "pos", "logdetQ", "mult", "field")]
+      f$par <- par.values
     }
     if (start == "fit" || field$fixed) field$par[] <- f$par
     c(f[c("k", "name", "pos", "logdetQ", "mult")],
@@ -944,8 +944,8 @@ pglmm_field_expand <- function(u, setup.reduced, setup, fields, terms) {
         for (side in 1:2) {
           z <- field$factors[[side]]
           if (identical(z$type, "reduced")) {
-            par <- field$par[field$par.of[[side]]]
-            U <- if (side == 1) z$expand(par, U) else t(z$expand(par, t(U)))
+            par.values <- field$par[field$par.of[[side]]]
+            U <- if (side == 1) z$expand(par.values, U) else t(z$expand(par.values, t(U)))
           }
         }
         u.k <- as.vector(U)
@@ -963,20 +963,20 @@ pglmm_field_expand <- function(u, setup.reduced, setup, fields, terms) {
 pglmm_field_restore_reduced <- function(object, start = c("default", "fit")) {
   start <- match.arg(start)
   if (!isTRUE(object$sparse$reduced)) return(NULL)
-  terms <- pglmm_field_fit_terms(object, lazy = TRUE)[vapply(object$sparse$terms, function(z) z$name, "")]
-  if (any(vapply(terms, function(z) is.null(z) || nrow(z$Z) != nrow(object$X), TRUE))) return(NULL)
+  term.list <- pglmm_field_fit_terms(object, lazy = TRUE)[vapply(object$sparse$terms, function(z) z$name, "")]
+  if (any(vapply(term.list, function(z) is.null(z) || nrow(z$Z) != nrow(object$X), TRUE))) return(NULL)
   laplace <- pglmm_is_laplace(object)
   Y <- if (!laplace) as.numeric(object$Y) - pglmm_offset(object)
   make.setup <- function(z) {
     pglmm_sparse_setup(object$X, Y, z, weights = laplace, prior.weights = if (!laplace) object$prior.weights)
   }
-  reduced <- if (pglmm_field_reducible(terms)) {
-    pglmm_field_reduce(terms, NULL, make.setup)
+  reduced <- if (pglmm_field_reducible(term.list)) {
+    pglmm_field_reduce(term.list, NULL, make.setup)
   } else {
-    terms <- pglmm_prune_terms(terms)
-    if (!is.null(terms)) {
-      terms <- pglmm_terms_complete(terms)
-      list(setup = make.setup(terms), terms = terms)
+    term.list <- pglmm_prune_terms(term.list)
+    if (!is.null(term.list)) {
+      term.list <- pglmm_terms_complete(term.list)
+      list(setup = make.setup(term.list), terms = term.list)
     }
   }
   if (is.null(reduced)) return(NULL)

@@ -50,8 +50,8 @@ pglmm_cov_problem <- function(V, what, tree = FALSE) {
   # levels with the same row (up to rounding): their effects are the same
   # random variable, so the model cannot tell them apart. Rows are compared
   # through two fixed projections (cheap for large matrices)
-  proj <- V %*% cbind(sin(seq_len(n)), cos(1.7 * seq_len(n))) / max(abs(V))
-  key <- paste(signif(proj[, 1], 8), signif(proj[, 2], 8))
+  V.projected <- V %*% cbind(sin(seq_len(n)), cos(1.7 * seq_len(n))) / max(abs(V))
+  key <- paste(signif(V.projected[, 1], 8), signif(V.projected[, 2], 8))
   grp <- split(lev, factor(key, levels = unique(key)))
   grp <- grp[lengths(grp) > 1]
   if (length(grp)) {
@@ -136,13 +136,13 @@ pglmm_standardize_matrix <- function(V, standardize) {
 #' @return A named list, which includes the processed var-cov matrices of random terms.
 #' @noRd
 
-parse_conv_ranef <- function(x, df, standardize = "diag") {
+parse_conv_ranef <- function(x, dat, standardize = "diag") {
   if (is.null(names(x))) phyr_abort("conv_ranef list must have names")
   standardize <- pglmm_standardize_arg(standardize)
   x2 <- x
   out_list <- lapply(1:length(x), function(i) {
     cov.i <- x[[i]]
-    levels.i <- levels(df[, names(x)[i]])
+    levels.i <- levels(dat[, names(x)[i]])
     if ("phylo" %in% class(cov.i)) {
       # phylogeny
       cov.i <- pglmm_match_levels(names(x)[i], levels.i, cov.i)
@@ -238,7 +238,7 @@ pglmm_add_group_cols <- function(formula, data) {
 # and refits fit to data without these columns
 pglmm_group_cols_formula <- function(f, cols) {
   if (!length(cols)) return(f)
-  fix <- function(e) {
+  fix.groups <- function(e) {
     if (!is.call(e)) return(e)
     if (identical(e[[1]], as.name("|"))) {
       groups <- strsplit(gsub(" ", "", deparse1(e[[3]])), "@", fixed = TRUE)[[1]]
@@ -248,11 +248,11 @@ pglmm_group_cols_formula <- function(f, cols) {
       }
       return(e)
     }
-    for (i in seq_along(e)[-1]) e[[i]] <- fix(e[[i]])
+    for (i in seq_along(e)[-1]) e[[i]] <- fix.groups(e[[i]])
     e
   }
   f.env <- environment(f)
-  f[[length(f)]] <- fix(f[[length(f)]])
+  f[[length(f)]] <- fix.groups(f[[length(f)]])
   environment(f) <- f.env
   f
 }
@@ -332,7 +332,7 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
                  "(e.g. names(data) <- make.names(names(data))).")
     }
     # (1 + x | sp): an intercept and a slope, correlated
-    cor <- FALSE
+    is.cor <- FALSE
     if (grepl("+", lhs, fixed = TRUE)) {
       parts <- trimws(strsplit(lhs, "+", fixed = TRUE)[[1]])
       if (length(parts) != 2 || sum(parts == "1") != 1) {
@@ -344,14 +344,14 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
         phyr_abort("Correlated intercepts and slopes of nested terms, such as ", term, ", are not available yet. ",
                    "Split them into terms with one covariate each (e.g. (1 | g) + (x | g)); the terms are independent.")
       }
-      cor <- TRUE
+      is.cor <- TRUE
       lhs <- setdiff(parts, "1")
       if (x2[2] != paste("1 +", lhs)) {
         bars[[k]][[2]] <- call("+", 1, str2lang(lhs))
         rewritten <- TRUE
       }
     }
-    if (!cor && lhs != x2[2]) {
+    if (!is.cor && lhs != x2[2]) {
       bars[[k]][[2]] <- str2lang(lhs)
       rewritten <- TRUE
     }
@@ -403,7 +403,7 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
       }
     }
     specs[[k]] <- list(lhs = lhs, group = g, phy = grepl("__$", groups), nested = length(groups) == 2,
-                       grp = grp, name = paste0(if (cor) "1+", lhs, "|", grp), cor = cor)
+                       grp = grp, name = paste0(if (is.cor) "1+", lhs, "|", grp), cor = is.cor)
   }
   nm <- vapply(specs, `[[`, "", "name")
   partners <- unlist(lapply(specs, function(s) {
@@ -435,7 +435,7 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
   specs <- specs[!dup]
 
   # the terms of the model
-  terms <- list()
+  term.list <- list()
   cor.pairs <- list()
   # (correlated intercepts and slopes: the terms of each)
   specs <- unlist(lapply(specs, function(s) {
@@ -449,14 +449,14 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
     }
     if (!s$nested && s$phy) {
       if (!phylo_only) {
-        terms[[length(terms) + 1]] <- c(s[c("lhs", "group")], list(
+        term.list[[length(term.list) + 1]] <- c(s[c("lhs", "group")], list(
           phy = FALSE, nested = FALSE, phylo_only = FALSE, name = paste0(s$lhs, "|", s$group)))
       }
-      terms[[length(terms) + 1]] <- c(s[c("lhs", "group", "phy", "nested", "name")],
-                                      list(phylo_only = phylo_only))
+      term.list[[length(term.list) + 1]] <- c(s[c("lhs", "group", "phy", "nested", "name")],
+                                              list(phylo_only = phylo_only))
     } else {
-      terms[[length(terms) + 1]] <- c(s[c("lhs", "group", "phy", "nested", "name")],
-                                      list(phylo_only = FALSE))
+      term.list[[length(term.list) + 1]] <- c(s[c("lhs", "group", "phy", "nested", "name")],
+                                              list(phylo_only = FALSE))
     }
   }
   vars <- unique(unlist(lapply(specs, function(s) c(s$group, if (s$lhs != "1") s$lhs))))
@@ -468,13 +468,13 @@ pglmm_parse_re <- function(formula, data, phylo_only = FALSE) {
       phyr_abort("The random term ", twice, " can be correlated with one slope only: write the other slopes as ",
                  "independent terms, e.g. (1 + x1 | sp) + (x2 | sp).")
     }
-    terms <- terms[!duplicated(vapply(terms, `[[`, "", "name"))]
-    nm <- vapply(terms, `[[`, "", "name")
+    term.list <- term.list[!duplicated(vapply(term.list, `[[`, "", "name"))]
+    nm <- vapply(term.list, `[[`, "", "name")
     slope.of <- stats::setNames(lapply(cor.pairs, `[`, 2), vapply(cor.pairs, `[`, "", 1))
     ord <- unlist(lapply(setdiff(nm, unlist(slope.of)), function(z) c(z, slope.of[[z]])))
-    terms <- terms[match(ord, nm)]
+    term.list <- term.list[match(ord, nm)]
   }
-  list(formula = formula, specs = specs, terms = terms, vars = vars, cor.pairs = cor.pairs)
+  list(formula = formula, specs = specs, terms = term.list, vars = vars, cor.pairs = cor.pairs)
 }
 
 # Rows of data without missing values in the response, the fixed effects
@@ -560,7 +560,7 @@ pglmm_na_message <- function(ok, formula, data, vars = character(0), extra = NUL
 # The phylogenetic variables of the terms of pglmm_parse_re() (those with a
 # phylogeny or covariance matrix in cov_ranef)
 pglmm_re_phy_vars <- function(terms) {
-  unique(unlist(lapply(terms, function(t) t$group[t$phy])))
+  unique(unlist(lapply(terms, function(re.term) re.term$group[re.term$phy])))
 }
 
 # repulsion of each term of pglmm_parse_re(): one value for each phylogenetic
@@ -571,15 +571,15 @@ pglmm_re_phy_vars <- function(terms) {
 # comes from competition among related species. Returns the terms, with
 # `repulsion` (one logical per grouping variable) for nested terms.
 pglmm_re_repulsion <- function(terms, repulsion) {
-  nested <- which(vapply(terms, function(t) t$nested, TRUE))
-  n.rep <- sum(vapply(terms[nested], function(t) sum(t$phy), 1L))
+  nested <- which(vapply(terms, function(re.term) re.term$nested, TRUE))
+  n.rep <- sum(vapply(terms[nested], function(re.term) sum(re.term$phy), 1L))
   if (length(repulsion) == 1) {
-    repulsion <- unlist(lapply(terms[nested], function(t) (repulsion & c(TRUE, FALSE))[t$phy]))
+    repulsion <- unlist(lapply(terms[nested], function(re.term) (repulsion & c(TRUE, FALSE))[re.term$phy]))
   }
   if (length(repulsion) != n.rep) {
-    labs <- unlist(lapply(terms[nested], function(t) {
-      label <- paste0(t$lhs, "|", paste0(t$group, ifelse(t$phy, "__", ""), collapse = "@"))
-      if (sum(t$phy)) paste0(t$group[t$phy], "__ of ", label)
+    labs <- unlist(lapply(terms[nested], function(re.term) {
+      label <- paste0(re.term$lhs, "|", paste0(re.term$group, ifelse(re.term$phy, "__", ""), collapse = "@"))
+      if (sum(re.term$phy)) paste0(re.term$group[re.term$phy], "__ of ", label)
     }))
     phyr_abort("repulsion should have one value, or one value per phylogenetic variable of the nested ",
                "terms (", n.rep, if (n.rep) paste0(": ", paste(labs, collapse = ", ")), "); it has ",
@@ -654,13 +654,13 @@ pglmm_one_obs_per_cell <- function(data, g) {
 # observation, nested (1|sp@site) or not (1|id, as in lme4). Not the term
 # 1|sp added with 1|sp__ (one observation per species: see
 # pglmm_compare_hint()).
-pglmm_is_obs_term <- function(t, terms, data) {
-  if (any(t$phy) || t$lhs != "1") return(FALSE)
-  if (!t$nested) {
+pglmm_is_obs_term <- function(re.term, terms, data) {
+  if (any(re.term$phy) || re.term$lhs != "1") return(FALSE)
+  if (!re.term$nested) {
     phy.groups <- unlist(lapply(terms, function(u) if (!u$nested && any(u$phy)) u$group))
-    if (t$group %in% phy.groups) return(FALSE)
+    if (re.term$group %in% phy.groups) return(FALSE)
   }
-  pglmm_one_obs_per_cell(data, t$group)
+  pglmm_one_obs_per_cell(data, re.term$group)
 }
 
 # Whether the model has the observation-level term 1|obs (terms of
@@ -724,13 +724,13 @@ pglmm_need_pkgs <- function(pkgs, fun) {
 # string (NULL otherwise).
 pglmm_eval_row_arg <- function(expr, data, env, value, what) {
   v <- tryCatch(eval(expr, data, env), error = function(e) value())
-  col <- NULL
+  col.index <- NULL
   if (is.character(v) && length(v) == 1 && nrow(data) != 1) {
     if (v %nin% names(data)) phyr_abort("column \"", v, "\" (", what, ") not found in data.")
-    col <- v
+    col.index <- v
     v <- data[[v]]
   }
-  list(v = v, col = col)
+  list(v = v, col = col.index)
 }
 
 # The prior weights of pglmm() and pglmm_compare(): evaluated as lm() and
@@ -854,11 +854,11 @@ pglmm_stop_missing_levels <- function(g, lev, labels, what = "phylogeny") {
 # data are dropped, with a warning. Returns x.
 pglmm_match_levels <- function(g, lev, x) {
   phylo <- inherits(x, "phylo")
-  labels <- if (phylo) x$tip.label else rownames(x)
-  if (length(setdiff(lev, labels))) {
-    pglmm_stop_missing_levels(g, lev, labels, if (phylo) "phylogeny" else "covariance matrix")
+  level.labels <- if (phylo) x$tip.label else rownames(x)
+  if (length(setdiff(lev, level.labels))) {
+    pglmm_stop_missing_levels(g, lev, level.labels, if (phylo) "phylogeny" else "covariance matrix")
   }
-  if (phylo && length(setdiff(labels, lev))) {
+  if (phylo && length(setdiff(level.labels, lev))) {
     phyr_warn("Drop species from the phylogeny that are not in the variable ", g,
               class = "phyr_warning_species_dropped")
     x <- ape::keep.tip(x, lev)

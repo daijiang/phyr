@@ -71,22 +71,22 @@ pglmm_setup_parts <- function(X, terms, fields, weights = FALSE, prior.weights =
     if (is.null(z$field)) {
       return(list(Q = z$Q, kron.factors = if (is.null(z$Q)) z$kron.factors, logdetQ = z$logdetQ, aux = z$aux))
     }
-    par <- z$field$par
-    par[] <- fields[[match(k, field.of)]]$field$par
-    out <- list(logdetQ = z$field$logdet(z$field$factor(par)), aux = z$aux)
+    par.values <- z$field$par
+    par.values[] <- fields[[match(k, field.of)]]$field$par
+    out <- list(logdetQ = z$field$logdet(z$field$factor(par.values)), aux = z$aux)
     if (identical(z$field$type, "kron")) {
-      out$kron.factors <- lapply(1:2, function(side) pglmm_field_Q(z$field$factors[[side]], par[z$field$par.of[[side]]]))
+      out$kron.factors <- lapply(1:2, function(side) pglmm_field_Q(z$field$factors[[side]], par.values[z$field$par.of[[side]]]))
     } else {
-      out$Q <- pglmm_field_Q(z$field, par)
+      out$Q <- pglmm_field_Q(z$field, par.values)
     }
     out
   })
   Z <- do.call(cbind, lapply(terms, function(z) z$Z))
   term.of.col <- rep(seq_along(terms), vapply(terms, function(z) ncol(z$Z), 1L))
-  q <- ncol(Z)
+  n.latent <- ncol(Z)
   q.aux <- sum(vapply(parts, function(z) sum(vapply(z$aux, function(a) ncol(a$C), 1L)), 1))
-  list(n = nrow(X), p = ncol(X), q = q, qa = q + as.integer(q.aux), Z = Z, term.of.col = term.of.col,
-       cols = split(seq_len(q), factor(term.of.col, levels = seq_along(terms))), prior.w = prior.weights,
+  list(n = nrow(X), p = ncol(X), q = n.latent, qa = n.latent + as.integer(q.aux), Z = Z, term.of.col = term.of.col,
+       cols = split(seq_len(n.latent), factor(term.of.col, levels = seq_along(terms))), prior.w = prior.weights,
        weights = weights, parts = parts)
 }
 
@@ -95,13 +95,13 @@ pglmm_setup_parts <- function(X, terms, fields, weights = FALSE, prior.weights =
 pglmm_fit_setup <- function(object) {
   setup <- object$sparse$pre
   if (is.null(setup$parts)) return(setup)
-  terms <- lapply(seq_along(setup$parts), function(k) {
+  term.list <- lapply(seq_along(setup$parts), function(k) {
     z <- setup$parts[[k]]
     list(Z = setup$Z[, setup$cols[[k]], drop = FALSE], Q = if (is.null(z$Q)) pglmm_kron_Q(z$kron.factors) else z$Q,
          logdetQ = z$logdetQ, aux = z$aux)
   })
   Y <- if (!setup$weights) as.numeric(object$Y) - pglmm_offset(object)
-  out <- pglmm_sparse_setup(object$X, Y, terms, weights = setup$weights, prior.weights = setup$prior.w, factor = FALSE)
+  out <- pglmm_sparse_setup(object$X, Y, term.list, weights = setup$weights, prior.weights = setup$prior.w, factor = FALSE)
   if (isTRUE(setup$dense)) {
     out$dense <- TRUE
     out$dense.idx <- pglmm_dense_index(out$M)
@@ -140,19 +140,19 @@ pglmm_reduced_rows <- function(field, parts, A) {
   n <- nrow(A)
   A.trip <- Matrix::summary(as(as(A, "generalMatrix"), "CsparseMatrix"))
   A.trip <- A.trip[A.trip$x != 0, ]
-  var <- numeric(n)
+  row.var <- numeric(n)
   rows <- sort(unique(A.trip$i))
   # (terms that are not reduced have all their nodes)
   is.reduced <- field$type %in% c("reduced", "pruned") ||
     (identical(field$type, "kron") && any(vapply(field$factors, function(f) identical(f$type, "reduced"), TRUE)))
-  if (!is.reduced) return(list(K = A, var = var))
+  if (!is.reduced) return(list(K = A, var = row.var))
   if (!length(rows)) {
-    return(list(K = Matrix::sparseMatrix(i = integer(0), j = integer(0), x = numeric(0), dims = c(n, field$n)), var = var))
+    return(list(K = Matrix::sparseMatrix(i = integer(0), j = integer(0), x = numeric(0), dims = c(n, field$n)), var = row.var))
   }
   if (field$type == "reduced") {
-    new <- field$new.cov(field$par, A[rows, , drop = FALSE])
-    weights <- pglmm_field_Q(field) %*% new$cov
-    var[rows] <- new$var - colSums(as.matrix(weights) * new$cov)
+    new.part <- field$new.cov(field$par, A[rows, , drop = FALSE])
+    new.weights <- pglmm_field_Q(field) %*% new.part$cov
+    row.var[rows] <- new.part$var - colSums(as.matrix(new.weights) * new.part$cov)
     n.values <- field$n
     node <- NULL
   } else {
@@ -167,31 +167,31 @@ pglmm_reduced_rows <- function(field, parts, A) {
     A.mesh <- Matrix::sparseMatrix(i = match(A.trip$i, rows), j = mesh.node, x = A.trip$x,
                                    dims = c(length(rows), nrow(parts$kron.factors[[if (mesh.first) 1 else 2]])))
     if (field$type == "pruned") {
-      new <- field$new.cov(field$par, A.mesh)
-      result <- field$weights(field$par, node, new$cov, new$var)
-      var[rows] <- result$var
+      new.part <- field$new.cov(field$par, A.mesh)
+      result <- field$weights(field$par, node, new.part$cov, new.part$var)
+      row.var[rows] <- result$var
       # (repeated entries are summed)
       K <- Matrix::sparseMatrix(i = rows[result$row], j = result$col, x = result$x, dims = c(n, field$n))
-      return(list(K = K, var = var))
+      return(list(K = K, var = row.var))
     } else {
       mesh <- field$factors[[if (mesh.first) 1 else 2]]
       mesh$par <- field$par[field$par.of[[if (mesh.first) 1 else 2]]]
-      new <- mesh$new.cov(mesh$par, A.mesh)
-      weights <- pglmm_field_Q(mesh) %*% new$cov
+      new.part <- mesh$new.cov(mesh$par, A.mesh)
+      new.weights <- pglmm_field_Q(mesh) %*% new.part$cov
       # the variances of the nodes of the other variable
       Q.other <- parts$kron.factors[[if (mesh.first) 2 else 1]]
       nodes <- unique(node)
       unit <- Matrix::sparseMatrix(i = nodes, j = seq_along(nodes), x = 1, dims = c(nrow(Q.other), length(nodes)))
       var.node <- Matrix::colSums(unit * Matrix::solve(Q.other, unit))[match(node, nodes)]
-      var[rows] <- var.node * (new$var - colSums(as.matrix(weights) * new$cov))
+      row.var[rows] <- var.node * (new.part$var - colSums(as.matrix(new.weights) * new.part$cov))
       n.values <- field$n
     }
   }
-  weights <- as.matrix(weights)
-  at <- which(abs(weights) > 1e-10, arr.ind = TRUE)
-  col <- at[, 1]
+  new.weights <- as.matrix(new.weights)
+  at <- which(abs(new.weights) > 1e-10, arr.ind = TRUE)
+  col.index <- at[, 1]
   if (!is.null(node)) {
-    col <- if (mesh.first) (node[at[, 2]] - 1) * nrow(weights) + col else (col - 1) * field$factors[[1]]$n + node[at[, 2]]
+    col.index <- if (mesh.first) (node[at[, 2]] - 1) * nrow(new.weights) + col.index else (col.index - 1) * field$factors[[1]]$n + node[at[, 2]]
   }
-  list(K = Matrix::sparseMatrix(i = rows[at[, 2]], j = col, x = weights[at], dims = c(n, n.values)), var = pmax(var, 0))
+  list(K = Matrix::sparseMatrix(i = rows[at[, 2]], j = col.index, x = new.weights[at], dims = c(n, n.values)), var = pmax(row.var, 0))
 }

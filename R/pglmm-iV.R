@@ -143,12 +143,12 @@ pglmm_iV_diag <- function(object) {
   if (!is.null(iV.factors$Ut)) {
     # diag(Ut' K^-1 Ut): column by column, in chunks to limit memory
     Ki <- chol2inv(iV.factors$K.chol)
-    q <- numeric(n)
+    quad.form <- numeric(n)
     for (idx in split(seq_len(n), ceiling(seq_len(n) / 2000))) {
       U.cols <- as.matrix(iV.factors$Ut[, idx, drop = FALSE])
-      q[idx] <- colSums(U.cols * (Ki %*% U.cols))
+      quad.form[idx] <- colSums(U.cols * (Ki %*% U.cols))
     }
-    out <- out - q / iV.factors$d^2
+    out <- out - quad.form / iV.factors$d^2
   }
   out
 }

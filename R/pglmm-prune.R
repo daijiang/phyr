@@ -38,19 +38,19 @@ pglmm_prune_term <- function(tree, node, other, n.other, node.first) {
     n.kept <- length(pruned$node)
     # (little to gain)
     if (n.kept > 0.9 * n.cells) return(NULL)
-    col <- match((as.numeric(other) - 1) * n.nodes + node, (as.numeric(pruned$site) - 1) * n.nodes + pruned$node)
+    col.index <- match((as.numeric(other) - 1) * n.nodes + node, (as.numeric(pruned$site) - 1) * n.nodes + pruned$node)
     inv.len <- 1 / pruned$len
     inner <- which(pruned$ancestor > 0)
     ancestor <- pruned$ancestor[inner]
     list(
-      Z = Matrix::sparseMatrix(i = seq_along(node), j = col, x = 1, dims = c(length(node), n.kept)),
+      Z = Matrix::sparseMatrix(i = seq_along(node), j = col.index, x = 1, dims = c(length(node), n.kept)),
       # (repeated entries are summed)
       Q = Matrix::sparseMatrix(i = c(seq_len(n.kept), ancestor, pmin(ancestor, inner)),
                                j = c(seq_len(n.kept), ancestor, pmax(ancestor, inner)),
                                x = c(inv.len, inv.len[inner], -inv.len[inner]), dims = c(n.kept, n.kept), symmetric = TRUE),
       logdetQ = -sum(log(pruned$len)),
       # (the columns of the combinations in the data, in their order)
-      pick = col[!duplicated((as.numeric(other) - 1) * n.nodes + node)],
+      pick = col.index[!duplicated((as.numeric(other) - 1) * n.nodes + node)],
       expand = function(u) {
         U <- unprune_tree_cpp(parent, tree$edge.len, node.order, pruned$node, pruned$site, u, n.other)
         as.vector(if (node.first) U else t(U))
@@ -97,17 +97,17 @@ pglmm_prune_terms <- function(terms) {
 # derivatives, and log|C[U, U]| with its derivatives; dense matrices, for the
 # covariance matrix C of a reduced field
 pglmm_dense_blocks <- function(reduced, sets) {
-  start <- cumsum(c(0, lengths(sets)^2))
+  start.at <- cumsum(c(0, lengths(sets)^2))
   list(
-    n = start[length(start)],
+    n = start.at[length(start.at)],
     entries = function(s) {
       size <- length(sets[[s]])
-      list(a = rep(seq_len(size), size), b = rep(seq_len(size), each = size), from = start[s] + seq_len(size^2))
+      list(a = rep(seq_len(size), size), b = rep(seq_len(size), each = size), from = start.at[s] + seq_len(size^2))
     },
     state = function(par) {
-      C <- reduced$factor(par)$C
-      chol.C <- lapply(sets, function(set) chol(C[set, set, drop = FALSE]))
-      list(C = C, P = lapply(chol.C, chol2inv), logdet = vapply(chol.C, function(R) 2 * sum(log(diag(R))), 1))
+      cov.mat <- reduced$factor(par)$C
+      chol.C <- lapply(sets, function(set) chol(cov.mat[set, set, drop = FALSE]))
+      list(C = cov.mat, P = lapply(chol.C, chol2inv), logdet = vapply(chol.C, function(R) 2 * sum(log(diag(R))), 1))
     },
     values = function(state) unlist(state$P),
     # dP = -P dC P
@@ -134,10 +134,10 @@ pglmm_field_pruned <- function(tree, reduced, observed) {
   len <- tree$edge.len
   level <- integer(n.nodes)
   up <- parent
-  pairs <- list(cbind(seq_len(n.nodes), seq_len(n.nodes))) # (each node and its ancestors)
+  node.pairs <- list(cbind(seq_len(n.nodes), seq_len(n.nodes))) # (each node and its ancestors)
   while (any(up > 0)) {
     level <- level + (up > 0)
-    pairs[[length(pairs) + 1L]] <- cbind(up, seq_len(n.nodes))[up > 0, , drop = FALSE]
+    node.pairs[[length(node.pairs) + 1L]] <- cbind(up, seq_len(n.nodes))[up > 0, , drop = FALSE]
     up[up > 0] <- parent[up[up > 0]]
   }
   # needed: the sets U_v; ancestors: 1 for the ancestors (rows) of each node
@@ -146,9 +146,9 @@ pglmm_field_pruned <- function(tree, reduced, observed) {
   for (v in order(-level)) if (parent[v] > 0) needed[, parent[v]] <- needed[, parent[v]] | needed[, v]
   needed[, colSums(needed) > 0.8 * r] <- TRUE
   if (sum(needed) > 0.9 * length(needed)) return(NULL)
-  pairs <- do.call(rbind, pairs)
-  ancestors <- Matrix::sparseMatrix(i = pairs[, 1], j = pairs[, 2], x = 1, dims = c(n.nodes, n.nodes))
-  rm(pairs)
+  node.pairs <- do.call(rbind, node.pairs)
+  ancestors <- Matrix::sparseMatrix(i = node.pairs[, 1], j = node.pairs[, 2], x = 1, dims = c(n.nodes, n.nodes))
+  rm(node.pairs)
 
   # the different sets, whose inverses P = C[U, U]^-1 are computed once
   key <- apply(needed, 2, function(z) paste(which(z), collapse = " "))
@@ -198,11 +198,11 @@ pglmm_field_pruned <- function(tree, reduced, observed) {
     cache$state
   }
   # covariance matrix of the values of all nodes times B (r x nodes)
-  times.cov <- function(C, B) {
-    changes <- (C %*% as.matrix(Matrix::tcrossprod(B, ancestors))) * rep(len, each = r)
+  times.cov <- function(phi.steps, B) {
+    changes <- (phi.steps %*% as.matrix(Matrix::tcrossprod(B, ancestors))) * rep(len, each = r)
     as.matrix(changes %*% ancestors)
   }
-  embed <- function(b) {
+  embed.block <- function(b) {
     out <- matrix(0, r, n.nodes)
     out[needed] <- b
     out
@@ -220,12 +220,12 @@ pglmm_field_pruned <- function(tree, reduced, observed) {
       -sum(counts * blocks$dlogdet(par, state))
     },
     # Q^-1 b
-    solve = function(state, b) times.cov(state$C, embed(b))[needed]
+    solve = function(state, b) times.cov(state$C, embed.block(b))[needed]
   )))
   # the values of all nodes (r x nodes) given those u of the term: their
   # conditional means
   field$expand <- function(par, u) {
-    reduced$expand(par, times.cov(at(par)$C, embed(as.vector(pglmm_field_Q(field, par) %*% u))))
+    reduced$expand(par, times.cov(at(par)$C, embed.block(as.vector(pglmm_field_Q(field, par) %*% u))))
   }
   field$columns <- which(needed)
   # for new values (columns of cov and elements of var: from new.cov() of the

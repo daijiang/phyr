@@ -115,8 +115,8 @@ pglmm_laplace_optim <- function(f, x0, lower, control, grad = NULL, upper = Inf,
         f0 <- opt.fit$objective
         # (a gradient of zero up to rounding errors: at the optimum)
         better <- if (max(abs(proj.grad)) > 1e-9) {
-          vapply(10^-(1:7) / max(abs(proj.grad)), function(t) {
-            f(pmin(pmax(opt.fit$par - t * proj.grad, lower), upper)) < f0 - 1e-9 * (abs(f0) + 1)
+          vapply(10^-(1:7) / max(abs(proj.grad)), function(re.term) {
+            f(pmin(pmax(opt.fit$par - re.term * proj.grad, lower), upper)) < f0 - 1e-9 * (abs(f0) + 1)
           }, TRUE)
         } else {
           FALSE

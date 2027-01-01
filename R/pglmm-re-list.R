@@ -148,9 +148,9 @@ pglmm_merge_rows <- function(V) {
 # (see pglmm_matrix_tree()); other matrices, their (dense) inverse.
 pglmm_re_precision <- function(V, i, levels = NULL) {
   V <- as.matrix(V)
-  q <- nrow(V)
-  if (is.null(levels)) levels <- as.character(seq_len(q))
-  out <- list(identity = FALSE, col = seq_len(q), ncol = q, node.labels = levels)
+  n.levels <- nrow(V)
+  if (is.null(levels)) levels <- as.character(seq_len(n.levels))
+  out <- list(identity = FALSE, col = seq_len(n.levels), ncol = n.levels, node.labels = levels)
   if (all(V[row(V) != col(V)] == 0)) {
     V.diag <- diag(V)
     if (any(V.diag <= 0)) {
@@ -164,9 +164,9 @@ pglmm_re_precision <- function(V, i, levels = NULL) {
     dimnames(V) <- list(levels, levels)
     phyr_abort(pglmm_cov_problem(V, paste0("random.effects[[", i, "]]")))
   }
-  dimnames(V) <- list(paste0("l", seq_len(q)), paste0("l", seq_len(q)))
+  dimnames(V) <- list(paste0("l", seq_len(n.levels)), paste0("l", seq_len(n.levels)))
   matrix.tree <- pglmm_matrix_tree(V)
-  if (!is.null(matrix.tree) || q >= 100) pglmm_matrix_hint(paste0("in random.effects[[", i, "]]"), !is.null(matrix.tree))
+  if (!is.null(matrix.tree) || n.levels >= 100) pglmm_matrix_hint(paste0("in random.effects[[", i, "]]"), !is.null(matrix.tree))
   if (is.null(matrix.tree)) {
     out[c("Q", "logdetQ")] <- cov_precision(V)[c("Q", "logdetQ")]
     return(out)
@@ -193,7 +193,7 @@ pglmm_sparse_terms_re <- function(random.effects, obs) {
   label <- function(nm, default) {
     if (is.null(nm) || is.na(nm) || nm == "") default else gsub("__$", "", nm)
   }
-  terms <- vector("list", length(random.effects))
+  term.list <- vector("list", length(random.effects))
   for (i in seq_along(random.effects)) {
     re.i <- random.effects[[i]]
     len <- length(re.i)
@@ -204,7 +204,7 @@ pglmm_sparse_terms_re <- function(random.effects, obs) {
       ok <- !is.na(group.factor)
       re.prec <- pglmm_re_precision(re.i[[3]], i, levels(group.factor))
       g <- label(names.i[2], "level")
-      terms[[i]] <- list(
+      term.list[[i]] <- list(
         name = term.names[i], group = g, lhs = if (length(re.i[[1]]) == 1) "1" else "x",
         phy = !re.prec$identity, nested = FALSE,
         Z = Matrix::sparseMatrix(i = which(ok), j = re.prec$col[as.integer(group.factor)[ok]], x = x[ok],
@@ -219,11 +219,11 @@ pglmm_sparse_terms_re <- function(random.effects, obs) {
       ok <- !is.na(factor1) & !is.na(factor2)
       re.prec <- pglmm_re_precision(re.i[[3]], i, levels(factor1))
       n.cols1 <- re.prec$ncol
-      col <- (as.integer(factor2) - 1) * n.cols1 + re.prec$col[as.integer(factor1)]
-      first <- ok & !duplicated(col)
+      col.index <- (as.integer(factor2) - 1) * n.cols1 + re.prec$col[as.integer(factor1)]
+      first <- ok & !duplicated(col.index)
       if (re.prec$identity) {
         # independent combinations: only those in the data
-        col <- match(col, col[first])
+        col.index <- match(col.index, col.index[first])
         Q <- Matrix::Diagonal(sum(first))
         logdetQ <- 0
       } else {
@@ -233,14 +233,14 @@ pglmm_sparse_terms_re <- function(random.effects, obs) {
       }
       g <- c(label(names.i[2], "group1"), label(names.i[4], "group2"))
       if (g[1] == g[2]) g <- c("group1", "group2")
-      labels <- data.frame(as.character(factor1)[first], as.character(factor2)[first],
-                           stringsAsFactors = FALSE)
-      names(labels) <- g
-      terms[[i]] <- list(
+      level.labels <- data.frame(as.character(factor1)[first], as.character(factor2)[first],
+                                 stringsAsFactors = FALSE)
+      names(level.labels) <- g
+      term.list[[i]] <- list(
         name = term.names[i], group = g, lhs = if (length(re.i[[1]]) == 1) "1" else "x",
         phy = c(!re.prec$identity, FALSE), nested = TRUE, repulsion = c(FALSE, FALSE),
-        Z = Matrix::sparseMatrix(i = which(ok), j = col[ok], x = x[ok], dims = c(n, nrow(Q))),
-        Q = Q, logdetQ = logdetQ, aux = list(), labels = labels, pick = col[first],
+        Z = Matrix::sparseMatrix(i = which(ok), j = col.index[ok], x = x[ok], dims = c(n, nrow(Q))),
+        Q = Q, logdetQ = logdetQ, aux = list(), labels = level.labels, pick = col.index[first],
         mean.diag = scale.factors[[i]]
       )
     } else { # one value per row (rows with the same values merged)
@@ -251,25 +251,25 @@ pglmm_sparse_terms_re <- function(random.effects, obs) {
       re.prec <- pglmm_re_precision(merged$V, i)
       grp <- re.prec$col[merged$group] # column of each row
       # labels of the rows, as the dense code (see pglmm_cond_modes())
-      labels <- re_obs_labels(rownames(V), term.names[i], obs)
+      level.labels <- re_obs_labels(rownames(V), term.names[i], obs)
       pick <- grp
-      if (names(labels)[1] != "obs") {
-        first <- !duplicated(labels)
-        labels <- labels[first, , drop = FALSE]
+      if (names(level.labels)[1] != "obs") {
+        first <- !duplicated(level.labels)
+        level.labels <- level.labels[first, , drop = FALSE]
         pick <- pick[first]
-        rownames(labels) <- NULL
+        rownames(level.labels) <- NULL
       }
-      terms[[i]] <- list(
+      term.list[[i]] <- list(
         name = term.names[i], group = "obs", lhs = if (len == 2) "x" else "1",
         phy = c(TRUE, FALSE), nested = TRUE, repulsion = c(FALSE, FALSE),
         Z = Matrix::sparseMatrix(i = seq_len(n), j = grp, x = x, dims = c(n, re.prec$ncol)),
-        Q = re.prec$Q, logdetQ = re.prec$logdetQ, aux = list(), labels = labels, pick = pick,
+        Q = re.prec$Q, logdetQ = re.prec$logdetQ, aux = list(), labels = level.labels, pick = pick,
         mean.diag = scale.factors[[i]]
       )
     }
   }
-  names(terms) <- term.names
+  names(term.list) <- term.names
   # non-nested terms first, as the parameters (ss) of the default code
-  ord <- order(vapply(terms, function(z) z$nested, TRUE))
-  list(terms = terms[ord], formula.order = order(ord), cov_ranef_updated = list())
+  ord <- order(vapply(term.list, function(z) z$nested, TRUE))
+  list(terms = term.list[ord], formula.order = order(ord), cov_ranef_updated = list())
 }

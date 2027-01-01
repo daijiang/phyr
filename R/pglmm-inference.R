@@ -62,9 +62,9 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   }
   n <- dim(x$X)[1]
   p <- dim(x$X)[2]
-  par <- x$ss
-  par[re.number] <- 0
-  df <- length(re.number)
+  par.values <- x$ss
+  par.values[re.number] <- 0
+  n.df <- length(re.number)
   # the correlations with an intercept or slope whose variance is tested
   n.cor <- sum(vapply(pglmm_cor_pairs(x), function(pair) any(pair %in% names(x$ss)[re.number]), TRUE))
 
@@ -88,13 +88,13 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
       })
       lldiff <- NA_real_
     }
-    return(pglmm_lrt_result(lldiff, df, "profile", n.cor))
+    return(pglmm_lrt_result(lldiff, n.df, "profile", n.cor))
   }
   # the other fits: the test is conditional on the estimates of the other
   # parameters, which are not estimated again; with other random terms that
   # could take up the variance of the terms tested, the statistic is too large
   # (the residual variance of gaussian models is profiled out)
-  if (n.re > df) {
+  if (n.re > n.df) {
     phyr_warn("The likelihood ratio test of this fit is conditional on the estimates of the other ",
               "variances (they are not estimated again), and is anticonservative with several ",
               "random terms: compare the models fitted with and without the term(s) with anova(), ",
@@ -106,21 +106,21 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
     # Laplace approximation of the log-likelihood with the variances of the
     # terms re.number set to zero, the other parameters unchanged (for REML,
     # the fixed effects are integrated out)
-    return(pglmm_lrt_result(pglmm_laplace_logLik_at(x, x$ss) - pglmm_laplace_logLik_at(x, par),
-                            df, "conditional"))
+    return(pglmm_lrt_result(pglmm_laplace_logLik_at(x, x$ss) - pglmm_laplace_logLik_at(x, par.values),
+                            n.df, "conditional"))
   }
   if (!is.null(x$sparse)) {
     setup <- pglmm_likelihood_setup(x)
     if (x$family == "gaussian") {
       n.terms <- length(x$sparse$theta)
-      LR <- pglmm_sparse_LL(par[seq_len(n.terms)], setup, x$REML) -
+      LR <- pglmm_sparse_LL(par.values[seq_len(n.terms)], setup, x$REML) -
         pglmm_sparse_LL(x$ss[seq_len(n.terms)], setup, x$REML)
     } else {
       XH <- cbind(x$X, as.vector(x$H))
-      LR <- pglmm_sparse_glmm_LL(par, setup, x$sparse$w, XH, x$REML, x$sparse$has.obs) -
+      LR <- pglmm_sparse_glmm_LL(par.values, setup, x$sparse$w, XH, x$REML, x$sparse$has.obs) -
         pglmm_sparse_glmm_LL(x$ss, setup, x$sparse$w, XH, x$REML, x$sparse$has.obs)
     }
-    return(pglmm_lrt_result(LR, df, "conditional"))
+    return(pglmm_lrt_result(LR, n.df, "conditional"))
   }
 
   # models with nested terms only can have an St with no rows (as for cpp)
@@ -152,26 +152,26 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
   }
 
   if (x$REML) {
-    logLik <- -0.5 * (n - p) * log(2 * pi) - LL
+    log.lik <- -0.5 * (n - p) * log(2 * pi) - LL
   } else {
-    logLik <- -0.5 * n * log(2 * pi) - LL
+    log.lik <- -0.5 * n * log(2 * pi) - LL
   }
 
   if (x$family == "gaussian") {
     LL0 <- pglmm_gaussian_LL_calc(
-      par = par, X = x$X, Y = Y, Zt = Zt,
+      par = par.values, X = x$X, Y = Y, Zt = Zt,
       St = St, nested = x$nested, REML = x$REML, verbose = FALSE, optim_ll = TRUE
     )
   } else {
     if (cpp) {
       LL0 <- pglmm_LL_cpp(
-        par = par, H = x$H, X = x$X, Zt = Zt.cpp, St = St.cpp,
+        par = par.values, H = x$H, X = x$X, Zt = Zt.cpp, St = St.cpp,
         mu = x$mu, nested = x$nested, REML = x$REML, verbose = FALSE,
         family = x$family, totalSize = x$size
       )
     } else {
       LL0 <- pglmm.LL(
-        par = par, H = x$H, X = x$X, Zt = Zt, St = St,
+        par = par.values, H = x$H, X = x$X, Zt = Zt, St = St,
         mu = x$mu, nested = x$nested, REML = x$REML, verbose = FALSE,
         family = x$family, size = x$size
       )
@@ -184,7 +184,7 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
     logLik0 <- -0.5 * n * log(2 * pi) - LL0
   }
 
-  pglmm_lrt_result(logLik - logLik0, df, "conditional")
+  pglmm_lrt_result(log.lik - logLik0, n.df, "conditional")
 }
 
 # The result of pglmm_profile_LRT() for the difference of the log-likelihoods
@@ -198,17 +198,17 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
 # n.cor more degrees of freedom in each part of the mixture: for one random
 # slope and its correlation, the mixture of 1 and 2 degrees of freedom of Stram
 # and Lee 1994)
-pglmm_lrt_result <- function(lldiff, df, method, n.cor = 0) {
+pglmm_lrt_result <- function(lldiff, n.df, method, n.cor = 0) {
   LR <- max(2 * lldiff, 0)
   Pr <- if (is.na(LR)) {
     NA_real_
   } else if (LR < 1e-8) {
     1
   } else {
-    k <- (if (n.cor) 0 else 1):df
-    sum(stats::dbinom(k, df, 0.5) * stats::pchisq(LR, df = k + n.cor, lower.tail = FALSE))
+    k <- (if (n.cor) 0 else 1):n.df
+    sum(stats::dbinom(k, n.df, 0.5) * stats::pchisq(LR, df = k + n.cor, lower.tail = FALSE))
   }
-  list(LR = LR, df = df + n.cor, Pr = Pr, method = method)
+  list(LR = LR, df = n.df + n.cor, Pr = Pr, method = method)
 }
 
 #' Parametric bootstrap likelihood ratio test of nested models
@@ -336,13 +336,13 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
   size <- if (binom) rep_len(pglmm_binomial_size(small), length(rows)) else NULL
   # whether the response of a (binomial) model is a proportion, with the numbers of
   # trials as weights: the two models can have the same data in different forms
-  proportions <- function(m) binom && !is.null(m$prior.weights)
+  has.proportions <- function(m) binom && !is.null(m$prior.weights)
   # the response of the formula replaced by the simulated one, in the form of
   # each model: successes and failures for binomial data with trials, proportions with
   # weights
   sim_formula <- function(m) {
     f <- formula(m)
-    f[[2]] <- if (binom && !proportions(m) && any(size != 1)) {
+    f[[2]] <- if (binom && !has.proportions(m) && any(size != 1)) {
       quote(cbind(.pglmm_ysim, .pglmm_size - .pglmm_ysim))
     } else {
       quote(.pglmm_ysim)
@@ -356,7 +356,7 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
                                                           re.form = NA)))
   # numbers of successes (simulate() gives proportions for binomial data
   # with weights)
-  if (proportions(small)) Y <- round(Y * size)
+  if (has.proportions(small)) Y <- round(Y * size)
   # Refits that reuse the setup of the models (pglmm_refitter()), when both
   # support them and are fitted to the same rows; otherwise (or with the
   # option phyr.fast_refit = FALSE) the models are refitted from their calls
@@ -372,31 +372,31 @@ pglmm_boot_LRT <- function(full, reduced, nsim = 500, seed = NULL, ncores = getO
   # with retry = TRUE, from the estimates of the fitted model, with more iterations
   if (fast) {
     refit_small <- function(retry) {
-      rf <- if (retry) pglmm_refitter(small, start = "fit", status = TRUE, more = TRUE) else rf.small
-      function(k) rf(Y[, k])
+      refitter <- if (retry) pglmm_refitter(small, start = "fit", status = TRUE, more = TRUE) else rf.small
+      function(k) refitter(Y[, k])
     }
     refit_big <- function(retry) {
-      rf <- if (retry) pglmm_refitter(big, start = "fit", status = TRUE, more = TRUE) else rf.big
-      function(k) rf(Y[map, k])
+      refitter <- if (retry) pglmm_refitter(big, start = "fit", status = TRUE, more = TRUE) else rf.big
+      function(k) refitter(Y[map, k])
     }
   } else {
     refit_call <- function(model) function(retry) function(k) {
       data.sim <- data.big
       # (the weights of the other model are not those of this one)
-      if (binom && !proportions(model)) data.sim$.pglmm_weights <- NULL
+      if (binom && !has.proportions(model)) data.sim$.pglmm_weights <- NULL
       y <- rep(NA_real_, nrow(data.sim))
-      y[rows] <- if (proportions(model)) Y[, k] / size else Y[, k]
+      y[rows] <- if (has.proportions(model)) Y[, k] / size else Y[, k]
       data.sim$.pglmm_ysim <- y
       if (binom) {
         data.sim$.pglmm_size <- NA_real_
         data.sim$.pglmm_size[rows] <- size
       }
-      args <- list(model, formula = sim_formula(model), data = data.sim)
+      call.args <- list(model, formula = sim_formula(model), data = data.sim)
       if (retry) {
-        args$maxit <- pglmm_more_iterations(pglmm_call_maxit(model))
-        args["s2.init"] <- list(0.1)
+        call.args$maxit <- pglmm_more_iterations(pglmm_call_maxit(model))
+        call.args["s2.init"] <- list(0.1)
       }
-      fit <- do.call(pglmm_refit, args)
+      fit <- do.call(pglmm_refit, call.args)
       pglmm_refit_status(as.numeric(fit$logLik), fit$convcode)
     }
     refit_small <- refit_call(small)
@@ -650,24 +650,24 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
   znames <- names(zi.coefs$coef)
   # the ranges of spatial terms (profile intervals)
   rnames <- pglmm_field_range_names(object)
-  all <- c(names(B), vnames, rnames, znames)
+  all.parameters <- c(names(B), vnames, rnames, znames)
   # (rows: positions in all, since a fixed effect can have the name of a variance,
   # e.g. a covariate named residual: both are returned then)
   kind <- rep(c("fixed", "random", "zi"), c(length(B), length(vnames) + length(rnames), length(znames)))
   if (missing(parm)) {
-    rows <- seq_along(all)
+    rows <- seq_along(all.parameters)
   } else if (is.numeric(parm)) {
-    if (any(parm < 1 | parm > length(all))) phyr_abort("parm must be between 1 and ", length(all), ".")
+    if (any(parm < 1 | parm > length(all.parameters))) phyr_abort("parm must be between 1 and ", length(all.parameters), ".")
     rows <- unique(as.integer(parm))
   } else {
-    bad <- setdiff(parm, c(all, "fixed", "random", "zi"))
+    bad <- setdiff(parm, c(all.parameters, "fixed", "random", "zi"))
     if (length(bad)) {
       phyr_abort("Unknown parameters: ", paste(bad, collapse = ", "), ". Use one of: ",
-                 paste(all, collapse = ", "), ".")
+                 paste(all.parameters, collapse = ", "), ".")
     }
-    rows <- unique(unlist(lapply(parm, function(z) which(if (z %in% c("fixed", "random", "zi")) kind == z else all == z))))
+    rows <- unique(unlist(lapply(parm, function(z) which(if (z %in% c("fixed", "random", "zi")) kind == z else all.parameters == z))))
   }
-  parm <- all[rows]
+  parm <- all.parameters[rows]
   kind <- kind[rows]
   alpha <- (1 - level) / 2
   pct <- paste(format(100 * c(alpha, 1 - alpha), trim = TRUE, scientific = FALSE, digits = 3), "%")
@@ -687,7 +687,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
         as.matrix(object$zi.coef.ci)
       })
     }
-    rownames(ci) <- all
+    rownames(ci) <- all.parameters
     out[] <- ci[rows, , drop = FALSE]
     return(out)
   }
@@ -717,7 +717,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
                 "they are NA here.")
     return(out)
   }
-  cut <- qchisq(level, 1) / 2
+  cut.off <- qchisq(level, 1) / 2
   # the limits are independent: computed in parallel with ncores (or a plan of
   # the future package; see phyr_lapply()), each with the largest increase of
   # the log-likelihood found by its profile
@@ -741,7 +741,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
     bounds <- if (is.na(j)) c(0, Inf) else if (!is.null(prof$bounds)) prof$bounds else c(field.info$s.lower[j], field.info$s.upper[j])
     # (flip: the profile is that of the correlation of the slopes of -x)
     flip <- isTRUE(prof$flip)
-    lim <- pglmm_profile_ci(prof, jobs$k[i], cut, if (flip) -jobs$dir[i] else jobs$dir[i], bounds)
+    lim <- pglmm_profile_ci(prof, jobs$k[i], cut.off, if (flip) -jobs$dir[i] else jobs$dir[i], bounds)
     if (flip) lim <- 1 / lim
     if (jobs$k[i] %in% names(prof$unit)) lim <- lim * prof$unit[[jobs$k[i]]]
     c(lim, prof$env$better)
@@ -817,9 +817,9 @@ pglmm_profile_ll_laplace <- function(object, setup, fields, field.info, v, scale
       last.eval$lap <- lap.y
       y <- y[-idx.range]
     }
-    par <- y
-    par[idx.var.par] <- sqrt(pmax(y[idx.var.par], 0))
-    pglmm_laplace_ll(par, lap.y, state, REML, fit.beta = REML, keep = last.eval) + (if (REML) prep$logdetA else 0)
+    par.values <- y
+    par.values[idx.var.par] <- sqrt(pmax(y[idx.var.par], 0))
+    pglmm_laplace_ll(par.values, lap.y, state, REML, fit.beta = REML, keep = last.eval) + (if (REML) prep$logdetA else 0)
   }
   grad <- function(y) {
     if (!identical(last.eval$y, y)) ll(y)
@@ -1065,15 +1065,15 @@ pglmm_profile_fun <- function(object, cor.at.zero = NULL) {
       return(r)
     }
     # (no gradient over a variance of zero)
-    curve <- if (!any(k %in% var.names & value <= 0)) env$curve
+    fit.curve <- if (!any(k %in% var.names & value <= 0)) env$curve
     x0 <- env$start[[key]]
     if (is.null(x0)) x0 <- par.hat[free] / par.scale[free]
     x.lower <- lower[free] / par.scale[free]
     x.upper <- upper[free] / par.scale[free]
-    if (!is.null(curve)) {
+    if (!is.null(fit.curve)) {
       # the start: the last point, moved along the tangent of the profile
-      start <- replace(curve$x, j, value / par.scale[j])
-      move <- tryCatch(-solve(curve$H[free, free, drop = FALSE], curve$H[free, j, drop = FALSE] %*% (start[j] - curve$x[j])),
+      start.values <- replace(fit.curve$x, j, value / par.scale[j])
+      move <- tryCatch(-solve(fit.curve$H[free, free, drop = FALSE], fit.curve$H[free, j, drop = FALSE] %*% (start.values[j] - fit.curve$x[j])),
                        error = function(e) NULL)
       # (not when it is far from the last point, e.g. an indefinite H)
       if (!is.null(move) && all(is.finite(move)) && all(abs(move) <= 0.5 * pmax(abs(x0), 0.1))) x0 <- x0 + as.vector(move)
@@ -1098,8 +1098,8 @@ pglmm_profile_fun <- function(object, cor.at.zero = NULL) {
     # the Hessian of all the parameters: symmetric rank-one updates with each
     # change of the gradient, within and between the points of the profile
     optimize_from <- function(x0) {
-      env$curve <- curve
-      hessian <- if (!is.null(curve) && all(is.finite(grad.all(x0)[free]))) {
+      env$curve <- fit.curve
+      hessian <- if (!is.null(fit.curve) && all(is.finite(grad.all(x0)[free]))) {
         function(x) {
           g <- grad.all(x)
           env$curve <- pglmm_curve_update(env$curve, replace(replace(par.hat / par.scale, free, x), j, value / par.scale[j]), g)
@@ -1123,13 +1123,13 @@ pglmm_profile_fun <- function(object, cor.at.zero = NULL) {
       }
     }
     opt.fit <- fits[[max(which.min(vapply(fits, function(z) z$objective, 0)), 1)]]
-    if (!is.null(curve)) env$curve <- opt.fit$curve
+    if (!is.null(fit.curve)) env$curve <- opt.fit$curve
     env$start[[key]] <- opt.fit$par
     r <- -unname(opt.fit$objective)
     if (is.finite(r)) env$better <- max(env$better, r - ll.hat)
     # the derivative of the profile over the value: that of the log-likelihood
     # at the optimum of the other parameters
-    env$slope <- if (!is.null(curve) && length(j) == 1) -grad.all(opt.fit$par)[j] / par.scale[j]
+    env$slope <- if (!is.null(fit.curve) && length(j) == 1) -grad.all(opt.fit$par)[j] / par.scale[j]
     r
   }
   # the Hessian of minus the log-likelihood at the estimates (forward
@@ -1159,10 +1159,10 @@ pglmm_profile_fun <- function(object, cor.at.zero = NULL) {
   # zero, and the intervals were [0, 0]), 1 on the scale of the link function
   # (Laplace fits) or the standard deviation of the response
   var.names <- setdiff(names(idx.var), range.names)
-  scale <- sqrt(mean(v[var.names] * scale.factors[var.names]))
-  if (!is.finite(scale) || scale <= 0) {
-    scale <- if (pglmm_is_laplace(object)) 1 else stats::sd(as.vector(object$Y))
-    if (!is.finite(scale) || scale <= 0) scale <- 1
+  scale.value <- sqrt(mean(v[var.names] * scale.factors[var.names]))
+  if (!is.finite(scale.value) || scale.value <= 0) {
+    scale.value <- if (pglmm_is_laplace(object)) 1 else stats::sd(as.vector(object$Y))
+    if (!is.finite(scale.value) || scale.value <= 0) scale.value <- 1
   }
   # back to the state at the fit: the starting values of the optimizations of
   # prof() and of the modes of the Laplace approximation, so that the values of
@@ -1193,7 +1193,7 @@ pglmm_profile_fun <- function(object, cor.at.zero = NULL) {
   list(v = v[names(idx.var)], zero = zero, ll0 = ll.hat, consistent = consistent,
        prof = prof, env = env, reset = reset, curvature = curvature, se.sd = se.sd, fields = length(range.names) > 0,
        sf = scale.factors[names(idx.var)], log.scale = log.scale, bounds = bounds,
-       scale = scale)
+       scale = scale.value)
 }
 
 # The Hessian of prof() (curve: the point x, its gradient g and the Hessian H)
@@ -1231,35 +1231,35 @@ pglmm_curve_update <- function(curve, x, g) {
 # goes on from there if one is higher. For the parameters of the fields (s of
 # pglmm_field_profile_info()), a limit is the bound (bounds) when the profile
 # there is above the cut (e.g. rho near one, which the data cannot exclude).
-pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
+pglmm_profile_ci <- function(prof, k, cut.off, direction, bounds = c(0, Inf)) {
   # (correlations at x = 0, very close to 1 or -1: on the scale of their atanh, see
   # pglmm_cor_profile_at_zero())
   log.scale <- isTRUE(prof$log.scale)
   value_of <- if (log.scale) function(s) exp(2 * s - 4 * pglmm_cor_at_zero_max) else function(s) s^2
   s.hat <- if (log.scale) log(prof$v[[k]]) / 2 + 2 * pglmm_cor_at_zero_max else sqrt(max(prof$v[[k]], 0))
-  if (dir < 0 && s.hat <= 0) return(0)
+  if (direction < 0 && s.hat <= 0) return(0)
   zeta <- function(s) {
     val <- if (s <= 0) prof$zero[[k]] else value_of(s)
     prof$env$slope <- NULL
-    drop <- max(prof$ll0 - prof$prof(k, val), 0)
+    ll.drop <- max(prof$ll0 - prof$prof(k, val), 0)
     slope <- prof$env$slope
-    list(value = sqrt(drop) - sqrt(cut),
-         slope = if (!is.null(slope) && is.finite(slope) && drop > 0 && s > 0) -slope * (if (log.scale) val else s) / sqrt(drop) else NA_real_)
+    list(value = sqrt(ll.drop) - sqrt(cut.off),
+         slope = if (!is.null(slope) && is.finite(slope) && ll.drop > 0 && s > 0) -slope * (if (log.scale) val else s) / sqrt(ll.drop) else NA_real_)
   }
   step0 <- if (s.hat > 0) s.hat / 10 else 0.1 * prof$scale / sqrt(prof$sf[[k]])
   tol <- 1e-4 * max(s.hat, step0)
   se <- prof$se.sd(k)
   if (log.scale) se <- se / sqrt(prof$v[[k]])
-  step <- if (is.finite(se)) min(max(sqrt(2 * cut) * se, step0 / 10), max(s.hat, step0)) else step0
-  bound <- if (dir > 0) bounds[2] else bounds[1]
+  step.size <- if (is.finite(se)) min(max(sqrt(2 * cut.off) * se, step0 / 10), max(s.hat, step0)) else step0
+  bound <- if (direction > 0) bounds[2] else bounds[1]
   # inside: the last point with zeta < 0, and its zeta (zeta.in); outside: the
   # last one with zeta > 0 (NA: none yet)
-  search <- function(inside, zeta.in, outside = NA, zeta.out = NA) {
-    s <- inside + dir * step
-    if (!is.na(outside) && dir * (s - outside) >= 0) {
+  search.limit <- function(inside, zeta.in, outside = NA, zeta.out = NA) {
+    s <- inside + direction * step.size
+    if (!is.na(outside) && direction * (s - outside) >= 0) {
       s <- inside + (outside - inside) * min(max(-zeta.in / (zeta.out - zeta.in), 0.05), 0.95)
     }
-    if (dir * (s - bound) > 0) s <- bound
+    if (direction * (s - bound) > 0) s <- bound
     for (i in 1:60) {
       z <- zeta(s)
       # (the parameters of the fields, e.g. s = (1 + r) / (1 - r) of a correlation: the limit can be orders of
@@ -1277,7 +1277,7 @@ pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
       # (the profile at the bound is above the cut: the limit is the bound)
       if (z$value < 0 && s == bound) return(s)
       # the slope of zeta away from the estimate
-      slope <- dir * z$slope
+      slope <- direction * z$slope
       if (!is.finite(slope) || slope <= 0) {
         other <- if (z$value > 0 || s != inside) c(inside, zeta.in)
         slope <- if (is.null(other)) NA_real_ else (z$value - other[2]) / abs(s - other[1])
@@ -1292,36 +1292,36 @@ pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
       }
       move <- if (is.finite(slope) && slope > 0) -z$value / slope else NA_real_
       # (the error after a Newton step of this size is much smaller than tol)
-      if (is.finite(move) && abs(move) < max(tol, 1e-4 * s)) return(min(max(s + dir * move, bounds[1]), bounds[2]))
+      if (is.finite(move) && abs(move) < max(tol, 1e-4 * s)) return(min(max(s + direction * move, bounds[1]), bounds[2]))
       if (is.na(outside)) {
         move <- if (is.finite(move)) min(move, 10 * last.step) else 2 * last.step
-        s <- s + dir * move
-        if (dir * (s - bound) > 0) s <- bound
+        s <- s + direction * move
+        if (direction * (s - bound) > 0) s <- bound
       } else {
         width <- abs(outside - inside)
         if (width < tol) return((inside + outside) / 2)
-        new <- if (is.finite(move)) s + dir * move else NA_real_
-        at <- dir * (new - inside) / width # (0 at inside, 1 at outside)
+        s.new <- if (is.finite(move)) s + direction * move else NA_real_
+        at <- direction * (s.new - inside) / width # (0 at inside, 1 at outside)
         if (!is.finite(at) || at <= 0 || at >= 1) {
           # not between them: the line between the two points, or for many
           # steps, the middle
           at <- if (i > 12) 0.5 else min(max(-zeta.in / (zeta.out - zeta.in), 0.05), 0.95)
         }
-        s <- inside + dir * at * width
+        s <- inside + direction * at * width
       }
     }
     # (small steps, with another parameter that changes slowly along the profile,
     # e.g. a correlation close to 1: at the limit, to about 1%)
     if (is.finite(z$value) && abs(z$value) < 0.01) s else NA_real_
   }
-  if (dir < 0 && bounds[1] == 0 && (!isTRUE(s.hat > 6 * se) || (isTRUE(prof$fields) && k != "residual"))) {
+  if (direction < 0 && bounds[1] == 0 && (!isTRUE(s.hat > 6 * se) || (isTRUE(prof$fields) && k != "residual"))) {
     at.zero <- zeta(0)$value
     if (!is.finite(at.zero)) return(NA_real_)
     if (at.zero <= 0) return(if (log.scale) value_of(0) else 0)
     prof$reset()
-    limit <- search(s.hat, -sqrt(cut), 0, at.zero)
+    limit <- search.limit(s.hat, -sqrt(cut.off), 0, at.zero)
   } else {
-    limit <- search(s.hat, -sqrt(cut))
+    limit <- search.limit(s.hat, -sqrt(cut.off))
   }
   if (isTRUE(prof$fields)) {
     from <- c("estimate", "beyond")
@@ -1332,13 +1332,13 @@ pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
       if (from[(i - 1) %% 2 + 1] == "estimate") {
         prof$reset()
       } else {
-        from.beyond <- if (log.scale) limit + dir * c(8, 6, 4.5, 3, 2, 1, 0.5) else limit * c(3, 2.5, 2, 1.5)^dir
+        from.beyond <- if (log.scale) limit + direction * c(8, 6, 4.5, 3, 2, 1, 0.5) else limit * c(3, 2.5, 2, 1.5)^direction
         for (at in pmin(pmax(from.beyond, bounds[1]), bounds[2])) prof$prof(k, value_of(at))
       }
       z <- zeta(limit)$value
       lowest <- min(lowest, z, na.rm = TRUE)
       if (is.finite(z) && z < -1e-3) {
-        limit <- search(limit, z)
+        limit <- search.limit(limit, z)
         lowest <- Inf
         n.same <- 0
       } else {
@@ -1466,11 +1466,11 @@ pglmm_refitter <- function(object, start = c("default", "fit"), status = FALSE, 
     offset.values <- pglmm_offset(object) # (the model is fitted to y - offset)
     # (complete data with a nested term: without factorizations)
     if (!length(fields)) fields <- NULL
-    structure <- if (is.null(fields) && !restored$is.reduced) pglmm_balanced_of_fit(object, setup)
+    balanced.structure <- if (is.null(fields) && !restored$is.reduced) pglmm_balanced_of_fit(object, setup)
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
-      pr <- pglmm_balanced(pglmm_sparse_set_y(setup, X, y - offset.values), structure, X, y - offset.values)
+      pr <- pglmm_balanced(pglmm_sparse_set_y(setup, X, y - offset.values), balanced.structure, X, y - offset.values)
       op <- if (is.null(fields)) {
         pglmm_sparse_gaussian_optim(pr, sparse.info$sf, sparse.info$pairs, REML, s2.init, control.fit$reltol, control.fit$maxit)
       } else {
@@ -1483,23 +1483,23 @@ pglmm_refitter <- function(object, start = c("default", "fit"), status = FALSE, 
       result(const - op$LL, op$convcode, op$conv.msg)
     }
   } else if (pglmm_is_laplace(object)) {
-    family <- object$family
+    fam.name <- object$family
     size <- object$size
     has.obs <- isTRUE(sparse.info$has.obs)
     wt <- pglmm_laplace_wt(object)
     B.init <- matrix(as.numeric(object$B), ncol = 1)
-    lap0 <- pglmm_laplace_prep(setup, X, object$Y, size, family, has.obs, object$offset, wt = wt,
+    lap0 <- pglmm_laplace_prep(setup, X, object$Y, size, fam.name, has.obs, object$offset, wt = wt,
                               Zz = object$sparse$Zz)
-    q <- lap0$nt + has.obs
-    if (length(sparse.info$sf) != q || length(object$ss) != q) return(NULL)
-    lower <- c(rep(pglmm_var_lb, q), if (lap0$has.disp) lap0$disp.lower)
+    n.re <- lap0$nt + has.obs
+    if (length(sparse.info$sf) != n.re || length(object$ss) != n.re) return(NULL)
+    lower <- c(rep(pglmm_var_lb, n.re), if (lap0$has.disp) lap0$disp.lower)
     # variances at or near zero start from the default (0.25) instead (see above)
     var.fit <- unname(object$ss)^2 * sparse.info$sf
     var.init <- c(ifelse(var.fit < 1e-4 * 0.25, 0.25, var.fit), sparse.info$phi)
     if (start == "default") {
       # the starting values of the fit (s2.init: on the scale of the
       # standardized matrices)
-      s0 <- if (length(object$s2.init) == q) object$s2.init * sparse.info$sf else rep(0.25, q)
+      s0 <- if (length(object$s2.init) == n.re) object$s2.init * sparse.info$sf else rep(0.25, n.re)
       var.init <- c(s0, sparse.info$phi)
     }
     if (length(var.init) != length(lower)) return(NULL)
@@ -1508,7 +1508,7 @@ pglmm_refitter <- function(object, start = c("default", "fit"), status = FALSE, 
     function(y) {
       y <- as.numeric(y)
       if (length(y) != n || anyNA(y)) phyr_abort("the response must have one value for each row of the fit")
-      lap <- pglmm_laplace_prep(setup, X, y, size, family, has.obs, object$offset, wt = wt,
+      lap <- pglmm_laplace_prep(setup, X, y, size, fam.name, has.obs, object$offset, wt = wt,
                                Zz = object$sparse$Zz, spec = lap0$spec)
       lap$spec$check(y, size)
       fit <- pglmm_laplace_fit(lap, sparse.info$sf, sparse.info$pairs, var.init, B.init, REML, control.fit$reltol, control.fit$maxit,

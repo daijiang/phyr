@@ -80,7 +80,7 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
   n <- nrow(X)
   p <- ncol(X)
   n.terms <- length(scale.factors)
-  q <- n.terms + has.resid
+  n.re <- n.terms + has.resid
   x.scaling <- pglmm_x_cond(X)
   X.scaled <- X %*% x.scaling$A
   Y.center <- if (!is.null(x.scaling$ones)) mean(Y) else 0
@@ -95,9 +95,9 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
   # the terms and the residual
   v0 <- if (is.null(s2.init)) {
     var.resid <- stats::var(stats::lm.fit(X.scaled, Y.scaled)$residuals)
-    rep(max(var.resid - mean(1 / w), 0.1 * var.resid) / q, q)
+    rep(max(var.resid - mean(1 / w), 0.1 * var.resid) / n.re, n.re)
   } else {
-    pglmm_s2_init(s2.init, q) / sd.y^2 * scale.factors
+    pglmm_s2_init(s2.init, n.re) / sd.y^2 * scale.factors
   }
   cache <- new.env(parent = emptyenv())
   fn <- function(v) {
@@ -113,7 +113,7 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
   gr <- function(v) {
     if (!identical(cache$v, v)) fn(v)
     evaluation <- cache$ev
-    if (is.null(evaluation)) return(rep(NA_real_, q))
+    if (is.null(evaluation)) return(rep(NA_real_, n.re))
     grad <- pglmm_sparse_glmm_LL_grad(evaluation, setup, evaluation$XH, REML, has.resid)
     term.idx <- seq_len(n.terms)
     # d / dv = d / d theta / (2 theta scale.factors) for the terms; d / d s2 for the residual
@@ -146,7 +146,7 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
   if (!is.null(x.scaling$ones)) B <- B + x.scaling$ones * Y.center / sd.y
   # log-likelihood of the data: log|V| = log|V_s| + 2 n log(sd.y), and
   # log|X' V^-1 X| = log|X.scaled' V_s^-1 X.scaled| - 2 log|det A| - 2 p log(sd.y)
-  logLik <- if (REML) {
+  log.lik <- if (REML) {
     -0.5 * (n - p) * log(2 * pi) - LL + x.scaling$logdetA - (n - p) * log(sd.y)
   } else {
     -0.5 * n * log(2 * pi) - LL - n * log(sd.y)
@@ -169,10 +169,10 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
     B.cov.scaled = pglmm_scaled_bcov(x.scaling$A, sd.y^2 * cov.s),
     par.cov = pglmm_keep_par_cov(par.cov, sd.y^2 * cov.given, x.scaling$A),
     B.cov.given = sd.y^2 * x.scaling$A %*% cov.given %*% t(x.scaling$A),
-    theta = sd.terms[seq_len(n.terms)] * sd.y, s2e = if (has.resid) sd.terms[q]^2 * sd.y^2 else 0,
+    theta = sd.terms[seq_len(n.terms)] * sd.y, s2e = if (has.resid) sd.terms[n.re]^2 * sd.y^2 else 0,
     # conditional modes u = Theta M^-1 Theta Z' Wt H
     u = sd.y * evaluation$th[setup$term.of.col] * evaluation$MiR[, p + 1L],
-    logLik = logLik, convcode = corner.fit$convergence,
+    logLik = log.lik, convcode = corner.fit$convergence,
     conv.msg = if (corner.fit$convergence != 0) paste0("nlminb: ", corner.fit$message),
     n.eval = corner.fit$evaluations[["function"]]
   )
@@ -182,31 +182,31 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
 # sparse code (see pglmm_sv_optim()). With add.obs.re = FALSE, the model has
 # no residual variance (as metafor::rma.mv() without a term ~ 1 | obs).
 pglmm_engine_sparse_sv <- function(model) {
-  data <- model$data
+  dat <- model$data
   reltol <- pglmm_default_reltol("sparse_sv", model)
-  model.data <- pglmm_gaussian_data(model$formula, data, model$re.parsed, model$phylo_only)
+  model.data <- pglmm_gaussian_data(model$formula, dat, model$re.parsed, model$phylo_only)
   formula.nobars <- model.data$formula.nobars
-  data <- model.data$data
+  dat <- model.data$data
   X <- model.data$X
   Y0 <- model.data$Y0
-  offset <- model.data$offset
+  offset.values <- model.data$offset
   Y <- model.data$Y
-  samp.var <- pglmm_samp_var(data)
+  samp.var <- pglmm_samp_var(dat)
   n <- nrow(X)
   p <- ncol(X)
   has.resid <- isTRUE(model$add.obs.re)
 
-  model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
+  model.terms <- pglmm_sparse_model_terms(model$formula, dat, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
                                  model$re.terms, model.data$re)
-  terms <- model.terms$terms
-  n.terms <- length(terms)
+  term.list <- model.terms$terms
+  n.terms <- length(term.list)
   nested <- model.terms$nested
   # (the values of Z' W Z change with the residual variance: weights = TRUE)
-  setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
-  scale.factors <- pglmm_sparse_sf(terms)
-  pairs <- pglmm_sparse_pairs(terms)
-  fit <- pglmm_sv_optim(setup, X, Y, samp.var, scale.factors, pairs, model$REML, has.resid, model$s2.init, reltol,
+  setup <- pglmm_sparse_setup(X, NULL, term.list, weights = TRUE)
+  scale.factors <- pglmm_sparse_sf(term.list)
+  index.pairs <- pglmm_sparse_pairs(term.list)
+  fit <- pglmm_sv_optim(setup, X, Y, samp.var, scale.factors, index.pairs, model$REML, has.resid, model$s2.init, reltol,
                         model$maxit, model$verbose)
   if (!is.null(fit$conv.msg)) {
     phyr_warn("The optimizer did not converge (", fit$conv.msg,
@@ -220,13 +220,13 @@ pglmm_engine_sparse_sv <- function(model) {
   H <- Y - as.vector(X %*% B)
   theta <- fit$theta
   s2 <- theta^2
-  names(theta) <- names(s2) <- names(terms)
+  names(theta) <- names(s2) <- names(term.list)
   k <- p + n.terms + has.resid
-  logLik <- fit$logLik
+  log.lik <- fit$logLik
 
-  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, model$re.terms)
+  random.effects <- pglmm_sparse_re_store(term.list, dat, model.terms, model$re.terms)
   results <- list(
-    formula = formula.nobars, data = data, family = "gaussian",
+    formula = formula.nobars, data = dat, family = "gaussian",
     random.effects = random.effects,
     B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = fit$B.cov.scaled, B.cov.given = fit$B.cov.given, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
@@ -236,20 +236,20 @@ pglmm_engine_sparse_sv <- function(model) {
     s2r = if (any(!nested)) s2[!nested] else numeric(0),
     # (NULL without residual, add.obs.re = FALSE)
     s2resid = if (has.resid) c(residual = fit$s2e),
-    scale_factors = pglmm_sparse_scale_factors(terms, model.terms),
-    logLik = logLik, df = k, AIC = -2 * logLik + 2 * k, BIC = -2 * logLik + k * log(n),
-    REML = model$REML, bayes = FALSE, s2.init = model$s2.init, B.init = NULL, Y = Y0, X = X, offset = offset,
+    scale_factors = pglmm_sparse_scale_factors(term.list, model.terms),
+    logLik = log.lik, df = k, AIC = -2 * log.lik + 2 * k, BIC = -2 * log.lik + k * log(n),
+    REML = model$REML, bayes = FALSE, s2.init = model$s2.init, B.init = NULL, Y = Y0, X = X, offset = offset.values,
     prior.weights = NULL,
     # the known sampling variances, and whether the model has a residual variance
     samp_var = samp.var, samp_var.resid = has.resid,
     H = matrix(H, ncol = 1), mu = NULL, nested = list(), Zt = NULL, St = NULL,
     convcode = fit$convcode, niter = fit$n.eval,
     sparse = list(
-      pre = pglmm_sparse_keep(setup, terms, X, weights = TRUE), u = fit$u, theta = theta, formula.order = model.terms$formula.order,
+      pre = pglmm_sparse_keep(setup, term.list, X, weights = TRUE), u = fit$u, theta = theta, formula.order = model.terms$formula.order,
       # for refits to new responses (pglmm_refitter())
-      sf = scale.factors, pairs = pairs,
+      sf = scale.factors, pairs = index.pairs,
       control = list(reltol = reltol, maxit = model$maxit, optimizer = "nlminb"),
-      terms = pglmm_sparse_keep_terms(terms)
+      terms = pglmm_sparse_keep_terms(term.list)
     ),
     par.cov = fit$par.cov,
     cov_ranef_updated = model.terms$cov_ranef_updated

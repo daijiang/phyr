@@ -111,23 +111,23 @@ pglmm_laplace_ll <- function(par, lap, state, REML = FALSE, fit.beta = REML, kee
     par <- par[-idx.disp]
   }
   if (fit.beta) {
-    beta <- NULL
+    beta.par <- NULL
     sd.terms <- par
   } else {
-    beta <- par[seq_len(lap$p)]
+    beta.par <- par[seq_len(lap$p)]
     sd.terms <- par[-seq_len(lap$p)]
   }
   if (!is.null(keep)) keep$md <- NULL # (frees the previous factorization before the next one)
-  mode <- pglmm_laplace_mode_retry(beta, sd.terms, lap, state, fit.beta, phi = phi)
+  mode.fit <- pglmm_laplace_mode_retry(beta.par, sd.terms, lap, state, fit.beta, phi = phi)
   if (!is.null(keep)) {
-    keep$md <- if (!is.null(mode) && is.finite(mode$ll)) mode
+    keep$md <- if (!is.null(mode.fit) && is.finite(mode.fit$ll)) mode.fit
     keep$ss <- sd.terms
     keep$phi <- phi
   }
-  if (is.null(mode) || !is.finite(mode$ll)) return(-Inf)
-  ll <- mode$ll
+  if (is.null(mode.fit) || !is.finite(mode.fit$ll)) return(-Inf)
+  ll <- mode.fit$ll
   if (fit.beta && REML) {
-    ll <- ll - 0.5 * as.numeric(determinant(mode$G)$modulus) + 0.5 * lap$p * log(2 * pi)
+    ll <- ll - 0.5 * as.numeric(determinant(mode.fit$G)$modulus) + 0.5 * lap$p * log(2 * pi)
   }
   ll
 }
@@ -157,13 +157,13 @@ pglmm_laplace_warn_var <- function(sd.link) {
 # differences otherwise). The starting values are from glm() (for
 # negative binomial models, MASS::glm.nb()); see pglmm_family_spec().
 pglmm_engine_laplace <- function(model) {
-  data <- model$data
+  dat <- model$data
   B.init <- model$B.init
   reltol <- pglmm_default_reltol("laplace", model)
-  model.data <- pglmm_glmm_data(model$formula, data, model$family, model$add.obs.re, re.list = !is.null(model$re.terms),
+  model.data <- pglmm_glmm_data(model$formula, dat, model$family, model$add.obs.re, re.list = !is.null(model$re.terms),
                         re.parsed = model$re.parsed)
   formula.nobars <- model.data$formula.nobars
-  data <- model.data$data
+  dat <- model.data$data
   X <- model.data$X
   Y <- model.data$Y
   size <- model.data$size
@@ -171,23 +171,23 @@ pglmm_engine_laplace <- function(model) {
   n <- nrow(X)
   p <- ncol(X)
 
-  model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
+  model.terms <- pglmm_sparse_model_terms(model$formula, dat, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
                                  model$re.terms, model$re.parsed, lazy = TRUE)
-  terms <- pglmm_cor_terms(model.terms$terms, model$cor.basis)
-  n.terms <- length(terms)
+  term.list <- pglmm_cor_terms(model.terms$terms, model$cor.basis)
+  n.terms <- length(term.list)
   nested <- model.terms$nested
   # (terms estimated with less random effects, see pglmm_reduce())
-  model.setup <- pglmm_reduce(terms, function(z, factor = TRUE) pglmm_sparse_setup(X, NULL, z, weights = TRUE, factor = factor))
+  model.setup <- pglmm_reduce(term.list, function(z, factor = TRUE) pglmm_sparse_setup(X, NULL, z, weights = TRUE, factor = factor))
   reduced <- model.setup$reduced
-  terms <- model.setup$terms
+  term.list <- model.setup$terms
   # (the setup of the estimation)
   setup <- if (is.null(reduced)) model.setup$setup else reduced$setup
-  q <- n.terms + has.obs
-  offset <- model.data$offset # offset() terms of the formula (NULL if none)
+  n.re <- n.terms + has.obs
+  offset.values <- model.data$offset # offset() terms of the formula (NULL if none)
   # the model matrix of the zero inflation (ziformula with covariates; NULL for
   # a constant zi)
-  zi.design <- if (!is.null(model$ziformula)) pglmm_zi_design(model$ziformula, data)
+  zi.design <- if (!is.null(model$ziformula)) pglmm_zi_design(model$ziformula, dat)
   # its coefficients are estimated for the model matrix centred and scaled (as
   # b, see pglmm_laplace_fit()), then transformed back: with covariates that
   # have a large mean (e.g. years), the numerical Hessian is otherwise too
@@ -195,28 +195,28 @@ pglmm_engine_laplace <- function(model) {
   zi.scaling <- if (!is.null(zi.design)) pglmm_x_cond(zi.design$X)
   zi.X <- if (!is.null(zi.design)) zi.design$X %*% zi.scaling$A
   if (!is.null(zi.design) && any(zi.design$offset != 0)) attr(zi.X, "zi.offset") <- zi.design$offset
-  lap <- pglmm_laplace_prep(setup, X, Y, size, model$family, has.obs, offset, wt = model.data$wt, Zz = zi.X)
+  lap <- pglmm_laplace_prep(setup, X, Y, size, model$family, has.obs, offset.values, wt = model.data$wt, Zz = zi.X)
   spec <- lap$spec
   spec$check(Y, size)
   if (!is.null(spec$cuts)) pglmm_ordbeta_inform(spec$cuts)
   has.disp <- lap$has.disp # e.g. the dispersion of negative binomial models
   n.disp <- lap$ndisp
-  idx.var <- seq_len(q)
+  idx.var <- seq_len(n.re)
 
   if (!is.null(B.init) && length(B.init) != p) {
     phyr_warn("B.init not correct length, so computed B.init using glm()")
     B.init <- NULL
   }
   # starting values of b and of the dispersion phi (if any)
-  start <- spec$start(formula.nobars, data, X, Y, size, offset)
-  phi.init <- start$phi
+  start.values <- spec$start(formula.nobars, dat, X, Y, size, offset.values)
+  phi.init <- start.values$phi
   if (!is.null(zi.design)) {
     # the coefficients of the ziformula instead of the odds of zero inflation:
     # zi = 0.1 for all observations
     zi.init <- stats::lm.fit(zi.X, rep(stats::qlogis(0.1), n))$coefficients
     phi.init <- c(phi.init[-length(phi.init)], ifelse(is.na(zi.init), 0, zi.init))
   }
-  if (is.null(B.init)) B.init <- start$B
+  if (is.null(B.init)) B.init <- start.values$B
   B.init <- matrix(as.numeric(B.init), ncol = 1)
   # The variances are optimized multiplied by the scale factors of their terms
   # (the mean diagonal of the standardized covariance matrices), i.e. as the
@@ -226,25 +226,25 @@ pglmm_engine_laplace <- function(model) {
   # makes the finite-difference gradients and nlminb() unreliable. The default
   # starting values are 0.25 on this scale; s2.init is on the scale of the
   # standardized matrices.
-  scale.factors <- c(pglmm_sparse_sf(terms), if (has.obs) 1)
+  scale.factors <- c(pglmm_sparse_sf(term.list), if (has.obs) 1)
   # the scaled variances, then the dispersion phi (if any)
-  var.init <- c(if (is.null(model$s2.init)) rep(0.25, q) else pglmm_s2_init(model$s2.init, q) * scale.factors, phi.init)
+  var.init <- c(if (is.null(model$s2.init)) rep(0.25, n.re) else pglmm_s2_init(model$s2.init, n.re) * scale.factors, phi.init)
   # lower bounds: pglmm_var_lb for the variances (d/dv is computed analytically
   # down to it), and that of the family for the dispersion (zero for negative
   # binomial models: the poisson model)
-  lower <- c(rep(pglmm_var_lb, q), if (has.disp) lap$disp.lower)
+  lower <- c(rep(pglmm_var_lb, n.re), if (has.disp) lap$disp.lower)
   var.init <- pmax(var.init, lower)
   # spatial terms (fields): their parameters (e.g. the range) are estimated
   # with the variances (pglmm_laplace_fit())
-  fields <- pglmm_field_terms(setup, if (is.null(reduced)) terms else reduced$terms)
+  fields <- pglmm_field_terms(setup, if (is.null(reduced)) term.list else reduced$terms)
   fit <- tryCatch(
-    pglmm_laplace_fit(lap, scale.factors, pglmm_sparse_pairs(terms), var.init, B.init, model$REML, reltol,
+    pglmm_laplace_fit(lap, scale.factors, pglmm_sparse_pairs(term.list), var.init, B.init, model$REML, reltol,
                       model$maxit, model$verbose, fields = fields),
     error = function(e) {
       if (!grepl("NA/NaN|singular", conditionMessage(e))) stop(e)
       phyr_abort("The model could not be fitted: the log-likelihood or the fixed effects could not be computed near the ",
                  "estimates (", conditionMessage(e), "). ",
-                 if (nzchar(at.bound <- pglmm_extreme_levels_msg(formula.nobars, data, model$family))) {
+                 if (nzchar(at.bound <- pglmm_extreme_levels_msg(formula.nobars, dat, model$family))) {
                    at.bound
                  } else if (pglmm_trials_family(model$family)) {
                    paste0("With binomial data, this can happen with complete separation: a predictor ",
@@ -265,11 +265,11 @@ pglmm_engine_laplace <- function(model) {
   if (!is.null(reduced)) {
     # the parts of the setup of the fit, and the random effects of all its
     # nodes (the linear predictor is the same)
-    setup <- pglmm_setup_parts(X, terms, fields, weights = TRUE)
+    setup <- pglmm_setup_parts(X, term.list, fields, weights = TRUE)
     fit$md$cur$v <- pglmm_field_expand(fit$md$cur$v, reduced$setup, setup, fields, reduced$terms)
   }
   phi <- fit$phi
-  mode <- fit$md
+  mode.fit <- fit$md
   LL <- fit$LL
   convcode <- fit$convcode
   message.opt <- fit$message.opt
@@ -288,7 +288,7 @@ pglmm_engine_laplace <- function(model) {
               "estimates are not reliable. Use fewer random terms or fixed effects",
               if (model$family == "ordbeta") ", or model the presence only (family = \"binomial\")", ".")
   }
-  if (!mode$conv && !few.inside) {
+  if (!mode.fit$conv && !few.inside) {
     phyr_warn("The search for the mode of the random effects did not converge.")
   }
   B <- matrix(B, ncol = 1, dimnames = list(colnames(X), NULL))
@@ -298,7 +298,7 @@ pglmm_engine_laplace <- function(model) {
   B.se <- as.matrix(suppressWarnings(sqrt(diag(B.cov))))
   B.zscore <- B / B.se
   pglmm_laplace_warn_var(stats::setNames(sd.terms * sqrt(scale.factors),
-                                         c(names(terms), if (has.obs) "1|obs")))
+                                         c(names(term.list), if (has.obs) "1|obs")))
   # fixed effects that the data do not determine: standard errors that are
   # not available or huge (e.g. 1e12 with complete separation, which gave no
   # warning)
@@ -311,59 +311,59 @@ pglmm_engine_laplace <- function(model) {
               " are huge or not available: the data may not determine them, e.g. with ",
               "complete separation (a predictor, or a combination of them, predicts a ",
               "response at its bound perfectly, as all zeros above a value of a covariate). ",
-              pglmm_extreme_levels_msg(formula.nobars, data, model$family),
+              pglmm_extreme_levels_msg(formula.nobars, dat, model$family),
               "Check the data and the fixed effects, or simplify the model.")
   } else if (any(abs(B[, 1]) > 10 | B.se[, 1] > 10) &&
-             nzchar(at.bound <- pglmm_extreme_levels_msg(formula.nobars, data, model$family))) {
+             nzchar(at.bound <- pglmm_extreme_levels_msg(formula.nobars, dat, model$family))) {
     # (the optimizer can also stop at a large finite value, e.g. -37 with a standard error
     # of 200, where the likelihood is flat)
     phyr_warn("Some estimates of the fixed effects have no meaning: they only show where the optimizer stopped. ", at.bound)
   }
 
-  if (!isTRUE(fit$var.ratio > pglmm_var_ratio_max)) pglmm_laplace_warn_degenerate(X, B.se[, 1], mode$cur$w)
+  if (!isTRUE(fit$var.ratio > pglmm_var_ratio_max)) pglmm_laplace_warn_degenerate(X, B.se[, 1], mode.fit$cur$w)
 
-  current <- mode$cur
+  current <- mode.fit$cur
   # working residuals, as for PQL (without the offset, and without 1|obs when it is
   # integrated out in the family)
   H <- unname(current$eta - as.vector(X %*% B) - lap$offset + current$g / current$w)
-  if (lap$obs.integrated) current <- pglmm_laplace_obs_mode(current, unname(sd.terms[q])^2, model.data$wt)
+  if (lap$obs.integrated) current <- pglmm_laplace_obs_mode(current, unname(sd.terms[n.re])^2, model.data$wt)
   theta <- unname(sd.terms[seq_len(n.terms)])
   u <- unname(theta[setup$term.of.col] * current$v)
   u.obs <- if (has.obs) unname(current$o)
   mu <- unname(spec$linkinv(current$eta))
   w <- unname(current$w)
 
-  names(sd.terms) <- c(names(terms), if (has.obs) "1|obs")
+  names(sd.terms) <- c(names(term.list), if (has.obs) "1|obs")
   s2 <- sd.terms^2
-  i.nested <- c(which(nested), if (has.obs) q)
+  i.nested <- c(which(nested), if (has.obs) n.re)
   s2n <- if (length(i.nested)) s2[i.nested] else NULL
   s2r <- if (any(!nested)) s2[which(!nested)] else NULL
-  k <- p + q + n.disp + length(fit$field.par)
+  k <- p + n.re + n.disp + length(fit$field.par)
 
   # (random.effects lists are stored as given, by pglmm_fit())
-  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, model$re.terms, has.obs)
+  random.effects <- pglmm_sparse_re_store(term.list, dat, model.terms, model$re.terms, has.obs)
 
   results <- list(
-    formula = formula.nobars, data = data, family = model$family, random.effects = random.effects,
+    formula = formula.nobars, data = dat, family = model$family, random.effects = random.effects,
     B = B, B.se = B.se, B.cov = B.cov, B.cov.scaled = fit$B.cov.scaled, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     ss = sd.terms, s2n = s2n, s2r = s2r, s2resid = NULL,
-    scale_factors = pglmm_sparse_scale_factors(terms, model.terms, has.obs),
+    scale_factors = pglmm_sparse_scale_factors(term.list, model.terms, has.obs),
     logLik = LL, df = k, AIC = -2 * LL + 2 * k, BIC = -2 * LL + k * log(n),
     REML = model$REML, bayes = FALSE, method = "Laplace",
     s2.init = unname(var.init[idx.var] / scale.factors), B.init = B.init,
-    Y = Y, size = size, X = X, offset = offset, prior.weights = model.data$prior.weights,
+    Y = Y, size = size, X = X, offset = offset.values, prior.weights = model.data$prior.weights,
     H = matrix(H, ncol = 1), mu = matrix(mu, ncol = 1, dimnames = list(seq_len(n), NULL)),
     eta = unname(as.vector(current$eta)),
     nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval,
     sparse = list(
-      pre = pglmm_sparse_keep(setup, terms, X, fields, weights = TRUE), u = u, u.obs = u.obs, theta = theta, has.obs = has.obs, w = w,
+      pre = pglmm_sparse_keep(setup, term.list, X, fields, weights = TRUE), u = u, u.obs = u.obs, theta = theta, has.obs = has.obs, w = w,
       formula.order = model.terms$formula.order,
       # for refits to new responses (pglmm_refitter())
-      sf = scale.factors, pairs = pglmm_sparse_pairs(terms), phi = if (has.disp) phi,
+      sf = scale.factors, pairs = pglmm_sparse_pairs(term.list), phi = if (has.disp) phi,
       control = list(reltol = reltol, maxit = model$maxit),
-      terms = pglmm_sparse_keep_terms(terms),
+      terms = pglmm_sparse_keep_terms(term.list),
       fields = if (length(fields)) pglmm_field_keep(fields, !is.null(reduced)),
       reduced = !is.null(reduced) # (pglmm_field_restore_reduced())
     ),
@@ -467,8 +467,8 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   cols.X <- seq_len(p)
   n.terms <- lap$nt
   has.obs <- lap$has.obs
-  q <- n.terms + has.obs
-  idx.var <- seq_len(q)
+  n.re <- n.terms + has.obs
+  idx.var <- seq_len(n.re)
   has.disp <- lap$has.disp
   n.disp <- lap$ndisp
   idx.disp <- seq_len(n.disp)
@@ -500,7 +500,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   zi.Bcov <- NULL
   zi.var <- NULL
   par.cov <- NULL
-  lower <- c(rep(pglmm_var_lb, q), if (has.disp) lap$disp.lower)
+  lower <- c(rep(pglmm_var_lb, n.re), if (has.disp) lap$disp.lower)
   # the fixed effects are estimated for X centred and scaled (pglmm_x_cond()),
   # then transformed back: with covariates that have a large mean, the
   # Hessian in b (and its finite differences) is otherwise badly conditioned
@@ -549,8 +549,8 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
     term.idx <- seq_len(n.terms)
     grad.theta <- -grad.list$theta / (2 * last.eval$ss[term.idx] * scale.factors[term.idx])
     out[offset.par + term.idx] <- grad.theta
-    if (has.obs) out[offset.par + q] <- -grad.list$s2
-    if (has.disp && !is.null(grad.list$phi)) out[offset.par + q + idx.disp] <- -grad.list$phi
+    if (has.obs) out[offset.par + n.re] <- -grad.list$s2
+    if (has.disp && !is.null(grad.list$phi)) out[offset.par + n.re + idx.disp] <- -grad.list$phi
     if (n.field) out[length(par) - n.field + seq_len(n.field)] <- -grad.list$field
     out[!is.finite(out)] <- NA
     out
@@ -574,7 +574,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   var.init <- c(var.init, field.par$par)
   n.par <- length(var.init)
   # (larger when a fit starts from larger variances, those of s2.init)
-  upper <- c(pmax(pglmm_laplace_var_upper, 100 * var.init[idx.var]), rep(Inf, length(lower) - q), field.par$upper)
+  upper <- c(pmax(pglmm_laplace_var_upper, 100 * var.init[idx.var]), rep(Inf, length(lower) - n.re), field.par$upper)
   lower <- c(lower, field.par$lower)
   at.field <- n.par - n.field + seq_len(n.field)
   # (each evaluation of models with fields also factors their Q: the
@@ -596,7 +596,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
                         modifyList(ctrl1, list(iter.max = iter.max)),
                         grad = function(par) gradient(par, REML, TRUE), upper = upper,
                         info = function(par) information(par, TRUE), stop.near = stop.near)
-  }, var.init, pairs, var.idx = idx.var, disp.idx = q + disp.check,
+  }, var.init, pairs, var.idx = idx.var, disp.idx = n.re + disp.check,
   zero.screen = zero.screen.of(function(par) objective(par, REML, TRUE), lower, upper),
   field.vars = pglmm_field_vars(fields, n.par - n.field))
   cor.vars <- unlist(lapply(Filter(function(v) v$all, pglmm_field_vars(fields, 0L)), `[[`, "vars"))
@@ -627,10 +627,10 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   par.unit <- c(1 / sqrt(scale.factors), rep(1, n.disp + n.field))
   if (REML) {
     sd.terms <- sqrt(pglmm_var_snap(corner.fit$par[idx.var]) / scale.factors)
-    phi <- if (has.disp) unname(pmax(corner.fit$par[q + idx.disp], lap$disp.lower)) else 0
-    mode <- pglmm_laplace_mode_final(NULL, sd.terms, lap, state, fit.beta = TRUE, phi = phi)
-    B <- mode$cur$beta
-    B.cov <- solve(mode$G)
+    phi <- if (has.disp) unname(pmax(corner.fit$par[n.re + idx.disp], lap$disp.lower)) else 0
+    mode.fit <- pglmm_laplace_mode_final(NULL, sd.terms, lap, state, fit.beta = TRUE, phi = phi)
+    B <- mode.fit$cur$beta
+    B.cov <- solve(mode.fit$G)
     LL <- pglmm_laplace_ll(c(sd.terms, if (has.disp) phi), lap, state, REML = TRUE)
     if (cov) {
       # G^-1 is the covariance matrix of b given the standard deviations and
@@ -647,33 +647,33 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       # after phi, except those at their bounds: their uncertainty adds to
       # that of b, by 1 to 3% of the standard errors of the intercept and
       # of spatially structured covariates in our simulations, as in sdmTMB)
-      par <- c(sd.terms, if (has.disp) phi, field.est)
-      keep <- c(which(sd.terms * sqrt(scale.factors) > 1e-4), if (has.disp) q + which(phi > lap$disp.lower + 1e-3),
-                q + n.disp + field.keep)
-      reml.cov <- if (length(keep)) pglmm_laplace_reml_cov(lap, state, par, keep, fields = fields, unit = par.unit)
-      pos.zi <- match(q + zi.at, keep)
+      par.values <- c(sd.terms, if (has.disp) phi, field.est)
+      keep <- c(which(sd.terms * sqrt(scale.factors) > 1e-4), if (has.disp) n.re + which(phi > lap$disp.lower + 1e-3),
+                n.re + n.disp + field.keep)
+      reml.cov <- if (length(keep)) pglmm_laplace_reml_cov(lap, state, par.values, keep, fields = fields, unit = par.unit)
+      pos.zi <- match(n.re + zi.at, keep)
       par.cov <- if (!length(keep)) {
-        list(psi = unname(par), keep = keep, h = numeric(0), W = matrix(0, 0, 0), D = matrix(0, p, 0))
+        list(psi = unname(par.values), keep = keep, h = numeric(0), W = matrix(0, 0, 0), D = matrix(0, p, 0))
       } else if (!is.null(reml.cov)) {
-        list(psi = unname(par), keep = keep, h = unname(1e-4 * pmax(abs(par), par.unit)[keep]), W = reml.cov$V, D = reml.cov$J)
+        list(psi = unname(par.values), keep = keep, h = unname(1e-4 * pmax(abs(par.values), par.unit)[keep]), W = reml.cov$V, D = reml.cov$J)
       }
       cov.given <- B.cov
       if (!is.null(reml.cov)) {
         B.cov <- B.cov + reml.cov$J %*% reml.cov$V %*% t(reml.cov$J)
-        if (lap$nzi) zi.cov <- reml.cov$V[match(q + nzi.at, keep), match(q + nzi.at, keep), drop = FALSE]
+        if (lap$nzi) zi.cov <- reml.cov$V[match(n.re + nzi.at, keep), match(n.re + nzi.at, keep), drop = FALSE]
         # (b depends on psi through J: the covariance of b and zi is J V)
         if (length(zi.at) && !anyNA(pos.zi)) {
           zi.Bcov <- reml.cov$J %*% reml.cov$V[, pos.zi, drop = FALSE]
           zi.var <- reml.cov$V[pos.zi, pos.zi, drop = FALSE]
         }
       } else if (lap$nzi) {
-        zi.cov <- pglmm_laplace_hess_cov(lap, state, par, keep, list(q + nzi.at), REML = TRUE, fields = fields,
+        zi.cov <- pglmm_laplace_hess_cov(lap, state, par.values, keep, list(n.re + nzi.at), REML = TRUE, fields = fields,
                                          unit = par.unit)[[1]]
       }
     }
   } else {
     mode.final <- pglmm_laplace_mode_final(NULL, sqrt(corner.fit$par[idx.var] / scale.factors), lap, state, fit.beta = TRUE,
-                              phi = if (has.disp) unname(pmax(corner.fit$par[q + idx.disp], lap$disp.lower)) else 0) # b at the mode
+                              phi = if (has.disp) unname(pmax(corner.fit$par[n.re + idx.disp], lap$disp.lower)) else 0) # b at the mode
     # b is optimized divided by its standard errors at the variances of corner.fit
     # (sqrt(diag(G^-1))), i.e. with curvatures of about one: on badly scaled
     # data (e.g. counts of up to 1e9, with standard errors of 1e-6 for the
@@ -713,7 +713,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
                             H <- information(par * par.scale, FALSE)
                             if (!is.null(H)) H * tcrossprod(par.scale)
                           })
-    }, c(state$beta, corner.fit$par) / par.scale, lapply(pairs.ml, function(pr) pr + p), var.idx = p + idx.var, disp.idx = p + q + disp.check, screen = if (zi) 10 else 4, starts = starts.ml,
+    }, c(state$beta, corner.fit$par) / par.scale, lapply(pairs.ml, function(pr) pr + p), var.idx = p + idx.var, disp.idx = p + n.re + disp.check, screen = if (zi) 10 else 4, starts = starts.ml,
     zero.screen = zero.screen.of(function(par) objective(par * par.scale, FALSE, FALSE), lower.ml, upper.ml),
     # (the parameters of the fields: checked in corner.fit)
     field.vars = pglmm_field_vars(fields, p + n.par - n.field, p), field.restart = FALSE)
@@ -733,7 +733,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
     message.opt <- nlminb.fit$message
     B <- nlminb.fit$par[cols.X]
     sd.terms <- sqrt(pglmm_var_snap(nlminb.fit$par[p + idx.var]) / scale.factors)
-    phi <- if (has.disp) unname(pmax(nlminb.fit$par[p + q + idx.disp], lap$disp.lower)) else 0
+    phi <- if (has.disp) unname(pmax(nlminb.fit$par[p + n.re + idx.disp], lap$disp.lower)) else 0
     nlminb.fit$par[p + idx.var] <- sd.terms
     B.cov <- NULL
     if (cov) {
@@ -743,8 +743,8 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       # even in them, so that its second derivatives with b are zero at zero),
       # as is a dispersion at (nearly) zero (e.g. the poisson model for negative
       # binomial models)
-      keep <- c(cols.X, p + which(sd.terms * sqrt(scale.factors) > 1e-4), if (has.disp) p + q + which(phi > lap$disp.lower + 1e-3),
-                p + q + n.disp + field.keep)
+      keep <- c(cols.X, p + which(sd.terms * sqrt(scale.factors) > 1e-4), if (has.disp) p + n.re + which(phi > lap$disp.lower + 1e-3),
+                p + n.re + n.disp + field.keep)
       # (the derivatives of the mode at the estimates, for the starts of the
       # mode searches at the points of the differences)
       if (n.field) lap$field.par <- field.est
@@ -756,10 +756,10 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       # when the gradient is not available (e.g. no derivatives in phi)
       # (with badly scaled parameters, e.g. counts of up to 1e9, the gradient
       # can be too inaccurate for its differences: then from log L too)
-      pos.zi.B <- p + q + zi.at
+      pos.zi.B <- p + n.re + zi.at
       joint <- length(zi.at) && all(pos.zi.B %in% keep)
       hess.cov <- pglmm_laplace_hess_cov(lap, state, c(nlminb.fit$par, field.est), keep,
-                                   c(list(cols.X, p + q + nzi.at, keep), if (joint) list(c(cols.X, pos.zi.B))),
+                                   c(list(cols.X, p + n.re + nzi.at, keep), if (joint) list(c(cols.X, pos.zi.B))),
                                    REML = FALSE, fields = fields, unit = c(rep(1, p), par.unit))
       B.cov <- hess.cov[[1]]
       if (lap$nzi) zi.cov <- hess.cov[[2]]
@@ -774,16 +774,16 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
         psi.at <- seq_along(keep)[-cols.X]
         W <- V[psi.at, psi.at, drop = FALSE]
         # (solve.default(): with RTMB loaded, solve() has no argument tol)
-        D <- if (length(psi.at)) t(solve.default(W, V[psi.at, cols.X, drop = FALSE], tol = 0)) else matrix(0, p, 0)
+        D.mat <- if (length(psi.at)) t(solve.default(W, V[psi.at, cols.X, drop = FALSE], tol = 0)) else matrix(0, p, 0)
         psi <- unname(c(nlminb.fit$par[-cols.X], field.est))
         par.cov <- list(psi = psi, keep = keep[psi.at] - p, h = unname(1e-4 * pmax(abs(psi), par.unit)[keep[psi.at] - p]),
-                        W = W, D = D)
-        cov.given <- V[cols.X, cols.X, drop = FALSE] - D %*% W %*% t(D)
+                        W = W, D = D.mat)
+        cov.given <- V[cols.X, cols.X, drop = FALSE] - D.mat %*% W %*% t(D.mat)
       }
       if (is.null(B.cov)) B.cov <- matrix(NA_real_, p, p)
     }
-    mode <- pglmm_laplace_mode_final(B, sd.terms, lap, state, phi = phi)
-    LL <- mode$ll
+    mode.fit <- pglmm_laplace_mode_final(B, sd.terms, lap, state, phi = phi)
+    LL <- mode.fit$ll
   }
   # back to the coefficients of X; the REML log-likelihood has
   # -log|X' V^-1 X| / 2 = -log|Xs' V^-1 Xs| / 2 + log|det A|
@@ -795,13 +795,13 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   # (W.zi: the covariances of psi with the parameters of zi or the cutpoints, for the
   # predictions of the mean of the response)
   if (!is.null(par.cov)) {
-    at.zi <- match(q + zi.at, par.cov$keep)
+    at.zi <- match(n.re + zi.at, par.cov$keep)
     W.zi <- if (length(zi.at) && !anyNA(at.zi)) par.cov$W[, at.zi, drop = FALSE]
     par.cov <- c(pglmm_keep_par_cov(par.cov, cov.given, x.scaling$A), list(W.zi = W.zi))
   }
   list(B = B, B.cov = B.cov, B.cov.scaled = B.cov.scaled, par.cov = par.cov, zi.cov = zi.cov, zi.Bcov = zi.Bcov, zi.var = zi.var, ss = sd.terms,
-       phi = phi, md = mode, LL = LL,
-       convcode = convcode, message.opt = message.opt, n.eval = n.eval, var.ratio = pglmm_laplace_var_ratio(mode, lap),
+       phi = phi, md = mode.fit, LL = LL,
+       convcode = convcode, message.opt = message.opt, n.eval = n.eval, var.ratio = pglmm_laplace_var_ratio(mode.fit, lap),
        # (with fields: the setup and the fields at the estimates)
        setup = lap$pre, fields = fields,
        field.par = if (n.field) stats::setNames(pglmm_field_par(fields)$par, names(field.par$par)) else numeric(0))
@@ -915,9 +915,9 @@ pglmm_zi_design <- function(ziformula, data) {
   if (any(!is.finite(X))) {
     phyr_abort("The model matrix of ziformula has missing or infinite values (e.g. log(0)).")
   }
-  offset <- stats::model.offset(mframe)
-  if (is.null(offset)) offset <- rep(0, nrow(X))
-  if (any(!is.finite(offset))) {
+  offset.values <- stats::model.offset(mframe)
+  if (is.null(offset.values)) offset.values <- rep(0, nrow(X))
+  if (any(!is.finite(offset.values))) {
     phyr_abort("The offset of ziformula has missing or infinite values.")
   }
   if (qr(X)$rank < ncol(X)) {
@@ -925,7 +925,7 @@ pglmm_zi_design <- function(ziformula, data) {
                "estimated (e.g. collinear covariates, or an empty level of a factor).")
   }
   attr(zi.terms, ".Environment") <- environment(ziformula)
-  list(X = X, offset = as.vector(offset), terms = zi.terms, xlevels = stats::.getXlevels(zi.terms, mframe),
+  list(X = X, offset = as.vector(offset.values), terms = zi.terms, xlevels = stats::.getXlevels(zi.terms, mframe),
        contrasts = attr(X, "contrasts"))
 }
 

@@ -156,10 +156,10 @@ pglmm_cor_shift <- function(pairs, data) {
 
 # The fit of an engine for bayes = FALSE, for the centred covariates if it is needed
 pglmm_cor_fit <- function(engine, model) {
-  pairs <- model$re.parsed$cor.pairs
-  if (!length(pairs)) return(engine(model))
-  names(pairs) <- vapply(pairs, pglmm_cor_name, "")
-  shift <- pglmm_cor_shift(pairs, model$data)
+  cor.pairs.given <- model$re.parsed$cor.pairs
+  if (!length(cor.pairs.given)) return(engine(model))
+  names(cor.pairs.given) <- vapply(cor.pairs.given, pglmm_cor_name, "")
+  shift <- pglmm_cor_shift(cor.pairs.given, model$data)
   if (!any(shift$ratio > 10)) {
     # (its warnings, given only if this is the fit returned)
     warnings.z <- list()
@@ -167,14 +167,14 @@ pglmm_cor_fit <- function(engine, model) {
       warnings.z[[length(warnings.z) + 1L]] <<- w
       tryInvokeRestart("muffleWarning")
     })
-    r <- z$spatial$cor[names(pairs)]
+    r <- z$spatial$cor[names(cor.pairs.given)]
     if (!any(shift$ratio > 1 & abs(r) > 0.99, na.rm = TRUE)) {
       for (w in warnings.z) warning(w)
       return(z)
     }
   }
   # (the other covariates, with a mean near zero, as they are)
-  m <- stats::setNames(shift$mean, names(pairs))[shift$ratio > 1]
+  m <- stats::setNames(shift$mean, names(cor.pairs.given))[shift$ratio > 1]
   model$cor.basis <- pglmm_cor_basis(m)
   model["s2.init"] <- list(NULL) # (variances at x = 0)
   first <- engine(model)
@@ -217,7 +217,7 @@ pglmm_cor_transform <- function(object, basis, estimates = NULL, as = NULL) {
   sparse.info <- object$sparse
   setup <- sparse.info$pre
   theta <- sparse.info$theta
-  par <- object$spatial$par
+  par.values <- object$spatial$par
   term.names <- vapply(sparse.info$terms, function(z) z$name, "")
   field.names <- vapply(sparse.info$fields, function(f) f$name, "")
   for (nm in names(basis)) {
@@ -225,11 +225,11 @@ pglmm_cor_transform <- function(object, basis, estimates = NULL, as = NULL) {
     pair <- pglmm_cor_pairs(object)[[nm]]
     k <- match(pair, term.names)
     par.name <- paste0(nm, ":atanh.cor")
-    new <- pglmm_cor_map(theta[[k[1]]]^2, theta[[k[2]]]^2, par[[par.name]], T)
-    theta[k] <- if (is.null(estimates)) sqrt(new$v) else estimates$theta[k]
-    z <- if (is.null(estimates)) new$z else estimates$par[[par.name]]
-    par[[par.name]] <- z
-    object$spatial$cor[[nm]] <- if (is.null(estimates)) new$cor else tanh(z)
+    new.part <- pglmm_cor_map(theta[[k[1]]]^2, theta[[k[2]]]^2, par.values[[par.name]], T)
+    theta[k] <- if (is.null(estimates)) sqrt(new.part$v) else estimates$theta[k]
+    z <- if (is.null(estimates)) new.part$z else estimates$par[[par.name]]
+    par.values[[par.name]] <- z
+    object$spatial$cor[[nm]] <- if (is.null(estimates)) new.part$cor else tanh(z)
     object$ss[k] <- theta[k]
     object$s2r[pair] <- theta[k]^2 * (if (object$family == "gaussian") pglmm_gaussian_scale(object) else 1)
     # (Z b = Z T^-1 (T b))
@@ -240,14 +240,14 @@ pglmm_cor_transform <- function(object, basis, estimates = NULL, as = NULL) {
     setup$Z[, unlist(cols)] <- pglmm_cor_design(setup$Z[, cols[[1]]], setup$Z[, cols[[2]]], T)
     # the precision matrix of the pair (that of the correlation and that of the levels), and its
     # log determinant, in the setup and in the field
-    cor <- pglmm_field_cor()
+    cor.field <- pglmm_field_cor()
     i <- match(nm, field.names)
     field <- sparse.info$fields[[i]]
     part <- setup$parts[[k[1]]]
-    change <- length(cols[[1]]) * (cor$logdet(z) - cor$logdet(field$par[[1]]))
+    change <- length(cols[[1]]) * (cor.field$logdet(z) - cor.field$logdet(field$par[[1]]))
     part$logdetQ <- part$logdetQ + change
     if (!is.null(field$logdetQ)) field$logdetQ <- field$logdetQ + change
-    part$kron.factors[[2]] <- pglmm_field_Q(cor, z)
+    part$kron.factors[[2]] <- pglmm_field_Q(cor.field, z)
     setup$parts[[k[1]]] <- part
     field$par[] <- z
     # (the correlation can be closer to 1 or -1 than in the basis of the fit)
@@ -257,7 +257,7 @@ pglmm_cor_transform <- function(object, basis, estimates = NULL, as = NULL) {
     sparse.info$fields[[i]] <- field
   }
   sparse.info$theta <- theta
-  object$spatial$par <- par
+  object$spatial$par <- par.values
   sparse.info$pre <- if (is.null(as)) setup else as$sparse$pre
   if (!is.null(as)) sparse.info[c("fields", "cor.first")] <- as$sparse[c("fields", "cor.first")]
   object$sparse <- sparse.info
@@ -388,12 +388,12 @@ pglmm_cor_profile_at_zero <- function(likelihood, pair, name, m) {
   # the values at the mean vary little, the likelihood with r0 fixed has several maxima
   likelihood$starts <- function(y) {
     z0 <- log(y[i0]) / 4
-    grid <- expand.grid(z = seq(max(z0 + 0.05, -z.upper), z.upper, length.out = 12), times = c(1, 0.3, 0.1, 0.01))
+    grid.values <- expand.grid(z = seq(max(z0 + 0.05, -z.upper), z.upper, length.out = 12), times = c(1, 0.3, 0.1, 0.01))
     v1 <- max(y[i1], par.hat[[i1]])
-    points <- lapply(seq_len(nrow(grid)), function(i) replace(y, c(iz, i1), c(exp(4 * grid$z[i]), v1 * grid$times[i])))
-    values <- vapply(points, function(y) likelihood$ll(y), 0)
+    start.points <- lapply(seq_len(nrow(grid.values)), function(i) replace(y, c(iz, i1), c(exp(4 * grid.values$z[i]), v1 * grid.values$times[i])))
+    values <- vapply(start.points, function(y) likelihood$ll(y), 0)
     values[!is.finite(values)] <- -Inf
-    c(if (valid(y)) list(y), if (any(values > -Inf)) points[which.max(values)])
+    c(if (valid(y)) list(y), if (any(values > -Inf)) start.points[which.max(values)])
   }
   likelihood$ll <- function(y) if (valid(y)) ll(centred(y)) else -Inf
   likelihood$grad <- function(y) {
@@ -488,9 +488,9 @@ pglmm_cor_rgeneric <- function(cmd = c("graph", "Q", "mu", "initial", "log.norm.
                                theta = NULL) {
   # (the arguments of inla.rgeneric.define() are in the environment of the
   # function, in the process of INLA, without the functions of phyr)
-  args <- parent.env(environment())
-  if (!length(theta)) theta <- get("init", args)
-  Q.term <- get("Q.term", args)
+  model.env <- parent.env(environment())
+  if (!length(theta)) theta <- get("init", model.env)
+  Q.term <- get("Q.term", model.env)
   r <- tanh(theta[3] / 2)
   one.minus.r2 <- 1 / cosh(theta[3] / 2)^2
   switch(match.arg(cmd),
@@ -500,19 +500,19 @@ pglmm_cor_rgeneric <- function(cmd = c("graph", "Q", "mu", "initial", "log.norm.
       Matrix::kronecker(matrix(c(exp(theta[1]), off, off, exp(theta[2])), 2) / one.minus.r2, Q.term)
     },
     mu = numeric(0),
-    initial = get("init", args),
+    initial = get("init", model.env),
     log.norm.const = {
       n <- nrow(Q.term)
-      -n * log(2 * pi) + 0.5 * n * (theta[1] + theta[2] - log(one.minus.r2)) + get("logdetQ.term", args)
+      -n * log(2 * pi) + 0.5 * n * (theta[1] + theta[2] - log(one.minus.r2)) + get("logdetQ.term", model.env)
     },
     log.prior = {
-      prior.prec <- get("prior.prec", args)
-      log.prior.of <- function(t, p) {
+      prior.prec <- get("prior.prec", model.env)
+      log.prior.of <- function(log.prec, p) {
         if (p$prior == "pc.prec") {
           rate <- -log(p$param[2]) / p$param[1]
-          log(rate / 2) - rate * exp(-t / 2) - t / 2
+          log(rate / 2) - rate * exp(-log.prec / 2) - log.prec / 2
         } else { # loggamma (shape, rate) on the precision
-          p$param[1] * log(p$param[2]) - lgamma(p$param[1]) + p$param[1] * t - p$param[2] * exp(t)
+          p$param[1] * log(p$param[2]) - lgamma(p$param[1]) + p$param[1] * log.prec - p$param[2] * exp(log.prec)
         }
       }
       # (uniform prior of r: |dr / dtheta| / 2)
@@ -580,7 +580,7 @@ pglmm_bayes_cor_results <- function(out, sparse_terms) {
   out$summary.random <- out$summary.random[ord]
   if (length(out$marginals.random) == length(ord)) out$marginals.random <- out$marginals.random[ord]
 
-  to.cor <- function(t) tanh(t / 2)
+  to.cor <- function(theta) tanh(theta / 2)
   # the internal names, and those of the parameters
   new.names <- list(internal = character(0), natural = character(0))
   tag <- character(0)
@@ -589,9 +589,9 @@ pglmm_bayes_cor_results <- function(out, sparse_terms) {
     new.names$internal <- c(new.names$internal, paste0("Log precision for ", label(z$pair)), paste0("Cor_intern for ", label(z$pair[1])))
     new.names$natural <- c(new.names$natural, paste0("Precision for ", label(z$pair)), paste0("Cor for ", label(z$pair[1])))
   }
-  rename <- function(x, new) {
+  rename <- function(x, new.names) {
     at <- match(plain(x), tag)
-    ifelse(is.na(at), x, new[at])
+    ifelse(is.na(at), x, new.names[at])
   }
   rows <- which(plain(rownames(out$summary.hyperpar)) %in% tag)
   is.cor <- startsWith(rownames(out$summary.hyperpar)[rows], "Theta3 for ")
@@ -606,7 +606,7 @@ pglmm_bayes_cor_results <- function(out, sparse_terms) {
       out$summary.hyperpar[k, "sd"] <- NA_real_
       next
     }
-    m <- INLA::inla.emarginal(function(t) cbind(fun(t), fun(t)^2), internal)
+    m <- INLA::inla.emarginal(function(theta) cbind(fun(theta), fun(theta)^2), internal)
     marg <- INLA::inla.tmarginal(fun, internal)
     out$summary.hyperpar[k, "mean"] <- m[1]
     out$summary.hyperpar[k, "sd"] <- sqrt(max(m[2] - m[1]^2, 0))
@@ -639,9 +639,9 @@ pglmm_bayes_cor_results <- function(out, sparse_terms) {
 # summary.hyperpar
 pglmm_bayes_cor_draw_names <- function(x) {
   for (i in grep("^Theta[123] for inla_effects_cor", x)) {
-    par <- as.integer(substr(x[i], 6, 6))
+    par.number <- as.integer(substr(x[i], 6, 6))
     k <- as.integer(sub("^.*inla_effects_cor([0-9]+).*$", "\\1", x[i]))
-    x[i] <- if (par == 3) paste0("Cor for inla_effects_cor", k) else paste0("Precision for inla_effects_cor", k + par - 1L)
+    x[i] <- if (par.number == 3) paste0("Cor for inla_effects_cor", k) else paste0("Precision for inla_effects_cor", k + par.number - 1L)
   }
   x
 }

@@ -25,15 +25,15 @@ plot_data <- function(x, sp.var = "sp", site.var = "site",
                       show.sp.names = FALSE, show.site.names = FALSE,
                       digits = max(3, getOption("digits") - 3), 
                       predicted = FALSE, ...) {
-  data = x$data
-  plot.vars <- pglmm_plot_vars(if (is.null(x$formula_original)) x$formula else x$formula_original, data,
+  dat = x$data
+  plot.vars <- pglmm_plot_vars(if (is.null(x$formula_original)) x$formula else x$formula_original, dat,
                                if (!missing(sp.var)) sp.var, if (!missing(site.var)) site.var)
   sp.var <- plot.vars[["sp"]]
   site.var <- plot.vars[["site"]]
   # (several observations of a species at a site, e.g. in different years: their
   # mean)
   cell.means <- function(y) {
-    W <- data.frame(Y = as.vector(y), sp = data[[sp.var]], site = data[[site.var]])
+    W <- data.frame(Y = as.vector(y), sp = dat[[sp.var]], site = dat[[site.var]])
     W$Y <- stats::ave(W$Y, W$sp, W$site, FUN = function(v) mean(v, na.rm = TRUE))
     W[!duplicated(W[c("sp", "site")]), ]
   }
@@ -258,13 +258,13 @@ pglmm_plot_vars <- function(formula, data, sp.var = NULL, site.var = NULL) {
   candidates <- as.character(unlist(groups))
   if (!any(lengths(groups) > 1)) candidates <- candidates[order(!endsWith(candidates, "__"))]
   candidates <- intersect(sub("__$", "", candidates), names(data))
-  choose <- function(value, default, other) {
+  choose.var <- function(value, default, other) {
     if (!is.null(value)) return(value)
     if (default %in% names(data)) return(default)
     setdiff(candidates, c(other, "obs"))[1]
   }
-  sp <- choose(sp.var, "sp", if (is.null(site.var) && "site" %in% names(data)) "site" else site.var)
-  site <- choose(site.var, "site", sp)
+  sp <- choose.var(sp.var, "sp", if (is.null(site.var) && "site" %in% names(data)) "site" else site.var)
+  site <- choose.var(site.var, "site", sp)
   if (is.na(sp) || is.na(site)) {
     phyr_abort("The variables of the species and the sites are not clear from the random terms: give their ",
                "names, e.g. sp.var = \"species\", site.var = \"plot\".")

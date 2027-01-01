@@ -155,8 +155,8 @@ pglmm_family_name <- function(family) {
 # of pglmm_check_family().)
 pglmm_family_alias <- function(nm) {
   if (!is.character(nm) || length(nm) != 1) return(nm)
-  alias <- c(nbinom2 = "nbinomial", beta_family = "beta")
-  if (nm %in% names(alias)) return(unname(alias[nm]))
+  other.names <- c(nbinom2 = "nbinomial", beta_family = "beta")
+  if (nm %in% names(other.names)) return(unname(other.names[nm]))
   if (grepl("^Negative Binomial\\(", nm)) {
     phyr_abort("The family MASS::negative.binomial() has its dispersion parameter theta fixed (",
                sub("^Negative Binomial\\((.*)\\)$", "\\1", nm), "); pglmm() estimates it: use ",
@@ -396,7 +396,7 @@ pglmm_family_betabinomial <- function() {
     family = "betabinomial", link = "logit", label = "beta-binomial",
     linkfun = link.funs$linkfun, linkinv = link.funs$linkinv,
     disp = list(name = "phi", label = "Precision parameter of the beta-binomial distribution (phi)",
-                value = function(q) 1 / q, phi = function(phi) 1 / phi, lower = 0),
+                value = function(phi.inv) 1 / phi.inv, phi = function(phi) 1 / phi, lower = 0),
     laplace = function(Y, size, wt = NULL) {
       if (!is.null(wt)) phyr_abort("internal error: the weights of beta-binomial models are in size")
       n.fail <- size - Y
@@ -523,7 +523,7 @@ pglmm_family_beta <- function() {
     family = "beta", link = "logit", label = "beta",
     linkfun = link.funs$linkfun, linkinv = link.funs$linkinv,
     disp = list(name = "phi", label = "Precision parameter of the beta distribution (phi)",
-                value = function(q) 1 / q, phi = function(phi) 1 / phi, lower = 1e-8),
+                value = function(phi.inv) 1 / phi.inv, phi = function(phi) 1 / phi, lower = 1e-8),
     laplace = function(Y, size, wt = NULL) {
       ly <- log(Y)
       l1y <- log1p(-Y)
@@ -632,16 +632,16 @@ pglmm_family_ordbeta <- function(cuts = c(TRUE, TRUE)) {
       ly[is.inside] <- log(Y[is.inside])
       l1y[is.inside] <- log1p(-Y[is.inside])
       # one pass over the observations (src/family.cpp)
-      density <- function(eta, phi, dphi) {
-        cut <- cutpoints(phi)
-        family_ordbeta_cpp(eta, 1 / phi[1], cut[1], cut[2], cuts[1], cuts[2],
+      log.density <- function(eta, phi, dphi) {
+        cut.values <- cutpoints(phi)
+        family_ordbeta_cpp(eta, 1 / phi[1], cut.values[1], cut.values[2], cuts[1], cuts[2],
                            if (all(cuts)) log(-expm1(-exp(phi[3]))) else 0, Y, ly, l1y, wt, dphi)
       }
       list(
-        fam = function(eta, phi) density(eta, phi, dphi = FALSE),
+        fam = function(eta, phi) log.density(eta, phi, dphi = FALSE),
         const = 0,
         dphi = function(eta, phi) {
-          d <- density(eta, phi, dphi = TRUE)
+          d <- log.density(eta, phi, dphi = TRUE)
           # from the derivatives in (precision, c0, c1) to those in the parameters
           # (c1 = c0 + gap, gap = exp(phi[3]))
           J <- diag(c(-1 / phi[1]^2, rep(1, n.cuts)), 1 + n.cuts)
@@ -696,9 +696,9 @@ pglmm_ordbeta_mean <- function(eta, value) {
   mu <- stats::plogis(eta)
   mu1 <- stats::plogis(-eta)
   # (an infinite cutpoint, also when eta is infinite: P(y > 0) = 1, P(y = 1) = 0)
-  above <- function(cut, lower.tail) {
-    if (is.infinite(cut)) return(as.numeric((cut < 0) == lower.tail) + 0 * mu)
-    stats::plogis(eta - cut, lower.tail = lower.tail)
+  above <- function(cut.value, lower.tail) {
+    if (is.infinite(cut.value)) return(as.numeric((cut.value < 0) == lower.tail) + 0 * mu)
+    stats::plogis(eta - cut.value, lower.tail = lower.tail)
   }
   A <- above(value[2], TRUE)
   A1 <- above(value[2], FALSE)
@@ -714,9 +714,9 @@ pglmm_ordbeta_mean <- function(eta, value) {
 # cutpoints, from the logs of the terms of pglmm_ordbeta_mean(): also where the mean is
 # zero or one for the computer
 pglmm_ordbeta_logit_mean <- function(eta, value) {
-  above <- function(cut, lower.tail) {
-    if (is.infinite(cut)) return(rep(if ((cut < 0) == lower.tail) 0 else -Inf, length(eta)))
-    stats::plogis(eta - cut, lower.tail = lower.tail, log.p = TRUE)
+  above <- function(cut.value, lower.tail) {
+    if (is.infinite(cut.value)) return(rep(if ((cut.value < 0) == lower.tail) 0 else -Inf, length(eta)))
+    stats::plogis(eta - cut.value, lower.tail = lower.tail, log.p = TRUE)
   }
   log_sum <- function(...) {
     x <- cbind(...)
@@ -730,10 +730,10 @@ pglmm_ordbeta_logit_mean <- function(eta, value) {
   B <- above(value[3], TRUE)
   B1 <- above(value[3], FALSE)
   between <- A + B1 + log(-expm1(value[2] - value[3]))
-  mean <- log_sum(B, between + mu)
+  log.mean <- log_sum(B, between + mu)
   complement <- log_sum(A1, between + mu1)
-  both <- mean + complement
-  list(logit = mean - complement, d.eta = exp(log_sum(B + B1 + mu1, A + A1 + mu, between + mu + mu1) - both),
+  both <- log.mean + complement
+  list(logit = log.mean - complement, d.eta = exp(log_sum(B + B1 + mu1, A + A1 + mu, between + mu + mu1) - both),
        d.cut = cbind(-exp(A + A1 + mu - both), -exp(B + B1 + mu1 - both)))
 }
 
@@ -756,11 +756,11 @@ pglmm_ordbeta_family <- function(value = NULL) {
     pmax(second - B$mean^2, 0)
   }
   spec <- pglmm_family_ordbeta(is.finite(value[2:3]))
-  par <- spec$disp$phi(value)
+  par.values <- spec$disp$phi(value)
   # the log density of each y, for its eta
   ll <- function(y, eta) {
     out <- numeric(length(y))
-    p.above <- function(cut, sign) if (is.infinite(cut)) 0 else stats::plogis(sign * (eta - cut), log.p = TRUE)
+    p.above <- function(cut.value, side) if (is.infinite(cut.value)) 0 else stats::plogis(side * (eta - cut.value), log.p = TRUE)
     zero <- y == 0
     one <- y == 1
     inside <- !zero & !one
@@ -777,7 +777,7 @@ pglmm_ordbeta_family <- function(value = NULL) {
     inside <- which(y > 0 & y < 1)
     if (length(inside)) {
       score <- spec$laplace(y[inside], NULL)$fam
-      out[inside] <- pglmm_root_logit(function(e) score(e, par)$g, length(inside))
+      out[inside] <- pglmm_root_logit(function(e) score(e, par.values)$g, length(inside))
     }
     out
   }
@@ -853,22 +853,22 @@ pglmm_family_zi <- function(count = c("poisson", "nbinomial", "binomial")) {
       lzi_of <- function(z) list(lzi = if (z > 0) log(z) - log1p(z) else -Inf, l1zi = -log1p(z))
       list(
         fam = function(eta, phi) {
-          q <- if (is.nb) phi[1] else 0
+          phi.nb <- if (is.nb) phi[1] else 0
           lz <- lzi_of(phi[length(phi)])
-          f <- count.lap$fam(eta, q)
-          out <- family_zeros_cpp(kind, eta, q, rows.zero, size, lz$lzi, lz$l1zi, w.prior, f$g, f$w, f$dw)
+          f <- count.lap$fam(eta, phi.nb)
+          out <- family_zeros_cpp(kind, eta, phi.nb, rows.zero, size, lz$lzi, lz$l1zi, w.prior, f$g, f$w, f$dw)
           list(m = exp(lz$l1zi) * f$m, g = out$g, w = out$w, dw = out$dw,
                logp = f$logp + out$dlogp + w.pos.sum * lz$l1zi)
         },
         const = count.lap$const,
         dphi = function(eta, phi) {
-          q <- if (is.nb) phi[1] else 0
+          phi.nb <- if (is.nb) phi[1] else 0
           lz <- lzi_of(phi[length(phi)])
           # in 1 / theta: the count family for y > 0, and the zeros
-          dc <- if (is.nb) count.lap$dphi(eta, q) else list(gphi = 0, wphi = 0)
+          dc <- if (is.nb) count.lap$dphi(eta, phi.nb) else list(gphi = 0, wphi = 0)
           if (is.null(dc)) return(NULL)
           # (dzi / dz = (1 - zi)^2)
-          d <- family_zeros_dphi_cpp(kind, eta, q, rows.zero, size, lz$lzi, lz$l1zi, 2 * lz$l1zi, w.prior,
+          d <- family_zeros_dphi_cpp(kind, eta, phi.nb, rows.zero, size, lz$lzi, lz$l1zi, 2 * lz$l1zi, w.prior,
                                      dc$gphi, dc$wphi)
           l.z <- sum(d$lz) - w.pos.sum * exp(lz$l1zi)
           if (!is.nb) return(list(lphi = l.z, gphi = d$gz, wphi = d$wz))
@@ -1101,21 +1101,21 @@ pglmm_zi_laplace_x <- function(Zz, kind, count.lap, w.prior, rows.zero, rows.pos
   }
   list(
     fam = function(eta, phi) {
-      q <- if (is.nb) phi[1] else 0
+      phi.nb <- if (is.nb) phi[1] else 0
       lz <- lzi_of(phi)
-      f <- count.lap$fam(eta, q)
-      out <- family_zeros_cpp(kind, eta, q, rows.zero, size, lz$lzi, lz$l1zi, w.prior, f$g, f$w, f$dw)
+      f <- count.lap$fam(eta, phi.nb)
+      out <- family_zeros_cpp(kind, eta, phi.nb, rows.zero, size, lz$lzi, lz$l1zi, w.prior, f$g, f$w, f$dw)
       list(m = exp(lz$l1zi) * f$m, g = out$g, w = out$w, dw = out$dw,
            logp = f$logp + out$dlogp + sum(w.pos * lz$l1zi[rows.pos]))
     },
     const = count.lap$const,
     dphi = function(eta, phi) {
-      q <- if (is.nb) phi[1] else 0
+      phi.nb <- if (is.nb) phi[1] else 0
       lz <- lzi_of(phi)
       # in 1 / theta: the count family for y > 0, and the zeros
-      dc <- if (is.nb) count.lap$dphi(eta, q) else list(gphi = 0, wphi = 0)
+      dc <- if (is.nb) count.lap$dphi(eta, phi.nb) else list(gphi = 0, wphi = 0)
       if (is.null(dc)) return(NULL)
-      d <- family_zeros_dphi_cpp(kind, eta, q, rows.zero, size, lz$lzi, lz$l1zi, lz$lzi + lz$l1zi, w.prior,
+      d <- family_zeros_dphi_cpp(kind, eta, phi.nb, rows.zero, size, lz$lzi, lz$l1zi, lz$lzi + lz$l1zi, w.prior,
                                  dc$gphi, dc$wphi)
       l.zi <- d$lz
       l.zi[rows.pos] <- -w.pos * exp(lz$lzi[rows.pos])

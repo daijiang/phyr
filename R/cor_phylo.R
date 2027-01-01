@@ -547,16 +547,16 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
   Vphy <- Vphy/exp(determinant(Vphy)$modulus[1]/n)
   
   tau <- diag(Vphy) - Vphy # (the height of the species of the row)
-  C <- matrix(0, nrow = p * n, ncol = p * n)
+  cov.mat <- matrix(0, nrow = p * n, ncol = p * n)
   for (i in 1:p) for (j in 1:p) {
     dd <- d[i] * d[j]
     # ((1 - dd^Vphy) / (1 - dd), which is Vphy when dd = 1)
     S <- if (dd == 1) Vphy else if (dd > 0) expm1(log(dd) * Vphy) / expm1(log(dd)) else 1 - dd^Vphy
     Cd <- d[i]^tau * d[j]^t(tau) * S
-    C[(n * (i - 1) + 1):(i * n), (n * (j - 1) + 1):(j * n)] <- R[i, j] * Cd
+    cov.mat[(n * (i - 1) + 1):(i * n), (n * (j - 1) + 1):(j * n)] <- R[i, j] * Cd
   }
   MM <- matrix(M^2, ncol = 1)
-  V <- C + diag(as.numeric(MM))
+  V <- cov.mat + diag(as.numeric(MM))
   
   iD <- t(chol(V))
   
@@ -1459,8 +1459,8 @@ print.cor_phylo <- function(x, digits = max(3, getOption("digits") - 3), ...) {
     cat("\nvalues of d constrained to be in [0, 1]\n")
   }
   cat("\nCoefficients:\n")
-  coef <- as.data.frame(x$B)
-  printCoefmat(coef, digits = digits, P.values = TRUE, has.Pvalue = TRUE)
+  coef.table <- as.data.frame(x$B)
+  printCoefmat(coef.table, digits = digits, P.values = TRUE, has.Pvalue = TRUE)
   if (x$convcode != 0) {
     if (isTRUE(x$settings$method %in% c("nelder-mead-r", "sann"))) {
       cat("\n~~~~~~~~~~~\nWarning: convergence in optim() not reached after",
@@ -1558,11 +1558,11 @@ tidy.cor_phylo <- function(x, component = c("coefficients", "signal", "correlati
     out <- data.frame(term = rownames(x$d), estimate = as.numeric(x$d), stringsAsFactors = FALSE)
     limits <- if (isTRUE(conf.int)) ci$d
   } else {
-    pairs <- which(upper.tri(x$corrs), arr.ind = TRUE)
-    out <- data.frame(term1 = rownames(x$corrs)[pairs[, 1]], term2 = colnames(x$corrs)[pairs[, 2]],
-                      estimate = x$corrs[pairs], stringsAsFactors = FALSE)
+    index.pairs <- which(upper.tri(x$corrs), arr.ind = TRUE)
+    out <- data.frame(term1 = rownames(x$corrs)[index.pairs[, 1]], term2 = colnames(x$corrs)[index.pairs[, 2]],
+                      estimate = x$corrs[index.pairs], stringsAsFactors = FALSE)
     # (boot_ci(): lower limits below the diagonal, upper limits above)
-    limits <- if (isTRUE(conf.int)) cbind(ci$corrs[pairs[, 2:1, drop = FALSE]], ci$corrs[pairs])
+    limits <- if (isTRUE(conf.int)) cbind(ci$corrs[index.pairs[, 2:1, drop = FALSE]], ci$corrs[index.pairs])
   }
   if (isTRUE(conf.int)) {
     out$conf.low <- as.numeric(limits[, 1])

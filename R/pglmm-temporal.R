@@ -138,21 +138,21 @@ pglmm_ar1 <- function(times = NULL, data = NULL, group = NULL, rho = NULL, share
     if (length(vars) != 1) phyr_abort("The formula of times should have one variable (e.g. ~ week).")
     if (!all(c(vars, group) %in% names(data))) phyr_abort("data does not have the columns ", vars, " and ", group, ".")
     lev <- as.character(data[[group]])
-    t <- data[[vars]]
+    time.values <- data[[vars]]
     # (the values of a factor, not its codes, which are 1, 2, 3 for the years 2001, 2003, 2010)
-    if (is.factor(t) || is.character(t)) {
-      labels <- as.character(t)
-      t <- suppressWarnings(as.numeric(labels))
-      if (any(is.na(t) & !is.na(labels))) phyr_abort("The times (", vars, ") should be numbers, or a factor with numbers as levels.")
+    if (is.factor(time.values) || is.character(time.values)) {
+      level.labels <- as.character(time.values)
+      time.values <- suppressWarnings(as.numeric(level.labels))
+      if (any(is.na(time.values) & !is.na(level.labels))) phyr_abort("The times (", vars, ") should be numbers, or a factor with numbers as levels.")
     }
-    t <- as.numeric(t)
-    keep <- !is.na(lev) & !is.na(t)
-    per.level <- tapply(t[keep], lev[keep], function(z) length(unique(z)))
+    time.values <- as.numeric(time.values)
+    keep <- !is.na(lev) & !is.na(time.values)
+    per.level <- tapply(time.values[keep], lev[keep], function(z) length(unique(z)))
     if (any(per.level > 1)) {
       phyr_abort("Each level of ", group, " should have one time; these have several: ",
                  paste(utils::head(names(per.level)[per.level > 1], 5), collapse = ", "), ".")
     }
-    times <- t[keep][!duplicated(lev[keep])]
+    times <- time.values[keep][!duplicated(lev[keep])]
     names(times) <- lev[keep][!duplicated(lev[keep])]
   } else if (!is.null(times)) {
     if (!is.numeric(times) || anyNA(times) || !all(is.finite(times))) {
@@ -178,12 +178,12 @@ print.pglmm_ar1 <- function(x, ...) {
 # (names: levels), from spec$times or from the levels themselves (numbers)
 pglmm_ar1_times <- function(spec, levels, group.name) {
   if (is.null(spec$times)) {
-    t <- suppressWarnings(as.numeric(as.character(levels)))
-    if (anyNA(t)) {
-      phyr_abort("The levels of ", group.name, " are not numbers (e.g. ", levels[is.na(t)][1],
+    time.values <- suppressWarnings(as.numeric(as.character(levels)))
+    if (anyNA(time.values)) {
+      phyr_abort("The levels of ", group.name, " are not numbers (e.g. ", levels[is.na(time.values)][1],
                  "): give their times with pglmm_ar1(times = ).")
     }
-    return(stats::setNames(t, levels))
+    return(stats::setNames(time.values, levels))
   }
   miss <- setdiff(levels, names(spec$times))
   if (length(miss)) pglmm_stop_missing_levels(group.name, levels, names(spec$times), what = "times of pglmm_ar1()")
@@ -219,14 +219,14 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
   # which can be much shorter than the others (dates, positions on a transect):
   # rho would stop far below its estimate. (At most 1e8 smallest steps, for the
   # accuracy of Q.)
-  start <- upper <- atanh(0.5)
+  start.values <- upper <- atanh(0.5)
   if (length(steps)) {
     typical <- stats::median(steps)
     # (times in clusters: most of the steps are within them)
     if (mean(steps) > 3 * typical) typical <- mean(steps)
-    start <- pglmm_ar1_atanh(log(0.5) / typical)
+    start.values <- pglmm_ar1_atanh(log(0.5) / typical)
     upper <- pglmm_ar1_atanh(min(max(log(0.999) / mean(steps), -0.1 / sum(steps)), -1e-8))
-    start <- min(start, upper - 1)
+    start.values <- min(start.values, upper - 1)
   }
   # (0-based entries of the upper triangle: the diagonal, then the first
   # superdiagonal)
@@ -254,7 +254,7 @@ pglmm_field_ar1 <- function(nodes, rho = NULL) {
       d.off <- -(s$dphi * d2 - s$phi * dd2) / d2^2
       matrix(c(d.diag, d.off), ncol = 1)
     },
-    par = c(atanh.rho = if (is.null(rho)) start else atanh(sign(rho) * abs(rho)^unit)),
+    par = c(atanh.rho = if (is.null(rho)) start.values else atanh(sign(rho) * abs(rho)^unit)),
     # (rho_h > 0 when it cannot be negative; just above zero, where the
     # derivative of rho_h^step for step < 1 is finite: rho_h there is no
     # autocorrelation, not a poorly estimated rho, see
@@ -307,17 +307,17 @@ pglmm_ar1_reduced <- function(field) {
   C.of <- function(par) {
     gaps <- abs(outer(field$nodes, field$nodes, "-")) / field$unit
     if (field$negative) gaps <- round(gaps)
-    C <- pglmm_ar1_steps(par, gaps, field$negative)$phi
-    dim(C) <- dim(gaps)
-    C
+    phi.steps <- pglmm_ar1_steps(par, gaps, field$negative)$phi
+    dim(phi.steps) <- dim(gaps)
+    phi.steps
   }
   out <- field[c("par", "lower", "upper", "fixed", "what", "natural", "unnatural", "k", "share", "unit", "lower.is.null",
                  "nodes", "negative", "n")]
   c(out[!vapply(out, is.null, TRUE)], list(
     type = "reduced", C.of = C.of, blocks = pglmm_ar1_blocks,
     new.cov = function(par, A.new) {
-      cov <- as.matrix(Matrix::tcrossprod(C.of(par), A.new))
-      list(cov = cov, var = as.vector(Matrix::colSums(Matrix::t(A.new) * cov)))
+      cov.new <- as.matrix(Matrix::tcrossprod(C.of(par), A.new))
+      list(cov = cov.new, var = as.vector(Matrix::colSums(Matrix::t(A.new) * cov.new)))
     },
     expand = function(par, U) U
   ))
@@ -328,13 +328,13 @@ pglmm_ar1_reduced <- function(field) {
 # the sets, one after the other (phi = 0 and d = 1 for the first of each)
 pglmm_ar1_blocks <- function(reduced, sets) {
   sizes <- lengths(sets)
-  end <- cumsum(sizes)
-  start <- end - sizes
+  end.at <- cumsum(sizes)
+  start.at <- end.at - sizes
   n <- sum(sizes)
   set <- rep(seq_along(sets), sizes)
   first <- !duplicated(set)
-  time <- reduced$nodes[unlist(sets)]
-  steps <- c(0, diff(time)) / reduced$unit
+  node.times <- reduced$nodes[unlist(sets)]
+  steps <- c(0, diff(node.times)) / reduced$unit
   steps[first] <- 1
   if (reduced$negative) steps <- round(steps)
   # x: one value per element, after that of the previous one of the same set
@@ -354,7 +354,7 @@ pglmm_ar1_blocks <- function(reduced, sets) {
       if (!size) return(list(a = integer(0), b = integer(0), from = integer(0)))
       i <- seq_len(size)
       later <- i[-1]
-      list(a = c(i, later - 1L, later), b = c(i, later, later - 1L), from = start[s] + c(i, n + later, n + later))
+      list(a = c(i, later - 1L, later), b = c(i, later, later - 1L), from = start.at[s] + c(i, n + later, n + later))
     },
     state = function(par) {
       z <- pieces(par)
@@ -378,7 +378,7 @@ pglmm_ar1_blocks <- function(reduced, sets) {
     },
     P = function(state, s) {
       z <- state$pieces
-      e <- start[s] + seq_len(sizes[s])
+      e <- start.at[s] + seq_len(sizes[s])
       P <- diag((1 / z$d + following(z$phi^2 / z$d))[e], sizes[s])
       later <- seq_len(sizes[s])[-1]
       P[cbind(later, later - 1L)] <- P[cbind(later - 1L, later)] <- (-z$phi / z$d)[e][-1]

@@ -42,9 +42,9 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
       out <- list(rows = z$pick, labels = z$labels)
     } else {
       rows <- if (isTRUE(z$phy)) z$level.order else seq_len(ncol(z$Z))
-      labels <- data.frame(z$labels[rows], stringsAsFactors = FALSE)
-      names(labels) <- z$group
-      out <- list(rows = rows, labels = labels)
+      level.labels <- data.frame(z$labels[rows], stringsAsFactors = FALSE)
+      names(level.labels) <- z$group
+      out <- list(rows = rows, labels = level.labels)
     }
     if (flow) out$Dlev <- z$flow$Dlev
     out
@@ -78,13 +78,13 @@ pglmm_bayes_sparse_terms <- function(tm, n, sparse_method = c("precision", "flow
                 " has its own range or rho (INLA cannot share one between terms; pglmm_mesh(share_range = FALSE) or ",
                 "pglmm_ar1(share_rho = FALSE) gives the same model without this message).")
   }
-  terms <- tm$terms[tm$formula.order]
-  out <- lapply(seq_along(terms), function(k) {
-    z <- terms[[k]]
+  term.list <- tm$terms[tm$formula.order]
+  out <- lapply(seq_along(term.list), function(k) {
+    z <- term.list[[k]]
     # (correlated intercepts and slopes, next to each other)
     for (first in setdiff(c(k, k - 1L), 0L)) {
-      if (!is.null(terms[[first]]$field$n.terms)) {
-        return(pglmm_bayes_cor_terms(terms[[first]], terms[[first + 1L]], n, function(z) report(z, FALSE))[[k - first + 1L]])
+      if (!is.null(term.list[[first]]$field$n.terms)) {
+        return(pglmm_bayes_cor_terms(term.list[[first]], term.list[[first + 1L]], n, function(z) report(z, FALSE))[[k - first + 1L]])
       }
     }
     if (!is.null(z$field)) return(pglmm_bayes_field_term(z)) # (a spatial or temporal term)
@@ -361,8 +361,8 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
     prec <- hyper[match(paste0("Precision for ", sr.names), rownames(hyper)), , drop = FALSE]
     out$s2 <- 1 / prec
     # (the correlations of intercepts and slopes, by pair)
-    pairs <- pglmm_cor_pairs(object)
-    out$cor <- lapply(pairs, function(pair) {
+    cor.pairs <- pglmm_cor_pairs(object)
+    out$cor <- lapply(cor.pairs, function(pair) {
       hyper[paste0("Cor for ", sr.names[match(pair[1], names(object$bayes_sparse$report))]), ]
     })
     # (spatial terms: the squares of their standard deviations)
@@ -435,7 +435,7 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
         if (is.null(spec)) mu else pmax(mu, 0)
       }
     } else {
-      beta <- if (full) {
+      beta.draws <- if (full) {
         # (the names of INLA: inla_X1, ...; fits of phyr 1.9.7 or earlier
         # without sparse_method = "flow": those of the formula)
         fixed.names <- if (!is.null(fit$names.fixed)) fit$names.fixed else rownames(fit$summary.fixed)
@@ -443,7 +443,7 @@ bayes_simulate <- function(object, nsim = 250, re.form, ntry = 5, full = FALSE) 
       } else {
         pglmm_bayes_draw_fixed(object, k)
       }
-      linkinv(as.matrix(object$X %*% beta) + pglmm_offset(object) + pglmm_sim_ranef_bayes(object, k))
+      linkinv(as.matrix(object$X %*% beta.draws) + pglmm_offset(object) + pglmm_sim_ranef_bayes(object, k))
     }
   }
   # responses for the means mu (an n x k matrix)
@@ -492,8 +492,8 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
     # the repulsion of the fit (one value for each phylogenetic variable of
     # nested terms, see pglmm_re_repulsion()), with the positive definite
     # precision matrices of phylo_repulsion_kirchhoff()
-    rt <- Filter(function(t) isTRUE(t$nested), object$re_terms)
-    repul <- unlist(lapply(rt, function(t) t$repulsion[t$phy]))
+    nested.terms <- Filter(function(re.term) isTRUE(re.term$nested), object$re_terms)
+    repul <- unlist(lapply(nested.terms, function(re.term) re.term$repulsion[re.term$phy]))
     pglmm_sparse_terms(object$formula_original, object$data, cov.ranef,
                        standardize_cov = if (is.null(object$standardize_cov)) "det" else object$standardize_cov,
                        repulsion = if (length(repul)) repul else FALSE, kirchhoff = TRUE)
@@ -502,7 +502,7 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
     phyr_abort("simulate() with re.form = NA cannot draw the random effects of a term with a singular ",
                "covariance matrix.")
   }
-  terms <- tm$terms
+  term.list <- tm$terms
   sd.terms <- object$ss[names(object$ss) != "residual"]
   if (is.null(names(sd.terms)) || any(names(sd.terms) == "")) {
     # random.effects without names: the terms are named by their position, as
@@ -513,11 +513,11 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
   }
   out <- matrix(0, n, nsim)
   for (nm in names(sd.terms)) {
-    if (nm == "1|obs" && !nm %in% names(terms)) {
+    if (nm == "1|obs" && !nm %in% names(term.list)) {
       out <- out + matrix(stats::rnorm(n * nsim, 0, sd.terms[[nm]]), n)
       next
     }
-    z <- terms[[nm]]
+    z <- term.list[[nm]]
     if (is.null(z)) {
       phyr_abort("simulate() with re.form = NA cannot find the random term ", nm, ".")
     }
@@ -531,7 +531,7 @@ pglmm_sim_ranef_bayes <- function(object, nsim) {
       v <- z$field$sample(c(atanh(object$spatial$cor[[names(pair)]])), nsim)
       half <- seq_len(ncol(z$Z))
       out <- out + as.matrix(z$Z %*% (sd.terms[[nm]] * v[half, , drop = FALSE])) +
-        as.matrix(terms[[pair[[1]][2]]]$Z %*% (sd.terms[[pair[[1]][2]]] * v[-half, , drop = FALSE]))
+        as.matrix(term.list[[pair[[1]][2]]]$Z %*% (sd.terms[[pair[[1]][2]]] * v[-half, , drop = FALSE]))
       next
     }
     # (spatial and temporal terms: their precision matrix at the estimated
@@ -584,8 +584,8 @@ pglmm_bayes_inv_summary <- function(out, marginal.summ) {
   internal.of <- function(i) {
     nm <- names(marg.int)[i]
     if (is.null(marg.int) || length(marg.int) != length(hyper.ci) || is.null(nm)) return(NULL)
-    if (startsWith(nm, "Log precision for ") && !is.sd[i]) return(function(t) exp(-t))
-    if (startsWith(nm, "log(Stdev) for ") && is.sd[i]) return(function(t) exp(2 * t))
+    if (startsWith(nm, "Log precision for ") && !is.sd[i]) return(function(log.prec) exp(-log.prec))
+    if (startsWith(nm, "log(Stdev) for ") && is.sd[i]) return(function(log.sd) exp(2 * log.sd))
     NULL
   }
   vapply(seq_along(hyper.ci), function(i) {
@@ -638,7 +638,7 @@ pglmm_bayes_prior_check <- function(out, variances, family, base_family, random.
 # the list of pglmm_fit(); formula, data and random.effects: those of the
 # dense code (prep_dat_pglmm()). Returns list(s2.init, B.init, disp.init).
 pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
-  family <- m$family
+  fam.name <- m$family
   s2.init <- m$s2.init
   B.init <- m$B.init
   disp.init <- NULL
@@ -654,7 +654,7 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
     s2[nested] <- z$s2n
     s2
   }
-  if (family == "gaussian") {
+  if (fam.name == "gaussian") {
     ML.init.z <- try(pglmm_engine_dense_gaussian(
       formula = formula, data = data, random.effects = random.effects, REML = m$REML,
       s2.init = s2.init, B.init = B.init, reltol = m$reltol, maxit = m$maxit,
@@ -668,10 +668,10 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
       warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
               call. = FALSE)
     }
-  } else if (family %in% c("binomial", "poisson")) { # this may take too long if dataset is large...
+  } else if (fam.name %in% c("binomial", "poisson")) { # this may take too long if dataset is large...
     if (is.null(s2.init)) s2.init <- 0.25
     ML.init.z <- try(pglmm_engine_dense_pql(
-      formula = formula, data = data, family = family, random.effects = random.effects,
+      formula = formula, data = data, family = fam.name, random.effects = random.effects,
       REML = m$REML, s2.init = s2.init, B.init = B.init, reltol = m$reltol, maxit = m$maxit,
       tol.pql = m$tol.pql, maxit.pql = m$maxit.pql, verbose = m$verbose, cpp = m$cpp,
       optimizer = m$optimizer
@@ -685,7 +685,7 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
     }
   } else if (m$prep_re) {
     init <- pglmm_bayes_ml_init(
-      formula = m$fm_original, data = data, family = family, cov_ranef = m$cov_ranef,
+      formula = m$fm_original, data = data, family = fam.name, cov_ranef = m$cov_ranef,
       random.effects = NULL, REML = m$REML, add.obs.re = m$add.obs.re, maxit = m$maxit,
       standardize_cov = m$standardize_cov, phylo_only = m$phylo_only, terms = names(random.effects),
       repulsion = m$repulsion, B.init = B.init, quiet = m$ML.init.quiet
@@ -696,7 +696,7 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
       disp.init <- init$disp
     }
   } else {
-    phyr_warn("ML.init is only available with random terms in the formula for family = \"", family,
+    phyr_warn("ML.init is only available with random terms in the formula for family = \"", fam.name,
               "\" and sparse = FALSE.")
   }
   list(s2.init = s2.init, B.init = B.init, disp.init = disp.init)

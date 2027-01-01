@@ -25,9 +25,9 @@ pglmm_mesh_basis <- function(A) {
   component <- seq_len(nrow(A)) # of each site: the smallest index of its sites
   repeat {
     of.node <- as.vector(tapply(component[i], factor(j, levels = seq_along(nodes)), min))
-    new <- pmin(component, as.vector(tapply(of.node[j], factor(i, levels = seq_along(component)), min)))
-    if (identical(new, component)) break
-    component <- new
+    new.component <- pmin(component, as.vector(tapply(of.node[j], factor(i, levels = seq_along(component)), min)))
+    if (identical(new.component, component)) break
+    component <- new.component
   }
   A <- as.matrix(A[, nodes, drop = FALSE])
   parts <- lapply(split(seq_along(component), component), function(sites) {
@@ -67,9 +67,9 @@ pglmm_field_reduced <- function(field, W) {
     if (!identical(cache$par, unname(par))) {
       cache$par <- NULL
       S <- as.matrix(Matrix::solve(field$factor(par), Wt, system = "A"))
-      C <- as.matrix(W %*% S)
-      R <- chol((C + t(C)) / 2)
-      cache$state <- list(C = C, S = S, Q = chol2inv(R), logdet = -2 * sum(log(diag(R))))
+      cov.mat <- as.matrix(W %*% S)
+      R <- chol((cov.mat + t(cov.mat)) / 2)
+      cache$state <- list(C = cov.mat, S = S, Q = chol2inv(R), logdet = -2 * sum(log(diag(R))))
       cache$dSS <- NULL
       cache$par <- unname(par)
     }
@@ -243,20 +243,20 @@ pglmm_field_term_rows <- function(object, z, newdata, new.species = FALSE, cov_r
   phy <- pglmm_term_info(object, z$name)$phy
   rows <- lapply(1:2, function(v) {
     g <- z$group[v]
-    labels <- z$col.labels[[v]]
-    if (is.null(labels)) return(pglmm_field_newdata_A(object, list(group = g, name = z$name), newdata))
+    level.labels <- z$col.labels[[v]]
+    if (is.null(level.labels)) return(pglmm_field_newdata_A(object, list(group = g, name = z$name), newdata))
     value <- as.character(newdata[[g]])
-    col <- match(value, labels)
-    known <- !is.na(col)
-    A <- Matrix::sparseMatrix(i = which(known), j = col[known], x = 1, dims = c(n, length(labels)))
+    col.index <- match(value, level.labels)
+    known <- !is.na(col.index)
+    A <- Matrix::sparseMatrix(i = which(known), j = col.index[known], x = 1, dims = c(n, length(level.labels)))
     cond.var <- numeric(n)
     if (new.species && phy[v] && any(!known & !is.na(value))) {
-      new <- pglmm_field_new_species(object, z, g, labels, unique(value[!known & !is.na(value)]), cov_ranef)
-      at <- match(value, new$species)
+      new.species.info <- pglmm_field_new_species(object, z, g, level.labels, unique(value[!known & !is.na(value)]), cov_ranef)
+      at <- match(value, new.species.info$species)
       if (any(!is.na(at))) {
         rows.new <- which(!is.na(at))
-        A[rows.new, ] <- new$A[at[rows.new], , drop = FALSE]
-        cond.var[rows.new] <- new$var[at[rows.new]]
+        A[rows.new, ] <- new.species.info$A[at[rows.new], , drop = FALSE]
+        cond.var[rows.new] <- new.species.info$var[at[rows.new]]
         known[rows.new] <- TRUE
       }
     }
@@ -265,27 +265,27 @@ pglmm_field_term_rows <- function(object, z, newdata, new.species = FALSE, cov_r
   known <- rows[[1]]$known & rows[[2]]$known
   # (the variances of the other variable, a mesh or the times: only for the rows
   # that need them)
-  var <- as.numeric(!known)
+  row.var <- as.numeric(!known)
   for (v in 1:2) {
     if (is.null(rows[[v]]$cond.var)) next
     other <- rows[[3 - v]]
-    use <- which(other$known & (!known | rows[[v]]$cond.var > 0))
-    if (!length(use)) next
-    var[use] <- pglmm_field_location_var(object, z, z$group[3 - v], other$A[use, , drop = FALSE])
-    if (any(known[use])) var[use] <- var[use] * ifelse(known[use], rows[[v]]$cond.var[use], 1)
+    use.rows <- which(other$known & (!known | rows[[v]]$cond.var > 0))
+    if (!length(use.rows)) next
+    row.var[use.rows] <- pglmm_field_location_var(object, z, z$group[3 - v], other$A[use.rows, , drop = FALSE])
+    if (any(known[use.rows])) row.var[use.rows] <- row.var[use.rows] * ifelse(known[use.rows], rows[[v]]$cond.var[use.rows], 1)
   }
   # (an unknown site or time: the variance of the species, which is not one for all of them
   # with a phylogeny that is not ultrametric)
   for (v in which(phy & !vapply(z$col.labels[1:2], is.null, TRUE))) {
     g <- z$group[v]
-    use <- which(!rows[[3 - v]]$known & !is.na(newdata[[g]]))
-    if (!length(use)) next
-    C <- pglmm_predict_cov_new(object, cov_ranef, g)
-    sp <- as.character(newdata[[g]][use])
-    in.C <- sp %in% rownames(C)
-    var[use[in.C]] <- diag(C)[sp[in.C]] * pglmm_new_level_scale(object, z$name, C, g, TRUE)
+    use.rows <- which(!rows[[3 - v]]$known & !is.na(newdata[[g]]))
+    if (!length(use.rows)) next
+    cov.mat <- pglmm_predict_cov_new(object, cov_ranef, g)
+    sp <- as.character(newdata[[g]][use.rows])
+    in.C <- sp %in% rownames(cov.mat)
+    row.var[use.rows[in.C]] <- diag(cov.mat)[sp[in.C]] * pglmm_new_level_scale(object, z$name, cov.mat, g, TRUE)
   }
-  list(A = as(row_kronecker(rows[[1]]$A, rows[[2]]$A), "CsparseMatrix"), known = known, var = var)
+  list(A = as(row_kronecker(rows[[1]]$A, rows[[2]]$A), "CsparseMatrix"), known = known, var = row.var)
 }
 
 # The new species (names) of the phylogenetic variable g of the nested term z
@@ -293,15 +293,15 @@ pglmm_field_term_rows <- function(object, z, newdata, new.species = FALSE, cov_r
 # the fit (rows of A, over labels, the tips and nodes of the fit) and their
 # variances given these (var, on the scale of the fit)
 pglmm_field_new_species <- function(object, z, g, labels, species, cov_ranef = NULL) {
-  C <- pglmm_predict_cov_new(object, cov_ranef, g)
+  cov.mat <- pglmm_predict_cov_new(object, cov_ranef, g)
   tips <- stats::setNames(data.frame(labels), g)
-  set <- pglmm_blup_sets(tips, g, TRUE, stats::setNames(data.frame(species), g), C)
+  set <- pglmm_blup_sets(tips, g, TRUE, stats::setNames(data.frame(species), g), cov.mat)
   if (!length(set)) return(list(species = character(0)))
   set <- set[[1]] # (one site)
-  given <- pglmm_blup_given(set, C)
+  given <- pglmm_blup_given(set, cov.mat)
   A <- matrix(0, length(set$new.species), length(labels))
   A[, set$idx[[1]]] <- t(given$w)
-  cond.cov <- given$cov * pglmm_new_level_scale(object, z$name, C, g, TRUE)
+  cond.cov <- given$cov * pglmm_new_level_scale(object, z$name, cov.mat, g, TRUE)
   list(species = set$new.species, A = A, var = diag(cond.cov), cov = cond.cov)
 }
 
@@ -314,28 +314,28 @@ pglmm_field_new_species <- function(object, z, g, labels, species, cov_ranef = N
 pglmm_field_draw_new_species <- function(object, z, newdata, cov_ranef, k) {
   out <- matrix(0, nrow(newdata), k)
   v <- which(pglmm_term_info(object, z$name)$phy & !vapply(z$col.labels, is.null, TRUE))[1]
-  labels <- z$col.labels[[v]]
+  level.labels <- z$col.labels[[v]]
   value <- as.character(newdata[[z$group[v]]])
-  new <- pglmm_field_new_species(object, z, z$group[v], labels,
-                                 unique(value[!is.na(value) & !value %in% labels]), cov_ranef)
+  new.species.info <- pglmm_field_new_species(object, z, z$group[v], level.labels,
+                                              unique(value[!is.na(value) & !value %in% level.labels]), cov_ranef)
   g <- z$group[3 - v]
   location <- pglmm_field_newdata_A(object, list(group = g, name = z$name), newdata)
-  at <- match(value, new$species)
-  use <- which(!is.na(at) & location$known)
-  if (!length(use)) return(out)
+  at <- match(value, new.species.info$species)
+  use.rows <- which(!is.na(at) & location$known)
+  if (!length(use.rows)) return(out)
   spec <- pglmm_field_spec(object, g)
   field <- if (inherits(spec, "pglmm_mesh")) {
     pglmm_field_spde(spec)
   } else {
     pglmm_field_ar1(pglmm_ar1_nodes(spec, unique(stats::na.omit(as.character(object$data[[g]]))), g), spec$rho)
   }
-  par <- if (length(field$par)) field$unnatural(object$spatial[[field$what]][[z$name]])
-  m <- length(new$species)
+  par.values <- if (length(field$par)) field$unnatural(object$spatial[[field$what]][[z$name]])
+  m <- length(new.species.info$species)
   # (nodes x (draws x species), then the covariances of the species)
-  W <- field$sample(par, k * m)
-  root <- pglmm_cov_root(new$cov)
-  for (s in unique(at[use])) {
-    rows <- use[at[use] == s]
+  W <- field$sample(par.values, k * m)
+  root <- pglmm_cov_root(new.species.info$cov)
+  for (s in unique(at[use.rows])) {
+    rows <- use.rows[at[use.rows] == s]
     nodes <- matrix(matrix(W, ncol = m) %*% root[s, ], ncol = k)
     out[rows, ] <- as.matrix(location$A[rows, , drop = FALSE] %*% nodes)
   }
@@ -345,14 +345,14 @@ pglmm_field_draw_new_species <- function(object, z, newdata, cov_ranef, k) {
 # The scale of a covariance matrix C of the species of the phylogenetic variable
 # g, relative to that of the fit: the scale factor of a nested term is its mean
 # variance over the observations, that of other terms over the levels (levels)
-pglmm_new_level_scale <- function(object, term_name, C, g, nested, levels = NULL) {
+pglmm_new_level_scale <- function(object, term_name, cov.mat, g, nested, levels = NULL) {
   scale.factor <- object$scale_factors[term_name]
   # (the observations of the fit, without the rows with missing values)
   keep <- if (nested) pglmm_kept_rows(object)
   sp <- as.character(if (!nested) levels else if (is.null(keep)) object$data[[g]] else object$data[[g]][keep])
-  sp <- sp[sp %in% rownames(C)]
+  sp <- sp[sp %in% rownames(cov.mat)]
   if (is.null(scale.factor) || is.na(scale.factor) || !length(sp)) return(1)
-  unname(scale.factor / mean(diag(C)[sp]))
+  unname(scale.factor / mean(diag(cov.mat)[sp]))
 }
 
 # The variances of the values A v of the mesh g of the term z of a fit at its

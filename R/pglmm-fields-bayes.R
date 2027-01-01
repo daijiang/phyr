@@ -30,39 +30,39 @@
 # of pglmm_sparse_terms()
 pglmm_bayes_field_term <- function(z) {
   field <- z$field
-  labels <- if (isTRUE(z$nested)) z$labels else stats::setNames(data.frame(z$labels, stringsAsFactors = FALSE), z$group)
+  level.labels <- if (isTRUE(z$nested)) z$labels else stats::setNames(data.frame(z$labels, stringsAsFactors = FALSE), z$group)
   is.ar1 <- if (field$type == "kron") vapply(field$factors, function(f) identical(f$type, "ar1"), TRUE) else field$type == "ar1"
   # (space-time terms: below, as spatial fields grouped by the steps of time)
   space.time <- field$type == "kron" && any(is.ar1) && !is.null(field$factors[[which(!is.ar1)]]$mesh)
-  steps.of <- function(time) {
-    if (!time$whole) {
+  steps.of <- function(ar1.field) {
+    if (!ar1.field$whole) {
       phyr_abort("The temporal term ", z$name, " has times whose steps are not whole numbers: not available with ",
                  "bayes = TRUE yet (INLA's AR1 is over equally spaced times); use bayes = FALSE, or times in ",
                  "whole units.")
     }
-    round(time$nodes - time$nodes[1]) + 1
+    round(ar1.field$nodes - ar1.field$nodes[1]) + 1
   }
   if (any(is.ar1) && !space.time) {
     # (nested terms: ar1 is one of the two variables, other the other one)
     nested <- field$type == "kron"
     other <- if (nested) field$factors[[which(!is.ar1)]]
     if (nested) field <- field$factors[[which(is.ar1)]]
-    step <- steps.of(field)
-    n.steps <- max(step)
+    step.size <- steps.of(field)
+    n.steps <- max(step.size)
     rho <- if (field$fixed) field$natural(field$par)
     out <- list(type = "ar1", what = "rho", fixed.value = list(rho = rho))
     if (!nested) {
-      to.latent <- Matrix::sparseMatrix(i = seq_along(step), j = step, x = 1, dims = c(length(step), n.steps))
+      to.latent <- Matrix::sparseMatrix(i = seq_along(step.size), j = step.size, x = 1, dims = c(length(step.size), n.steps))
       out <- c(out, list(idx = seq_len(n.steps), n.cols = n.steps))
     } else {
       n.other <- other$n
       # the time and the level (or node) of each column of the term, whose
       # first variable varies the fastest
-      col <- expand.grid(first = seq_len(z$field$factors[[1]]$n), second = seq_len(z$field$factors[[2]]$n))
-      time <- step[col[[which(is.ar1)]]]
-      level <- col[[which(!is.ar1)]]
+      level.grid <- expand.grid(first = seq_len(z$field$factors[[1]]$n), second = seq_len(z$field$factors[[2]]$n))
+      time.step <- step.size[level.grid[[which(is.ar1)]]]
+      level <- level.grid[[which(!is.ar1)]]
       phy <- z$phy[!is.ar1]
-      latent <- if (phy) (time - 1) * n.other + level else (level - 1) * n.steps + time
+      latent <- if (phy) (time.step - 1) * n.other + level else (level - 1) * n.steps + time.step
       to.latent <- Matrix::sparseMatrix(i = seq_along(latent), j = latent, x = 1, dims = c(length(latent), n.steps * n.other))
       out <- c(out, if (phy) {
         list(idx = rep(seq_len(n.other), n.steps), groups = rep(seq_len(n.steps), each = n.other),
@@ -72,18 +72,18 @@ pglmm_bayes_field_term <- function(z) {
       }, list(n.cols = n.steps * n.other))
     }
   } else if (space.time) {
-    time <- field$factors[[which(is.ar1)]]
+    time.field <- field$factors[[which(is.ar1)]]
     spde <- field$factors[[which(!is.ar1)]]
-    step <- steps.of(time)
-    n.steps <- max(step)
+    step.size <- steps.of(time.field)
+    n.steps <- max(step.size)
     n.nodes <- spde$n
-    col <- expand.grid(first = seq_len(field$factors[[1]]$n), second = seq_len(field$factors[[2]]$n))
+    level.grid <- expand.grid(first = seq_len(field$factors[[1]]$n), second = seq_len(field$factors[[2]]$n))
     # (the nodes of the mesh vary the fastest)
-    latent <- (step[col[[which(is.ar1)]]] - 1) * n.nodes + col[[which(!is.ar1)]]
+    latent <- (step.size[level.grid[[which(is.ar1)]]] - 1) * n.nodes + level.grid[[which(!is.ar1)]]
     to.latent <- Matrix::sparseMatrix(i = seq_along(latent), j = latent, x = 1, dims = c(length(latent), n.steps * n.nodes))
     out <- list(type = "spde", idx = rep(seq_len(n.nodes), n.steps), groups = rep(seq_len(n.steps), each = n.nodes),
                 n.cols = n.nodes * n.steps, mesh = spde$mesh, what = c("range", "rho"),
-                fixed.value = list(range = spde$mesh$range, rho = if (time$fixed) time$natural(time$par)))
+                fixed.value = list(range = spde$mesh$range, rho = if (time.field$fixed) time.field$natural(time.field$par)))
   } else {
     n.rep <- 1L
     if (field$type == "kron") {
@@ -120,15 +120,15 @@ pglmm_bayes_field_term <- function(z) {
   real <- abs(T.lev@x) > 1e-10
   T.i <- T.lev@i[real]
   T.j <- T.lev@j[real]
-  single <- all(abs(T.lev@x[real] - 1) < 1e-8) && !anyDuplicated(T.i) && length(T.i) == nrow(Dlev)
-  report <- if (single) {
-    list(rows = (T.j + 1L)[order(T.i)], labels = labels)
+  one.entry <- all(abs(T.lev@x[real] - 1) < 1e-8) && !anyDuplicated(T.i) && length(T.i) == nrow(Dlev)
+  report <- if (one.entry) {
+    list(rows = (T.j + 1L)[order(T.i)], labels = level.labels)
   } else {
-    list(rows = seq_len(nrow(labels)), labels = labels, Dlev = Dlev)
+    list(rows = seq_len(nrow(level.labels)), labels = level.labels, Dlev = Dlev)
   }
   c(out[names(out) != "logdetC"], list(name = z$name, nested = z$nested, group = z$group,
               D = as(z$Z %*% to.latent, "CsparseMatrix"), to.latent = to.latent,
-              logdetC = if (is.null(out$logdetC)) 0 else out$logdetC, phy = FALSE, labels = labels, mean.diag = z$mean.diag, cov.rms = pglmm_rms(z$Z),
+              logdetC = if (is.null(out$logdetC)) 0 else out$logdetC, phy = FALSE, labels = level.labels, mean.diag = z$mean.diag, cov.rms = pglmm_rms(z$Z),
               col.labels = z$col.labels, report = report,
               # (the latent values in the support of the levels, for the
               # variational Bayes correction of INLA)
@@ -200,11 +200,11 @@ pglmm_bayes_field_par <- function(out, rows, terms, what, marginal.summ, sparse_
     rownames(ci) <- paste0(terms, ":", what)
   }
   # (the estimates on the scale of the optimization of bayes = FALSE)
-  par <- vapply(seq_along(terms), function(k) {
+  par.values <- vapply(seq_along(terms), function(k) {
     if (what[k] == "range") log(res$range[[terms[k]]]) else atanh(res[[what[k]]][[terms[k]]])
   }, 1)
   list(range = res$range, rho = res$rho, cor = res$cor, ci = ci,
-       par = stats::setNames(par, paste0(terms, ifelse(what == "range", ":log.range", paste0(":atanh.", what)))))
+       par = stats::setNames(par.values, paste0(terms, ifelse(what == "range", ":log.range", paste0(":atanh.", what)))))
 }
 
 # The terms of pglmm_bayes_sparse_terms() with other parameters than their

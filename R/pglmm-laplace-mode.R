@@ -21,18 +21,18 @@ pglmm_laplace_obs_mode <- function(current, s2, wt = NULL) {
 pglmm_laplace_qmult <- function(setup) {
   M.pattern <- setup$M
   M.pattern@x <- setup$qx
-  q <- setup$q
-  if (setup$qa > q) {
+  n.latent <- setup$q
+  if (setup$qa > n.latent) {
     Q.general <- as(M.pattern, "generalMatrix")
-    idx.var <- seq_len(q)
-    cols.aux <- (q + 1):setup$qa
+    idx.var <- seq_len(n.latent)
+    cols.aux <- (n.latent + 1):setup$qa
     M0 <- Q.general[idx.var, idx.var, drop = FALSE]
-    C <- Q.general[idx.var, cols.aux, drop = FALSE]
+    M.aux <- Q.general[idx.var, cols.aux, drop = FALSE]
     L.B <- Matrix::Cholesky(Matrix::forceSymmetric(-Q.general[cols.aux, cols.aux, drop = FALSE]), perm = TRUE,
                            LDL = FALSE)
     Qmult <- function(v) {
       as.vector(M0 %*% v) +
-        as.vector(C %*% Matrix::solve(L.B, as.matrix(Matrix::crossprod(C, v)), system = "A"))
+        as.vector(M.aux %*% Matrix::solve(L.B, as.matrix(Matrix::crossprod(M.aux, v)), system = "A"))
     }
   } else {
     Q.general <- as(as(M.pattern, "generalMatrix"), "CsparseMatrix") # both triangles, for pglmm_spmv()
@@ -163,25 +163,25 @@ pglmm_laplace_mode <- function(beta, sd.terms, lap, state, fit.beta = FALSE, max
     if (iteration == maxit) break
     dec.old <- newton.dec
     pen.noise <- 10 * .Machine$double.eps * sum(abs(current$w))
-    step <- 1
+    step.size <- 1
     repeat {
-      new <- point(current$beta + step * db, current$v + step * dv, current$o + step * do)
+      new.point <- point(current$beta + step.size * db, current$v + step.size * dv, current$o + step.size * do)
       # close to the mode, the Newton step is taken without checking (the
       # change of the objective is then below its rounding errors)
       # (they are proportional to the weights, e.g. 1e8 for Gamma models with a
       # shape of 1e8: good steps were halved until they changed nothing, and
       # the search stopped before the mode, with wrong standard errors)
-      if (new$pen >= current$pen ||
-          (step == 1 && is.finite(new$pen) &&
-           (newton.dec < 1e-8 || (newton.dec < pen.noise && new$pen >= current$pen - pen.noise)))) break
-      step <- step / 2
-      if (step < 1e-10) break
+      if (new.point$pen >= current$pen ||
+          (step.size == 1 && is.finite(new.point$pen) &&
+           (newton.dec < 1e-8 || (newton.dec < pen.noise && new.point$pen >= current$pen - pen.noise)))) break
+      step.size <- step.size / 2
+      if (step.size < 1e-10) break
     }
-    if (step < 1e-10) {
+    if (step.size < 1e-10) {
       converged <- newton.dec < 1e-8
       break
     }
-    current <- new
+    current <- new.point
   }
   state$v <- current$v
   state$o <- current$o
@@ -247,12 +247,12 @@ pglmm_laplace_start <- function(point, beta, theta, s2, phi, lap, state, fit.bet
   if (is.finite(current$pen) && close.to(state$theta)) return(current)
   zero <- point(if (fit.beta) state$beta0 else beta, rep(0, lap$pre$q), rep(0, lap$n))
   if (!is.null(state$eta)) {
-    start <- tryCatch(pglmm_laplace_from_eta(state$eta, beta, theta, s2, phi, lap, fit.beta), error = function(e) NULL)
-    if (!is.null(start)) start <- point(start$beta, start$v, start$o)
-    if (!is.null(start) && is.finite(start$pen) && start$pen >= max(zero$pen, current$pen)) return(start)
+    start.values <- tryCatch(pglmm_laplace_from_eta(state$eta, beta, theta, s2, phi, lap, fit.beta), error = function(e) NULL)
+    if (!is.null(start.values)) start.values <- point(start.values$beta, start.values$v, start.values$o)
+    if (!is.null(start.values) && is.finite(start.values$pen) && start.values$pen >= max(zero$pen, current$pen)) return(start.values)
   }
-  for (start in list(point(beta, state$v, o), zero)) {
-    if (start$pen > current$pen) current <- start
+  for (start.values in list(point(beta, state$v, o), zero)) {
+    if (start.values$pen > current$pen) current <- start.values
   }
   current
 }
@@ -369,20 +369,20 @@ pglmm_laplace_factor <- function(setup, M) {
 # the start. NULL if both fail, also when the second search ends far from a mode
 # (then from the mode of no parameters: the next one starts from zero too).
 pglmm_laplace_mode_retry <- function(beta, sd.terms, lap, state, fit.beta = FALSE, phi = 0) {
-  search <- function(maxit = 50) {
+  search.mode <- function(maxit = 50) {
     tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, maxit = maxit, phi = phi), error = function(e) NULL)
   }
   found <- function(mode) !is.null(mode) && is.finite(mode$ll) && mode$near
-  mode <- search()
-  if (!found(mode)) {
+  mode.fit <- search.mode()
+  if (!found(mode.fit)) {
     pglmm_laplace_reset(state)
-    mode <- search(200)
-    if (!found(mode)) {
+    mode.fit <- search.mode(200)
+    if (!found(mode.fit)) {
       pglmm_laplace_reset(state)
       return(NULL)
     }
   }
-  mode
+  mode.fit
 }
 
 # pglmm_laplace_mode() at the estimates (after the optimization), again from
@@ -390,15 +390,15 @@ pglmm_laplace_mode_retry <- function(beta, sd.terms, lap, state, fit.beta = FALS
 # converge (a bad start): other errors are those of the model (e.g. a singular matrix of the
 # fixed effects with complete separation), and are passed on
 pglmm_laplace_mode_final <- function(beta, sd.terms, lap, state, fit.beta = FALSE, phi = 0) {
-  mode <- tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi), error = function(e) e)
-  if (inherits(mode, "error")) {
-    if (!grepl("not positive definite", conditionMessage(mode), fixed = TRUE)) stop(mode)
+  mode.fit <- tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi), error = function(e) e)
+  if (inherits(mode.fit, "error")) {
+    if (!grepl("not positive definite", conditionMessage(mode.fit), fixed = TRUE)) stop(mode.fit)
     pglmm_laplace_reset(state)
-    mode <- pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi)
-  } else if (!mode$conv) {
+    mode.fit <- pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, phi = phi)
+  } else if (!mode.fit$conv) {
     pglmm_laplace_reset(state)
     again <- tryCatch(pglmm_laplace_mode(beta, sd.terms, lap, state, fit.beta, maxit = 200, phi = phi), error = function(e) NULL)
-    if (!is.null(again) && (again$conv || isTRUE(again$cur$pen > mode$cur$pen))) mode <- again
+    if (!is.null(again) && (again$conv || isTRUE(again$cur$pen > mode.fit$cur$pen))) mode.fit <- again
   }
-  mode
+  mode.fit
 }

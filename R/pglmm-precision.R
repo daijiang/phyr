@@ -206,15 +206,15 @@ pglmm_kirchhoff_kappa <- 1e6
 phylo_repulsion_kirchhoff <- function(pp, m = 1) {
   n.tips <- length(pp$tip.label)
   n.nodes <- length(pp$parent)
-  D <- NULL
+  D.mat <- NULL
   if (n.nodes > n.tips) {
     inner <- seq.int(n.tips + 1L, n.nodes)
     children <- which(pp$parent > 0)
-    D <- Matrix::sparseMatrix(i = c(inner - n.tips, pp$parent[children] - n.tips), j = c(inner, children),
-                              x = c(rep(1, length(inner)), rep(-1, length(children))),
-                              dims = c(length(inner), n.nodes))
+    D.mat <- Matrix::sparseMatrix(i = c(inner - n.tips, pp$parent[children] - n.tips), j = c(inner, children),
+                                  x = c(rep(1, length(inner)), rep(-1, length(children))),
+                                  dims = c(length(inner), n.nodes))
   }
-  list(base = m * pp$edge.len, D = D)
+  list(base = m * pp$edge.len, D = D.mat)
 }
 
 # Precision matrix of a nested term for INLA when one or both of its variables

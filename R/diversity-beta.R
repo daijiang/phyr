@@ -93,7 +93,7 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
     n1 = 2  # the number of n1 does not matter
     for (n2 in seq_along(nsr)) {
       temp = array(0, reps)
-      for (t in 1:reps) {
+      for (i.rep in 1:reps) {
         rp = sample(n)
         pick1 = rp[1:n1]
 
@@ -108,7 +108,7 @@ pcd_pred = function(comm_1, comm_2 = NULL, tree, reps = 10^3, cpp = TRUE) {
         # S11 = C11 - C12%*%invC22%*%t(C12)
         S11 = C11 - tcrossprod(C12 %*% invC22, C12)
         SS11 = (n1 * sum(diag(S11)) - sum(S11))/(n1 * (n1 - 1))
-        temp[t] = SS11
+        temp[i.rep] = SS11
       }
       SSii[n2] = mean(temp)
     }
@@ -266,11 +266,11 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
         n1 = length(pick1)
         n2 = length(pick2)
 
-        C = V[c(pick1, pick2), c(pick1, pick2)]
+        cov.mat = V[c(pick1, pick2), c(pick1, pick2)]
         # cat('dim of C: ', dim(C), ' n1 = ', n1, ' n2 = ', n2, '\n')
-        C11 = C[1:n1, 1:n1]
-        C22 = C[(n1 + 1):(n1 + n2), (n1 + 1):(n1 + n2)]
-        C12 = C[1:n1, (n1 + 1):(n1 + n2)]
+        C11 = cov.mat[1:n1, 1:n1]
+        C22 = cov.mat[(n1 + 1):(n1 + n2), (n1 + 1):(n1 + n2)]
+        C12 = cov.mat[1:n1, (n1 + 1):(n1 + n2)]
         if (is.null(dim(C12))) {
           if (is.null(dim(C22))) {
             C12 = as.matrix(C12)
@@ -302,10 +302,10 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
         }
 
         # (two sites of one species each: 0 / 0, NA)
-        D = if (n1 * SC11 + n2 * SC22 > 0) (n1 * SS11 + n2 * SS22)/(n1 * SC11 + n2 * SC22) else NA
+        pcd.value = if (n1 * SC11 + n2 * SC22 > 0) (n1 * SS11 + n2 * SS22)/(n1 * SC11 + n2 * SC22) else NA
 
         # (sites with the same species: exactly zero, not rounding errors)
-        if (identical(pick1, pick2) && !is.na(D)) D = 0
+        if (identical(pick1, pick2) && !is.na(pcd.value)) pcd.value = 0
 
         dsor = 1 - 2 * length(intersect(pick1, pick2))/(n1 + n2)
 
@@ -313,10 +313,10 @@ pcd = function(comm, tree, expectation = NULL, cpp = TRUE, verbose = FALSE, ...)
         pred.dsor = 1 - 2 * n1 * n2/((n1 + n2) * nsp_pool)
 
         ratio = function(a, b) if (is.na(a) || is.na(b) || abs(b) < 1e-12) NA_real_ else a/b
-        PCD[i, j] = ratio(D, pred.D)
+        PCD[i, j] = ratio(pcd.value, pred.D)
         PCDc[i, j] = ratio(dsor, pred.dsor)
         PCDp[i, j] = ratio(PCD[i, j], PCDc[i, j])
-        D_pairwise[i, j] = D
+        D_pairwise[i, j] = pcd.value
         dsor_pairwise[i, j] = dsor
       }
     }
@@ -612,12 +612,12 @@ beta_from_shared <- function(sh, family, pairwise, labs, total.only = FALSE) {
   a <- S[lower.tri(S)]
   # branch length (weighted) of each site of the pairs not shared with the other
   b <- pmax(own[sequence((n - 1):0, from = seq_len(n) + 1)] - a, 0)
-  c <- pmax(rep.int(own, (n - 1):0) - a, 0)
+  only.second <- pmax(rep.int(own, (n - 1):0) - a, 0)
   if (pairwise) {
     parts <- if (total.only) {
-      list(total = (b + c) / (if (family == "sorensen") 2 * a + b + c else a + b + c))
+      list(total = (b + only.second) / (if (family == "sorensen") 2 * a + b + only.second else a + b + only.second))
     } else {
-      beta_parts(family, a, pmin(b, c), pmax(b, c))
+      beta_parts(family, a, pmin(b, only.second), pmax(b, only.second))
     }
     lapply(parts, function(v) {
       v[!is.finite(v)] <- NA
@@ -625,7 +625,7 @@ beta_from_shared <- function(sh, family, pairwise, labs, total.only = FALSE) {
     })
   } else {
     # multiple-site version (Baselga 2010, 2013; Leprieur et al. 2012)
-    x <- beta_parts(family, sh$multi, sum(pmin(b, c)), sum(pmax(b, c)))
+    x <- beta_parts(family, sh$multi, sum(pmin(b, only.second)), sum(pmax(b, only.second)))
     lapply(x, function(v) if (is.finite(v)) v else NA_real_)
   }
 }
@@ -636,9 +636,9 @@ dist_long <- function(out, labs) {
   n <- length(labs)
   first <- rep(seq_len(n - 1), (n - 1):1)
   second <- sequence((n - 1):1, from = 2:n)
-  df <- data.frame(site1 = labs[first], site2 = labs[second])
-  for (nm in names(out)) df[[nm]] <- as.vector(out[[nm]])
-  df
+  out.df <- data.frame(site1 = labs[first], site2 = labs[second])
+  for (nm in names(out)) out.df[[nm]] <- as.vector(out[[nm]])
+  out.df
 }
 
 # Turnover, nestedness and total dissimilarity from the (weighted) shared
@@ -661,9 +661,9 @@ beta_parts <- function(family, a, mn, mx) {
 # (labels labs; NA for the sites pcd() drops because they have no species)
 phylo_beta_pcd <- function(comm, tree, labs, ...) {
   rownames(comm) <- seq_len(nrow(comm))
-  args <- list(...)
-  if (is.null(args$verbose)) args$verbose <- FALSE
-  x <- do.call(pcd, c(list(comm = comm, tree = tree), args))
+  dot.args <- list(...)
+  if (is.null(dot.args$verbose)) dot.args$verbose <- FALSE
+  x <- do.call(pcd, c(list(comm = comm, tree = tree), dot.args))
   lapply(list(compositional = x$PCDc, phylogenetic = x$PCDp, total = x$PCD), function(d) {
     d <- as.matrix(d)
     full <- matrix(NA_real_, length(labs), length(labs))

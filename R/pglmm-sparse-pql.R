@@ -170,25 +170,25 @@ pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = 
     Y <- round(Y) # (integers up to rounding errors, see check())
   }
   # offset() terms of the formula (NULL if none), used with method = "Laplace"
-  offset <- model.offset(mframe)
-  if (!is.null(offset)) offset <- as.numeric(offset)
+  offset.values <- model.offset(mframe)
+  if (!is.null(offset.values)) offset.values <- as.numeric(offset.values)
   list(formula.nobars = formula.nobars, data = data, X = X, Y = Y, size = size,
-       has.obs = has.obs, offset = offset, wt = wt, prior.weights = prior.weights)
+       has.obs = has.obs, offset = offset.values, wt = wt, prior.weights = prior.weights)
 }
 
 # Fit a binomial or poisson pglmm (PQL) with the sparse precision matrix of the
 # phylogeny. The PQL loop is the same as in pglmm_engine_dense_pql() (and
 # pglmm_internal_cpp()): the same updates, convergence rules and tolerances.
 pglmm_engine_sparse_pql <- function(model) {
-  data <- model$data
+  dat <- model$data
   s2.init <- model$s2.init
   B.init <- model$B.init
   reltol <- pglmm_default_reltol("sparse", model)
   optimizer <- pglmm_sparse_optimizer(model)
-  model.data <- pglmm_glmm_data(model$formula, data, model$family, model$add.obs.re, re.list = !is.null(model$re.terms),
+  model.data <- pglmm_glmm_data(model$formula, dat, model$family, model$add.obs.re, re.list = !is.null(model$re.terms),
                         re.parsed = model$re.parsed)
   formula.nobars <- model.data$formula.nobars
-  data <- model.data$data
+  dat <- model.data$data
   X.orig <- model.data$X
   Y <- model.data$Y
   size <- model.data$size
@@ -202,33 +202,33 @@ pglmm_engine_sparse_pql <- function(model) {
   X <- X.orig %*% x.scaling$A
   dimnames(X) <- dimnames(X.orig)
 
-  model.terms <- pglmm_sparse_model_terms(model$formula, data, model$cov_ranef, model$standardize_cov,
+  model.terms <- pglmm_sparse_model_terms(model$formula, dat, model$cov_ranef, model$standardize_cov,
                                           model$repulsion, model$phylo_only,
                                  model$re.terms, model$re.parsed)
-  terms <- model.terms$terms
-  n.terms <- length(terms)
+  term.list <- model.terms$terms
+  n.terms <- length(term.list)
   nested <- model.terms$nested
-  setup <- pglmm_sparse_setup(X, NULL, terms, weights = TRUE)
-  q <- n.terms + has.obs
+  setup <- pglmm_sparse_setup(X, NULL, term.list, weights = TRUE)
+  n.re <- n.terms + has.obs
 
   if (!is.null(B.init) && length(B.init) != p) {
     phyr_warn("B.init not correct length, so computed B.init using glm()")
     B.init <- NULL
   }
   if (is.null(B.init)) {
-    B.init <- glm(formula = formula.nobars, data = data, family = model$family, na.action = na.omit)$coefficients
+    B.init <- glm(formula = formula.nobars, data = dat, family = model$family, na.action = na.omit)$coefficients
   }
   B.init <- matrix(as.numeric(B.init), ncol = 1)
   B <- solve(x.scaling$A, B.init)
   # scale factors of the variances (terms, then 1|obs), for nlminb()
-  scale.factors <- c(pglmm_sparse_sf(terms), if (has.obs) 1)
+  scale.factors <- c(pglmm_sparse_sf(term.list), if (has.obs) 1)
   use.grad <- optimizer %in% c("nlminb", "lbfgs")
   # starting values: 0.25 (by default) for the variances, or with nlminb()
   # for the variances multiplied by the scale factors
   sd.terms <- if (is.null(s2.init)) {
-    if (use.grad) sqrt(0.25 / scale.factors) else rep(sqrt(0.25), q)
+    if (use.grad) sqrt(0.25 / scale.factors) else rep(sqrt(0.25), n.re)
   } else {
-    sqrt(pglmm_s2_init(s2.init, q))
+    sqrt(pglmm_s2_init(s2.init, n.re))
   }
   s2.init <- sd.terms^2
 
@@ -246,7 +246,7 @@ pglmm_engine_sparse_pql <- function(model) {
     "bobyqa" = "NLOPT_LN_BOBYQA", "nelder-mead-nlopt" = , "Nelder-Mead" = "NLOPT_LN_NELDERMEAD",
     "NLOPT_LN_SBPLX"
   )
-  lower.bound <- if (nlopt_algor == "NLOPT_LN_BOBYQA") rep(0, q)
+  lower.bound <- if (nlopt_algor == "NLOPT_LN_BOBYQA") rep(0, n.re)
   opts <- list(algorithm = nlopt_algor, ftol_rel = reltol, ftol_abs = reltol,
                xtol_rel = 1e-6, maxeval = model$maxit)
 
@@ -255,7 +255,7 @@ pglmm_engine_sparse_pql <- function(model) {
   tol2 <- model$tol.pql^2
   est.ss <- sd.terms
   est.B <- B
-  old.ss <- rep(1e6, q)
+  old.ss <- rep(1e6, n.re)
   old.B <- rep(1e6, p)
   iteration <- 0
   n.eval <- 0
@@ -312,7 +312,7 @@ pglmm_engine_sparse_pql <- function(model) {
       }
       gradient <- function(v) {
         if (!identical(cache$v, v)) fn(v)
-        if (is.null(cache$ev)) return(rep(NA_real_, q))
+        if (is.null(cache$ev)) return(rep(NA_real_, n.re))
         grad <- pglmm_sparse_glmm_LL_grad(cache$ev, setup, XH, model$REML, has.obs)
         term.idx <- seq_len(n.terms)
         # d / dv = d / d theta / (2 theta scale.factors) for the terms; d / d s2 for 1|obs
@@ -330,7 +330,7 @@ pglmm_engine_sparse_pql <- function(model) {
       # the corners of phylogenetic terms and their partners (see
       # pglmm_optim_corners()) at the first iteration only: the next ones start
       # from the solution of the previous one
-      corner.fit <- pglmm_optim_corners(run, sd.terms^2 * scale.factors, if (iteration == 0) pglmm_sparse_pairs(terms) else list(),
+      corner.fit <- pglmm_optim_corners(run, sd.terms^2 * scale.factors, if (iteration == 0) pglmm_sparse_pairs(term.list) else list(),
                                 zeros = iteration == 0)
       n.eval <- n.eval + corner.fit$evaluations[["function"]]
       sd.terms <- sqrt(c(pglmm_var_snap(corner.fit$par[seq_len(n.terms)]), corner.fit$par[-seq_len(n.terms)]) / scale.factors)
@@ -376,11 +376,11 @@ pglmm_engine_sparse_pql <- function(model) {
   th.col <- evaluation$th[setup$term.of.col]
   u <- th.col * evaluation$MiR[, p + 1L]
   iV.H <- evaluation$wt * (H - as.vector(setup$Z %*% u))
-  u.obs <- if (has.obs) sd.terms[q]^2 * iV.H
+  u.obs <- if (has.obs) sd.terms[n.re]^2 * iV.H
 
-  names(sd.terms) <- c(names(terms), if (has.obs) "1|obs")
+  names(sd.terms) <- c(names(term.list), if (has.obs) "1|obs")
   s2 <- sd.terms^2
-  i.nested <- c(which(nested), if (has.obs) q)
+  i.nested <- c(which(nested), if (has.obs) n.re)
   s2n <- if (length(i.nested)) s2[i.nested] else NULL
   s2r <- if (any(!nested)) s2[which(!nested)] else NULL
 
@@ -401,10 +401,10 @@ pglmm_engine_sparse_pql <- function(model) {
   } else {
     LL_null <- 0.5 * (logdetV_null + HiVH_null)
   }
-  logLik <- logLik.glm + as.numeric(-LL + LL_null)
+  log.lik <- logLik.glm + as.numeric(-LL + LL_null)
   # the fixed effects and the variances (binomial and poisson models have no
   # residual variance)
-  k <- p + q
+  k <- p + n.re
   if (if (use.grad) convcode != 0 else (convcode >= 5 || convcode < 0)) {
     phyr_warn("Optimizer (", optimizer, ") did not converge (",
               if (use.grad) paste("nlminb:", corner.fit$message) else paste("nloptr status =", convcode),
@@ -417,24 +417,24 @@ pglmm_engine_sparse_pql <- function(model) {
   }
 
   # (random.effects lists are stored as given, by pglmm_fit())
-  random.effects <- pglmm_sparse_re_store(terms, data, model.terms, model$re.terms, has.obs)
+  random.effects <- pglmm_sparse_re_store(term.list, dat, model.terms, model$re.terms, has.obs)
 
   results <- list(
-    formula = formula.nobars, data = data, family = model$family, random.effects = random.effects,
+    formula = formula.nobars, data = dat, family = model$family, random.effects = random.effects,
     B = B.orig, B.se = B.se, B.cov = B.cov, B.cov.scaled = B.cov.scaled, B.cov.given = B.cov.given, B.zscore = B.zscore,
     B.pvalue = 2 * pnorm(abs(B.zscore), lower.tail = FALSE),
     ss = sd.terms, s2n = s2n, s2r = s2r, s2resid = NULL,
-    scale_factors = pglmm_sparse_scale_factors(terms, model.terms, has.obs),
-    logLik = logLik, df = k, AIC = -2 * logLik + 2 * k, BIC = -2 * logLik + k * log(n),
+    scale_factors = pglmm_sparse_scale_factors(term.list, model.terms, has.obs),
+    logLik = log.lik, df = k, AIC = -2 * log.lik + 2 * k, BIC = -2 * log.lik + k * log(n),
     REML = model$REML, bayes = FALSE, s2.init = s2.init, B.init = B.init, Y = Y, size = size, X = X.orig,
     H = matrix(H, ncol = 1), mu = matrix(mu, ncol = 1, dimnames = list(seq_len(n), NULL)),
     eta = as.vector(X %*% B) + b,
     nested = list(), Zt = NULL, St = NULL,
     convcode = convcode, niter = n.eval, iterations.pql = iteration,
     sparse = list(
-      pre = pglmm_sparse_keep(setup, terms, X, weights = TRUE), u = u, u.obs = u.obs, theta = evaluation$th, has.obs = has.obs, w = w,
+      pre = pglmm_sparse_keep(setup, term.list, X, weights = TRUE), u = u, u.obs = u.obs, theta = evaluation$th, has.obs = has.obs, w = w,
       formula.order = model.terms$formula.order,
-      terms = pglmm_sparse_keep_terms(terms)
+      terms = pglmm_sparse_keep_terms(term.list)
     ),
     par.cov = par.cov,
     cov_ranef_updated = model.terms$cov_ranef_updated

@@ -300,8 +300,8 @@ vcv_tips = function(tree, tips) {
   if (length(tips) == 1) {
     return(matrix(depth[match(tips, tree$tip.label)], 1, 1, dimnames = list(tips, tips)))
   }
-  sub = ape::drop.tip(tree, tree$tip.label[tree$tip.label %nin% tips])
-  V = vcv2(sub, corr = FALSE)
+  sub.tree = ape::drop.tip(tree, tree$tip.label[tree$tip.label %nin% tips])
+  V = vcv2(sub.tree, corr = FALSE)
   V + depth[ape::getMRCA(tree, tips)]
 }
 

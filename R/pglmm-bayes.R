@@ -4,9 +4,9 @@
 # the marginal likelihood. With replicate, it is used once per replicate. (Also with
 # bayes_options$diagonal: INLA adds it to the precision matrix of the term, not to
 # Cmatrix, as a small change of the prior.)
-inla_logdet_cmatrix <- function(C, n.rep = 1) {
-  C <- Matrix::forceSymmetric(Matrix::Matrix(C))
-  n.rep * as.numeric(Matrix::determinant(C, logarithm = TRUE)$modulus)
+inla_logdet_cmatrix <- function(cov.mat, n.rep = 1) {
+  cov.mat <- Matrix::forceSymmetric(Matrix::Matrix(cov.mat))
+  n.rep * as.numeric(Matrix::determinant(cov.mat, logarithm = TRUE)$modulus)
 }
 
 # The covariance matrix V of the observations of a nested term for INLA: with repeated observations
@@ -39,7 +39,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   # sparse_terms: random terms of pglmm_bayes_sparse_terms() (sparse = TRUE),
   # used instead of random.effects
   sparse <- !is.null(sparse_terms)
-  q <- if (sparse) length(sparse_terms) else length(random.effects)
+  n.random <- if (sparse) length(sparse_terms) else length(random.effects)
 
   base_family <- gsub("zeroinflated.", "", family, fixed = TRUE)
   resp <- pglmm_bayes_response(model.response(mframe), data, family, base_family)
@@ -58,11 +58,11 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   # the cutpoints of ordered beta models (see pglmm_bayes_cut_setup())
   cut.setup <- if (base_family == "ordbeta") pglmm_bayes_cut_setup(Y, disp.init)
   init <- pglmm_bayes_init(formula, data, family, base_family, link, prior.weights, s2.init, B.init,
-                           p, q, sparse, sparse_terms, random.effects, y.scale)
+                           p, n.random, sparse, sparse_terms, random.effects, y.scale)
   B.init <- init$B.init
   s2.init <- init$s2.init
   resid.init <- init$resid.init
-  q <- init$q
+  n.random <- init$q
   pcprior <- pglmm_bayes_pcprior(prior, family, formula, data, prior.weights, prior_mu, prior_alpha, y.scale)
 
   if (!is.null(bayes_options$diagonal)) {
@@ -143,9 +143,9 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     }
     inla_spde <- lapply(seq_along(sparse_terms), function(i) {
       if (!is.spde[i]) return(NULL)
-      sigma <- sigma.prior$prec$param
-      if (prior %in% c("pc.prior.auto", "inla.default")) sigma[1] <- sigma[1] / term.rms[i]
-      pglmm_bayes_spde(sparse_terms[[i]], sigma, sd.init = exp(-s2.init[i] / 2), range.init = init.of("range", i))
+      sigma.par <- sigma.prior$prec$param
+      if (prior %in% c("pc.prior.auto", "inla.default")) sigma.par[1] <- sigma.par[1] / term.rms[i]
+      pglmm_bayes_spde(sparse_terms[[i]], sigma.par, sd.init = exp(-s2.init[i] / 2), range.init = init.of("range", i))
     })
   }
   # (space-time terms: rho is that of the groups of the spatial field)
@@ -287,10 +287,10 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     scale_factors <- vapply(sparse_terms, function(z) z$mean.diag, 1)
     # INLA leaves out log|Cmatrix| / 2 of 'generic0' models from the marginal
     # likelihood (see pglmm_bayes_sparse_terms())
-    logLik <- out$mlik[1, 1] + sum(vapply(sparse_terms, function(z) z$logdetC / 2, 1))
+    log.lik <- out$mlik[1, 1] + sum(vapply(sparse_terms, function(z) z$logdetC / 2, 1))
   } else {
     scale_factors <- compute_scale_factors(random.effects)
-    logLik <- out$mlik[1, 1] + sum(vapply(seq_along(inla_Cmat), function(i) {
+    log.lik <- out$mlik[1, 1] + sum(vapply(seq_along(inla_Cmat), function(i) {
       n.rep <- if (is.null(inla_reps[[i]])) 1 else length(unique(inla_reps[[i]]))
       inla_logdet_cmatrix(inla_Cmat[[i]], n.rep) / 2
     }, 1))
@@ -307,7 +307,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
     s2r.ci = variances.ci[!nested, ], s2resid.ci = resid_var.ci,
     zi.ci = zeroinflated_param.ci,
     hyper.terms = hyper.terms,
-    logLik = logLik, AIC = NULL, BIC = NULL, DIC = DIC, WAIC = WAIC,
+    logLik = log.lik, AIC = NULL, BIC = NULL, DIC = DIC, WAIC = WAIC,
     REML = NULL, bayes = TRUE, marginal.summ = marginal.summ,
     s2.init = s2.init, B.init = B.init, Y = Y, size = Ntrials, X = X, H = H,
     prior.weights = prior.weights,
@@ -603,16 +603,16 @@ pglmm_bayes_init_fit <- function(fun, formula, data, prior.weights, ...) {
 # precisions; q: the number of random terms (with the residual variance of
 # gaussian models)
 pglmm_bayes_init <- function(formula, data, family, base_family, link, prior.weights, s2.init, B.init,
-                             p, q, sparse, sparse_terms, random.effects, y.scale = 1) {
-  if (family == "gaussian") q <- q + 1
+                             p, n.re, sparse, sparse_terms, random.effects, y.scale = 1) {
+  if (family == "gaussian") n.re <- n.re + 1
   # s2.init: one value, or one per random term (and the residual variance)
   if (!is.null(s2.init)) {
     if (length(s2.init) == 1) {
-      s2.init <- rep(s2.init, q)
-    } else if (length(s2.init) != q) {
+      s2.init <- rep(s2.init, n.re)
+    } else if (length(s2.init) != n.re) {
       term.names <- if (sparse) names(sparse_terms) else re_term_names(list(random.effects = random.effects))
       if (family == "gaussian") term.names <- c(term.names, "residual")
-      phyr_abort("s2.init should have one value, or one per random term (", q, ": ",
+      phyr_abort("s2.init should have one value, or one per random term (", n.re, ": ",
                  paste(term.names, collapse = ", "), "); it has ", length(s2.init), ".")
     }
   }
@@ -625,11 +625,11 @@ pglmm_bayes_init <- function(formula, data, family, base_family, link, prior.wei
       B.init <- pglmm_bayes_init_fit(lm, formula, data, prior.weights)$coefficients
     }
     if (!is.null(B.init) & is.null(s2.init)) {
-      s2.init <- rep(var(pglmm_bayes_init_fit(lm, formula, data, prior.weights)$residuals) / q, q)
+      s2.init <- rep(var(pglmm_bayes_init_fit(lm, formula, data, prior.weights)$residuals) / n.re, n.re)
     }
     if ((is.null(B.init) | (!is.null(B.init) & length(B.init) != p)) & is.null(s2.init)) {
       B.init <- pglmm_bayes_init_fit(lm, formula, data, prior.weights)$coefficients
-      s2.init <- rep(var(pglmm_bayes_init_fit(lm, formula, data, prior.weights)$residuals) / q, q)
+      s2.init <- rep(var(pglmm_bayes_init_fit(lm, formula, data, prior.weights)$residuals) / n.re, n.re)
     }
   } else {
     if (!is.null(B.init) & length(B.init) != p) {
@@ -655,7 +655,7 @@ pglmm_bayes_init <- function(formula, data, family, base_family, link, prior.wei
       B.init <- matrix(B.init, ncol = 1)
     }
     if (is.null(s2.init)) {
-      s2.init <- rep(var(glm_bayes$residuals) / q, q)
+      s2.init <- rep(var(glm_bayes$residuals) / n.re, n.re)
     }
   }
   # (as precisions; variances of 0, e.g. from ML.init, would give infinite ones)
@@ -663,11 +663,11 @@ pglmm_bayes_init <- function(formula, data, family, base_family, link, prior.wei
   s2.init <- log(1 / pmax(s2.init / y.scale^2, 1e-4))
 
   if (family == "gaussian") {
-    resid.init <- s2.init[q]
-    s2.init <- s2.init[-q]
+    resid.init <- s2.init[n.re]
+    s2.init <- s2.init[-n.re]
   }
 
-  list(B.init = B.init, s2.init = s2.init, resid.init = if (family == "gaussian") resid.init, q = q)
+  list(B.init = B.init, s2.init = s2.init, resid.init = if (family == "gaussian") resid.init, q = n.re)
 }
 
 # The penalized complexity prior of the standard deviations of the random
@@ -726,11 +726,11 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
     if (any(is.A)) {
       n.A.cols <- vapply(sparse_terms[is.A], function(z) ncol(z$D), 1)
       n.A <- n + sum(n.A.cols)
-      start <- n + cumsum(c(0, n.A.cols))[seq_along(n.A.cols)]
+      start.at <- n + cumsum(c(0, n.A.cols))[seq_along(n.A.cols)]
       for (i in seq_along(sparse_terms)) {
         if (is.A[i]) {
           k <- which(which(is.A) == i)
-          rows <- start[k] + seq_len(n.A.cols[k])
+          rows <- start.at[k] + seq_len(n.A.cols[k])
           inla_effects[[i]] <- rep(NA, n.A)
           inla_effects[[i]][rows] <- if (sparse_terms[[i]]$type == "flow") seq_len(n.A.cols[k]) else sparse_terms[[i]]$idx
           if (!is.null(sparse_terms[[i]]$reps)) {
@@ -952,8 +952,8 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
   # name) were not used (INLA's default, sd 31.6, shrank them), and it could
   # not evaluate non-syntactic names (`my x`) or pkg::fun() terms
   X.names <- paste0("inla_X", seq_len(p))
-  offset <- model.offset(mframe)
-  if (!is.null(offset) && y.scale != 1) offset <- offset / y.scale
+  offset.values <- model.offset(mframe)
+  if (!is.null(offset.values) && y.scale != 1) offset.values <- offset.values / y.scale
   if (sparse && !is.null(inla_A)) {
     # the fixed effects (and the offset) only on the first n rows of the
     # latent predictor, zero for the rates of the branches (the nodes of the
@@ -961,15 +961,15 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
     pad <- rep(0, ncol(inla_A) - n)
     data_A <- stats::setNames(lapply(seq_len(p), function(j) c(X[, j], pad)), X.names)
     data_A$.pglmm_response <- Y
-    if (!is.null(offset)) data_A$inla_offset <- c(as.numeric(offset), pad)
+    if (!is.null(offset.values)) data_A$inla_offset <- c(as.numeric(offset.values), pad)
     argus$control.predictor$A <- inla_A
   } else {
     data_A <- stats::setNames(lapply(seq_len(p), function(j) X[, j]), X.names)
     data_A$.pglmm_response <- Y
-    if (!is.null(offset)) data_A$inla_offset <- as.numeric(offset)
+    if (!is.null(offset.values)) data_A$inla_offset <- as.numeric(offset.values)
   }
   argus$formula <- as.formula(env = env, paste(".pglmm_response ~ -1 +", paste(X.names, collapse = " + "),
-                                    if (!is.null(offset)) "+ offset(inla_offset)",
+                                    if (!is.null(offset.values)) "+ offset(inla_offset)",
                                     "+", f_form))
   argus$data <- data_A
 

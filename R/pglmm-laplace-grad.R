@@ -245,15 +245,15 @@ pglmm_laplace_curvature <- function(mode, sd.terms, lap, state, fit.beta, phi = 
   }
   n.par <- length(a)
   a <- do.call(cbind, a)
-  C <- cbind(X, do.call(cbind, q.columns))
-  R <- theta.col * pglmm_sptmm(Z, w.tilde * cbind(C, a))
+  C.cols <- cbind(X, do.call(cbind, q.columns))
+  R <- theta.col * pglmm_sptmm(Z, w.tilde * cbind(C.cols, a))
   R.C <- R[, seq_len(p + n.par), drop = FALSE]
   b.par <- do.call(cbind, lapply(rhs, function(x) if (length(x) == 1) numeric(setup$q) else x)) -
     R[, p + n.par + seq_len(n.par), drop = FALSE]
   S <- pglmm_sparse_solve(mode$L, setup, cbind(R.C, b.par))
   S.C <- S[, seq_len(p + n.par), drop = FALSE]
   d.v <- S[, p + n.par + seq_len(n.par), drop = FALSE]
-  info <- crossprod(C, w.tilde * C) - crossprod(R.C, S.C)
+  info <- crossprod(C.cols, w.tilde * C.cols) - crossprod(R.C, S.C)
   G <- info[cols.X, cols.X, drop = FALSE]
   cross <- info[cols.X, -cols.X, drop = FALSE]
   info.par <- info[-cols.X, -cols.X, drop = FALSE] / 2

@@ -1552,15 +1552,15 @@ pglmm_fit_terms <- function(formula, data, phylo_only, zi.vars, na.action, has.s
   pglmm_check_levels(re.parsed$terms, data)
   # (with known sampling variances and no residual variance, add.obs.re =
   # FALSE, an observation-level term is the residual: it is kept)
-  drop <- if (has.sv && !isTRUE(add.obs.re)) character(0) else
+  to.drop <- if (has.sv && !isTRUE(add.obs.re)) character(0) else
     pglmm_check_obs_terms(re.parsed$terms, data, formula, family, stop.all = !bayes)
-  if (length(drop) && !bayes) {
+  if (length(to.drop) && !bayes) {
     # observation-level terms whose variance cannot be estimated (gaussian and
     # binary data): dropped
-    phyr_inform("The random term", if (length(drop) > 1) "s", " ", paste(drop, collapse = ", "),
-                if (length(drop) > 1) " were" else " was", " dropped from the model (see the warning).",
+    phyr_inform("The random term", if (length(to.drop) > 1) "s", " ", paste(to.drop, collapse = ", "),
+                if (length(to.drop) > 1) " were" else " was", " dropped from the model (see the warning).",
                 class = "phyr_message_obs_term")
-    formula <- pglmm_drop_terms(formula, drop)
+    formula <- pglmm_drop_terms(formula, to.drop)
     re.parsed <- pglmm_parse_re(formula, data, phylo_only = phylo_only)
     formula <- re.parsed$formula
   }
@@ -1584,7 +1584,7 @@ pglmm_bayes_fit_defaults <- function(family, re.store, prep_re, ML.init, ML.init
   # likelihood of at least zero (control.inla(cmin = 0)), which gives stable
   # fits close to those of bayes = FALSE.
   if (prep_re && startsWith(family, "zeroinflated") &&
-      any(unlist(lapply(re.store, function(t) t$repulsion)))) {
+      any(unlist(lapply(re.store, function(re.term) re.term$repulsion)))) {
     if (!ML.init.given) ML.init <- TRUE
     if (is.null(bayes_options$control.inla$cmin)) bayes_options$control.inla$cmin <- 0
   }
@@ -1665,17 +1665,17 @@ pglmm_fit_bayes_sparse <- function(model) {
   # random terms)
   glmm.data <- pglmm_glmm_data(model$formula, model$data, model$family, add.obs.re = model$add.obs.re, re.list = !model$prep_re,
                         re.parsed = model$re.parsed)
-  data <- glmm.data$data
+  dat <- glmm.data$data
   model.terms <- if (model$prep_re) {
     # repulsion: the positive definite precision matrices of
     # phylo_repulsion_kirchhoff() (kirchhoff = TRUE)
-    pglmm_sparse_terms(model$formula, data, model$cov_ranef, standardize_cov = model$standardize_cov,
+    pglmm_sparse_terms(model$formula, dat, model$cov_ranef, standardize_cov = model$standardize_cov,
                        repulsion = model$repulsion, phylo_only = model$phylo_only,
                        flow = model$sparse_method == "flow", re.parsed = model$re.parsed, kirchhoff = TRUE)
   } else {
     model$re.terms
   }
-  sparse_terms <- pglmm_bayes_sparse_terms(model.terms, nrow(data), model$sparse_method, has.obs = glmm.data$has.obs)
+  sparse_terms <- pglmm_bayes_sparse_terms(model.terms, nrow(dat), model$sparse_method, has.obs = glmm.data$has.obs)
   s2.init <- model$s2.init
   B.init <- model$B.init
   field.init <- zi.init <- disp.init <- NULL
@@ -1684,7 +1684,7 @@ pglmm_fit_bayes_sparse <- function(model) {
     # sparse code (the Laplace approximation for binomial and poisson models),
     # in the order of sparse_terms (and the residual variance)
     init <- pglmm_bayes_ml_init(
-      formula = model$formula, data = data, family = model$family, cov_ranef = model$cov_ranef,
+      formula = model$formula, data = dat, family = model$family, cov_ranef = model$cov_ranef,
       random.effects = model$random.effects, REML = model$REML, add.obs.re = model$add.obs.re, maxit = model$maxit,
       standardize_cov = model$standardize_cov, phylo_only = model$phylo_only, terms = names(sparse_terms),
       repulsion = model$repulsion, B.init = B.init, ziformula = model$ziformula,
@@ -1699,7 +1699,7 @@ pglmm_fit_bayes_sparse <- function(model) {
     }
   }
   z <- pglmm_engine_bayes(
-    formula = glmm.data$formula.nobars, data = data, family = model$family,
+    formula = glmm.data$formula.nobars, data = dat, family = model$family,
     s2.init = s2.init, B.init = B.init, verbose = model$verbose,
     marginal.summ = model$marginal.summ, calc.DIC = model$calc.DIC, calc.WAIC = model$calc.WAIC,
     prior = model$prior, prior_alpha = model$prior_alpha, prior_mu = model$prior_mu,
@@ -1728,26 +1728,26 @@ pglmm_fit_sparse <- function(model, has.sv) {
 # The dense code: gaussian models and PQL (bayes = FALSE), or INLA with the
 # covariance matrices of the random terms (bayes = TRUE)
 pglmm_fit_dense <- function(model, bayes) {
-  formula <- model$formula
-  data <- model$data
+  model.formula <- model$formula
+  dat <- model$data
   random.effects <- model$random.effects
   if (model$prep_re) {
-    dat_prepared <- prep_dat_pglmm(formula, data, model$cov_ranef, model$repulsion, model$prep_re, model$family,
+    dat_prepared <- prep_dat_pglmm(model.formula, dat, model$cov_ranef, model$repulsion, model$prep_re, model$family,
                                    model$add.obs.re, bayes, model$bayes_nested_matrix_as_list,
                                    standardize_cov = model$standardize_cov)
-    formula <- dat_prepared$formula
+    model.formula <- dat_prepared$formula
     random.effects <- dat_prepared$random.effects
     if (model$phylo_only) random.effects <- pglmm_phylo_only_re(random.effects, model$re.parsed$terms)
     cov_ranef_updated <- dat_prepared$cov_ranef_updated
   } else {
     # (random.effects checked and reordered by pglmm_re_list_prepare())
-    formula <- pglmm_nobars(formula)
+    model.formula <- pglmm_nobars(model.formula)
     cov_ranef_updated <- NULL
   }
   if (bayes) {
-    init <- pglmm_bayes_dense_ml_init(model, formula, data, random.effects)
+    init <- pglmm_bayes_dense_ml_init(model, model.formula, dat, random.effects)
     z <- pglmm_engine_bayes(
-      formula = formula, data = data, family = model$family, random.effects = random.effects,
+      formula = model.formula, data = dat, family = model$family, random.effects = random.effects,
       s2.init = init$s2.init, B.init = init$B.init, verbose = model$verbose,
       marginal.summ = model$marginal.summ, calc.DIC = model$calc.DIC, calc.WAIC = model$calc.WAIC,
       prior = model$prior, prior_alpha = model$prior_alpha, prior_mu = model$prior_mu,
@@ -1757,14 +1757,14 @@ pglmm_fit_dense <- function(model, bayes) {
     )
   } else if (model$family == "gaussian") {
     z <- pglmm_engine_dense_gaussian(
-      formula = formula, data = data, random.effects = random.effects, REML = model$REML,
+      formula = model.formula, data = dat, random.effects = random.effects, REML = model$REML,
       s2.init = model$s2.init, B.init = model$B.init,
       reltol = pglmm_default_reltol("dense", model), maxit = model$maxit,
       verbose = model$verbose, cpp = model$cpp, optimizer = model$optimizer
     )
   } else { # binomial and poisson: PQL
     z <- pglmm_engine_dense_pql(
-      formula = formula, data = data, family = model$family, random.effects = random.effects,
+      formula = model.formula, data = dat, family = model$family, random.effects = random.effects,
       REML = model$REML, s2.init = if (is.null(model$s2.init)) 0.25 else model$s2.init, B.init = model$B.init,
       reltol = pglmm_default_reltol("dense", model), maxit = model$maxit, tol.pql = model$tol.pql,
       maxit.pql = model$maxit.pql, verbose = model$verbose, cpp = model$cpp, optimizer = model$optimizer

@@ -18,8 +18,8 @@ pglmm_par_cov <- function(at, psi, keep, h) {
   k <- length(keep)
   derivatives <- function(h) {
     sides <- lapply(seq_len(k), function(i) {
-      step <- replace(numeric(length(psi)), keep[i], h[i])
-      tryCatch(list(at(psi + step), at(psi - step)), error = function(e) NULL)
+      step.psi <- replace(numeric(length(psi)), keep[i], h[i])
+      tryCatch(list(at(psi + step.psi), at(psi - step.psi)), error = function(e) NULL)
     })
     if (any(vapply(sides, is.null, TRUE))) return(NULL)
     difference <- function(name) {
@@ -28,8 +28,8 @@ pglmm_par_cov <- function(at, psi, keep, h) {
     }
     stats::setNames(lapply(names(sides[[1]][[1]]), difference), names(sides[[1]][[1]]))
   }
-  for (factor in c(1, 10)) {
-    d <- derivatives(factor * h)
+  for (step.factor in c(1, 10)) {
+    d <- derivatives(step.factor * h)
     W <- if (!is.null(d)) pglmm_solve_information(d$g)
     if (!is.null(W)) return(list(W = W, J = d[names(d) != "g"]))
   }
@@ -128,12 +128,12 @@ pglmm_dense_G <- function(Zt, St, nested, s2r, s2n, residual = FALSE) {
 # the working response of the last iteration, whose Newton step gives the derivatives of the fixed
 # effects). sd: the standard deviations (of the terms, and of the residual or 1|obs if has.obs);
 # XY: cbind(X, response). For the coefficients of X as given (centred and scaled).
-pglmm_weighted_par_cov <- function(sd, setup, w, XY, has.obs, scale.factors, REML) {
+pglmm_weighted_par_cov <- function(sd.terms, setup, w, XY, has.obs, scale.factors, REML) {
   p <- ncol(XY) - 1L
-  n.terms <- length(sd) - has.obs
+  n.terms <- length(sd.terms) - has.obs
   unit <- 1 / sqrt(scale.factors)
-  keep <- which(sd / unit > 1e-4)
-  if (!length(keep)) return(list(psi = unname(sd), keep = keep, h = numeric(0), W = matrix(0, 0, 0), D = matrix(0, p, 0)))
+  keep <- which(sd.terms / unit > 1e-4)
+  if (!length(keep)) return(list(psi = unname(sd.terms), keep = keep, h = numeric(0), W = matrix(0, 0, 0), D = matrix(0, p, 0)))
   at <- function(x) {
     evaluation <- pglmm_sv_eval(x, setup, w, XY, has.obs)
     g <- pglmm_sparse_glmm_LL_grad(evaluation, setup, evaluation$XH, REML, has.obs)
@@ -141,10 +141,10 @@ pglmm_weighted_par_cov <- function(sd, setup, w, XY, has.obs, scale.factors, REM
     if (has.obs) g[n.terms + 1L] <- g[n.terms + 1L] * 2 * x[n.terms + 1L]
     list(g = g[keep], b = evaluation$Bs)
   }
-  h <- unname(1e-4 * pmax(sd, unit)[keep])
-  par.cov <- pglmm_par_cov(at, unname(sd), keep, h)
+  h <- unname(1e-4 * pmax(sd.terms, unit)[keep])
+  par.cov <- pglmm_par_cov(at, unname(sd.terms), keep, h)
   if (is.null(par.cov)) return(NULL)
-  list(psi = unname(sd), keep = keep, h = h, W = par.cov$W, D = par.cov$J$b)
+  list(psi = unname(sd.terms), keep = keep, h = h, W = par.cov$W, D = par.cov$J$b)
 }
 
 # The covariance matrix of b given psi (cov, for the centred and scaled X) with the
@@ -219,7 +219,7 @@ pglmm_fit_shifter <- function(object, restored = NULL) {
     lap <- prep$lap
     state <- pglmm_laplace_state(prep$B, lap)
   }
-  gaussian <- object$family == "gaussian"
+  is.gaussian <- object$family == "gaussian"
   # the random effects of gaussian fits, for the residuals H = y - X b (a matrix: for each column)
   gaussian_u <- function(setup, theta, H) {
     w <- if (is.null(object$prior.weights)) 1 else object$prior.weights
@@ -227,7 +227,7 @@ pglmm_fit_shifter <- function(object, restored = NULL) {
     R <- theta.col * as.matrix(Matrix::crossprod(setup$Z, w * H))
     theta.col * as.matrix(pglmm_sparse_solve(pglmm_sparse_eval(theta, setup)$L, setup, R))
   }
-  Y <- if (gaussian) as.numeric(object$Y) - pglmm_offset(object) else if (!laplace) as.vector(object$H) + as.vector(X %*% object$B)
+  Y <- if (is.gaussian) as.numeric(object$Y) - pglmm_offset(object) else if (!laplace) as.vector(object$H) + as.vector(X %*% object$B)
   fit_at <- function(psi, b = numeric(ncol(X))) {
     out <- object
     out$B <- B.at(b)
@@ -247,19 +247,19 @@ pglmm_fit_shifter <- function(object, restored = NULL) {
         lap$field.par <- psi[idx.field]
       }
       phi <- if (lap$has.disp) psi[length(sd.terms) + seq_len(lap$ndisp)] else 0
-      mode <- pglmm_laplace_mode_retry(prep$B + b, sd.terms, lap, state, phi = phi)
+      mode.fit <- pglmm_laplace_mode_retry(prep$B + b, sd.terms, lap, state, phi = phi)
       # (the derivatives from this fit would be wrong: they are not available)
-      if (is.null(mode)) stop("the mode of the random effects was not found")
-      mode <- mode$cur
-      if (lap$obs.integrated) mode <- pglmm_laplace_obs_mode(mode, sd.terms[n.terms + 1L]^2, pglmm_laplace_wt(object))
-      u <- theta[term.of.col] * mode$v
-      if (has.obs) u.obs <- mode$o
+      if (is.null(mode.fit)) stop("the mode of the random effects was not found")
+      mode.fit <- mode.fit$cur
+      if (lap$obs.integrated) mode.fit <- pglmm_laplace_obs_mode(mode.fit, sd.terms[n.terms + 1L]^2, pglmm_laplace_wt(object))
+      u <- theta[term.of.col] * mode.fit$v
+      if (has.obs) u.obs <- mode.fit$o
     } else {
       H <- Y - as.vector(X %*% out$B)
-      if (gaussian && is.null(object$samp_var)) {
+      if (is.gaussian && is.null(object$samp_var)) {
         u <- as.vector(gaussian_u(at$setup, theta, H))
       } else {
-        w <- if (gaussian) 1 / object$samp_var else sparse.info$w
+        w <- if (is.gaussian) 1 / object$samp_var else sparse.info$w
         evaluation <- pglmm_sparse_weval(sd.terms, at$setup, w, matrix(H), length(sd.terms) > n.terms, full = TRUE)
         u <- theta[term.of.col] * as.vector(evaluation$MiR)
         if (has.obs) u.obs <- sd.terms[n.terms + 1L]^2 * evaluation$wt * (H - as.vector(at$setup$Z %*% u))
@@ -271,7 +271,7 @@ pglmm_fit_shifter <- function(object, restored = NULL) {
     out$sparse$theta <- replace(sparse.info$theta, TRUE, theta)
     out
   }
-  if (gaussian && is.null(object$samp_var)) {
+  if (is.gaussian && is.null(object$samp_var)) {
     # fits with du / db_j for u, for each coefficient of the scaled X (see pglmm_ranef_db())
     attr(fit_at, "db") <- function() {
       U <- -gaussian_u(setup, as.numeric(sparse.info$theta), X %*% par.cov$A)
@@ -314,9 +314,9 @@ pglmm_fit_derivatives <- function(object, f, fixed = FALSE, restored = NULL) {
   p <- ncol(par.cov$A)
   J <- lapply(seq_along(par.cov$keep), function(i) {
     h <- par.cov$h[i]
-    step <- replace(numeric(length(par.cov$psi)), par.cov$keep[i], h)
+    step.psi <- replace(numeric(length(par.cov$psi)), par.cov$keep[i], h)
     b <- h * par.cov$D[, i]
-    (value(par.cov$psi + step, b) - value(par.cov$psi - step, -b)) / (2 * h)
+    (value(par.cov$psi + step.psi, b) - value(par.cov$psi - step.psi, -b)) / (2 * h)
   })
   J.b <- if (fixed) pglmm_ranef_db(f, fit_at)
   if (fixed && is.null(J.b)) {

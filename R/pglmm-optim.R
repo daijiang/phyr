@@ -159,18 +159,18 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
       x[pair.entries[3 - side]] <- lower
       free.fields(x)
     }
-    for (side in 1:2) for (scale in scales) {
+    for (side in 1:2) for (scale.value in scales) {
       if (sum(best$par[pair.entries[1:2]]) <= 1e-8 || best$par[pair.entries[3 - side]] <= lower * (1 + 1e-8)) next
       if (field.pair && !is.null(zero.screen) && length(scales) > 1) {
         # (spatial and temporal terms, whose evaluations are expensive: only
         # the scale with the best objective)
-        if (scale != scales[1]) next
+        if (scale.value != scales[1]) next
         obj.screen <- vapply(scales, function(k) zero.screen(corner(side, k)), 1)
         n.eval <- n.eval + length(scales)
         obj.screen[!is.finite(obj.screen)] <- Inf
-        scale <- scales[which.min(obj.screen)]
+        scale.value <- scales[which.min(obj.screen)]
       }
-      trial <- run(corner(side, scale), screen)
+      trial <- run(corner(side, scale.value), screen)
       n.eval <- n.eval + trial$evaluations[["function"]]
       # (not better yet, but close enough to become so: some more iterations)
       # (not for the pairs of spatial and temporal terms, whose evaluations are
@@ -260,7 +260,7 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
 # at most) without it, and about 14 with it, for a third more evaluations.
 pglmm_field_restarts <- function(run, best, x0, pairs, lower, field.vars, zero.screen, var.idx) {
   n.eval <- 0
-  for (round in 1:3) {
+  for (i.round in 1:3) {
     starts <- pglmm_field_starts(best$par, x0, pairs, lower, field.vars)
     objective <- vapply(starts$x, zero.screen, 1)
     objective[!is.finite(objective)] <- Inf
@@ -331,9 +331,9 @@ pglmm_field_starts <- function(par, x0, pairs, lower, field.vars) {
     extreme <- abs(par[field$par] - middle) > 0.26 * diff(field$bounds)
     for (value in values) {
       add <- function(at = integer(0), to = numeric(0)) {
-        start <- replace(par, field$par, value)
-        start[at] <- to
-        x[[length(x) + 1L]] <<- start
+        start.values <- replace(par, field$par, value)
+        start.values[at] <- to
+        x[[length(x) + 1L]] <<- start.values
         group[length(x)] <<- paste(i, value > middle)
       }
       if (pglmm_field_defined(field, par > lower * (1 + 1e-8))) add()

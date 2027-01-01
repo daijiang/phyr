@@ -46,25 +46,25 @@ pglmm_dense_choose <- function(setup) {
   setup$dense <- FALSE
   choice <- getOption("phyr.dense", NA)
   L <- setup$L
-  q <- setup$qa
-  if (isFALSE(choice) || isTRUE(setup$ldl) || q < 2 || q > getOption("phyr.dense.max", 4000) ||
+  n.all <- setup$qa
+  if (isFALSE(choice) || isTRUE(setup$ldl) || n.all < 2 || n.all > getOption("phyr.dense.max", 4000) ||
       !methods::is(L, "dCHMsuper")) {
     return(setup)
   }
-  use <- isTRUE(choice)
-  if (!use) {
+  use.dense <- isTRUE(choice)
+  if (!use.dense) {
     n.cols <- diff(L@super)
     n.rows <- diff(L@pi)
     ops <- sum(vapply(seq_along(n.cols), function(k) sum((n.rows[k] - seq_len(n.cols[k]) + 1)^2), 1))
-    if (ops < 0.045 * q^3 / 3) return(setup)
+    if (ops < 0.045 * n.all^3 / 3) return(setup)
     M <- setup$M
     time.sparse <- pglmm_time_of(function() pglmm_sparse_inv_ia(Matrix::update(L, M), setup))
     if (time.sparse < 0.005) return(setup)
     dense.idx <- pglmm_dense_index(M)
     time.dense <- pglmm_time_of(function() pglmm_dense_inverse(pglmm_dense_factor(list(dense.idx = dense.idx), M)))
-    use <- time.dense < 0.8 * time.sparse
+    use.dense <- time.dense < 0.8 * time.sparse
   }
-  if (use) {
+  if (use.dense) {
     setup$dense <- TRUE
     setup$dense.idx <- pglmm_dense_index(setup$M)
     setup$L <- NULL
@@ -75,20 +75,20 @@ pglmm_dense_choose <- function(setup) {
 
 # Positions of the values of M (upper triangle) in a dense q x q matrix
 pglmm_dense_index <- function(M) {
-  q <- nrow(M)
-  j <- rep.int(seq_len(q), diff(M@p))
+  n.cols <- nrow(M)
+  j <- rep.int(seq_len(n.cols), diff(M@p))
   i <- M@i + 1L
   # (the upper triangle, which chol() reads)
-  as.numeric(pmin(i, j)) + (as.numeric(pmax(i, j)) - 1) * q
+  as.numeric(pmin(i, j)) + (as.numeric(pmax(i, j)) - 1) * n.cols
 }
 
 # The dense factorization M = R'R (an error when M is not positive definite),
 # with an environment for its inverse (computed once, pglmm_dense_inverse())
 pglmm_dense_factor <- function(setup, M) {
-  q <- nrow(M)
-  D <- matrix(0, q, q)
-  D[setup$dense.idx] <- M@x
-  structure(list(R = chol(D), cache = new.env(parent = emptyenv())), class = "pglmm_dense_factor")
+  n.cols <- nrow(M)
+  D.mat <- matrix(0, n.cols, n.cols)
+  D.mat[setup$dense.idx] <- M@x
+  structure(list(R = chol(D.mat), cache = new.env(parent = emptyenv())), class = "pglmm_dense_factor")
 }
 
 pglmm_dense_inverse <- function(L) {

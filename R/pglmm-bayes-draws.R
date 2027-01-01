@@ -50,16 +50,16 @@ pglmm_bayes_draws_cholesky <- function(fit, k, select) {
   tags <- rep(contents$tag[!is.predictor], contents$length[!is.predictor])
   index <- unlist(lapply(contents$length[!is.predictor], seq_len))
   predictor <- intersect(select, c("APredictor", "Predictor"))
-  A <- offset <- NULL
+  A <- offset.values <- NULL
   if (length(predictor)) {
     if (length(select) > 1) stop("the linear predictor is drawn alone")
     A <- configs$A
-    offset <- configs$offsets
+    offset.values <- configs$offsets
     if (predictor == "APredictor") {
       A <- configs$pA %*% A
-      offset <- offset[seq_len(nrow(A))]
+      offset.values <- offset.values[seq_len(nrow(A))]
     } else {
-      offset <- offset[nrow(configs$pA) + seq_len(nrow(A))]
+      offset.values <- offset.values[nrow(configs$pA) + seq_len(nrow(A))]
     }
     latent.names <- paste0(predictor, ":", seq_len(nrow(A)))
   } else {
@@ -83,7 +83,7 @@ pglmm_bayes_draws_cholesky <- function(fit, k, select) {
       pglmm_draw_precision(Matrix::forceSymmetric(cf$Q, "U"), length(cols)),
       error = not.definite, warning = not.definite
     )
-    latent[, cols] <- if (is.null(A)) x[rows, , drop = FALSE] else as.matrix(A %*% x) + offset
+    latent[, cols] <- if (is.null(A)) x[rows, , drop = FALSE] else as.matrix(A %*% x) + offset.values
     hyper[, cols] <- vapply(seq_along(cf$theta), function(j) as.numeric(fit$misc$from.theta[[j]](cf$theta[[j]])), 0)
   }
   list(latent = latent, hyper = hyper)
@@ -108,20 +108,20 @@ pglmm_bayes_leave_one_out <- function(x) {
   rows <- seq_len(n)
   if (pglmm_bayes_has_A(x)) {
     A <- (configs$pA %*% configs$A)[rows, , drop = FALSE]
-    offset <- configs$offsets[rows]
+    offset.values <- configs$offsets[rows]
   } else {
     A <- configs$A[rows, , drop = FALSE]
-    offset <- configs$offsets[nrow(configs$pA) + rows]
+    offset.values <- configs$offsets[nrow(configs$pA) + rows]
   }
   At <- Matrix::t(A)
-  weights <- if (is.null(x$prior.weights)) rep(1, n) else x$prior.weights
+  prior.wt <- if (is.null(x$prior.weights)) rep(1, n) else x$prior.weights
   chunks <- split(rows, ceiling(rows / 1000)) # (to limit memory)
   means <- log.weights <- matrix(NA_real_, n, length(configs$config))
   for (i in seq_along(configs$config)) {
     cf <- configs$config[[i]]
-    s2 <- 1 / as.numeric(fit$misc$from.theta[[1]](cf$theta[[1]])) / weights
+    s2 <- 1 / as.numeric(fit$misc$from.theta[[1]](cf$theta[[1]])) / prior.wt
     L <- Matrix::Cholesky(Matrix::forceSymmetric(cf$Q, "U"), LDL = FALSE, perm = TRUE)
-    m <- as.vector(A %*% cf$improved.mean) + offset
+    m <- as.vector(A %*% cf$improved.mean) + offset.values
     v <- unlist(lapply(chunks, function(j) {
       Matrix::colSums(At[, j, drop = FALSE] * Matrix::solve(L, At[, j, drop = FALSE], system = "A"))
     }), use.names = FALSE)

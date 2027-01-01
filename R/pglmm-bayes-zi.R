@@ -108,16 +108,16 @@ pglmm_bayes_zi_results <- function(out, zi.setup, marginal.summ, weights = 1, pr
   A <- zi.setup$A
   nm <- colnames(design$X)
   s <- out$summary.hyperpar[pglmm_bayes_zi_rows(rownames(out$summary.hyperpar)), , drop = FALSE]
-  coef <- stats::setNames(as.vector(A %*% s[, marginal.summ]), nm)
+  coefs <- stats::setNames(as.vector(A %*% s[, marginal.summ]), nm)
   draws <- solve(A, pglmm_bayes_zi_draws(out, A, 20000, fixed.seed = TRUE))
   V <- A %*% (stats::cor(t(draws)) * tcrossprod(s[, "sd"])) %*% t(A)
   dimnames(V) <- list(nm, nm)
   ci <- pglmm_bayes_zi_ci(out, A, 0.025)
   dimnames(ci) <- list(nm, c("0.025quant", "0.975quant"))
-  zi <- unname(stats::plogis(as.vector(design$X %*% coef) + design$offset))
+  zi <- unname(stats::plogis(as.vector(design$X %*% coefs) + design$offset))
   # (priors given by the user can be as narrow as they like)
   if (!priors.given) pglmm_bayes_zi_warn(design$X %*% A, zi, s[, "sd"], zi.setup$hyper, weights, nm)
-  list(zi = zi, zi.coef = coef, zi.cov = V,
+  list(zi = zi, zi.coef = coefs, zi.cov = V,
        zi.se = sqrt(diag(V)), zi.coef.ci = as.data.frame(ci), zi.scaling = A, ziformula = zi.setup$ziformula,
        zi.terms = design$terms, zi.xlevels = design$xlevels, zi.contrasts = design$contrasts)
 }
@@ -136,9 +136,9 @@ pglmm_zi_se_impossible <- function(Z, zi, se, weights = 1, prior.prec = 0) {
   is.finite(se) & is.finite(known) & se < 0.6 * known
 }
 
-pglmm_bayes_zi_warn <- function(Z, zi, sd, hyper, weights, names) {
+pglmm_bayes_zi_warn <- function(Z, zi, post.sd, hyper, weights, names) {
   prior.prec <- vapply(hyper[seq_len(ncol(Z))], function(h) as.numeric(h$param[2]), 0)
-  bad <- pglmm_zi_se_impossible(Z, zi, sd, weights, prior.prec)
+  bad <- pglmm_zi_se_impossible(Z, zi, post.sd, weights, prior.prec)
   if (any(bad)) {
     phyr_warn("The credible intervals of the coefficients of ziformula (", paste(names[bad], collapse = ", "),
               ") are narrower than possible: INLA did not explore their posterior well, because the data hardly ",

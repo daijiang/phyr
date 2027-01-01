@@ -66,11 +66,11 @@ pglmm_predict_cov <- function(cov_ranef, v) {
 # has the species of the data only (enough for new combinations of a nested
 # term such as sp__@site: a species at a site where it was not observed)
 pglmm_predict_cov_new <- function(object, cov_ranef, v) {
-  C <- pglmm_predict_cov(cov_ranef, v)
-  if (is.null(C) && is.list(object$cov_ranef) && !inherits(object$cov_ranef[[v]], "pglmm_field_spec")) {
-    C <- pglmm_predict_cov(object$cov_ranef, v)
+  cov.mat <- pglmm_predict_cov(cov_ranef, v)
+  if (is.null(cov.mat) && is.list(object$cov_ranef) && !inherits(object$cov_ranef[[v]], "pglmm_field_spec")) {
+    cov.mat <- pglmm_predict_cov(object$cov_ranef, v)
   }
-  C
+  cov.mat
 }
 
 # Error for new levels (new species) of a random term with repulsion: they
@@ -90,20 +90,20 @@ pglmm_stop_new_repulsion <- function(term) {
 # values of the estimated levels (columns groups); newgv: those of the rows to
 # predict; phy: which of groups is phylogenetic (one); C: covariance matrix of the
 # species. The sets of pglmm_blup_sets() with these weights w and variances var (pglmm_blup_given())
-pglmm_blup_weights <- function(lev, groups, phy, newgv, C) {
-  lapply(pglmm_blup_sets(lev, groups, phy, newgv, C), function(set) c(set, pglmm_blup_given(set, C, var.only = TRUE)))
+pglmm_blup_weights <- function(lev, groups, phy, newgv, cov.mat) {
+  lapply(pglmm_blup_sets(lev, groups, phy, newgv, cov.mat), function(set) c(set, pglmm_blup_given(set, cov.mat, var.only = TRUE)))
 }
 
 # pglmm_blup_weights() for these rows of newdata, calculated once for the predictions and their standard
 # errors (they do not depend on the parameters), whose levels lev can be in another order
-pglmm_blup_once <- function(prepared, term, lev, groups, phy, newdata, rows, C) {
+pglmm_blup_once <- function(prepared, term, lev, groups, phy, newdata, rows, cov.mat) {
   rows <- which(rows)
-  levels <- pglmm_level_key(lev, groups)
-  weights_of <- function() pglmm_blup_weights(lev, groups, phy, newdata[rows, groups, drop = FALSE], C)
-  kept <- prepared$once("blup", term, list(rows = rows, levels = levels, sets = weights_of()))
-  if (!identical(kept$rows, rows) || length(kept$levels) != length(levels)) return(weights_of())
-  if (identical(kept$levels, levels)) return(kept$sets)
-  at <- match(kept$levels, levels)
+  level.keys <- pglmm_level_key(lev, groups)
+  weights_of <- function() pglmm_blup_weights(lev, groups, phy, newdata[rows, groups, drop = FALSE], cov.mat)
+  kept <- prepared$once("blup", term, list(rows = rows, levels = level.keys, sets = weights_of()))
+  if (!identical(kept$rows, rows) || length(kept$levels) != length(level.keys)) return(weights_of())
+  if (identical(kept$levels, level.keys)) return(kept$sets)
+  at <- match(kept$levels, level.keys)
   if (anyNA(at)) return(weights_of())
   lapply(kept$sets, function(set) {
     set$idx <- lapply(set$idx, function(i) at[i])
@@ -144,14 +144,14 @@ pglmm_blup_estimate <- function(sets, estimate, n) {
 # species with estimates (species, in the order of C), the new species (new.species), and for each
 # site, its rows of newgv (rows), their positions in new.species (at), and the
 # rows of lev of its species (idx)
-pglmm_blup_sets <- function(lev, groups, phy, newgv, C) {
+pglmm_blup_sets <- function(lev, groups, phy, newgv, cov.mat) {
   phy.groups <- groups[phy]
-  if (length(phy.groups) != 1 || is.null(C) || !nrow(newgv)) return(list())
+  if (length(phy.groups) != 1 || is.null(cov.mat) || !nrow(newgv)) return(list())
   obs.var <- groups[!phy]
   sp.new <- as.character(newgv[[phy.groups]])
   sp.lev <- as.character(lev[[phy.groups]])
   site_key <- function(d) if (length(obs.var)) pglmm_level_key(d, obs.var) else rep("", nrow(d))
-  ok.new <- !is.na(sp.new) & sp.new %in% rownames(C)
+  ok.new <- !is.na(sp.new) & sp.new %in% rownames(cov.mat)
   for (g in obs.var) ok.new <- ok.new & !is.na(newgv[[g]])
   key.lev <- site_key(lev)
   key.new <- site_key(newgv)
@@ -159,16 +159,16 @@ pglmm_blup_sets <- function(lev, groups, phy, newgv, C) {
   if (!length(sites)) return(list())
   rows <- split(which(ok.new), factor(key.new[ok.new], levels = sites))
   # (in the order of C: the same for all sites)
-  position <- match(sp.lev, rownames(C))
-  use <- which(key.lev %in% sites & !is.na(position))
-  use <- use[order(position[use])]
-  idx <- split(use, factor(key.lev[use], levels = sites))
+  position <- match(sp.lev, rownames(cov.mat))
+  use.rows <- which(key.lev %in% sites & !is.na(position))
+  use.rows <- use.rows[order(position[use.rows])]
+  idx <- split(use.rows, factor(key.lev[use.rows], levels = sites))
   some <- lengths(idx) > 0
   rows <- unname(rows[some])
   idx <- unname(idx[some])
   if (!length(idx)) return(list())
-  signature <- vapply(idx, function(i) paste(sp.lev[i], collapse = "\r"), "")
-  lapply(unname(split(seq_along(idx), match(signature, unique(signature)))), function(k) {
+  set.key <- vapply(idx, function(i) paste(sp.lev[i], collapse = "\r"), "")
+  lapply(unname(split(seq_along(idx), match(set.key, unique(set.key)))), function(k) {
     new.species <- unique(sp.new[unlist(rows[k])])
     list(species = sp.lev[idx[[k[1]]]], new.species = new.species, rows = rows[k], idx = idx[k],
          at = lapply(rows[k], function(i) match(sp.new[i], new.species)))
@@ -179,14 +179,14 @@ pglmm_blup_sets <- function(lev, groups, phy, newgv, C) {
 # predictions of the new ones (w, one column per new species), and the
 # covariance matrix of the new species given them (cov, on the scale of C), or with
 # var.only, its diagonal only (var)
-pglmm_blup_given <- function(set, C, var.only = FALSE) {
-  C.new <- C[set$species, set$new.species, drop = FALSE]
-  w <- unname(pglmm_solve_ginv(C[set$species, set$species, drop = FALSE], C.new))
+pglmm_blup_given <- function(set, cov.mat, var.only = FALSE) {
+  C.new <- cov.mat[set$species, set$new.species, drop = FALSE]
+  w <- unname(pglmm_solve_ginv(cov.mat[set$species, set$species, drop = FALSE], C.new))
   if (var.only) {
-    own.var <- C[cbind(match(set$new.species, rownames(C)), match(set$new.species, colnames(C)))]
+    own.var <- cov.mat[cbind(match(set$new.species, rownames(cov.mat)), match(set$new.species, colnames(cov.mat)))]
     return(list(w = w, var = pmax(own.var - unname(colSums(C.new * w)), 0)))
   }
-  cond.cov <- unname(C[set$new.species, set$new.species, drop = FALSE] - crossprod(C.new, w))
+  cond.cov <- unname(cov.mat[set$new.species, set$new.species, drop = FALSE] - crossprod(C.new, w))
   cond.cov <- (cond.cov + t(cond.cov)) / 2
   diag(cond.cov) <- pmax(diag(cond.cov), 0)
   list(w = w, cov = cond.cov)
