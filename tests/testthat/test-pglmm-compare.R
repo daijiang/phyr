@@ -367,6 +367,9 @@ test_that("augment(), model.matrix() and weights() follow the rows of the data",
   check <- function(m, rows) {
     a <- augment(m)
     expect_equal(a$y, a$.fitted + a$.resid)
+    # (the species, in the column species as d has a column sp)
+    expect_equal(a$species, rownames(d)[rows])
+    a$species <- NULL
     expect_equal(a, augment(m, data = d[rows, ])[names(a)], ignore_attr = TRUE)
     expect_equal(rownames(model.frame(m)), rownames(d)[rows])
     X <- model.matrix(m)

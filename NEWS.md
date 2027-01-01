@@ -21,6 +21,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Changes in results
 
+* `marginaleffects` and other packages that use `insight::get_data()` work with `pglmm_compare()` models whose data have a column `sp`.
 * `pglmm_matrix_structure()` works with `cpp = FALSE` and with nested terms only.
 * `pglmm_plot_ranef()` and `plot_data()` work with one site or one species.
 * `confint()` of models with a covariate named as a variance (e.g. `residual`) gave the interval of one of them for both.

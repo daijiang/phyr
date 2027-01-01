@@ -457,12 +457,15 @@ simulate.pglmm_compare <- function(object, nsim = 1, seed = NULL, ...) {
   out
 }
 
+# The column of the species in the data of a pglmm_compare() fit: "sp", or another name when the
+# data given have a column sp (pglmm_compare_sp_var())
+pglmm_sp_var <- function(object) if (is.null(object$sp_var)) "sp" else object$sp_var
+
 # newdata of pglmm_compare() fits: the species of the rows (the grouping
 # variable of the phylogenetic term) from the row names, if not given
 pglmm_compare_newdata <- function(object, newdata) {
   newdata <- as.data.frame(newdata)
-  v <- object$sp_var
-  if (is.null(v)) v <- "sp"
+  v <- pglmm_sp_var(object)
   if (v %nin% names(newdata)) newdata[[v]] <- rownames(newdata)
   newdata
 }
@@ -500,7 +503,7 @@ weights.pglmm_compare <- function(object, ...) {
 # the fit), in the order of the rows of the data, named by species (vectors)
 # or with the species as row names (matrices and data frames)
 pglmm_compare_reorder <- function(object, x) {
-  sp <- as.character(object$data[[if (is.null(object$sp_var)) "sp" else object$sp_var]])
+  sp <- as.character(object$data[[pglmm_sp_var(object)]])
   n <- if (is.null(dim(x))) length(x) else nrow(x)
   if (is.null(sp) || length(sp) != n) return(x)
   idx <- if (is.null(object$sp_order)) seq_len(n) else match(object$sp_order, sp)

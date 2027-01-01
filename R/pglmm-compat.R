@@ -430,7 +430,9 @@ makeArgs.communityPGLMM <- function(obj, termNames, opt, ...) {
 # and glmmTMB models: sp for 1|sp__, sp:site for 1|sp__@site (pglmm_compare():
 # the implicit term 1|sp__ of the species)
 pglmm_insight_random <- function(x) {
-  if (inherits(x, "pglmm_compare")) return(list(~ 1 | sp))
+  if (inherits(x, "pglmm_compare")) {
+    return(list(stats::as.formula(call("~", call("|", 1, as.name(pglmm_sp_var(x)))), env = globalenv())))
+  }
   bars <- reformulas::findbars(formula(x))
   unique(lapply(bars, function(b) {
     group.names <- gsub("__", "", deparse1(b[[3]]), fixed = TRUE)
