@@ -525,6 +525,16 @@ pglmm_bayes_unscale <- function(out, s, n, n.flat) {
 
   # the densities of the observations
   out$mlik <- out$mlik - (n - n.flat) * log(s)
+  # the log-gamma priors of precisions (INLA's default for the residual one), almost flat in the
+  # precision: given for the response divided by s, their densities are s^2 times (per unit of
+  # shape) those of the same priors in the units of the response. As s depends on the fixed
+  # effects, the marginal likelihoods of two models could differ by log(100) from this
+  # alone: they are those with the priors in the units of the response
+  hyper <- c(lapply(out$all.hyper$family, `[[`, "hyper"), lapply(out$all.hyper$random, `[[`, "hyper"))
+  shape <- vapply(unlist(hyper, recursive = FALSE), function(h) {
+    if (identical(as.character(h$short.name), "prec") && identical(as.character(h$prior), "loggamma") && !isTRUE(as.logical(h$fixed))) h$param[1] else 0
+  }, 1)
+  out$mlik <- out$mlik - 2 * sum(shape) * log(s)
   for (k in c("dic", "mean.deviance", "deviance.mean", "family.dic")) {
     if (!is.null(out$dic[[k]])) out$dic[[k]] <- out$dic[[k]] + 2 * n * log(s)
   }

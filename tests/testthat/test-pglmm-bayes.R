@@ -476,3 +476,21 @@ test_that("bayes_options$control.fixed: the priors of the fixed effects by name,
   expect_equal(unname(coef(m)), ref$summary.fixed$mean, tolerance = 0.01)
   expect_equal(as.vector(m$B.se), ref$summary.fixed$sd, tolerance = 0.02)
 })
+
+test_that("bayes = TRUE: differences of marginal likelihoods do not depend on the units of the response", {
+  skip_if_no_inla()
+  skip_long_on_cran()
+  set.seed(10)
+  d <- data.frame(g = gl(20, 6), x = rnorm(120))
+  d$y0 <- 0.35 * d$x + rnorm(20, 0, 0.3)[d$g] + rnorm(120)
+  # (the residual sd of the two models on both sides of a limit between two scales of the response given to INLA)
+  limit <- sqrt(10) / sqrt(sigma(lm(y0 ~ x, d)) * sigma(lm(y0 ~ 1, d)))
+  logLik.of <- function(f, k, ...) {
+    d$y <- d$y0 * k
+    qpglmm(f, d, bayes = TRUE, bayes_options = list(num.threads = "1:1"), ...)$logLik
+  }
+  for (prior in c("pc.prior.auto", "inla.default")) {
+    ll <- vapply(c(1, limit), function(k) c(logLik.of(y ~ x + (1 | g), k, prior = prior), logLik.of(y ~ 1 + (1 | g), k, prior = prior)), c(0, 0))
+    expect_lt(abs(diff(ll[1, ] - ll[2, ])), 0.05)
+  }
+})
