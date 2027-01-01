@@ -245,6 +245,13 @@ pglmm_check_obs_terms <- function(terms, data, formula, family, stop.all = FALSE
   invisible(out)
 }
 
+# A formula without a response (~ x), which gave unclear errors
+pglmm_check_two_sided <- function(formula) {
+  if (inherits(formula, "formula") && length(formula) == 2) {
+    phyr_abort("The formula has no response: it should be e.g. y ", deparse1(formula), ".")
+  }
+}
+
 # The formula without the random terms named drop (as the names of the terms
 # of pglmm_parse_re(), e.g. "1|sp@site")
 pglmm_drop_terms <- function(formula, drop) {

@@ -56,6 +56,9 @@ pglmm_re_list_prepare <- function(formula, data, random.effects, na.action = "om
     len <- length(re.i)
     if (len == 3 || len == 4) {
       re.i[[1]] <- rows(re.i[[1]], i)
+      if (is.numeric(re.i[[1]]) && anyNA(re.i[[1]])) {
+        phyr_abort("the covariate of random.effects[[", i, "]] has missing values: leave out these rows of the data.")
+      }
       re.i[[2]] <- rows(as_factor(re.i[[2]]), i)
       if (len == 4) re.i[[4]] <- rows(as_factor(re.i[[4]]), i)
       covar <- re.i[[3]]
@@ -69,6 +72,10 @@ pglmm_re_list_prepare <- function(formula, data, random.effects, na.action = "om
         phyr_abort("the covariance matrix of random.effects[[", i, "]] should have one row and column ",
                    "per level of its grouping variable (", length(lev), ").")
       }
+      # (names of the rows only, or of the columns only)
+      if (is.null(colnames(covar))) colnames(covar) <- rownames(covar)
+      if (is.null(rownames(covar))) rownames(covar) <- colnames(covar)
+      re.i[[3]] <- covar
       rnames <- rownames(covar)
       if (!is.null(rnames)) {
         if (!identical(rnames, colnames(covar))) {

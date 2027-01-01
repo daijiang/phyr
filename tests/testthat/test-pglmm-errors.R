@@ -736,3 +736,24 @@ test_that("smooth terms of mgcv: an error that suggests ns(), which works", {
   m <- qpglmm(y ~ splines::ns(x, 3) + (1 | sp__), data = d, cov_ranef = list(sp = p$phy))
   expect_equal(predict(m, newdata = d[1:4, ]), predict(m)[1:4, , drop = FALSE], tolerance = 1e-8, ignore_attr = TRUE)
 })
+
+test_that("clear errors: formulas without a response, missing covariates of random.effects", {
+  set.seed(1)
+  phy <- ape::rcoal(20)
+  d <- data.frame(x = rnorm(20), y = rnorm(20), g = gl(5, 4), row.names = phy$tip.label)
+  expect_error(pglmm(~ x + (1 | g), data = d), "no response")
+  expect_error(pglmm_compare(~ x, data = d, phy = phy), "no response")
+  z <- replace(d$x, 2, NA)
+  expect_error(pglmm(y ~ x, data = d, random.effects = list(list(z, g = d$g, covar = diag(5)))), "missing values")
+  # a covariance matrix with the names of its rows only
+  V <- diag(5) + 0.2
+  ref <- qpglmm(y ~ x, data = d, random.effects = list(list(1, g = d$g, covar = V)))
+  rownames(V) <- 1:5
+  expect_equal(qpglmm(y ~ x, data = d, random.effects = list(list(1, g = d$g, covar = V)))$logLik, ref$logLik)
+})
+
+test_that("rm_sp_noobs() and rm_site_noobs() keep the species and sites with missing values", {
+  m <- rbind(a = c(s1 = NA, s2 = 0, s3 = 1), b = c(0, 0, 2), c = 0)
+  expect_equal(colnames(rm_sp_noobs(m)), c("s1", "s3"))
+  expect_equal(rownames(rm_site_noobs(m)), c("a", "b"))
+})

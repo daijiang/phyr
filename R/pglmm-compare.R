@@ -261,6 +261,7 @@ pglmm_compare <- function(formula, family = "gaussian", data = list(), phy, REML
   # a formula given as a string, in the environment of the call (before the
   # check of its random terms, which findbars() does not find in a string)
   if (is.character(formula) && length(formula) == 1) formula <- stats::as.formula(formula, env = parent.frame())
+  pglmm_check_two_sided(formula)
   if (!is.null(reformulas::findbars(formula))) {
     phyr_abort("The formula of pglmm_compare() has fixed effects only: the phylogenetic random term ",
                "is added automatically. Use pglmm() for models with other random terms.")

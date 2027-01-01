@@ -495,7 +495,7 @@ pglmm_call_maxit <- function(object) {
   if (is.null(env)) env <- parent.frame()
   maxit <- if (!is.null(object$call$maxit)) object$call$maxit else object$call$control
   maxit <- eval(maxit, env)
-  if (is.list(maxit)) maxit <- maxit$maxit
+  if (is.list(maxit)) maxit <- maxit[["maxit"]] # (not maxit.pql)
   if (is.null(maxit)) pglmm_control()$maxit else maxit
 }
 

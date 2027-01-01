@@ -29,10 +29,12 @@ utils::globalVariables(c("effect_type", "lower", "upper", "key",
 #' @export
 #' @return  A site by species data frame.
 rm_sp_noobs = function(df, warn = FALSE) {
-  if (any(colSums(df) == 0)) {
+  # (not those with missing values, whose observations are not known)
+  empty <- colSums(df) %in% 0
+  if (any(empty)) {
     if(warn)
       warning("Removing species that do not appear in any site", immediate. = TRUE, call. = FALSE)
-    df = df[, -which(colSums(df) == 0), drop = FALSE]
+    df = df[, !empty, drop = FALSE]
   }
   df
 }
@@ -52,10 +54,11 @@ rm_sp_noobs = function(df, warn = FALSE) {
 #' @export
 #' @return  A site by species data frame.
 rm_site_noobs = function(df, warn = FALSE) {
-  if (any(rowSums(df) == 0)) {
+  empty <- rowSums(df) %in% 0
+  if (any(empty)) {
     if(warn)
       warning("Removing sites that have no species", immediate. = TRUE, call. = FALSE)
-    df = df[-which(rowSums(df) == 0), , drop = FALSE]
+    df = df[!empty, , drop = FALSE]
   }
   df
 }

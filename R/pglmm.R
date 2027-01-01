@@ -1095,6 +1095,7 @@ pglmm <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
   if (is.character(ziformula) && length(ziformula) == 1) {
     ziformula <- stats::as.formula(ziformula, env = parent.frame())
   }
+  pglmm_check_two_sided(formula)
   # without data, the variables of the formula (and of the ziformula) are
   # taken from its environment, as lm() and lme4 do (also with random.effects,
   # whose elements then have one value per element of the response)
