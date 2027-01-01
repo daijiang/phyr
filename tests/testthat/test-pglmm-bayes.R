@@ -24,7 +24,9 @@ test_that("the priors of the fixed effects do not shrink them, whatever the unit
   # priors given in bayes_options are kept
   m <- fit_bayes(y ~ xs + yr + (1 | sp__), s,
                  bayes_options = list(num.threads = "1:1", control.fixed = list(prec = 0.001)))
-  expect_equal(m$inla.model$.args$control.fixed$prec, 0.001)
+  # (not the intercept, as in INLA)
+  prec <- unlist(m$inla.model$.args$control.fixed$prec)
+  expect_equal(unname(prec), ifelse(names(coef(m)) == "(Intercept)", 0, 0.001))
   expect_lt(abs(m$B[2]), 1000)
 })
 
@@ -444,4 +446,33 @@ test_that("bayes = TRUE: nested slopes have one value per combination with repea
   }
   m <- fit(y ~ x + (1 | sp__@site__), cov_ranef = cr, sparse = FALSE)
   expect_equal(unname(m$s2n), unname(fit(y ~ x + (1 | both), sparse = FALSE)$s2r), tolerance = 1e-2)
+})
+
+test_that("bayes_options$control.fixed: the priors of the fixed effects by name, as INLA", {
+  X <- cbind(`(Intercept)` = 1, x = rnorm(5), `poly(z, 2)1` = rnorm(5))
+  prior <- function(...) {
+    cf <- pglmm_bayes_control_fixed(list(...), X, c(0, 0.1, 0.2))
+    expect_identical(names(cf$prec), paste0("inla_X", 1:3))
+    list(mean = unlist(cf$mean, use.names = FALSE), prec = unlist(cf$prec, use.names = FALSE))
+  }
+  expect_equal(prior(), list(mean = 0, prec = c(0, 0.1, 0.2)))
+  # one value: all but the intercept
+  expect_equal(prior(prec = 2, mean = 1), list(mean = c(0, 1, 1), prec = c(0, 2, 2)))
+  expect_equal(prior(prec.intercept = 3, mean.intercept = 4), list(mean = c(4, 0, 0), prec = c(3, 0.1, 0.2)))
+  expect_equal(prior(prec = list(x = 5))$prec, c(0, 5, 0.2))
+  expect_equal(prior(prec = list(`poly(z, 2)1` = 5, default = 7))$prec, c(0, 7, 5))
+  expect_equal(prior(prec = list(inla_X2 = 5))$prec, c(0, 5, 0.2))
+  expect_error(prior(prec = list(w = 5)), "not w")
+  expect_error(prior(prec = 1:3), "one number")
+
+  skip_if_no_inla()
+  set.seed(9)
+  d <- data.frame(g = gl(20, 6), x = rnorm(120), z = rnorm(120))
+  d$y <- 3 + d$x + rnorm(20)[d$g] + rnorm(120)
+  cf <- list(mean = list(x = 2, default = 0), prec = list(x = 100, default = 20), mean.intercept = 2, prec.intercept = 50)
+  m <- qpglmm(y ~ x + z + (1 | g), d, bayes = TRUE, prior = "inla.default",
+              bayes_options = list(control.fixed = cf, num.threads = "1:1"))
+  ref <- INLA::inla(y ~ x + z + f(g, model = "iid"), data = d, control.fixed = cf, num.threads = "1:1")
+  expect_equal(unname(coef(m)), ref$summary.fixed$mean, tolerance = 0.01)
+  expect_equal(as.vector(m$B.se), ref$summary.fixed$sd, tolerance = 0.02)
 })

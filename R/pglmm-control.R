@@ -137,7 +137,9 @@
 #'   square of the response for gaussian models and 1 (the scale of the link function) for the other
 #'   families; this is flat compared with any plausible effect, whatever the units of the covariates,
 #'   but proper, so that marginal likelihoods of models with different fixed effects can be compared.
-#'   \code{control.fixed = list(prec = , prec.intercept = )} sets other precisions. For
+#'   \code{control.fixed = list(prec = , prec.intercept = )} sets other precisions
+#'   (as in INLA: \code{prec} for all the fixed effects but the intercept, or a list with their names, e.g.
+#'   \code{prec = list(x = 1, default = 0.01)}; \code{mean} and \code{mean.intercept} are their means). For
 #'   zero-inflated models with \code{repulsion}, \code{control.inla = list(cmin = 0)} is set
 #'   unless \code{control.inla$cmin} is given (see \code{ML.init}).
 #' @param posterior.sample Logical (default \code{TRUE}). Only used when \code{bayes = TRUE}. When

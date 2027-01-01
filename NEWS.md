@@ -21,6 +21,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Changes in results
 
+* Models with `bayes = TRUE` and `bayes_options = list(control.fixed = )`: `prec` and `mean` given as one value are not applied to the intercept, as in INLA, those given by the names of the fixed effects and for the intercept (`prec.intercept`, `mean.intercept`) are used (they were ignored), and unknown names are an error.
 * Nested random slopes with `bayes = TRUE`, e.g. `(x | sp@site)`, had one slope per observation instead of one per combination of levels with repeated observations, and `(x | sp__@site)` stopped then, as did `(1 | sp__@site__)` with `sparse = FALSE`. `(x | sp__:site)` is the same as `(x | sp__@site)`.
 * Models with names with spaces and a random term with one level per observation, which is dropped, can be fitted.
 * Terms of a phylogeny nested with times or a mesh (e.g. `(1 | sp__@year__)`) with a phylogeny that is not ultrametric: the standard errors of the predictions at unknown times or sites used the same variance for all the species. `simulate(newdata = )` draws values for new species of the phylogeny in these terms, which was an error.

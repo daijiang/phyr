@@ -893,11 +893,7 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
   # INLA (inla_X1, ...; the intercept is one of them)
   fixed.prec <- pglmm_bayes_fixed_prec(X, Y, base_family)
   names(fixed.prec) <- paste0("inla_X", seq_len(p))
-  # (exact names: $prec would match prec.intercept)
-  ctrl.fixed <- argus$control.fixed
-  if (is.null(ctrl.fixed)) ctrl.fixed <- list()
-  if (is.null(ctrl.fixed[["prec.intercept", exact = TRUE]])) ctrl.fixed$prec.intercept <- 0
-  if (is.null(ctrl.fixed[["prec", exact = TRUE]])) ctrl.fixed[["prec"]] <- as.list(fixed.prec)
+  ctrl.fixed <- pglmm_bayes_control_fixed(argus$control.fixed, X, fixed.prec)
   if (is.null(ctrl.fixed[["correlation.matrix", exact = TRUE]])) ctrl.fixed$correlation.matrix <- TRUE
   argus$control.fixed <- ctrl.fixed
 
@@ -1132,6 +1128,52 @@ pglmm_bayes_fixed_prec <- function(X, Y, family) {
   if (!is.finite(s) || s <= 0) s <- 1
   sd.x <- apply(X, 2, stats::sd, na.rm = TRUE)
   stats::setNames(ifelse(sd.x > 0, (sd.x / (100 * s))^2, 0), colnames(X))
+}
+
+# control.fixed of INLA from that of bayes_options (given), for the columns of X, which are the
+# variables inla_X1, inla_X2, ... of the model given to INLA, without an intercept of its own: as
+# in INLA, mean and prec are one value for all the fixed effects but the intercept, or a
+# list with the names of the columns of X (and default), and mean.intercept and
+# prec.intercept those of the intercept. fixed.prec: the default precisions
+# (pglmm_bayes_fixed_prec())
+pglmm_bayes_control_fixed <- function(given, X, fixed.prec) {
+  out <- if (is.null(given)) list() else as.list(given)
+  p <- ncol(X)
+  inla.names <- paste0("inla_X", seq_len(p))
+  X.names <- if (is.null(colnames(X))) inla.names else colnames(X)
+  is.intercept <- X.names == "(Intercept)"
+  for (k in c("mean", "prec")) {
+    k.intercept <- paste0(k, ".intercept")
+    value <- if (k == "mean") rep(0, p) else unname(fixed.prec)
+    # (exact names: $prec would match prec.intercept)
+    v <- out[[k, exact = TRUE]]
+    if (is.list(v) || length(names(v))) {
+      v <- as.list(v)
+      # (the default applies to the effects that are not named)
+      if (!is.null(v$default)) value[!is.intercept] <- v$default
+      v$default <- NULL
+      at <- match(names(v), X.names)
+      at[is.na(at)] <- match(names(v), inla.names)[is.na(at)]
+      if (length(v) && (is.null(names(v)) || anyNA(at))) {
+        phyr_abort("bayes_options$control.fixed$", k, " should have the names of fixed effects (",
+                   paste(X.names, collapse = ", "), ") or default", if (!is.null(names(v))) {
+                     paste0(", not ", paste(names(v)[is.na(at)], collapse = ", "))
+                   }, ".")
+      }
+      value[at] <- as.numeric(unlist(v))
+    } else if (!is.null(v)) {
+      if (!is.numeric(v) || length(v) != 1) {
+        phyr_abort("bayes_options$control.fixed$", k, " should be one number, or a list with the names of fixed effects.")
+      }
+      value[!is.intercept] <- v
+    }
+    v.intercept <- out[[k.intercept, exact = TRUE]]
+    if (!is.null(v.intercept)) value[is.intercept] <- v.intercept
+    out[[k]] <- if (k == "mean" && all(value == 0)) 0 else stats::setNames(as.list(value), inla.names)
+    # (no intercept of INLA: not used)
+    out[[k.intercept]] <- 0
+  }
+  out
 }
 
 # The root mean square of the covariate of a random term (its weights, or the
