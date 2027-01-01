@@ -35,6 +35,13 @@ standardized matrix: with the default \code{standardize_cov = "diag"} of
 of other terms; with \code{"det"} or \code{"none"}, multiply them by \code{scale_factors} of
 the fitted model first (see the Details of \code{\link[=pglmm]{pglmm()}}).
 }
+\details{
+For models fitted by maximum likelihood (\code{REML = FALSE}, the default), a note
+gives the grouping variables with few levels: less than 10, or less than 30
+species for phylogenetic terms (less than 100 for \code{\link[=pglmm_compare]{pglmm_compare()}}, with one value
+per species). Their variances are underestimated, by more than
+about 10\% compared with \code{REML = TRUE} in simulations.
+}
 \examples{
 # community data: abundance of each species at each site
 dat <- data.frame(

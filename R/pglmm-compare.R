@@ -600,6 +600,7 @@ pglmm_compare_print_summary <- function(x, digits) {
   row.names(w) <- re.names
   print(w, digits = digits)
   pglmm_print_nobs(x, "Number of species", groups = FALSE)
+  pglmm_print_ml_note(x)
 
   if (!is.null(x$LRT)) {
     cat("\nTest of phylogenetic signal (H0: s2 = 0, ",

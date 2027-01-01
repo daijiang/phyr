@@ -675,3 +675,32 @@ test_that("update() replaces and removes the argument offset", {
   same(quiet(update(k, offset = p)), quiet(pglmm_compare(y ~ x, data = e, phy = phy, offset = p)))
   same(quiet(update(k, offset = NULL)), quiet(pglmm_compare(y ~ x, data = e, phy = phy)))
 })
+
+test_that("the summaries of ML fits have a note about variances with few levels", {
+  set.seed(4)
+  phy <- ape::rcoal(20, tip.label = paste0("sp", 1:20))
+  d <- expand.grid(sp = phy$tip.label, site = paste0("site", 1:12))
+  d$block <- rep(letters[1:6], each = 40)
+  d$x <- rnorm(240)
+  d$y <- rnorm(20)[d$sp] + rnorm(12)[d$site] + rnorm(240)
+  few <- function(form, ...) pglmm_few_levels(qpglmm(form, d, ...))
+  phylo <- list(sp = phy)
+  expect_length(few(y ~ x + (1 | sp) + (1 | site)), 0)
+  expect_equal(few(y ~ x + (1 | sp) + (1 | block)), c(block = 6))
+  # (phylogenetic terms: less than 30 species)
+  expect_equal(few(y ~ x + (1 | sp__) + (1 | block), cov_ranef = phylo), c(sp = 20, block = 6))
+  expect_length(few(y ~ x + (1 | sp) + (1 | sp__@site), cov_ranef = phylo), 0)
+  # (autocorrelated terms: as independent terms)
+  d$year <- rep(2001:2012, each = 20)
+  expect_length(few(y ~ x + (1 | year__), cov_ranef = list(year = pglmm_ar1())), 0)
+  ml <- qpglmm(y ~ x + (1 | sp) + (1 | block), d)
+  expect_output(print(ml), "few levels (block, 6):\n use REML = TRUE", fixed = TRUE)
+  expect_output(print(summary(ml)), "few levels (block, 6)", fixed = TRUE)
+  expect_no_match(capture.output(print(update(ml, REML = TRUE))), "few levels")
+  # pglmm_compare(): the number of species
+  one <- d[1:20, ]
+  rownames(one) <- one$sp
+  compare <- quiet(pglmm_compare(y ~ x, data = one, phy = phy))
+  expect_output(print(compare), "few levels (species, 20)", fixed = TRUE)
+  expect_length(pglmm_few_levels(quiet(pglmm_compare(y ~ x, data = one, phy = phy, REML = TRUE))), 0)
+})

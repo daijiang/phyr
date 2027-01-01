@@ -1556,6 +1556,12 @@ VarCorr.communityPGLMM <- function(x, sigma = 1, ...) {
 #' of other terms; with `"det"` or `"none"`, multiply them by `scale_factors` of
 #' the fitted model first (see the Details of [pglmm()]).
 #'
+#' For models fitted by maximum likelihood (`REML = FALSE`, the default), a note
+#' gives the grouping variables with few levels: less than 10, or less than 30
+#' species for phylogenetic terms (less than 100 for [pglmm_compare()], with one value
+#' per species). Their variances are underestimated, by more than
+#' about 10% compared with `REML = TRUE` in simulations.
+#'
 #' @example inst/examples/pglmm-fit.R
 #' @examples
 #' summary(fit)
@@ -1598,6 +1604,41 @@ pglmm_print_nobs <- function(x, label = "Number of observations", groups = TRUE)
   cat("\n", label, ": ", nobs(x),
       if (length(group.parts)) paste0("; groups: ", paste(group.parts, lv, sep = ", ", collapse = "; ")),
       "\n", sep = "")
+}
+
+# The grouping variables with few levels of a fit by maximum likelihood, whose
+# variances are then too small (named numbers of levels; empty for REML fits
+# and bayes = TRUE). In simulations, the variances were over 10% smaller than
+# those of REML with less than 10 levels, and with less than about 30 species
+# for phylogenetic terms; with one value per species (pglmm_compare()), 5 to 17%
+# smaller with 100 species. Nested terms, whose levels are combinations, are
+# not considered.
+pglmm_few_levels <- function(x) {
+  if (pglmm_is_bayes(x) || isTRUE(x$REML)) return(integer(0))
+  if (inherits(x, "pglmm_compare")) {
+    n.species <- nobs(x)
+    return(if (n.species < 100) c(species = n.species) else integer(0))
+  }
+  autocorrelated <- names(c(x$spatial$range, x$spatial$rho))
+  few <- integer(0)
+  for (term.name in names(x$re_terms)) {
+    re.term <- x$re_terms[[term.name]]
+    group <- re.term$group
+    if (length(group) != 1 || group %nin% names(x$data)) next
+    n.levels <- length(unique(stats::na.omit(x$data[[group]])))
+    limit <- if (isTRUE(re.term$phy) && term.name %nin% autocorrelated) 30 else 10
+    if (n.levels < limit) few[group] <- n.levels
+  }
+  few
+}
+
+# The note about them in the printed summaries
+pglmm_print_ml_note <- function(x) {
+  few <- pglmm_few_levels(x)
+  if (length(few)) {
+    cat("(maximum likelihood underestimates variances with few levels (", paste(names(few), few, sep = ", ", collapse = "; "),
+        "):\n use REML = TRUE if they are of interest)\n", sep = "")
+  }
 }
 
 # The printed summary of a fitted model (summary() and print())
@@ -1647,6 +1688,7 @@ pglmm_print_summary <- function(x, digits) {
     if (!is.null(het)) pglmm_print_heterogeneity(het, digits)
   }
   pglmm_print_nobs(x)
+  pglmm_print_ml_note(x)
 
   cat("\nFixed effects:\n")
   fixed.table <- fixef.communityPGLMM(x)
