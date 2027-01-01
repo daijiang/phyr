@@ -108,6 +108,8 @@ numeric columns of <code>data</code>.</p>
 <p>Non-linear effects of a covariate are fixed effects such as <code>poly(x, 2)</code> or
 <code>splines::ns(x, 3)</code> (a natural spline); the smooth terms <code>s(x)</code> of mgcv are not
 available.</p>
+<p>Nested random slopes, e.g. <code>(x|sp@site)</code> and <code>(x|sp__@site)</code>, are only available with
+<code>bayes = TRUE</code>.</p>
 <p>Grouping factors are columns of <code>data</code>. Their interactions as in <code>lme4</code>,
 e.g. <code>(1|sp:site)</code>, are fitted as the nested terms <code>(1|sp@site)</code>, and
 <code>(1|site/sp)</code> as <code>(1|site) + (1|sp@site)</code>. With more than two grouping

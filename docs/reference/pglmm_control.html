@@ -241,7 +241,8 @@ when doing a Bayesian PGLMM? Ignored if <code>bayes = FALSE</code>.</p></dd>
 names correspond to parameters in the <code>inla</code> function. One special option is <code>diagonal</code>: if an
 element in the list is named <code>diagonal</code>, INLA adds its value to the diagonal of every random-effects
 precision matrix, which can help with numerical stability when the model is ill-conditioned (try
-<code>list(diagonal = 1e-4)</code> if you see many warnings). To use multiple CPU cores, pass
+<code>list(diagonal = 1e-4)</code> if you see many warnings; it is not used for the terms with a phylogeny of
+<code>sparse_method = "flow"</code>). To use multiple CPU cores, pass
 <code>list(num.threads = 4)</code> (or however many cores are available); this is often the single most
 effective way to speed up INLA. Any <code>control.compute</code> entries supplied here override the defaults
 set by <code>posterior.sample</code> and <code>return.fitted.marginals</code>. The priors of the fixed effects
@@ -250,7 +251,9 @@ the model matrix with a standard deviation of \(100 s / sd(x_j)\), with \(s\) th
 square of the response for gaussian models and 1 (the scale of the link function) for the other
 families; this is flat compared with any plausible effect, whatever the units of the covariates,
 but proper, so that marginal likelihoods of models with different fixed effects can be compared.
-<code>control.fixed = list(prec = , prec.intercept = )</code> sets other precisions. For
+<code>control.fixed = list(prec = , prec.intercept = )</code> sets other precisions
+(as in INLA: <code>prec</code> for all the fixed effects but the intercept, or a list with their names, e.g.
+<code>prec = list(x = 1, default = 0.01)</code>; <code>mean</code> and <code>mean.intercept</code> are their means). For
 zero-inflated models with <code>repulsion</code>, <code>control.inla = list(cmin = 0)</code> is set
 unless <code>control.inla$cmin</code> is given (see <code>ML.init</code>).</p></dd>
 

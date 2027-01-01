@@ -207,20 +207,25 @@ pglmm_control(
   `diagonal`, INLA adds its value to the diagonal of every
   random-effects precision matrix, which can help with numerical
   stability when the model is ill-conditioned (try
-  `list(diagonal = 1e-4)` if you see many warnings). To use multiple CPU
-  cores, pass `list(num.threads = 4)` (or however many cores are
-  available); this is often the single most effective way to speed up
-  INLA. Any `control.compute` entries supplied here override the
-  defaults set by `posterior.sample` and `return.fitted.marginals`. The
-  priors of the fixed effects (`control.fixed`) are normal: flat for the
-  intercept, and for each other column \\x_j\\ of the model matrix with
-  a standard deviation of \\100 s / sd(x_j)\\, with \\s\\ the root mean
-  square of the response for gaussian models and 1 (the scale of the
-  link function) for the other families; this is flat compared with any
-  plausible effect, whatever the units of the covariates, but proper, so
-  that marginal likelihoods of models with different fixed effects can
-  be compared. `control.fixed = list(prec = , prec.intercept = )` sets
-  other precisions. For zero-inflated models with `repulsion`,
+  `list(diagonal = 1e-4)` if you see many warnings; it is not used for
+  the terms with a phylogeny of `sparse_method = "flow"`). To use
+  multiple CPU cores, pass `list(num.threads = 4)` (or however many
+  cores are available); this is often the single most effective way to
+  speed up INLA. Any `control.compute` entries supplied here override
+  the defaults set by `posterior.sample` and `return.fitted.marginals`.
+  The priors of the fixed effects (`control.fixed`) are normal: flat for
+  the intercept, and for each other column \\x_j\\ of the model matrix
+  with a standard deviation of \\100 s / sd(x_j)\\, with \\s\\ the root
+  mean square of the response for gaussian models and 1 (the scale of
+  the link function) for the other families; this is flat compared with
+  any plausible effect, whatever the units of the covariates, but
+  proper, so that marginal likelihoods of models with different fixed
+  effects can be compared.
+  `control.fixed = list(prec = , prec.intercept = )` sets other
+  precisions (as in INLA: `prec` for all the fixed effects but the
+  intercept, or a list with their names, e.g.
+  `prec = list(x = 1, default = 0.01)`; `mean` and `mean.intercept` are
+  their means). For zero-inflated models with `repulsion`,
   `control.inla = list(cmin = 0)` is set unless `control.inla$cmin` is
   given (see `ML.init`).
 

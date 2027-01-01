@@ -102,6 +102,91 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Changes in results
 
+- Clear errors for formulas without a response and for missing values in
+  the covariates of `random.effects`, whose covariance matrices can have
+  names for their rows only.
+  [`rm_sp_noobs()`](https://daijiang.github.io/phyr/reference/rm_sp_noobs.md)
+  and
+  [`rm_site_noobs()`](https://daijiang.github.io/phyr/reference/rm_site_noobs.md)
+  work with missing values.
+- `bayes_options = list(diagonal = )`: the marginal log-likelihood was
+  wrong, and so was the variance of phylogenetic terms with
+  `sparse_method = "flow"`.
+- The marginal log-likelihoods of gaussian models with `bayes = TRUE`
+  could have an error of `log(100)` in comparisons of models with
+  different fixed effects, as the scale of the response given to INLA
+  depends on them.
+- Models with `bayes = TRUE` and
+  `bayes_options = list(control.fixed = )`: `prec` and `mean` given as
+  one value are not applied to the intercept, as in INLA, those given by
+  the names of the fixed effects and for the intercept
+  (`prec.intercept`, `mean.intercept`) are used (they were ignored), and
+  unknown names are an error.
+- Nested random slopes with `bayes = TRUE`, e.g. `(x | sp@site)`, had
+  one slope per observation instead of one per combination of levels
+  with repeated observations, and `(x | sp__@site)` stopped then, as did
+  `(1 | sp__@site__)` with `sparse = FALSE`. `(x | sp__:site)` is the
+  same as `(x | sp__@site)`.
+- Models with names with spaces and a random term with one level per
+  observation, which is dropped, can be fitted.
+- Terms of a phylogeny nested with times or a mesh
+  (e.g. `(1 | sp__@year__)`) with a phylogeny that is not ultrametric:
+  the standard errors of the predictions at unknown times or sites used
+  the same variance for all the species. `simulate(newdata = )` draws
+  values for new species of the phylogeny in these terms, which was an
+  error.
+- `predict(gaussian.pred = "tip_rm", se.fit = TRUE)` is an error: it
+  gave the standard errors of the ordinary predictions with the
+  leave-one-out ones. With `allow.new.levels = TRUE`, a missing level of
+  a grouping variable has the standard error of a new level instead of
+  `NA`.
+- [`df.residual()`](https://rdrr.io/r/stats/df.residual.html) of models
+  with `bayes = TRUE` counts the estimated correlations, ranges and
+  `rho`, as with `bayes = FALSE`.
+- [`MuMIn::dredge()`](https://rdrr.io/pkg/MuMIn/man/dredge.html) of
+  models with the argument `offset` fitted each model twice, which
+  halved the model weights.
+- [`ggeffects::ggpredict()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)
+  of models of `log(y)` and other transformed responses gives
+  predictions on the scale of `y`, as with glmmTMB.
+- `marginaleffects` and other packages that use
+  [`insight::get_data()`](https://easystats.github.io/insight/reference/get_data.html)
+  work with
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
+  models whose data have a column `sp`.
+- [`pglmm_matrix_structure()`](https://daijiang.github.io/phyr/reference/pglmm-matrix-structure.md)
+  works with `cpp = FALSE` and with nested terms only.
+- [`pglmm_plot_ranef()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md)
+  and
+  [`plot_data()`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
+  work with one site or one species.
+- [`confint()`](https://rdrr.io/r/stats/confint.html) of models with a
+  covariate named as a variance (e.g. `residual`) gave the interval of
+  one of them for both.
+- `pglmm_ar1(~ year, data, group)` with `year` a factor used the codes
+  of its levels (1, 2, 3, …) instead of the years, so that gaps between
+  years were ignored.
+- Deviance residuals of zero-inflated, ordered beta and beta models
+  could have the wrong sign for responses between the mean of the
+  response and the mean of the saturated model (e.g. counts between
+  `(1 - zi) * mu` and `mu`).
+- Models of `family = "betabinomial"` with numbers of trials that are
+  not exact integers because of rounding errors (e.g. `0.29 * 100`,
+  which is slightly below 29) had a wrong log-likelihood. Such numbers
+  are rounded, and other numbers of trials that are not integers are an
+  error for all the binomial families. Factor responses work with
+  zero-inflated binomial models.
+- [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
+  with species separated by very short branches (about 1e-9 or less of
+  the height of the phylogeny, e.g. branches of length zero replaced by
+  a tiny value): the optimizer could stop far from the maximum of the
+  likelihood with a convergence code of 0, with wrong correlations
+  (e.g. 0.28 instead of 0.80), or return its starting values with a
+  log-likelihood of -1e10. The default of `rcond_threshold` is now
+  `1e-16` (it was `1e-10`), and it is an error if the likelihood cannot
+  be calculated. Infinite values, variates or covariates that are linear
+  combinations of others, and tips joined by branches of length zero
+  give clear errors, and the names of variables can have spaces.
 - The standard errors of the fixed effects of all the models of
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
   [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)

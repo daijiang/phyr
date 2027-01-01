@@ -56,10 +56,12 @@ predict(
   for the zero-inflated families). For zero-inflated models, as
   `glmmTMB`: `"conditional"`, the mean of the count (or binomial)
   distribution, without the zero inflation (the inverse link of the
-  linear predictor; for other models, the same as `"response"`),
-  `"zprob"`, the probability of zero inflation `zi`, and `"zlink"`, its
-  logit (these two do not depend on `re.form`; with `bayes = TRUE`, for
-  models with covariates in `ziformula`).
+  linear predictor; for ordered beta models, the mean of the beta
+  distribution, i.e. of the responses between 0 and 1; for other models,
+  the same as `"response"`), `"zprob"`, the probability of zero
+  inflation `zi`, and `"zlink"`, its logit (these two do not depend on
+  `re.form`; with `bayes = TRUE`, for models with covariates in
+  `ziformula`).
 
 - allow.new.levels:
 
@@ -350,18 +352,18 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
 }
 #>       Y_hat     lower     upper
-#> 1 0.3167501 0.1302354 0.5674080
-#> 2 0.4901946 0.2637475 0.7375376
-#> 3 0.3725886 0.1259039 0.6840698
+#> 1 0.3167502 0.1302259 0.5674141
+#> 2 0.4901947 0.2637509 0.7375386
+#> 3 0.3725883 0.1259035 0.6840739
 #> $fit
 #>        Y_hat
-#> 1 -1.8268012
-#> 2 -1.2709379
-#> 3 -0.7150747
+#> 1 -1.8267992
+#> 2 -1.2709362
+#> 3 -0.7150732
 #> 
 #> $se.fit
 #>         1         2         3 
-#> 0.5119778 0.4409788 0.5482094 
+#> 0.5119766 0.4409774 0.5482083 
 #> 
 # }
 ```

@@ -105,7 +105,8 @@ of the response, the inverse link of the linear predictor, times
 \(1 - zi\) for the zero-inflated families). For zero-inflated
 models, as <code>glmmTMB</code>: <code>"conditional"</code>, the mean of the count (or
 binomial) distribution, without the zero inflation (the inverse link of
-the linear predictor; for other models, the same as <code>"response"</code>),
+the linear predictor; for ordered beta models, the mean of the beta distribution, i.e. of the
+responses between 0 and 1; for other models, the same as <code>"response"</code>),
 <code>"zprob"</code>, the probability of zero inflation <code>zi</code>, and <code>"zlink"</code>, its
 logit (these two do not depend on <code>re.form</code>; with <code>bayes = TRUE</code>, for
 models with covariates in <code>ziformula</code>).</p></dd>
@@ -356,18 +357,18 @@ argument <code>random.effects</code> of <code><a href="pglmm.html">pglmm()</a></
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_b</span>, newdata <span class="op">=</span> <span class="va">newdat</span>, re.form <span class="op">=</span> <span class="cn">NA</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Y_hat     lower     upper</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3167501 0.1302354 0.5674080</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4901946 0.2637475 0.7375376</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.3725886 0.1259039 0.6840698</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3167502 0.1302259 0.5674141</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4901947 0.2637509 0.7375386</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.3725883 0.1259035 0.6840739</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $fit</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        Y_hat</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -1.8268012</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 -1.2709379</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 -0.7150747</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -1.8267992</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 -1.2709362</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 -0.7150732</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $se.fit</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         1         2         3 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 0.5119778 0.4409788 0.5482094 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 0.5119766 0.4409774 0.5482083 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

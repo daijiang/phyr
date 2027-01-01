@@ -68,6 +68,9 @@ pglmm_matrix_structure(
   `poly(x, 2)` or `splines::ns(x, 3)` (a natural spline); the smooth
   terms `s(x)` of mgcv are not available.
 
+  Nested random slopes, e.g. `(x|sp@site)` and `(x|sp__@site)`, are only
+  available with `bayes = TRUE`.
+
   Grouping factors are columns of `data`. Their interactions as in
   `lme4`, e.g. `(1|sp:site)`, are fitted as the nested terms
   `(1|sp@site)`, and `(1|site/sp)` as `(1|site) + (1|sp@site)`. With
@@ -199,7 +202,9 @@ pglmm_matrix_structure(
 
 - ss:
 
-  Which of the `random.effects` to produce.
+  Standard deviation of the random terms: one value for all of them, or
+  one per term in the order of the terms of
+  [`prep_dat_pglmm()`](https://daijiang.github.io/phyr/reference/prep_dat_pglmm.md).
 
 - cpp:
 

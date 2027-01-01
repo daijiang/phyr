@@ -99,7 +99,7 @@ independent variables affecting each variate.</p>
 <span>          restart <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>          sann_options <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>          verbose <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>          rcond_threshold <span class="op">=</span> <span class="fl">1e-10</span>,</span>
+<span>          rcond_threshold <span class="op">=</span> <span class="fl">1e-16</span>,</span>
 <span>          boot <span class="op">=</span> <span class="fl">0</span>,</span>
 <span>          keep_boots <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"fail"</span>, <span class="st">"none"</span>, <span class="st">"all"</span><span class="op">)</span>,</span>
 <span>          ncores <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">getOption</a></span><span class="op">(</span><span class="st">"phyr.ncores"</span>, <span class="fl">1L</span><span class="op">)</span><span class="op">)</span></span>
@@ -141,7 +141,9 @@ If it is a phylogeny, we will coerce tip labels to a character vector, and
 convert it to a variance-covariance matrix assuming Brownian motion evolution.
 We will also standardize all var-cov matrices to have determinant of one.
 Species of the phylogeny (or rows and columns of the matrix) without data are dropped,
-with a message.</p></dd>
+with a message. The root of a phylogeny is then the common ancestor of the species
+with data, and the intercepts are the values there, while a matrix keeps the original root: the
+standard errors of the intercepts can differ.</p></dd>
 
 
 <dt id="arg-covariates">covariates<a class="anchor" aria-label="anchor" href="#arg-covariates"></a></dt>
@@ -259,8 +261,10 @@ during optimization. Defaults to <code>FALSE</code>.</p></dd>
 matrices inside the log likelihood function.
 Increasing this threshold makes the optimization process more strongly
 "bounce away" from badly conditioned matrices and can help with convergence
-and with estimates that are nonsensical.
-Defaults to <code>1e-10</code>.</p></dd>
+and with estimates that are nonsensical. With species separated by tiny branches, the
+matrices at the maximum of the likelihood are badly conditioned themselves, and a threshold
+above their values stops the optimizer far from it.
+Defaults to <code>1e-16</code> (<code>1e-10</code> in earlier versions).</p></dd>
 
 
 <dt id="arg-boot">boot<a class="anchor" aria-label="anchor" href="#arg-boot"></a></dt>

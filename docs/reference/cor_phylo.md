@@ -31,7 +31,7 @@ cor_phylo(variates, species, phy,
           restart = TRUE,
           sann_options = NULL,
           verbose = FALSE,
-          rcond_threshold = 1e-10,
+          rcond_threshold = 1e-16,
           boot = 0,
           keep_boots = c("fail", "none", "all"),
           ncores = getOption("phyr.ncores", 1L))
@@ -72,7 +72,10 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
   convert it to a variance-covariance matrix assuming Brownian motion
   evolution. We will also standardize all var-cov matrices to have
   determinant of one. Species of the phylogeny (or rows and columns of
-  the matrix) without data are dropped, with a message.
+  the matrix) without data are dropped, with a message. The root of a
+  phylogeny is then the common ancestor of the species with data, and
+  the intercepts are the values there, while a matrix keeps the original
+  root: the standard errors of the intercepts can differ.
 
 - covariates:
 
@@ -191,7 +194,10 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
   the log likelihood function. Increasing this threshold makes the
   optimization process more strongly "bounce away" from badly
   conditioned matrices and can help with convergence and with estimates
-  that are nonsensical. Defaults to `1e-10`.
+  that are nonsensical. With species separated by tiny branches, the
+  matrices at the maximum of the likelihood are badly conditioned
+  themselves, and a threshold above their values stops the optimizer far
+  from it. Defaults to `1e-16` (`1e-10` in earlier versions).
 
 - boot:
 
