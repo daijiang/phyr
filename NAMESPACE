@@ -3,6 +3,7 @@
 S3method(DHARMa::getFitted,communityPGLMM)
 S3method(DHARMa::getResiduals,communityPGLMM)
 S3method(DHARMa::getSimulations,communityPGLMM)
+S3method(MuMIn::getAllTerms,communityPGLMM)
 S3method(MuMIn::makeArgs,communityPGLMM)
 S3method(VarCorr,communityPGLMM)
 S3method(anova,communityPGLMM)

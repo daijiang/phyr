@@ -549,3 +549,20 @@ test_that("ggpredict() converts the predictions of transformed responses, as wit
     expect_equal(p[[1]]$conf.low, p[[2]]$conf.low, tolerance = 0.02)
   }
 })
+
+test_that("MuMIn::dredge() of models with the offset argument fits each model once", {
+  skip_if_not_installed("MuMIn")
+  op <- options(na.action = "na.fail")
+  on.exit(options(op))
+  set.seed(3)
+  d <- data.frame(g = gl(12, 8), x = rnorm(96), z = rnorm(96), o = rnorm(96))
+  d$y <- 0.2 * d$x + d$o + rnorm(96) + rnorm(12)[d$g]
+  d$y.o <- d$y - d$o
+  a <- quiet(MuMIn::dredge(pglmm(y ~ x + z + (1 | g), data = d, offset = o)))
+  b <- quiet(MuMIn::dredge(pglmm(y.o ~ x + z + (1 | g), data = d)))
+  expect_equal(nrow(a), 4)
+  expect_equal(a$logLik, b$logLik, tolerance = 1e-6)
+  expect_equal(a$weight, b$weight, tolerance = 1e-5, ignore_attr = TRUE)
+  # an offset in the formula is still a term to include or not
+  expect_equal(nrow(quiet(MuMIn::dredge(pglmm(y ~ x + z + offset(o) + (1 | g), data = d)))), 8)
+})

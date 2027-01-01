@@ -424,6 +424,14 @@ makeArgs.communityPGLMM <- function(obj, termNames, opt, ...) {
   ret
 }
 
+# The terms of the fixed effects that dredge() includes or not. The offset argument of pglmm() is
+# added to the formula of the fit as offset(), which was a term to include or
+# not too: each model was fitted twice, as the submodels also have the argument.
+#' @exportS3Method MuMIn::getAllTerms
+getAllTerms.communityPGLMM <- function(x, ...) {
+  MuMIn::getAllTerms(if (is.null(x$formula.given)) formula(x) else x$formula.given, ...)
+}
+
 # insight and ggeffects ----
 
 # The grouping variables of the random terms, as insight gives them for lme4
