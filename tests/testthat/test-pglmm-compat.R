@@ -534,3 +534,18 @@ test_that("marginaleffects, augment() and insight with pglmm_compare() and a col
   b <- marginaleffects::avg_slopes(ref, variables = "x")
   expect_equal(c(a$estimate, a$std.error), c(b$estimate, b$std.error), tolerance = 1e-6)
 })
+
+test_that("ggpredict() converts the predictions of transformed responses, as with glmmTMB", {
+  skip_if_not_installed("ggeffects")
+  skip_if_not_installed("glmmTMB")
+  set.seed(3)
+  d <- data.frame(g = gl(12, 8), x = rnorm(96))
+  d$y <- exp(d$x + rnorm(12)[d$g] + rnorm(96, 2))
+  for (response in c("log(y)", "log1p(y)")) {
+    f <- stats::reformulate("x + (1 | g)", response = str2lang(response))
+    fits <- list(qpglmm(f, data = d), glmmTMB::glmmTMB(f, data = d))
+    p <- lapply(fits, function(m) quiet(ggeffects::ggpredict(m, "x [1]", verbose = FALSE)))
+    expect_equal(p[[1]]$predicted, p[[2]]$predicted, tolerance = 1e-3)
+    expect_equal(p[[1]]$conf.low, p[[2]]$conf.low, tolerance = 0.02)
+  }
+})

@@ -464,6 +464,13 @@ find_formula.communityPGLMM <- function(x, verbose = TRUE, ...) {
   out
 }
 
+# The transformation of the response: that of log(y) was not found by the default method, so that
+# ggeffects::ggpredict() left the predictions on the log scale, unlike those of glmmTMB
+#' @exportS3Method insight::find_transformation
+find_transformation.communityPGLMM <- function(x, ...) {
+  insight::find_transformation(insight::find_terms(x)$response, ...)
+}
+
 # The data of the fit (the rows used), as insight::get_data() gives it for
 # lm(), lme4 and glmmTMB models: the variables (raw columns of data, e.g. x and
 # o for log(x + 5) + offset(log(o))) of the fixed effects and the response, of
