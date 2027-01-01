@@ -25,7 +25,7 @@ prediction of its residual given the residuals of all other data points).
 With \code{bayes = TRUE}, these are the posterior means given the other data points,
 computed from the fit without refitting it (which needs \code{posterior.sample = TRUE}, the
 default of \code{\link[=pglmm]{pglmm()}}). The other families have no \code{tip_rm} predictions: the
-argument is not used.}
+argument is not used. They have no standard errors or intervals (\code{se.fit}, \code{interval}).}
 
 \item{re.form}{(formula, \code{NULL}, or \code{NA}) specify which random effects to condition on when predicting.
 If \code{NULL}, include all random effects (i.e Xb + Zu);

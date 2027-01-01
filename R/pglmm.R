@@ -329,7 +329,7 @@
 #'   left out as rows with missing values, see `na.action`, but are not an error with
 #'   `na.fail`). For gaussian models, the residual variance of an observation is the residual
 #'   variance divided by its weight (as [lme4::lmer()]); for binomial models, the
-#'   response is a proportion and the weights are the numbers of trials (as
+#'   response is a proportion and the weights are the numbers of trials, which must be integers (as
 #'   [glm()]); for the other families, the weights multiply the log-likelihood of
 #'   each observation (as [glm()] and `glmmTMB()`). Available with
 #'   `bayes = FALSE`, for gaussian models fitted with the sparse code (the default) and
@@ -567,7 +567,10 @@
 #'   from the gaussian model of the working response; with \code{method = "Laplace"}, it is the
 #'   Laplace approximation of the (restricted) marginal log-likelihood, the same as that of
 #'   \code{glmer()} and \code{glmmTMB()}. If \code{bayes = TRUE}, this is the marginal
-#'   log-likelihood of INLA}
+#'   log-likelihood of INLA, with the terms that INLA leaves out. For gaussian models, the log-gamma priors of
+#'   precisions (that of the residual variance) are for the response divided by the power of ten closest to its
+#'   standard deviation, so that models of the same response can be compared: the value can differ by a
+#'   constant from that of \code{INLA::inla()}}
 #' \item{AIC}{the AIC calculated with \code{logLik} (\code{bayes = FALSE})}
 #' \item{BIC}{the BIC calculated with \code{logLik} (\code{bayes = FALSE})}
 #' \item{df}{the number of parameters (fixed effects, variances and dispersion parameters) for

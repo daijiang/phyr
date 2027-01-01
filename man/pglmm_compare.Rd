@@ -150,7 +150,7 @@ positive. The rows with weights of 0 are not used in the fit (as \code{\link[=gl
 left out as rows with missing values, see \code{na.action}, but are not an error with
 \code{na.fail}). For gaussian models, the residual variance of an observation is the residual
 variance divided by its weight (as \code{\link[lme4:lmer]{lme4::lmer()}}); for binomial models, the
-response is a proportion and the weights are the numbers of trials (as
+response is a proportion and the weights are the numbers of trials, which must be integers (as
 \code{\link[=glm]{glm()}}); for the other families, the weights multiply the log-likelihood of
 each observation (as \code{\link[=glm]{glm()}} and \code{glmmTMB()}). Available with
 \code{bayes = FALSE}, for gaussian models fitted with the sparse code (the default) and

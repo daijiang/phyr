@@ -649,7 +649,7 @@ pglmm_one_obs_per_cell <- function(data, g) {
   !anyDuplicated(cell)
 }
 
-# Whether the random term t (of terms, from pglmm_parse_re()) is an
+# Whether the random term re.term (of terms, from pglmm_parse_re()) is an
 # observation-level term: an intercept without phylogeny with one level per
 # observation, nested (1|sp@site) or not (1|id, as in lme4). Not the term
 # 1|sp added with 1|sp__ (one observation per species: see

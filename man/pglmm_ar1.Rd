@@ -16,7 +16,8 @@ pglmm_ar1(
 \item{times}{The time (or the position along a line) of each level of the grouping variable: \code{NULL}
 (default) when the levels are numbers (e.g. years), which are then the
 times; a named numeric vector (names: the levels); or a one-sided formula
-such as \code{~ week}, with \code{data} and \code{group}. Times without data (e.g.
+such as \code{~ week}, with \code{data} and \code{group} (a factor with numbers as levels gives
+these numbers). Times without data (e.g.
 future years to predict) can be included.}
 
 \item{data, group}{With a formula as \code{times}: the data (e.g. those of

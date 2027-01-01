@@ -68,7 +68,7 @@ constant zi): Wald intervals on the logit scale, in rows named
 \code{ziformula} with covariates have credible intervals.
 
 The correlations of random intercepts and slopes, \code{(1 + x | sp)}, have profile
-likelihood intervals too, in rows named \code{"1+x|sp:cor"}.
+likelihood intervals too, in rows named \code{"1+x|sp:cor"}. A limit is \code{NA} when it could not be found.
 
 For models fitted with \code{bayes = TRUE}, the intervals are equal-tailed
 credible intervals: for \code{level = 0.95}, those reported by INLA (\code{B.ci},

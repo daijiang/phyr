@@ -60,7 +60,7 @@ random effects (\code{re.form = NA}), they come from the covariance matrix of th
 the standard errors of prediction of the fixed and random effects together
 (from the mixed model equations), with the uncertainty of the estimated variances and
 other parameters, as those of \code{glmmTMB}; a level of a random term
-without phylogeny that is not in the data (\code{allow.new.levels = TRUE})
+without phylogeny that is not in the data, or is missing (\code{allow.new.levels = TRUE}),
 adds the variance of the term, as does a new site of \code{(1 | sp__@site)} for
 a species of the phylogeny, and other new levels give \code{NA}. With
 \code{type = "response"}, the standard errors are on the scale of the response

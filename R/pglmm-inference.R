@@ -188,10 +188,10 @@ pglmm_profile_LRT <- function(x, re.number, cpp = TRUE) {
 }
 
 # The result of pglmm_profile_LRT() for the difference of the log-likelihoods
-# of the model and of the model with df variances at zero: the statistic LR =
+# of the model and of the model with n.df variances at zero: the statistic LR =
 # 2 * difference, and its p-value from the mixture of chi-square distributions
-# with 0 to df degrees of freedom, with binomial(df, 1/2) weights (the
-# variances are on the boundary of their range; for df = 1, half the p-value of
+# with 0 to n.df degrees of freedom, with binomial(n.df, 1/2) weights (the
+# variances are on the boundary of their range; for n.df = 1, half the p-value of
 # the chi-square test with one degree of freedom). A statistic of (about) 0
 # gives a p-value of 1.
 # (with n.cor correlations that are not defined with these variances at zero,
@@ -590,7 +590,7 @@ print.pglmm_boot_LRT <- function(x, digits = 4, ...) {
 #' `ziformula` with covariates have credible intervals.
 #'
 #' The correlations of random intercepts and slopes, `(1 + x | sp)`, have profile
-#' likelihood intervals too, in rows named `"1+x|sp:cor"`.
+#' likelihood intervals too, in rows named `"1+x|sp:cor"`. A limit is `NA` when it could not be found.
 #'
 #' For models fitted with `bayes = TRUE`, the intervals are equal-tailed
 #' credible intervals: for `level = 0.95`, those reported by INLA (`B.ci`,

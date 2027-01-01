@@ -19,7 +19,10 @@
 \item \code{"response"} (the default for gaussian models): the observed values minus
 the fitted values.
 \item \code{"deviance"} (the default for the other families): the signed square
-roots of the contributions to the deviance (not for gaussian models).
+roots of the contributions to the deviance (not for gaussian models), positive
+for observations above their means (for zero-inflated models, above the mean
+of the count distribution; for beta and ordered beta models, when a larger linear
+predictor would fit the observation better).
 \item \code{"pearson"}: the response residuals divided by the standard deviation
 given by the variance function of the family, times the square root of
 the prior weights (as \code{\link[stats:glm]{stats::glm()}} and \code{lme4}): with the estimated

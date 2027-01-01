@@ -101,7 +101,8 @@
 #' @param times The time (or the position along a line) of each level of the grouping variable: `NULL`
 #'   (default) when the levels are numbers (e.g. years), which are then the
 #'   times; a named numeric vector (names: the levels); or a one-sided formula
-#'   such as `~ week`, with `data` and `group`. Times without data (e.g.
+#'   such as `~ week`, with `data` and `group` (a factor with numbers as levels gives
+#'   these numbers). Times without data (e.g.
 #'   future years to predict) can be included.
 #' @param data,group With a formula as `times`: the data (e.g. those of
 #'   `pglmm()`) and the name of its column of the levels. Each level must

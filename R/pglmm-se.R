@@ -126,7 +126,7 @@ pglmm_dense_G <- function(Zt, St, nested, s2r, s2n, residual = FALSE) {
 
 # W and D (see pglmm_add_par_cov()) for the sparse code with weights (known sampling variances; PQL, with the weights and
 # the working response of the last iteration, whose Newton step gives the derivatives of the fixed
-# effects). sd: the standard deviations (of the terms, and of the residual or 1|obs if has.obs);
+# effects). sd.terms: the standard deviations (of the terms, and of the residual or 1|obs if has.obs);
 # XY: cbind(X, response). For the coefficients of X as given (centred and scaled).
 pglmm_weighted_par_cov <- function(sd.terms, setup, w, XY, has.obs, scale.factors, REML) {
   p <- ncol(XY) - 1L

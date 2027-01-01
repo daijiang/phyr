@@ -248,7 +248,7 @@ pglmm_check_obs_terms <- function(terms, data, formula, family, stop.all = FALSE
 # A formula without a response (~ x), which gave unclear errors
 pglmm_check_two_sided <- function(formula) {
   if (inherits(formula, "formula") && length(formula) == 2) {
-    phyr_abort("The formula has no response: it should be e.g. y ", deparse1(formula), ".")
+    phyr_abort("The formula has no response: it should be e.g. y ~ ", deparse1(formula[[2]]), ".")
   }
 }
 

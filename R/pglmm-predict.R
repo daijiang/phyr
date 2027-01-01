@@ -19,7 +19,7 @@
 #'   With `bayes = TRUE`, these are the posterior means given the other data points,
 #'   computed from the fit without refitting it (which needs `posterior.sample = TRUE`, the
 #'   default of [pglmm()]). The other families have no `tip_rm` predictions: the
-#'   argument is not used.
+#'   argument is not used. They have no standard errors or intervals (`se.fit`, `interval`).
 #' @param re.form (formula, `NULL`, or `NA`) specify which random effects to condition on when predicting.
 #' If `NULL`, include all random effects (i.e Xb + Zu);
 #' if `NA` or `~0`, include no random effects (i.e. Xb); a formula of some of
@@ -213,7 +213,10 @@ pglmm_response_var <- function(fam, mu, wt, value, family, zi.family) {
 #'   - `"response"` (the default for gaussian models): the observed values minus
 #'     the fitted values.
 #'   - `"deviance"` (the default for the other families): the signed square
-#'     roots of the contributions to the deviance (not for gaussian models).
+#'     roots of the contributions to the deviance (not for gaussian models), positive
+#'     for observations above their means (for zero-inflated models, above the mean
+#'     of the count distribution; for beta and ordered beta models, when a larger linear
+#'     predictor would fit the observation better).
 #'   - `"pearson"`: the response residuals divided by the standard deviation
 #'     given by the variance function of the family, times the square root of
 #'     the prior weights (as [stats::glm()] and `lme4`): with the estimated
@@ -536,7 +539,7 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   the standard errors of prediction of the fixed and random effects together
 #'   (from the mixed model equations), with the uncertainty of the estimated variances and
 #'   other parameters, as those of `glmmTMB`; a level of a random term
-#'   without phylogeny that is not in the data (`allow.new.levels = TRUE`)
+#'   without phylogeny that is not in the data, or is missing (`allow.new.levels = TRUE`),
 #'   adds the variance of the term, as does a new site of `(1 | sp__@site)` for
 #'   a species of the phylogeny, and other new levels give `NA`. With
 #'   `type = "response"`, the standard errors are on the scale of the response

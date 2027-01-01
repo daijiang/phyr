@@ -23,7 +23,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 * Clear errors for formulas without a response and for missing values in the covariates of `random.effects`, whose covariance matrices can have names for their rows only. `rm_sp_noobs()` and `rm_site_noobs()` work with missing values.
 * `bayes_options = list(diagonal = )`: the marginal log-likelihood was wrong, and so was the variance of phylogenetic terms with `sparse_method = "flow"`.
-* The marginal log-likelihoods of gaussian models with `bayes = TRUE` could have an error of `log(100)` in comparisons of models with different fixed effects, as the scale of the response given to INLA depends on them.
+* The marginal log-likelihoods of gaussian models with `bayes = TRUE` could have an error of `log(100)` in comparisons of models with different fixed effects, or with and without `control.fixed`, as the scale of the response given to INLA depends on them. They can now differ by a constant from those of `INLA::inla()` (see the value `logLik` in `?pglmm`).
 * Models with `bayes = TRUE` and `bayes_options = list(control.fixed = )`: `prec` and `mean` given as one value are not applied to the intercept, as in INLA, those given by the names of the fixed effects and for the intercept (`prec.intercept`, `mean.intercept`) are used (they were ignored), and unknown names are an error.
 * Nested random slopes with `bayes = TRUE`, e.g. `(x | sp@site)`, had one slope per observation instead of one per combination of levels with repeated observations, and `(x | sp__@site)` stopped then, as did `(1 | sp__@site__)` with `sparse = FALSE`. `(x | sp__:site)` is the same as `(x | sp__@site)`.
 * Models with names with spaces and a random term with one level per observation, which is dropped, can be fitted.
@@ -35,6 +35,8 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `marginaleffects` and other packages that use `insight::get_data()` work with `pglmm_compare()` models whose data have a column `sp`.
 * `pglmm_matrix_structure()` works with `cpp = FALSE` and with nested terms only.
 * `pglmm_plot_ranef()` and `plot_data()` work with one site or one species.
+* `confint()` of gaussian models with prior `weights` gave missing limits for the variances, and `pglmm_profile_LRT()` wrong likelihood ratios.
+* `confint()`: the lower limits of the correlations of intercepts and slopes, `(1 + x | sp)`, were often too close to the estimates. A limit that cannot be found is `NA`.
 * `confint()` of models with a covariate named as a variance (e.g. `residual`) gave the interval of one of them for both.
 * `pglmm_ar1(~ year, data, group)` with `year` a factor used the codes of its levels (1, 2, 3, ...) instead of the years, so that gaps between years were ignored.
 * Deviance residuals of zero-inflated, ordered beta and beta models could have the wrong sign for responses between the mean of the response and the mean of the saturated model (e.g. counts between `(1 - zi) * mu` and `mu`).

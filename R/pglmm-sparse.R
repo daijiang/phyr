@@ -760,11 +760,11 @@ pglmm_engine_sparse_gaussian <- function(model) {
   results
 }
 
-# s2.init of the sparse and Laplace code, with one value per random term (q):
+# s2.init of the sparse and Laplace code, with one value per random term (n.re):
 # a single value is recycled, other lengths are an error
 pglmm_s2_init <- function(s2.init, n.re, has.resid = FALSE) {
-  # gaussian models (resid = TRUE), parameterized with the ratios of the
-  # variances to the residual variance: q + 1 values are those of ss^2 of a
+  # gaussian models (has.resid = TRUE), parameterized with the ratios of the
+  # variances to the residual variance: n.re + 1 values are those of ss^2 of a
   # fit (the ratios, then the residual variance, which is not used)
   if (has.resid && length(s2.init) == n.re + 1 && n.re > 0) return(s2.init[seq_len(n.re)])
   if (length(s2.init) != 1 && length(s2.init) != n.re) {

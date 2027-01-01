@@ -157,7 +157,7 @@ Li, D., Dinnage, R., Nell, L. A., Helmus, M. R., & Ives, A. R. (2020). phyr: An 
 
 # Licenses
 
-Licensed under the [GPL-3 license](https://www.gnu.org/licenses/gpl-3.0.en.html).
+Licensed under the [GPL-3 license](https://cran.r-project.org/web/licenses/GPL-3).
 
 # Contributing
 
