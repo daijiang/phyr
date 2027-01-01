@@ -31,7 +31,7 @@ A name with two underscores, such as `sp__`, `site__` or `year__`, has a covaria
 
 | Term | `cov_ranef` | What it is for |
 |---|---|---|
-| `(1 | sp__)`, `(x | sp__)` | `sp = tree` | related species have similar means, or responses to `x` |
+| `(1 | sp__)`, `(0 + x | sp__)` | `sp = tree` | related species have similar means, or responses to `x` |
 | `(1 | site__)` | `site = pglmm_mesh()` | nearby sites are alike, for all the species |
 | `(1 | site__)` | `site = pglmm_ar1(~ km, ...)` | the same, for sites along a line |
 | `(1 | year__)` | `year = pglmm_ar1()` | successive years are alike, for all the species and sites |
@@ -95,7 +95,7 @@ With the same mesh, the log-likelihoods are those of sdmTMB (gaussian, poisson a
 
 - The range can be fixed instead of estimated, with `pglmm_mesh(range = )`, e.g. when the data hardly estimate it (`pglmm()` warns when the estimate is at its bound) or to compare a few ranges by their log-likelihood.
 - The default mesh has edges of about a fifteenth of the diameter of the sites (the diagonal of the rectangle around them; `max.edge`); they should be shorter than about a fifth of the range. A coarser mesh is faster, a finer one more accurate for short ranges.
-- Nested terms give each species its own field: `(1 | sp@site__)` independent fields with the same variance and range, and `(1 | sp__@site__)` fields correlated among species by the phylogeny. Their time grows with the number of species times the number of nodes of the mesh. Random slopes such as `(x | site__)` give an effect of `x` that varies smoothly in space.
+- Nested terms give each species its own field: `(1 | sp@site__)` independent fields with the same variance and range, and `(1 | sp__@site__)` fields correlated among species by the phylogeny. Their time grows with the number of species times the number of nodes of the mesh. Random slopes such as `(0 + x | site__)` give an effect of `x` that varies smoothly in space.
 - The spatial terms of a mesh (e.g. `(1 | site__)` and `(1 | sp__@site__)`) share one range by default, with their own variances, as `share_range` of sdmTMB: the likelihood ratio test of the variance of `(1 | sp__@site__)` (phylogenetic signal in the spatial distributions of the species) then adds no other parameter. In simulations with 20 species at 50 sites, it rejected 6.5 to 7% of the null data sets at the 5% level, as the same test without space (`(1 | sp__@site)`); `pglmm_boot_LRT()` gives an exact level. With `pglmm_mesh(share_range = FALSE)`, each term has its own range, and the test rejected 12%, since the range of the nested term exists only under the alternative. With `bayes = TRUE`, each spatial term has its own range (INLA cannot share one).
 - `method = "PQL"` and known sampling variances (`samp_var`) are not available with spatial terms yet.
 
@@ -247,7 +247,7 @@ nrow(counts)
 
 Start from the design and the question, not from all the possible terms:
 
-1. The grouping variables of the design: species, sites and years, here with their covariances, and the random slopes of the covariate of interest, `(temp | sp__)`. Without the slopes, the standard error of the effect of `temp` ignores that species respond differently.
+1. The grouping variables of the design: species, sites and years, here with their covariances, and the random slopes of the covariate of interest, `(0 + temp | sp__)`. Without the slopes, the standard error of the effect of `temp` ignores that species respond differently.
 2. Then the interaction that the question is about: do related species have similar distributions, `(1 | sp__@site__)`, or similar changes over time, `(1 | sp__@year__)`?
 3. Compare the models, and leave out the interactions that the data do not support.
 
@@ -255,7 +255,8 @@ Start from the design and the question, not from all the possible terms:
 cov <- list(sp = tree,
             site = pglmm_mesh(~ X + Y, data = counts, group = "site"),
             year = pglmm_ar1(times = setNames(2011:2020, 2011:2020))) # with 2020, to predict it
-fit1 <- pglmm(count ~ temp + (1 | sp__) + (temp | sp__) + (1 | site__) + (1 | year__),
+# (0 + temp | sp__): random slopes alone, the same as (temp | sp__) in pglmm()
+fit1 <- pglmm(count ~ temp + (1 | sp__) + (0 + temp | sp__) + (1 | site__) + (1 | year__),
               data = counts, family = "poisson", cov_ranef = cov)
 fit2 <- update(fit1, . ~ . + (1 | sp__@site__))
 fit3 <- update(fit2, . ~ . + (1 | sp__@year__))
@@ -275,7 +276,7 @@ Variances at or near zero are common in such models, for example for the indepen
 To see what the spatial and temporal terms are worth, compare the predictions with the counts that were left out: the other combinations at the sampled sites, and the ten sites without any data. The model `fit0` has the phylogeny, and independent sites and years:
 
 ```{r combined-predict}
-fit0 <- pglmm(count ~ temp + (1 | sp__) + (temp | sp__) + (1 | site) + (1 | year),
+fit0 <- pglmm(count ~ temp + (1 | sp__) + (0 + temp | sp__) + (1 | site) + (1 | year),
               data = counts, family = "poisson", cov_ranef = cov["sp"])
 # the mean poisson deviance of the predictions (smaller is better)
 prediction_error <- function(fit, new) {

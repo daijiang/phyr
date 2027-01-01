@@ -11,6 +11,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * The default of `reltol` is shown as `NULL` (`1e-10`, or `1e-8` with derivative-free optimizers): the value `1e-6` shown before was not used, except by `bayes = TRUE` with `ML.init = TRUE` and `sparse = FALSE`, which now has the same default.
 * `tree` and `tree_site`, defunct since 1.9.0, are no longer arguments of `pglmm()` (they still give an error that explains `cov_ranef`). A misspelled argument gives an error with the closest name.
 * `summary()` says when the observation-level term `1|obs` was added by `pglmm()` (`add.obs.re = TRUE`), and the message of singular fits explains its variance of zero.
+* The documentation warns that `(x | sp)` is the random slope alone in `pglmm()`, the same as `(0 + x | sp)`, and not `(1 + x | sp)` as in lme4 and glmmTMB. Its examples use `(0 + x | sp)`.
 * New help page ``?`pglmm-packages` ``: marginal effects, marginal means, effect plots and tables of `pglmm()` models with other packages.
 
 ## Fixes of issues on GitHub

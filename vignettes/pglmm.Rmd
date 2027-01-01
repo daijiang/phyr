@@ -50,7 +50,7 @@ d$count <- rnbinom(nrow(d), mu = d$effort * exp(eta), size = 2)
 
 ## Phylogenetic, non-phylogenetic and nested terms
 
-A phylogenetic term such as `(1 | sp__)` fits two terms: `1|sp__`, with the phylogenetic covariance matrix, and `1|sp`, independent among species (random slopes `(x | sp__)` likewise fit `x|sp__` and `x|sp`). The variation among species is split between a part that follows the phylogeny and a part specific to each species, and the data decide which is more important (see the section "Phylogenetic and non-phylogenetic terms" of `?pglmm`).
+A phylogenetic term such as `(1 | sp__)` fits two terms: `1|sp__`, with the phylogenetic covariance matrix, and `1|sp`, independent among species (random slopes `(0 + x | sp__)` likewise fit `x|sp__` and `x|sp`). The variation among species is split between a part that follows the phylogeny and a part specific to each species, and the data decide which is more important (see the section "Phylogenetic and non-phylogenetic terms" of `?pglmm`).
 
 ```{r gaussian, eval = TRUE}
 fit <- pglmm(y ~ x + (1 | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
@@ -71,14 +71,16 @@ Nested terms are for combinations of two grouping variables. With `(1 | sp__@sit
 
 ## Correlated intercepts and slopes {#correlated}
 
-`(1 + x | sp__)` also estimates the correlation between the intercepts and the slopes of the species, as `(1 + x | sp)` of lme4: one for the phylogenetic values and one for the non-phylogenetic values. `(1 | sp__) + (x | sp__)` has the same terms, independent.
+`(1 + x | sp__)` also estimates the correlation between the intercepts and the slopes of the species, as `(1 + x | sp)` of lme4: one for the phylogenetic values and one for the non-phylogenetic values. `(1 | sp__) + (0 + x | sp__)` has the same terms, independent.
+
+**Warning: `(x | sp)` is not the same as in lme4 and glmmTMB.** In `pglmm()`, `(x | sp)` is the random slope alone, the same as `(0 + x | sp)`. In these packages, it also has a random intercept and its correlation with the slope, as `(1 + x | sp)`. Write `(0 + x | sp)` or `(1 + x | sp)`, which have the same meaning in all of them. The printed formulas and the names of the terms of a fit have the short form, e.g. `x|sp`.
 
 ```{r correlated}
 fit_cor <- pglmm(y ~ x + (1 + x | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
 VarCorr(fit_cor)
 confint(fit_cor, parm = "1+x|sp__:cor")
-# are the correlations needed?
-fit_ind <- pglmm(y ~ x + (1 | sp__) + (x | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
+# are the correlations needed? (0 + x | sp__) is the same as (x | sp__) in pglmm()
+fit_ind <- pglmm(y ~ x + (1 | sp__) + (0 + x | sp__) + (1 | site), data = d, cov_ranef = list(sp = phy))
 anova(fit_ind, fit_cor)
 ```
 
@@ -88,7 +90,7 @@ Center `x` first, at its mean or another meaningful value: `pglmm()` does not do
 
 | Situation | Random terms |
 |---|---|
-| The average effect of `x` is of interest, or there are few species | `(1 | sp__) + (x | sp__)` |
+| The average effect of `x` is of interest, or there are few species | `(1 | sp__) + (0 + x | sp__)` |
 | About 50 species or more | fit both, and compare them with `anova()` |
 | The correlation is the question, or predictions are for new species far from the mean of `x` | `(1 + x | sp__)` |
 

@@ -1174,7 +1174,7 @@ print.ranef.pglmm <- function(x, n = 10L, ...) {
 #'   `names(ranef(fit))`, e.g. `"1|sp__"`), `grpvar` (its grouping variables,
 #'   e.g. `"sp__"`, `"sp"` or `"sp__@site"`, so that the phylogenetic and
 #'   non-phylogenetic terms of a species can be told apart), `term` (the
-#'   covariate of the term: `"(Intercept)"`, or e.g. `"x"` for `(x | sp)`;
+#'   covariate of the term: `"(Intercept)"`, or e.g. `"x"` for `(0 + x | sp)`;
 #'   `NA` for `random.effects` lists), `grp` (the level, with the levels of
 #'   the two grouping variables of nested terms joined by `":"`, e.g.
 #'   `"t1:s1"`, as in `lme4`), `condval` (the estimate) and, when available,
@@ -1826,7 +1826,7 @@ pglmm_fit_title <- function(x) {
 #' the interval of [confint()][confint.communityPGLMM()] shows. With `bayes = TRUE`, the estimate is
 #' the mean of the posterior distribution of the correlation, away from -1 and 1, with a credible
 #' interval; as the data say little, it also depends on the prior (uniform between
-#' -1 and 1). Independent terms, `(1 | sp) + (x | sp)`, are the simpler choice when the correlation
+#' -1 and 1). Independent terms, `(1 | sp) + (0 + x | sp)`, are the simpler choice when the correlation
 #' is not of interest.
 #'
 #' @param x A model fitted by [pglmm()] or [pglmm_compare()].

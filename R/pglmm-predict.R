@@ -418,7 +418,7 @@ fitted.communityPGLMM <- function(object, ...) {
 #'
 #' * For phylogenetic terms such as `(1 | sp__)`, the estimates of both the
 #'   non-phylogenetic and the phylogenetic random terms are added.
-#' * For random slopes such as `(x | sp)`, the estimates are multiplied by
+#' * For random slopes such as `(0 + x | sp)`, the estimates are multiplied by
 #'   the values of `x` in `newdata`.
 #' * For nested terms such as `(1 | sp__@site)`, the estimates are those of
 #'   the combinations of levels (e.g. of `sp` and `site`) in `newdata`.

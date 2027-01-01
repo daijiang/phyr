@@ -86,7 +86,7 @@ with the columns \code{component} (the name of the random term, as in
 \code{names(ranef(fit))}, e.g. \code{"1|sp__"}), \code{grpvar} (its grouping variables,
 e.g. \code{"sp__"}, \code{"sp"} or \code{"sp__@site"}, so that the phylogenetic and
 non-phylogenetic terms of a species can be told apart), \code{term} (the
-covariate of the term: \code{"(Intercept)"}, or e.g. \code{"x"} for \code{(x | sp)};
+covariate of the term: \code{"(Intercept)"}, or e.g. \code{"x"} for \code{(0 + x | sp)};
 \code{NA} for \code{random.effects} lists), \code{grp} (the level, with the levels of
 the two grouping variables of nested terms joined by \code{":"}, e.g.
 \code{"t1:s1"}, as in \code{lme4}), \code{condval} (the estimate) and, when available,

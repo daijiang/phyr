@@ -68,14 +68,19 @@ be dropped by removing the \code{__} underscores. Thus, the form \code{(1|sp@sit
 correlations among species, while the form \code{(1|sp__@site)} excludes the correlations among sites.
 
 A random intercept and a random slope are correlated when they are written in one term,
-\code{(1 + x|g)}, as in \code{lme4}, and independent in two, \code{(1|g) + (x|g)}. The
-intercept must be written: \code{(x|g)} is the slope alone, \code{(0 + x|g)} in the
-\code{lme4::lmer} syntax. \code{(1 + x|g__)} estimates two correlations, of the
+\code{(1 + x|g)}, as in \code{lme4}, and independent in two, \code{(1|g) + (0 + x|g)}.
+\code{(1 + x|g__)} estimates two correlations, of the
 phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
 "Correlated intercepts and slopes". Terms with several covariates, \code{(x1 + x2|g)}, are
-not available; use \code{(x1|g) + (x2|g)}, or \code{(x1 + x2||g)}.
+not available; use \code{(0 + x1|g) + (0 + x2|g)}, or \code{(x1 + x2||g)}.
 
-With the independent random intercept and slope of \code{(1|g) + (x|g)}, the model depends on where \code{x} is zero: the variance among the levels
+\strong{Warning: \code{(x|g)} is not the same as in \code{lme4} and \code{glmmTMB}.} In \code{pglmm()},
+\code{(x|g)} is the random slope alone, the same as \code{(0 + x|g)}; in these packages, it also has a random
+intercept and its correlation with the slope, as \code{(1 + x|g)}. Write \code{(0 + x|g)} or
+\code{(1 + x|g)}, which have the same meaning in all of them. The printed formulas and the names of
+the terms of a fit have the short form, e.g. \code{x|g} for \code{(0 + x|g)}.
+
+With the independent random intercept and slope of \code{(1|g) + (0 + x|g)}, the model depends on where \code{x} is zero: the variance among the levels
 of \code{g} is that of the intercept plus \eqn{x^2} times that of the slope. With a 0/1
 covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 than in the control by construction. Center continuous covariates of random slopes
@@ -87,7 +92,7 @@ Non-linear effects of a covariate are fixed effects such as \code{poly(x, 2)} or
 \code{splines::ns(x, 3)} (a natural spline); the smooth terms \code{s(x)} of mgcv are not
 available.
 
-Nested random slopes, e.g. \code{(x|sp@site)} and \code{(x|sp__@site)}, are only available with
+Nested random slopes, e.g. \code{(0 + x|sp@site)} and \code{(0 + x|sp__@site)}, are only available with
 \code{bayes = TRUE}.
 
 Grouping factors are columns of \code{data}. Their interactions as in \code{lme4},

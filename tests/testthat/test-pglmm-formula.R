@@ -167,6 +167,14 @@ test_that("slopes written as (0 + x | sp) or (x || sp) are named x|sp by all cod
       expect_equal(nrow(predict(a, newdata = s$d[1:5, ])), 5)
     }
   }
+  # (x | sp) is the slope alone, as the documentation warns (in lme4, it is (1 + x | sp))
+  for (fms in list(c(y ~ x + (x | sp), y ~ x + (0 + x | sp)), c(y ~ x + (x | sp__), y ~ x + (0 + x | sp__)))) {
+    short <- qpglmm(fms[[1]], s$d, cov_ranef = list(sp = s$phy))
+    full <- qpglmm(fms[[2]], s$d, cov_ranef = list(sp = s$phy))
+    expect_false(any(grepl("^1", names(short$s2r))))
+    expect_equal(short$s2r, full$s2r)
+    expect_equal(short$logLik, full$logLik)
+  }
   # non-syntactic names ("The grouping variable `my sp` ... is not in the data")
   s$d$`my sp` <- s$d$sp
   s$d$`my x` <- s$d$x

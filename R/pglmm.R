@@ -33,14 +33,14 @@
 #' assumed to depend on the phylogenetic relatedness among species
 #' given by \eqn{V_{sp}}{V_(sp)}; if species are closely related,
 #' their specific responses to \eqn{x}{x} will be similar. In the formula, a
-#' phylogenetic term such as \code{(X|sp__)} adds both the phylogenetic term and its
-#' non-phylogenetic partner (here, a slope independent among species, \code{(X|sp)}),
+#' phylogenetic term such as \code{(0 + X|sp__)} adds both the phylogenetic term and its
+#' non-phylogenetic partner (here, a slope independent among species, \code{(0 + X|sp)}),
 #' so this model, with that extra term, would be specified as
 #'
-#' \code{z <- pglmm(Y ~ X + (1|sp) + (X|sp__), data = data, family = "gaussian", cov_ranef = list(sp = phy))}
+#' \code{z <- pglmm(Y ~ X + (1|sp) + (0 + X|sp__), data = data, family = "gaussian", cov_ranef = list(sp = phy))}
 #'
 #' (the more usual model of community data has a phylogenetic intercept too,
-#' \code{Y ~ X + (1|sp__) + (X|sp__)}). The model above, exactly, can be given with
+#' \code{Y ~ X + (1|sp__) + (0 + X|sp__)}). The model above, exactly, can be given with
 #' \code{random.effects}:
 #'
 #' \code{re.1 <- list(1, sp = dat$sp, covar = diag(nspp))}
@@ -118,7 +118,7 @@
 #' derived from a phylogeny (typically under the assumption of
 #' Brownian motion evolution).
 #'
-#' \code{z <- pglmm(Y ~ X + (1|sp) + (X|sp__), data = data, family = "binomial", cov_ranef = list(sp = phy))}
+#' \code{z <- pglmm(Y ~ X + (1|sp) + (0 + X|sp__), data = data, family = "binomial", cov_ranef = list(sp = phy))}
 #'
 #' The other families (argument \code{family}) have the same linear predictor, with
 #' their own link function and distribution of the response.
@@ -141,14 +141,19 @@
 #'   correlations among species, while the form \code{(1|sp__@site)} excludes the correlations among sites.
 #'
 #'   A random intercept and a random slope are correlated when they are written in one term,
-#'   \code{(1 + x|g)}, as in \code{lme4}, and independent in two, \code{(1|g) + (x|g)}. The
-#'   intercept must be written: \code{(x|g)} is the slope alone, \code{(0 + x|g)} in the
-#'   \code{lme4::lmer} syntax. \code{(1 + x|g__)} estimates two correlations, of the
+#'   \code{(1 + x|g)}, as in \code{lme4}, and independent in two, \code{(1|g) + (0 + x|g)}.
+#'   \code{(1 + x|g__)} estimates two correlations, of the
 #'   phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
 #'   "Correlated intercepts and slopes". Terms with several covariates, \code{(x1 + x2|g)}, are
-#'   not available; use \code{(x1|g) + (x2|g)}, or \code{(x1 + x2||g)}.
+#'   not available; use \code{(0 + x1|g) + (0 + x2|g)}, or \code{(x1 + x2||g)}.
 #'
-#'   With the independent random intercept and slope of \code{(1|g) + (x|g)}, the model depends on where \code{x} is zero: the variance among the levels
+#'   \strong{Warning: \code{(x|g)} is not the same as in \code{lme4} and \code{glmmTMB}.} In \code{pglmm()},
+#'   \code{(x|g)} is the random slope alone, the same as \code{(0 + x|g)}; in these packages, it also has a random
+#'   intercept and its correlation with the slope, as \code{(1 + x|g)}. Write \code{(0 + x|g)} or
+#'   \code{(1 + x|g)}, which have the same meaning in all of them. The printed formulas and the names of
+#'   the terms of a fit have the short form, e.g. \code{x|g} for \code{(0 + x|g)}.
+#'
+#'   With the independent random intercept and slope of \code{(1|g) + (0 + x|g)}, the model depends on where \code{x} is zero: the variance among the levels
 #'   of \code{g} is that of the intercept plus \eqn{x^2} times that of the slope. With a 0/1
 #'   covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 #'   than in the control by construction. Center continuous covariates of random slopes
@@ -160,7 +165,7 @@
 #'   \code{splines::ns(x, 3)} (a natural spline); the smooth terms \code{s(x)} of mgcv are not
 #'   available.
 #'
-#'   Nested random slopes, e.g. \code{(x|sp@site)} and \code{(x|sp__@site)}, are only available with
+#'   Nested random slopes, e.g. \code{(0 + x|sp@site)} and \code{(0 + x|sp__@site)}, are only available with
 #'   \code{bayes = TRUE}.
 #'
 #'   Grouping factors are columns of \code{data}. Their interactions as in \code{lme4},
@@ -683,7 +688,7 @@
 #' @section Phylogenetic and non-phylogenetic terms:
 #' A phylogenetic term such as `(1 | sp__)` fits two terms, `1|sp__`, with the
 #' phylogenetic covariance matrix, and `1|sp`, independent among species; a
-#' random slope `(x | sp__)` likewise fits `x|sp__` and `x|sp`. The variation
+#' random slope `(0 + x | sp__)` likewise fits `x|sp__` and `x|sp`. The variation
 #' among species is thus split between a part that follows the phylogeny
 #' (Brownian motion) and a part specific to each species (e.g. local adaptation,
 #' plasticity or measurement differences), and the data decide which is more
@@ -736,7 +741,7 @@
 #'
 #' **When to use the correlation.** Including the random slope of the covariate of interest and
 #' centering it matter more than the correlation. With a centered `x`, both models usually give
-#' similar average effects of `x`, and `(1 | sp__) + (x | sp__)` is faster and
+#' similar average effects of `x`, and `(1 | sp__) + (0 + x | sp__)` is faster and
 #' a good default, in particular with few species. Use `(1 + x | sp__)` when the
 #' correlation is the question, when there is no meaningful zero for `x`, to predict new species
 #' far from the mean of `x` (independent terms have the same variation among species on both sides
@@ -828,7 +833,8 @@
 #' summary(m1)
 #'
 #' # species that respond differently to temperature: random slopes
-#' m2 <- pglmm(biomass ~ temp_c + (1 | sp__) + (temp_c | sp__) + (1 | site),
+#' # (0 + temp_c | sp__), the same as (temp_c | sp__) in pglmm(), but not in lme4
+#' m2 <- pglmm(biomass ~ temp_c + (1 | sp__) + (0 + temp_c | sp__) + (1 | site),
 #'             data = comm, cov_ranef = list(sp = tree))
 #' anova(m1, m2)
 #' # the predicted value of a species, with its 95% confidence interval
@@ -875,7 +881,7 @@
 #'   )
 #'
 #'   # Model 2 (Eq. 2)
-#'   z <- pglmm(freq ~ sp + X + (1 | site) + (X | sp__),
+#'   z <- pglmm(freq ~ sp + X + (1 | site) + (0 + X | sp__),
 #'     data = dat, family = "binomial",
 #'     cov_ranef = list(sp = phy), verbose = TRUE,
 #'     control = pglmm_control(s2.init = .1)

@@ -44,7 +44,7 @@ perfectly correlated: the likelihood is then flat over a wide range of correlati
 the interval of \link[=confint.communityPGLMM]{confint()} shows. With \code{bayes = TRUE}, the estimate is
 the mean of the posterior distribution of the correlation, away from -1 and 1, with a credible
 interval; as the data say little, it also depends on the prior (uniform between
--1 and 1). Independent terms, \code{(1 | sp) + (x | sp)}, are the simpler choice when the correlation
+-1 and 1). Independent terms, \code{(1 | sp) + (0 + x | sp)}, are the simpler choice when the correlation
 is not of interest.
 }
 \examples{

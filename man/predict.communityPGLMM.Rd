@@ -114,7 +114,7 @@ grouping variables in \code{newdata}:
 \itemize{
 \item For phylogenetic terms such as \code{(1 | sp__)}, the estimates of both the
 non-phylogenetic and the phylogenetic random terms are added.
-\item For random slopes such as \code{(x | sp)}, the estimates are multiplied by
+\item For random slopes such as \code{(0 + x | sp)}, the estimates are multiplied by
 the values of \code{x} in \code{newdata}.
 \item For nested terms such as \code{(1 | sp__@site)}, the estimates are those of
 the combinations of levels (e.g. of \code{sp} and \code{site}) in \code{newdata}.
