@@ -891,8 +891,10 @@ pglmm_profile_ll_gaussian <- function(object, setup, fields, field.info, v, scal
     if (is.null(evaluation) || !is.finite(evaluation$rss)) return(-Inf)
     last.eval$ev <- evaluation
     last.eval$theta <- theta
-    -0.5 * (n.eff * log(2 * pi * s2) + evaluation$logdetV + evaluation$rss / s2 +
-              (if (REML) evaluation$logdetXiVX else 0))
+    # (prior weights: log|V| = log|V*| - sum(log(w)), as in pglmm_sparse_LL_value())
+    (if (is.null(setup$wconst)) 0 else setup$wconst) -
+      0.5 * (n.eff * log(2 * pi * s2) + evaluation$logdetV + evaluation$rss / s2 +
+               (if (REML) evaluation$logdetXiVX else 0))
   }
   # from the gradient over theta = sqrt(v / s2) (pglmm_sparse_LL_grad())
   grad <- function(y) {

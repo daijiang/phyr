@@ -565,3 +565,32 @@ test_that("the tests and profile intervals of slopes do not depend on the units 
     for (k in c(1e-5, 5e5)) expect_equal(do.call(in_units, c(k, case)), near, tolerance = 1e-3)
   }
 })
+
+test_that("gaussian models with prior weights have the profile intervals and tests of lme4", {
+  skip_if_not_installed("lme4")
+  set.seed(3)
+  d <- expand.grid(sp = paste0("s", 1:15), site = paste0("p", 1:8), stringsAsFactors = FALSE)
+  d$x <- rnorm(nrow(d))
+  d$w <- runif(nrow(d), 0.3, 5)
+  d$y <- rnorm(15)[match(d$sp, unique(d$sp))] + 0.3 * d$x + rnorm(8, 0, 0.7)[match(d$site, unique(d$site))] +
+    rnorm(nrow(d)) / sqrt(d$w)
+  d$y[c(4, 50)] <- NA
+  fit <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = d, weights = w)
+  ref <- lme4::lmer(y ~ x + (1 | sp) + (1 | site), data = d, weights = w, REML = FALSE)
+  ref0 <- lme4::lmer(y ~ x + (1 | sp), data = d, weights = w, REML = FALSE)
+  ci <- confint(fit)
+  ci.ref <- quiet(confint(ref, parm = "theta_", quiet = TRUE))^2
+  expect_equal(unname(ci[c("1|sp", "1|site", "residual"), ]), unname(ci.ref), tolerance = 1e-3)
+  expect_equal(pglmm_profile_LRT(fit, 2)$LR, as.numeric(2 * (logLik(ref) - logLik(ref0))), tolerance = 1e-5)
+  # the profile at the estimates is the log-likelihood of the fit
+  for (REML in c(FALSE, TRUE)) {
+    fit <- qpglmm(y ~ x + (1 | sp) + (1 | site), data = d, weights = w, REML = REML)
+    expect_equal(pglmm_profile_fun(fit)$ll0, as.numeric(logLik(fit)), tolerance = 1e-9)
+    expect_false(anyNA(confint(fit)))
+  }
+  # pglmm_compare()
+  phy <- ape::rcoal(40)
+  d <- data.frame(x = rnorm(40), w = runif(40, 0.5, 4), row.names = phy$tip.label)
+  d$y <- as.vector(t(chol(ape::vcv(phy))) %*% rnorm(40)) + rnorm(40, 0, 0.2)
+  expect_false(anyNA(quiet(pglmm_compare(y ~ x, data = d, phy = phy, weights = w))$LRT$LR))
+})
