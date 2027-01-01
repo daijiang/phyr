@@ -391,14 +391,15 @@ pglmm(
   observation is the residual variance divided by its weight (as
   [`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html)); for
   binomial models, the response is a proportion and the weights are the
-  numbers of trials (as [`glm()`](https://rdrr.io/r/stats/glm.html));
-  for the other families, the weights multiply the log-likelihood of
-  each observation (as [`glm()`](https://rdrr.io/r/stats/glm.html) and
-  `glmmTMB()`). Available with `bayes = FALSE`, for gaussian models
-  fitted with the sparse code (the default) and for the other families
-  with `method = "Laplace"` (the default), and with `bayes = TRUE`,
-  where INLA scales the precision of gaussian observations by the
-  weights (its `scale`), uses them as the numbers of trials of binomial,
+  numbers of trials, which must be integers (as
+  [`glm()`](https://rdrr.io/r/stats/glm.html)); for the other families,
+  the weights multiply the log-likelihood of each observation (as
+  [`glm()`](https://rdrr.io/r/stats/glm.html) and `glmmTMB()`).
+  Available with `bayes = FALSE`, for gaussian models fitted with the
+  sparse code (the default) and for the other families with
+  `method = "Laplace"` (the default), and with `bayes = TRUE`, where
+  INLA scales the precision of gaussian observations by the weights (its
+  `scale`), uses them as the numbers of trials of binomial,
   beta-binomial and zero-inflated binomial observations (`Ntrials`), and
   multiplies the log-likelihood of the observations of the other
   families by them (its `weights`, which INLA describes as
@@ -811,7 +812,12 @@ An object (list) of class `communityPGLMM` with the following elements:
   model of the working response; with `method = "Laplace"`, it is the
   Laplace approximation of the (restricted) marginal log-likelihood, the
   same as that of `glmer()` and `glmmTMB()`. If `bayes = TRUE`, this is
-  the marginal log-likelihood of INLA
+  the marginal log-likelihood of INLA, with the terms that INLA leaves
+  out. For gaussian models, the log-gamma priors of precisions (that of
+  the residual variance) are for the response divided by the power of
+  ten closest to its standard deviation, so that models of the same
+  response can be compared: the value can differ by a constant from that
+  of [`INLA::inla()`](https://rdrr.io/pkg/INLA/man/inla.html)
 
 - AIC:
 

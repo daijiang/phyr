@@ -81,7 +81,10 @@ values minus the fitted values (see <code><a href="fitted.communityPGLMM.html">f
 <dd><p>Type of residuals:</p><ul><li><p><code>"response"</code> (the default for gaussian models): the observed values minus
 the fitted values.</p></li>
 <li><p><code>"deviance"</code> (the default for the other families): the signed square
-roots of the contributions to the deviance (not for gaussian models).</p></li>
+roots of the contributions to the deviance (not for gaussian models), positive
+for observations above their means (for zero-inflated models, above the mean
+of the count distribution; for beta and ordered beta models, when a larger linear
+predictor would fit the observation better).</p></li>
 <li><p><code>"pearson"</code>: the response residuals divided by the standard deviation
 given by the variance function of the family, times the square root of
 the prior weights (as <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">stats::glm()</a></code> and <code>lme4</code>): with the estimated

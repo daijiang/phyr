@@ -261,7 +261,7 @@ positive. The rows with weights of 0 are not used in the fit (as <code><a href="
 left out as rows with missing values, see <code>na.action</code>, but are not an error with
 <code>na.fail</code>). For gaussian models, the residual variance of an observation is the residual
 variance divided by its weight (as <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer()</a></code>); for binomial models, the
-response is a proportion and the weights are the numbers of trials (as
+response is a proportion and the weights are the numbers of trials, which must be integers (as
 <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code>); for the other families, the weights multiply the log-likelihood of
 each observation (as <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm()</a></code> and <code>glmmTMB()</code>). Available with
 <code>bayes = FALSE</code>, for gaussian models fitted with the sparse code (the default) and
@@ -654,7 +654,7 @@ package <span class="pkg">phylolm</span> and its function <code>phyloglm</code>;
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Call:Y ~ X1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x74a1beb968&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x7c5c78dee0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effect (phylogenetic signal s2):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       s2       Pr</span>

@@ -85,17 +85,18 @@ predict(
   prediction of the fixed and random effects together (from the mixed
   model equations), with the uncertainty of the estimated variances and
   other parameters, as those of `glmmTMB`; a level of a random term
-  without phylogeny that is not in the data (`allow.new.levels = TRUE`)
-  adds the variance of the term, as does a new site of `(1 | sp__@site)`
-  for a species of the phylogeny, and other new levels give `NA`. With
-  `type = "response"`, the standard errors are on the scale of the
-  response (delta method; for zero-inflated models, they include the
-  uncertainty of zi and its covariance with the fixed effects, as
-  `glmmTMB`). With `newdata = NULL`, the predictions are those of the
-  rows of the data used for the fit (the same as without `se.fit`, with
-  the estimates of the observation-level term `1|obs` of binomial and
-  poisson models), and the standard errors leave out the uncertainty of
-  the estimates of `1|obs`.
+  without phylogeny that is not in the data, or is missing
+  (`allow.new.levels = TRUE`), adds the variance of the term, as does a
+  new site of `(1 | sp__@site)` for a species of the phylogeny, and
+  other new levels give `NA`. With `type = "response"`, the standard
+  errors are on the scale of the response (delta method; for
+  zero-inflated models, they include the uncertainty of zi and its
+  covariance with the fixed effects, as `glmmTMB`). With
+  `newdata = NULL`, the predictions are those of the rows of the data
+  used for the fit (the same as without `se.fit`, with the estimates of
+  the observation-level term `1|obs` of binomial and poisson models),
+  and the standard errors leave out the uncertainty of the estimates of
+  `1|obs`.
 
 - interval:
 
@@ -352,18 +353,18 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
 }
 #>       Y_hat     lower     upper
-#> 1 0.3167502 0.1302259 0.5674141
-#> 2 0.4901947 0.2637509 0.7375386
-#> 3 0.3725883 0.1259035 0.6840739
+#> 1 0.3167503 0.1302139 0.5674176
+#> 2 0.4901943 0.2637534 0.7375360
+#> 3 0.3725886 0.1259028 0.6840763
 #> $fit
 #>        Y_hat
-#> 1 -1.8267992
-#> 2 -1.2709362
-#> 3 -0.7150732
+#> 1 -1.8267983
+#> 2 -1.2709354
+#> 3 -0.7150726
 #> 
 #> $se.fit
 #>         1         2         3 
-#> 0.5119766 0.4409774 0.5482083 
+#> 0.5119759 0.4409767 0.5482075 
 #> 
 # }
 ```

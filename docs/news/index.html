@@ -79,7 +79,7 @@
 <ul><li>Clear errors for formulas without a response and for missing values in the covariates of <code>random.effects</code>, whose covariance matrices can have names for their rows only. <code><a href="../reference/rm_sp_noobs.html">rm_sp_noobs()</a></code> and <code><a href="../reference/rm_site_noobs.html">rm_site_noobs()</a></code> work with missing values.</li>
 <li>
 <code>bayes_options = list(diagonal = )</code>: the marginal log-likelihood was wrong, and so was the variance of phylogenetic terms with <code>sparse_method = "flow"</code>.</li>
-<li>The marginal log-likelihoods of gaussian models with <code>bayes = TRUE</code> could have an error of <code>log(100)</code> in comparisons of models with different fixed effects, as the scale of the response given to INLA depends on them.</li>
+<li>The marginal log-likelihoods of gaussian models with <code>bayes = TRUE</code> could have an error of <code>log(100)</code> in comparisons of models with different fixed effects, or with and without <code>control.fixed</code>, as the scale of the response given to INLA depends on them. They can now differ by a constant from those of <code><a href="https://rdrr.io/pkg/INLA/man/inla.html" class="external-link">INLA::inla()</a></code> (see the value <code>logLik</code> in <code><a href="../reference/pglmm.html">?pglmm</a></code>).</li>
 <li>Models with <code>bayes = TRUE</code> and <code>bayes_options = list(control.fixed = )</code>: <code>prec</code> and <code>mean</code> given as one value are not applied to the intercept, as in INLA, those given by the names of the fixed effects and for the intercept (<code>prec.intercept</code>, <code>mean.intercept</code>) are used (they were ignored), and unknown names are an error.</li>
 <li>Nested random slopes with <code>bayes = TRUE</code>, e.g. <code>(x | sp@site)</code>, had one slope per observation instead of one per combination of levels with repeated observations, and <code>(x | sp__@site)</code> stopped then, as did <code>(1 | sp__@site__)</code> with <code>sparse = FALSE</code>. <code>(x | sp__:site)</code> is the same as <code>(x | sp__@site)</code>.</li>
 <li>Models with names with spaces and a random term with one level per observation, which is dropped, can be fitted.</li>
@@ -98,6 +98,10 @@
 <code><a href="../reference/pglmm-matrix-structure.html">pglmm_matrix_structure()</a></code> works with <code>cpp = FALSE</code> and with nested terms only.</li>
 <li>
 <code><a href="../reference/pglmm-plot-re.html">pglmm_plot_ranef()</a></code> and <code><a href="../reference/pglmm-plot-data.html">plot_data()</a></code> work with one site or one species.</li>
+<li>
+<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> of gaussian models with prior <code>weights</code> gave missing limits for the variances, and <code><a href="../reference/pglmm-profile-LRT.html">pglmm_profile_LRT()</a></code> wrong likelihood ratios.</li>
+<li>
+<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>: the lower limits of the correlations of intercepts and slopes, <code>(1 + x | sp)</code>, were often too close to the estimates. A limit that cannot be found is <code>NA</code>.</li>
 <li>
 <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code> of models with a covariate named as a variance (e.g. <code>residual</code>) gave the interval of one of them for both.</li>
 <li>

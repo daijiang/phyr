@@ -129,7 +129,7 @@ random effects (<code>re.form = NA</code>), they come from the covariance matrix
 the standard errors of prediction of the fixed and random effects together
 (from the mixed model equations), with the uncertainty of the estimated variances and
 other parameters, as those of <code>glmmTMB</code>; a level of a random term
-without phylogeny that is not in the data (<code>allow.new.levels = TRUE</code>)
+without phylogeny that is not in the data, or is missing (<code>allow.new.levels = TRUE</code>),
 adds the variance of the term, as does a new site of <code>(1 | sp__@site)</code> for
 a species of the phylogeny, and other new levels give <code>NA</code>. With
 <code>type = "response"</code>, the standard errors are on the scale of the response
@@ -357,18 +357,18 @@ argument <code>random.effects</code> of <code><a href="pglmm.html">pglmm()</a></
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_b</span>, newdata <span class="op">=</span> <span class="va">newdat</span>, re.form <span class="op">=</span> <span class="cn">NA</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Y_hat     lower     upper</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3167502 0.1302259 0.5674141</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4901947 0.2637509 0.7375386</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.3725883 0.1259035 0.6840739</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3167503 0.1302139 0.5674176</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4901943 0.2637534 0.7375360</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.3725886 0.1259028 0.6840763</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $fit</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        Y_hat</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -1.8267992</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 -1.2709362</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 -0.7150732</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -1.8267983</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 -1.2709354</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 -0.7150726</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $se.fit</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         1         2         3 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 0.5119766 0.4409774 0.5482083 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 0.5119759 0.4409767 0.5482075 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

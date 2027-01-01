@@ -40,6 +40,7 @@ pglmm_predicted_values(
   `posterior.sample = TRUE`, the default of
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)). The
   other families have no `tip_rm` predictions: the argument is not used.
+  They have no standard errors or intervals (`se.fit`, `interval`).
 
 - re.form:
 

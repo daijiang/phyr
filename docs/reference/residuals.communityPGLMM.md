@@ -32,7 +32,10 @@ residuals(
 
   - `"deviance"` (the default for the other families): the signed square
     roots of the contributions to the deviance (not for gaussian
-    models).
+    models), positive for observations above their means (for
+    zero-inflated models, above the mean of the count distribution; for
+    beta and ordered beta models, when a larger linear predictor would
+    fit the observation better).
 
   - `"pearson"`: the response residuals divided by the standard
     deviation given by the variance function of the family, times the

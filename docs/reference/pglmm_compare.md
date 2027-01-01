@@ -230,14 +230,15 @@ weights(object, ...)
   observation is the residual variance divided by its weight (as
   [`lme4::lmer()`](https://rdrr.io/pkg/lme4/man/lmer.html)); for
   binomial models, the response is a proportion and the weights are the
-  numbers of trials (as [`glm()`](https://rdrr.io/r/stats/glm.html));
-  for the other families, the weights multiply the log-likelihood of
-  each observation (as [`glm()`](https://rdrr.io/r/stats/glm.html) and
-  `glmmTMB()`). Available with `bayes = FALSE`, for gaussian models
-  fitted with the sparse code (the default) and for the other families
-  with `method = "Laplace"` (the default), and with `bayes = TRUE`,
-  where INLA scales the precision of gaussian observations by the
-  weights (its `scale`), uses them as the numbers of trials of binomial,
+  numbers of trials, which must be integers (as
+  [`glm()`](https://rdrr.io/r/stats/glm.html)); for the other families,
+  the weights multiply the log-likelihood of each observation (as
+  [`glm()`](https://rdrr.io/r/stats/glm.html) and `glmmTMB()`).
+  Available with `bayes = FALSE`, for gaussian models fitted with the
+  sparse code (the default) and for the other families with
+  `method = "Laplace"` (the default), and with `bayes = TRUE`, where
+  INLA scales the precision of gaussian observations by the weights (its
+  `scale`), uses them as the numbers of trials of binomial,
   beta-binomial and zero-inflated binomial observations (`Ntrials`), and
   multiplies the log-likelihood of the observations of the other
   families by them (its `weights`, which INLA describes as
@@ -718,7 +719,7 @@ ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #> 
 #> 
 #> Call:Y ~ X1
-#> <environment: 0x74a1beb968>
+#> <environment: 0x7c5c78dee0>
 #> 
 #> Random effect (phylogenetic signal s2):
 #>       s2       Pr

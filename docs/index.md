@@ -332,7 +332,7 @@ ecological communities. *Methods in Ecology and Evolution*, 11,
 # Licenses
 
 Licensed under the [GPL-3
-license](https://www.gnu.org/licenses/gpl-3.0.en.html).
+license](https://cran.r-project.org/web/licenses/GPL-3).
 
 # Contributing
 

@@ -93,7 +93,8 @@ intervals on the logit scale, in rows named `"zi~(Intercept)"`, ... (as
 covariates have credible intervals.
 
 The correlations of random intercepts and slopes, `(1 + x | sp)`, have
-profile likelihood intervals too, in rows named `"1+x|sp:cor"`.
+profile likelihood intervals too, in rows named `"1+x|sp:cor"`. A limit
+is `NA` when it could not be found.
 
 For models fitted with `bayes = TRUE`, the intervals are equal-tailed
 credible intervals: for `level = 0.95`, those reported by INLA (`B.ci`,

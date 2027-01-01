@@ -114,8 +114,12 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   `sparse_method = "flow"`.
 - The marginal log-likelihoods of gaussian models with `bayes = TRUE`
   could have an error of `log(100)` in comparisons of models with
-  different fixed effects, as the scale of the response given to INLA
-  depends on them.
+  different fixed effects, or with and without `control.fixed`, as the
+  scale of the response given to INLA depends on them. They can now
+  differ by a constant from those of
+  [`INLA::inla()`](https://rdrr.io/pkg/INLA/man/inla.html) (see the
+  value `logLik` in
+  [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md)).
 - Models with `bayes = TRUE` and
   `bayes_options = list(control.fixed = )`: `prec` and `mean` given as
   one value are not applied to the intercept, as in INLA, those given by
@@ -160,6 +164,14 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   and
   [`plot_data()`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
   work with one site or one species.
+- [`confint()`](https://rdrr.io/r/stats/confint.html) of gaussian models
+  with prior `weights` gave missing limits for the variances, and
+  [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
+  wrong likelihood ratios.
+- [`confint()`](https://rdrr.io/r/stats/confint.html): the lower limits
+  of the correlations of intercepts and slopes, `(1 + x | sp)`, were
+  often too close to the estimates. A limit that cannot be found is
+  `NA`.
 - [`confint()`](https://rdrr.io/r/stats/confint.html) of models with a
   covariate named as a variance (e.g. `residual`) gave the interval of
   one of them for both.
