@@ -21,6 +21,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Changes in results
 
+* `pglmm_ar1(~ year, data, group)` with `year` a factor used the codes of its levels (1, 2, 3, ...) instead of the years, so that gaps between years were ignored.
 * Deviance residuals of zero-inflated, ordered beta and beta models could have the wrong sign for responses between the mean of the response and the mean of the saturated model (e.g. counts between `(1 - zi) * mu` and `mu`).
 * Models of `family = "betabinomial"` with numbers of trials that are not exact integers because of rounding errors (e.g. `0.29 * 100`, which is slightly below 29) had a wrong log-likelihood. Such numbers are rounded, and other numbers of trials that are not integers are an error for all the binomial families. Factor responses work with zero-inflated binomial models.
 * `cor_phylo()` with species separated by very short branches (about 1e-9 or less of the height of the phylogeny, e.g. branches of length zero replaced by a tiny value): the optimizer could stop far from the maximum of the likelihood with a convergence code of 0, with wrong correlations (e.g. 0.28 instead of 0.80), or return its starting values with a log-likelihood of -1e10. The default of `rcond_threshold` is now `1e-16` (it was `1e-10`), and it is an error if the likelihood cannot be calculated. Infinite values, variates or covariates that are linear combinations of others, and tips joined by branches of length zero give clear errors, and the names of variables can have spaces.

@@ -502,3 +502,13 @@ test_that("the checks for other optima stop near the solution, but not at anothe
   expect_equal(run$objective, f(run$par))
   expect_gte(run$evaluations[["function"]], 2)
 })
+
+test_that("pglmm_ar1(): times from a factor are the values of its levels", {
+  d <- data.frame(visit = letters[1:4], year = c(2001, 2003, 2010, 2011))
+  times <- function(d) pglmm_ar1(~ year, data = d, group = "visit")$times
+  ref <- times(d)
+  expect_equal(ref, c(a = 2001, b = 2003, c = 2010, d = 2011))
+  expect_equal(times(transform(d, year = factor(year))), ref)
+  expect_equal(times(transform(d, year = as.character(year))), ref)
+  expect_error(times(transform(d, year = factor(c("first", 2, 3, 4)))), "should be numbers")
+})

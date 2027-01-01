@@ -138,7 +138,14 @@ pglmm_ar1 <- function(times = NULL, data = NULL, group = NULL, rho = NULL, share
     if (length(vars) != 1) phyr_abort("The formula of times should have one variable (e.g. ~ week).")
     if (!all(c(vars, group) %in% names(data))) phyr_abort("data does not have the columns ", vars, " and ", group, ".")
     lev <- as.character(data[[group]])
-    t <- as.numeric(data[[vars]])
+    t <- data[[vars]]
+    # (the values of a factor, not its codes, which are 1, 2, 3 for the years 2001, 2003, 2010)
+    if (is.factor(t) || is.character(t)) {
+      labels <- as.character(t)
+      t <- suppressWarnings(as.numeric(labels))
+      if (any(is.na(t) & !is.na(labels))) phyr_abort("The times (", vars, ") should be numbers, or a factor with numbers as levels.")
+    }
+    t <- as.numeric(t)
     keep <- !is.na(lev) & !is.na(t)
     per.level <- tapply(t[keep], lev[keep], function(z) length(unique(z)))
     if (any(per.level > 1)) {
