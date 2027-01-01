@@ -507,3 +507,28 @@ test_that("covariates far from zero: the correlation reported is not limited", {
     expect_equal(v[[1]] + shift^2 * v[[2]] + 2 * shift * r * sqrt(prod(v)), intercept, tolerance = 1e-3)
   }
 })
+
+test_that("the profile limits of correlations are where the likelihood is cut below its maximum", {
+  skip_if_not_installed("lme4")
+  # (the search of the lower limit started at a correlation of -1, where the other parameters stayed at a
+  # variance of zero, and its tolerance was relative to the estimate: limits too close to the estimate)
+  for (seed in c(503, 512, 515, 528)) {
+    set.seed(seed)
+    d <- data.frame(g = gl(20, 8), x = rnorm(160))
+    r <- runif(1, -0.5, 0.7)
+    a <- rnorm(20)
+    b <- r * a + sqrt(1 - r^2) * rnorm(20)
+    d$y <- 0.7 * a[d$g] + 0.5 * b[d$g] * d$x + rnorm(160)
+    fit <- qpglmm(y ~ x + (1 + x | g), data = d)
+    limit <- quiet(confint(fit, parm = "1+x|g:cor"))[[1]]
+    expect_gt(limit, -0.99)
+    # deviance with the correlation at the limit, from that of lme4 (theta: Cholesky factor of the
+    # covariance matrix relative to the residual variance)
+    dev <- lme4::lmer(y ~ x + (1 + x | g), data = d, REML = FALSE, devFunOnly = TRUE)
+    at.limit <- function(p) dev(c(exp(p[1]), limit * exp(p[2]), sqrt(1 - limit^2) * exp(p[2])))
+    lowest <- min(vapply(list(c(-0.3, -0.7), c(-1.5, -0.7), c(-0.3, -2), c(-4, -0.7)), function(start) {
+      optim(start, at.limit, control = list(reltol = 1e-12, maxit = 2000))$value
+    }, 1))
+    expect_equal(lowest + 2 * as.numeric(logLik(fit)), qchisq(0.95, 1), tolerance = 0.01)
+  }
+})

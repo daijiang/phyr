@@ -1110,6 +1110,16 @@ pglmm_profile_fun <- function(object, cor.at.zero = NULL) {
       opt.fit
     }
     fits <- lapply(starts, optimize_from)
+    # (a variance at zero that is not zero in the fit, e.g. with a correlation near -1: where a variance is
+    # zero, its correlation has no effect on the likelihood, and the next points of the profile stayed
+    # there. Also from the estimates)
+    if (length(range.names) && length(fits) == 1) {
+      free.var <- match(intersect(free, idx.var[var.names]), free)
+      at.zero <- fits[[1]]$par[free.var] <= 10 * x.lower[free.var] & par.hat[free[free.var]] > 10 * lower[free[free.var]]
+      if (any(at.zero)) {
+        fits <- c(fits, list(optimize_from(pmin(pmax(par.hat[free] / par.scale[free], x.lower), x.upper))))
+      }
+    }
     opt.fit <- fits[[max(which.min(vapply(fits, function(z) z$objective, 0)), 1)]]
     if (!is.null(curve)) env$curve <- opt.fit$curve
     env$start[[key]] <- opt.fit$par
@@ -1250,6 +1260,9 @@ pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
     if (dir * (s - bound) > 0) s <- bound
     for (i in 1:60) {
       z <- zeta(s)
+      # (the parameters of the fields, e.g. s = (1 + r) / (1 - r) of a correlation: the limit can be orders of
+      # magnitude smaller than the estimate)
+      if (bounds[1] > 0) tol <- 1e-4 * s
       if (!is.finite(z$value)) {
         # (too far from the estimate for the likelihood, e.g. a first step from a
         # standard error that is much too large: closer to it, from the fit)
@@ -1310,6 +1323,7 @@ pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
   }
   if (isTRUE(prof$fields)) {
     from <- c("estimate", "beyond")
+    lowest <- Inf # the lowest zeta at the limit
     n.same <- 0 # checks without a higher optimum since the last change of the limit
     for (i in 1:8) {
       if (!is.finite(limit) || limit <= bounds[1] || limit >= bounds[2] || n.same == 2) break
@@ -1320,13 +1334,17 @@ pglmm_profile_ci <- function(prof, k, cut, dir, bounds = c(0, Inf)) {
         for (at in pmin(pmax(from.beyond, bounds[1]), bounds[2])) prof$prof(k, value_of(at))
       }
       z <- zeta(limit)$value
+      lowest <- min(lowest, z, na.rm = TRUE)
       if (is.finite(z) && z < -1e-3) {
         limit <- search(limit, z)
+        lowest <- Inf
         n.same <- 0
       } else {
         n.same <- n.same + 1
       }
     }
+    # (not a limit: the profile there is not at the cut)
+    if (is.finite(limit) && limit > bounds[1] && limit < bounds[2] && is.finite(lowest) && lowest > 0.01) return(NA_real_)
   }
   value_of(limit)
 }
