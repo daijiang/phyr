@@ -828,3 +828,15 @@ test_that("the ordering of the reversed matrix gives the same factorization of M
     }
   }
 })
+
+test_that("the quadratic forms of the standard errors of predictions: one triangular solve", {
+  set.seed(1)
+  M <- Matrix::forceSymmetric(crossprod(Matrix::rsparsematrix(60, 40, 0.1)) + Matrix::Diagonal(40))
+  R <- matrix(rnorm(120), 40)
+  ref <- colSums(R * as.matrix(Matrix::solve(M, R)))
+  setup <- list(q = 40, qa = 40)
+  for (LDL in c(TRUE, FALSE)) for (super in c(TRUE, FALSE)) {
+    L <- Matrix::Cholesky(M, perm = TRUE, LDL = LDL, super = super)
+    expect_equal(pglmm_sparse_quad(L, setup, R), ref)
+  }
+})

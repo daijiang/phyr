@@ -1230,7 +1230,7 @@ pglmm_predict_se_re <- function(object, newdata, X, allow.new.levels = FALSE, co
   }
   for (idx in split(off.rows, ceiling(seq_along(off.rows) / 200))) {
     R <- as.matrix(Ct.csc[, idx, drop = FALSE])
-    quad[idx] <- colSums(R * pglmm_sparse_solve(iV.pieces$L, setup, R))
+    quad[idx] <- pglmm_sparse_quad(iV.pieces$L, setup, R)
   }
   # the uncertainty of the variances and the other parameters
   J <- NULL

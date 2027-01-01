@@ -404,6 +404,16 @@ pglmm_sparse_solve <- function(L, setup, R) {
   if (setup$qa > setup$q) out[seq_len(setup$q), , drop = FALSE] else out
 }
 
+# r' M^-1 r of each column r of R: with M = P' L L' P, the sum of squares of L^-1 P r, i.e. one
+# triangular solve instead of two (not for L D L' factors, nor with auxiliary columns)
+pglmm_sparse_quad <- function(L, setup, R) {
+  if (!inherits(L, "CHMfactor") || setup$qa > setup$q || L@type[2] != 1L) {
+    return(colSums(R * pglmm_sparse_solve(L, setup, R)))
+  }
+  half <- Matrix::solve(L, Matrix::solve(L, R, system = "P"), system = "L")
+  Matrix::colSums(half^2)
+}
+
 # Pieces of the likelihood for a value of theta (standard deviations of the
 # random terms, relative to the residual standard deviation)
 pglmm_sparse_eval <- function(theta, setup) {
