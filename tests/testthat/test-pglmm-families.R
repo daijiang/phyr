@@ -704,3 +704,14 @@ test_that("a factor response of zero-inflated binomial models is that of 0 and 1
   expect_equal(logLik(qpglmm(f ~ x + (1 | g), data = d, family = "binomial", ziformula = ~1)), logLik(ref))
   expect_equal(logLik(qpglmm(f ~ x + (1 | g), data = d, family = "zeroinflated.binomial")), logLik(ref), tolerance = 1e-6)
 })
+
+test_that("simulate() of beta-binomial models without overdispersion is that of the binomial model", {
+  set.seed(1)
+  d <- expand.grid(sp = paste0("t", 1:20), site = paste0("s", 1:12))
+  d$x <- rnorm(240)
+  d$k <- rbinom(240, 8, plogis(0.3 + 0.5 * d$x + rnorm(20, 0, 0.5)[d$sp]))
+  m <- qpglmm(cbind(k, 8 - k) ~ x + (1 | sp), d, "betabinomial")
+  expect_equal(m$phi, Inf)
+  b <- qpglmm(cbind(k, 8 - k) ~ x + (1 | sp), d, "binomial", add.obs.re = FALSE)
+  expect_equal(unname(as.matrix(simulate(m, nsim = 5, seed = 1))), unname(as.matrix(simulate(b, nsim = 5, seed = 1))))
+})

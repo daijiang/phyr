@@ -454,7 +454,9 @@ pglmm_family_betabinomial <- function() {
     },
     glm.family = function(value = NULL) pglmm_betabinomial_family(value),
     simulate = function(mu, value, size) {
-      stats::rbinom(length(mu), size, stats::rbeta(length(mu), mu * value, (1 - mu) * value))
+      # (phi = Inf, no overdispersion: the binomial distribution; rbeta() gives 0.5 for infinite parameters)
+      prob <- if (is.infinite(value)) mu else stats::rbeta(length(mu), mu * value, (1 - mu) * value)
+      stats::rbinom(length(mu), size, prob)
     }
   )
 }
