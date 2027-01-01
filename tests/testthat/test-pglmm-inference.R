@@ -594,3 +594,18 @@ test_that("gaussian models with prior weights have the profile intervals and tes
   d$y <- as.vector(t(chol(ape::vcv(phy))) %*% rnorm(40)) + rnorm(40, 0, 0.2)
   expect_false(anyNA(quiet(pglmm_compare(y ~ x, data = d, phy = phy, weights = w))$LRT$LR))
 })
+
+test_that("confint() with a covariate that has the name of a variance", {
+  set.seed(7)
+  d <- data.frame(g = gl(15, 6), x = rnorm(90))
+  d$y <- d$x + rnorm(15)[d$g] + rnorm(90)
+  d$residual <- d$x
+  ref <- qpglmm(y ~ x + (1 | g), data = d)
+  m <- qpglmm(y ~ residual + (1 | g), data = d)
+  expect_equal(unname(confint(m)), unname(confint(ref)), tolerance = 1e-5)
+  expect_equal(rownames(confint(m)), c("(Intercept)", "residual", "1|g", "residual"))
+  expect_equal(unname(confint(m, parm = "residual")), unname(confint(ref)[c("x", "residual"), ]), tolerance = 1e-5)
+  expect_equal(unname(confint(m, parm = "fixed")), unname(confint(ref, parm = "fixed")), tolerance = 1e-5)
+  # repeated numbers
+  expect_equal(confint(ref, parm = c(3, 1, 3)), confint(ref)[c(3, 1), ], tolerance = 1e-8)
+})

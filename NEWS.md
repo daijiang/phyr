@@ -21,6 +21,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Changes in results
 
+* `confint()` of models with a covariate named as a variance (e.g. `residual`) gave the interval of one of them for both.
 * `pglmm_ar1(~ year, data, group)` with `year` a factor used the codes of its levels (1, 2, 3, ...) instead of the years, so that gaps between years were ignored.
 * Deviance residuals of zero-inflated, ordered beta and beta models could have the wrong sign for responses between the mean of the response and the mean of the saturated model (e.g. counts between `(1 - zi) * mu` and `mu`).
 * Models of `family = "betabinomial"` with numbers of trials that are not exact integers because of rounding errors (e.g. `0.29 * 100`, which is slightly below 29) had a wrong log-likelihood. Such numbers are rounded, and other numbers of trials that are not integers are an error for all the binomial families. Factor responses work with zero-inflated binomial models.

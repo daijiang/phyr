@@ -652,21 +652,24 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
   # the ranges of spatial terms (profile intervals)
   rnames <- pglmm_field_range_names(object)
   all <- c(names(B), vnames, rnames, znames)
+  # (rows: positions in all, since a fixed effect can have the name of a variance,
+  # e.g. a covariate named residual: both are returned then)
+  kind <- rep(c("fixed", "random", "zi"), c(length(B), length(vnames) + length(rnames), length(znames)))
   if (missing(parm)) {
-    parm <- all
+    rows <- seq_along(all)
   } else if (is.numeric(parm)) {
     if (any(parm < 1 | parm > length(all))) phyr_abort("parm must be between 1 and ", length(all), ".")
-    parm <- all[parm]
+    rows <- unique(as.integer(parm))
   } else {
-    parm <- unique(unlist(lapply(parm, function(z) {
-      switch(z, fixed = names(B), random = c(vnames, rnames), zi = znames, z)
-    })))
-    bad <- setdiff(parm, all)
+    bad <- setdiff(parm, c(all, "fixed", "random", "zi"))
     if (length(bad)) {
       phyr_abort("Unknown parameters: ", paste(bad, collapse = ", "), ". Use one of: ",
                  paste(all, collapse = ", "), ".")
     }
+    rows <- unique(unlist(lapply(parm, function(z) which(if (z %in% c("fixed", "random", "zi")) kind == z else all == z))))
   }
+  parm <- all[rows]
+  kind <- kind[rows]
   alpha <- (1 - level) / 2
   pct <- paste(format(100 * c(alpha, 1 - alpha), trim = TRUE, scientific = FALSE, digits = 3), "%")
   out <- matrix(NA_real_, length(parm), 2, dimnames = list(parm, pct))
@@ -686,23 +689,23 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
       })
     }
     rownames(ci) <- all
-    out[] <- ci[parm, , drop = FALSE]
+    out[] <- ci[rows, , drop = FALSE]
     return(out)
   }
 
-  parm.fixed <- intersect(parm, names(B))
+  parm.fixed <- parm[kind == "fixed"]
   if (length(parm.fixed)) {
     se <- setNames(as.vector(object$B.se), names(B))
     z <- qnorm(1 - alpha)
-    out[parm.fixed, ] <- cbind(B[parm.fixed] - z * se[parm.fixed], B[parm.fixed] + z * se[parm.fixed])
+    out[kind == "fixed", ] <- cbind(B[parm.fixed] - z * se[parm.fixed], B[parm.fixed] + z * se[parm.fixed])
   }
-  parm.zi <- intersect(parm, znames)
+  parm.zi <- parm[kind == "zi"]
   if (length(parm.zi)) {
     se <- setNames(sqrt(diag(zi.coefs$cov)), znames)
     z <- qnorm(1 - alpha)
-    out[parm.zi, ] <- cbind(zi.coefs$coef[parm.zi] - z * se[parm.zi], zi.coefs$coef[parm.zi] + z * se[parm.zi])
+    out[kind == "zi", ] <- cbind(zi.coefs$coef[parm.zi] - z * se[parm.zi], zi.coefs$coef[parm.zi] + z * se[parm.zi])
   }
-  parm.var <- intersect(parm, c(vnames, rnames))
+  parm.var <- parm[kind == "random"]
   if (!length(parm.var)) return(out)
   # (one for all the parameters, except with correlated slopes of covariates far from zero, see
   # pglmm_cor_profiled())
@@ -754,7 +757,7 @@ confint.communityPGLMM <- function(object, parm, level = 0.95, ncores = getOptio
     unit <- field.info$unit[match(jobs$k[is.field], field.info$names)]
     lim[is.field] <- pglmm_field_natural_of_s(what, sqrt(lim[is.field]), unit)
   }
-  out[cbind(match(jobs$k, parm), ifelse(jobs$dir < 0, 1L, 2L))] <- lim
+  out[cbind(which(kind == "random")[match(jobs$k, parm.var)], ifelse(jobs$dir < 0, 1L, 2L))] <- lim
   better <- max(res[2, ])
   if (better > 1e-4) {
     phyr_warn("The profile found a log-likelihood larger than that of the fit by ",
