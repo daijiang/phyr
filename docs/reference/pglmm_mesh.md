@@ -148,10 +148,11 @@ level, as the test of `1|sp__@site` without space; with a range of its
 own, which exists only under the alternative, 12%.
 [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
 gives an exact level. With `share_range = FALSE`, each spatial term has
-its own range. Slopes such as `(x | site__)` give a spatially varying
-effect of `x`. The time to fit a nested term grows with the number of
-species (or of nodes of the phylogeny) times the number of nodes of the
-mesh: a coarser mesh (larger `max.edge`) makes it much faster.
+its own range. Slopes such as `(0 + x | site__)` give a spatially
+varying effect of `x`. The time to fit a nested term grows with the
+number of species (or of nodes of the phylogeny) times the number of
+nodes of the mesh: a coarser mesh (larger `max.edge`) makes it much
+faster.
 
 With `bayes = TRUE`, the spatial term is the SPDE model of INLA
 ([`INLA::inla.spde2.pcmatern()`](https://rdrr.io/pkg/INLA/man/inla.spde2.pcmatern.html),

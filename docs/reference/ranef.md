@@ -110,13 +110,14 @@ with the columns `component` (the name of the random term, as in
 `names(ranef(fit))`, e.g. `"1|sp__"`), `grpvar` (its grouping variables,
 e.g. `"sp__"`, `"sp"` or `"sp__@site"`, so that the phylogenetic and
 non-phylogenetic terms of a species can be told apart), `term` (the
-covariate of the term: `"(Intercept)"`, or e.g. `"x"` for `(x | sp)`;
-`NA` for `random.effects` lists), `grp` (the level, with the levels of
-the two grouping variables of nested terms joined by `":"`, e.g.
-`"t1:s1"`, as in `lme4`), `condval` (the estimate) and, when available,
-`condsd` (the conditional standard deviation of `condVar = TRUE`, or the
-posterior standard deviation of `bayes = TRUE`); for `bayes = TRUE`,
-also `lower` and `upper` (95% credible interval).
+covariate of the term: `"(Intercept)"`, or e.g. `"x"` for
+`(0 + x | sp)`; `NA` for `random.effects` lists), `grp` (the level, with
+the levels of the two grouping variables of nested terms joined by
+`":"`, e.g. `"t1:s1"`, as in `lme4`), `condval` (the estimate) and, when
+available, `condsd` (the conditional standard deviation of
+`condVar = TRUE`, or the posterior standard deviation of
+`bayes = TRUE`); for `bayes = TRUE`, also `lower` and `upper` (95%
+credible interval).
 
 ## See also
 

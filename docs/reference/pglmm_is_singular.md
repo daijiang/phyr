@@ -61,7 +61,7 @@ correlations, as the interval of
 shows. With `bayes = TRUE`, the estimate is the mean of the posterior
 distribution of the correlation, away from -1 and 1, with a credible
 interval; as the data say little, it also depends on the prior (uniform
-between -1 and 1). Independent terms, `(1 | sp) + (x | sp)`, are the
+between -1 and 1). Independent terms, `(1 | sp) + (0 + x | sp)`, are the
 simpler choice when the correlation is not of interest.
 
 ## Examples

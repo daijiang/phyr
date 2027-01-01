@@ -49,31 +49,36 @@ prep_dat_pglmm(
 
   A random intercept and a random slope are correlated when they are
   written in one term, `(1 + x|g)`, as in `lme4`, and independent in
-  two, `(1|g) + (x|g)`. The intercept must be written: `(x|g)` is the
-  slope alone, `(0 + x|g)` in the
-  [`lme4::lmer`](https://rdrr.io/pkg/lme4/man/lmer.html) syntax.
-  `(1 + x|g__)` estimates two correlations, of the phylogenetic and of
-  the non-phylogenetic intercepts and slopes; see the section
-  "Correlated intercepts and slopes". Terms with several covariates,
-  `(x1 + x2|g)`, are not available; use `(x1|g) + (x2|g)`, or
-  `(x1 + x2||g)`.
+  two, `(1|g) + (0 + x|g)`. `(1 + x|g__)` estimates two correlations, of
+  the phylogenetic and of the non-phylogenetic intercepts and slopes;
+  see the section "Correlated intercepts and slopes". Terms with several
+  covariates, `(x1 + x2|g)`, are not available; use
+  `(0 + x1|g) + (0 + x2|g)`, or `(x1 + x2||g)`.
 
-  With the independent random intercept and slope of `(1|g) + (x|g)`,
-  the model depends on where `x` is zero: the variance among the levels
-  of `g` is that of the intercept plus \\x^2\\ times that of the slope.
-  With a 0/1 covariate (e.g. a control and a treatment), the levels then
-  vary more in the treatment than in the control by construction. Center
-  continuous covariates of random slopes (e.g. `x - mean(x)`) and code
-  two-level factors as -1/+1 (equal variance in both groups) unless zero
-  is a meaningful reference. Covariates of random slopes must be numeric
-  columns of `data`.
+  **Warning: `(x|g)` is not the same as in `lme4` and `glmmTMB`.** In
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md),
+  `(x|g)` is the random slope alone, the same as `(0 + x|g)`; in these
+  packages, it also has a random intercept and its correlation with the
+  slope, as `(1 + x|g)`. Write `(0 + x|g)` or `(1 + x|g)`, which have
+  the same meaning in all of them. The printed formulas and the names of
+  the terms of a fit have the short form, e.g. `x|g` for `(0 + x|g)`.
+
+  With the independent random intercept and slope of
+  `(1|g) + (0 + x|g)`, the model depends on where `x` is zero: the
+  variance among the levels of `g` is that of the intercept plus \\x^2\\
+  times that of the slope. With a 0/1 covariate (e.g. a control and a
+  treatment), the levels then vary more in the treatment than in the
+  control by construction. Center continuous covariates of random slopes
+  (e.g. `x - mean(x)`) and code two-level factors as -1/+1 (equal
+  variance in both groups) unless zero is a meaningful reference.
+  Covariates of random slopes must be numeric columns of `data`.
 
   Non-linear effects of a covariate are fixed effects such as
   `poly(x, 2)` or `splines::ns(x, 3)` (a natural spline); the smooth
   terms `s(x)` of mgcv are not available.
 
-  Nested random slopes, e.g. `(x|sp@site)` and `(x|sp__@site)`, are only
-  available with `bayes = TRUE`.
+  Nested random slopes, e.g. `(0 + x|sp@site)` and `(0 + x|sp__@site)`,
+  are only available with `bayes = TRUE`.
 
   Grouping factors are columns of `data`. Their interactions as in
   `lme4`, e.g. `(1|sp:site)`, are fitted as the nested terms

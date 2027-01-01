@@ -111,7 +111,8 @@ head(d)
 ## 6 t7    1 -1.060266 -2.0545003
 
 # fit a model
-mod_1 = pglmm(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
+# (0 + env|sp__): random slopes alone, the same as (env|sp__) in pglmm()
+mod_1 = pglmm(Y ~ 1 + env + (1|sp__) + (1|site) + (0 + env|sp__) + (1|sp__@site),
               data = d, cov_ranef = list(sp = phy))
 ## boundary (singular) fit: the variances of 1|sp, 1|site, env|sp are (close to) zero; see ?pglmm_is_singular
 summary(mod_1)
@@ -151,7 +152,7 @@ summary(mod_1)
 ``` r
 
 # plot var-cov matrices of random terms
-mod1re = pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
+mod1re = pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (0 + env|sp__) + (1|sp__@site),
                        data = d, cov_ranef = list(sp = phy), show.image = TRUE, 
                        show.sim.image = FALSE)
 ```
@@ -171,7 +172,7 @@ to see.
 ``` r
 
 # all use color with useAbs = FALSE
-pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
+pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (0 + env|sp__) + (1|sp__@site),
               data = d, cov_ranef = list(sp = phy), show.image = TRUE, 
               show.sim.image = FALSE, useAbs = FALSE)
 ```
@@ -185,7 +186,7 @@ the key with `colorkey = FALSE`.
 ``` r
 
 # suppress key with colorkey = FALSE
-pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
+pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (0 + env|sp__) + (1|sp__@site),
               data = d, cov_ranef = list(sp = phy), show.image = TRUE, 
               show.sim.image = FALSE, useAbs = FALSE, colorkey = FALSE)
 ```
@@ -199,7 +200,7 @@ for matrices that do not have negative values (without setting
 ``` r
 
 # suppress colorkey, let the function decide whether use color or not
-pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
+pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (0 + env|sp__) + (1|sp__@site),
               data = d, cov_ranef = list(sp = phy), show.image = TRUE, 
               show.sim.image = FALSE, colorkey = FALSE)
 ```
@@ -211,7 +212,7 @@ To make all plots black or white, use `useAbs = TRUE`.
 ``` r
 
 # all black and white
-pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
+pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (0 + env|sp__) + (1|sp__@site),
               data = d, cov_ranef = list(sp = phy), show.image = TRUE, 
               show.sim.image = FALSE, useAbs = TRUE)
 ```
@@ -293,7 +294,7 @@ species have similar abundance (within or across sites)” means.
 ``` r
 
 # plot simulated matrices of random terms
-mod1sim = pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
+mod1sim = pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (0 + env|sp__) + (1|sp__@site),
                         data = d, cov_ranef = list(sp = phy), show.image = FALSE, 
                         show.sim.image = TRUE)
 ```
@@ -310,7 +311,7 @@ suppressed with `add.tree.sp = FALSE`.
 
 ``` r
 
-pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
+pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (0 + env|sp__) + (1|sp__@site),
               data = d, cov_ranef = list(sp = phy), show.image = FALSE, 
               show.sim.image = TRUE, add.tree.sp = FALSE)
 ```
@@ -322,7 +323,7 @@ Again, we can remove the keys with `colorkey = FALSE`. We can also use
 
 ``` r
 
-pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (env|sp__) + (1|sp__@site),
+pglmm_plot_re(Y ~ 1 + env + (1|sp__) + (1|site) + (0 + env|sp__) + (1|sp__@site),
               data = d, cov_ranef = list(sp = phy), show.image = FALSE,
               show.sim.image = TRUE, add.tree.sp = TRUE,
               colorkey = FALSE, useAbs = FALSE)

@@ -719,7 +719,7 @@ ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #> 
 #> 
 #> Call:Y ~ X1
-#> <environment: 0x767d8d3ea8>
+#> <environment: 0x7577cc5ab8>
 #> 
 #> Random effect (phylogenetic signal s2):
 #>       s2       Pr

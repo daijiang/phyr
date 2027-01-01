@@ -83,8 +83,9 @@ this model takes about a second. This is the full model specification:
 
 ``` r
 
+# (0 + disturbance | sp__): random slopes alone, the same as (disturbance | sp__) in pglmm()
 mod <- phyr::pglmm(pres ~ disturbance + (1 | sp__) + (1 | site) + 
-                     (disturbance | sp__) + (1 | sp__@site), 
+                     (0 + disturbance | sp__) + (1 | sp__@site), 
                    data = oldfield$data, 
                    cov_ranef = list(sp = oldfield$phy),
                    family = "binomial")
@@ -104,7 +105,7 @@ effect, which is specified as `sp__@site`. This is a “nested”
 phylogenetic effect. This means that we are fitting an effect that has a
 covariance proportional to the species phylogeny, but independently for
 each site (or “nested” in sites). We’ve also included a
-disturbance-by-phylogenetic species effect (`(disturbance | sp__)`),
+disturbance-by-phylogenetic species effect (`(0 + disturbance | sp__)`),
 which estimates the degree to which occurrence in disturbed
 vs. undisturbed habitat has a phylogenetic signal. Like the main `sp__`
 effect, the disturbance-by-`sp__` effect also includes a nonphylogenetic
@@ -314,7 +315,7 @@ our random effect variance terms.
 ``` r
 
 mod_bayes <- phyr::pglmm(pres ~ disturbance + (1 | sp__) + (1 | site) + 
-                     (disturbance | sp__) + (1 | sp__@site), 
+                     (0 + disturbance | sp__) + (1 | sp__@site), 
                          data = oldfield$data, 
                          cov_ranef = list(sp = oldfield$phy),
                          family = "binomial",
@@ -326,23 +327,23 @@ summary(mod_bayes)
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -611.7          1121.0          1101.2 
+#>          -611.7          1122.0          1101.1 
 #> 
 #> Random effects:
 #>                  Variance Std.Dev  lower.CI upper.CI
-#> 1|sp              2.68017  1.6371 1.3800806   4.8047
-#> 1|sp__            0.65605  0.8100 0.0073583   3.7996
-#> 1|site            0.03308  0.1819 0.0003845   0.1723
-#> disturbance|sp    2.48270  1.5757 1.0635084   4.9112
-#> disturbance|sp__  0.64055  0.8003 0.0054512   4.0567
-#> 1|sp__@site       0.45251  0.6727 0.1480292   1.0054
+#> 1|sp              2.68441  1.6384 1.3840033   4.8096
+#> 1|sp__            0.64182  0.8011 0.0070552   3.7052
+#> 1|site            0.03242  0.1801 0.0006253   0.1564
+#> disturbance|sp    2.48427  1.5762 1.0641868   4.9077
+#> disturbance|sp__  0.63637  0.7977 0.0049982   4.0524
+#> 1|sp__@site       0.45258  0.6727 0.1483991   1.0043
 #> 
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -3.27779   0.46766 -4.30412 -2.44126
-#> disturbance  0.94468   0.43959  0.08813  1.83788
+#> (Intercept) -3.27997   0.46863 -4.30702 -2.44103
+#> disturbance  0.94584   0.43747  0.09486  1.83526
 ```
 
 “pc.prior.auto” is the default prior of
@@ -463,8 +464,8 @@ flavors of R², and supports `phyr`’s `pglmm` model object. Let’s try it!
 (r2_bayes <- rr2::R2(mod_bayes))
 #> Models of class pglmm do not have a R2_resid method.
 #> Models of class pglmm with bayes = TRUE do not have a R2_lik method.
-#>  R2_pred 
-#> 0.453137
+#>   R2_pred 
+#> 0.4540268
 ```
 
 There we go! R²_(pred) = 0.48 for `mod` and 0.45 for `mod_bayes`! We can
@@ -523,13 +524,13 @@ obs_mod_bayes = mod_bayes$data$pres
 roc_mod_bayes <- pROC::roc(obs_mod_bayes, pred_mod_bayes, percent = T,
                            direction = "<", levels = c(0,1))
 (AUC_bayes = pROC::auc(roc_mod_bayes))
-#> Area under the curve: 93.21%
+#> Area under the curve: 93.24%
 (roc_mod_bayes2 <- pROC::coords(roc_mod_bayes, "best", ret = c("sens", "spec"),
                            transpose = F) / 100)
 #>   sensitivity specificity
-#> 1   0.8877193   0.8267821
+#> 1   0.8807018    0.835443
 (TSS_bayes = roc_mod_bayes2[1, "sensitivity"] + roc_mod_bayes2[1, "specificity"] - 1)
-#> [1] 0.7145014
+#> [1] 0.7161448
 plot(ROCR::performance(ROCR::prediction(pred_mod_bayes, obs_mod_bayes), measure = "tpr", 
                         x.measure = "fpr"), main = "ROC Curve") # ROC curve
 ```
@@ -542,7 +543,7 @@ relationships.
 ``` r
 
 mod_bayes_no_phy <- phyr::pglmm(pres ~ disturbance + (1 | sp) + 
-                                  (1 | site) + (disturbance | sp), 
+                                  (1 | site) + (0 + disturbance | sp), 
                             data = oldfield$data, 
                             family = "binomial", bayes = T,
                             prior = "pc.prior.auto")
@@ -568,8 +569,8 @@ plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_
 
 Including species’ phylogenetic relationships in the model improved
 these measures. After dropping the phylogenetic random terms from the
-model, `AUC` decreased from 0.9321 to 0.9033 and `TSS` decreased from
-0.7145 to 0.6648. Note that they are calculated with the data used to
+model, `AUC` decreased from 0.9324 to 0.9033 and `TSS` decreased from
+0.7161 to 0.6648. Note that they are calculated with the data used to
 fit the models, and that a model with more random terms follows these
 data more closely; data left out of the fit (cross-validation) would be
 needed to compare how well the models predict new observations.

@@ -162,8 +162,8 @@ levels of the grouping variables in `newdata`:
 - For phylogenetic terms such as `(1 | sp__)`, the estimates of both the
   non-phylogenetic and the phylogenetic random terms are added.
 
-- For random slopes such as `(x | sp)`, the estimates are multiplied by
-  the values of `x` in `newdata`.
+- For random slopes such as `(0 + x | sp)`, the estimates are multiplied
+  by the values of `x` in `newdata`.
 
 - For nested terms such as `(1 | sp__@site)`, the estimates are those of
   the combinations of levels (e.g. of `sp` and `site`) in `newdata`.
@@ -353,18 +353,18 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
 }
 #>       Y_hat     lower     upper
-#> 1 0.3167499 0.1302417 0.5674082
-#> 2 0.4901944 0.2637470 0.7375391
-#> 3 0.3725883 0.1259046 0.6840712
+#> 1 0.3167500 0.1302328 0.5674132
+#> 2 0.4901942 0.2637506 0.7375414
+#> 3 0.3725879 0.1259036 0.6840743
 #> $fit
 #>        Y_hat
-#> 1 -1.8267989
-#> 2 -1.2709361
-#> 3 -0.7150733
+#> 1 -1.8267963
+#> 2 -1.2709341
+#> 3 -0.7150719
 #> 
 #> $se.fit
 #>         1         2         3 
-#> 0.5119754 0.4409762 0.5482074 
+#> 0.5119742 0.4409747 0.5482062 
 #> 
 # }
 ```

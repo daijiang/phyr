@@ -64,6 +64,7 @@
 <code>tree</code> and <code>tree_site</code>, defunct since 1.9.0, are no longer arguments of <code><a href="../reference/pglmm.html">pglmm()</a></code> (they still give an error that explains <code>cov_ranef</code>). A misspelled argument gives an error with the closest name.</li>
 <li>
 <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> says when the observation-level term <code>1|obs</code> was added by <code><a href="../reference/pglmm.html">pglmm()</a></code> (<code>add.obs.re = TRUE</code>), and the message of singular fits explains its variance of zero.</li>
+<li>The documentation warns that <code>(x | sp)</code> is the random slope alone in <code><a href="../reference/pglmm.html">pglmm()</a></code>, the same as <code>(0 + x | sp)</code>, and not <code>(1 + x | sp)</code> as in lme4 and glmmTMB. Its examples use <code>(0 + x | sp)</code>.</li>
 <li>New help page <code><a href="../reference/pglmm-packages.html">?`pglmm-packages`</a></code>: marginal effects, marginal means, effect plots and tables of <code><a href="../reference/pglmm.html">pglmm()</a></code> models with other packages.</li>
 </ul></div>
 <div class="section level3">

@@ -132,7 +132,7 @@ the phylogenetic terms (<code>sp__</code> uses
 <p>A phylogenetic term such as <code>(1 | sp__)</code> fits two terms:
 <code>1|sp__</code>, with the phylogenetic covariance matrix, and
 <code>1|sp</code>, independent among species (random slopes
-<code>(x | sp__)</code> likewise fit <code>x|sp__</code> and
+<code>(0 + x | sp__)</code> likewise fit <code>x|sp__</code> and
 <code>x|sp</code>). The variation among species is split between a part
 that follows the phylogeny and a part specific to each species, and the
 data decide which is more important (see the section “Phylogenetic and
@@ -196,14 +196,22 @@ temporal models with pglmm()</a> for terms of sites and years.</p>
 the intercepts and the slopes of the species, as
 <code>(1 + x | sp)</code> of lme4: one for the phylogenetic values and
 one for the non-phylogenetic values.
-<code>(1 | sp__) + (x | sp__)</code> has the same terms,
+<code>(1 | sp__) + (0 + x | sp__)</code> has the same terms,
 independent.</p>
+<p><strong>Warning: <code>(x | sp)</code> is not the same as in lme4 and
+glmmTMB.</strong> In <code><a href="../reference/pglmm.html">pglmm()</a></code>, <code>(x | sp)</code> is the
+random slope alone, the same as <code>(0 + x | sp)</code>. In these
+packages, it also has a random intercept and its correlation with the
+slope, as <code>(1 + x | sp)</code>. Write <code>(0 + x | sp)</code> or
+<code>(1 + x | sp)</code>, which have the same meaning in all of them.
+The printed formulas and the names of the terms of a fit have the short
+form, e.g. <code>x|sp</code>.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_cor</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">+</span> <span class="va">x</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/VarCorr.html">VarCorr</a></span><span class="op">(</span><span class="va">fit_cor</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint</a></span><span class="op">(</span><span class="va">fit_cor</span>, parm <span class="op">=</span> <span class="st">"1+x|sp__:cor"</span><span class="op">)</span></span>
-<span><span class="co"># are the correlations needed?</span></span>
-<span><span class="va">fit_ind</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="va">x</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="co"># are the correlations needed? (0 + x | sp__) is the same as (x | sp__) in pglmm()</span></span>
+<span><span class="va">fit_ind</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">y</span> <span class="op">~</span> <span class="va">x</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">0</span> <span class="op">+</span> <span class="va">x</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>, data <span class="op">=</span> <span class="va">d</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova</a></span><span class="op">(</span><span class="va">fit_ind</span>, <span class="va">fit_cor</span><span class="op">)</span></span></code></pre></div>
 <p><code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code> tests the two correlations together, and their
 intervals show which one differs from zero; a wide interval that
@@ -228,7 +236,7 @@ mean of <code>x</code> is far from zero. Then:</p>
 <tr class="odd">
 <td>The average effect of <code>x</code> is of interest, or there are
 few species</td>
-<td><code>(1 | sp__) + (x | sp__)</code></td>
+<td><code>(1 | sp__) + (0 + x | sp__)</code></td>
 </tr>
 <tr class="even">
 <td>About 50 species or more</td>

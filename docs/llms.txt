@@ -95,7 +95,7 @@ The phyr package has four groups of functions:
       ([`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)),
       and both (e.g. a spatial field that changes over years, or the
       distributions of related species), in one model.
-    - Random slopes, independent of the intercepts, `(x | sp__)`, or
+    - Random slopes, independent of the intercepts, `(0 + x | sp__)`, or
       correlated with them, `(1 + x | sp__)`.
     - Zero inflation that depends on covariates (`ziformula`), and known
       sampling variances for phylogenetic meta-analyses (`samp_var`).

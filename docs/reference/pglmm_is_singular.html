@@ -118,7 +118,7 @@ perfectly correlated: the likelihood is then flat over a wide range of correlati
 the interval of <a href="confint.communityPGLMM.html">confint()</a> shows. With <code>bayes = TRUE</code>, the estimate is
 the mean of the posterior distribution of the correlation, away from -1 and 1, with a credible
 interval; as the data say little, it also depends on the prior (uniform between
--1 and 1). Independent terms, <code>(1 | sp) + (x | sp)</code>, are the simpler choice when the correlation
+-1 and 1). Independent terms, <code>(1 | sp) + (0 + x | sp)</code>, are the simpler choice when the correlation
 is not of interest.</p>
     </div>
 

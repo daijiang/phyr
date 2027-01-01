@@ -74,31 +74,36 @@ pglmm(
 
   A random intercept and a random slope are correlated when they are
   written in one term, `(1 + x|g)`, as in `lme4`, and independent in
-  two, `(1|g) + (x|g)`. The intercept must be written: `(x|g)` is the
-  slope alone, `(0 + x|g)` in the
-  [`lme4::lmer`](https://rdrr.io/pkg/lme4/man/lmer.html) syntax.
-  `(1 + x|g__)` estimates two correlations, of the phylogenetic and of
-  the non-phylogenetic intercepts and slopes; see the section
-  "Correlated intercepts and slopes". Terms with several covariates,
-  `(x1 + x2|g)`, are not available; use `(x1|g) + (x2|g)`, or
-  `(x1 + x2||g)`.
+  two, `(1|g) + (0 + x|g)`. `(1 + x|g__)` estimates two correlations, of
+  the phylogenetic and of the non-phylogenetic intercepts and slopes;
+  see the section "Correlated intercepts and slopes". Terms with several
+  covariates, `(x1 + x2|g)`, are not available; use
+  `(0 + x1|g) + (0 + x2|g)`, or `(x1 + x2||g)`.
 
-  With the independent random intercept and slope of `(1|g) + (x|g)`,
-  the model depends on where `x` is zero: the variance among the levels
-  of `g` is that of the intercept plus \\x^2\\ times that of the slope.
-  With a 0/1 covariate (e.g. a control and a treatment), the levels then
-  vary more in the treatment than in the control by construction. Center
-  continuous covariates of random slopes (e.g. `x - mean(x)`) and code
-  two-level factors as -1/+1 (equal variance in both groups) unless zero
-  is a meaningful reference. Covariates of random slopes must be numeric
-  columns of `data`.
+  **Warning: `(x|g)` is not the same as in `lme4` and `glmmTMB`.** In
+  `pglmm()`, `(x|g)` is the random slope alone, the same as `(0 + x|g)`;
+  in these packages, it also has a random intercept and its correlation
+  with the slope, as `(1 + x|g)`. Write `(0 + x|g)` or `(1 + x|g)`,
+  which have the same meaning in all of them. The printed formulas and
+  the names of the terms of a fit have the short form, e.g. `x|g` for
+  `(0 + x|g)`.
+
+  With the independent random intercept and slope of
+  `(1|g) + (0 + x|g)`, the model depends on where `x` is zero: the
+  variance among the levels of `g` is that of the intercept plus \\x^2\\
+  times that of the slope. With a 0/1 covariate (e.g. a control and a
+  treatment), the levels then vary more in the treatment than in the
+  control by construction. Center continuous covariates of random slopes
+  (e.g. `x - mean(x)`) and code two-level factors as -1/+1 (equal
+  variance in both groups) unless zero is a meaningful reference.
+  Covariates of random slopes must be numeric columns of `data`.
 
   Non-linear effects of a covariate are fixed effects such as
   `poly(x, 2)` or `splines::ns(x, 3)` (a natural spline); the smooth
   terms `s(x)` of mgcv are not available.
 
-  Nested random slopes, e.g. `(x|sp@site)` and `(x|sp__@site)`, are only
-  available with `bayes = TRUE`.
+  Nested random slopes, e.g. `(0 + x|sp@site)` and `(0 + x|sp__@site)`,
+  are only available with `bayes = TRUE`.
 
   Grouping factors are columns of `data`. Their interactions as in
   `lme4`, e.g. `(1|sp:site)`, are fitted as the nested terms
@@ -983,15 +988,16 @@ responses to predictor variable \\x\\ is given by a random effect
 \\b_1\\ that is assumed to depend on the phylogenetic relatedness among
 species given by \\V\_{sp}\\; if species are closely related, their
 specific responses to \\x\\ will be similar. In the formula, a
-phylogenetic term such as `(X|sp__)` adds both the phylogenetic term and
-its non-phylogenetic partner (here, a slope independent among species,
-`(X|sp)`), so this model, with that extra term, would be specified as
+phylogenetic term such as `(0 + X|sp__)` adds both the phylogenetic term
+and its non-phylogenetic partner (here, a slope independent among
+species, `(0 + X|sp)`), so this model, with that extra term, would be
+specified as
 
-`z <- pglmm(Y ~ X + (1|sp) + (X|sp__), data = data, family = "gaussian", cov_ranef = list(sp = phy))`
+`z <- pglmm(Y ~ X + (1|sp) + (0 + X|sp__), data = data, family = "gaussian", cov_ranef = list(sp = phy))`
 
 (the more usual model of community data has a phylogenetic intercept
-too, `Y ~ X + (1|sp__) + (X|sp__)`). The model above, exactly, can be
-given with `random.effects`:
+too, `Y ~ X + (1|sp__) + (0 + X|sp__)`). The model above, exactly, can
+be given with `random.effects`:
 
 `re.1 <- list(1, sp = dat$sp, covar = diag(nspp))`
 
@@ -1086,7 +1092,7 @@ where \\\beta_0\\ and \\\beta_1\\ are fixed effects, and \\V\_{sp}\\ is
 a variance-covariance matrix derived from a phylogeny (typically under
 the assumption of Brownian motion evolution).
 
-`z <- pglmm(Y ~ X + (1|sp) + (X|sp__), data = data, family = "binomial", cov_ranef = list(sp = phy))`
+`z <- pglmm(Y ~ X + (1|sp) + (0 + X|sp__), data = data, family = "binomial", cov_ranef = list(sp = phy))`
 
 The other families (argument `family`) have the same linear predictor,
 with their own link function and distribution of the response.
@@ -1129,19 +1135,20 @@ use `options(phyr.boundary.message = FALSE)` to turn it off.
 
 A phylogenetic term such as `(1 | sp__)` fits two terms, `1|sp__`, with
 the phylogenetic covariance matrix, and `1|sp`, independent among
-species; a random slope `(x | sp__)` likewise fits `x|sp__` and `x|sp`.
-The variation among species is thus split between a part that follows
-the phylogeny (Brownian motion) and a part specific to each species
-(e.g. local adaptation, plasticity or measurement differences), and the
-data decide which is more important: either variance can be estimated as
-zero. Fitting the phylogenetic term alone (as with a single `propto()`
-term in glmmTMB) assumes that all the differences among species follow
-the phylogeny: the species-specific variation is then forced into the
-phylogenetic variance (or the residuals), which can distort it and the
-standard errors of the fixed effects. The ratio of the phylogenetic
-variance to the sum of the two (with `standardize_cov = "det"` or
-`"none"`, both multiplied by their `scale_factors`) is a measure of
-phylogenetic signal, as Pagel's lambda (see the examples of
+species; a random slope `(0 + x | sp__)` likewise fits `x|sp__` and
+`x|sp`. The variation among species is thus split between a part that
+follows the phylogeny (Brownian motion) and a part specific to each
+species (e.g. local adaptation, plasticity or measurement differences),
+and the data decide which is more important: either variance can be
+estimated as zero. Fitting the phylogenetic term alone (as with a single
+`propto()` term in glmmTMB) assumes that all the differences among
+species follow the phylogeny: the species-specific variation is then
+forced into the phylogenetic variance (or the residuals), which can
+distort it and the standard errors of the fixed effects. The ratio of
+the phylogenetic variance to the sum of the two (with
+`standardize_cov = "det"` or `"none"`, both multiplied by their
+`scale_factors`) is a measure of phylogenetic signal, as Pagel's lambda
+(see the examples of
 [`VarCorr()`](https://daijiang.github.io/phyr/reference/VarCorr.md)).
 
 The two terms are nearly confounded, and with few species or few rows
@@ -1196,7 +1203,7 @@ turn it off.
 **When to use the correlation.** Including the random slope of the
 covariate of interest and centering it matter more than the correlation.
 With a centered `x`, both models usually give similar average effects of
-`x`, and `(1 | sp__) + (x | sp__)` is faster and a good default, in
+`x`, and `(1 | sp__) + (0 + x | sp__)` is faster and a good default, in
 particular with few species. Use `(1 + x | sp__)` when the correlation
 is the question, when there is no meaningful zero for `x`, to predict
 new species far from the mean of `x` (independent terms have the same
@@ -1375,7 +1382,8 @@ summary(m1)
 #> 
 
 # species that respond differently to temperature: random slopes
-m2 <- pglmm(biomass ~ temp_c + (1 | sp__) + (temp_c | sp__) + (1 | site),
+# (0 + temp_c | sp__), the same as (temp_c | sp__) in pglmm(), but not in lme4
+m2 <- pglmm(biomass ~ temp_c + (1 | sp__) + (0 + temp_c | sp__) + (1 | site),
             data = comm, cov_ranef = list(sp = tree))
 #> boundary (singular) fit: the variance of temp_c|sp__ is (close to) zero; see ?pglmm_is_singular
 anova(m1, m2)
@@ -1506,7 +1514,7 @@ if (FALSE) {
   )
 
   # Model 2 (Eq. 2)
-  z <- pglmm(freq ~ sp + X + (1 | site) + (X | sp__),
+  z <- pglmm(freq ~ sp + X + (1 | site) + (0 + X | sp__),
     data = dat, family = "binomial",
     cov_ranef = list(sp = phy), verbose = TRUE,
     control = pglmm_control(s2.init = .1)

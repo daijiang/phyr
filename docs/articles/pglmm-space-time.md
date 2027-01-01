@@ -31,7 +31,7 @@ independent effects `1|site` and `1|year`.
 
 | Term | `cov_ranef` | What it is for |
 |----|----|----|
-| `(1 | sp__)`, `(x | sp__)` | `sp = tree` | related species have similar means, or responses to `x` |
+| `(1 | sp__)`, `(0 + x | sp__)` | `sp = tree` | related species have similar means, or responses to `x` |
 | `(1 | site__)` | `site = pglmm_mesh()` | nearby sites are alike, for all the species |
 | `(1 | site__)` | `site = pglmm_ar1(~ km, ...)` | the same, for sites along a line |
 | `(1 | year__)` | `year = pglmm_ar1()` | successive years are alike, for all the species and sites |
@@ -217,8 +217,8 @@ Some options:
   independent fields with the same variance and range, and
   `(1 | sp__@site__)` fields correlated among species by the phylogeny.
   Their time grows with the number of species times the number of nodes
-  of the mesh. Random slopes such as `(x | site__)` give an effect of
-  `x` that varies smoothly in space.
+  of the mesh. Random slopes such as `(0 + x | site__)` give an effect
+  of `x` that varies smoothly in space.
 - The spatial terms of a mesh (e.g. `(1 | site__)` and
   `(1 | sp__@site__)`) share one range by default, with their own
   variances, as `share_range` of sdmTMB: the likelihood ratio test of
@@ -571,8 +571,9 @@ Start from the design and the question, not from all the possible terms:
 
 1.  The grouping variables of the design: species, sites and years, here
     with their covariances, and the random slopes of the covariate of
-    interest, `(temp | sp__)`. Without the slopes, the standard error of
-    the effect of `temp` ignores that species respond differently.
+    interest, `(0 + temp | sp__)`. Without the slopes, the standard
+    error of the effect of `temp` ignores that species respond
+    differently.
 2.  Then the interaction that the question is about: do related species
     have similar distributions, `(1 | sp__@site__)`, or similar changes
     over time, `(1 | sp__@year__)`?
@@ -584,7 +585,8 @@ Start from the design and the question, not from all the possible terms:
 cov <- list(sp = tree,
             site = pglmm_mesh(~ X + Y, data = counts, group = "site"),
             year = pglmm_ar1(times = setNames(2011:2020, 2011:2020))) # with 2020, to predict it
-fit1 <- pglmm(count ~ temp + (1 | sp__) + (temp | sp__) + (1 | site__) + (1 | year__),
+# (0 + temp | sp__): random slopes alone, the same as (temp | sp__) in pglmm()
+fit1 <- pglmm(count ~ temp + (1 | sp__) + (0 + temp | sp__) + (1 | site__) + (1 | year__),
               data = counts, family = "poisson", cov_ranef = cov)
 #> We add an observation-level random term '1|obs' for poisson and binomial data.
 #> boundary (singular) fit: the variances of temp|sp, 1|site are (close to) zero; see ?pglmm_is_singular
@@ -671,7 +673,7 @@ at the sampled sites, and the ten sites without any data. The model
 
 ``` r
 
-fit0 <- pglmm(count ~ temp + (1 | sp__) + (temp | sp__) + (1 | site) + (1 | year),
+fit0 <- pglmm(count ~ temp + (1 | sp__) + (0 + temp | sp__) + (1 | site) + (1 | year),
               data = counts, family = "poisson", cov_ranef = cov["sp"])
 #> We add an observation-level random term '1|obs' for poisson and binomial data.
 #> boundary (singular) fit: the variance of temp|sp is (close to) zero; see ?pglmm_is_singular

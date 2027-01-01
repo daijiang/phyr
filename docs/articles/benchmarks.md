@@ -332,9 +332,10 @@ same mesh for the last two models; it has no zero-inflated families, for
 which only the time of phyr is given), as medians of 12 fits (6
 simulated data sets of 400 to 700 observations, ML and REML, one
 thread). The models are `(1 | sp) + (1 | site)`; the same with
-`(x | sp)`; `(1 | sp__) + (1 | site)`; the same with `(1 | sp__@site)`;
-`(1 | sp) + (1 | year__)`; `(1 | sp) + (1 | sp@year__)`; `(1 | site__)`
-and `(1 | site__@year__)`, with 40 species (10 and 2 for the last two):
+`(0 + x | sp)`; `(1 | sp__) + (1 | site)`; the same with
+`(1 | sp__@site)`; `(1 | sp) + (1 | year__)`;
+`(1 | sp) + (1 | sp@year__)`; `(1 | site__)` and `(1 | site__@year__)`,
+with 40 species (10 and 2 for the last two):
 
 | Family | no phylogeny | slopes | phylogeny | nested | years | years per species | space | space-time |
 |----|---:|---:|---:|---:|---:|---:|---:|---:|

@@ -144,7 +144,7 @@ with the columns <code>component</code> (the name of the random term, as in
 <code>names(ranef(fit))</code>, e.g. <code>"1|sp__"</code>), <code>grpvar</code> (its grouping variables,
 e.g. <code>"sp__"</code>, <code>"sp"</code> or <code>"sp__@site"</code>, so that the phylogenetic and
 non-phylogenetic terms of a species can be told apart), <code>term</code> (the
-covariate of the term: <code>"(Intercept)"</code>, or e.g. <code>"x"</code> for <code>(x | sp)</code>;
+covariate of the term: <code>"(Intercept)"</code>, or e.g. <code>"x"</code> for <code>(0 + x | sp)</code>;
 <code>NA</code> for <code>random.effects</code> lists), <code>grp</code> (the level, with the levels of
 the two grouping variables of nested terms joined by <code>":"</code>, e.g.
 <code>"t1:s1"</code>, as in <code>lme4</code>), <code>condval</code> (the estimate) and, when available,

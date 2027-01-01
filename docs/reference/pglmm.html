@@ -133,13 +133,17 @@ all to the argument <code>cov_ranef = list(insects = insect_phylo, plants = plan
 be dropped by removing the <code>__</code> underscores. Thus, the form <code>(1|sp@site__)</code> excludes the phylogenetic
 correlations among species, while the form <code>(1|sp__@site)</code> excludes the correlations among sites.</p>
 <p>A random intercept and a random slope are correlated when they are written in one term,
-<code>(1 + x|g)</code>, as in <code>lme4</code>, and independent in two, <code>(1|g) + (x|g)</code>. The
-intercept must be written: <code>(x|g)</code> is the slope alone, <code>(0 + x|g)</code> in the
-<code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer</a></code> syntax. <code>(1 + x|g__)</code> estimates two correlations, of the
+<code>(1 + x|g)</code>, as in <code>lme4</code>, and independent in two, <code>(1|g) + (0 + x|g)</code>.
+<code>(1 + x|g__)</code> estimates two correlations, of the
 phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
 "Correlated intercepts and slopes". Terms with several covariates, <code>(x1 + x2|g)</code>, are
-not available; use <code>(x1|g) + (x2|g)</code>, or <code>(x1 + x2||g)</code>.</p>
-<p>With the independent random intercept and slope of <code>(1|g) + (x|g)</code>, the model depends on where <code>x</code> is zero: the variance among the levels
+not available; use <code>(0 + x1|g) + (0 + x2|g)</code>, or <code>(x1 + x2||g)</code>.</p>
+<p><strong>Warning: <code>(x|g)</code> is not the same as in <code>lme4</code> and <code>glmmTMB</code>.</strong> In <code>pglmm()</code>,
+<code>(x|g)</code> is the random slope alone, the same as <code>(0 + x|g)</code>; in these packages, it also has a random
+intercept and its correlation with the slope, as <code>(1 + x|g)</code>. Write <code>(0 + x|g)</code> or
+<code>(1 + x|g)</code>, which have the same meaning in all of them. The printed formulas and the names of
+the terms of a fit have the short form, e.g. <code>x|g</code> for <code>(0 + x|g)</code>.</p>
+<p>With the independent random intercept and slope of <code>(1|g) + (0 + x|g)</code>, the model depends on where <code>x</code> is zero: the variance among the levels
 of <code>g</code> is that of the intercept plus \(x^2\) times that of the slope. With a 0/1
 covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 than in the control by construction. Center continuous covariates of random slopes
@@ -149,7 +153,7 @@ numeric columns of <code>data</code>.</p>
 <p>Non-linear effects of a covariate are fixed effects such as <code>poly(x, 2)</code> or
 <code>splines::ns(x, 3)</code> (a natural spline); the smooth terms <code>s(x)</code> of mgcv are not
 available.</p>
-<p>Nested random slopes, e.g. <code>(x|sp@site)</code> and <code>(x|sp__@site)</code>, are only available with
+<p>Nested random slopes, e.g. <code>(0 + x|sp@site)</code> and <code>(0 + x|sp__@site)</code>, are only available with
 <code>bayes = TRUE</code>.</p>
 <p>Grouping factors are columns of <code>data</code>. Their interactions as in <code>lme4</code>,
 e.g. <code>(1|sp:site)</code>, are fitted as the nested terms <code>(1|sp@site)</code>, and
@@ -818,12 +822,12 @@ species. Variation in species' responses to predictor variable
 assumed to depend on the phylogenetic relatedness among species
 given by \(V_{sp}\); if species are closely related,
 their specific responses to \(x\) will be similar. In the formula, a
-phylogenetic term such as <code>(X|sp__)</code> adds both the phylogenetic term and its
-non-phylogenetic partner (here, a slope independent among species, <code>(X|sp)</code>),
+phylogenetic term such as <code>(0 + X|sp__)</code> adds both the phylogenetic term and its
+non-phylogenetic partner (here, a slope independent among species, <code>(0 + X|sp)</code>),
 so this model, with that extra term, would be specified as</p>
-<p><code>z &lt;- pglmm(Y ~ X + (1|sp) + (X|sp__), data = data, family = "gaussian", cov_ranef = list(sp = phy))</code></p>
+<p><code>z &lt;- pglmm(Y ~ X + (1|sp) + (0 + X|sp__), data = data, family = "gaussian", cov_ranef = list(sp = phy))</code></p>
 <p>(the more usual model of community data has a phylogenetic intercept too,
-<code>Y ~ X + (1|sp__) + (X|sp__)</code>). The model above, exactly, can be given with
+<code>Y ~ X + (1|sp__) + (0 + X|sp__)</code>). The model above, exactly, can be given with
 <code>random.effects</code>:</p>
 <p><code>re.1 &lt;- list(1, sp = dat$sp, covar = diag(nspp))</code></p>
 <p><code>re.2 &lt;- list(dat$X, sp = dat$sp, covar = Vsp)</code></p>
@@ -891,7 +895,7 @@ $$b_1 ~ Gaussian(0, \sigma_1^2V_{sp})$$</p>
 effects, and \(V_{sp}\) is a variance-covariance matrix
 derived from a phylogeny (typically under the assumption of
 Brownian motion evolution).</p>
-<p><code>z &lt;- pglmm(Y ~ X + (1|sp) + (X|sp__), data = data, family = "binomial", cov_ranef = list(sp = phy))</code></p>
+<p><code>z &lt;- pglmm(Y ~ X + (1|sp) + (0 + X|sp__), data = data, family = "binomial", cov_ranef = list(sp = phy))</code></p>
 <p>The other families (argument <code>family</code>) have the same linear predictor, with
 their own link function and distribution of the response.</p>
     </div>
@@ -929,7 +933,7 @@ use <code>options(phyr.boundary.message = FALSE)</code> to turn it off.</p>
 
 <p>A phylogenetic term such as <code>(1 | sp__)</code> fits two terms, <code>1|sp__</code>, with the
 phylogenetic covariance matrix, and <code>1|sp</code>, independent among species; a
-random slope <code>(x | sp__)</code> likewise fits <code>x|sp__</code> and <code>x|sp</code>. The variation
+random slope <code>(0 + x | sp__)</code> likewise fits <code>x|sp__</code> and <code>x|sp</code>. The variation
 among species is thus split between a part that follows the phylogeny
 (Brownian motion) and a part specific to each species (e.g. local adaptation,
 plasticity or measurement differences), and the data decide which is more
@@ -982,7 +986,7 @@ a covariate whose mean is more than one standard deviation from zero
 to turn it off.</p>
 <p><strong>When to use the correlation.</strong> Including the random slope of the covariate of interest and
 centering it matter more than the correlation. With a centered <code>x</code>, both models usually give
-similar average effects of <code>x</code>, and <code>(1 | sp__) + (x | sp__)</code> is faster and
+similar average effects of <code>x</code>, and <code>(1 | sp__) + (0 + x | sp__)</code> is faster and
 a good default, in particular with few species. Use <code>(1 + x | sp__)</code> when the
 correlation is the question, when there is no meaningful zero for <code>x</code>, to predict new species
 far from the mean of <code>x</code> (independent terms have the same variation among species on both sides
@@ -1129,7 +1133,8 @@ Methods in Ecology and Evolution 8:1192-1199. <a href="https://doi.org/10.1111/2
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># species that respond differently to temperature: random slopes</span></span></span>
-<span class="r-in"><span><span class="va">m2</span> <span class="op">&lt;-</span> <span class="fu">pglmm</span><span class="op">(</span><span class="va">biomass</span> <span class="op">~</span> <span class="va">temp_c</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="va">temp_c</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span><span class="co"># (0 + temp_c | sp__), the same as (temp_c | sp__) in pglmm(), but not in lme4</span></span></span>
+<span class="r-in"><span><span class="va">m2</span> <span class="op">&lt;-</span> <span class="fu">pglmm</span><span class="op">(</span><span class="va">biomass</span> <span class="op">~</span> <span class="va">temp_c</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">0</span> <span class="op">+</span> <span class="va">temp_c</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>            data <span class="op">=</span> <span class="va">comm</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">tree</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> boundary (singular) fit: the variance of temp_c|sp__ is (close to) zero; see ?pglmm_is_singular</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova</a></span><span class="op">(</span><span class="va">m1</span>, <span class="va">m2</span><span class="op">)</span></span></span>
@@ -1260,7 +1265,7 @@ Methods in Ecology and Evolution 8:1192-1199. <a href="https://doi.org/10.1111/2
 <span class="r-in"><span>  <span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span>  <span class="co"># Model 2 (Eq. 2)</span></span></span>
-<span class="r-in"><span>  <span class="va">z</span> <span class="op">&lt;-</span> <span class="fu">pglmm</span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="va">sp</span> <span class="op">+</span> <span class="va">X</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="va">X</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  <span class="va">z</span> <span class="op">&lt;-</span> <span class="fu">pglmm</span><span class="op">(</span><span class="va">freq</span> <span class="op">~</span> <span class="va">sp</span> <span class="op">+</span> <span class="va">X</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">0</span> <span class="op">+</span> <span class="va">X</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>    data <span class="op">=</span> <span class="va">dat</span>, family <span class="op">=</span> <span class="st">"binomial"</span>,</span></span>
 <span class="r-in"><span>    cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">phy</span><span class="op">)</span>, verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span></span>
 <span class="r-in"><span>    control <span class="op">=</span> <span class="fu"><a href="pglmm_control.html">pglmm_control</a></span><span class="op">(</span>s2.init <span class="op">=</span> <span class="fl">.1</span><span class="op">)</span></span></span>

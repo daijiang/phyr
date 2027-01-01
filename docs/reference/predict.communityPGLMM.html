@@ -192,7 +192,7 @@ with the predictors in <code>newdata</code>, plus (unless <code>re.form</code> i
 the estimates of the random effects (see <code><a href="ranef.html">ranef()</a></code>) of the levels of the
 grouping variables in <code>newdata</code>:</p><ul><li><p>For phylogenetic terms such as <code>(1 | sp__)</code>, the estimates of both the
 non-phylogenetic and the phylogenetic random terms are added.</p></li>
-<li><p>For random slopes such as <code>(x | sp)</code>, the estimates are multiplied by
+<li><p>For random slopes such as <code>(0 + x | sp)</code>, the estimates are multiplied by
 the values of <code>x</code> in <code>newdata</code>.</p></li>
 <li><p>For nested terms such as <code>(1 | sp__@site)</code>, the estimates are those of
 the combinations of levels (e.g. of <code>sp</code> and <code>site</code>) in <code>newdata</code>.</p></li>
@@ -357,18 +357,18 @@ argument <code>random.effects</code> of <code><a href="pglmm.html">pglmm()</a></
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit_b</span>, newdata <span class="op">=</span> <span class="va">newdat</span>, re.form <span class="op">=</span> <span class="cn">NA</span>, se.fit <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Y_hat     lower     upper</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3167499 0.1302417 0.5674082</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4901944 0.2637470 0.7375391</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.3725883 0.1259046 0.6840712</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.3167500 0.1302328 0.5674132</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 0.4901942 0.2637506 0.7375414</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 0.3725879 0.1259036 0.6840743</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $fit</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        Y_hat</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -1.8267989</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 -1.2709361</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 -0.7150733</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 -1.8267963</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 -1.2709341</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 -0.7150719</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> $se.fit</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>         1         2         3 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 0.5119754 0.4409762 0.5482074 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 0.5119742 0.4409747 0.5482062 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

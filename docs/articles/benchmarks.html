@@ -881,8 +881,8 @@ with the same mesh for the last two models; it has no zero-inflated
 families, for which only the time of phyr is given), as medians of 12
 fits (6 simulated data sets of 400 to 700 observations, ML and REML, one
 thread). The models are <code>(1 | sp) + (1 | site)</code>; the same
-with <code>(x | sp)</code>; <code>(1 | sp__) + (1 | site)</code>; the
-same with <code>(1 | sp__@site)</code>;
+with <code>(0 + x | sp)</code>; <code>(1 | sp__) + (1 | site)</code>;
+the same with <code>(1 | sp__@site)</code>;
 <code>(1 | sp) + (1 | year__)</code>;
 <code>(1 | sp) + (1 | sp@year__)</code>; <code>(1 | site__)</code> and
 <code>(1 | site__@year__)</code>, with 40 species (10 and 2 for the last

@@ -132,13 +132,17 @@ all to the argument <code>cov_ranef = list(insects = insect_phylo, plants = plan
 be dropped by removing the <code>__</code> underscores. Thus, the form <code>(1|sp@site__)</code> excludes the phylogenetic
 correlations among species, while the form <code>(1|sp__@site)</code> excludes the correlations among sites.</p>
 <p>A random intercept and a random slope are correlated when they are written in one term,
-<code>(1 + x|g)</code>, as in <code>lme4</code>, and independent in two, <code>(1|g) + (x|g)</code>. The
-intercept must be written: <code>(x|g)</code> is the slope alone, <code>(0 + x|g)</code> in the
-<code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lme4::lmer</a></code> syntax. <code>(1 + x|g__)</code> estimates two correlations, of the
+<code>(1 + x|g)</code>, as in <code>lme4</code>, and independent in two, <code>(1|g) + (0 + x|g)</code>.
+<code>(1 + x|g__)</code> estimates two correlations, of the
 phylogenetic and of the non-phylogenetic intercepts and slopes; see the section
 "Correlated intercepts and slopes". Terms with several covariates, <code>(x1 + x2|g)</code>, are
-not available; use <code>(x1|g) + (x2|g)</code>, or <code>(x1 + x2||g)</code>.</p>
-<p>With the independent random intercept and slope of <code>(1|g) + (x|g)</code>, the model depends on where <code>x</code> is zero: the variance among the levels
+not available; use <code>(0 + x1|g) + (0 + x2|g)</code>, or <code>(x1 + x2||g)</code>.</p>
+<p><strong>Warning: <code>(x|g)</code> is not the same as in <code>lme4</code> and <code>glmmTMB</code>.</strong> In <code><a href="pglmm.html">pglmm()</a></code>,
+<code>(x|g)</code> is the random slope alone, the same as <code>(0 + x|g)</code>; in these packages, it also has a random
+intercept and its correlation with the slope, as <code>(1 + x|g)</code>. Write <code>(0 + x|g)</code> or
+<code>(1 + x|g)</code>, which have the same meaning in all of them. The printed formulas and the names of
+the terms of a fit have the short form, e.g. <code>x|g</code> for <code>(0 + x|g)</code>.</p>
+<p>With the independent random intercept and slope of <code>(1|g) + (0 + x|g)</code>, the model depends on where <code>x</code> is zero: the variance among the levels
 of <code>g</code> is that of the intercept plus \(x^2\) times that of the slope. With a 0/1
 covariate (e.g. a control and a treatment), the levels then vary more in the treatment
 than in the control by construction. Center continuous covariates of random slopes
@@ -148,7 +152,7 @@ numeric columns of <code>data</code>.</p>
 <p>Non-linear effects of a covariate are fixed effects such as <code>poly(x, 2)</code> or
 <code>splines::ns(x, 3)</code> (a natural spline); the smooth terms <code>s(x)</code> of mgcv are not
 available.</p>
-<p>Nested random slopes, e.g. <code>(x|sp@site)</code> and <code>(x|sp__@site)</code>, are only available with
+<p>Nested random slopes, e.g. <code>(0 + x|sp@site)</code> and <code>(0 + x|sp__@site)</code>, are only available with
 <code>bayes = TRUE</code>.</p>
 <p>Grouping factors are columns of <code>data</code>. Their interactions as in <code>lme4</code>,
 e.g. <code>(1|sp:site)</code>, are fitted as the nested terms <code>(1|sp@site)</code>, and

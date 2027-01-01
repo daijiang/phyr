@@ -198,7 +198,7 @@ distributions of the species) adds no other parameter. In simulations (20
 species, 50 sites) it rejected 6.5 to 7% of null data sets at the 5% level,
 as the test of <code>1|sp__@site</code> without space; with a range of its own, which
 exists only under the alternative, 12%. <code><a href="pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code> gives an exact
-level. With <code>share_range = FALSE</code>, each spatial term has its own range. Slopes such as <code>(x | site__)</code> give a
+level. With <code>share_range = FALSE</code>, each spatial term has its own range. Slopes such as <code>(0 + x | site__)</code> give a
 spatially varying effect of <code>x</code>. The time to fit a nested term grows with
 the number of species (or of nodes of the phylogeny) times the number of
 nodes of the mesh: a coarser mesh (larger <code>max.edge</code>) makes it much faster.</p>

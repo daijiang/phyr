@@ -122,7 +122,7 @@ independent effects <code>1|site</code> and <code>1|year</code>.</p>
 <tbody>
 <tr class="odd">
 <td>
-<code>(1 | sp__)</code>, <code>(x | sp__)</code>
+<code>(1 | sp__)</code>, <code>(0 + x | sp__)</code>
 </td>
 <td><code>sp = tree</code></td>
 <td>related species have similar means, or responses to
@@ -339,8 +339,8 @@ ranges.</li>
 and range, and <code>(1 | sp__@site__)</code> fields correlated among
 species by the phylogeny. Their time grows with the number of species
 times the number of nodes of the mesh. Random slopes such as
-<code>(x | site__)</code> give an effect of <code>x</code> that varies
-smoothly in space.</li>
+<code>(0 + x | site__)</code> give an effect of <code>x</code> that
+varies smoothly in space.</li>
 <li>The spatial terms of a mesh (e.g. <code>(1 | site__)</code> and
 <code>(1 | sp__@site__)</code>) share one range by default, with their
 own variances, as <code>share_range</code> of sdmTMB: the likelihood
@@ -671,9 +671,9 @@ terms:</p>
 <ol style="list-style-type: decimal">
 <li>The grouping variables of the design: species, sites and years, here
 with their covariances, and the random slopes of the covariate of
-interest, <code>(temp | sp__)</code>. Without the slopes, the standard
-error of the effect of <code>temp</code> ignores that species respond
-differently.</li>
+interest, <code>(0 + temp | sp__)</code>. Without the slopes, the
+standard error of the effect of <code>temp</code> ignores that species
+respond differently.</li>
 <li>Then the interaction that the question is about: do related species
 have similar distributions, <code>(1 | sp__@site__)</code>, or similar
 changes over time, <code>(1 | sp__@year__)</code>?</li>
@@ -684,7 +684,8 @@ not support.</li>
 <code class="sourceCode R"><span><span class="va">cov</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">tree</span>,</span>
 <span>            site <span class="op">=</span> <span class="fu"><a href="../reference/pglmm_mesh.html">pglmm_mesh</a></span><span class="op">(</span><span class="op">~</span> <span class="va">X</span> <span class="op">+</span> <span class="va">Y</span>, data <span class="op">=</span> <span class="va">counts</span>, group <span class="op">=</span> <span class="st">"site"</span><span class="op">)</span>,</span>
 <span>            year <span class="op">=</span> <span class="fu"><a href="../reference/pglmm_ar1.html">pglmm_ar1</a></span><span class="op">(</span>times <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/setNames.html" class="external-link">setNames</a></span><span class="op">(</span><span class="fl">2011</span><span class="op">:</span><span class="fl">2020</span>, <span class="fl">2011</span><span class="op">:</span><span class="fl">2020</span><span class="op">)</span><span class="op">)</span><span class="op">)</span> <span class="co"># with 2020, to predict it</span></span>
-<span><span class="va">fit1</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">count</span> <span class="op">~</span> <span class="va">temp</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="va">temp</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">year__</span><span class="op">)</span>,</span>
+<span><span class="co"># (0 + temp | sp__): random slopes alone, the same as (temp | sp__) in pglmm()</span></span>
+<span><span class="va">fit1</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">count</span> <span class="op">~</span> <span class="va">temp</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">0</span> <span class="op">+</span> <span class="va">temp</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">year__</span><span class="op">)</span>,</span>
 <span>              data <span class="op">=</span> <span class="va">counts</span>, family <span class="op">=</span> <span class="st">"poisson"</span>, cov_ranef <span class="op">=</span> <span class="va">cov</span><span class="op">)</span></span>
 <span><span class="co">#&gt; We add an observation-level random term '1|obs' for poisson and binomial data.</span></span>
 <span><span class="co">#&gt; boundary (singular) fit: the variances of temp|sp, 1|site are (close to) zero; see ?pglmm_is_singular</span></span>
@@ -766,7 +767,7 @@ at the sampled sites, and the ten sites without any data. The model
 <code>fit0</code> has the phylogeny, and independent sites and
 years:</p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">fit0</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">count</span> <span class="op">~</span> <span class="va">temp</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="va">temp</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">year</span><span class="op">)</span>,</span>
+<code class="sourceCode R"><span><span class="va">fit0</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">count</span> <span class="op">~</span> <span class="va">temp</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">0</span> <span class="op">+</span> <span class="va">temp</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">year</span><span class="op">)</span>,</span>
 <span>              data <span class="op">=</span> <span class="va">counts</span>, family <span class="op">=</span> <span class="st">"poisson"</span>, cov_ranef <span class="op">=</span> <span class="va">cov</span><span class="op">[</span><span class="st">"sp"</span><span class="op">]</span><span class="op">)</span></span>
 <span><span class="co">#&gt; We add an observation-level random term '1|obs' for poisson and binomial data.</span></span>
 <span><span class="co">#&gt; boundary (singular) fit: the variance of temp|sp is (close to) zero; see ?pglmm_is_singular</span></span>

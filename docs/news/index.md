@@ -71,6 +71,10 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
   (`add.obs.re = TRUE`), and the message of singular fits explains its
   variance of zero.
+- The documentation warns that `(x | sp)` is the random slope alone in
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md), the
+  same as `(0 + x | sp)`, and not `(1 + x | sp)` as in lme4 and glmmTMB.
+  Its examples use `(0 + x | sp)`.
 - New help page
   [`` ?`pglmm-packages` ``](https://daijiang.github.io/phyr/reference/pglmm-packages.md):
   marginal effects, marginal means, effect plots and tables of
