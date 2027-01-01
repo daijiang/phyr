@@ -233,3 +233,17 @@ test_that("the mean of ordered beta models and its intervals far from zero", {
     expect_true(all(is.finite(pglmm_ordbeta_logit_mean(c(-2000, 2000), c(8, cuts))$logit)))
   }
 })
+
+test_that("deviance residuals of ordered beta models: positive if a larger eta has a larger density", {
+  value <- c(4, -1, 1.5)
+  fam <- pglmm_family_ordbeta()$glm.family(value)
+  y <- c(0, 1, 0.05, 0.3, 0.6, 0.95)
+  spec <- pglmm_family_ordbeta()
+  par <- spec$disp$phi(value)
+  for (eta in c(-2, -0.5, 0.4, 2)) {
+    mu <- rep(plogis(eta), length(y))
+    mean.y <- rep(pglmm_ordbeta_mean(eta, value)$mean, length(y))
+    score <- spec$laplace(y, NULL)$fam(rep(eta, length(y)), par)$g
+    expect_equal(pglmm_dev_above(fam, y, mu, FALSE, mean.y), as.vector(score > 0))
+  }
+})

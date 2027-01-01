@@ -700,3 +700,18 @@ test_that("marginaleffects has the uncertainty of zero inflation", {
     }
   }
 })
+
+test_that("deviance residuals of zero-inflated models have the sign of y - mu", {
+  set.seed(4)
+  d <- data.frame(g = gl(20, 10), x = rnorm(200))
+  d$y <- rpois(200, exp(1 + 0.3 * d$x + rnorm(20, 0, 0.4)[d$g])) * rbinom(200, 1, 0.6)
+  m <- qpglmm(y ~ x + (1 | g), data = d, family = "poisson", ziformula = ~1)
+  mu <- as.vector(m$mu)
+  r <- unname(residuals(m))
+  # (some between the mean (1 - zi) mu of y and mu, where the sign was wrong)
+  expect_true(any(d$y > 0 & d$y < mu & d$y > unname(fitted(m))))
+  expect_equal(r > 0, d$y > mu)
+  # the density of y > 0 is the largest at mu = y: the residuals increase with y
+  fam <- pglmm_family_spec("zeroinflated.poisson")$glm.family(m$zi)
+  expect_equal(r^2, fam$dev.resids(d$y, mu, 1))
+})

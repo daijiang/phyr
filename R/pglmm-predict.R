@@ -314,7 +314,7 @@ residuals.communityPGLMM <- function(
     res <- switch(type,
       deviance = {
         dev.res <- sqrt(pmax(fam$dev.resids(y, mu, wt), 0))
-        ifelse(y > resp.mean, dev.res, -dev.res)
+        ifelse(pglmm_dev_above(fam, y, mu, zi.family, resp.mean), dev.res, -dev.res)
       },
       response = y - resp.mean,
       pearson = (y - resp.mean) / sqrt(pglmm_response_var(fam, mu, wt, value, spec$family, zi.family)),
@@ -328,6 +328,18 @@ residuals.communityPGLMM <- function(
   }
 
   pglmm_obs_names(object, unname(res))
+}
+
+# Whether the deviance residuals are positive: y above the mean, which is where the saturated
+# model has a larger mean than the fit. For zero-inflated families, this is y against the mean mu of
+# the count distribution (the deviance is 0 at mu = y, not at the mean (1 - zi) mu
+# of y: the residuals jumped from one sign to the other between the two). The beta and
+# ordered beta families compare the linear predictors: that of the saturated model is not
+# logit(y) (-Inf and Inf for y = 0 and 1)
+pglmm_dev_above <- function(fam, y, mu, zi.family, resp.mean) {
+  if (zi.family) return(y > mu)
+  if (!is.null(fam$sat.eta)) return(fam$sat.eta(y) > stats::qlogis(mu))
+  y > resp.mean
 }
 
 # Values of the observations of the fit named by the row names of the data

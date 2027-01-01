@@ -573,9 +573,13 @@ pglmm_beta_family <- function(phi = NULL) {
   if (is.null(phi) || !is.finite(phi)) return(fam)
   fam$variance <- function(mu) mu * (1 - mu) / (1 + phi)
   ll <- function(y, mu) stats::dbeta(y, mu * phi, (1 - mu) * phi, log = TRUE)
+  # the linear predictor with the largest density of each y (the saturated model)
+  fam$sat.eta <- function(y) {
+    h <- function(eta) stats::qlogis(y) - digamma(stats::plogis(eta) * phi) + digamma(stats::plogis(-eta) * phi)
+    pglmm_root_logit(h, length(y))
+  }
   fam$dev.resids <- function(y, mu, wt) {
-    h <- function(exp.eta) stats::qlogis(y) - digamma(stats::plogis(exp.eta) * phi) + digamma(stats::plogis(-exp.eta) * phi)
-    sat.ll <- ll(y, stats::plogis(pglmm_root_logit(h, length(y))))
+    sat.ll <- ll(y, stats::plogis(fam$sat.eta(y)))
     2 * wt * (sat.ll - ll(y, mu))
   }
   fam
@@ -767,15 +771,23 @@ pglmm_ordbeta_family <- function(value = NULL) {
                       stats::dbeta(y, mu * phi, stats::plogis(-eta) * phi, log = TRUE))[inside]
     out
   }
+  # the linear predictor with the largest density of each y (the saturated model)
+  fam$sat.eta <- function(y) {
+    out <- ifelse(y > 0, Inf, -Inf)
+    inside <- which(y > 0 & y < 1)
+    if (length(inside)) {
+      score <- spec$laplace(y[inside], NULL)$fam
+      out[inside] <- pglmm_root_logit(function(e) score(e, par)$g, length(inside))
+    }
+    out
+  }
   fam$dev.resids <- function(y, mu, wt) {
     eta <- stats::qlogis(mu)
     fitted.ll <- ll(y, eta)
     sat.ll <- numeric(length(y))
     inside <- which(y > 0 & y < 1)
     if (length(inside)) {
-      score <- spec$laplace(y[inside], NULL)$fam
-      best <- pglmm_root_logit(function(e) score(e, par)$g, length(inside))
-      sat.ll[inside] <- pmax(ll(y[inside], best), fitted.ll[inside])
+      sat.ll[inside] <- pmax(ll(y[inside], fam$sat.eta(y[inside])), fitted.ll[inside])
     }
     2 * wt * (sat.ll - fitted.ll)
   }
