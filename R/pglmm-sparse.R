@@ -888,7 +888,10 @@ pglmm_sparse_default <- function(formula, random.effects, bayes = FALSE) {
   # nested terms of slopes (x|sp__@site) need the dense code
   nested.slope <- vapply(bars, function(b) {
     lhs <- gsub(" ", "", deparse1(b[[2]]))
-    grepl("@", deparse1(b[[3]]), fixed = TRUE) && !lhs %in% c("1", "0+1", "1+0")
+    group <- deparse1(b[[3]])
+    # (sp__:site is the same as sp__@site)
+    nested <- grepl("@", group, fixed = TRUE) || grepl("__", group, fixed = TRUE) && grepl(":", group, fixed = TRUE)
+    nested && !lhs %in% c("1", "0+1", "1+0")
   }, TRUE)
   length(bars) > 0 && !(bayes && any(nested.slope))
 }

@@ -9,6 +9,17 @@ inla_logdet_cmatrix <- function(C, diagonal = NULL, n.rep = 1) {
   n.rep * as.numeric(Matrix::determinant(C, logarithm = TRUE)$modulus)
 }
 
+# The covariance matrix V of the observations of a nested term for INLA: with repeated observations
+# of a combination of levels, e.g. of a species at a site in several years, V is singular, and the
+# observations with the same values are one (group: that of each observation)
+pglmm_bayes_merged <- function(V) {
+  if (!methods::is(V, "diagonalMatrix")) {
+    merged <- pglmm_merge_rows(V)
+    if (nrow(merged$V) < nrow(V)) return(merged)
+  }
+  list(group = seq_len(nrow(V)), V = V)
+}
+
 pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                                  sp = NULL, site = NULL, random.effects = list(),
                                  s2.init = NULL, B.init = NULL,
@@ -792,13 +803,15 @@ pglmm_bayes_effects <- function(sparse, sparse_terms, random.effects, data, n, b
     for (i in seq_along(random.effects)) {
       if (length(random.effects[[i]]) == 1) {
         # nested term: 1|sp@site, 1|sp__@site, 1|sp@site__, 1|sp__@site__
-        inla_effects[[i]] <- 1:nrow(data)
-        inla_Cmat[[i]] <- solve(random.effects[[i]][[1]])
+        merged <- pglmm_bayes_merged(random.effects[[i]][[1]])
+        inla_effects[[i]] <- merged$group
+        inla_Cmat[[i]] <- solve(merged$V)
       } else if (length(random.effects[[i]]) == 2) {
         # nested term: x|sp@site, x|sp__@site, x|sp@site__, x|sp__@site__
-        inla_effects[[i]] <- 1:nrow(data)
+        merged <- pglmm_bayes_merged(random.effects[[i]][[2]])
+        inla_effects[[i]] <- merged$group
         inla_weights[[i]] <- random.effects[[i]][[1]]
-        inla_Cmat[[i]] <- solve(random.effects[[i]][[2]])
+        inla_Cmat[[i]] <- solve(merged$V)
       } else if (length(random.effects[[i]]) == 3) {
         # non-nested term: e.g. 1|sp__, x|sp__
         inla_effects[[i]] <- as.numeric(random.effects[[i]][[2]])

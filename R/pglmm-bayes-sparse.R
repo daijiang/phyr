@@ -253,8 +253,10 @@ pglmm_ranef_bayes <- function(object, rows = FALSE) {
     } else { # one value per observation
       mat <- re.i[[length(re.i)]]
       obs <- rownames(object$data)
-      if (is.null(obs) || length(obs) != n.i) obs <- seq_len(n.i)
+      if (is.null(obs) || length(obs) != nrow(mat)) obs <- seq_len(nrow(mat))
       d <- pglmm_obs_labels(object, term.names[i], rownames(mat), obs)
+      # (repeated observations of a combination: one value, see pglmm_bayes_merged())
+      if (n.i < nrow(mat)) d <- d[!duplicated(pglmm_merge_rows(mat)$group), , drop = FALSE]
     }
     if (rows) {
       out[[i]] <- which(observed)

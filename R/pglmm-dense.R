@@ -552,8 +552,10 @@ pglmm_dense_random_effects <- function(object) {
 #   without phylogeny), or, with bayes_nested_matrix_as_list (as_list = TRUE)
 #   or a matrix that cannot be inverted with bayes = TRUE, list(1, factor,
 #   covar, factor of the other variable);
-# - nested slopes (bayes = TRUE only): list(covariate, covariance matrix of
-#   the observations).
+# - nested slopes (bayes = TRUE only): list(covariate, factor, covar, factor of the
+#   other variable), with one slope per combination of levels (not per
+#   observation), or with two phylogenies, list(covariate, covariance matrix of the
+#   observations).
 # data has the grouping variables as factors; covs are the covariance matrices
 # of parse_conv_ranef(), with rows in the order of the levels. With repulsion,
 # the inverse of a covariance matrix is standardized again (standardize, as
@@ -582,10 +584,6 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
   }
   phy <- t$phy
   if (any(groups[phy] %nin% names(covs))) pglmm_stop_no_cov(groups[phy][groups[phy] %nin% names(covs)][1], covs)
-  if (!any(phy) && t$lhs != "1") {
-    # x|sp@site without phylogeny
-    return(list(covariate, Matrix::Diagonal(nrow(data))))
-  }
   # matrix of each variable: its (inverted with repulsion) covariance matrix,
   # or the identity matrix; rows in the order of the levels
   var_matrix <- function(i) {
@@ -600,6 +598,18 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
   }
   var1 <- var_matrix(1)
   var2 <- var_matrix(2)
+  # the intercepts of each level of the second variable, with the covariances of the
+  # levels of the first one
+  as_replicates <- function() {
+    # (the factors named by their grouping variables: for 1|sp@site__, the
+    # first is site, and the labels of ranef() and the levels of predict() of
+    # bayes = TRUE were swapped when taken from the term)
+    if (phy[2]) { # 1|sp@site__
+      return(stats::setNames(list(covariate, data[, groups[2]], var2, data[, groups[1]]), c("", groups[2], "covar", groups[1])))
+    }
+    stats::setNames(list(covariate, data[, groups[1]], var1, data[, groups[2]]), c("", groups[1], "covar", groups[2])) # 1|sp@site, 1|sp__@site
+  }
+  if (t$lhs != "1" && !all(phy)) return(as_replicates())
   xout <- as(as(kronecker(var2, var1), "generalMatrix"), "CsparseMatrix")
   rownames(xout) <- colnames(xout) <- paste(
     rep(rownames(var2), each = nrow(var1)), rep(rownames(var1), nrow(var2)), sep = "___"
@@ -607,20 +617,13 @@ pglmm_dense_re_term <- function(t, data, covs, bayes = FALSE, as_list = FALSE,
   # the combinations in the data, e.g. not all species observed at every site
   site_sp_c <- paste(as.character(data[, groups[2]]), as.character(data[, groups[1]]), sep = "___")
   xout <- xout[site_sp_c, site_sp_c]
+  # (repeated observations of a combination: see pglmm_bayes_merged())
   if (t$lhs != "1") return(list(covariate, xout))
 
   # invertible nested matrix for the bayesian version would cause an error
   if (as_list || (bayes && inherits(try(solve(xout), silent = TRUE), "try-error"))) {
     phyr_inform("nested matrix as a list")
-    # (the factors named by their grouping variables: for 1|sp@site__, the
-    # first is site, and the labels of ranef() and the levels of predict() of
-    # bayes = TRUE were swapped when taken from the term)
-    if (!any(phy) || (phy[1] && !phy[2])) { # 1|sp@site, 1|sp__@site
-      return(stats::setNames(list(1, data[, groups[1]], var1, data[, groups[2]]), c("", groups[1], "covar", groups[2])))
-    }
-    if (!phy[1] && phy[2]) { # 1|sp@site__
-      return(stats::setNames(list(1, data[, groups[2]], var2, data[, groups[1]]), c("", groups[2], "covar", groups[1])))
-    }
+    if (!all(phy)) return(as_replicates())
     # 1|sp__@site__: as a matrix
   }
   list(xout)
