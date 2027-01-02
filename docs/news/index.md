@@ -92,7 +92,8 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 - `"tweedie"`: for responses with zeros and positive continuous values
   (e.g. biomass per plot), with the same estimates as
   `glmmTMB(family = tweedie())`. The `power` of the variance is
-  estimated.
+  estimated; there is a warning when it is at 2, the limit where the
+  distribution is a Gamma one.
 - `"hurdle.Gamma"`: for the same responses, with a separate model of the
   zeros, which can depend on covariates (`ziformula`; also
   `family = "Gamma"` with a `ziformula`), as
@@ -102,6 +103,17 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md),
   and the methods of the other families. See
   [`` ?`pglmm-families` ``](https://daijiang.github.io/phyr/reference/pglmm-families.md).
+
+### Checks of fitted models
+
+- New function
+  [`pglmm_diagnose()`](https://daijiang.github.io/phyr/reference/pglmm_diagnose.md):
+  the checks of a fitted model in one table, with the terms concerned
+  and what can be done: convergence, complete separation and collinear
+  covariates, variances and correlations at their limits, few levels,
+  dispersion parameters, zero inflation and ranges at a limit. It
+  includes the warnings given when the model was fitted, also if they
+  were suppressed.
 
 ### Fixes of issues on GitHub
 

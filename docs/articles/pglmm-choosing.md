@@ -337,16 +337,25 @@ set.seed(7)
 # the sum of the masses of `count` plants (zero plants weigh zero)
 d$biomass <- rgamma(nrow(d), shape = 4 * d$count, rate = 4 / mass_mean)
 form_biomass <- biomass ~ wet + offset(log(area)) + (1 | sp__) + (1 | site)
+form_amount <- biomass ~ wet + log(area) + (1 | sp__) + (1 | site)
 
 tweedie <- pglmm(form_biomass, data = d, family = "tweedie",
                  cov_ranef = list(sp = tree))
-hurdle <- pglmm(form_biomass, data = d, family = "hurdle.Gamma",
+hurdle <- pglmm(form_amount, data = d, family = "hurdle.Gamma",
                 ziformula = ~ wet + log(area), cov_ranef = list(sp = tree))
 presence <- pglmm(biomass > 0 ~ wet + log(area) + (1 | sp__) + (1 | site),
                   data = d, family = "binomial", cov_ranef = list(sp = tree))
-amount <- pglmm(form_biomass, data = subset(d, biomass > 0),
+amount <- pglmm(form_amount, data = subset(d, biomass > 0),
                 family = "Gamma", cov_ranef = list(sp = tree))
 ```
+
+Twice the area holds twice the biomass on average, zeros included, so
+the Tweedie model has the offset `log(area)`. This is not so for the
+biomass *where a species is present*. A larger plot also has more
+species present, often with one plant, and the mean of the positive
+values increases by less than the area. The models of the positive
+values therefore estimate the effect of `log(area)` (0.33 here, where
+the offset would fix it at 1).
 
 These are three descriptions of the same zeros.
 
@@ -367,23 +376,26 @@ reproduce those differences?
 absences <- function(y) sd(tapply(y == 0, d$sp, mean))
 absences(d$biomass)
 #> [1] 0.1643605
-sapply(list(Tweedie = tweedie, Hurdle = hurdle), function(model) {
-  quantile(apply(simulate(model, nsim = 199, seed = 1), 2, absences), c(0.05, 0.5, 0.95))
+sapply(list(Tweedie = tweedie, Hurdle = hurdle, "Two fits" = presence), function(model) {
+  quantile(apply(simulate(model, nsim = 999, seed = 1), 2, absences), c(0.05, 0.5, 0.95))
 })
-#>       Tweedie     Hurdle
-#> 5%  0.1736822 0.08447947
-#> 50% 0.1986738 0.11090018
-#> 95% 0.2252138 0.13063100
+#>       Tweedie     Hurdle  Two fits
+#> 5%  0.1729477 0.08365397 0.1218028
+#> 50% 0.1991361 0.10695632 0.1479360
+#> 95% 0.2256689 0.13245254 0.1731719
 c(Tweedie = AIC(tweedie), Hurdle = AIC(hurdle), "Two fits" = AIC(presence) + AIC(amount))
 #>  Tweedie   Hurdle Two fits 
-#> 3054.388 3054.161 3040.426
+#> 3054.388 3046.366 3032.631
 ```
 
 The hurdle model gives every species the same probability of zero in a
 given plot, so its simulated species differ too little. The Tweedie
-model makes them differ somewhat too much. The two fits describe these
-data best. Their AIC values can be added because the likelihood of the
-hurdle model is the product of a presence part and an amount part.
+model makes them differ somewhat too much. The simulations of the
+presence model, the part of the two fits with the zeros, include the
+observed value. (All of them are for the sampled species and plots, with
+their fitted random effects.) The two fits describe these data best.
+Their AIC values can be added because the likelihood of the hurdle model
+is the product of a presence part and an amount part.
 
 The coefficients answer different questions.
 
@@ -397,7 +409,7 @@ exp(coef(presence)["wet"])  # odds of presence
 #> 2.238835
 exp(coef(amount)["wet"])    # mean biomass where present
 #>      wet 
-#> 2.174484
+#> 2.198513
 ```
 
 If mean biomass is the target, the Tweedie model gives it with one
@@ -433,7 +445,9 @@ The ratio is an odds ratio. In wet plots, the odds of being above any
 given boundary (present rather than absent, or at least common) are
 about 2.5 times those in dry plots. The model assumes one ratio for all
 the boundaries. To check this, fit binomial models to `class > "absent"`
-and `class > "rare"` and compare their coefficients of `wet`.
+and `class > "rare"` and compare their coefficients of `wet`. This is a
+descriptive check: these fits use the same observations, so their
+estimates are not independent.
 
 The probabilities of the classes are easier to report. Here they are for
 one square metre, with the random effects at zero.
@@ -455,10 +469,12 @@ round(predict(ordinal, newdata = new, type = "prob", re.form = NA), 2)
   Gaussian models. Choose `bayes = TRUE` when you want posterior
   distributions or have informative priors, and check sensitivity to
   those priors.
-- **Check the fit.** Investigate convergence warnings and near-zero
-  variance estimates. Ask whether the simulations reproduce features
-  that matter for your conclusion. For further residual checks, see the
-  [example using
+- **Check the fit.** Run
+  [`pglmm_diagnose()`](https://daijiang.github.io/phyr/reference/pglmm_diagnose.md)
+  on the fitted model: it lists problems such as convergence failures
+  and complete separation, and variances estimated at zero. Ask whether
+  the simulations reproduce features that matter for your conclusion.
+  For further residual checks, see the [example using
   DHARMa](https://daijiang.github.io/phyr/articles/pglmm.html#residual-diagnostics).
 - **State the prediction target.** For a sampled plot,
   [`predict()`](https://rdrr.io/r/stats/predict.html) includes its

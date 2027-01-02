@@ -732,7 +732,9 @@ approximation of the likelihood, <code>"PQL"</code> or <code>"Laplace"</code> (s
 <code>method</code>)</p></dd>
 
 <dt>DIC</dt>
-<dd><p>for Bayesian PGLMM, this is the Deviance Information Criterion metric of model fit. This is set to NULL if <code>bayes = FALSE</code>.</p></dd>
+<dd><p>for Bayesian PGLMM, this is the Deviance Information Criterion metric of model fit. This is set to NULL if
+<code>bayes = FALSE</code>. The DIC and WAIC of <code>"tweedie"</code> models are those of INLA for fixed values of the
+dispersion and the power, plus an approximation of the effect of their uncertainty, see <a href="pglmm-families.html">pglmm-families</a>.</p></dd>
 
 <dt>WAIC</dt>
 <dd><p>for Bayesian PGLMM, the Watanabe-Akaike information criterion (with

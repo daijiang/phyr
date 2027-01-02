@@ -81,7 +81,7 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   # the proportion of the variance among species that is phylogenetic
   quantile(draws[["1|sp__"]] / (draws[["1|sp"]] + draws[["1|sp__"]]), c(0.025, 0.5, 0.975))
 }
-#>       2.5%        50%      97.5% 
-#> 0.02032916 0.81465680 0.99853268 
+#>        2.5%         50%       97.5% 
+#> 0.006507277 0.736617467 0.999256888 
 # }
 ```

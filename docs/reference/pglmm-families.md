@@ -141,7 +141,12 @@ of large data several times too narrow. Their posterior is a normal
 approximation on the scales \\\log(\phi)\\ and logit of \\p - 1\\, from
 the maximum likelihood fit and the normal priors with means of 0 and
 standard deviations of 10 and 1.5; its uncertainty is not in the
-intervals of the other parameters, which depend little on it.
+intervals of the other parameters, which depend little on it. The DIC
+and the WAIC include it, by a second-order approximation: about 2 units
+for each of the two parameters, and 0 if its prior determines it. A
+power at 1 or 2, the limits of its range, gives a warning (an error with
+`bayes = TRUE`): at 2, e.g. for responses without zeros, the
+distribution is a "Gamma" one.
 
 "hurdle.Gamma" is for the same responses, with separate models of the
 zeros and of the positive values: \\y = 0\\ with the probability `zi`,
@@ -159,7 +164,9 @@ only with `method = "Laplace"`; with `bayes = TRUE`, INLA fits the two
 parts separately, as they have no common parameters, with the priors of
 "Gamma" and those of `zi` of the zero-inflated families (the element
 `inla.model` is the fit of the positive values, and its element `hurdle`
-has that of the zeros).
+has that of the zeros). If covariates of `ziformula` separate the zeros
+from the positive values perfectly, their coefficients are infinite with
+`bayes = FALSE`: there is a warning, and they have no standard errors.
 
 "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and
 negative binomial distributions with zero inflation: \\y = 0\\ with the

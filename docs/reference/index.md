@@ -132,6 +132,9 @@ Coefficients, variances, confidence intervals and model comparison.
   : Heterogeneity of models with known sampling variances
 - [`pglmm_is_singular()`](https://daijiang.github.io/phyr/reference/pglmm_is_singular.md)
   : Is a fitted PGLMM at the boundary (singular)?
+- [`pglmm_diagnose()`](https://daijiang.github.io/phyr/reference/pglmm_diagnose.md)
+  [`print(`*`<pglmm_diagnose>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_diagnose.md)
+  : Check a fitted PGLMM for problems
 - [`pglmm_posterior_draws()`](https://daijiang.github.io/phyr/reference/pglmm_posterior_draws.md)
   : Posterior draws of the parameters of a Bayesian model
 - [`plot_bayes()`](https://daijiang.github.io/phyr/reference/plot_bayes.md)
@@ -224,6 +227,10 @@ Tables, marginal effects and the parts of a model.
 
 - [`pglmm_control()`](https://daijiang.github.io/phyr/reference/pglmm_control.md)
   : Settings of the optimizer and of INLA for pglmm()
+
+- [`pglmm_diagnose()`](https://daijiang.github.io/phyr/reference/pglmm_diagnose.md)
+  [`print(`*`<pglmm_diagnose>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_diagnose.md)
+  : Check a fitted PGLMM for problems
 
 - [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
   [`print(`*`<pglmm_heterogeneity>`*`)`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)

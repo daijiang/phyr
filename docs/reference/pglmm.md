@@ -876,7 +876,11 @@ An object (list) of class `communityPGLMM` with the following elements:
 - DIC:
 
   for Bayesian PGLMM, this is the Deviance Information Criterion metric
-  of model fit. This is set to NULL if `bayes = FALSE`.
+  of model fit. This is set to NULL if `bayes = FALSE`. The DIC and WAIC
+  of `"tweedie"` models are those of INLA for fixed values of the
+  dispersion and the power, plus an approximation of the effect of their
+  uncertainty, see
+  [pglmm-families](https://daijiang.github.io/phyr/reference/pglmm-families.md).
 
 - WAIC:
 

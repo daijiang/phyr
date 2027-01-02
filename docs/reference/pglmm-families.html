@@ -159,7 +159,10 @@ their posterior mode: with both free, numerical errors made the credible interva
 several times too narrow. Their posterior is a normal approximation on the scales
 \(\log(\phi)\) and logit of \(p - 1\), from the maximum likelihood fit and the
 normal priors with means of 0 and standard deviations of 10 and 1.5; its uncertainty is not in the
-intervals of the other parameters, which depend little on it.</p>
+intervals of the other parameters, which depend little on it. The DIC and the WAIC include it, by a second-order
+approximation: about 2 units for each of the two parameters, and 0 if its prior determines it. A power at 1 or
+2, the limits of its range, gives a warning (an error with <code>bayes = TRUE</code>): at 2, e.g. for
+responses without zeros, the distribution is a "Gamma" one.</p>
 <p>"hurdle.Gamma" is for the same responses, with separate models of the zeros and of the positive values: \(y
   = 0\) with the probability <code>zi</code>, and from the "Gamma" distribution with mean
 \(\mu\) (log link) and the parameter <code>shape</code> otherwise, as <code>glmmTMB(family = ziGamma(link =
@@ -172,7 +175,8 @@ are those of the positive values: for random effects of the zeros, fit two model
   "Laplace"</code>; with <code>bayes = TRUE</code>, INLA fits the two parts separately, as they have no
 common parameters, with the priors of "Gamma" and those of <code>zi</code> of the zero-inflated families
 (the element <code>inla.model</code> is the fit of the positive values, and its element <code>hurdle</code> has
-that of the zeros).</p>
+that of the zeros). If covariates of <code>ziformula</code> separate the zeros from the positive values perfectly, their
+coefficients are infinite with <code>bayes = FALSE</code>: there is a warning, and they have no standard errors.</p>
 <p>"zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and negative binomial
 distributions with zero inflation: \(y = 0\) with the probability <code>zi</code>, and from
 the count distribution with mean \(\mu\) (log link) otherwise, so that the mean of

@@ -73,10 +73,14 @@
 <ul><li>
 <code>"ordinal"</code>: cumulative logit models for ordered categories (e.g. cover classes), with the same estimates as <code><a href="https://rdrr.io/pkg/ordinal/man/clmm.html" class="external-link">ordinal::clmm()</a></code>, and any number of categories with <code>bayes = TRUE</code>. <code>predict(type = "prob")</code> gives the probability of each category, with standard errors and intervals, and <code>marginaleffects</code> has <code>type = "prob"</code> too.</li>
 <li>
-<code>"tweedie"</code>: for responses with zeros and positive continuous values (e.g. biomass per plot), with the same estimates as <code>glmmTMB(family = tweedie())</code>. The <code>power</code> of the variance is estimated.</li>
+<code>"tweedie"</code>: for responses with zeros and positive continuous values (e.g. biomass per plot), with the same estimates as <code>glmmTMB(family = tweedie())</code>. The <code>power</code> of the variance is estimated; there is a warning when it is at 2, the limit where the distribution is a Gamma one.</li>
 <li>
 <code>"hurdle.Gamma"</code>: for the same responses, with a separate model of the zeros, which can depend on covariates (<code>ziformula</code>; also <code>family = "Gamma"</code> with a <code>ziformula</code>), as <code>glmmTMB(family = ziGamma(link = "log"), ziformula = )</code>.</li>
 <li>The three families work with <code>bayes = FALSE</code> and <code>bayes = TRUE</code>, all the random terms, <code><a href="../reference/pglmm_compare.html">pglmm_compare()</a></code>, and the methods of the other families. See <code><a href="../reference/pglmm-families.html">?`pglmm-families`</a></code>.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="checks-of-fitted-models-1-9-9">Checks of fitted models<a class="anchor" aria-label="anchor" href="#checks-of-fitted-models-1-9-9"></a></h3>
+<ul><li>New function <code><a href="../reference/pglmm_diagnose.html">pglmm_diagnose()</a></code>: the checks of a fitted model in one table, with the terms concerned and what can be done: convergence, complete separation and collinear covariates, variances and correlations at their limits, few levels, dispersion parameters, zero inflation and ranges at a limit. It includes the warnings given when the model was fitted, also if they were suppressed.</li>
 </ul></div>
 <div class="section level3">
 <h3 id="fixes-of-issues-on-github-1-9-9">Fixes of issues on GitHub<a class="anchor" aria-label="anchor" href="#fixes-of-issues-on-github-1-9-9"></a></h3>

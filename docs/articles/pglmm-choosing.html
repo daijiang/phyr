@@ -425,15 +425,23 @@ biomass of the plot, so we keep all 600 rows.</p>
 <span><span class="co"># the sum of the masses of `count` plants (zero plants weigh zero)</span></span>
 <span><span class="va">d</span><span class="op">$</span><span class="va">biomass</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/GammaDist.html" class="external-link">rgamma</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">d</span><span class="op">)</span>, shape <span class="op">=</span> <span class="fl">4</span> <span class="op">*</span> <span class="va">d</span><span class="op">$</span><span class="va">count</span>, rate <span class="op">=</span> <span class="fl">4</span> <span class="op">/</span> <span class="va">mass_mean</span><span class="op">)</span></span>
 <span><span class="va">form_biomass</span> <span class="op">&lt;-</span> <span class="va">biomass</span> <span class="op">~</span> <span class="va">wet</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/offset.html" class="external-link">offset</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">area</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span></span>
+<span><span class="va">form_amount</span> <span class="op">&lt;-</span> <span class="va">biomass</span> <span class="op">~</span> <span class="va">wet</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">area</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">tweedie</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">form_biomass</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"tweedie"</span>,</span>
 <span>                 cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">tree</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">hurdle</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">form_biomass</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"hurdle.Gamma"</span>,</span>
+<span><span class="va">hurdle</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">form_amount</span>, data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"hurdle.Gamma"</span>,</span>
 <span>                ziformula <span class="op">=</span> <span class="op">~</span> <span class="va">wet</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">area</span><span class="op">)</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">tree</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">presence</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">biomass</span> <span class="op">&gt;</span> <span class="fl">0</span> <span class="op">~</span> <span class="va">wet</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">log</a></span><span class="op">(</span><span class="va">area</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">sp__</span><span class="op">)</span> <span class="op">+</span> <span class="op">(</span><span class="fl">1</span> <span class="op">|</span> <span class="va">site</span><span class="op">)</span>,</span>
 <span>                  data <span class="op">=</span> <span class="va">d</span>, family <span class="op">=</span> <span class="st">"binomial"</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">tree</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="va">amount</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">form_biomass</span>, data <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">d</span>, <span class="va">biomass</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">)</span>,</span>
+<span><span class="va">amount</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/pglmm.html">pglmm</a></span><span class="op">(</span><span class="va">form_amount</span>, data <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">d</span>, <span class="va">biomass</span> <span class="op">&gt;</span> <span class="fl">0</span><span class="op">)</span>,</span>
 <span>                family <span class="op">=</span> <span class="st">"Gamma"</span>, cov_ranef <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>sp <span class="op">=</span> <span class="va">tree</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p>Twice the area holds twice the biomass on average, zeros included, so
+the Tweedie model has the offset <code>log(area)</code>. This is not so
+for the biomass <em>where a species is present</em>. A larger plot also
+has more species present, often with one plant, and the mean of the
+positive values increases by less than the area. The models of the
+positive values therefore estimate the effect of <code>log(area)</code>
+(0.33 here, where the offset would fix it at 1).</p>
 <p>These are three descriptions of the same zeros.</p>
 <ul>
 <li>
@@ -456,21 +464,24 @@ reproduce those differences?</p>
 <code class="sourceCode R"><span><span class="va">absences</span> <span class="op">&lt;-</span> <span class="kw">function</span><span class="op">(</span><span class="va">y</span><span class="op">)</span> <span class="fu"><a href="https://rdrr.io/r/stats/sd.html" class="external-link">sd</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tapply.html" class="external-link">tapply</a></span><span class="op">(</span><span class="va">y</span> <span class="op">==</span> <span class="fl">0</span>, <span class="va">d</span><span class="op">$</span><span class="va">sp</span>, <span class="va">mean</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu">absences</span><span class="op">(</span><span class="va">d</span><span class="op">$</span><span class="va">biomass</span><span class="op">)</span></span>
 <span><span class="co">#&gt; [1] 0.1643605</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>Tweedie <span class="op">=</span> <span class="va">tweedie</span>, Hurdle <span class="op">=</span> <span class="va">hurdle</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">model</span><span class="op">)</span> <span class="op">{</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/stats/quantile.html" class="external-link">quantile</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/apply.html" class="external-link">apply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate</a></span><span class="op">(</span><span class="va">model</span>, nsim <span class="op">=</span> <span class="fl">199</span>, seed <span class="op">=</span> <span class="fl">1</span><span class="op">)</span>, <span class="fl">2</span>, <span class="va">absences</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.05</span>, <span class="fl">0.5</span>, <span class="fl">0.95</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/lapply.html" class="external-link">sapply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>Tweedie <span class="op">=</span> <span class="va">tweedie</span>, Hurdle <span class="op">=</span> <span class="va">hurdle</span>, <span class="st">"Two fits"</span> <span class="op">=</span> <span class="va">presence</span><span class="op">)</span>, <span class="kw">function</span><span class="op">(</span><span class="va">model</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/stats/quantile.html" class="external-link">quantile</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/apply.html" class="external-link">apply</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate</a></span><span class="op">(</span><span class="va">model</span>, nsim <span class="op">=</span> <span class="fl">999</span>, seed <span class="op">=</span> <span class="fl">1</span><span class="op">)</span>, <span class="fl">2</span>, <span class="va">absences</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.05</span>, <span class="fl">0.5</span>, <span class="fl">0.95</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">}</span><span class="op">)</span></span>
-<span><span class="co">#&gt;       Tweedie     Hurdle</span></span>
-<span><span class="co">#&gt; 5%  0.1736822 0.08447947</span></span>
-<span><span class="co">#&gt; 50% 0.1986738 0.11090018</span></span>
-<span><span class="co">#&gt; 95% 0.2252138 0.13063100</span></span>
+<span><span class="co">#&gt;       Tweedie     Hurdle  Two fits</span></span>
+<span><span class="co">#&gt; 5%  0.1729477 0.08365397 0.1218028</span></span>
+<span><span class="co">#&gt; 50% 0.1991361 0.10695632 0.1479360</span></span>
+<span><span class="co">#&gt; 95% 0.2256689 0.13245254 0.1731719</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>Tweedie <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC</a></span><span class="op">(</span><span class="va">tweedie</span><span class="op">)</span>, Hurdle <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC</a></span><span class="op">(</span><span class="va">hurdle</span><span class="op">)</span>, <span class="st">"Two fits"</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC</a></span><span class="op">(</span><span class="va">presence</span><span class="op">)</span> <span class="op">+</span> <span class="fu"><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC</a></span><span class="op">(</span><span class="va">amount</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt;  Tweedie   Hurdle Two fits </span></span>
-<span><span class="co">#&gt; 3054.388 3054.161 3040.426</span></span></code></pre></div>
+<span><span class="co">#&gt; 3054.388 3046.366 3032.631</span></span></code></pre></div>
 <p>The hurdle model gives every species the same probability of zero in
 a given plot, so its simulated species differ too little. The Tweedie
-model makes them differ somewhat too much. The two fits describe these
-data best. Their AIC values can be added because the likelihood of the
-hurdle model is the product of a presence part and an amount part.</p>
+model makes them differ somewhat too much. The simulations of the
+presence model, the part of the two fits with the zeros, include the
+observed value. (All of them are for the sampled species and plots, with
+their fitted random effects.) The two fits describe these data best.
+Their AIC values can be added because the likelihood of the hurdle model
+is the product of a presence part and an amount part.</p>
 <p>The coefficients answer different questions.</p>
 <div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">tweedie</span><span class="op">)</span><span class="op">[</span><span class="st">"wet"</span><span class="op">]</span><span class="op">)</span>   <span class="co"># mean biomass, with the zeros</span></span>
@@ -481,7 +492,7 @@ hurdle model is the product of a presence part and an amount part.</p>
 <span><span class="co">#&gt; 2.238835</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">exp</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef</a></span><span class="op">(</span><span class="va">amount</span><span class="op">)</span><span class="op">[</span><span class="st">"wet"</span><span class="op">]</span><span class="op">)</span>    <span class="co"># mean biomass where present</span></span>
 <span><span class="co">#&gt;      wet </span></span>
-<span><span class="co">#&gt; 2.174484</span></span></code></pre></div>
+<span><span class="co">#&gt; 2.198513</span></span></code></pre></div>
 <p>If mean biomass is the target, the Tweedie model gives it with one
 coefficient and its interval. To get it from the two fits, multiply the
 probability of presence by the mean biomass given presence, and allow
@@ -514,7 +525,9 @@ given boundary (present rather than absent, or at least common) are
 about 2.5 times those in dry plots. The model assumes one ratio for all
 the boundaries. To check this, fit binomial models to
 <code>class &gt; "absent"</code> and <code>class &gt; "rare"</code> and
-compare their coefficients of <code>wet</code>.</p>
+compare their coefficients of <code>wet</code>. This is a descriptive
+check: these fits use the same observations, so their estimates are not
+independent.</p>
 <p>The probabilities of the classes are easier to report. Here they are
 for one square metre, with the random effects at zero.</p>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
@@ -536,11 +549,11 @@ components, especially in Gaussian models. Choose
 <code>bayes = TRUE</code> when you want posterior distributions or have
 informative priors, and check sensitivity to those priors.</li>
 <li>
-<strong>Check the fit.</strong> Investigate convergence warnings and
-near-zero variance estimates. Ask whether the simulations reproduce
-features that matter for your conclusion. For further residual checks,
-see the <a href="pglmm.html#residual-diagnostics">example using
-DHARMa</a>.</li>
+<strong>Check the fit.</strong> Run <code><a href="../reference/pglmm_diagnose.html">pglmm_diagnose()</a></code> on
+the fitted model: it lists problems such as convergence failures and
+complete separation, and variances estimated at zero. Ask whether the
+simulations reproduce features that matter for your conclusion. For
+further residual checks, see the <a href="pglmm.html#residual-diagnostics">example using DHARMa</a>.</li>
 <li>
 <strong>State the prediction target.</strong> For a sampled plot,
 <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> includes its fitted effect by default. With

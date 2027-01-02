@@ -60,7 +60,11 @@ predict(
   distribution, i.e. of the responses between 0 and 1; for other models,
   the same as `"response"`), `"zprob"`, the probability of zero
   inflation `zi`, and `"zlink"`, its logit (these two do not depend on
-  `re.form`).
+  `re.form`). For ordinal models, `"response"` and `"conditional"` are
+  the mean of the category numbers 1, 2, ..., and `"prob"` gives the
+  probability of each category: a matrix with a named column for each
+  category, or with `se.fit` or `interval`, a list of such matrices:
+  `fit`, and `se.fit`, or `lower` and `upper`, or all of them.
 
 - allow.new.levels:
 
@@ -352,18 +356,18 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
 }
 #>       Y_hat     lower     upper
-#> 1 0.3140605 0.1284748 0.5667227
-#> 2 0.4824227 0.2579498 0.7301462
-#> 3 0.3610048 0.1214865 0.6783522
+#> 1 0.3140599 0.1284658 0.5623941
+#> 2 0.4824212 0.2579468 0.7329487
+#> 3 0.3610048 0.1213952 0.6783489
 #> $fit
 #>        Y_hat
-#> 1 -1.8386300
-#> 2 -1.3016192
-#> 3 -0.7646085
+#> 1 -1.8386210
+#> 2 -1.3016112
+#> 3 -0.7646013
 #> 
 #> $se.fit
 #>         1         2         3 
-#> 0.5142742 0.4423044 0.5475866 
+#> 0.5142678 0.4422973 0.5475808 
 #> 
 # }
 ```

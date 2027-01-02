@@ -681,6 +681,9 @@ with these models.
   likelihood ratio test of random terms
 - [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md):
   parametric bootstrap likelihood ratio test of nested models
+- [`pglmm_diagnose()`](https://daijiang.github.io/phyr/reference/pglmm_diagnose.md):
+  the checks of the fit in one table (convergence, separation, variances
+  at zero, …), with what can be done
 - [`pglmm_is_singular()`](https://daijiang.github.io/phyr/reference/pglmm_is_singular.md):
   whether the fit is at the boundary (variances estimated at zero)
 - [`fitted()`](https://rdrr.io/r/stats/fitted.values.html),
