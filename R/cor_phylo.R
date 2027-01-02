@@ -759,14 +759,15 @@ sim_cor_phylo_variates <- function(n, Rs, d, M, X_means, X_sds, U_means, U_sds, 
 #'   model run with correlations != 0.
 #'   Defaults to `FALSE`.
 #' @param constrain_d If `constrain_d` is `TRUE`, the estimates of `d` are 
-#'   constrained to be between zero and 1. This can make estimation more stable and 
+#'   constrained to be between `lower_d` and 1: the estimates without the constraint if they
+#'   are at most 1, and otherwise the maximum of the likelihood with some of them at 1. This can make estimation more stable and 
 #'   can be tried if convergence is problematic. This does not necessarily lead to 
 #'   loss of generality of the results, because before using `cor_phylo`, 
 #'   branch lengths of `phy` can be transformed so that the "starter" tree
 #'   has strong phylogenetic signal.
 #'   Defaults to `FALSE`.
 #' @param lower_d Lower bound on the phylogenetic signal parameter:
-#'   \eqn{d}{d} is estimated as `lower_d + exp(par)` (with `constrain_d = FALSE`), so that
+#'   \eqn{d}{d} is estimated as `lower_d + exp(par)`, so that
 #'   it cannot go below `lower_d` (the likelihood keeps increasing as \eqn{d}{d} goes to
 #'   zero for data without phylogenetic signal). Defaults to `1e-7`.
 #' @param rel_tol A control parameter dictating the relative tolerance for convergence 
@@ -994,6 +995,7 @@ cor_phylo <- function(variates,
       phyr_abort("In `cor_phylo`, the `", log_par, "` argument must be TRUE or FALSE.")
     }
   }
+  if (constrain_d && lower_d >= 1) phyr_abort("In `cor_phylo`, `lower_d` must be less than 1 with constrain_d = TRUE.")
   # the settings of the fit, used by print() and refit_boots()
   settings <- list(REML = REML, method = method, no_corr = no_corr,
                    constrain_d = constrain_d, lower_d = lower_d, rel_tol = rel_tol,

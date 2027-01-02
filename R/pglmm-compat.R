@@ -52,7 +52,8 @@
 #' those of phyr, set `options(marginaleffects_model_classes = "communityPGLMM")`
 #' before using it with `pglmm()` models. For zero-inflated models fitted with `bayes = FALSE`, the
 #' standard errors include the uncertainty of the coefficients of zero inflation (named `zi~x`, as in
-#' `confint()`), and for ordered beta models, that of the cutpoints. emmeans (`type = "response"`)
+#' `confint()`; for hurdle Gamma models whose zeros are predicted perfectly for some observations (separation),
+#' the standard errors of their predictions, and of averages and contrasts that include them, are missing), and for ordered beta models, that of the cutpoints. emmeans (`type = "response"`)
 #' gives the mean `mu` of the beta distribution of ordered beta models, not the mean of the response with
 #' its values of 0 and 1, which marginaleffects, ggeffects and `predict(type = "response")` give.
 #' For ordinal models, emmeans and effects use the linear predictor (the latent scale of the cumulative logit model), and
@@ -315,9 +316,9 @@ pglmm_marginaleffects_zi <- function(model) {
   zi.coefs <- pglmm_zi_coefs(model)
   estimable <- model$zi.estimable
   if (!is.null(estimable)) {
-    # (separation in a hurdle model: a large variance in the directions that the data do not determine, which does
-    # not change that of the predictions that they determine)
-    zi.coefs$cov <- estimable$cov + 1e4 * tcrossprod(estimable$null)
+    # (separation in a hurdle model: the covariance matrix is only for the predictions that the data determine;
+    # get_predict() gives no derivatives, and so no standard errors, for the others)
+    zi.coefs$cov <- estimable$cov
     model$zi.Bcov <- matrix(0, length(model$B), length(zi.coefs$coef))
   }
   if (is.null(zi.coefs) || is.null(model$zi.Bcov) || anyNA(zi.coefs$cov) || anyNA(model$zi.Bcov)) return(NULL)
@@ -335,6 +336,11 @@ get_coef.communityPGLMM <- function(model, ...) {
 
 #' @exportS3Method marginaleffects::set_coef
 set_coef.communityPGLMM <- function(model, coefs, ...) {
+  # (for the derivatives of the predictions in the coefficients, see get_predict())
+  if (!is.null(model$zi.estimable)) {
+    estimates <- get_coef.communityPGLMM(model)
+    model$coefs.changed <- !isTRUE(all.equal(coefs[names(estimates)], estimates, tolerance = 0))
+  }
   model$B[] <- coefs[pglmm_coef_names(model)]
   zi.joint <- pglmm_marginaleffects_zi(model)
   zi.names <- names(zi.joint$coef)
@@ -389,6 +395,13 @@ get_predict.communityPGLMM <- function(model, newdata, type = "response", ...) {
                allow.new.levels = TRUE)
   if (type == "prob") return(pglmm_marginaleffects_prob(model, p, newdata))
   out <- data.frame(estimate = as.numeric(p))
+  if (isTRUE(model$coefs.changed) && type %in% c("response", "zprob", "zlink")) {
+    # separation in a hurdle model: no derivatives for the rows whose probability of zero is not determined by the
+    # data, so that their standard errors, and those of contrasts and averages with them, are missing (infinite
+    # values: averages leave out NA)
+    Z <- pglmm_zi_X(model, as.data.frame(newdata))$X
+    out$estimate[stats::complete.cases(Z) & pglmm_zi_unknown(Z, model$zi.estimable$null)] <- Inf
+  }
   if ("rowid" %in% names(newdata)) out$rowid <- newdata$rowid
   out
 }

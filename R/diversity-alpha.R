@@ -518,10 +518,9 @@ pd_cols <- function(dat, include.root, standardize) {
     v <- x$var[i]
     # PD does not vary with all species of the pool, or one species for
     # unrooted PD, and in other cases such as one species on an ultrametric
-    # tree; the computed variance is then only rounding error, much smaller
-    # than any variance of PD (e.g. that of the pool without one species,
-    # (length of its branch)^2 / N)
-    v[v <= 1e4 * .Machine$double.eps * x$total^2] <- 0
+    # tree; the computed variance is then only the rounding error of
+    # the terms of its sum (err: the sum of their absolute values)
+    v[v <= 1e4 * .Machine$double.eps * x$err[i]] <- 0
     cols$PD_sd <- sqrt(v)
     fixed <- x$SR == x$N | (!include.root & x$SR == 1)
     cols$PD_mean[fixed] <- cols$PD[fixed]

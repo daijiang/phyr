@@ -97,7 +97,8 @@ model run with correlations != 0.
 Defaults to \code{FALSE}.}
 
 \item{constrain_d}{If \code{constrain_d} is \code{TRUE}, the estimates of \code{d} are
-constrained to be between zero and 1. This can make estimation more stable and
+constrained to be between \code{lower_d} and 1: the estimates without the constraint if they
+are at most 1, and otherwise the maximum of the likelihood with some of them at 1. This can make estimation more stable and
 can be tried if convergence is problematic. This does not necessarily lead to
 loss of generality of the results, because before using \code{cor_phylo},
 branch lengths of \code{phy} can be transformed so that the "starter" tree
@@ -105,7 +106,7 @@ has strong phylogenetic signal.
 Defaults to \code{FALSE}.}
 
 \item{lower_d}{Lower bound on the phylogenetic signal parameter:
-\eqn{d}{d} is estimated as \code{lower_d + exp(par)} (with \code{constrain_d = FALSE}), so that
+\eqn{d}{d} is estimated as \code{lower_d + exp(par)}, so that
 it cannot go below \code{lower_d} (the likelihood keeps increasing as \eqn{d}{d} goes to
 zero for data without phylogenetic signal). Defaults to \code{1e-7}.}
 

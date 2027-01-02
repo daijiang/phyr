@@ -898,3 +898,46 @@ test_that("cor_phylo(): names with spaces", {
   expect_equal(unname(fit$B), unname(ref$B))
   expect_equal(colnames(fit$corrs), c("body mass", "b"))
 })
+
+test_that("constrain_d = TRUE gives the unconstrained fit if it has d <= 1, and the best one at the bound otherwise", {
+  data_of <- function(i, d.true = NULL) {
+    set.seed(i)
+    tree <- ape::rcoal(25)
+    x <- rnorm(25)
+    if (!is.null(d.true)) {
+      tree$edge.length <- tree$edge.length / max(ape::node.depth.edgelength(tree))
+      # (a late burst: d > 1)
+      V <- ape::vcv(tree)
+      x <- as.vector(t(chol(d.true^(2 * (1 - V)) * (1 - d.true^(2 * V)) / (1 - d.true^2))) %*% x)
+    }
+    list(tree = tree, d = data.frame(sp = tree$tip.label, x = x, y = x / 2 + rnorm(25)))
+  }
+  fit <- function(s, limit, ...) cor_phylo(~ x + y, ~ sp, s$tree, data = s$d, constrain_d = limit, REML = FALSE, ...)
+  for (i in c(1, 23, 31, 35)) {
+    s <- data_of(i)
+    free <- fit(s, FALSE)
+    expect_true(all(free$d <= 1))
+    constrained <- fit(s, TRUE)
+    expect_equal(constrained$logLik, free$logLik)
+    expect_equal(constrained$corrs, free$corrs)
+    expect_equal(constrained$d, free$d)
+  }
+  # the bound binds: the best of fits from many starting values of the other parameters with d at the bound
+  binds <- 0
+  for (i in 1:12) {
+    s <- data_of(i, 3)
+    free <- fit(s, FALSE)
+    if (all(free$d <= 1)) next
+    binds <- binds + 1
+    constrained <- fit(s, TRUE)
+    expect_identical(constrained$convcode, 0L)
+    expect_true(all(constrained$d <= 1) && any(constrained$d > 1 - 1e-6))
+    expect_lt(constrained$logLik, free$logLik + 1e-6)
+    for (method in c("bobyqa", "subplex", "nelder-mead-r")) {
+      # (for one of these data sets, the likelihood has two maxima that differ by 0.07)
+      expect_lte(fit(s, TRUE, method = method)$logLik, constrained$logLik + if (i == 12) 0.1 else 1e-3)
+    }
+  }
+  expect_gt(binds, 2)
+  expect_error(fit(data_of(1), TRUE, lower_d = 1), "less than 1")
+})

@@ -877,3 +877,47 @@ test_that("PCD of sites with the same species, and the names of the expected PSV
   expect_error(pcd(comm, tr, expectation = shuffled), "same length")
   expect_length(quiet(pcd_pred(comm * 0, comm * 0, tr, reps = 10, cpp = FALSE))$psv_bar, 0)
 })
+
+test_that("the standard deviation of PD with very long branches that do not vary, and the others", {
+  enumerate <- function(cm, tree, root) {
+    x <- pd(cm, tree, include.root = root, standardize = FALSE)$PD
+    c(mean(x), sqrt(mean((x - mean(x))^2)))
+  }
+  all_sets <- function(species, n) {
+    sets <- t(combn(length(species), n, FUN = function(i) as.numeric(seq_along(species) %in% i)))
+    colnames(sets) <- species
+    sets
+  }
+  for (k in c(1, 1e6, 1e9)) {
+    # (a stem that no path between species includes, and one in the middle of the tree)
+    stem <- ape::read.tree(text = sprintf("((a:1,b:2,c:3,d:4):%f,e:1);", k))
+    inside <- ape::read.tree(text = sprintf("(((a:1,b:2.5):1,c:3,d:4):%f,(e:1,f:3):2);", k))
+    for (n in 1:4) {
+      cm <- all_sets(letters[1:4], n)
+      x <- pd(cm, stem, include.root = FALSE)
+      expect_equal(x$PD_mean, rep(mean(x$PD), nrow(cm)))
+      expect_equal(x$PD_sd, rep(enumerate(cm, stem, FALSE)[2], nrow(cm)), tolerance = 1e-6)
+      expect_identical(all(is.na(x$PD_ses)), n %in% c(1, 4))
+      expect_equal(phylo_alpha(cm, stem, index = "pd", standardize = TRUE, include.root = FALSE)$PD_sd, x$PD_sd)
+      # (rooted: all the sets have the stem; its length rounds the observed values)
+      if (k < 1e9) expect_equal(pd(cm, stem)$PD_sd, rep(enumerate(cm, stem, TRUE)[2], nrow(cm)), tolerance = 1e-6)
+    }
+    for (n in 2:5) {
+      cm <- all_sets(letters[1:6], n)
+      for (root in c(TRUE, FALSE)) {
+        expect_equal(pd(cm, inside, include.root = root)$PD_sd, rep(enumerate(cm, inside, root)[2], nrow(cm)), tolerance = 1e-5)
+      }
+    }
+  }
+  # PD that does not vary
+  star <- ape::stree(50, tip.label = paste0("s", 1:50))
+  star$edge.length <- rep(0.1, 50)
+  cm <- matrix(as.numeric(1:50 <= 20), 1, dimnames = list(NULL, star$tip.label))
+  expect_identical(pd(cbind(cm), star)$PD_sd, 0)
+  cm <- rbind(cm, rev(cm))
+  for (root in c(TRUE, FALSE)) expect_identical(pd(cm, star, include.root = root)$PD_sd, c(0, 0))
+  one <- diag(50)
+  colnames(one) <- paste0("t", 1:50)
+  set.seed(1)
+  expect_identical(unique(pd(one, ape::rcoal(50))$PD_sd), 0)
+})

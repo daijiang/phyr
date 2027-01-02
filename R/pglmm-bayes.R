@@ -1375,7 +1375,7 @@ pglmm_inla_vb_limit <- function(bayes_options) {
 pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects, REML,
                                 add.obs.re, maxit, standardize_cov, phylo_only, terms,
                                 repulsion = FALSE, B.init = NULL, ziformula = NULL,
-                                quiet = FALSE) {
+                                quiet = FALSE, hyper = NULL) {
   # (the families of bayes = FALSE)
   if (family %nin% c("gaussian", pglmm_laplace_families)) {
     phyr_warn("ML.init is not available for family = \"", family, "\" (it has no maximum likelihood ",
@@ -1389,7 +1389,8 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
     formula = formula, data = data, family = family, cov_ranef = cov_ranef,
     random.effects = random.effects, REML = REML, add.obs.re = add.obs.re, maxit = maxit,
     bayes = FALSE, sparse = TRUE, method = "Laplace", standardize_cov = standardize_cov,
-    phylo_only = phylo_only, repulsion = repulsion, B.init = B.init, ziformula = ziformula
+    phylo_only = phylo_only, repulsion = repulsion, B.init = B.init, ziformula = ziformula,
+    tweedie.given = if (family == "tweedie") pglmm_tweedie_given(hyper)
   )), warning = function(w) {
     if (grepl("degenerate solution|approximation breaks down|huge or not available|smaller than possible|limit of its range", conditionMessage(w))) degenerate <<- TRUE
     tryInvokeRestart("muffleWarning")

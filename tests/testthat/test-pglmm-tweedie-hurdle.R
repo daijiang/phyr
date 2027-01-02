@@ -253,8 +253,22 @@ test_that("hurdle.Gamma: with separation in some groups, the intervals of the ot
   skip_if_not_installed("marginaleffects")
   old <- options(marginaleffects_model_classes = "communityPGLMM")
   on.exit(options(old))
-  expect_equal(marginaleffects::predictions(m, newdata = at, re.form = NA)$std.error,
-               marginaleffects::predictions(part, newdata = at, re.form = NA)$std.error, tolerance = 1e-3)
+  se_of <- function(m, newdata, f = marginaleffects::predictions, ...) suppressWarnings(f(m, newdata = newdata, re.form = NA, ...))$std.error
+  expect_equal(se_of(m, at), se_of(part, at), tolerance = 1e-3)
+  # (no standard errors where the data do not determine the prediction, also for averages and contrasts,
+  # for any origin of the covariate)
+  for (k in c(0, 1000)) {
+    m <- qpglmm(y ~ x + (1 | g), transform(d, z = z + k), "hurdle.Gamma", ziformula = ~ z)
+    both <- data.frame(x = 0, z = k + c(0, 0.1, 1), g = "1")
+    expect_identical(is.na(se_of(m, both)), c(FALSE, TRUE, TRUE))
+    expect_equal(se_of(m, both)[1], 0.03549, tolerance = 1e-3)
+    expect_true(is.na(se_of(m, both, marginaleffects::avg_predictions)))
+    expect_true(all(is.na(se_of(m, both[1, ], marginaleffects::comparisons, variables = list(z = k + 0:1)))))
+    expect_false(anyNA(se_of(m, both, type = "conditional")))
+    expect_false(anyNA(se_of(m, both[1, ], marginaleffects::comparisons, variables = "x")))
+    estimates <- suppressWarnings(marginaleffects::predictions(m, newdata = both, re.form = NA, vcov = FALSE))$estimate
+    expect_equal(estimates, as.numeric(predict(m, both, type = "response", re.form = NA)))
+  }
 })
 
 test_that("hurdle.Gamma: separation does not depend on the offset of ziformula", {
@@ -300,7 +314,105 @@ test_that("tweedie, bayes = TRUE: the dispersion and the power both fixed, also 
   expect_equal(unlist(c(b$power.ci, b$phi.ci)), c(1.5, 1.5, 0.5, 0.5), ignore_attr = TRUE)
   expect_equal(c(b$DIC, b$WAIC), c(b$inla.model$dic$dic, b$inla.model$waic$waic))
   expect_error(get(), "power of the Tweedie distribution is at 2")
-  expect_error(get(dispersion = fixed(0)), "power of the Tweedie distribution is at 2")
+  # (one fixed: the other is estimated given its value)
+  expect_equal(get(p = fixed(0))$power, 1.5)
+  expect_equal(get(dispersion = fixed(0))$phi, 1)
   expect_error(get(p = list(fixed = TRUE), dispersion = fixed(0)), "needs its value")
   expect_error(get(p = fixed(Inf), dispersion = fixed(0)), "needs its value")
+})
+
+test_that("hurdle.Gamma with separation: predictions for rows with missing predictors of ziformula", {
+  set.seed(1)
+  d <- data.frame(g = factor(rep(1:20, each = 20)), x = rnorm(400), z = rep(0:1, 200))
+  d$y <- ifelse(d$z == 1 | runif(400) < 0.45, 0, rgamma(400, 100, 100 / exp(0.3 * d$x + rnorm(20, sd = 0.05)[d$g])))
+  m <- qpglmm(y ~ x + (1 | g), d, "hurdle.Gamma", ziformula = ~ z)
+  new <- data.frame(x = 0, z = c(0, NA))
+  for (type in c("response", "zprob", "zlink")) {
+    get <- function(new, ...) predict(m, new, type = type, re.form = NA, se.fit = TRUE, ...)
+    one <- get(new[1, ])
+    both <- expect_no_warning(get(new, na.action = na.pass))
+    expect_equal(both$se.fit, c(one$se.fit, NA), ignore_attr = TRUE)
+    expect_equal(get(new, na.action = na.omit)$se.fit, one$se.fit, ignore_attr = TRUE)
+    expect_error(get(new, na.action = na.fail), "missing values")
+  }
+})
+
+test_that("hurdle.Gamma: nearly complete separation is not separation", {
+  set.seed(4)
+  d <- data.frame(g = factor(rep(1:20, each = 20)), x = rnorm(400), z = rep(c(-1, 1), 200))
+  d$y <- ifelse(d$z > 0, 0, rgamma(400, 4, 4 / exp(0.3 * d$x + rnorm(20)[d$g])))
+  zero <- d$y == 0
+  for (shift in c(0, 1000)) {
+    for (e in c(1e-2, 1e-6, 1e-8, 1e-10)) {
+      # (the two middle rows overlap)
+      z <- replace(d$z, 1:2, c(e, -e)) + shift
+      expect_null(phyr:::pglmm_hurdle_separation(zero, cbind(1, z)))
+      # (and the other way round, they are separated)
+      z <- replace(d$z, 1:2, c(-e, e)) + shift
+      expect_true(all(phyr:::pglmm_hurdle_separation(zero, cbind(1, z))[-(1:2)]))
+    }
+    z <- replace(d$z, 1:2, 0) + shift
+    expect_identical(phyr:::pglmm_hurdle_separation(zero, cbind(1, z)), rep(c(FALSE, TRUE), c(2, 398)))
+  }
+  d$z[1:2] <- c(1e-8, -1e-8)
+  expect_warning(m <- pglmm(y ~ x + (1 | g), d, "hurdle.Gamma", ziformula = ~ z), "nearly complete separation")
+  expect_null(m$zi.estimable)
+  expect_gt(m$zi.se[["z"]], 1000)
+  expect_equal(m$zi.se[["(Intercept)"]], sqrt(2), tolerance = 1e-3)
+  expect_identical(pglmm_diagnose(m)$terms[pglmm_diagnose(m)$check == "zero inflation"], "z")
+  d$z[1:2] <- 0
+  expect_warning(m <- pglmm(y ~ x + (1 | g), d, "hurdle.Gamma", ziformula = ~ z), "quasi-complete separation")
+  expect_identical(unname(is.na(m$zi.se)), c(FALSE, TRUE))
+})
+
+test_that("tweedie, bayes = TRUE: one parameter fixed, and priors, in any units of the response", {
+  skip_if_no_inla()
+  skip_long_on_cran()
+  set.seed(15)
+  n <- 160
+  g <- factor(rep(1:20, each = 8))
+  x <- rnorm(n)
+  mu <- exp(0.4 * x + 0.5 * rnorm(20)[g])
+  d <- data.frame(g, x, y = rgamma(n, rpois(n, 2 * sqrt(mu)), scale = sqrt(mu) / 2))
+  fixed <- function(value) list(fixed = TRUE, initial = value)
+  prior <- function(mean, sd) list(prior = "normal", param = c(mean, 1 / sd^2))
+  get <- function(h, k = 1, ...) {
+    qpglmm(y ~ x + (1 | g), transform(d, y = k * y), "tweedie", bayes = TRUE, bayes_options = list(control.family = list(hyper = h)), ...)
+  }
+  # the power fixed at 1.8 (phi has the units of y^0.2)
+  summary_of <- function(k, ...) {
+    a <- 0.2 * log(k)
+    m <- get(list(p = fixed(qlogis(0.8)), dispersion = prior(a, 10)), k, ...)
+    c(m$phi / exp(a), m$B[2], m$B.se[2], m$s2r, m$WAIC - 2 * sum(d$y > 0) * log(k), m$DIC - 2 * sum(d$y > 0) * log(k))
+  }
+  ref <- summary_of(1)
+  for (k in c(1e-3, 1e3)) expect_equal(summary_of(k), ref, tolerance = 1e-3)
+  expect_equal(summary_of(1, sparse = FALSE), ref, tolerance = 0.02)
+  # the mode of the other parameter is that of the Laplace approximation with it
+  fit <- qpglmm(y ~ x + (1 | g), d, "tweedie")
+  prep <- phyr:::pglmm_laplace_prep_fit(fit, phyr:::pglmm_likelihood_setup(fit))
+  state <- phyr:::pglmm_laplace_state(prep$B, prep$lap)
+  mode_of <- function(loss, start) nlminb(c(prep$B, fit$ss, start), loss, control = list(rel.tol = 1e-12))$par[[4]]
+  for (p in c(1.2, 1.9)) {
+    t <- qlogis(p - 1)
+    loss <- function(v) -phyr:::pglmm_laplace_ll(c(v, t), prep$lap, state) + v[4]^2 / 200
+    m <- get(list(p = fixed(t)))
+    expect_equal(m$inla.model$tweedie$mean, c(mode_of(loss, log(fit$phi)), t), tolerance = 1e-3)
+    expect_equal(m$power, p)
+  }
+  for (phi in c(0.7, 2)) {
+    loss <- function(v) -phyr:::pglmm_laplace_ll(c(v[1:3], log(phi), v[4]), prep$lap, state) + v[4]^2 / (2 * 1.5^2)
+    m <- get(list(dispersion = fixed(log(phi))))
+    expect_equal(m$inla.model$tweedie$mean, c(log(phi), mode_of(loss, qlogis(fit$power - 1))), tolerance = 1e-3)
+    expect_equal(m$phi, phi)
+  }
+  # a narrow prior is like a fixed value
+  narrow <- get(list(p = prior(qlogis(0.9), 1e-3)))
+  at.value <- get(list(p = fixed(qlogis(0.9))))
+  expect_equal(c(narrow$phi, narrow$power, narrow$B, narrow$s2r, narrow$WAIC), c(at.value$phi, at.value$power, at.value$B, at.value$s2r, at.value$WAIC),
+               tolerance = 2e-3)
+  # the default priors given are the default
+  same <- get(list(p = prior(0, 1.5), dispersion = prior(0, 10)))
+  default <- get(NULL)
+  expect_equal(c(same$phi, same$power, same$B, same$WAIC), c(default$phi, default$power, default$B, default$WAIC), tolerance = 0.01)
 })

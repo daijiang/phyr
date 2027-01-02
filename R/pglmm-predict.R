@@ -881,6 +881,10 @@ pglmm_zi_joint <- function(object, newdata, X) {
   list(zi = stats::plogis(eta.zi), Z = Z$X, var = zi.var, cov = rowSums(XC * Z$X))
 }
 
+# Whether the linear predictors of zero inflation with the model matrix Z depend on the directions null that the data do not
+# determine (pglmm_hurdle_estimable())
+pglmm_zi_unknown <- function(Z, null) rowSums(abs(Z %*% null) > 1e-6 * (abs(Z) %*% abs(null))) > 0
+
 # The variances of the linear predictors of zero inflation with the model matrix Z, from the covariance matrix V of its
 # coefficients. In hurdle models with separation (pglmm_hurdle_estimable()), some coefficients have none, but the rows that the data
 # determine have the variance of the other observations; NA for the others, with a warning
@@ -889,7 +893,8 @@ pglmm_zi_var <- function(object, Z, V) {
   if (is.null(estimable)) return(rowSums((Z %*% V) * Z))
   out <- rowSums((Z %*% estimable$cov) * Z)
   null <- estimable$null
-  unknown <- rowSums(abs(Z %*% null) > 1e-6 * (abs(Z) %*% abs(null))) > 0
+  # (rows with missing values have missing predictions, without a warning)
+  unknown <- stats::complete.cases(Z) & pglmm_zi_unknown(Z, null)
   out[unknown] <- NA_real_
   if (any(unknown)) {
     phyr_warn("No standard errors or intervals for ", sum(unknown), " of the ", length(unknown), " predictions: the data do not determine ",

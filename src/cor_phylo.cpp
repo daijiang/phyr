@@ -227,13 +227,7 @@ NumericVector cor_phylo_LL_grad(NumericVector par,
   }
   const arma::vec x = parv.tail(p);
   for (uint_t i = 0; i < p; i++) {
-    double dd_dx;
-    if (constrain_d) {
-      const double sg = 1 / (1 + std::exp(-x(i)));
-      dd_dx = (1 - lower_d) * sg * (1 - sg);
-    } else {
-      dd_dx = std::exp(x(i));
-    }
+    const double dd_dx = (constrain_d && x(i) > upper_d_par(lower_d)) ? 0 : std::exp(x(i));
     out[par.size() - p + i] = gd(i) * dd_dx;
   }
   return out;
@@ -348,7 +342,17 @@ void fit_cor_phylo_nlopt(LogLikInfo& ll_info,
   // (L-BFGS: with the analytic gradient, cor_phylo_LL_grad())
   SEXP grad_fxn = R_NilValue;
   if (method == "lbfgs") grad_fxn = phyr_pkg["cor_phylo_LL_grad"];
+  // (constrain_d: the upper bound of d)
+  NumericVector upper(par0.size(), R_PosInf);
+  if (ll_info.constrain_d) {
+    const int p = ll_info.XX.n_rows / ll_info.Vphy.n_rows;
+    for (int i = par0.size() - p; i < par0.size(); i++) {
+      upper[i] = upper_d_par(ll_info.lower_d);
+      par0[i] = std::min(par0[i], upper[i]);
+    }
+  }
   List opt = nloptr(_["x0"] = par0,
+                   _["ub"] = upper,
                    _["eval_f"] = cor_phylo_LL_fxn,
                    _["eval_grad_f"] = grad_fxn,
                    _["opts"] = options,
@@ -494,7 +498,7 @@ void fit_one(LogLikInfo& ll_info, const double& rel_tol, const int& max_iter,
   }
 }
 
-void fit_cor_phylo(LogLikInfo& ll_info, const double& rel_tol, const int& max_iter,
+void fit_cor_phylo_start(LogLikInfo& ll_info, const double& rel_tol, const int& max_iter,
                    const std::string& method, const std::vector<double>& sann,
                    const bool& restart) {
   fit_one(ll_info, rel_tol, max_iter, method, sann);
@@ -515,6 +519,42 @@ void fit_cor_phylo(LogLikInfo& ll_info, const double& rel_tol, const int& max_it
       break;
     }
   }
+}
+
+/*
+ The fit. With `constrain_d`, first without the upper bound of d: if all d are below it, this is also the
+ constrained fit. Otherwise, the best of the constrained fits from the starting values and from the
+ unconstrained solution with these d at the bound.
+ */
+void fit_cor_phylo(LogLikInfo& ll_info, const double& rel_tol, const int& max_iter,
+                   const std::string& method, const std::vector<double>& sann,
+                   const bool& restart) {
+  if (!ll_info.constrain_d) {
+    fit_cor_phylo_start(ll_info, rel_tol, max_iter, method, sann, restart);
+    return;
+  }
+  LogLikInfo free_fit(ll_info);
+  free_fit.constrain_d = false;
+  fit_cor_phylo_start(free_fit, rel_tol, max_iter, method, sann, restart);
+  const uint_t p = ll_info.XX.n_rows / ll_info.Vphy.n_rows;
+  const double upper = upper_d_par(ll_info.lower_d);
+  free_fit.constrain_d = true;
+  const bool feasible = arma::all(free_fit.min_par.tail(p) <= upper);
+  if (feasible && free_fit.LL < MAX_RETURN && free_fit.convcode == 0) {
+    ll_info = free_fit;
+    return;
+  }
+  LogLikInfo second(ll_info);
+  second.par0 = free_fit.min_par;
+  for (uint_t i = second.par0.n_elem - p; i < second.par0.n_elem; i++) {
+    second.par0(i) = std::min(second.par0(i), upper);
+  }
+  fit_cor_phylo_start(ll_info, rel_tol, max_iter, method, sann, restart);
+  fit_cor_phylo_start(second, rel_tol, max_iter, method, sann, restart);
+  const uint_t iters = free_fit.iters + ll_info.iters + second.iters;
+  if (second.LL < ll_info.LL) ll_info = second;
+  if (feasible && free_fit.LL < ll_info.LL) ll_info = free_fit;
+  ll_info.iters = iters;
 }
 
 
@@ -697,7 +737,7 @@ void LogLikInfo::set_data(const arma::mat& X, const std::vector<arma::mat>& U,
   safe_chol(L, task);
   L = L.t();
   
-  par0 = make_par(p, L, no_corr, constrain_d);
+  par0 = make_par(p, L, no_corr);
   min_par = par0;
   
 }

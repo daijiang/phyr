@@ -29,7 +29,11 @@ using namespace Rcpp;
 // ordered pairs as if they were disjoint, grouped by clade sizes
 // (O(D^2) for D distinct clade sizes), corrected for the pairs of an edge with
 // itself and for nested pairs, found by walking up from each edge (O(sum of
-// the depths of the edges)).
+// the depths of the edges)). Edges that count for all sets of n species, or for none, have no
+// variance and are left out: with long ones, e.g. a stem that unrooted PD never includes, the rounding
+// errors of their terms would be larger than the variance of the others. The covariances are those of
+// J_e + K_e, whose terms keep their accuracy when they are small. err is the sum of the
+// absolute values of all terms, for the rounding error of the variance.
 
 static inline double lchoose_safe(double m, double n) {
   return R::lchoose(m, n);
@@ -107,58 +111,73 @@ List pd_cpp(const IntegerVector& parent, const IntegerVector& child,
   const int D = sizes.size();
 
   const int nq = ns.size();
-  NumericVector mean(nq), var(nq);
+  NumericVector mean(nq), var(nq), err(nq);
   std::vector<double> q(2 * N + 2), kk(N + 1);
   for (int j = 0; j < nq; j++) {
     Rcpp::checkUserInterrupt();
     const int n = ns[j];
-    if (n < 1 || n > N) { mean[j] = NA_REAL; var[j] = NA_REAL; continue; }
+    if (n < 1 || n > N) { mean[j] = NA_REAL; var[j] = NA_REAL; err[j] = NA_REAL; continue; }
     const double lcN = lchoose_safe(N, n);
     for (int a = 0; a <= 2 * N + 1; a++)
       q[a] = (N - a >= n) ? std::exp(lchoose_safe(N - a, n) - lcN) : 0.0;
     for (int a = 0; a <= N; a++)
       kk[a] = (a >= n) ? std::exp(lchoose_safe(a, n) - lcN) : 0.0;
-    // probability that an edge with a species below counts
-    auto p = [&](int a) { return rooted ? 1 - q[a] : 1 - q[a] - kk[a]; };
-    auto cov_disjoint = [&](int a, int b) {
-      if (rooted) return q[a + b] - q[a] * q[b];
-      return (1 - q[a] - q[b] + q[a + b]) - p(a) * p(b);
+    // probability that an edge with a species below does not count: r = q + k
+    auto r = [&](int a) { return rooted ? q[a] : q[a] + kk[a]; };
+    // whether this depends on the species drawn
+    auto varies = [&](int a) {
+      if (rooted) return a <= N - n;
+      return n > 1 && a < N && (a <= N - n || a >= n);
     };
-    auto cov_self = [&](int a) { const double pa = p(a); return pa * (1 - pa); };
+    double e = 0;  // the sum of the absolute values
+    // E[(J_e + K_e) (J_f + K_f)] of disjoint edges
+    auto joint = [&](int a, int b) { return rooted ? q[a + b] : q[a + b] + kk[a] + kk[b]; };
 
     double mu = 0;
-    for (int k = 0; k < nr; k++) mu += l[k] * p(sr[k]);
+    for (int k = 0; k < nr; k++) mu += l[k] * (1 - r(sr[k]));
     double v = 0;
     for (int x = 0; x < D; x++) {
-      double vx = 0;
-      for (int y = 0; y < D; y++) vx += L[y] * cov_disjoint(sizes[x], sizes[y]);
+      if (!varies(sizes[x])) continue;
+      const double rx = r(sizes[x]);
+      double vx = 0, ex = 0;
+      for (int y = 0; y < D; y++) {
+        if (!varies(sizes[y])) continue;
+        const double E2 = joint(sizes[x], sizes[y]), rr = rx * r(sizes[y]);
+        vx += L[y] * (E2 - rr);
+        ex += L[y] * (E2 + rr);
+      }
       v += L[x] * vx;
+      e += L[x] * ex;
     }
     for (int k = 0; k < nr; k++) {
       const int b = sr[k];
-      v += l[k] * l[k] * (cov_self(b) - cov_disjoint(b, b));
-      // cov_nested(a, b) - cov_disjoint(a, b) = q(a) - q(a + b) (rooted),
-      // plus k(a - b) - k(a) (unrooted). Going up, a grows: once a > N - n,
-      // q(a) = q(a + b) = 0, and for rooted PD the remaining terms are zero.
-      double vk = 0;
+      if (!varies(b)) continue;
+      const double rb = r(b), jb = joint(b, b);
+      v += l[k] * l[k] * (rb - jb);  // (of an edge with itself: E[(J + K)^2] = r)
+      e += l[k] * l[k] * (rb + jb);
+      // nested minus disjoint: q(a) - q(a + b) (rooted), plus k(a - b) - k(a) (unrooted).
+      // Going up, a grows: once a > N - n, the remaining edges of rooted PD do not vary.
+      double vk = 0, ek = 0;
       for (int a_k = up[k]; a_k >= 0; a_k = up[a_k]) {
         const int a = sr[a_k];
-        if (rooted) {
-          if (a > N - n) break;
-          vk += l[a_k] * (q[a] - q[a + b]);
-        } else {
-          vk += l[a_k] * (q[a] - q[a + b] + kk[a - b] - kk[a]);
+        if (!varies(a)) {
+          if (rooted) break;
+          continue;
         }
+        const double plus = rooted ? q[a] : q[a] + kk[a - b];
+        const double minus = rooted ? q[a + b] : q[a + b] + kk[a];
+        vk += l[a_k] * (plus - minus);
+        ek += l[a_k] * (plus + minus);
       }
       v += 2 * l[k] * vk;
+      e += 2 * l[k] * ek;
     }
+    err[j] = e;
     mean[j] = mu;
     var[j] = v;
   }
-  double total = 0;  // branch length of the pool (rooted)
-  for (int k = 0; k < nr; k++) total += l[k];
   return List::create(_["PD"] = PD, _["SR"] = SR, _["mean"] = mean,
-                      _["var"] = var, _["N"] = N, _["total"] = total);
+                      _["var"] = var, _["N"] = N, _["err"] = err);
 }
 
 // Branch lengths shared by pairs of sites, for phylo_beta(). Each edge e has,

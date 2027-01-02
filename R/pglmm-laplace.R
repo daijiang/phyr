@@ -196,6 +196,7 @@ pglmm_engine_laplace <- function(model) {
   zi.X <- if (!is.null(zi.design)) zi.design$X %*% zi.scaling$A
   if (!is.null(zi.design) && any(zi.design$offset != 0)) attr(zi.X, "zi.offset") <- zi.design$offset
   lap <- pglmm_laplace_prep(setup, X, Y, size, model$family, has.obs, offset.values, wt = model.data$wt, Zz = zi.X)
+  if (!is.null(model$tweedie.given)) lap <- pglmm_tweedie_given_lap(lap, model$tweedie.given)
   spec <- lap$spec
   spec$check(Y, size)
   if (model$family == "ordbeta") pglmm_ordbeta_inform(spec$cuts)
@@ -394,15 +395,31 @@ pglmm_engine_laplace <- function(model) {
     zi.cov <- if (is.null(fit$zi.cov)) matrix(NA_real_, lap$nzi, lap$nzi) else pglmm_x_unscale_cov(zi.scaling$A, fit$zi.cov)
     dimnames(zi.cov) <- list(names(zi.coef), names(zi.coef))
     zi.prob <- unname(stats::plogis(as.vector(zi.design$X %*% zi.coef) + zi.design$offset))
-    if (model$family == "hurdle.Gamma" && !is.null(separated <- pglmm_hurdle_separation(as.vector(Y) == 0, zi.design$X))) {
-      # (the estimates only show where the optimizer stopped: no standard errors, but predictions can have
-      # them, pglmm_zi_var())
+    if (model$family == "hurdle.Gamma") {
       prior.weights <- if (is.null(model.data$prior.weights)) 1 else model.data$prior.weights
-      results$zi.estimable <- pglmm_hurdle_estimable(zi.design$X, separated, prior.weights * zi.prob * (1 - zi.prob))
-      bad <- rowSums(results$zi.estimable$null != 0) > 0
-      zi.cov[] <- results$zi.estimable$cov
-      zi.cov[bad, ] <- zi.cov[, bad] <- NA_real_
-      pglmm_hurdle_warn(names(zi.coef)[bad])
+      zi.information <- prior.weights * zi.prob * (1 - zi.prob)
+      separated <- pglmm_hurdle_separation(as.vector(Y) == 0, zi.design$X)
+      if (!is.null(separated)) {
+        # (the estimates only show where the optimizer stopped: no standard errors, but predictions can have
+        # them, pglmm_zi_var())
+        results$zi.estimable <- pglmm_hurdle_estimable(zi.design$X, separated, zi.information)
+        bad <- rowSums(results$zi.estimable$null != 0) > 0
+        zi.cov[] <- results$zi.estimable$cov
+        zi.cov[bad, ] <- zi.cov[, bad] <- NA_real_
+        pglmm_hurdle_warn(names(zi.coef)[bad])
+      } else {
+        # (nearly separated: finite estimates, with standard errors over 100 for covariates with a standard deviation of 1)
+        exact <- pglmm_hurdle_estimable(zi.design$X, rep(FALSE, n), zi.information)
+        # (not for the intercept, which depends on the origin of the covariates)
+        weak <- sqrt(diag(exact$cov)) * apply(zi.design$X, 2, stats::sd) > 100
+        if (any(weak)) {
+          zi.cov[] <- exact$cov
+          phyr_warn(check = "zero inflation", terms = names(zi.coef)[weak], "The data determine the coefficients ", paste(names(zi.coef)[weak], collapse = ", "),
+                    " of ziformula very weakly (nearly complete separation: almost all the zeros of the response are predicted by ziformula). ",
+                    "Their estimates and standard errors are huge, and z tests have no meaning. Simplify ziformula, or use ",
+                    "bayes = TRUE, whose priors keep them moderate.")
+        }
+      }
     }
     zi <- list(
       zi = zi.prob, zi.coef = zi.coef,
@@ -945,14 +962,15 @@ pglmm_tweedie_warn_power <- function(x) {
 # separation): all zeros where it is positive, and no zeros where it is negative. NULL without separation. zero:
 # whether each response is zero, whose logistic regression on Z is a model of its own. Separation depends on
 # Z and zero only, not on the offset of the ziformula or the weights. With separation, each step of Newton's
-# method moves the linear predictor of the separated rows by about 1 or more, without end; without it, the steps
-# go to zero. The last step is the linear combination, which is checked.
+# method moves the linear predictor of the separated rows by about 1 or more, without end, and that of the others
+# less and less. The last step gives the candidates; they are separated if a linear combination that is exactly zero for
+# the other rows has the right signs for all of them. (Data that overlap by very little have similar steps, but
+# finite estimates.)
 pglmm_hurdle_separation <- function(zero, Z) {
-  scale <- pmax(sqrt(colMeans(Z^2)), 1e-300)
-  X <- sweep(Z, 2, scale, "/")
-  beta <- rep(0, ncol(Z))
+  X <- pglmm_hurdle_scaled(Z)$X
+  beta <- rep(0, ncol(X))
   loglik <- function(eta) sum(stats::plogis(ifelse(zero, eta, -eta), log.p = TRUE))
-  eta <- rep(0, nrow(Z))
+  eta <- rep(0, nrow(X))
   for (i in seq_len(25)) {
     p <- stats::plogis(eta)
     root <- sqrt(pmax(p * stats::plogis(-eta), 1e-14))
@@ -967,9 +985,29 @@ pglmm_hurdle_separation <- function(zero, Z) {
     if (max(abs(step)) < 1e-6) return(NULL)
   }
   separated <- abs(step) > 0.1
-  # (steps in the wrong direction: the iterations did not converge, which is not separation)
-  if (!any(separated) || any(ifelse(zero, step, -step) < -0.01)) return(NULL)
+  if (!any(separated)) return(NULL)
+  null <- pglmm_hurdle_null(X[!separated, , drop = FALSE], Z)$null
+  direction <- as.vector(X %*% (null %*% crossprod(null, move)))
+  if (any(ifelse(zero, direction, -direction)[separated] <= 1e-8 * max(abs(direction)))) return(NULL)
   separated
+}
+
+# The model matrix of a ziformula centred and scaled: X = Z A
+pglmm_hurdle_scaled <- function(Z) {
+  A <- pglmm_x_cond(Z, joint = FALSE)$A
+  list(X = Z %*% A, A = A)
+}
+
+# Orthonormal bases of the linear combinations of the columns of X (some rows of the scaled Z) that are zero for all its
+# rows (null) and of the others (known); differences as small as the rounding errors of Z are zero
+pglmm_hurdle_null <- function(X, Z) {
+  k <- ncol(X)
+  if (!nrow(X)) return(list(null = diag(k), known = matrix(0, k, 0)))
+  s <- svd(X, nu = 0, nv = k)
+  spread <- apply(Z, 2, stats::sd)
+  rounding <- max(0, (apply(abs(Z), 2, max) / spread)[spread > 0]) * .Machine$double.eps
+  rank <- sum(s$d > max(1e-13, 10 * rounding) * sqrt(nrow(X)))
+  list(null = s$v[, seq_len(k) > rank, drop = FALSE], known = s$v[, seq_len(rank), drop = FALSE])
 }
 
 # What the data determine about the coefficients of the ziformula of a hurdle model with separated rows: these have the
@@ -977,23 +1015,21 @@ pglmm_hurdle_separation <- function(zero, Z) {
 # cov, the covariance matrix of the coefficients, for the linear combinations of the rows of these Z, and null, the directions
 # that they do not determine (one per column; a linear combination z is determined if z' null = 0)
 pglmm_hurdle_estimable <- function(Z, separated, w) {
-  scale <- pmax(sqrt(colMeans(Z^2)), 1e-300)
-  X <- sweep(Z, 2, scale, "/")[!separated, , drop = FALSE]
-  k <- ncol(Z)
-  basis <- diag(k)
-  rank <- 0
-  if (nrow(X)) {
-    s <- svd(X, nu = 0, nv = k)
-    rank <- sum(s$d > 1e-8 * max(s$d, 1e-300))
-    basis <- s$v
+  scaled <- pglmm_hurdle_scaled(Z)
+  X <- scaled$X[!separated, , drop = FALSE]
+  basis <- pglmm_hurdle_null(X, Z)
+  known <- basis$known
+  cov <- matrix(0, ncol(Z), ncol(Z))
+  if (ncol(known)) {
+    # (from the singular values of the weighted rows, not their cross product, with half of the digits)
+    s <- svd(sqrt(w[!separated]) * (X %*% known), nu = 0)
+    cov <- tcrossprod(scaled$A %*% known %*% s$v %*% diag(1 / s$d, length(s$d)))
   }
-  known <- basis[, seq_len(rank), drop = FALSE]
-  cov <- matrix(0, k, k)
-  if (rank) cov <- known %*% solve(crossprod(sqrt(w[!separated]) * (X %*% known))) %*% t(known)
-  null <- basis[, seq_len(k) > rank, drop = FALSE] / scale
-  null[abs(null * scale) < 1e-10] <- 0
+  null <- scaled$A %*% basis$null
+  null[abs(null) < 1e-10 * outer(sqrt(rowSums(scaled$A^2)), rep(1, ncol(null)))] <- 0
   dimnames(null) <- list(colnames(Z), NULL)
-  list(cov = structure(cov / outer(scale, scale), dimnames = list(colnames(Z), colnames(Z))), null = null)
+  dimnames(cov) <- list(colnames(Z), colnames(Z))
+  list(cov = cov, null = null)
 }
 
 # The warning about the coefficients (bad) without finite estimates

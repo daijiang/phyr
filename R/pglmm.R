@@ -1248,7 +1248,7 @@ pglmm_fit_model <- function(formula, data = NULL, family = "gaussian", cov_ranef
                       method = c("Laplace", "PQL"), reltol.given = !missing(reltol),
                       sparse_method = c("precision", "flow"), ML.init.given = !missing(ML.init),
                       ziformula = NULL, na.action = "omit", contrasts = NULL,
-                      control.given = character(0)) {
+                      control.given = character(0), tweedie.given = NULL) {
   pglmm_check_smooths(formula)
   pglmm_check_smooths(ziformula)
   # "diag", "det" or "none" (TRUE: "det", FALSE: "none")
@@ -1405,7 +1405,8 @@ pglmm_fit_model <- function(formula, data = NULL, family = "gaussian", cov_ranef
     marginal.summ = marginal.summ, calc.DIC = calc.DIC, calc.WAIC = calc.WAIC, prior = prior,
     prior_alpha = prior_alpha, prior_mu = prior_mu, ML.init = ML.init, ML.init.quiet = bayes && bayes.defaults$ML.init.quiet, bayes_options = bayes_options,
     bayes_nested_matrix_as_list = bayes_nested_matrix_as_list, posterior.sample = posterior.sample,
-    return.fitted.marginals = return.fitted.marginals, sparse_method = sparse_method
+    return.fitted.marginals = return.fitted.marginals, sparse_method = sparse_method,
+    tweedie.given = tweedie.given
   )
   fit <- if (laplace) {
     pglmm_fit_laplace(model)
@@ -1724,7 +1725,7 @@ pglmm_fit_bayes_sparse <- function(model) {
       random.effects = model$random.effects, REML = model$REML, add.obs.re = model$add.obs.re, maxit = model$maxit,
       standardize_cov = model$standardize_cov, phylo_only = model$phylo_only, terms = names(sparse_terms),
       repulsion = model$repulsion, B.init = B.init, ziformula = model$ziformula,
-      quiet = model$ML.init.quiet
+      quiet = model$ML.init.quiet, hyper = model$bayes_options$control.family$hyper
     )
     if (!is.null(init)) {
       s2.init <- init$s2
@@ -1938,11 +1939,12 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'   their posterior mode: with both free, numerical errors made the credible intervals of the variances of large data
 #'   several times too narrow. Their posterior is a normal approximation on the scales
 #'   \eqn{\log(\phi)}{log(phi)} and logit of \eqn{p - 1}{p - 1}, from the maximum likelihood fit and the
-#'   normal priors with means of 0 and standard deviations of 10 and 1.5; its uncertainty is not in the
+#'   normal priors with means of 0 and standard deviations of 10 and 1.5 (with other priors or fixed values in
+#'   \code{control.family} of \code{bayes_options}, from the maximum of the likelihood times these priors); its uncertainty is not in the
 #'   intervals of the other parameters, which depend little on it. The DIC and the WAIC include it, by a second-order
 #'   approximation: about 2 units for each of the two parameters, and 0 if its prior determines it. A power within 0.01 of 1 or
-#'   2, the limits of its range, gives a warning (an error with \code{bayes = TRUE}, unless \eqn{\phi}{phi} and \eqn{p}{p} are both
-#'   given as fixed hyperparameters): at 2, e.g. for responses without zeros, the distribution is a "Gamma" one.
+#'   2, the limits of its range, gives a warning (an error with \code{bayes = TRUE}, unless \eqn{p}{p} is
+#'   given as a fixed hyperparameter): at 2, e.g. for responses without zeros, the distribution is a "Gamma" one.
 #'
 #'   "hurdle.Gamma" is for the same responses, with separate models of the zeros and of the positive values: \eqn{y
 #'   = 0}{y = 0} with the probability \code{zi}, and from the "Gamma" distribution with mean

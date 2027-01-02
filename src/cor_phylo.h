@@ -188,12 +188,10 @@ inline arma::vec pnorm_cpp(const arma::vec& values, const bool& lower_tail) {
  */
 
 
-// Starting values: the entries of L, then those of d (0.5 on the scale of the
-// parameters: the logit of d with constrain_d, log(d - lower_d) otherwise, for
-// d = 0.5 + lower_d)
-inline arma::vec make_par(const uint_t& p, const arma::mat& L, const bool& no_corr,
-                          const bool& constrain_d) {
-  const double d0 = constrain_d ? 0.5 : std::log(0.5);
+// Starting values: the entries of L, then those of d, log(d - lower_d) for
+// d = 0.5 + lower_d
+inline arma::vec make_par(const uint_t& p, const arma::mat& L, const bool& no_corr) {
+  const double d0 = std::log(0.5);
   
   
   
@@ -252,31 +250,27 @@ inline arma::mat make_L(const arma::vec& par, const uint_t& p) {
   
 }
 
-// d from the last p parameters: lower_d + (1 - lower_d) / (1 + exp(-par)) with
-// constrain_d, lower_d + exp(par) otherwise. With return_max (in the
-// log-likelihood), *return_max is set when the parameters are outside the range
-// where the log-likelihood is evaluated (|logit(d)| > 10, or d - lower_d > 10),
-// and d is then not computed: cor_phylo_LL() returns a huge value.
+// The upper bound of d with constrain_d, and that of its parameter log(d - lower_d)
+const double UPPER_D = 1.0;
+inline double upper_d_par(const double& lower_d) { return std::log(UPPER_D - lower_d); }
+
+// d from the last p parameters: lower_d + exp(par), at most UPPER_D with constrain_d (the optimizers
+// of nlopt have this bound, the others can go beyond it, without changing d). With return_max (in the
+// log-likelihood), *return_max is set when d - lower_d > 10, where the log-likelihood is not
+// evaluated, and d is then not computed: cor_phylo_LL() returns a huge value.
 inline arma::vec make_d(const arma::vec& par, const uint_t& p,
                         const bool& constrain_d, const double& lower_d,
                         bool* return_max = nullptr) {
   arma::vec d(p, arma::fill::zeros);
   arma::vec x = par.tail(p);
   if (return_max) {
-    *return_max = constrain_d ? arma::max(arma::abs(x)) > 10 : arma::any(x > std::log(10.0));
+    *return_max = !constrain_d && arma::any(x > std::log(10.0));
     if (*return_max) return d;
   }
-  if (constrain_d) {
-    for (uint_t i = 0; i < p; i++) d(i) = 1 / (1 + std::exp(-1 * x(i)));
-    // If you ever want to allow this to be changed:
-    double upper_d = 1.0;
-    d *= (upper_d - lower_d);
-    d += lower_d;
-  } else {
-    // (lower_d is a bound, and the optimizers can move d towards it, par
-    // towards -Inf, without stopping at d = lower_d)
-    d = arma::exp(x);
-    d += lower_d;
+  // (lower_d is a bound, and the optimizers can move d towards it, par
+  // towards -Inf, without stopping at d = lower_d)
+  for (uint_t i = 0; i < p; i++) {
+    d(i) = (constrain_d && x(i) >= upper_d_par(lower_d)) ? UPPER_D : lower_d + std::exp(x(i));
   }
   return d;
 }

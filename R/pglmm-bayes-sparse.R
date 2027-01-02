@@ -718,7 +718,8 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
       formula = m$fm_original, data = data, family = fam.name, cov_ranef = m$cov_ranef,
       random.effects = if (!m$prep_re) m$random.effects, REML = m$REML, add.obs.re = m$add.obs.re, maxit = m$maxit,
       standardize_cov = m$standardize_cov, phylo_only = m$phylo_only, terms = names(random.effects),
-      repulsion = m$repulsion, B.init = B.init, quiet = m$ML.init.quiet
+      repulsion = m$repulsion, B.init = B.init, quiet = m$ML.init.quiet,
+      hyper = m$bayes_options$control.family$hyper
     )
     if (!is.null(init)) {
       s2.init <- init$s2
