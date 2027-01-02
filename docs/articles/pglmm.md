@@ -424,9 +424,7 @@ Choose by what you need from the fit, not by the size of the data:
   [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md),
   [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)),
   profile likelihood intervals
-  ([`confint()`](https://rdrr.io/r/stats/confint.html)), AIC and BIC,
-  standard errors of predictions, simulations for new data, and residual
-  diagnostics with DHARMa.
+  ([`confint()`](https://rdrr.io/r/stats/confint.html)), AIC and BIC.
 - `bayes = TRUE` gives posterior distributions: credible intervals of
   all the parameters (including variances and dispersion parameters),
   with weakly informative priors (`prior = "pc.prior.auto"`) that keep
@@ -598,10 +596,12 @@ marginaleffects (slopes, comparisons and predictions averaged over the
 data) and effects (effect plots) packages. They use the fixed effects
 and their covariance matrix, with the random effects at zero, as for
 lme4 models (for marginaleffects, use `re.form = NA` for that; by
-default, its predictions include the estimated random effects). With
-`bayes = TRUE`, emmeans and marginaleffects give credible intervals from
-samples of the posterior, without p-values. Curves of predictions, as
-tables or plots, are given by
+default, its predictions include the estimated random effects, but not
+their uncertainty for models fitted with `bayes = FALSE`: use the
+intervals of [`predict()`](https://rdrr.io/r/stats/predict.html) for
+these). With `bayes = TRUE`, emmeans and marginaleffects give credible
+intervals from samples of the posterior, without p-values. Curves of
+predictions, as tables or plots, are given by
 [`ggeffects::ggpredict()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html),
 and, without other packages, by
 [`predict()`](https://rdrr.io/r/stats/predict.html) with `re.form = NA`;

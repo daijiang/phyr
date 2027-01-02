@@ -76,7 +76,7 @@ terms(fit)
 #> attr(,"response")
 #> [1] 1
 #> attr(,".Environment")
-#> <environment: 0x756c6dfdc8>
+#> <environment: 0x7963afdd90>
 #> attr(,"predvars")
 #> list(freq, shade)
 #> attr(,"dataClasses")

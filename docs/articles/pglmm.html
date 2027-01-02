@@ -632,9 +632,7 @@ benchmark”). Its estimates and log-likelihoods are those of
 <code>lme4</code> and <code>glmmTMB</code>, and it gives REML,
 likelihood ratio tests (<code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code>,
 <code><a href="../reference/pglmm-profile-LRT.html">pglmm_profile_LRT()</a></code>, <code><a href="../reference/pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code>),
-profile likelihood intervals (<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>), AIC and BIC,
-standard errors of predictions, simulations for new data, and residual
-diagnostics with DHARMa.</li>
+profile likelihood intervals (<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>), AIC and BIC.</li>
 <li>
 <code>bayes = TRUE</code> gives posterior distributions: credible
 intervals of all the parameters (including variances and dispersion
@@ -788,7 +786,9 @@ comparisons and predictions averaged over the data) and effects (effect
 plots) packages. They use the fixed effects and their covariance matrix,
 with the random effects at zero, as for lme4 models (for
 marginaleffects, use <code>re.form = NA</code> for that; by default, its
-predictions include the estimated random effects). With
+predictions include the estimated random effects, but not their
+uncertainty for models fitted with <code>bayes = FALSE</code>: use the
+intervals of <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> for these). With
 <code>bayes = TRUE</code>, emmeans and marginaleffects give credible
 intervals from samples of the posterior, without p-values. Curves of
 predictions, as tables or plots, are given by

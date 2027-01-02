@@ -37,8 +37,12 @@ work with these models. They use the fixed effects and their covariance
 matrix, with the random effects at zero, as for `lme4` models; with
 marginaleffects, use `re.form = NA` for predictions without the random
 effects (the default, `re.form = NULL`, gives predictions conditional on
-the estimated random effects for the levels in the data). Degrees of
-freedom are asymptotic (z tests), as with `glmmTMB()`.
+the estimated random effects for the levels in the data, but for models
+fitted with `bayes = FALSE`, the standard errors and intervals of
+marginaleffects have the uncertainty of the fixed effects only, as for
+`lme4` and `glmmTMB` models, with a warning: use the intervals of
+[`predict()`](https://rdrr.io/r/stats/predict.html), or `bayes = TRUE`).
+Degrees of freedom are asymptotic (z tests), as with `glmmTMB()`.
 
 For models fitted with `bayes = TRUE`, emmeans and marginaleffects use
 samples of the posterior, as for models of brms and rstanarm, and give

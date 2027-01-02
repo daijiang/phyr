@@ -79,13 +79,13 @@ and the ratio did not decrease with the size of the data. Its estimates
 and log-likelihood are those of <code>lme4</code> and <code>glmmTMB</code>, and it gives REML
 estimates, likelihood ratio tests (<code><a href="https://rdrr.io/r/stats/anova.html" class="external-link">anova()</a></code>, <code><a href="pglmm-profile-LRT.html">pglmm_profile_LRT()</a></code>,
 <code><a href="pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code>), profile likelihood intervals of the variances (<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>),
-AIC and BIC, standard errors of predictions, and simulations for new data and for
-residual diagnostics (DHARMa).</p></li>
+AIC and BIC.</p></li>
 <li><p><code>bayes = TRUE</code> gives posterior distributions: credible intervals of all the
 parameters, including the variances and dispersion parameters, with priors (see
 <code>prior</code>) that keep the uncertainty of variances that the data hardly identify
 (where maximum likelihood can give a point estimate of zero), the marginal likelihood,
-DIC and WAIC, and posterior simulations. Use it when you want these.</p></li>
+DIC and WAIC, and posterior simulations. Use it when you want these. A lower credible limit of a
+variance above zero does not show that the term is needed (see below).</p></li>
 </ul><p>Large data sets are not a reason to use <code>bayes = TRUE</code>: with the sparse code and the Laplace approximation for all the families, the time of
 <code>bayes = FALSE</code> also grows about linearly with the number of species. With
 <code>repulsion = TRUE</code>, <code>bayes = TRUE</code> took 2 to 5 times as long (e.g. 19 to 32 s
@@ -136,6 +136,16 @@ same for all terms (for random slopes, the sd per unit of the covariate);
 "uninformative" sets a very flat one, \(P(sd &gt; 100) = 0.99\) (generally not recommended,
 but it may give estimates closer to the maximum likelihood estimates). The residual variance
 of gaussian models keeps the default prior of INLA with all options.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="credible-intervals-of-small-variances">Credible intervals of small variances<a class="anchor" aria-label="anchor" href="#credible-intervals-of-small-variances"></a></h2>
+
+
+<p>The posterior of a variance has no mass at zero, so that its lower credible limit is always above
+zero, also for a term without any effect. For variances that the data hardly identify, the lower limits of INLA are also
+too high: compared with exact posteriors, the probability below the lower 95% limit was up to
+20% instead of 2.5% (the means, medians and upper limits were close). To test whether a random term
+is needed, fit the model with <code>bayes = FALSE</code> and use <code><a href="pglmm-profile-LRT.html">pglmm_profile_LRT()</a></code> or <code><a href="pglmm_boot_LRT.html">pglmm_boot_LRT()</a></code>.</p>
     </div>
     <div class="section level2">
     <h2 id="units-of-the-response-gaussian-models-">Units of the response (gaussian models)<a class="anchor" aria-label="anchor" href="#units-of-the-response-gaussian-models-"></a></h2>
@@ -237,22 +247,22 @@ interest.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Formula: count ~ x + (1 | sp__) + (1 | site)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> marginal logLik             DIC            WAIC </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>          -278.5           523.8           523.9 </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>          -276.5           523.8           523.9 </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>        Variance Std.Dev  lower.CI upper.CI</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp    0.01082  0.1040 0.0001219  0.05918</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__  0.02220  0.1490 0.0002628  0.12743</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site  0.24442  0.4944 0.0643988  0.67650</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1|obs   0.02618  0.1618 0.0004220  0.12297</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp    0.01080  0.1039 0.0001216  0.05904</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|sp__  0.02221  0.1490 0.0002633  0.12755</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|site  0.24445  0.4944 0.0642890  0.67668</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1|obs   0.02619  0.1618 0.0004278  0.12290</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Number of observations: 160; groups: sp, 20; site, 8</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Fixed effects:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>               Value Std.Error lower.CI upper.CI</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.43971   0.20867  0.01279  0.84926</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> x           0.40606   0.06295  0.28239  0.52941</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> (Intercept) 0.43976   0.20865  0.01219  0.84914</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> x           0.40606   0.06294  0.28240  0.52940</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

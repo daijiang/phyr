@@ -60,8 +60,7 @@ predict(
   distribution, i.e. of the responses between 0 and 1; for other models,
   the same as `"response"`), `"zprob"`, the probability of zero
   inflation `zi`, and `"zlink"`, its logit (these two do not depend on
-  `re.form`; with `bayes = TRUE`, for models with covariates in
-  `ziformula`).
+  `re.form`).
 
 - allow.new.levels:
 
@@ -353,18 +352,18 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
 }
 #>       Y_hat     lower     upper
-#> 1 0.3167500 0.1302328 0.5674132
-#> 2 0.4901942 0.2637506 0.7375414
-#> 3 0.3725879 0.1259036 0.6840743
+#> 1 0.3140595 0.1284739 0.5667208
+#> 2 0.4824223 0.2579564 0.7301571
+#> 3 0.3610041 0.1214860 0.6783565
 #> $fit
 #>        Y_hat
-#> 1 -1.8267963
-#> 2 -1.2709341
-#> 3 -0.7150719
+#> 1 -1.8386265
+#> 2 -1.3016160
+#> 3 -0.7646054
 #> 
 #> $se.fit
 #>         1         2         3 
-#> 0.5119742 0.4409747 0.5482062 
+#> 0.5142719 0.4423015 0.5475849 
 #> 
 # }
 ```

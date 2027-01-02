@@ -136,7 +136,9 @@ likelihood intervals too, in rows named <code>"1+x|sp:cor"</code>. A limit is <c
 <p>For models fitted with <code>bayes = TRUE</code>, the intervals are equal-tailed
 credible intervals: for <code>level = 0.95</code>, those reported by INLA (<code>B.ci</code>,
 <code>s2r.ci</code>, <code>s2n.ci</code> and <code>s2resid.ci</code>); for other levels, the quantiles of
-the posterior marginals of the fixed effects and of the precisions of INLA.</p>
+the posterior marginals of the fixed effects and of the precisions of INLA.
+The lower limits of variances are always above zero, and too high for variances that
+the data hardly identify: they do not show that a term is needed (see ?<code>pglmm-bayes</code>).</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>

@@ -33,16 +33,16 @@ size of the data:
   [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md),
   [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)),
   profile likelihood intervals of the variances
-  ([`confint()`](https://rdrr.io/r/stats/confint.html)), AIC and BIC,
-  standard errors of predictions, and simulations for new data and for
-  residual diagnostics (DHARMa).
+  ([`confint()`](https://rdrr.io/r/stats/confint.html)), AIC and BIC.
 
 - `bayes = TRUE` gives posterior distributions: credible intervals of
   all the parameters, including the variances and dispersion parameters,
   with priors (see `prior`) that keep the uncertainty of variances that
   the data hardly identify (where maximum likelihood can give a point
   estimate of zero), the marginal likelihood, DIC and WAIC, and
-  posterior simulations. Use it when you want these.
+  posterior simulations. Use it when you want these. A lower credible
+  limit of a variance above zero does not show that the term is needed
+  (see below).
 
 Large data sets are not a reason to use `bayes = TRUE`: with the sparse
 code and the Laplace approximation for all the families, the time of
@@ -104,6 +104,19 @@ sets a very flat one, \\P(sd \> 100) = 0.99\\ (generally not
 recommended, but it may give estimates closer to the maximum likelihood
 estimates). The residual variance of gaussian models keeps the default
 prior of INLA with all options.
+
+## Credible intervals of small variances
+
+The posterior of a variance has no mass at zero, so that its lower
+credible limit is always above zero, also for a term without any effect.
+For variances that the data hardly identify, the lower limits of INLA
+are also too high: compared with exact posteriors, the probability below
+the lower 95% limit was up to 20% instead of 2.5% (the means, medians
+and upper limits were close). To test whether a random term is needed,
+fit the model with `bayes = FALSE` and use
+[`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
+or
+[`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md).
 
 ## Units of the response (gaussian models)
 
@@ -212,22 +225,22 @@ if (requireNamespace("INLA", quietly = TRUE)) {
 #> Formula: count ~ x + (1 | sp__) + (1 | site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -278.5           523.8           523.9 
+#>          -276.5           523.8           523.9 
 #> 
 #> Random effects:
 #>        Variance Std.Dev  lower.CI upper.CI
-#> 1|sp    0.01082  0.1040 0.0001219  0.05918
-#> 1|sp__  0.02220  0.1490 0.0002628  0.12743
-#> 1|site  0.24442  0.4944 0.0643988  0.67650
-#> 1|obs   0.02618  0.1618 0.0004220  0.12297
+#> 1|sp    0.01080  0.1039 0.0001216  0.05904
+#> 1|sp__  0.02221  0.1490 0.0002633  0.12755
+#> 1|site  0.24445  0.4944 0.0642890  0.67668
+#> 1|obs   0.02619  0.1618 0.0004278  0.12290
 #> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 
 #> Number of observations: 160; groups: sp, 20; site, 8
 #> 
 #> Fixed effects:
 #>               Value Std.Error lower.CI upper.CI
-#> (Intercept) 0.43971   0.20867  0.01279  0.84926
-#> x           0.40606   0.06295  0.28239  0.52941
+#> (Intercept) 0.43976   0.20865  0.01219  0.84914
+#> x           0.40606   0.06294  0.28240  0.52940
 #> 
 # }
 ```

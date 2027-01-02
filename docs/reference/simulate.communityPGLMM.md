@@ -66,7 +66,11 @@ simulate(
   simulation will be done with an approximation of the full joint
   posterior (rather than the marginal posterior, which is the default).
   This method is much slower but is often more stable, and is
-  technically more accurate. With the default (`full = FALSE`) and
+  technically more accurate. The joint posterior is that of the fixed
+  and random effects: the residual variance, the dispersion and zero
+  inflation parameters, and the variances of new values of the random
+  effects (`re.form = NA`) are fixed at their posterior estimates, for
+  `full = TRUE` and `FALSE`. With the default (`full = FALSE`) and
   `re.form = NULL`, the mean of each observation is drawn from its own
   posterior marginal, so that the posterior correlations between
   observations (e.g. of a species) are not kept; with `re.form = NA`,
@@ -75,9 +79,9 @@ simulate(
 
 - newdata:
 
-  An optional data frame (models fitted with `bayes = FALSE`): responses
-  are simulated for its rows, as new observations, from the predictions
-  of [`predict()`](https://rdrr.io/r/stats/predict.html) with `newdata`
+  An optional data frame: responses are simulated for its rows, as new
+  observations, from the predictions of
+  [`predict()`](https://rdrr.io/r/stats/predict.html) with `newdata`
   (with `re.form = NULL`, conditional on the estimates of the random
   effects; with `re.form = NA`, with new values of the random effects of
   the levels of `newdata`, drawn with their covariances; with a formula,
@@ -91,7 +95,11 @@ simulate(
   taken from its variable of the weights (one, with a warning, if
   `newdata` does not have it); with known sampling variances
   (`samp_var`), those of the variable of `samp_var` in `newdata` are
-  added.
+  added. For models fitted with `bayes = TRUE`, the fixed effects and
+  the random effects of the levels of the fit are drawn from their joint
+  posterior (`re.form = NULL`, which needs `posterior.sample = TRUE`, or
+  `NA`), and new levels (`allow.new.levels = TRUE`) get new values
+  instead of zero.
 
 - allow.new.levels, cov_ranef:
 
@@ -131,7 +139,7 @@ other assumptions of the model.
 [`DHARMa::simulateResiduals()`](https://florianhartig.github.io/DHARMa/reference/simulateResiduals.html)
 works with models fitted by
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
-`bayes = FALSE` (all families), through
+`bayes = FALSE` or `TRUE` (all families), through
 [`simulate()`](https://rdrr.io/r/stats/simulate.html),
 [`model.frame()`](https://rdrr.io/r/stats/model.frame.html),
 [`family()`](https://rdrr.io/r/stats/family.html) and

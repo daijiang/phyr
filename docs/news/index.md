@@ -120,6 +120,51 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Changes in results
 
+- `bayes = TRUE`: INLA gets the covariates centred and scaled and the
+  response of gaussian models centred, and the results are converted
+  back. **Some estimates were wrong, without a warning**: for a gaussian
+  response far from zero (variances from a mean of about 1000 residual
+  standard deviations, and standard errors of the slopes 2 to 125 times
+  too small from 10000), and in the other families for a covariate with
+  a mean of 30000 times its standard deviation or more, whose slope was
+  near zero. The estimates of the other families also changed with the
+  units of the covariates, by up to 0.4 standard errors, and change by
+  as much for covariates whose standard deviation is far from 1. There
+  is a warning when `bayes_options` has settings with which the data
+  cannot be centred and a variable is far from zero.
+- `bayes = TRUE`: the default priors of the fixed effects do not depend
+  on the zero of the covariates in models with interactions or
+  polynomials either. **Interactions with a covariate far from zero were
+  shrunk**, e.g. `year * treatment` with a few years around 2020: an
+  interaction of 0.25 was 0.08. The prior of each column of the model
+  matrix is for its part that the columns before it do not explain; the
+  marginal log-likelihoods of models with correlated covariates change.
+  The same for the covariates of `ziformula`.
+- Interactions with a covariate very far from zero (a mean above about
+  100,000 times its standard deviation, e.g. projected coordinates in a
+  small plot) with `bayes = FALSE`: the standard errors were wrong, or
+  zero.
+- [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)
+  does not test lambda when its likelihood has no maximum: when the
+  closest species have the same value without a standard error, also if
+  other species have standard errors (the P-value could be 1e-5). There
+  is a warning.
+- `bayes = TRUE`: the marginal log-likelihood (`logLik`) is the more
+  accurate of the two estimates of INLA. **All its values change**: the
+  previous ones were too low by about one unit per random term, so that
+  Bayes factors favoured models with fewer random terms. The default
+  priors of the fixed effects of gaussian models use the standard
+  deviation of the response instead of its root mean square, so that
+  Bayes factors no longer depend on the origin of the response
+  (e.g. degrees C or K).
+  [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md)
+  explains that models should have the same priors of the random terms
+  to be compared.
+- `marginaleffects` with the random effects (`re.form = NULL`, its
+  default) and a model fitted with `bayes = FALSE` gives a warning: its
+  standard errors have the uncertainty of the fixed effects only.
+- `tidy(effects = "ran_vals")` of models with `bayes = TRUE` has
+  posterior quantiles at all levels (`conf.level`), not only 0.95.
 - Clear errors for formulas without a response and for missing values in
   the covariates of `random.effects`, whose covariance matrices can have
   names for their rows only.
@@ -655,6 +700,10 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### New features
 
+- Models with `bayes = TRUE`: `simulate(newdata = )`, from the joint
+  posterior, and `predict(type = "zprob")` and `"zlink"` with a constant
+  zero inflation.
+
 - New family `"ordbeta"` (`bayes = FALSE` and `bayes = TRUE`): ordered
   beta regression (Kubinec 2023) for proportions that can be exactly 0
   or 1, such as percent cover with absences, as
@@ -1053,6 +1102,19 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Bug fixes
 
+- Models with `bayes = TRUE`: the standard errors of predictions, and
+  simulations, of nested phylogenetic terms (`sp__@site`) at new sites
+  were `NA`; predictions were wrong with `correlation.matrix = FALSE` in
+  `control.fixed`.
+- [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md)
+  gave wrong, or negative, statistics for a response or covariates very
+  far from zero, and
+  [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
+  and [`anova()`](https://rdrr.io/r/stats/anova.html) accepted models
+  that are not nested for a covariate very far from zero.
+- `predict(se.fit = TRUE)` and `simulate(full = TRUE)` of models fitted
+  with `bayes = TRUE` and `sparse_method = "flow"` failed when no random
+  term had a phylogeny.
 - `bayes = TRUE` with correlated intercepts and slopes: when the
   installed INLA cannot run models defined in R (it is built for another
   version of R), the error says so, with the alternatives.
@@ -1136,6 +1198,12 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Documentation
 
+- [`` ?`pglmm-bayes` ``](https://daijiang.github.io/phyr/reference/pglmm-bayes.md)
+  explains that the lower credible limits of small variances are too
+  high in INLA, and that they do not show that a random term is needed;
+  [`?simulate.communityPGLMM`](https://daijiang.github.io/phyr/reference/simulate.communityPGLMM.md),
+  that DHARMa works with `bayes = TRUE`, and which parameters are fixed
+  in the simulations.
 - [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md) has a
   section on spatial and temporal terms, and
   [`?phyr`](https://daijiang.github.io/phyr/reference/phyr-package.md)

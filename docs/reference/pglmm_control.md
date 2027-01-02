@@ -215,15 +215,32 @@ pglmm_control(
   the defaults set by `posterior.sample` and `return.fitted.marginals`.
   The priors of the fixed effects (`control.fixed`) are normal: flat for
   the intercept, and for each other column \\x_j\\ of the model matrix
-  with a standard deviation of \\100 s / sd(x_j)\\, with \\s\\ the root
-  mean square of the response for gaussian models and 1 (the scale of
-  the link function) for the other families; this is flat compared with
-  any plausible effect, whatever the units of the covariates, but
-  proper, so that marginal likelihoods of models with different fixed
-  effects can be compared.
+  with a standard deviation of \\100 s / sd(x_j)\\, where \\x_j\\ is the
+  part of the column that the columns before it do not explain (for the
+  columns of a factor and its interactions, the main effects they
+  contain), so that the priors do not depend on the zero or the units of
+  the covariates, also with interactions (e.g. `year * treatment`) and
+  polynomials, and with \\s\\ the standard deviation of the response for
+  gaussian models (its root mean square without an intercept) and 1 (the
+  scale of the link function) for the other families; this is flat
+  compared with any plausible effect, whatever the units of the
+  covariates, but proper, so that marginal likelihoods of models with
+  different fixed effects can be compared (with the same priors of the
+  random terms, see the value `logLik` of
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)). INLA
+  gets the covariates centred, scaled and orthogonal and the response of
+  gaussian models centred, and the results are converted back: INLA is
+  not accurate for variables far from zero. They are not centred with a
+  prior of the intercept (`prec.intercept`), which is for all the
+  covariates at zero, and given as they are with `lincomb`,
+  `control.lincomb`, `control.mode` or `selection`, with a warning if a
+  variable is far from zero.
   `control.fixed = list(prec = , prec.intercept = )` sets other
-  precisions (as in INLA: `prec` for all the fixed effects but the
-  intercept, or a list with their names, e.g.
+  precisions, those of the coefficients themselves: with an interaction,
+  those of the main effects are for the other covariate at zero, so that
+  covariates far from zero (e.g. years) should be centred before,
+  `year - mean(year)` (as in INLA: `prec` for all the fixed effects but
+  the intercept, or a list with their names, e.g.
   `prec = list(x = 1, default = 0.01)`; `mean` and `mean.intercept` are
   their means). For zero-inflated models with `repulsion`,
   `control.inla = list(cmin = 0)` is set unless `control.inla$cmin` is

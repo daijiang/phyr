@@ -107,14 +107,16 @@ rerunning with <code>full = TRUE</code>, which simulates in a slower but more st
 <dd><p>If <code>TRUE</code>, and the model was fit using <code>bayes = TRUE</code>, then the simulation will be done
 with an approximation of the full joint posterior (rather than the marginal posterior,
 which is the default). This method is much slower but is often more stable, and is
-technically more accurate. With the default (<code>full = FALSE</code>) and <code>re.form = NULL</code>, the mean
+technically more accurate. The joint posterior is that of the fixed and random effects: the residual variance,
+the dispersion and zero inflation parameters, and the variances of new values of the random effects (<code>re.form = NA</code>)
+are fixed at their posterior estimates, for <code>full = TRUE</code> and <code>FALSE</code>. With the default (<code>full = FALSE</code>) and <code>re.form = NULL</code>, the mean
 of each observation is drawn from its own posterior marginal, so that the posterior
 correlations between observations (e.g. of a species) are not kept; with <code>re.form = NA</code>,
 the fixed effects are drawn from their marginals with their posterior correlations.</p></dd>
 
 
 <dt id="arg-newdata">newdata<a class="anchor" aria-label="anchor" href="#arg-newdata"></a></dt>
-<dd><p>An optional data frame (models fitted with <code>bayes = FALSE</code>): responses are
+<dd><p>An optional data frame: responses are
 simulated for its rows, as new observations, from the predictions of <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> with
 <code>newdata</code> (with <code>re.form = NULL</code>, conditional on the estimates of the random effects;
 with <code>re.form = NA</code>, with new values of the random effects of the levels of <code>newdata</code>,
@@ -127,7 +129,9 @@ the weights of proportions; they are needed if the data of the fit had more than
 prior weights, those of the rows of <code>newdata</code> are taken from its variable of the weights (one,
 with a warning, if <code>newdata</code> does not have it);
 with known sampling variances (<code>samp_var</code>), those of the variable of <code>samp_var</code> in
-<code>newdata</code> are added.</p></dd>
+<code>newdata</code> are added. For models fitted with <code>bayes = TRUE</code>, the fixed effects and the random effects of the
+levels of the fit are drawn from their joint posterior (<code>re.form = NULL</code>, which needs <code>posterior.sample = TRUE</code>, or <code>NA</code>),
+and new levels (<code>allow.new.levels = TRUE</code>) get new values instead of zero.</p></dd>
 
 
 <dt id="arg-allow-new-levels-cov-ranef">allow.new.levels, cov_ranef<a class="anchor" aria-label="anchor" href="#arg-allow-new-levels-cov-ranef"></a></dt>
@@ -163,7 +167,7 @@ are ignored, with a warning.</p>
 <p>The DHARMa package calculates scaled (quantile) residuals from simulations
 of a fitted model, to check the distribution, dispersion and other
 assumptions of the model. <code><a href="https://florianhartig.github.io/DHARMa/reference/simulateResiduals.html" class="external-link">DHARMa::simulateResiduals()</a></code> works with models
-fitted by <code><a href="pglmm.html">pglmm()</a></code> with <code>bayes = FALSE</code> (all families), through
+fitted by <code><a href="pglmm.html">pglmm()</a></code> with <code>bayes = FALSE</code> or <code>TRUE</code> (all families), through
 <code><a href="https://rdrr.io/r/stats/simulate.html" class="external-link">simulate()</a></code>, <code><a href="https://rdrr.io/r/stats/model.frame.html" class="external-link">model.frame()</a></code>, <code><a href="https://rdrr.io/r/stats/family.html" class="external-link">family()</a></code> and <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>; the simulations
 are conditional on the estimated random effects (<code>re.form = NULL</code>), or with
 <code>simulateREs = "unconditional"</code> (DHARMa &gt;= 0.5.0) or <code>re.form = NA</code>, with new values of them. <code>refit = TRUE</code> refits the
