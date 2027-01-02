@@ -334,7 +334,7 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
   }
   # (centred and scaled as in the fits, so that a covariate with a large mean
   # is not taken for a multiple of the intercept)
-  qr.of.X <- qr(X %*% pglmm_x_cond(X)$A)
+  qr.of.X <- qr(X %*% pglmm_x_cond(X, joint = FALSE)$A)
   if (qr.of.X$rank < ncol(X)) {
     aliased.names <- colnames(X)[qr.of.X$pivot[(qr.of.X$rank + 1):ncol(X)]]
     phyr_abort("The fixed effects are not identifiable: ",

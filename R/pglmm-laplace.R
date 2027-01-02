@@ -817,7 +817,9 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
 # (w: the weights at the mode).
 pglmm_laplace_warn_degenerate <- function(X, B.se, w) {
   if (!ncol(X) || !any(is.finite(B.se))) return(invisible(FALSE))
-  known <- tryCatch(sqrt(diag(solve(crossprod(X * sqrt(pmax(w, 0)))))), error = function(e) NULL)
+  A <- pglmm_x_cond(X)$A
+  known <- tryCatch(sqrt(diag(pglmm_x_unscale_cov(A, solve(crossprod((X %*% A) * sqrt(pmax(w, 0))))))),
+                    error = function(e) NULL)
   if (is.null(known)) return(invisible(FALSE))
   bad <- is.finite(B.se) & is.finite(known) & B.se < 0.1 * known
   if (any(bad)) {

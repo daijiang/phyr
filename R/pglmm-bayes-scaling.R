@@ -12,6 +12,52 @@
 # With b the coefficients of X and g those given to INLA, b = A g + shift. The results
 # are converted back by pglmm_bayes_unscale_x().
 
+# The map A of pglmm_x_cond() for INLA, always the same function of the space of the columns (whatever the
+# origin of the covariates), as the default priors are on its coefficients: each column
+# is centred, and orthogonal to those before it, with a standard deviation of one. The coefficients of an
+# interaction x:f and of f had independent priors before, which depend on the zero of x: with
+# years 2019 to 2022, the prior of x:f was narrow, and the one of f (the difference between the groups in year 0) did not
+# allow for its values, so that the interaction was shrunk (0.08 instead of 0.25).
+# For speed, the zeros are kept (e.g. 19 instead of 30 s for a nested model with x * f, f with 4 levels): dummies with mostly
+# zeros are only scaled (they have no origin to choose), and the other columns with mostly zeros, e.g. x:f_j, are
+# orthogonal only to the columns before them that are zero where they are, e.g. f_j
+pglmm_bayes_x_basis <- function(X) {
+  out <- pglmm_x_cond(X, joint = FALSE)
+  p <- ncol(X)
+  n <- nrow(X)
+  is.one <- if (is.null(out$ones)) rep(FALSE, p) else out$ones != 0
+  few <- colMeans(X != 0) < 0.5
+  dummy <- apply(X, 2, function(x) all(x == 0 | x == 1)) & (is.one | few)
+  for (j in which(dummy & !is.one)) out$A[-j, j] <- 0
+  sparse <- rep(FALSE, p)
+  for (j in which(few & !dummy)) {
+    zero <- X[, j] == 0
+    inside <- which((dummy | sparse) & seq_len(p) < j)
+    inside <- inside[colSums(X[zero, inside, drop = FALSE] != 0) == 0]
+    if (!length(inside)) next
+    # (twice, for the rounding errors of columns far from zero)
+    a <- replace(numeric(p), j, 1)
+    for (k in 1:2) {
+      a[] <- a - out$A[, inside, drop = FALSE] %*% qr.coef(qr(X %*% out$A[, inside, drop = FALSE]), X %*% a)
+    }
+    size <- sqrt(mean((X %*% a)^2))
+    if (!is.finite(size) || size <= 1e-11 * sqrt(mean(X[, j]^2))) next
+    out$A[, j] <- a / size
+    sparse[j] <- TRUE
+  }
+  others <- which(!dummy & !sparse)
+  if (length(others) && p > 1) {
+    at <- c(which(dummy), others)
+    M <- pglmm_x_orthogonal((X %*% out$A)[, at, drop = FALSE])
+    if (!is.null(M)) {
+      M.all <- diag(p)
+      M.all[at, others] <- M[, match(others, at)]
+      out$A <- out$A %*% M.all
+    }
+  }
+  out
+}
+
 # The scaling: A, ones (see pglmm_x_cond()), and center, the constant subtracted from the
 # response (minus the offset), in its units. The priors of the coefficients of the constant
 # (the intercept) are for the centred covariates and response: the same for
@@ -23,17 +69,22 @@ pglmm_bayes_x_scaling <- function(X, Y, family, offset.values, bayes_options) {
   center <- 0
   out <- NULL
   if (ncol(X) && nrow(X) > 1 && !anyNA(X) && !length(given)) {
-    scaling <- pglmm_x_cond(X)
     default <- pglmm_bayes_fixed_prec(X, Y, family, offset.values)
     prior <- pglmm_bayes_control_fixed(bayes_options$control.fixed, X, default)
+    prec <- as.numeric(unlist(prior$prec))
+    means <- rep_len(as.numeric(unlist(prior$mean)), ncol(X))
+    # (priors given by the user are for the coefficients of X: their columns are centred
+    # and scaled only)
+    is.default <- all(means == 0) && (all(prec == default) || all(prec == 0))
+    scaling <- if (is.default) pglmm_bayes_x_basis(X) else pglmm_x_cond(X, joint = FALSE)
     is.one <- if (is.null(scaling$ones)) rep(FALSE, ncol(X)) else scaling$ones != 0
     # (columns with mostly zeros, e.g. those of a factor with many levels, are only scaled: they are not
     # far from zero, and INLA is faster with them, e.g. 3.7 instead of 6.6 s for a factor with 30 levels)
-    for (j in which(!is.one & colMeans(X == 0) > 0.5 & abs(colMeans(X)) < apply(X, 2, stats::sd))) {
-      scaling$A[-j, j] <- 0
+    if (!is.default) {
+      for (j in which(!is.one & colMeans(X == 0) > 0.5 & abs(colMeans(X)) < apply(X, 2, stats::sd))) {
+        scaling$A[-j, j] <- 0
+      }
     }
-    prec <- as.numeric(unlist(prior$prec))
-    means <- rep_len(as.numeric(unlist(prior$mean)), ncol(X))
     if (any(prec[is.one] > 0 & (prec[is.one] != default[is.one] | means[is.one] != 0))) {
       given <- "a prior of the intercept"
       scaling$A <- diag(diag(scaling$A), ncol(X))
@@ -41,7 +92,7 @@ pglmm_bayes_x_scaling <- function(X, Y, family, offset.values, bayes_options) {
       center <- mean(Y - offset.values, na.rm = TRUE)
       if (!is.finite(center)) center <- 0
     }
-    out <- list(A = scaling$A, ones = if (any(is.one)) scaling$ones, center = center)
+    out <- list(A = scaling$A, ones = if (any(is.one)) scaling$ones, center = center, default = is.default)
   }
   if (length(given)) pglmm_bayes_far_warn(X, Y, family, offset.values, given)
   out
@@ -79,7 +130,14 @@ pglmm_bayes_x_args <- function(argus, X, scaling) {
   x.names <- paste0("inla_X", seq_len(p))
   for (j in seq_len(p)) argus$data[[x.names[j]]][seq_len(nrow(X))] <- Xs[, j]
   prior <- argus$control.fixed
-  prior$prec <- stats::setNames(as.list(as.numeric(unlist(prior$prec)) * scale.by^2), x.names)
+  given.prec <- as.numeric(unlist(prior$prec))
+  prec <- given.prec * scale.by^2
+  if (scaling$default && any(prec > 0)) {
+    # (the default priors are for the columns of X A: 1 / (100 s)^2, see pglmm_bayes_fixed_prec())
+    k <- which(prec > 0)[1]
+    prec[prec > 0] <- given.prec[k] / stats::var(X[, k])
+  }
+  prior$prec <- stats::setNames(as.list(prec), x.names)
   if (length(prior$mean) == p && is.list(prior$mean)) {
     prior$mean <- stats::setNames(as.list(as.numeric(unlist(prior$mean)) / scale.by), x.names)
   }
@@ -115,7 +173,11 @@ pglmm_bayes_unscale_x <- function(out, X, scaling, prec) {
     # (the linear combinations are among its rows)
     at <- match(rownames(s), rownames(R))
     if (anyNA(at)) at <- nrow(R) - p + seq_len(p)
-    as.matrix(R)[at, at, drop = FALSE]
+    R <- as.matrix(R)[at, at, drop = FALSE]
+    # (that of INLA is for one value of the variances, but its standard deviations are for all of
+    # them: inconsistent for combinations of correlated coefficients)
+    joint <- pglmm_bayes_config_cor(out$misc$configs, p)
+    if (is.null(joint)) R else structure(joint, dimnames = dimnames(R))
   }
   V <- if (!is.null(R)) pglmm_x_unscale_cov(A, R * tcrossprod(s$sd))
 
@@ -171,12 +233,55 @@ pglmm_bayes_unscale_x <- function(out, X, scaling, prec) {
     rows <- rep(first - 1, each = n) + seq_len(n)
     out$mode$x[rows] <- out$mode$x[rows] + center
   }
-  # (flat priors: a density of one per unit of b, not of g)
+  # (flat priors: a density of one per unit of b, not of g. A is triangular, in the order of pglmm_bayes_x_basis())
   flat <- prec == 0
   out$mlik <- out$mlik + sum(log(diag(A)[flat]))
 
   out$x.scaling <- list(A = A, shift = shift, marginals = marg, cor = R)
   out
+}
+
+# The posterior correlation matrix of the p fixed effects, from the configurations of INLA (each one: a value of the
+# hyperparameters, with its weight, and the means and covariances of the latent values given it). NULL
+# without them
+pglmm_bayes_config_cor <- function(configs, p) {
+  at <- pglmm_bayes_fixed_rows(configs, p)
+  if (p < 2 || anyNA(at) || is.null(configs$config[[1]]$Qinv)) return(NULL)
+  weights <- vapply(configs$config, function(cf) cf$log.posterior, 0)
+  weights <- exp(weights - max(weights))
+  weights <- weights / sum(weights)
+  means <- matrix(vapply(configs$config, function(cf) as.numeric(cf$improved.mean[at]), numeric(p)), p)
+  # (Qinv has only the entries on the pattern of Q: not those of e.g. two dummies of a factor, which are never both 1)
+  complete <- all(as.matrix(Matrix::forceSymmetric(configs$config[[1]]$Q, "U")[at, at]) != 0)
+  L <- NULL
+  V <- matrix(0, p, p)
+  for (i in which(weights > 1e-6)) {
+    cf <- configs$config[[i]]
+    given <- if (complete) {
+      Matrix::forceSymmetric(cf$Qinv, "U")[at, at]
+    } else {
+      Q <- Matrix::forceSymmetric(cf$Q, "U")
+      L <- if (is.null(L)) Matrix::Cholesky(Q, LDL = FALSE, perm = TRUE) else Matrix::update(L, Q)
+      columns <- Matrix::sparseMatrix(i = at, j = seq_len(p), x = 1, dims = c(nrow(Q), p))
+      Matrix::solve(L, columns, system = "A")[at, ]
+    }
+    V <- V + weights[i] * as.matrix(given)
+  }
+  means <- means - as.vector(means %*% weights)
+  V <- V + means %*% (weights * t(means))
+  if (!all(is.finite(V)) || any(diag(V) <= 0)) return(NULL)
+  stats::cov2cor(V)
+}
+
+# The rows of the fixed effects among the latent values of the configurations of INLA. With the classic mode, these
+# include the linear predictor
+pglmm_bayes_fixed_rows <- function(configs, p) {
+  contents <- configs$contents
+  if (is.null(contents)) return(NA)
+  classic <- length(configs$config[[1]]$mean) == sum(contents$length)
+  sizes <- if (classic) contents$length else ifelse(contents$tag %in% c("APredictor", "Predictor"), 0, contents$length)
+  start <- cumsum(c(0, sizes))[seq_along(sizes)] + 1
+  start[match(paste0("inla_X", seq_len(p)), contents$tag)]
 }
 
 # The summaries and marginals of the linear predictor and the fitted values of a gaussian model
@@ -217,18 +322,23 @@ pglmm_bayes_unscale_configs <- function(configs, X, A, shift, center) {
   classic <- q == sum(contents$length)
   sizes <- if (classic) contents$length else ifelse(is.pred, 0, contents$length)
   start <- cumsum(c(0, sizes))[seq_along(sizes)] + 1
-  at <- start[match(paste0("inla_X", seq_len(p)), contents$tag)]
+  at <- pglmm_bayes_fixed_rows(configs, p)
   pred.rows <- if (classic) rep(start[is.pred] - 1, each = n) + seq_len(n)
   block <- function(B) {
     others <- setdiff(seq_len(q), at)
     Matrix::sparseMatrix(i = c(others, rep(at, p)), j = c(others, rep(at, each = p)),
                          x = c(rep(1, length(others)), as.vector(B)), dims = c(q, q)) |> Matrix::drop0()
   }
-  T.inv <- block(solve(A))
+  T.inv <- block(solve.default(A, tol = 0))
   T.mat <- block(A)
   upper <- function(M) methods::as(Matrix::triu(Matrix::drop0(M)), "generalMatrix")
   symmetric <- function(M) Matrix::forceSymmetric(M, "U")
+  # (what pglmm_bayes_scaled_configs() needs)
+  if (!classic) configs$x.scaling <- list(A = A, shift = shift, center = center, at = at, n = n)
   configs$config <- lapply(configs$config, function(cf) {
+    if (!classic && !is.null(cf$Q)) {
+      cf$x.scaled <- list(mean = cf$improved.mean[at], Q = symmetric(cf$Q)[at, , drop = FALSE])
+    }
     for (k in c("mean", "improved.mean")) {
       cf[[k]][at] <- as.vector(A %*% cf[[k]][at]) + shift
       if (classic) cf[[k]][pred.rows] <- cf[[k]][pred.rows] + center
@@ -249,6 +359,34 @@ pglmm_bayes_unscale_configs <- function(configs, X, A, shift, center) {
     order.cols <- replace(seq_len(q), at, q + seq_len(p))
     configs$A <- methods::as(cbind(pred, columns)[, order.cols, drop = FALSE], "TsparseMatrix")
   }
+  configs
+}
+
+# The configurations for the coefficients given to INLA again, from those of pglmm_bayes_unscale_configs(): for
+# calculations, as the precision matrix for the coefficients of X is nearly singular with covariates far
+# from zero. The center of the response is in the offsets
+pglmm_bayes_scaled_configs <- function(configs) {
+  s <- configs$x.scaling
+  if (is.null(s)) return(configs)
+  at <- s$at
+  configs$config <- lapply(configs$config, function(cf) {
+    Q <- methods::as(Matrix::forceSymmetric(cf$Q, "U"), "generalMatrix")
+    others <- setdiff(seq_len(nrow(Q)), at)
+    rows <- cf$x.scaled$Q
+    order.all <- order(c(others, at))
+    Q <- rbind(cbind(Q[others, others, drop = FALSE], Matrix::t(rows[, others, drop = FALSE])),
+               cbind(rows[, others, drop = FALSE], rows[, at, drop = FALSE]))
+    cf$Q <- Matrix::forceSymmetric(Q[order.all, order.all, drop = FALSE], "U")
+    cf$improved.mean[at] <- cf$x.scaled$mean
+    cf
+  })
+  pred <- methods::as(configs$A, "CsparseMatrix")
+  columns <- methods::as(Matrix::Matrix(as.matrix(pred[, at, drop = FALSE]) %*% s$A, sparse = TRUE, dimnames = NULL), "CsparseMatrix")
+  order.cols <- replace(seq_len(ncol(pred)), at, ncol(pred) + seq_along(at))
+  configs$A <- cbind(pred, columns)[, order.cols, drop = FALSE]
+  # (the offsets: those of APredictor, then those of Predictor)
+  rows <- c(seq_len(s$n), nrow(configs$pA) + seq_len(s$n))
+  configs$offsets[rows] <- configs$offsets[rows] + s$center
   configs
 }
 

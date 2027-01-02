@@ -1487,7 +1487,8 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
         if (!is.null(field.term)) {
           est[new.level, ] <- new_draws(sqrt(outer(field.new$var[new.level], s2)))
         } else {
-          est[new.level, ] <- NA
+          est[new.level, ] <- pglmm_draw_new_sites(object, term, newdata[new.level, groups, drop = FALSE], e, groups, is.phy,
+                                                   prepared, s2, k)
         }
       }
     }
@@ -1496,6 +1497,29 @@ pglmm_predict_ranef <- function(object, newdata, allow.new.levels = FALSE, cov_r
     na.val <- if (allow.new.levels) 0 else NA
     if (is.null(draws)) est[na.group] <- na.val else est[na.group, ] <- na.val
     out <- out + (if (is.null(new.rows$slope)) est else est * new.rows$x)
+  }
+  out
+}
+
+# k draws (columns) of a nested term with one phylogeny, e.g. sp__@site, for rows of new data at sites (the other
+# grouping variable) without any estimate: no species to predict from, so that those of a site are drawn together from
+# the covariance matrix of the term, with the variances s2. NA for the species that are not in the phylogeny, and
+# for the other terms (with repulsion, or two phylogenies)
+pglmm_draw_new_sites <- function(object, term, newgv, estimates, groups, is.phy, prepared, s2, k) {
+  out <- matrix(NA_real_, nrow(newgv), k)
+  info <- prepared$term(term)$info
+  if (length(groups) != 2 || sum(is.phy) != 1 || any(info$repulsion[is.phy])) return(out)
+  g <- groups[is.phy]
+  cov.mat <- prepared$cov(g)
+  if (is.null(cov.mat)) return(out)
+  species <- as.character(newgv[[g]])
+  site <- as.character(newgv[[groups[!is.phy]]])
+  ok <- species %in% rownames(cov.mat) & !site %in% as.character(estimates[[groups[!is.phy]]])
+  cov.scale <- pglmm_new_level_scale(object, term, cov.mat, g, TRUE, estimates[[g]])
+  for (rows in split(which(ok), site[ok])) {
+    sp <- unique(species[rows])
+    u <- pglmm_cov_root(cov.scale * cov.mat[sp, sp, drop = FALSE]) %*% matrix(stats::rnorm(length(sp) * k), ncol = k)
+    out[rows, ] <- u[match(species[rows], sp), , drop = FALSE] * rep(sqrt(s2), each = length(rows))
   }
   out
 }

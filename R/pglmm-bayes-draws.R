@@ -42,7 +42,10 @@ pglmm_bayes_draws_inla <- function(fit, k, select) {
 }
 
 pglmm_bayes_draws_cholesky <- function(fit, k, select) {
-  configs <- fit$misc$configs
+  # (for the coefficients given to INLA)
+  configs <- pglmm_bayes_scaled_configs(fit$misc$configs)
+  x.scaling <- configs$x.scaling
+  scaled <- NULL
   # the latent values wanted: rows of the latent values x of the configurations,
   # or linear combinations of them (the linear predictor, A x + offset)
   contents <- configs$contents
@@ -86,7 +89,14 @@ pglmm_bayes_draws_cholesky <- function(fit, k, select) {
     latent[, cols] <- if (is.null(A)) x[rows, , drop = FALSE] else as.matrix(A %*% x) + offset.values
     hyper[, cols] <- vapply(seq_along(cf$theta), function(j) as.numeric(fit$misc$from.theta[[j]](cf$theta[[j]])), 0)
   }
-  list(latent = latent, hyper = hyper)
+  if (is.null(A) && !is.null(x.scaling) && any(rows %in% x.scaling$at)) {
+    # the coefficients of X; scaled: those given to INLA
+    if (!all(x.scaling$at %in% rows)) stop("the fixed effects are drawn together")
+    at <- match(x.scaling$at, rows)
+    scaled <- latent[at, , drop = FALSE]
+    latent[at, ] <- pglmm_bayes_fixed_from_scaled(scaled, x.scaling)
+  }
+  list(latent = latent, hyper = hyper, scaled = scaled)
 }
 
 # The leave-one-out predictions of a gaussian model fitted with bayes = TRUE: the posterior
@@ -98,7 +108,7 @@ pglmm_bayes_draws_cholesky <- function(fit, k, select) {
 # density of y[i] given the others. (The same as refitting without each observation.)
 pglmm_bayes_leave_one_out <- function(x) {
   fit <- x$inla.model
-  configs <- fit$misc$configs
+  configs <- pglmm_bayes_scaled_configs(fit$misc$configs)
   if (!isTRUE(configs$.preopt) || !is.null(configs$constr) || is.null(configs$config[[1]]$Q)) {
     phyr_abort("The leave-one-out predictions (gaussian.pred = \"tip_rm\") of models fitted with bayes = TRUE ",
                "need the posterior samples: refit the model with posterior.sample = TRUE.")
@@ -210,7 +220,7 @@ pglmm_posterior_draws <- function(object, ndraws = 1000) {
   fixed <- if (length(x.scaling$marginals)) {
     # (the coefficients given to INLA, see pglmm_bayes_unscale_x(): the intercept and a slope
     # of a covariate far from zero are almost perfectly correlated)
-    g <- solve(x.scaling$A, latent - x.scaling$shift)
+    g <- if (is.null(joint$scaled)) solve.default(x.scaling$A, latent - x.scaling$shift, tol = 0) else joint$scaled
     g <- do.call(rbind, lapply(seq_along(fixed.names), function(j) to.marginal(g[j, ], x.scaling$marginals[[j]])))
     b <- pglmm_bayes_fixed_from_scaled(g, x.scaling)
     lapply(seq_along(fixed.names), function(j) b[j, ])

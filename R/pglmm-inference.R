@@ -491,9 +491,7 @@ pglmm_call_maxit <- function(object) {
 pglmm_check_nested_fixed <- function(small, big) {
   n <- nrow(big$X)
   target <- cbind(small$X, rep_len(pglmm_offset(small) - pglmm_offset(big), n))
-  size <- sqrt(colSums(target^2))
-  left <- sqrt(colSums(as.matrix(qr.resid(qr(big$X), target))^2))
-  if (any(left > 1e-6 * size)) {
+  if (!all(pglmm_x_in_span(target, big$X))) {
     phyr_abort("The models are not nested: the fixed effects (or the offset) of ", deparse1(formula(small)),
                " are not a special case of those of ", deparse1(formula(big)), ".")
   }
@@ -513,9 +511,7 @@ pglmm_check_nested_zi <- function(small, big) {
   a <- design(small)
   b <- design(big)
   target <- cbind(a$X, a$offset - b$offset)
-  size <- sqrt(colSums(target^2))
-  left <- sqrt(colSums(as.matrix(qr.resid(qr(b$X), target))^2))
-  if (any(left > 1e-6 * size)) {
+  if (!all(pglmm_x_in_span(target, b$X))) {
     zi <- function(m) if (is.null(m$ziformula)) "~1" else deparse1(m$ziformula)
     phyr_abort("The models are not nested: the model of the zero inflation (ziformula) ", zi(small),
                " is not a special case of ", zi(big), ".")

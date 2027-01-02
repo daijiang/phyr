@@ -60,7 +60,7 @@ test_that("the draws of phyr have the distribution of those of INLA::inla.poster
     for (select in list(predictor, c(inla.fit$names.fixed, names(inla.fit$summary.random)))) {
       a <- phyr:::pglmm_bayes_draws_cholesky(inla.fit, 4000, select)
       b <- phyr:::pglmm_bayes_draws_inla(inla.fit, 4000, select)
-      expect_identical(lapply(a, dimnames), lapply(b, dimnames))
+      expect_identical(lapply(a[names(b)], dimnames), lapply(b, dimnames))
       for (part in c("latent", "hyper")) {
         # (in standard deviations; the largest of hundreds of differences)
         sd.b <- apply(b[[part]], 1, sd)

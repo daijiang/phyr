@@ -9,8 +9,8 @@
 # a column whose coefficient is fixed at 1. INLA has no such likelihood for the
 # negative binomial distribution.
 #
-# The coefficients given to INLA are those of the covariates centred and scaled
-# (pglmm_x_cond()): gamma = A gamma.scaled. Priors: for the intercept, N(-1, 1 /
+# The coefficients given to INLA are those of the covariates centred, scaled and orthogonal
+# (pglmm_bayes_x_basis()): gamma = A gamma.scaled. Priors: for the intercept, N(-1, 1 /
 # 0.2), that of logit(zi) in the models with a constant zi, and for the others N(0,
 # sd = 2.5) per standard deviation of the covariate (those of INLA have an sd of 0.3
 # only).
@@ -21,7 +21,7 @@
 # means)
 pglmm_bayes_zi_setup <- function(ziformula, data, coef.init = NULL) {
   design <- pglmm_zi_design(ziformula, data)
-  A <- pglmm_x_cond(design$X)$A
+  A <- pglmm_bayes_x_basis(design$X)$A
   k <- ncol(design$X)
   has.offset <- any(design$offset != 0)
   if (k + has.offset > 10) {

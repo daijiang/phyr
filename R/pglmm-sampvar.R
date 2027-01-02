@@ -346,12 +346,18 @@ pglmm_heterogeneity <- function(x) {
   y <- x$Y - (if (is.null(x$offset)) 0 else x$offset)
   w <- 1 / v
   # P = W - W X (X' W X)^-1 X' W
-  w.X <- w * X
-  R <- if (p) chol(crossprod(X, w.X)) else NULL
-  A <- if (p) backsolve(R, t(w.X), transpose = TRUE) else matrix(0, 0, n) # R^-T X' W
-  trP <- sum(w) - sum(A^2)
-  Py <- w * y - (if (p) as.vector(w.X %*% backsolve(R, A %*% y)) else 0)
-  QE <- sum(y * Py)
+  # (from the weighted residuals, and with centred y and X: y' P y as a difference of sums of squares could be
+  # negative for a response far from zero)
+  x.scaling <- pglmm_x_cond(X)
+  if (!is.null(x.scaling$ones)) y <- y - mean(y)
+  if (p) {
+    qr.X <- qr(sqrt(w) * (X %*% x.scaling$A), tol = 0)
+    trP <- sum(w * (1 - rowSums(qr.Q(qr.X)^2)))
+    QE <- sum(qr.resid(qr.X, sqrt(w) * y)^2)
+  } else {
+    trP <- sum(w)
+    QE <- sum(w * y^2)
+  }
   var.typical <- (n - p) / trP
   # variance of each term for an average observation: its variance, times the
   # mean diagonal of its covariance matrix and the mean square of the

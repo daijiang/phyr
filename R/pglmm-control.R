@@ -134,17 +134,21 @@
 #'   effective way to speed up INLA. Any \code{control.compute} entries supplied here override the defaults
 #'   set by \code{posterior.sample} and \code{return.fitted.marginals}. The priors of the fixed effects
 #'   (\code{control.fixed}) are normal: flat for the intercept, and for each other column \eqn{x_j} of
-#'   the model matrix with a standard deviation of \eqn{100 s / sd(x_j)}, with \eqn{s} the standard deviation
+#'   the model matrix with a standard deviation of \eqn{100 s / sd(x_j)}, where \eqn{x_j} is the part of the
+#'   column that the columns before it do not explain (for the columns of a factor and its interactions, the main effects they contain), so that the priors do not depend on the zero or the units of the covariates, also
+#'   with interactions (e.g. \code{year * treatment}) and polynomials, and with \eqn{s} the standard deviation
 #'   of the response for gaussian models (its root mean square without an intercept) and 1 (the scale of the link function) for the other
 #'   families; this is flat compared with any plausible effect, whatever the units of the covariates,
 #'   but proper, so that marginal likelihoods of models with different fixed effects can be compared
 #'   (with the same priors of the random terms, see the value \code{logLik} of [pglmm()]).
-#'   INLA gets the covariates centred and scaled and the response of gaussian models centred, and the results are converted
+#'   INLA gets the covariates centred, scaled and orthogonal and the response of gaussian models centred, and the results are converted
 #'   back: INLA is not accurate for variables far from zero. They are not centred with a prior of the
 #'   intercept (\code{prec.intercept}), which is for all the covariates at zero, and given as they are with
 #'   \code{lincomb}, \code{control.lincomb}, \code{control.mode} or \code{selection}, with a warning if a
 #'   variable is far from zero.
-#'   \code{control.fixed = list(prec = , prec.intercept = )} sets other precisions
+#'   \code{control.fixed = list(prec = , prec.intercept = )} sets other precisions, those of the coefficients
+#'   themselves: with an interaction, those of the main effects are for the other covariate at zero, so that
+#'   covariates far from zero (e.g. years) should be centred before, \code{year - mean(year)}
 #'   (as in INLA: \code{prec} for all the fixed effects but the intercept, or a list with their names, e.g.
 #'   \code{prec = list(x = 1, default = 0.01)}; \code{mean} and \code{mean.intercept} are their means). For
 #'   zero-inflated models with \code{repulsion}, \code{control.inla = list(cmin = 0)} is set

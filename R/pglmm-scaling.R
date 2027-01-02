@@ -20,7 +20,10 @@
 # with b those of Xs, and log|X' V^-1 X| = log|Xs' V^-1 Xs| - 2 log|det A|.
 # Returns A, logdetA (log|det A|) and ones (the coefficients that make a
 # constant of one, X %*% ones = 1; NULL if none).
-pglmm_x_cond <- function(X) {
+# joint = TRUE: when these columns are still nearly dependent (e.g. x:f and f, for x
+# far from zero: centred apart, they remain almost parallel, and the standard error of the interaction
+# was 0 with a mean of x of 1e6 times its standard deviation), they are also made orthogonal.
+pglmm_x_cond <- function(X, joint = TRUE) {
   p <- ncol(X)
   A <- diag(p)
   if (p == 0 || nrow(X) < 2) return(list(A = A, logdetA = 0, ones = NULL))
@@ -37,7 +40,42 @@ pglmm_x_cond <- function(X) {
     if (center != 0) A[, j] <- A[, j] - ones * center / sd.x
     logdetA <- logdetA - log(sd.x)
   }
+  if (joint && p > 1) {
+    M <- pglmm_x_orthogonal(X %*% A, only.if.needed = TRUE)
+    if (!is.null(M)) {
+      A <- A %*% M
+      logdetA <- logdetA + sum(log(diag(M)))
+    }
+  }
   list(A = A, logdetA = logdetA, ones = ones)
+}
+
+# The upper triangular matrix M (with a positive diagonal) for which the columns of Xs M are orthogonal, with a root mean
+# square of one: each column minus its regression on those before it. NULL if the columns are
+# linearly dependent, or with only.if.needed, if they are far from it (a
+# condition number less than about 1000)
+pglmm_x_orthogonal <- function(Xs, only.if.needed = FALSE) {
+  n <- nrow(Xs)
+  p <- ncol(Xs)
+  if (n < p || !all(is.finite(Xs))) return(NULL)
+  if (only.if.needed && rcond(crossprod(Xs) / n) > 1e-6) return(NULL)
+  R <- qr.R(qr(Xs, tol = 0)) # (tol = 0: the columns are not reordered)
+  size <- sqrt(colSums(Xs^2))
+  if (any(abs(diag(R)) <= 1e-11 * size)) return(NULL)
+  M <- backsolve(R, diag(sign(diag(R)) * sqrt(n), p))
+  # (exact zeros for columns that were orthogonal)
+  M[abs(M) < 1e-13 * rep(apply(abs(M), 2, max), each = p)] <- 0
+  M
+}
+
+# Whether the columns of target are linear combinations of those of X (a value for each column), whatever the
+# origin of the variables: with a constant in X, compared with the variation of target around its mean
+pglmm_x_in_span <- function(target, X) {
+  scaling <- pglmm_x_cond(X)
+  raw.size <- sqrt(colSums(target^2))
+  if (!is.null(scaling$ones)) target <- sweep(target, 2, colMeans(target))
+  left <- if (ncol(X)) as.matrix(qr.resid(qr(X %*% scaling$A), target)) else target
+  sqrt(colSums(left^2)) <= 1e-6 * sqrt(colSums(target^2)) + 1e-12 * raw.size
 }
 
 # The coefficients with which the columns of X make a constant of one (NULL if

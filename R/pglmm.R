@@ -576,9 +576,9 @@
 #'   too low by about one unit per variance), with the terms that INLA leaves out. To compare models by it (Bayes
 #'   factors), give them all the same priors, e.g. \code{prior = "pc.prior", prior_mu = 3, prior_alpha = 0.01}: for gaussian models,
 #'   the default prior of the random terms depends on the fixed effects, through the residual
-#'   standard deviation of \code{lm()}. For gaussian models, the log-gamma priors of
-#'   precisions (that of the residual variance) are for the response divided by the power of ten closest to its
-#'   standard deviation, so that models of the same response can be compared: the value can differ by a
+#'   standard deviation of \code{lm()}. For gaussian models, the value is that with a flat prior of
+#'   the residual precision (with the density of INLA's log-gamma(1, 5e-5) prior for the response divided by the power
+#'   of ten closest to its standard deviation), so that models of the same response can be compared: it can differ by a
 #'   constant from that of \code{INLA::inla()}}
 #' \item{AIC}{the AIC calculated with \code{logLik} (\code{bayes = FALSE})}
 #' \item{BIC}{the BIC calculated with \code{logLik} (\code{bayes = FALSE})}

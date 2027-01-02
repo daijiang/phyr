@@ -312,3 +312,156 @@ test_that("marginaleffects: a warning for estimates with the random effects of M
   on.exit(options(marginaleffects_safe = NULL), add = TRUE)
   expect_no_warning(marginaleffects::predictions(m, newdata = d[1:3, ]), message = msg)
 })
+
+test_that("the columns given to INLA do not depend on the zero of the covariates", {
+  d <- scaling_data()
+  d$g <- factor(rep(c("u", "v"), each = nrow(d) / 2))
+  for (f in list(~ x + f, ~ x * f, ~ f * x + I(x^2), ~ x * f * g, ~ 0 + f + x, ~ 0 + f + f:x, ~ x * g, ~ poly(x, 2) * f)) {
+    X <- model.matrix(f, d)
+    s <- pglmm_bayes_x_basis(X)
+    Xs <- X %*% s$A
+    expect_gt(rcond(crossprod(Xs)), 1e-4)
+    expect_true(all(diag(s$A) > 0))
+    expect_equal(as.numeric(determinant(s$A)$modulus), sum(log(diag(s$A))))
+    # (the zeros are kept)
+    zeros <- colMeans(X == 0) > 0.5
+    expect_true(all(Xs[, zeros][X[, zeros] == 0] == 0))
+    for (x0 in c(2000, 1e5)) {
+      far <- model.matrix(f, transform(d, x = x + x0))
+      expect_equal(far %*% pglmm_bayes_x_basis(far)$A, Xs, tolerance = 1e-4, ignore_attr = TRUE)
+    }
+  }
+})
+
+test_that("bayes = TRUE: interactions and polynomials do not depend on the zero of the covariate", {
+  skip_if_no_inla()
+  skip_long_on_cran()
+  d <- scaling_data(1, 25, 10)
+  # (an interaction of 0.25 was 0.08 with years around 2000, from the default priors)
+  get <- function(f, d, family) {
+    m <- bfit(f, d, family)
+    j <- length(m$B)
+    set.seed(1)
+    draws <- pglmm_posterior_draws(m, 1000)[[j]]
+    list(last = c(m$B[[j]], m$B.se[[j]], m$B.ci[j, ]), fitted = unname(fitted(m)), logLik = m$logLik, draws = c(mean(draws), sd(draws)))
+  }
+  cases <- list(list(y ~ x * f + (1 | sp), "gaussian"), list(y ~ x + I(x^2) + (1 | sp), "gaussian"),
+                list(count ~ x * f + (1 | sp), "poisson"))
+  for (case in cases) {
+    ref <- get(case[[1]], d, case[[2]])
+    for (x0 in c(2000, 1e4)) expect_equal(get(case[[1]], transform(d, x = x + x0), case[[2]]), ref, tolerance = 1e-3)
+  }
+  ml <- qpglmm(y ~ x * f + (1 | sp), d, REML = TRUE)
+  m <- bfit(y ~ x * f + (1 | sp), transform(d, x = x + 2000))
+  expect_equal(m$B[5:6], ml$B[5:6, 1], tolerance = 0.03, ignore_attr = TRUE)
+  expect_equal(m$B.se[5:6], ml$B.se[5:6, 1], tolerance = 0.03, ignore_attr = TRUE)
+  # a covariate very far from zero, with the draws from the joint posterior (an error of solve())
+  a <- bfit(y ~ x + (1 | sp), d)
+  far <- transform(d, x = x + 1e8)
+  b <- bfit(y ~ x + (1 | sp), far)
+  set.seed(1)
+  pa <- predict(a, d[1:5, ], se.fit = TRUE, nsamp = 4000)
+  set.seed(1)
+  pb <- predict(b, far[1:5, ], se.fit = TRUE, nsamp = 4000)
+  expect_equal(pb, pa, tolerance = 0.03)
+})
+
+test_that("bayes = TRUE: the standard errors of the fixed effects are those of the joint posterior", {
+  skip_if_no_inla()
+  # correlated coefficients (no intercept): INLA's correlations are for one value of the variances, and its standard
+  # deviations for all of them (the first standard error was 25% too large)
+  set.seed(5)
+  d <- expand.grid(sp = paste0("t", 1:20), site = paste0("s", 1:8))
+  d$x <- rnorm(160, 3, 2)
+  d$z <- rnorm(160, -1, 0.5)
+  d$y <- 2.3 + 0.2 * d$x - 0.4 * d$z + rnorm(20, 0, 0.6)[d$sp] + rnorm(160)
+  m <- bfit(y ~ 0 + x + z + (1 | sp), d, prior = "pc.prior", prior_mu = 3, prior_alpha = 0.01)
+  ref <- INLA::inla(y ~ 0 + x + z + f(sp, model = "iid", hyper = list(prec = list(prior = "pc.prec", param = c(3, 0.01)))),
+                    data = d, num.threads = "1:1", control.fixed = list(prec = 1e-6))
+  ml <- qpglmm(y ~ 0 + x + z + (1 | sp), d, REML = TRUE)
+  expect_equal(unname(m$B.se / ml$B.se[, 1]), c(1, 1), tolerance = 0.06)
+  expect_equal(unname(m$B.se / ref$summary.fixed$sd), c(1, 1), tolerance = 0.01)
+  # the covariances: the mixture over the configurations, also of coefficients that are never together (the
+  # dummies of a factor)
+  for (f in list(y ~ 0 + f + x + (1 | sp), y ~ x * z + f + (1 | sp))) {
+    d$f <- factor(rep(c("a", "b", "c"), length.out = 160))
+    m <- bfit(f, d)
+    configs <- m$inla.model$misc$configs$config
+    w <- vapply(configs, function(cf) cf$log.posterior, 0)
+    w <- exp(w - max(w)) / sum(exp(w - max(w)))
+    at <- nrow(configs[[1]]$Q) + 1 - rev(seq_len(ncol(m$X)))
+    means <- vapply(configs, function(cf) cf$improved.mean[at], numeric(length(at)))
+    means <- means - as.vector(means %*% w)
+    V <- means %*% (w * t(means))
+    for (i in seq_along(w)) V <- V + w[i] * solve(as.matrix(Matrix::forceSymmetric(configs[[i]]$Q, "U")))[at, at]
+    expect_equal(unname(as.matrix(vcov(m))), V, tolerance = 0.005, ignore_attr = TRUE)
+  }
+  # predictions with correlation.matrix = FALSE: INLA still has to give the correlations
+  far <- transform(d, x = x + 1e4)
+  p <- lapply(c(TRUE, FALSE), function(keep) {
+    m <- bfit(y ~ x + (1 | sp), far, posterior.sample = FALSE, options = list(control.fixed = list(correlation.matrix = keep)))
+    set.seed(1)
+    predict(m, far[1:2, ], re.form = NA, se.fit = TRUE)$se.fit
+  })
+  expect_equal(p[[2]], p[[1]])
+  expect_lt(max(p[[1]]), 1)
+})
+
+test_that("bayes = TRUE: Bayes factors when the covariates explain nearly everything", {
+  skip_if_no_inla()
+  set.seed(10)
+  d <- data.frame(g = factor(rep(1:12, each = 5)))
+  Z <- qr.Q(qr(cbind(model.matrix(~ 0 + g, d), matrix(rnorm(180), 60))))[, 13:15] * sqrt(60)
+  d$x <- Z[, 1]
+  d$z <- Z[, 2]
+  d$y <- 500 * d$x + d$z + Z[, 3] + 3 * rnorm(12)[d$g]
+  ll <- function(f) bfit(f, d, prior = "pc.prior", prior_mu = 3, prior_alpha = 0.01)$logLik
+  # by integration over the two variances, with a flat prior of the residual precision (as the log-gamma prior
+  # with a small rate): 4.12. z has t = 6.9 (lme4)
+  Y <- d$y - mean(d$y)
+  between <- sum(ave(Y, d$g)^2)
+  prior.var <- 100^2 * mean(Y^2)
+  evidence <- function(p, h = 0.05) {
+    a <- seq(-12, 5, h)
+    rate <- -log(0.01) / 3
+    L <- vapply(seq(-6, 5, h), function(t) {
+      v <- exp(-t)
+      w <- v + 5 * exp(2 * a)
+      u <- v + 60 * prior.var
+      -0.5 * (11 * log(w) + (48 - p) * log(v) + p * log(u) + between / w + (3 - p) * 60 / v + (500^2 + p - 1) * 60 / u) +
+        a - rate * exp(a) + t
+    }, a)
+    max(L) + log(sum(exp(L - max(L))))
+  }
+  exact <- evidence(2) - evidence(1)
+  expect_equal(exact, 4.12, tolerance = 0.01)
+  expect_lt(abs(ll(y ~ x + z + (1 | g)) - ll(y ~ x + (1 | g)) - exact), 1)
+})
+
+test_that("bayes = TRUE: nested phylogenetic terms at a new site", {
+  skip_if_no_inla()
+  set.seed(17)
+  tree <- ape::rtree(15)
+  V <- ape::vcv(tree)
+  d <- expand.grid(sp = tree$tip.label, site = 1:10)
+  d$y <- as.vector(t(chol(V)) %*% matrix(rnorm(150), 15)) + rnorm(150, sd = 0.1)
+  new <- data.frame(sp = c("t1", "t2", "t1", "t3"), site = c(11, 11, 11, 12))
+  for (method in c("precision", "flow")) {
+    m <- bfit(y ~ 1 + (1 | sp__@site), d, cov_ranef = list(sp = tree), sparse_method = method)
+    expect_error(predict(m, new, se.fit = TRUE), "not in the data")
+    expect_error(simulate(m, 2, newdata = new), "not in the data")
+    set.seed(1)
+    p <- predict(m, new, se.fit = TRUE, allow.new.levels = TRUE, nsamp = 4000)
+    ml <- qpglmm(y ~ 1 + (1 | sp__@site), d, cov_ranef = list(sp = tree), REML = TRUE)
+    expect_equal(p$se.fit, predict(ml, new, se.fit = TRUE, allow.new.levels = TRUE)$se.fit, tolerance = 0.1)
+    s <- as.matrix(simulate(m, 4000, seed = 1, newdata = new, allow.new.levels = TRUE))
+    expect_false(anyNA(s))
+    # rows 1 and 3 are the same species and site; species of another site are independent
+    R <- cor(t(s))
+    s2 <- VarCorr(m)$Variance
+    own <- s2[1] * m$scale_factors[[1]] / mean(diag(V))
+    total <- own * diag(V)[c("t1", "t2", "t1", "t3")] + s2[2]
+    expected <- own * c(V["t1", "t1"], V["t1", "t2"], 0) / sqrt(total[1] * total[c(3, 2, 4)])
+    expect_equal(R[1, c(3, 2, 4)], unname(expected), tolerance = 0.1, ignore_attr = TRUE)
+  }
+})

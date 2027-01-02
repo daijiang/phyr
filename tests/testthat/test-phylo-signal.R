@@ -95,7 +95,7 @@ test_that("the maximum of the likelihood is found very close to the maximum lamb
   set.seed(1)
   noise <- rnorm(30, 0, 0.5)
   noise[closest] <- noise[closest[1]]
-  fit <- phylo_signal(x + noise, tr)
+  expect_warning(fit <- phylo_signal(x + noise, tr), "no maximum")
   expect_true(is.finite(fit$logL))
   expect_lt(fit$lambda, 0.999)
 })
@@ -526,8 +526,10 @@ test_that("a narrow maximum next to the largest lambda is found when another one
   expect_equal(phylo_signal(rev(x), tr)$logL, fit$logL)
   # the same value: the likelihood has no limit there, and the other maximum is used
   x[10] <- x[9]
-  expect_lt(phylo_signal(x, tr)$lambda, 0.9)
-  expect_equal(phylo_signal(rev(x), tr)$logL, phylo_signal(x, tr)$logL)
+  expect_warning(fit <- phylo_signal(x, tr), "no maximum.*local maximum, and lambda is not tested")
+  expect_lt(fit$lambda, 0.9)
+  expect_true(is.na(fit$P))
+  expect_equal(suppressWarnings(phylo_signal(rev(x), tr))$logL, fit$logL)
   # (a warning if there is no other maximum)
   set.seed(4)
   y <- ape::rTraitCont(tr)
@@ -549,4 +551,21 @@ test_that("repeated names of se are an error, and large values with variation ar
   expect_error(phylo_signal(x, tr, se = c(a = 0.1, a = 50, b = 0.2, c = 0.3, d = 0.4)), "more than one value")
   expect_equal(phylo_signal(x + 1e13, tr, method = "K")$K, phylo_signal(x, tr, method = "K")$K, tolerance = 1e-2)
   expect_error(phylo_signal(0 * x + 1e13, tr), "same value")
+})
+
+test_that("closest species with the same value: no maximum, also with errors of other species", {
+  tr <- ape::read.tree(text = "((a:1,b:1):1,(c:1,d:1):1);")
+  # (P was 1.4e-5)
+  for (x.se in list(list(c(a = 0, b = 0, c = 1, d = 2), c(a = 0, b = 0, c = 0, d = 0.5)))) {
+    expect_warning(fit <- phylo_signal(x.se[[1]], tr, se = x.se[[2]]), "no maximum")
+    expect_true(is.na(fit$P) && is.na(fit$LR))
+  }
+  # a third species of the node with an error, and nodes joined by a branch of length zero
+  tied <- function(text, x, se) ps_prepare(x, ape::read.tree(text = text), se)$tied
+  expect_true(tied("((a:1,b:1,e:1):1,(c:1,d:1):1);", c(a = 0, b = 0, e = 3, c = 1, d = 2), c(a = 0, b = 0, e = 0.2, c = 0.1, d = 0.5)))
+  expect_true(tied("(((a:1,b:1):0,e:1):1,(c:1,d:1):1);", c(a = 0, b = 1, e = 0, c = 1, d = 2), c(a = 0, b = 0.2, e = 0, c = 0.1, d = 0.5)))
+  # not when two others without errors differ, or without a pair
+  expect_false(tied("((a:1,b:1):1,(c:1,d:1):1);", c(a = 0, b = 0, c = 1, d = 2), c(a = 0, b = 0, c = 0, d = 0)))
+  expect_false(tied("(((a:1,b:1):0,e:1):1,(c:1,d:1):1);", c(a = 0, b = 0, e = 1, c = 1, d = 2), c(a = 0, b = 0, e = 0, c = 0.1, d = 0.5)))
+  expect_false(tied("((a:1,b:1):1,(c:1,d:1):1);", c(a = 0, b = 0, c = 1, d = 2), c(a = 0, b = 0.1, c = 0, d = 0.5)))
 })

@@ -55,10 +55,10 @@
 #' highest local maximum, and the test of lambda is not done (\code{logL0}, \code{LR} and
 #' \code{P} are \code{NA}).
 #'
-#' Without \code{se}, there is no maximum either when the closest species of an ultrametric
-#' tree have the same value: the likelihood increases without limit as \eqn{\lambda} goes to
-#' its largest value. The highest local maximum below it is used; if there is none, a warning
-#' says so, and the results are those of a lambda close to the largest one.
+#' There is no maximum either when the closest species of an ultrametric tree (those of its deepest nodes) have
+#' the same value, without a standard error (species of these nodes with a standard error do not matter): the likelihood increases without limit as \eqn{\lambda} goes to
+#' its largest value. A warning says so, the estimates are those of the highest local maximum below it (if there is
+#' none, of a lambda close to the largest one), and lambda is not tested.
 #'
 #' The P-value for lambda is that of a chi-square distribution with one degree of
 #' freedom, as in \code{phytools::phylosig()}. As lambda = 0 is at the limit of
@@ -330,14 +330,25 @@ ps_prepare <- function(x, phy, se) {
 
 # Whether the likelihood increases without limit as lambda goes to its largest value: the
 # covariance matrix is then singular, with zero variance for the contrasts of the closest
-# species, those of the deepest nodes. This is so when they have the same value, without
-# measurement error; otherwise, the likelihood goes to zero.
+# species without measurement error, those below the same deepest node. This is so when the species of
+# each of these nodes have the same value (and at least one has two or more); otherwise, the likelihood
+# goes to zero. Species with a measurement error do not matter: their variances do not go to zero.
 ps_tied <- function(phy, dep, max_inner, y, se2) {
   n <- length(phy$tip.label)
-  deepest <- n + which(dep[-(1:n)] >= max_inner * (1 - 1e-12))
-  all(vapply(split(phy$edge[, 2], phy$edge[, 1])[as.character(deepest)], function(tips) {
-    all(tips <= n) && all(se2[tips] == 0) && all(y[tips] == y[tips[1]])
-  }, TRUE))
+  is.deepest <- c(rep(FALSE, n), dep[-(1:n)] >= max_inner * (1 - 1e-12))
+  parent <- integer(length(dep))
+  parent[phy$edge[, 2]] <- phy$edge[, 1]
+  # (deepest nodes joined by branches of length zero: the same one)
+  group <- parent[seq_len(n)]
+  repeat {
+    up <- parent[group]
+    higher <- up > 0 & is.deepest[group] & is.deepest[pmax(up, 1)]
+    if (!any(higher)) break
+    group[higher] <- up[higher]
+  }
+  exact <- is.deepest[group] & se2 == 0
+  values <- split(y[exact], group[exact])
+  any(lengths(values) > 1) && all(vapply(values, function(v) all(v == v[1]), TRUE))
 }
 
 # Values whose relative difference is at most this are the same, up to the rounding
@@ -481,16 +492,16 @@ ps_lambda <- function(pr, test) {
   # (a flat likelihood is one peak)
   if (length(peaks) > 1) peaks <- peaks[c(TRUE, diff(peaks) > 1 | diff(grid.ll[peaks]) != 0)]
   if (pr$tied) {
+    # (no maximum: the estimates are those of a local one, if any, and lambda is not tested, as with ps_unbounded())
     peaks <- setdiff(peaks, k)
     if (length(peaks)) {
       best.value <- max(grid.ll[peaks])
       lambda <- grid.values[peaks[which.max(grid.ll[peaks])]]
-    } else {
-      phyr_warn("The likelihood has no maximum: it increases without limit as lambda goes to its largest value, ",
-                signif(pr$max_lambda, 6), ", because the closest species have the same value, without ",
-                "measurement error. The log-likelihood and the test are those of a lambda close to it. Give ",
-                "the standard errors of the values (se), if they are known.")
     }
+    phyr_warn("The likelihood has no maximum: it increases without limit as lambda goes to its largest value, ",
+              signif(pr$max_lambda, 6), ", because the closest species have the same value, without ",
+              "measurement error. The estimates are those of a ", if (length(peaks)) "local maximum" else "lambda close to it",
+              ", and lambda is not tested. Give the standard errors of these values (se), if they are known.")
   }
   for (i in peaks) {
     fit <- minimize(function(l) prof(l)[1], grid.values[c(max(i - 1, 1), min(i + 1, k))], 1e-10)
@@ -528,7 +539,7 @@ ps_lambda <- function(pr, test) {
   out <- list(lambda = lambda, sig2 = best[2], logL = best[1])
   if (test) {
     out$logL0 <- grid.ll[1]
-    if (pr$unbounded) out$logL0 <- NA_real_
+    if (pr$unbounded || pr$tied) out$logL0 <- NA_real_
     out$LR <- max(2 * (out$logL - out$logL0), 0)
     out$P <- stats::pchisq(out$LR, df = 1, lower.tail = FALSE)
   }

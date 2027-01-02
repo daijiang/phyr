@@ -460,7 +460,12 @@ pglmm_bayes_in_units <- function(bayes_options) {
 # of shape) those given to INLA. As s depends on the fixed effects, the marginal likelihoods of
 # two models could differ by log(100) from this alone: they are those with the
 # priors for the response divided by the power of ten closest to its standard deviation, the
-# same for all the models of a response, and for all its units
+# same for all the models of a response, and for all its units.
+# Only the density is converted, not the exponential part of the log-gamma prior, exp(-5e-5 tau), for tau the precision given
+# to INLA (about 1: a factor of one). The marginal likelihood is then that with a flat prior of the residual precision, with
+# the same density for all the models. With the exponential part of the response divided by reference, the prior
+# expects a residual variance of about 1e-4 reference^2, which is informative, and wrong, when the
+# covariates explain nearly everything (the Bayes factor of a covariate with t = 7 was then against it)
 pglmm_bayes_mlik_shift <- function(out, Y, s) {
   reference <- 10^round(log10(stats::sd(Y, na.rm = TRUE)))
   if (!is.finite(reference) || reference <= 0) return(0)
@@ -937,7 +942,8 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
   fixed.prec <- pglmm_bayes_fixed_prec(X, Y, base_family, if (is.null(offset.values)) 0 else as.numeric(offset.values))
   names(fixed.prec) <- paste0("inla_X", seq_len(p))
   ctrl.fixed <- pglmm_bayes_control_fixed(argus$control.fixed, X, fixed.prec)
-  if (is.null(ctrl.fixed[["correlation.matrix", exact = TRUE]])) ctrl.fixed$correlation.matrix <- TRUE
+  # (needed for the standard errors of combinations of fixed effects, e.g. predictions)
+  ctrl.fixed$correlation.matrix <- TRUE
   argus$control.fixed <- ctrl.fixed
 
   if (is.null(argus$control.compute$dic)) {
@@ -1165,8 +1171,15 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
 # of the covariates (INLA's default precision of 0.001, a sd of 31.6, shrank
 # the effects of covariates with small units, e.g. 500000 to 0.4), but
 # proper, so that the marginal likelihoods of models with different fixed
-# effects can be compared
+# effects can be compared. Without priors given by the user, they are those of the columns made
+# orthogonal, see pglmm_bayes_x_basis()
 pglmm_bayes_fixed_prec <- function(X, Y, family, offset.values = 0) {
+  sd.x <- apply(X, 2, stats::sd, na.rm = TRUE)
+  stats::setNames(ifelse(sd.x > 0, sd.x^2 * pglmm_bayes_unit_prec(X, Y, family, offset.values), 0), colnames(X))
+}
+
+# That of a column with a standard deviation of one, 1 / (100 s)^2
+pglmm_bayes_unit_prec <- function(X, Y, family, offset.values = 0) {
   s <- 1
   if (family == "gaussian") {
     y <- as.numeric(Y) - offset.values
@@ -1174,8 +1187,7 @@ pglmm_bayes_fixed_prec <- function(X, Y, family, offset.values = 0) {
     s <- sqrt(mean((y - if (constant) mean(y, na.rm = TRUE) else 0)^2, na.rm = TRUE))
   }
   if (!is.finite(s) || s <= 0) s <- 1
-  sd.x <- apply(X, 2, stats::sd, na.rm = TRUE)
-  stats::setNames(ifelse(sd.x > 0, (sd.x / (100 * s))^2, 0), colnames(X))
+  1 / (100 * s)^2
 }
 
 # control.fixed of INLA from that of bayes_options (given), for the columns of X, which are the
