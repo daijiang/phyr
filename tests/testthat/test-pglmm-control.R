@@ -30,7 +30,7 @@ test_that("the settings can be given by control or directly, with the same fit",
 
 test_that("pglmm_fit() gets all the settings of pglmm_control()", {
   args <- phyr:::pglmm_control_args(pglmm_control())
-  expect_true(all(names(args) %in% names(formals(phyr:::pglmm_fit))))
+  expect_true(all(names(args) %in% names(formals(phyr:::pglmm_fit_model))))
   expect_false(args$reltol.given)
   expect_false(args$ML.init.given)
   args <- phyr:::pglmm_control_args(pglmm_control(reltol = 1e-6, ML.init = FALSE))

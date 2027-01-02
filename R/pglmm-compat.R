@@ -313,6 +313,13 @@ pglmm_marginaleffects_zi <- function(model) {
     return(list(coef = coefs, cov = V))
   }
   zi.coefs <- pglmm_zi_coefs(model)
+  estimable <- model$zi.estimable
+  if (!is.null(estimable)) {
+    # (separation in a hurdle model: a large variance in the directions that the data do not determine, which does
+    # not change that of the predictions that they determine)
+    zi.coefs$cov <- estimable$cov + 1e4 * tcrossprod(estimable$null)
+    model$zi.Bcov <- matrix(0, length(model$B), length(zi.coefs$coef))
+  }
   if (is.null(zi.coefs) || is.null(model$zi.Bcov) || anyNA(zi.coefs$cov) || anyNA(model$zi.Bcov)) return(NULL)
   coefs <- stats::setNames(as.numeric(zi.coefs$coef), paste0("zi~", names(zi.coefs$coef)))
   parameter.names <- c(pglmm_coef_names(model), names(coefs))

@@ -393,13 +393,19 @@ pglmm_engine_laplace <- function(model) {
     zi.coef <- stats::setNames(as.vector(zi.scaling$A %*% phi[idx.zi]), colnames(zi.design$X))
     zi.cov <- if (is.null(fit$zi.cov)) matrix(NA_real_, lap$nzi, lap$nzi) else pglmm_x_unscale_cov(zi.scaling$A, fit$zi.cov)
     dimnames(zi.cov) <- list(names(zi.coef), names(zi.coef))
-    if (model$family == "hurdle.Gamma") {
-      # (the estimates only show where the optimizer stopped: no standard errors)
-      separated <- pglmm_hurdle_separation(Y == 0, zi.design$X, zi.design$offset)
-      if (length(separated)) zi.cov[separated, ] <- zi.cov[, separated] <- NA_real_
+    zi.prob <- unname(stats::plogis(as.vector(zi.design$X %*% zi.coef) + zi.design$offset))
+    if (model$family == "hurdle.Gamma" && !is.null(separated <- pglmm_hurdle_separation(as.vector(Y) == 0, zi.design$X))) {
+      # (the estimates only show where the optimizer stopped: no standard errors, but predictions can have
+      # them, pglmm_zi_var())
+      prior.weights <- if (is.null(model.data$prior.weights)) 1 else model.data$prior.weights
+      results$zi.estimable <- pglmm_hurdle_estimable(zi.design$X, separated, prior.weights * zi.prob * (1 - zi.prob))
+      bad <- rowSums(results$zi.estimable$null != 0) > 0
+      zi.cov[] <- results$zi.estimable$cov
+      zi.cov[bad, ] <- zi.cov[, bad] <- NA_real_
+      pglmm_hurdle_warn(names(zi.coef)[bad])
     }
     zi <- list(
-      zi = unname(stats::plogis(as.vector(zi.design$X %*% zi.coef) + zi.design$offset)), zi.coef = zi.coef,
+      zi = zi.prob, zi.coef = zi.coef,
       zi.cov = zi.cov, zi.se = sqrt(diag(zi.cov)), ziformula = model$ziformula,
       zi.terms = zi.design$terms, zi.xlevels = zi.design$xlevels, zi.contrasts = zi.design$contrasts
     )
@@ -935,17 +941,18 @@ pglmm_tweedie_warn_power <- function(x) {
   }
 }
 
-# The coefficients of the ziformula of a hurdle model without finite estimates (complete separation), with a
-# warning. zero: whether each response is zero, whose logistic regression on Z (with an offset) is a model of its own.
-# With separation, each step of Newton's method moves the linear predictor of the separated observations by
-# about 1, without end; without it, the steps go to zero.
-pglmm_hurdle_separation <- function(zero, Z, offset) {
+# The rows of Z separated by a linear combination of its columns in a hurdle model (complete or quasi-complete
+# separation): all zeros where it is positive, and no zeros where it is negative. NULL without separation. zero:
+# whether each response is zero, whose logistic regression on Z is a model of its own. Separation depends on
+# Z and zero only, not on the offset of the ziformula or the weights. With separation, each step of Newton's
+# method moves the linear predictor of the separated rows by about 1 or more, without end; without it, the steps
+# go to zero. The last step is the linear combination, which is checked.
+pglmm_hurdle_separation <- function(zero, Z) {
   scale <- pmax(sqrt(colMeans(Z^2)), 1e-300)
   X <- sweep(Z, 2, scale, "/")
   beta <- rep(0, ncol(Z))
   loglik <- function(eta) sum(stats::plogis(ifelse(zero, eta, -eta), log.p = TRUE))
-  eta <- offset
-  move <- beta
+  eta <- rep(0, nrow(Z))
   for (i in seq_len(25)) {
     p <- stats::plogis(eta)
     root <- sqrt(pmax(p * stats::plogis(-eta), 1e-14))
@@ -953,20 +960,49 @@ pglmm_hurdle_separation <- function(zero, Z, offset) {
     move[is.na(move)] <- 0
     # (never to a lower likelihood)
     size <- 1
-    while (size > 1e-6 && !isTRUE(loglik(offset + as.vector(X %*% (beta + size * move))) >= loglik(eta) - 1e-8)) size <- size / 2
-    move <- size * move
-    beta <- beta + move
-    eta <- offset + as.vector(X %*% beta)
-    if (max(abs(X %*% move)) < 1e-6) return(character(0))
+    while (size > 1e-6 && !isTRUE(loglik(as.vector(X %*% (beta + size * move))) >= loglik(eta) - 1e-8)) size <- size / 2
+    beta <- beta + size * move
+    eta <- as.vector(X %*% beta)
+    step <- size * as.vector(X %*% move)
+    if (max(abs(step)) < 1e-6) return(NULL)
   }
-  if (max(abs(X %*% move)) < 0.1) return(character(0))
-  bad <- colnames(Z)[abs(move) > 0.01]
-  phyr_warn(check = "zero inflation", terms = bad, "The zeros of the response are predicted perfectly by ziformula for some observations (complete separation: e.g. a ",
-            "level of a factor, or the values of a covariate above a limit, with only zeros or without zeros). The coefficients ",
+  separated <- abs(step) > 0.1
+  # (steps in the wrong direction: the iterations did not converge, which is not separation)
+  if (!any(separated) || any(ifelse(zero, step, -step) < -0.01)) return(NULL)
+  separated
+}
+
+# What the data determine about the coefficients of the ziformula of a hurdle model with separated rows: these have the
+# probabilities 0 and 1 in the limit, and no information. From the other rows (Z, with the weights w of the logistic regression):
+# cov, the covariance matrix of the coefficients, for the linear combinations of the rows of these Z, and null, the directions
+# that they do not determine (one per column; a linear combination z is determined if z' null = 0)
+pglmm_hurdle_estimable <- function(Z, separated, w) {
+  scale <- pmax(sqrt(colMeans(Z^2)), 1e-300)
+  X <- sweep(Z, 2, scale, "/")[!separated, , drop = FALSE]
+  k <- ncol(Z)
+  basis <- diag(k)
+  rank <- 0
+  if (nrow(X)) {
+    s <- svd(X, nu = 0, nv = k)
+    rank <- sum(s$d > 1e-8 * max(s$d, 1e-300))
+    basis <- s$v
+  }
+  known <- basis[, seq_len(rank), drop = FALSE]
+  cov <- matrix(0, k, k)
+  if (rank) cov <- known %*% solve(crossprod(sqrt(w[!separated]) * (X %*% known))) %*% t(known)
+  null <- basis[, seq_len(k) > rank, drop = FALSE] / scale
+  null[abs(null * scale) < 1e-10] <- 0
+  dimnames(null) <- list(colnames(Z), NULL)
+  list(cov = structure(cov / outer(scale, scale), dimnames = list(colnames(Z), colnames(Z))), null = null)
+}
+
+# The warning about the coefficients (bad) without finite estimates
+pglmm_hurdle_warn <- function(bad) {
+  phyr_warn(check = "zero inflation", terms = bad, "The zeros of the response are predicted perfectly by ziformula for some observations (complete or quasi-complete ",
+            "separation: e.g. a level of a factor, or the values of a covariate above a limit, with only zeros or without zeros). The coefficients ",
             paste(bad, collapse = ", "), " of ziformula have no finite estimates: their values only show where the ",
             "optimizer stopped, and they have no standard errors. The estimates of the positive values are not affected. Simplify ",
             "ziformula, or use bayes = TRUE, whose priors keep them finite.")
-  bad
 }
 
 # The model matrix of a ziformula for the rows of data (those of the fit), with

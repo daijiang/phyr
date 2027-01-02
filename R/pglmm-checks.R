@@ -395,7 +395,7 @@ pglmm_check_response <- function(y, family = NULL, data = NULL, bayes = FALSE) {
   # TRUE, which needs counts)
   if (identical(family, "poisson") && !bayes && is.numeric(y) && all(is.finite(y)) && all(y >= 0) &&
       any(abs(y - round(y)) > 1e-7)) {
-    phyr_warn('The response of family = "poisson" has non-integer values: the log-likelihood ',
+    phyr_warn(check = "likelihood", 'The response of family = "poisson" has non-integer values: the log-likelihood ',
               "(and AIC) is not that of counts.")
   }
   invisible(NULL)

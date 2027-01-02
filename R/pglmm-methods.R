@@ -1611,6 +1611,12 @@ pglmm_print_nobs <- function(x, label = "Number of observations", groups = TRUE)
       "\n", sep = "")
 }
 
+# The observations of a fit with information about the fixed effects and the random terms: all, or the
+# positive values in hurdle models
+pglmm_positive_part <- function(x) {
+  if (x$family == "hurdle.Gamma") as.vector(x$Y) > 0 else rep(TRUE, nrow(x$X))
+}
+
 # The grouping variables with few levels of a fit by maximum likelihood, whose
 # variances are then too small (named numbers of levels; empty for REML fits
 # and bayes = TRUE). In simulations, the variances were over 10% smaller than
@@ -1620,17 +1626,21 @@ pglmm_print_nobs <- function(x, label = "Number of observations", groups = TRUE)
 # not considered.
 pglmm_few_levels <- function(x) {
   if (pglmm_is_bayes(x) || isTRUE(x$REML)) return(integer(0))
+  # (the random terms of hurdle models are for the positive values)
+  used <- pglmm_positive_part(x)
   if (inherits(x, "pglmm_compare")) {
-    n.species <- nobs(x)
+    n.species <- sum(used)
     return(if (n.species < 100) c(species = n.species) else integer(0))
   }
   autocorrelated <- names(c(x$spatial$range, x$spatial$rho))
   few <- integer(0)
+  rows <- pglmm_kept_rows(x)
+  rows <- if (is.null(rows)) seq_len(NROW(x$data)) else rows[used]
   for (term.name in names(x$re_terms)) {
     re.term <- x$re_terms[[term.name]]
     group <- re.term$group
     if (length(group) != 1 || group %nin% names(x$data)) next
-    n.levels <- length(unique(stats::na.omit(x$data[[group]])))
+    n.levels <- length(unique(stats::na.omit(x$data[[group]][rows])))
     limit <- if (isTRUE(re.term$phy) && term.name %nin% autocorrelated) 30 else 10
     if (n.levels < limit) few[group] <- n.levels
   }
@@ -1885,6 +1895,10 @@ pglmm_zero_terms <- function(x, tol = 1e-4) {
     scale.terms <- x$scale_factors[names(sd.terms)]
     ok <- is.finite(scale.terms) & scale.terms > 0
     scale.factors[ok] <- scale.terms[ok]
+    # (dense code: times the mean square of the covariate of random slopes, as pglmm_sparse_sf())
+    covariate <- lapply(x$random.effects[names(sd.terms)], function(z) if (is.list(z)) z[[1]])
+    slope <- vapply(covariate, function(v) is.numeric(v) && is.null(dim(v)) && length(v) > 1, TRUE)
+    scale.factors[slope] <- scale.factors[slope] * vapply(covariate[slope], pglmm_rms, 1)^2
   }
   # (sparse code: those of the optimizer, with the units of the covariates of
   # random slopes, see pglmm_sparse_sf())

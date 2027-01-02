@@ -216,3 +216,91 @@ test_that("hurdle.Gamma: complete separation in ziformula", {
   expect_equal(m$zi.coef, coef(logistic), tolerance = 1e-3, ignore_attr = TRUE)
   expect_equal(m$zi.se[2], sqrt(diag(vcov(logistic)))[2], tolerance = 1e-2, ignore_attr = TRUE)
 })
+
+test_that("hurdle.Gamma: with separation in some groups, the intervals of the others are those of a fit to them", {
+  set.seed(1)
+  d <- data.frame(g = factor(rep(1:20, each = 20)), x = rnorm(400), z = rep(0:1, 200))
+  d$y <- ifelse(d$z == 1 | runif(400) < 0.45, 0, rgamma(400, 100, 100 / exp(0.3 * d$x + rnorm(20, sd = 0.05)[d$g])))
+  d$h <- factor(ifelse(d$z == 1, "a", ifelse(d$x > 0, "b", "c"))) # (only zeros in the reference level)
+  d$w <- rep(1:2, each = 2)
+  at <- data.frame(x = c(0, 0.5), z = 0, h = c("c", "b"))
+  get <- function(m, type, newdata = at, ...) predict(m, newdata, type = type, re.form = NA, se.fit = TRUE, interval = "confidence", ...)
+  for (zi in list(~ z, ~ I(1 - z), ~ h)) {
+    m <- qpglmm(y ~ x + (1 | g), d, "hurdle.Gamma", ziformula = zi)
+    part <- qpglmm(y ~ x + (1 | g), subset(d, z == 0), "hurdle.Gamma", ziformula = if (identical(zi, ~ h)) ~ h else ~ 1)
+    for (type in c("response", "zprob", "zlink", "conditional")) {
+      expect_equal(expect_no_warning(get(m, type)), get(part, type), tolerance = 1e-4, info = paste(deparse(zi), type))
+    }
+    # both groups at once: NA for the one without an estimate, with a warning
+    both <- rbind(at, data.frame(x = 0, z = 1, h = "a"))
+    for (type in c("response", "zprob", "zlink")) {
+      expect_warning(r <- get(m, type, both), "1 of the 3 predictions")
+      expect_equal(r$se.fit[1:2], get(m, type)$se.fit)
+      expect_identical(unname(is.na(r$se.fit)), c(FALSE, FALSE, TRUE))
+      expect_identical(unname(is.na(r$fit[3, ])), c(FALSE, TRUE, TRUE))
+    }
+    expect_false(anyNA(unlist(expect_no_warning(get(m, "conditional", both)))))
+    expect_no_warning(predict(m, both, type = "zprob", re.form = NA))
+  }
+  # (the random effects, and prior weights)
+  m <- qpglmm(y ~ x + (1 | g), d, "hurdle.Gamma", ziformula = ~ z, weights = w)
+  part <- qpglmm(y ~ x + (1 | g), subset(d, z == 0), "hurdle.Gamma", weights = w)
+  at$g <- c("1", "7")
+  for (re in list(NA, NULL)) {
+    expect_equal(predict(m, at, type = "response", re.form = re, se.fit = TRUE)$se.fit,
+                 predict(part, at, type = "response", re.form = re, se.fit = TRUE)$se.fit, tolerance = 1e-3)
+  }
+  skip_if_not_installed("marginaleffects")
+  old <- options(marginaleffects_model_classes = "communityPGLMM")
+  on.exit(options(old))
+  expect_equal(marginaleffects::predictions(m, newdata = at, re.form = NA)$std.error,
+               marginaleffects::predictions(part, newdata = at, re.form = NA)$std.error, tolerance = 1e-3)
+})
+
+test_that("hurdle.Gamma: separation does not depend on the offset of ziformula", {
+  set.seed(3)
+  d <- data.frame(g = factor(rep(1:20, each = 10)), x = rnorm(200))
+  positive <- rgamma(200, 3, 3 / exp(0.3 * d$x + rnorm(20, sd = 0.5)[d$g]))
+  d$overlap <- ifelse(runif(200) < 0.45, 0, positive)
+  d$separated <- ifelse(d$x > 0.3, 0, positive)
+  # (quasi-complete: both at the limit, x = 0)
+  d$x0 <- round(d$x)
+  d$quasi <- ifelse(d$x0 > 0 | d$x0 == 0 & runif(200) < 0.5, 0, positive)
+  Z <- cbind(1, d$x)
+  Z0 <- cbind(1, d$x0)
+  expect_null(phyr:::pglmm_hurdle_separation(d$overlap == 0, Z))
+  expect_true(all(phyr:::pglmm_hurdle_separation(d$separated == 0, Z)))
+  expect_identical(phyr:::pglmm_hurdle_separation(d$quasi == 0, Z0), d$x0 != 0)
+  logistic <- glm(overlap == 0 ~ x, binomial, d)
+  for (k in c(0, 20, -20)) {
+    d$o <- k
+    m <- expect_no_warning(suppressMessages(pglmm(overlap ~ x + (1 | g), d, "hurdle.Gamma", ziformula = ~ x + offset(o))))
+    expect_equal(m$zi.coef + c(k, 0), coef(logistic), tolerance = 1e-4, ignore_attr = TRUE)
+    expect_equal(m$zi.se, sqrt(diag(vcov(logistic))), tolerance = 1e-4, ignore_attr = TRUE)
+    expect_warning(pglmm(separated ~ x + (1 | g), d, "hurdle.Gamma", ziformula = ~ x + offset(o)), "complete separation")
+  }
+  # (quasi-complete: the probability at the limit has an estimate)
+  m <- qpglmm(quasi ~ x + (1 | g), d, "hurdle.Gamma", ziformula = ~ x0)
+  at.limit <- glm(quasi == 0 ~ 1, binomial, subset(d, x0 == 0))
+  expect_equal(predict(m, data.frame(x = 0, x0 = 0), type = "zlink", re.form = NA, se.fit = TRUE)$se.fit, sqrt(vcov(at.limit)[1]),
+               tolerance = 1e-3, ignore_attr = TRUE)
+})
+
+test_that("tweedie, bayes = TRUE: the dispersion and the power both fixed, also if their estimates are at a limit", {
+  skip_if_no_inla()
+  set.seed(1)
+  g <- factor(rep(1:20, length.out = 200))
+  x <- rnorm(200)
+  mu <- exp(0.3 + 0.4 * x + rnorm(20, sd = 0.5)[g])
+  d <- data.frame(x, g, y = rgamma(200, 3, rate = 3 / mu))
+  fixed <- function(value) list(fixed = TRUE, initial = value)
+  get <- function(...) qpglmm(y ~ x + (1 | g), d, "tweedie", bayes = TRUE, bayes_options = list(control.family = list(hyper = list(...))))
+  b <- get(p = fixed(0), dispersion = fixed(log(0.5)))
+  expect_equal(c(b$power, b$phi), c(1.5, 0.5))
+  expect_equal(unlist(c(b$power.ci, b$phi.ci)), c(1.5, 1.5, 0.5, 0.5), ignore_attr = TRUE)
+  expect_equal(c(b$DIC, b$WAIC), c(b$inla.model$dic$dic, b$inla.model$waic$waic))
+  expect_error(get(), "power of the Tweedie distribution is at 2")
+  expect_error(get(dispersion = fixed(0)), "power of the Tweedie distribution is at 2")
+  expect_error(get(p = list(fixed = TRUE), dispersion = fixed(0)), "needs its value")
+  expect_error(get(p = fixed(Inf), dispersion = fixed(0)), "needs its value")
+})

@@ -2,11 +2,11 @@
 #
 # The warnings about the fit are given where the problem is found, with what was checked and the terms
 # concerned (the arguments check and terms of phyr_warn()). pglmm_fit() keeps them in the fitted model
-# (fit_warnings, only if there are any, also under suppressWarnings()), so that pglmm_diagnose() reports the same
+# (fit_warnings, an empty list if there were none, also under suppressWarnings()), so that pglmm_diagnose() reports the same
 # ones. It adds checks that are cheap to do with the fitted model.
 
 # What is checked, in the order of the table
-pglmm_check_names <- c("convergence", "approximation", "fixed effects", "variances",
+pglmm_check_names <- c("likelihood", "convergence", "approximation", "fixed effects", "variances",
                        "range and correlation", "dispersion", "zero inflation")
 
 # The value of expr (the fit of a model), and the warnings with a check (see phyr_warn()) that it
@@ -28,16 +28,25 @@ pglmm_collect_checks <- function(expr) {
 #' interpreting the estimates, each with the terms concerned and what can be done.
 #'
 #' The checks (those that apply to the model):
+#' - `"likelihood"`: whether the response has values that the distribution does not allow (numbers that are not whole as counts).
 #' - `"convergence"`: whether the optimizer (or INLA) converged.
 #' - `"approximation"`: whether the Laplace approximation can be trusted at the estimates.
 #' - `"fixed effects"`: coefficients that the data do not determine, e.g. with complete separation, covariates
 #'   that are nearly linear combinations of the others (a variance inflation factor over 100), and standard errors without
 #'   the uncertainty of the variances.
 #' - `"variances"`: variances or correlations at their limits (see [pglmm_is_singular()]), variances that are too large
-#'   to be real, and grouping variables with few levels, whose variances maximum likelihood underestimates.
+#'   to be real, and grouping variables with few levels, whose variances maximum likelihood underestimates. With `bayes = TRUE`, variances whose posterior is about their prior.
 #' - `"range and correlation"`: ranges or autocorrelations of spatial and temporal terms at their bounds.
-#' - `"dispersion"`: dispersion parameters at a limit, where the distribution is a simpler one.
+#' - `"dispersion"`: dispersion parameters at a limit, and overdispersion that increases the variance of the
+#'   observations by less than 1%, for which a simpler distribution may be enough.
 #' - `"zero inflation"`: coefficients of `ziformula` that the data do not determine, and zero inflation estimated at zero.
+#'
+#' For hurdle models, the fixed effects and the random terms are checked with the positive values, which are the only ones that
+#' they describe, and `ziformula` with all observations.
+#'
+#' The warnings are those given by [pglmm()] about the estimates of the model itself, not those of later functions
+#' (such as [predict()][predict.communityPGLMM()] or tests), of the arguments, or of preliminary fits for initial values. Models
+#' fitted by an earlier version of phyr do not have them: this is a `"note"`, and the checks that need them are left out.
 #'
 #' A `"warning"` means that estimates, standard errors or tests may be wrong, and a `"note"`, something to
 #' know for a fit that is otherwise fine. A table without warnings does not show that the model is right for the data: compare
@@ -65,8 +74,11 @@ pglmm_diagnose <- function(x) {
   found <- c(lapply(x$fit_warnings, function(z) c(z, status = "warning")),
              if (pglmm_is_bayes(x)) pglmm_diagnose_inla(x) else pglmm_diagnose_ml(x),
              pglmm_diagnose_collinear(x))
-  applies <- pglmm_check_names %in% c(
-    "convergence", "fixed effects", if (!pglmm_is_bayes(x)) "variances",
+  # (models fitted by an earlier version: nothing is "ok" without the warnings of the fit)
+  recorded <- !is.null(x$fit_warnings)
+  if (!recorded) found <- c(list(pglmm_diagnose_old(x)), found)
+  applies <- recorded & pglmm_check_names %in% c(
+    if (x$family == "poisson" && !pglmm_is_bayes(x)) "likelihood", "convergence", "fixed effects", if (!pglmm_is_bayes(x)) "variances",
     if (pglmm_is_laplace(x)) "approximation", if (length(c(x$spatial$range, x$spatial$rho))) "range and correlation",
     if (!pglmm_is_bayes(x) && length(pglmm_diagnose_disp(x))) "dispersion",
     if (pglmm_is_zi_family(x$family)) "zero inflation"
@@ -88,6 +100,18 @@ pglmm_diagnose_note <- function(check, terms, ..., status = "note") {
   list(check = check, terms = terms, message = paste0(...), status = status)
 }
 
+# A model without the record of its warnings. The convergence codes of earlier versions: 0 for convergence, and for the
+# optimizers of nloptr, also 1 to 4
+pglmm_diagnose_old <- function(x) {
+  code <- x$convcode
+  failed <- length(code) == 1 && !is.na(code) && code != 0
+  pglmm_diagnose_note(
+    "convergence", character(0), if (failed) paste0("The convergence code of the optimizer is ", code, ", not 0: it may not have converged. "),
+    "This model was fitted by an earlier version of phyr, without a record of its warnings, so they cannot be checked: fit it again (e.g. update(model)).",
+    status = if (failed && (pglmm_is_laplace(x) || code %nin% 1:4)) "warning" else "note"
+  )
+}
+
 # The dispersion parameters of the family (names), without the probability of zero inflation and the cutpoints
 pglmm_diagnose_disp <- function(x) {
   setdiff(pglmm_family_spec(x$family)$disp$name, c("zi", "cutzero", "cutone", "cutpoints"))
@@ -101,8 +125,8 @@ pglmm_diagnose_ml <- function(x) {
   at.limit <- pglmm_boundary_terms(x)
   is.cor <- grepl(":cor$", at.limit)
   if (any(!is.cor)) {
-    note("variances", at.limit[!is.cor], "The variance is estimated at zero: the data do not show variation of this kind, and the fit ",
-         "would be the same without the term (see ?pglmm_is_singular).")
+    note("variances", at.limit[!is.cor], "The variance is estimated at (close to) zero: the data show little or no variation of this kind, and the fit ",
+         "without the term should be about the same (see ?pglmm_is_singular).")
   }
   if (any(is.cor)) {
     note("variances", at.limit[is.cor], "The correlation of the intercepts and slopes is estimated at 1 or -1: the data do not determine it ",
@@ -116,15 +140,22 @@ pglmm_diagnose_ml <- function(x) {
   simpler <- c(nbinomial = "poisson", zeroinflated.nbinomial = "zeroinflated.poisson", betabinomial = "binomial")
   if (x$family %in% names(simpler)) {
     name <- pglmm_diagnose_disp(x)
-    # (theta or phi: no overdispersion at infinity)
-    if (isTRUE(x[[name]] > 1e4)) {
-      note("dispersion", name, "No overdispersion: ", name, " is very large, and the model is the same as with family = \"",
-           simpler[[x$family]], "\".")
+    # (the variance of the observations relative to that of the simpler distribution: what is large for theta or phi
+    # depends on the means, or on the numbers of trials)
+    extra <- if (x$family == "betabinomial") {
+      (pglmm_binomial_size(x) - 1) / (1 + x[[name]])
+    } else {
+      as.vector(stats::predict(x, type = "conditional")) / x[[name]]
+    }
+    extra <- suppressWarnings(max(extra, na.rm = TRUE))
+    if (extra < 0.01) {
+      note("dispersion", name, "Almost no overdispersion: with ", name, " = ", signif(x[[name]], 3), ", the variance of the observations is at most ",
+           signif(100 * extra, 2), "% larger than with family = \"", simpler[[x$family]], "\", which may be enough: compare the two fits.")
     }
   }
   if (pglmm_is_zi_family(x$family) && x$family != "hurdle.Gamma" && isTRUE(max(x$zi) < 1e-4)) {
-    note("zero inflation", "zi", "The zero inflation is estimated at zero: the count distribution alone explains the zeros, and the model is ",
-         "the same as without it.")
+    note("zero inflation", "zi", "The zero inflation is estimated at (close to) zero (at most ", signif(max(x$zi), 2), "): the distribution without it may ",
+         "explain the zeros; compare the two fits.")
   }
   out
 }
@@ -147,23 +178,33 @@ pglmm_diagnose_inla <- function(x) {
   out
 }
 
-# Columns of the model matrix that are nearly linear combinations of the others: variance inflation factors over 100,
-# for the covariates minus their means (pglmm_x_cond())
+# Columns of the model matrix, and of that of the ziformula, that are nearly linear combinations of the others: variance
+# inflation factors over 100, for the covariates minus their means (pglmm_x_cond())
 pglmm_diagnose_collinear <- function(x, max.vif = 100) {
-  X <- x$X
-  if (is.null(X) || ncol(X) < 2) return(NULL)
-  Xs <- X %*% pglmm_x_cond(X, joint = FALSE)$A
-  size <- sqrt(colMeans(Xs^2))
-  Xs <- sweep(Xs, 2, size, "/")
-  vif <- tryCatch(diag(solve.default(crossprod(Xs) / nrow(Xs), tol = 0)), error = function(e) NULL)
-  if (is.null(vif)) return(NULL)
-  bad <- !is.finite(vif) | vif > max.vif | vif < 0
-  if (!any(bad)) return(NULL)
-  list(pglmm_diagnose_note(
-    "fixed effects", colnames(X)[bad], "These columns of the model matrix are nearly linear combinations of each other (collinear): their ",
-    "separate effects have large standard errors, and depend on which ones are in the model. For interactions or powers of a covariate far from zero ",
-    "(e.g. years), center it; otherwise, leave some out or combine them."
-  ))
+  check <- function(X, name, what) {
+    if (is.null(X) || ncol(X) < 2) return(NULL)
+    Xs <- X %*% pglmm_x_cond(X, joint = FALSE)$A
+    Xs <- sweep(Xs, 2, sqrt(colMeans(Xs^2)), "/")
+    vif <- tryCatch(diag(solve.default(crossprod(Xs) / nrow(Xs), tol = 0)), error = function(e) NULL)
+    if (is.null(vif) || anyNA(vif)) {
+      return(list(pglmm_diagnose_note(name, character(0), "The variance inflation factors of ", what, " cannot be calculated: some of its ",
+                                      "columns may be linear combinations of the others.")))
+    }
+    bad <- vif > max.vif | vif < 0
+    if (!any(bad)) return(NULL)
+    list(pglmm_diagnose_note(
+      name, colnames(X)[bad], "These columns of ", what, " are nearly linear combinations of each other (collinear): their ",
+      "separate effects have large standard errors, and depend on which ones are in the model. For interactions or powers of a covariate far from zero ",
+      "(e.g. years), center it; otherwise, leave some out or combine them."
+    ))
+  }
+  rows <- pglmm_positive_part(x)
+  Z <- if (!is.null(x$zi.coef)) {
+    keep <- pglmm_kept_rows(x)
+    pglmm_zi_X(x, if (is.null(keep)) x$data else x$data[keep, , drop = FALSE])$X
+  }
+  c(check(x$X[rows, , drop = FALSE], "fixed effects", if (all(rows)) "the model matrix" else "the model matrix of the positive values"),
+    check(Z, "zero inflation", "the model matrix of ziformula"))
 }
 
 #' @rdname pglmm_diagnose

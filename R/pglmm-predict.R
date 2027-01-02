@@ -757,7 +757,7 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   }
   zi.joint <- if (want.se && type == "response") pglmm_zi_joint(object, newdata, newX$X)
   if (!is.null(zi.joint)) {
-    if (!no.re && !is.null(J) && !is.null(object$par.cov$W.zi)) {
+    if (!no.re && !is.null(J) && !is.null(object$par.cov$W.zi) && is.null(object$zi.estimable)) {
       zi.joint$cov <- rowSums((J %*% object$par.cov$W.zi) * zi.joint$Z)
     }
     spec <- pglmm_family_spec(object$family)
@@ -868,13 +868,35 @@ pglmm_fixed_var <- function(object, X) {
 # zi). See pglmm_zi_coefs().
 pglmm_zi_joint <- function(object, newdata, X) {
   zi.coefs <- pglmm_zi_coefs(object)
-  if (is.null(zi.coefs) || is.null(object$zi.Bcov) || anyNA(zi.coefs$cov)) return(NULL)
+  estimable <- object$zi.estimable
+  if (is.null(zi.coefs) || is.null(estimable) && (is.null(object$zi.Bcov) || anyNA(zi.coefs$cov))) return(NULL)
   Z <- pglmm_zi_X(object, newdata)
   eta.zi <- as.vector(Z$X %*% zi.coefs$coef) + Z$offset
+  zi.var <- pglmm_zi_var(object, Z$X, zi.coefs$cov)
+  # (separation, only in hurdle models, whose two parts are independent)
+  if (!is.null(estimable)) return(list(zi = stats::plogis(eta.zi), Z = Z$X, var = zi.var, cov = 0))
   # (the covariances with X b as its variances, see pglmm_fixed_var())
   scaled <- object$B.cov.scaled
   XC <- if (is.null(scaled$zi)) X %*% object$zi.Bcov else (X %*% scaled$A) %*% scaled$zi
-  list(zi = stats::plogis(eta.zi), Z = Z$X, var = rowSums((Z$X %*% zi.coefs$cov) * Z$X), cov = rowSums(XC * Z$X))
+  list(zi = stats::plogis(eta.zi), Z = Z$X, var = zi.var, cov = rowSums(XC * Z$X))
+}
+
+# The variances of the linear predictors of zero inflation with the model matrix Z, from the covariance matrix V of its
+# coefficients. In hurdle models with separation (pglmm_hurdle_estimable()), some coefficients have none, but the rows that the data
+# determine have the variance of the other observations; NA for the others, with a warning
+pglmm_zi_var <- function(object, Z, V) {
+  estimable <- object$zi.estimable
+  if (is.null(estimable)) return(rowSums((Z %*% V) * Z))
+  out <- rowSums((Z %*% estimable$cov) * Z)
+  null <- estimable$null
+  unknown <- rowSums(abs(Z %*% null) > 1e-6 * (abs(Z) %*% abs(null))) > 0
+  out[unknown] <- NA_real_
+  if (any(unknown)) {
+    phyr_warn("No standard errors or intervals for ", sum(unknown), " of the ", length(unknown), " predictions: the data do not determine ",
+              "their probability of zero, which ziformula predicts perfectly (complete or quasi-complete separation). type = \"conditional\", ",
+              "the mean of the positive values, has them; bayes = TRUE gives intervals for both.")
+  }
+  out
 }
 
 # The coefficients of zero inflation (logit scale) of a fit and their covariance
@@ -944,10 +966,11 @@ pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.lev
     }
     Z <- pglmm_zi_X(object, newdata)
     eta.zi <- as.vector(Z$X %*% zi.coefs$coef) + Z$offset
-    se <- sqrt(pmax(rowSums((Z$X %*% zi.coefs$cov) * Z$X), 0))
+    want.se <- isTRUE(se.fit) || interval == "confidence"
+    se <- if (want.se) sqrt(pmax(pglmm_zi_var(object, Z$X, zi.coefs$cov), 0))
     trans <- if (type == "zprob") stats::plogis else identity
     fit <- matrix(trans(eta.zi), ncol = 1, dimnames = list(rownames(newdata), "Y_hat"))
-    if (pglmm_is_bayes(object) && (isTRUE(se.fit) || interval == "confidence")) {
+    if (pglmm_is_bayes(object) && want.se) {
       # (posterior standard deviations and credible intervals)
       samples <- trans(as.matrix(Z$X %*% pglmm_bayes_zi_draws(object$inla.model, object$zi.scaling, as.integer(nsamp))) + Z$offset)
       if (interval == "confidence") {

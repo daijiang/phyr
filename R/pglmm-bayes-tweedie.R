@@ -11,12 +11,18 @@
 # uniform between 1 and 2 (those of INLA, with standard deviations of 0.1, would determine both). The
 # uncertainty of these two parameters is not in that of the others, which depend on them little.
 
-# The estimates of log(phi) and logit(power - 1) of a fit by maximum likelihood, and their covariance matrix
+# The estimates of log(phi) and logit(power - 1), and their covariance matrix, of a fit by maximum likelihood
+# (ml, or the error of try() if it failed)
 pglmm_tweedie_disp_cov <- function(ml) {
+  if (inherits(ml, "try-error")) {
+    phyr_abort("Tweedie models with bayes = TRUE need the fit by maximum likelihood, for the dispersion phi and the power, and it ",
+               "failed: ", conditionMessage(attr(ml, "condition")))
+  }
   if (abs(stats::qlogis(ml$power - 1)) > stats::qlogis(0.99)) {
     phyr_abort("The power of the Tweedie distribution is at ", if (ml$power > 1.5) 2 else 1, ", the limit of its range, and the model cannot be ",
                "fitted with bayes = TRUE: ", if (ml$power > 1.5) 'use family = "Gamma" (or "hurdle.Gamma", with zeros).' else
-                 'use family = "poisson" or "nbinomial" for counts.')
+                 'use family = "poisson" or "nbinomial" for counts.', " (Or give the values of both the dispersion and the power in control.family of ",
+               "bayes_options, with fixed = TRUE.)")
   }
   estimate <- unname(c(log(ml$phi), stats::qlogis(ml$power - 1)))
   V <- NULL
@@ -50,19 +56,21 @@ pglmm_tweedie_disp_cov <- function(ml) {
 
 pglmm_is_cov2 <- function(V) is.matrix(V) && all(is.finite(V)) && all(diag(V) > 0) && det(V) > 0
 
-# Their normal posterior (mean and cov; free: which are estimated), and the arguments of INLA (hyper), with the values
+# Their normal posterior (mean and cov; free: which are estimated), from the fit by maximum likelihood ml, and the arguments of INLA (hyper), with the values
 # fixed. given: the control.family$hyper of bayes_options, with priors of the power (p or theta1) and of the
 # dispersion (dispersion or theta2)
 pglmm_bayes_tweedie_setup <- function(ml, given) {
   prior.mean <- c(0, 0)
   prior.sd <- c(10, 1.5)
-  value <- ml$estimate
+  value <- c(0, 0)
   free <- c(TRUE, TRUE)
   for (k in names(given)) {
     j <- switch(k, p = , theta1 = 2, dispersion = , theta2 = 1, phyr_abort("Unknown hyperparameter of Tweedie models: ", k, "."))
     z <- given[[k]]
     if (isTRUE(z$fixed)) {
-      if (is.null(z$initial)) phyr_abort("A fixed hyperparameter needs its value (initial).")
+      if (!is.numeric(z$initial) || length(z$initial) != 1 || !is.finite(z$initial)) {
+        phyr_abort("A fixed hyperparameter needs its value (initial): one number, on the scale of INLA, log(phi) or logit(power - 1).")
+      }
       free[j] <- FALSE
       value[j] <- z$initial
     } else if (!is.null(z$prior) || !is.null(z$param)) {
@@ -75,7 +83,9 @@ pglmm_bayes_tweedie_setup <- function(ml, given) {
     }
   }
   cov <- matrix(0, 2, 2)
+  # (the fit by maximum likelihood only matters for those estimated)
   if (any(free)) {
+    ml <- pglmm_tweedie_disp_cov(ml)
     # (the estimates given the fixed value, then the product of the two normal densities)
     Q <- solve(ml$cov)
     est <- ml$estimate[free]

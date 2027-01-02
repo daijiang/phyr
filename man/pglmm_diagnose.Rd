@@ -27,17 +27,26 @@ interpreting the estimates, each with the terms concerned and what can be done.
 \details{
 The checks (those that apply to the model):
 \itemize{
+\item \code{"likelihood"}: whether the response has values that the distribution does not allow (numbers that are not whole as counts).
 \item \code{"convergence"}: whether the optimizer (or INLA) converged.
 \item \code{"approximation"}: whether the Laplace approximation can be trusted at the estimates.
 \item \code{"fixed effects"}: coefficients that the data do not determine, e.g. with complete separation, covariates
 that are nearly linear combinations of the others (a variance inflation factor over 100), and standard errors without
 the uncertainty of the variances.
 \item \code{"variances"}: variances or correlations at their limits (see \code{\link[=pglmm_is_singular]{pglmm_is_singular()}}), variances that are too large
-to be real, and grouping variables with few levels, whose variances maximum likelihood underestimates.
+to be real, and grouping variables with few levels, whose variances maximum likelihood underestimates. With \code{bayes = TRUE}, variances whose posterior is about their prior.
 \item \code{"range and correlation"}: ranges or autocorrelations of spatial and temporal terms at their bounds.
-\item \code{"dispersion"}: dispersion parameters at a limit, where the distribution is a simpler one.
+\item \code{"dispersion"}: dispersion parameters at a limit, and overdispersion that increases the variance of the
+observations by less than 1\%, for which a simpler distribution may be enough.
 \item \code{"zero inflation"}: coefficients of \code{ziformula} that the data do not determine, and zero inflation estimated at zero.
 }
+
+For hurdle models, the fixed effects and the random terms are checked with the positive values, which are the only ones that
+they describe, and \code{ziformula} with all observations.
+
+The warnings are those given by \code{\link[=pglmm]{pglmm()}} about the estimates of the model itself, not those of later functions
+(such as \link[=predict.communityPGLMM]{predict()} or tests), of the arguments, or of preliminary fits for initial values. Models
+fitted by an earlier version of phyr do not have them: this is a \code{"note"}, and the checks that need them are left out.
 
 A \code{"warning"} means that estimates, standard errors or tests may be wrong, and a \code{"note"}, something to
 know for a fit that is otherwise fine. A table without warnings does not show that the model is right for the data: compare

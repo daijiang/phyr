@@ -1223,7 +1223,15 @@ pglmm_store_call <- function(cl, env, exprs = list()) {
 # "fail" (pglmm_na_action_arg()): "fail" stops if rows have missing values.
 # `contrasts`: those of the factors of the fixed effects (pglmm_set_contrasts()).
 # `control.given`: the settings given that are not the defaults (pglmm_control_unused()).
-pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
+pglmm_fit <- function(...) {
+  # (with the warnings about the fit, for pglmm_diagnose(): an empty list if there were none)
+  collected <- pglmm_collect_checks(pglmm_fit_model(...))
+  z <- collected$value
+  z$fit_warnings <- collected$checks
+  z
+}
+
+pglmm_fit_model <- function(formula, data = NULL, family = "gaussian", cov_ranef = NULL,
                       random.effects = NULL, REML = FALSE,
                       optimizer = NULL,
                       repulsion = FALSE, add.obs.re = TRUE, verbose = FALSE,
@@ -1399,8 +1407,7 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     bayes_nested_matrix_as_list = bayes_nested_matrix_as_list, posterior.sample = posterior.sample,
     return.fitted.marginals = return.fitted.marginals, sparse_method = sparse_method
   )
-  # (with the warnings about the fit, for pglmm_diagnose())
-  collected <- pglmm_collect_checks(if (laplace) {
+  fit <- if (laplace) {
     pglmm_fit_laplace(model)
   } else if (isTRUE(sparse) && bayes) {
     pglmm_fit_bayes_sparse(model)
@@ -1408,11 +1415,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     pglmm_fit_sparse(model, has.sv)
   } else {
     pglmm_fit_dense(model, bayes)
-  })
-  fit <- collected$value
-  z <- pglmm_store_info(fit$z, fm_original, re.store, standardize_cov, fit$cov_ranef, fit$random.effects)
-  if (length(collected$checks)) z$fit_warnings <- collected$checks
-  z
+  }
+  pglmm_store_info(fit$z, fm_original, re.store, standardize_cov, fit$cov_ranef, fit$random.effects)
 }
 
 # ---- the steps of pglmm_fit() ----
@@ -1777,7 +1781,10 @@ pglmm_fit_dense <- function(model, bayes) {
     cov_ranef_updated <- NULL
   }
   if (bayes) {
-    init <- pglmm_bayes_dense_ml_init(model, model.formula, dat, random.effects)
+    # (the warnings about the fit of the initial values are not those of the model)
+    init <- withCallingHandlers(pglmm_bayes_dense_ml_init(model, model.formula, dat, random.effects), phyr_warning = function(w) {
+      if (!is.null(w$check)) tryInvokeRestart("muffleWarning")
+    })
     z <- pglmm_engine_bayes(
       formula = model.formula, data = dat, family = model$family, random.effects = random.effects,
       s2.init = init$s2.init, B.init = init$B.init, verbose = model$verbose,
@@ -1933,9 +1940,9 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'   \eqn{\log(\phi)}{log(phi)} and logit of \eqn{p - 1}{p - 1}, from the maximum likelihood fit and the
 #'   normal priors with means of 0 and standard deviations of 10 and 1.5; its uncertainty is not in the
 #'   intervals of the other parameters, which depend little on it. The DIC and the WAIC include it, by a second-order
-#'   approximation: about 2 units for each of the two parameters, and 0 if its prior determines it. A power at 1 or
-#'   2, the limits of its range, gives a warning (an error with \code{bayes = TRUE}): at 2, e.g. for
-#'   responses without zeros, the distribution is a "Gamma" one.
+#'   approximation: about 2 units for each of the two parameters, and 0 if its prior determines it. A power within 0.01 of 1 or
+#'   2, the limits of its range, gives a warning (an error with \code{bayes = TRUE}, unless \eqn{\phi}{phi} and \eqn{p}{p} are both
+#'   given as fixed hyperparameters): at 2, e.g. for responses without zeros, the distribution is a "Gamma" one.
 #'
 #'   "hurdle.Gamma" is for the same responses, with separate models of the zeros and of the positive values: \eqn{y
 #'   = 0}{y = 0} with the probability \code{zi}, and from the "Gamma" distribution with mean

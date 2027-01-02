@@ -450,7 +450,7 @@ pglmm_bayes_response <- function(Y, data, family, base_family) {
                    "(successes / trials, the weights).")
       }
       Y <- as.numeric(Y) * prior.weights
-      if (any(abs(Y - round(Y)) > 1e-7)) phyr_warn("non-integer #successes in a binomial pglmm!")
+      if (any(abs(Y - round(Y)) > 1e-7)) phyr_warn(check = "likelihood", "non-integer #successes in a binomial pglmm!")
       Ntrials <- prior.weights
     }
   }
@@ -1397,16 +1397,14 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
   # (such a fit is a bad start: the posterior of the zero inflation of models with
   # repulsion was then wrong)
   if (degenerate) {
-    if (family == "tweedie" && !inherits(ml, "try-error")) return(list(disp = pglmm_tweedie_disp_cov(ml)))
+    if (family == "tweedie" && !inherits(ml, "try-error")) return(list(disp = ml))
     if (!quiet) phyr_inform("The maximum likelihood fit of ML.init = TRUE is not reliable for these data: INLA starts from its default ",
                 "values.")
     return(NULL)
   }
   if (inherits(ml, "try-error")) {
-    if (family == "tweedie") {
-      phyr_abort("Tweedie models with bayes = TRUE need the fit by maximum likelihood, for the dispersion phi and the power, and it ",
-                 "failed: ", conditionMessage(attr(ml, "condition")))
-    }
+    # (needed if phi or the power is estimated, pglmm_bayes_tweedie_setup())
+    if (family == "tweedie") return(list(disp = ml))
     if (!quiet) warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
             call. = FALSE)
     return(NULL)
@@ -1423,5 +1421,5 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
   # (see pglmm_bayes_init())
   # (spatial terms: the ranges, by term)
   list(s2 = s2, B = ml$B[, 1, drop = TRUE], field = ml$spatial, zi.coef = ml$zi.coef,
-       disp = switch(family, ordbeta = c(ml$phi, ml$cutzero, ml$cutone), tweedie = pglmm_tweedie_disp_cov(ml)))
+       disp = switch(family, ordbeta = c(ml$phi, ml$cutzero, ml$cutone), tweedie = ml))
 }

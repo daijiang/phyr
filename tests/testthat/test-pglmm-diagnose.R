@@ -22,9 +22,9 @@ test_that("pglmm_diagnose(): a fit without problems", {
     expect_s3_class(s, "data.frame")
     expect_named(s, c("check", "status", "terms", "message"))
     expect_true(all(s$status == "ok"))
-    expect_null(m$fit_warnings)
+    expect_identical(m$fit_warnings, list())
     expect_identical("approximation" %in% s$check, pglmm_is_laplace(m))
-    expect_output(print(s), "No problem found: convergence")
+    expect_output(print(s), "No problem found: .*convergence")
   }
   expect_error(pglmm_diagnose(lm(y ~ x, d)), "fitted by pglmm")
 })
@@ -102,4 +102,88 @@ test_that("pglmm_diagnose(): pglmm_compare(), correlated slopes and bayes = TRUE
   b$inla.model$mode$mode.status <- 1
   expect_match(found(b, "warning", "convergence")$message, "INLA reports")
   expect_output(print(pglmm_diagnose(b)), "bayes = TRUE")
+})
+
+test_that("pglmm_diagnose(): no overdispersion depends on the means and the numbers of trials", {
+  set.seed(1)
+  n <- 400
+  g <- factor(rep(1:20, each = 20))
+  x <- rnorm(n)
+  u <- rnorm(20, sd = 0.1)[g]
+  d <- data.frame(x, g, count = rnbinom(n, mu = 1e5 * exp(0.1 * x + u), size = 20000))
+  p <- plogis(0.1 * x + u)
+  d$k <- rbinom(n, 1e5, rbeta(n, p * 2e4, (1 - p) * 2e4))
+  # (theta and phi over 10000, and variances 5 to 9 times those of poisson and binomial)
+  m <- qpglmm(count ~ x + (1 | g), d, "nbinomial")
+  expect_gt(m$theta, 1e4)
+  expect_identical(nrow(found(m, "note", "dispersion")), 0L)
+  m <- qpglmm(cbind(k, 1e5 - k) ~ x + (1 | g), d, "betabinomial")
+  expect_gt(m$phi, 1e4)
+  expect_identical(nrow(found(m, "note", "dispersion")), 0L)
+  d$k <- rbinom(n, 10, p)
+  expect_match(found(qpglmm(cbind(k, 10 - k) ~ x + (1 | g), d, "betabinomial"), "note", "dispersion")$message, '"binomial"')
+  # the counts of zero-inflated models
+  d$z <- ifelse(runif(n) < 0.3, 0, rbinom(n, 20, 0.3))
+  expect_match(found(qpglmm(z ~ x + (1 | g), d, "zeroinflated.nbinomial"), "note", "dispersion")$message, '"zeroinflated.poisson"')
+})
+
+test_that("pglmm_diagnose(): the likelihood, and fits without the record of their warnings", {
+  d <- diagnose_data()
+  d$part <- d$count + 0.25
+  expect_match(found(qpglmm(part ~ x + (1 | g), d, "poisson", add.obs.re = FALSE), "warning", "likelihood")$message, "non-integer")
+  m <- qpglmm(count ~ x + (1 | g), d, "poisson", add.obs.re = FALSE)
+  expect_true("likelihood" %in% pglmm_diagnose(m)$check)
+  m$fit_warnings <- NULL
+  s <- pglmm_diagnose(m)
+  expect_identical(s$status, "note")
+  expect_match(s$message, "earlier version")
+  m$convcode <- 1
+  expect_match(found(m, "warning", "convergence")$message, "code of the optimizer is 1")
+  skip_if_no_inla()
+  set.seed(1)
+  d$binary <- rbinom(200, 1, 0.5)
+  b <- qpglmm(binary ~ x + (1 | g), d, "binomial", bayes = TRUE, add.obs.re = FALSE, prior = "inla.default")
+  expect_identical(found(b, "warning", "variances")$terms, "1|g")
+  # the fit of the initial values is not that of the model
+  b <- qpglmm(count ~ x + (1 | g), d, "poisson", bayes = TRUE, sparse = FALSE, ML.init = TRUE, maxit = 2, add.obs.re = FALSE)
+  expect_identical(b$fit_warnings, list())
+})
+
+test_that("pglmm_is_singular() and pglmm_diagnose(): random slopes in any units, also with sparse = FALSE", {
+  set.seed(3)
+  d <- data.frame(g = factor(rep(1:20, each = 10)), x = rnorm(200, sd = 100))
+  d$y <- 0.002 * d$x + rnorm(20, sd = 0.01)[d$g] * d$x + rnorm(200)
+  for (sparse in c(TRUE, FALSE)) {
+    for (k in c(1, 1000)) {
+      m <- quiet(pglmm(y ~ x + (0 + x | g), transform(d, x = k * x), sparse = sparse,
+                       control = pglmm_control(optimizer = if (sparse) "nlminb" else "subplex")))
+      expect_equal(k * m$ss[[1]], 0.0123935, tolerance = 1e-3)
+      expect_false(pglmm_is_singular(m))
+      expect_true(all(pglmm_diagnose(m)$status == "ok"))
+    }
+  }
+  d$noise <- rnorm(200)
+  for (k in c(1e-4, 1)) {
+    m <- quiet(pglmm(noise ~ x + (0 + x | g), transform(d, x = k * x), sparse = FALSE, control = pglmm_control(optimizer = "subplex")))
+    expect_equal(m$ss[[1]] * k * 100 < 1e-4, c(pglmm_is_singular(m)), ignore_attr = TRUE)
+  }
+})
+
+test_that("pglmm_diagnose(): hurdle models are checked with the positive values, and ziformula with all", {
+  set.seed(1)
+  d <- data.frame(g = factor(rep(1:20, each = 20)), x = rnorm(400))
+  positive <- rgamma(400, 10, 10 / exp(0.3 * d$x + rnorm(20, sd = 0.3)[d$g]))
+  d$y <- ifelse(runif(400) < 0.45, 0, positive)
+  d$z <- ifelse(d$y > 0, d$x + rnorm(400, sd = 0.01), rnorm(400))
+  m <- qpglmm(y ~ x + z + (1 | g), d, "hurdle.Gamma", ziformula = ~ 1)
+  expect_identical(found(m, "note", "fixed effects")$terms, "x, z")
+  expect_identical(found(qpglmm(y ~ x + z + (1 | g), subset(d, y > 0), "Gamma"), "note", "fixed effects")$terms, "x, z")
+  d$z <- d$x + rnorm(400, sd = 0.01)
+  m <- qpglmm(y ~ x + (1 | g), d, "hurdle.Gamma", ziformula = ~ x + z)
+  expect_identical(found(m, "note", "zero inflation")$terms, "x, z")
+  expect_identical(nrow(found(m, "note", "fixed effects")), 0L)
+  # positive values in 4 groups only
+  d$y <- ifelse(as.integer(d$g) <= 4 & runif(400) < 0.8, positive, 0)
+  m <- qpglmm(y ~ x + (1 | g), d, "hurdle.Gamma")
+  expect_match(paste(found(m, "note", "variances")$message, collapse = " "), "g: 4")
 })

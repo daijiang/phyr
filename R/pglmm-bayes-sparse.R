@@ -652,7 +652,7 @@ pglmm_bayes_prior_check <- function(out, variances, family, base_family, random.
   idx.re <- which(prec & !grepl("observations", rownames(summ.hyper)))
   if (!is.null(re.names) && length(idx.re) == length(re.names)) labels.k[idx.re] <- re.names
   labels.k[grepl("observations", rownames(summ.hyper)) & prec] <- "residual"
-  phyr_warn("The posterior of the variance of ", paste(labels.k[hit], collapse = ", "),
+  phyr_warn(check = "variances", terms = labels.k[hit], "The posterior of the variance of ", paste(labels.k[hit], collapse = ", "),
             " is about its prior (the default prior of INLA, log-gamma(1, 5e-5) on the precision, ",
             "which puts most of its weight on variances near 0, about ", signif(1e-4 * y.scale^2, 1), "): the data do not tell ",
             if (sum(hit) > 1) "these variances" else "this variance",
