@@ -74,6 +74,8 @@ For models fitted with \code{bayes = TRUE}, the intervals are equal-tailed
 credible intervals: for \code{level = 0.95}, those reported by INLA (\code{B.ci},
 \code{s2r.ci}, \code{s2n.ci} and \code{s2resid.ci}); for other levels, the quantiles of
 the posterior marginals of the fixed effects and of the precisions of INLA.
+The lower limits of variances are always above zero, and too high for variances that
+the data hardly identify: they do not show that a term is needed (see ?\code{pglmm-bayes}).
 }
 \examples{
 # community data: abundance of each species at each site

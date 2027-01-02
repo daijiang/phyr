@@ -206,7 +206,17 @@ pglmm_posterior_draws <- function(object, ndraws = 1000) {
     INLA::inla.qmarginal(u, marginal)
   }
   latent <- joint$latent[match(paste0(fixed.names, ":1"), rownames(joint$latent)), , drop = FALSE]
-  fixed <- lapply(seq_along(fixed.names), function(j) to.marginal(latent[j, ], fit$marginals.fixed[[j]]))
+  x.scaling <- fit$x.scaling
+  fixed <- if (length(x.scaling$marginals)) {
+    # (the coefficients given to INLA, see pglmm_bayes_unscale_x(): the intercept and a slope
+    # of a covariate far from zero are almost perfectly correlated)
+    g <- solve(x.scaling$A, latent - x.scaling$shift)
+    g <- do.call(rbind, lapply(seq_along(fixed.names), function(j) to.marginal(g[j, ], x.scaling$marginals[[j]])))
+    b <- pglmm_bayes_fixed_from_scaled(g, x.scaling)
+    lapply(seq_along(fixed.names), function(j) b[j, ])
+  } else {
+    lapply(seq_along(fixed.names), function(j) to.marginal(latent[j, ], fit$marginals.fixed[[j]]))
+  }
   names(fixed) <- colnames(object$X)
   # (the hyperparameters on the internal scale of INLA)
   hyper <- lapply(seq_len(nrow(joint$hyper)), function(j) {

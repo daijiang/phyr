@@ -132,14 +132,18 @@ test_that("bayes = TRUE: an AR1 term is INLA's ar1 model", {
   n <- nrow(d)
   sdres <- sd(residuals(lm(y ~ x, d)))
   pc <- list(prec = list(prior = "pc.prec", param = c(3 * sdres, 0.01)))
-  dat <- list(y = d$y, inla_X1 = rep(1, n), inla_X2 = d$x, sp = as.integer(factor(d$sp)),
+  # (INLA gets the response and the covariate centred, and the covariate scaled)
+  x0 <- mean(d$x)
+  x.sd <- sqrt(mean((d$x - x0)^2))
+  to_fixed <- function(m) c(mean(d$y) + m[1] - m[2] * x0 / x.sd, m[2] / x.sd)
+  dat <- list(y = d$y - mean(d$y), inla_X1 = rep(1, n), inla_X2 = (d$x - x0) / x.sd, sp = as.integer(factor(d$sp)),
               yr = as.integer(factor(d$year)), t = d$year - 2000)
   hand <- quiet(INLA::inla(y ~ -1 + inla_X1 + inla_X2 + f(sp, model = "iid", hyper = pc) +
                              f(yr, model = "iid", hyper = pc) + f(t, model = "ar1", values = 1:30, hyper = pc),
                            data = dat, control.fixed = fit$inla.model$.args$control.fixed, control.inla = ci,
                            control.mode = list(theta = fit$inla.model$mode$theta, fixed = TRUE),
                            num.threads = "1:1"))
-  expect_equal(fit$inla.model$summary.fixed$mean, hand$summary.fixed$mean, tolerance = 1e-8)
+  expect_equal(fit$inla.model$summary.fixed$mean, to_fixed(hand$summary.fixed$mean), tolerance = 1e-8)
   expect_equal(fit$inla.model$summary.random[[3]]$mean, hand$summary.random$t$mean, tolerance = 1e-8)
   hyper <- fit$inla.model$marginals.hyperpar
   expect_equal(fit$spatial$rho[["1|year__"]], INLA::inla.emarginal(identity, hyper[[grep("^Rho", names(hyper))]]),

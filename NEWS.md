@@ -24,6 +24,10 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Changes in results
 
+* `bayes = TRUE`: INLA gets the covariates centred and scaled and the response of gaussian models centred, and the results are converted back. **Some estimates were wrong, without a warning**: for a gaussian response far from zero (variances from a mean of about 1000 residual standard deviations, and standard errors of the slopes 2 to 125 times too small from 10000), and in the other families for a covariate with a mean of 30000 times its standard deviation or more, whose slope was near zero. The estimates of the other families also changed with the units of the covariates, by up to 0.4 standard errors, and change by as much for covariates whose standard deviation is far from 1. There is a warning when `bayes_options` has settings with which the data cannot be centred and a variable is far from zero.
+* `bayes = TRUE`: the marginal log-likelihood (`logLik`) is the more accurate of the two estimates of INLA. **All its values change**: the previous ones were too low by about one unit per random term, so that Bayes factors favoured models with fewer random terms. The default priors of the fixed effects of gaussian models use the standard deviation of the response instead of its root mean square, so that Bayes factors no longer depend on the origin of the response (e.g. degrees C or K). `?pglmm` explains that models should have the same priors of the random terms to be compared.
+* `marginaleffects` with the random effects (`re.form = NULL`, its default) and a model fitted with `bayes = FALSE` gives a warning: its standard errors have the uncertainty of the fixed effects only.
+* `tidy(effects = "ran_vals")` of models with `bayes = TRUE` has posterior quantiles at all levels (`conf.level`), not only 0.95.
 * Clear errors for formulas without a response and for missing values in the covariates of `random.effects`, whose covariance matrices can have names for their rows only. `rm_sp_noobs()` and `rm_site_noobs()` work with missing values.
 * `bayes_options = list(diagonal = )`: the marginal log-likelihood was wrong, and so was the variance of phylogenetic terms with `sparse_method = "flow"`.
 * The marginal log-likelihoods of gaussian models with `bayes = TRUE` could have an error of `log(100)` in comparisons of models with different fixed effects, or with and without `control.fixed`, as the scale of the response given to INLA depends on them. They can now differ by a constant from those of `INLA::inla()` (see the value `logLik` in `?pglmm`).
@@ -118,6 +122,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## New features
 
+* Models with `bayes = TRUE`: `simulate(newdata = )`, from the joint posterior, and `predict(type = "zprob")` and `"zlink"` with a constant zero inflation.
 * New family `"ordbeta"` (`bayes = FALSE` and `bayes = TRUE`): ordered beta regression (Kubinec 2023) for proportions that can be exactly 0 or 1, such as percent cover with absences, as `glmmTMB(family = ordbeta())`, with the same estimates and log-likelihoods. The cutpoints are the elements `cutzero` and `cutone` of the fit. `fitted()` and `predict(type = "response")` give the mean of the response with its values of 0 and 1, with standard errors that include the uncertainty of the cutpoints.
 * A warning when the precision `phi` of beta (and ordered beta) models is at the limit of its range: the random effects then fit the values between 0 and 1 almost exactly, and the estimates are not reliable.
 * `pglmm(ziformula = )` with covariates (and offsets) is also available with `bayes = TRUE`, for the poisson and binomial families (the likelihoods `0poisson` and `0binomial` of INLA, up to 10 coefficients; not for the negative binomial). `summary()`, `confint()`, `tidy()`, `predict()` (also `type = "zprob"` and `"zlink"`) and `simulate()` support it.
@@ -173,6 +178,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Bug fixes
 
+* `predict(se.fit = TRUE)` and `simulate(full = TRUE)` of models fitted with `bayes = TRUE` and `sparse_method = "flow"` failed when no random term had a phylogeny.
 * `bayes = TRUE` with correlated intercepts and slopes: when the installed INLA cannot run models defined in R (it is built for another version of R), the error says so, with the alternatives.
 * `performance::r2()` stops and points to `rr2::R2()`: it gave the squared correlation of the data and the fitted values, as for a model without random terms.
 * `ziformula`: a warning when the standard errors of its coefficients are smaller than possible, i.e. smaller than if the zeros from zero inflation were known. With `bayes = TRUE`, the credible intervals were ten times too narrow, without a warning, for some 0/1 data; with `repulsion = TRUE`, some fits are at a degenerate solution. `ML.init = TRUE` does not start INLA from such fits.
@@ -190,6 +196,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 
 ## Documentation
 
+* ``?`pglmm-bayes` `` explains that the lower credible limits of small variances are too high in INLA, and that they do not show that a random term is needed; `?simulate.communityPGLMM`, that DHARMa works with `bayes = TRUE`, and which parameters are fixed in the simulations.
 * `?pglmm` has a section on spatial and temporal terms, and `?phyr` lists all the options of the package (`phyr.ncores` and `phyr.dense` were missing). `?pglmm_mesh` said that the standard errors of gaussian models leave out the uncertainty of the range: they include it.
 * The vignette "Performance benchmark" has the times of this version, and new comparisons with glmmTMB and sdmTMB for small data, all families, and models of space and time.
 * New vignette, "Phylogenetic, spatial and temporal models with pglmm()": the spatial, temporal and space-time terms (moved from "Usage of pglmm()"), and a model with phylogeny, space and time in incomplete data, with the choice of its terms, predictions at new sites and maps. "Usage of pglmm()" is in the order of an analysis: fitting models, using the fitted models, special cases.

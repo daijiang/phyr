@@ -146,7 +146,7 @@ pglmm_bayes_sparse_latent <- function(out, sparse_terms, n) {
 # all flow terms at once). estimates.only = TRUE (predictions): only the
 # estimates, without samples when they are posterior means (sd, lower and
 # upper are then NA).
-pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000, estimates.only = FALSE) {
+pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000, estimates.only = FALSE, level = 0.95) {
   sparse.report <- object$bayes_sparse$report
   summ.random <- object$inla.model$summary.random
   marg.summ <- object$marginal.summ
@@ -170,8 +170,9 @@ pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000, estimates.only = FALS
       s <- summ.random[[i]][r$rows, , drop = FALSE]
       d$estimate <- s[[marg.summ]]
       d$sd <- s[["sd"]]
-      d$lower <- s[["0.025quant"]]
-      d$upper <- s[["0.975quant"]]
+      ci <- pglmm_bayes_ranef_ci(object, i, r$rows, level)
+      d$lower <- ci[, 1]
+      d$upper <- ci[, 2]
     } else if (!sample.flow) {
       d$estimate <- as.vector(r$Dlev %*% summ.random[[i]][["mean"]])
       d$sd <- d$lower <- d$upper <- NA_real_
@@ -185,8 +186,8 @@ pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000, estimates.only = FALS
         mode = apply(U, 1, pglmm_sample_mode)
       )
       d$sd <- apply(U, 1, stats::sd)
-      d$lower <- apply(U, 1, stats::quantile, 0.025)
-      d$upper <- apply(U, 1, stats::quantile, 0.975)
+      d$lower <- apply(U, 1, stats::quantile, (1 - level) / 2)
+      d$upper <- apply(U, 1, stats::quantile, (1 + level) / 2)
     }
     rownames(d) <- NULL
     d
@@ -195,16 +196,30 @@ pglmm_ranef_bayes_sparse <- function(object, nsamp = 1000, estimates.only = FALS
   out
 }
 
+# The equal-tailed credible intervals of the rows of the latent values of term i: the
+# quantiles of INLA for level 0.95, and those of the marginals for others (without the
+# marginals, mean +/- z sd)
+pglmm_bayes_ranef_ci <- function(object, i, rows, level = 0.95) {
+  s <- object$inla.model$summary.random[[i]][rows, , drop = FALSE]
+  if (isTRUE(all.equal(level, 0.95))) return(cbind(s[["0.025quant"]], s[["0.975quant"]]))
+  p <- c(1 - level, 1 + level) / 2
+  marg <- object$inla.model$marginals.random[[i]][rows]
+  if (length(marg) != nrow(s) || !all(vapply(marg, is.matrix, TRUE))) {
+    return(s$mean + outer(s$sd, stats::qnorm(p)))
+  }
+  t(vapply(marg, function(m) INLA::inla.qmarginal(p, m), c(0, 0)))
+}
+
 # Posterior summaries of the latent random effects of a model fitted by INLA.
 # rows = TRUE (models fitted with sparse = FALSE): for each term, the rows of
 # its latent field (summary.random) that are the rows of ranef()
-pglmm_ranef_bayes <- function(object, rows = FALSE) {
+pglmm_ranef_bayes <- function(object, rows = FALSE, level = 0.95) {
   if (!is.null(object$bayes_sparse)) {
     if (is.null(object$bayes_sparse$report)) {
       phyr_abort("ranef() needs models fitted with bayes = TRUE and sparse = TRUE by phyr 1.9.0 or ",
                  "later (see object$bayes_sparse$latent); refit the model.")
     }
-    return(pglmm_ranef_bayes_sparse(object))
+    return(pglmm_ranef_bayes_sparse(object, level = level))
   }
   re <- object$random.effects
   summ.random <- object$inla.model$summary.random
@@ -264,8 +279,9 @@ pglmm_ranef_bayes <- function(object, rows = FALSE) {
     }
     d$estimate <- s[[marg.summ]]
     d$sd <- s[["sd"]]
-    d$lower <- s[["0.025quant"]]
-    d$upper <- s[["0.975quant"]]
+    ci <- pglmm_bayes_ranef_ci(object, i, seq_len(n.i), level)
+    d$lower <- ci[, 1]
+    d$upper <- ci[, 2]
     d <- d[observed, , drop = FALSE]
     rownames(d) <- NULL
     out[[i]] <- d

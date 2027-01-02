@@ -180,10 +180,20 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                     vb = inla_vb,
                     s2 = s2.init, diagonal = diagonal,
                     hyper = hyper)
-  argus <- pglmm_bayes_inla_args(environment(), family, base_family, X, if (y.scale == 1) Y else Y / y.scale,
+  # (X centred and scaled, and the response of gaussian models centred: see
+  # pglmm_bayes_x_scaling())
+  offset.values <- if (is.null(model.offset(mframe))) rep(0, n) else as.numeric(model.offset(mframe))
+  x.scaling <- pglmm_bayes_x_scaling(X, Y, base_family, offset.values, bayes_options)
+  Y.inla <- Y
+  if (!is.null(x.scaling) && x.scaling$center != 0) Y.inla <- Y.inla - x.scaling$center
+  if (y.scale != 1) Y.inla <- Y.inla / y.scale
+  argus <- pglmm_bayes_inla_args(environment(), family, base_family, X, Y.inla,
                                  mframe, n, p, f_form, sparse, inla_A, resid.init, Ntrials, link, prior.weights, verbose,
                                  bayes_options, calc.DIC, calc.WAIC, posterior.sample,
                                  return.fitted.marginals, y.scale)
+  # (the precisions of the priors of the fixed effects, in the units of X)
+  fixed.prec <- as.numeric(unlist(argus$control.fixed$prec))
+  if (!is.null(x.scaling)) argus <- pglmm_bayes_x_args(argus, X, x.scaling)
   if (!is.null(zi.setup)) argus <- pglmm_bayes_zi_args(argus, zi.setup, base_family, Y, Ntrials)
   if (!is.null(cut.setup)) argus <- pglmm_bayes_cut_args(argus, cut.setup)
   # (the quantiles of the results)
@@ -197,9 +207,10 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   }
   if (y.scale != 1) {
     out <- pglmm_bayes_unscale(out, y.scale, n = sum(!is.na(Y)),
-                               n.flat = sum(pglmm_bayes_fixed_prec(X, Y, base_family) == 0))
+                               n.flat = sum(fixed.prec == 0))
     s2.init <- s2.init - 2 * log(y.scale) # (log precisions)
   }
+  if (!is.null(x.scaling)) out <- pglmm_bayes_unscale_x(out, X, x.scaling, fixed.prec)
   # the hyperparameters of the likelihood (residual precision, dispersion,
   # zero inflation) are the first rows of summary.hyperpar, read by position
   # below: one fixed in bayes_options$control.family is not in it, and the
@@ -285,14 +296,19 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   mean.y <- pglmm_response_mean(fit.disp, mu[, 1])
   H <- (if (!is.null(Ntrials)) Y / Ntrials else Y) - mean.y
 
+  # the second estimate of INLA ("Gaussian"): the first one ("integration") is too low by
+  # about one unit for each variance (e.g. 2.4 with three random terms, for 0.2 to
+  # 0.4 of the second one, compared with exact values), so that the
+  # comparisons of models favoured those with fewer random terms
+  mlik <- unname(out$mlik[nrow(out$mlik), 1])
   if (sparse) {
     scale_factors <- vapply(sparse_terms, function(z) z$mean.diag, 1)
     # INLA leaves out log|Cmatrix| / 2 of 'generic0' models from the marginal
     # likelihood (see pglmm_bayes_sparse_terms())
-    log.lik <- out$mlik[1, 1] + sum(vapply(sparse_terms, function(z) z$logdetC / 2, 1))
+    log.lik <- mlik + sum(vapply(sparse_terms, function(z) z$logdetC / 2, 1))
   } else {
     scale_factors <- compute_scale_factors(random.effects)
-    log.lik <- out$mlik[1, 1] + sum(vapply(seq_along(inla_Cmat), function(i) {
+    log.lik <- mlik + sum(vapply(seq_along(inla_Cmat), function(i) {
       n.rep <- if (is.null(inla_reps[[i]])) 1 else length(unique(inla_reps[[i]]))
       inla_logdet_cmatrix(inla_Cmat[[i]], n.rep) / 2
     }, 1))
@@ -916,7 +932,9 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
   # priors of the fixed effects (unless given in bayes_options$control.fixed):
   # see pglmm_bayes_fixed_prec(); by the names of the columns of X given to
   # INLA (inla_X1, ...; the intercept is one of them)
-  fixed.prec <- pglmm_bayes_fixed_prec(X, Y, base_family)
+  offset.values <- model.offset(mframe)
+  if (!is.null(offset.values) && y.scale != 1) offset.values <- offset.values / y.scale
+  fixed.prec <- pglmm_bayes_fixed_prec(X, Y, base_family, if (is.null(offset.values)) 0 else as.numeric(offset.values))
   names(fixed.prec) <- paste0("inla_X", seq_len(p))
   ctrl.fixed <- pglmm_bayes_control_fixed(argus$control.fixed, X, fixed.prec)
   if (is.null(ctrl.fixed[["correlation.matrix", exact = TRUE]])) ctrl.fixed$correlation.matrix <- TRUE
@@ -954,8 +972,6 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
   # name) were not used (INLA's default, sd 31.6, shrank them), and it could
   # not evaluate non-syntactic names (`my x`) or pkg::fun() terms
   X.names <- paste0("inla_X", seq_len(p))
-  offset.values <- model.offset(mframe)
-  if (!is.null(offset.values) && y.scale != 1) offset.values <- offset.values / y.scale
   if (sparse && !is.null(inla_A)) {
     # the fixed effects (and the offset) only on the first n rows of the
     # latent predictor, zero for the rates of the branches (the nodes of the
@@ -1141,15 +1157,22 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
 # The precisions of the normal priors of the fixed effects given to INLA (a
 # named vector, by column of X): 0 (a flat prior, as INLA's default for the
 # intercept) for the constant columns (the intercept), and for the others
-# 1 / sd_j^2, with sd_j = 100 s / sd(X_j), s the root mean square of the
-# response of gaussian models and 1 for the other families (the scale of the
+# 1 / sd_j^2, with sd_j = 100 s / sd(X_j), s the standard deviation of the
+# response (minus the offset) of gaussian models (its root mean square for models
+# without an intercept: with it, the priors depended on the origin of the
+# response, e.g. degrees C or K) and 1 for the other families (the scale of the
 # link function): flat compared with any plausible effect, whatever the units
 # of the covariates (INLA's default precision of 0.001, a sd of 31.6, shrank
 # the effects of covariates with small units, e.g. 500000 to 0.4), but
 # proper, so that the marginal likelihoods of models with different fixed
 # effects can be compared
-pglmm_bayes_fixed_prec <- function(X, Y, family) {
-  s <- if (family == "gaussian") sqrt(mean(as.numeric(Y)^2, na.rm = TRUE)) else 1
+pglmm_bayes_fixed_prec <- function(X, Y, family, offset.values = 0) {
+  s <- 1
+  if (family == "gaussian") {
+    y <- as.numeric(Y) - offset.values
+    constant <- !anyNA(X) && !is.null(pglmm_x_ones(X))
+    s <- sqrt(mean((y - if (constant) mean(y, na.rm = TRUE) else 0)^2, na.rm = TRUE))
+  }
   if (!is.finite(s) || s <= 0) s <- 1
   sd.x <- apply(X, 2, stats::sd, na.rm = TRUE)
   stats::setNames(ifelse(sd.x > 0, (sd.x / (100 * s))^2, 0), colnames(X))
@@ -1218,12 +1241,23 @@ pglmm_rms <- function(w) {
 # for an uncentred covariate); without B.cov (fits of phyr 1.9.7 or earlier),
 # independently.
 pglmm_bayes_draw_fixed <- function(object, k) {
+  # (the coefficients given to INLA, which are less correlated, see pglmm_bayes_unscale_x())
+  x.scaling <- object$inla.model$x.scaling
+  if (!is.null(x.scaling$cor) && length(x.scaling$marginals)) {
+    g <- pglmm_bayes_draw_copula(x.scaling$marginals, x.scaling$cor, k)
+    return(pglmm_bayes_fixed_from_scaled(g, x.scaling))
+  }
   marg <- object$inla.model$marginals.fixed
   p <- length(marg)
   if (is.null(object$B.cov) || p < 2) {
     return(do.call(rbind, lapply(marg, INLA::inla.rmarginal, n = k)))
   }
-  R <- stats::cov2cor(as.matrix(object$B.cov))
+  pglmm_bayes_draw_copula(marg, stats::cov2cor(as.matrix(object$B.cov)), k)
+}
+
+# k draws (columns) from the marginals marg, with the correlation matrix R of the copula
+pglmm_bayes_draw_copula <- function(marg, R, k) {
+  p <- length(marg)
   z <- MASS::mvrnorm(k, rep(0, p), R)
   if (k == 1) z <- matrix(z, 1)
   u <- stats::pnorm(z)
@@ -1241,7 +1275,7 @@ pglmm_sample_mode <- function(x) {
 # bayes = TRUE is APredictor of INLA (its first n rows): with the matrix A of
 # control.predictor, for sparse_method = "flow" and spatial terms
 pglmm_bayes_has_A <- function(object) {
-  isTRUE(object$bayes_sparse$has.A) || identical(object$bayes_sparse$method, "flow")
+  isTRUE(object$bayes_sparse$has.A)
 }
 
 # A seed for INLA::inla.posterior.sample(), drawn from the random number

@@ -151,10 +151,16 @@ precision matrix, which can help with numerical stability when the model is ill-
 effective way to speed up INLA. Any \code{control.compute} entries supplied here override the defaults
 set by \code{posterior.sample} and \code{return.fitted.marginals}. The priors of the fixed effects
 (\code{control.fixed}) are normal: flat for the intercept, and for each other column \eqn{x_j} of
-the model matrix with a standard deviation of \eqn{100 s / sd(x_j)}, with \eqn{s} the root mean
-square of the response for gaussian models and 1 (the scale of the link function) for the other
+the model matrix with a standard deviation of \eqn{100 s / sd(x_j)}, with \eqn{s} the standard deviation
+of the response for gaussian models (its root mean square without an intercept) and 1 (the scale of the link function) for the other
 families; this is flat compared with any plausible effect, whatever the units of the covariates,
-but proper, so that marginal likelihoods of models with different fixed effects can be compared.
+but proper, so that marginal likelihoods of models with different fixed effects can be compared
+(with the same priors of the random terms, see the value \code{logLik} of \code{\link[=pglmm]{pglmm()}}).
+INLA gets the covariates centred and scaled and the response of gaussian models centred, and the results are converted
+back: INLA is not accurate for variables far from zero. They are not centred with a prior of the
+intercept (\code{prec.intercept}), which is for all the covariates at zero, and given as they are with
+\code{lincomb}, \code{control.lincomb}, \code{control.mode} or \code{selection}, with a warning if a
+variable is far from zero.
 \code{control.fixed = list(prec = , prec.intercept = )} sets other precisions
 (as in INLA: \code{prec} for all the fixed effects but the intercept, or a list with their names, e.g.
 \code{prec = list(x = 1, default = 0.01)}; \code{mean} and \code{mean.intercept} are their means). For

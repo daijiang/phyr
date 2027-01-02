@@ -34,7 +34,9 @@
 #' covariance matrix, with the random effects at zero, as for `lme4` models;
 #' with marginaleffects, use `re.form = NA` for predictions without the random
 #' effects (the default, `re.form = NULL`, gives predictions conditional on the
-#' estimated random effects for the levels in the data). Degrees of freedom are
+#' estimated random effects for the levels in the data, but for models fitted with `bayes = FALSE`,
+#' the standard errors and intervals of marginaleffects have the uncertainty of the fixed effects only, as for `lme4` and
+#' `glmmTMB` models, with a warning: use the intervals of `predict()`, or `bayes = TRUE`). Degrees of freedom are
 #' asymptotic (z tests), as with `glmmTMB()`.
 #'
 #' For models fitted with `bayes = TRUE`, emmeans and marginaleffects use samples of the
@@ -343,9 +345,20 @@ get_vcov.communityPGLMM <- function(model, vcov = NULL, ...) {
   # (bayes = TRUE: intervals from the draws of get_predict(), no z tests, as for
   # brms models)
   if (pglmm_is_bayes(model)) return(NULL)
+  # (predictions(), comparisons() and slopes() give type and re.form in ...)
+  dots <- list(...)
+  if ("type" %in% names(dots) && !pglmm_no_ranef(model, dots$re.form) && !isFALSE(getOption("marginaleffects_safe"))) {
+    phyr_warn("The estimates of marginaleffects include the random effects (re.form = NULL, its default), but ",
+              "their standard errors and intervals have the uncertainty of the fixed effects only. Use re.form = NA ",
+              "for the estimates without the random effects, predict(fit, interval = \"confidence\") for predictions with them, ",
+              "or a model fitted with bayes = TRUE. options(marginaleffects_safe = FALSE) silences this warning.")
+  }
   zi.joint <- pglmm_marginaleffects_zi(model)
   if (is.null(zi.joint)) stats::vcov(model) else zi.joint$cov
 }
+
+# Whether re.form leaves out all the random terms (NA or ~0)
+pglmm_no_ranef <- function(model, re.form) identical(pglmm_re_form_terms(model, re.form), character(0))
 
 #' @exportS3Method marginaleffects::get_predict
 get_predict.communityPGLMM <- function(model, newdata, type = "response", ...) {

@@ -20,12 +20,16 @@ test_that("the priors of the fixed effects do not shrink them, whatever the unit
   }
   # the precisions: 0 for the intercept, scaled by sd(x) otherwise
   pr <- phyr:::pglmm_bayes_fixed_prec(cbind(`(Intercept)` = 1, x = c(-1, 1) * 1e-3), c(3, 4), "gaussian")
-  expect_equal(pr, c(`(Intercept)` = 0, x = (sqrt(2) * 1e-3 / (100 * sqrt(12.5)))^2))
+  expect_equal(pr, c(`(Intercept)` = 0, x = (sqrt(2) * 1e-3 / (100 * 0.5))^2))
+  # (without an intercept, the root mean square of the response)
+  pr <- phyr:::pglmm_bayes_fixed_prec(cbind(x = c(-1, 1) * 1e-3), c(3, 4), "gaussian")
+  expect_equal(pr, c(x = (sqrt(2) * 1e-3 / (100 * sqrt(12.5)))^2))
   # priors given in bayes_options are kept
   m <- fit_bayes(y ~ xs + yr + (1 | sp__), s,
                  bayes_options = list(num.threads = "1:1", control.fixed = list(prec = 0.001)))
   # (not the intercept, as in INLA)
-  prec <- unlist(m$inla.model$.args$control.fixed$prec)
+  # (INLA gets them for the scaled covariates)
+  prec <- unlist(m$inla.model$.args$control.fixed$prec) / diag(m$inla.model$x.scaling$A)^2
   expect_equal(unname(prec), ifelse(names(coef(m)) == "(Intercept)", 0, 0.001))
   expect_lt(abs(m$B[2]), 1000)
 })
@@ -382,7 +386,7 @@ test_that("results of gaussian models do not depend on the units of the response
   s$d$y <- s$d$y * 100
   expect_message(m3 <- fit_bayes(y ~ x + (1 | sp), s, bayes_options = list(
     num.threads = "1:1", control.fixed = list(prec = 1e-8, prec.intercept = 0))), "INLA in its units")
-  expect_equal(m3$inla.model$.args$data$.pglmm_response, s$d$y)
+  expect_equal(m3$inla.model$.args$data$.pglmm_response, s$d$y - mean(s$d$y))
 })
 
 test_that("marginal.summ = \"median\" and \"mode\": all the estimates are those of INLA", {

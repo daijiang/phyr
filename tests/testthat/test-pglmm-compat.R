@@ -583,8 +583,8 @@ test_that("marginaleffects, augment() and insight with pglmm_compare() and a col
   skip_if_not_installed("marginaleffects")
   old.options <- options(marginaleffects_model_classes = c("communityPGLMM", "pglmm_compare"))
   on.exit(options(old.options))
-  a <- marginaleffects::avg_slopes(m, variables = "x")
-  b <- marginaleffects::avg_slopes(ref, variables = "x")
+  a <- quiet(marginaleffects::avg_slopes(m, variables = "x", re.form = NA))
+  b <- quiet(marginaleffects::avg_slopes(ref, variables = "x", re.form = NA))
   expect_equal(c(a$estimate, a$std.error), c(b$estimate, b$std.error), tolerance = 1e-6)
 })
 

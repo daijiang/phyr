@@ -41,12 +41,14 @@ rerunning with \code{full = TRUE}, which simulates in a slower but more stable w
 \item{full}{If \code{TRUE}, and the model was fit using \code{bayes = TRUE}, then the simulation will be done
 with an approximation of the full joint posterior (rather than the marginal posterior,
 which is the default). This method is much slower but is often more stable, and is
-technically more accurate. With the default (\code{full = FALSE}) and \code{re.form = NULL}, the mean
+technically more accurate. The joint posterior is that of the fixed and random effects: the residual variance,
+the dispersion and zero inflation parameters, and the variances of new values of the random effects (\code{re.form = NA})
+are fixed at their posterior estimates, for \code{full = TRUE} and \code{FALSE}. With the default (\code{full = FALSE}) and \code{re.form = NULL}, the mean
 of each observation is drawn from its own posterior marginal, so that the posterior
 correlations between observations (e.g. of a species) are not kept; with \code{re.form = NA},
 the fixed effects are drawn from their marginals with their posterior correlations.}
 
-\item{newdata}{An optional data frame (models fitted with \code{bayes = FALSE}): responses are
+\item{newdata}{An optional data frame: responses are
 simulated for its rows, as new observations, from the predictions of \code{\link[=predict]{predict()}} with
 \code{newdata} (with \code{re.form = NULL}, conditional on the estimates of the random effects;
 with \code{re.form = NA}, with new values of the random effects of the levels of \code{newdata},
@@ -59,7 +61,9 @@ the weights of proportions; they are needed if the data of the fit had more than
 prior weights, those of the rows of \code{newdata} are taken from its variable of the weights (one,
 with a warning, if \code{newdata} does not have it);
 with known sampling variances (\code{samp_var}), those of the variable of \code{samp_var} in
-\code{newdata} are added.}
+\code{newdata} are added. For models fitted with \code{bayes = TRUE}, the fixed effects and the random effects of the
+levels of the fit are drawn from their joint posterior (\code{re.form = NULL}, which needs \code{posterior.sample = TRUE}, or \code{NA}),
+and new levels (\code{allow.new.levels = TRUE}) get new values instead of zero.}
 
 \item{allow.new.levels, cov_ranef}{As for \code{\link[=predict.communityPGLMM]{predict.communityPGLMM()}} (with \code{newdata});
 with \code{re.form = NA}, the species of phylogenetic terms must be in the phylogeny of
@@ -90,7 +94,7 @@ Simulate from a communityPGLMM object
 The DHARMa package calculates scaled (quantile) residuals from simulations
 of a fitted model, to check the distribution, dispersion and other
 assumptions of the model. \code{DHARMa::simulateResiduals()} works with models
-fitted by \code{\link[=pglmm]{pglmm()}} with \code{bayes = FALSE} (all families), through
+fitted by \code{\link[=pglmm]{pglmm()}} with \code{bayes = FALSE} or \code{TRUE} (all families), through
 \code{simulate()}, \code{model.frame()}, \code{family()} and \code{predict()}; the simulations
 are conditional on the estimated random effects (\code{re.form = NULL}), or with
 \code{simulateREs = "unconditional"} (DHARMa >= 0.5.0) or \code{re.form = NA}, with new values of them. \code{refit = TRUE} refits the

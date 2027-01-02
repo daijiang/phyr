@@ -518,8 +518,7 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   the linear predictor; for ordered beta models, the mean of the beta distribution, i.e. of the
 #'   responses between 0 and 1; for other models, the same as `"response"`),
 #'   `"zprob"`, the probability of zero inflation `zi`, and `"zlink"`, its
-#'   logit (these two do not depend on `re.form`; with `bayes = TRUE`, for
-#'   models with covariates in `ziformula`).
+#'   logit (these two do not depend on `re.form`).
 #' @param cov_ranef A named list as `cov_ranef` of [pglmm()], with phylogenies (or
 #'   covariance matrices) that include species of `newdata` that are not in the data
 #'   used to fit the model, to predict their random effects from the phylogeny (see
@@ -891,10 +890,6 @@ pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.lev
     if (!pglmm_is_zi_family(object$family)) {
       phyr_abort("type = \"", type, "\" is for zero-inflated models.")
     }
-    if (pglmm_is_bayes(object) && is.null(object$zi.coef)) {
-      phyr_abort("type = \"", type, "\" is for models fitted with bayes = FALSE or with a ziformula ",
-                 "with covariates (here, zi is constant: see the fit).")
-    }
     zi.coefs <- pglmm_zi_coefs(object)
     if (is.null(newdata)) {
       keep <- pglmm_kept_rows(object)
@@ -907,6 +902,9 @@ pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.lev
       newdata <- data.used
     }
     newdata <- as.data.frame(newdata)
+    if (pglmm_is_bayes(object) && is.null(object$zi.coef)) {
+      return(pglmm_predict_zi_bayes(object, rownames(newdata), type, isTRUE(se.fit), interval, level, as.integer(nsamp)))
+    }
     Z <- pglmm_zi_X(object, newdata)
     eta.zi <- as.vector(Z$X %*% zi.coefs$coef) + Z$offset
     se <- sqrt(pmax(rowSums((Z$X %*% zi.coefs$cov) * Z$X), 0))
@@ -930,6 +928,30 @@ pglmm_predict_zi_types <- function(object, newdata, re.form, type, allow.new.lev
     if (type == "zprob") se <- se * stats::dlogis(eta.zi)
     list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
   }
+}
+
+# predict(type = "zprob" or "zlink") of models fitted with bayes = TRUE and a constant zero inflation:
+# its posterior summary (that of the fit, zi, or its logit) for each row, with the
+# quantiles of its marginal and the standard deviation (on the logit scale, of nsamp
+# values of the marginal)
+pglmm_predict_zi_bayes <- function(object, row.names, type, se.fit, interval, level, nsamp) {
+  trans <- if (type == "zprob") identity else stats::qlogis
+  fit <- trans(as.numeric(object$zi))
+  if (se.fit || interval == "confidence") {
+    marg <- object$inla.model$marginals.hyperpar
+    i <- grep("zero-probability", names(marg), fixed = TRUE)[1]
+    if (is.na(i)) phyr_abort("The fit does not have the posterior marginal of the zero inflation.")
+  }
+  if (interval == "confidence") {
+    fit <- c(fit, trans(INLA::inla.qmarginal(c((1 - level) / 2, (1 + level) / 2), marg[[i]])))
+  }
+  n <- length(row.names)
+  fit <- matrix(fit, n, length(fit), byrow = TRUE,
+                dimnames = list(row.names, c("Y_hat", if (length(fit) == 3) c("lower", "upper"))))
+  if (!se.fit) return(fit)
+  # (at the quantiles of equally spaced probabilities, not random)
+  se <- stats::sd(trans(INLA::inla.qmarginal((seq_len(nsamp) - 0.5) / nsamp, marg[[i]])))
+  list(fit = fit, se.fit = stats::setNames(rep(se, n), row.names))
 }
 
 # predict(se.fit, interval) of models fitted with bayes = TRUE: the predictions

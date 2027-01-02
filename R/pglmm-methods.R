@@ -550,18 +550,22 @@ tidy.communityPGLMM <- function(x, effects = c("fixed", "ran_pars"), conf.int = 
 }
 
 # The rows of tidy(effects = "ran_vals"): the values of ranef(), with their
-# conditional (or posterior) standard deviations. The credible intervals of
-# ranef() are at 95%; those of other levels, and the confidence intervals, are
-# estimate +/- z sd
+# conditional (or posterior) standard deviations. Confidence intervals are estimate
+# +/- z sd; credible intervals, posterior quantiles
 pglmm_tidy_ran_vals <- function(x, conf.int, conf.level, labels) {
-  r <- as.data.frame(ranef(x, condVar = TRUE))
+  re <- if (pglmm_is_bayes(x)) {
+    structure(pglmm_ranef_bayes(x, level = conf.level), class = c("ranef.pglmm", "list"))
+  } else {
+    ranef(x, condVar = TRUE)
+  }
+  r <- as.data.frame(re)
   out <- data.frame(effect = rep("ran_vals", nrow(r)), group = if (labels == "phyr") r$component else r$grpvar,
                     level = r$grp, term = r$term, estimate = r$condval,
                     std.error = if (is.null(r$condsd)) rep(NA_real_, nrow(r)) else r$condsd,
                     statistic = rep(NA_real_, nrow(r)), p.value = rep(NA_real_, nrow(r)),
                     stringsAsFactors = FALSE)
   if (conf.int) {
-    if (!is.null(r$lower) && isTRUE(all.equal(conf.level, 0.95))) {
+    if (!is.null(r$lower)) {
       out$conf.low <- r$lower
       out$conf.high <- r$upper
     } else {

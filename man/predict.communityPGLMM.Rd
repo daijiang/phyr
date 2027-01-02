@@ -43,8 +43,7 @@ binomial) distribution, without the zero inflation (the inverse link of
 the linear predictor; for ordered beta models, the mean of the beta distribution, i.e. of the
 responses between 0 and 1; for other models, the same as \code{"response"}),
 \code{"zprob"}, the probability of zero inflation \code{zi}, and \code{"zlink"}, its
-logit (these two do not depend on \code{re.form}; with \code{bayes = TRUE}, for
-models with covariates in \code{ziformula}).}
+logit (these two do not depend on \code{re.form}).}
 
 \item{allow.new.levels}{Whether to allow levels of grouping variables in
 \code{newdata} that were not in the data used to fit the model. If \code{TRUE},

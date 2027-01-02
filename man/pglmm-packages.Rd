@@ -34,7 +34,9 @@ these models. They use the fixed effects and their
 covariance matrix, with the random effects at zero, as for \code{lme4} models;
 with marginaleffects, use \code{re.form = NA} for predictions without the random
 effects (the default, \code{re.form = NULL}, gives predictions conditional on the
-estimated random effects for the levels in the data). Degrees of freedom are
+estimated random effects for the levels in the data, but for models fitted with \code{bayes = FALSE},
+the standard errors and intervals of marginaleffects have the uncertainty of the fixed effects only, as for \code{lme4} and
+\code{glmmTMB} models, with a warning: use the intervals of \code{predict()}, or \code{bayes = TRUE}). Degrees of freedom are
 asymptotic (z tests), as with \code{glmmTMB()}.
 
 For models fitted with \code{bayes = TRUE}, emmeans and marginaleffects use samples of the

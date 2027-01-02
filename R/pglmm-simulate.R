@@ -18,11 +18,13 @@
 #' @param full If `TRUE`, and the model was fit using `bayes = TRUE`, then the simulation will be done
 #' with an approximation of the full joint posterior (rather than the marginal posterior,
 #' which is the default). This method is much slower but is often more stable, and is
-#' technically more accurate. With the default (`full = FALSE`) and `re.form = NULL`, the mean
+#' technically more accurate. The joint posterior is that of the fixed and random effects: the residual variance,
+#' the dispersion and zero inflation parameters, and the variances of new values of the random effects (`re.form = NA`)
+#' are fixed at their posterior estimates, for `full = TRUE` and `FALSE`. With the default (`full = FALSE`) and `re.form = NULL`, the mean
 #' of each observation is drawn from its own posterior marginal, so that the posterior
 #' correlations between observations (e.g. of a species) are not kept; with `re.form = NA`,
 #' the fixed effects are drawn from their marginals with their posterior correlations.
-#' @param newdata An optional data frame (models fitted with `bayes = FALSE`): responses are
+#' @param newdata An optional data frame: responses are
 #'   simulated for its rows, as new observations, from the predictions of [predict()] with
 #'   `newdata` (with `re.form = NULL`, conditional on the estimates of the random effects;
 #'   with `re.form = NA`, with new values of the random effects of the levels of `newdata`,
@@ -35,7 +37,9 @@
 #'   prior weights, those of the rows of `newdata` are taken from its variable of the weights (one,
 #'   with a warning, if `newdata` does not have it);
 #'   with known sampling variances (`samp_var`), those of the variable of `samp_var` in
-#'   `newdata` are added.
+#'   `newdata` are added. For models fitted with `bayes = TRUE`, the fixed effects and the random effects of the
+#'   levels of the fit are drawn from their joint posterior (`re.form = NULL`, which needs `posterior.sample = TRUE`, or `NA`),
+#'   and new levels (`allow.new.levels = TRUE`) get new values instead of zero.
 #' @param allow.new.levels,cov_ranef As for [predict.communityPGLMM()] (with `newdata`);
 #'   with `re.form = NA`, the species of phylogenetic terms must be in the phylogeny of
 #'   the fit or in `cov_ranef`.
@@ -56,7 +60,7 @@
 #' The DHARMa package calculates scaled (quantile) residuals from simulations
 #' of a fitted model, to check the distribution, dispersion and other
 #' assumptions of the model. `DHARMa::simulateResiduals()` works with models
-#' fitted by [pglmm()] with `bayes = FALSE` (all families), through
+#' fitted by [pglmm()] with `bayes = FALSE` or `TRUE` (all families), through
 #' `simulate()`, `model.frame()`, `family()` and `predict()`; the simulations
 #' are conditional on the estimated random effects (`re.form = NULL`), or with
 #' `simulateREs = "unconditional"` (DHARMa >= 0.5.0) or `re.form = NA`, with new values of them. `refit = TRUE` refits the
@@ -210,7 +214,7 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
   sim
 }
 
-# simulate() with newdata (bayes = FALSE): the linear predictor of predict()
+# simulate() with newdata: the linear predictor of predict()
 # (conditional on the random terms of re.form), new values of the other random
 # terms for the levels of newdata, of 1|obs for each row, and responses from
 # the family
@@ -221,9 +225,6 @@ pglmm_simulate <- function(object, nsim = 1, re.form = NULL, ntry = 5, full = FA
 # other weights are ignored with a warning).
 pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.levels, cov_ranef,
                                    in.sample = FALSE) {
-  if (pglmm_is_bayes(object)) {
-    phyr_abort("simulate() with newdata is available for models fitted with bayes = FALSE.")
-  }
   newdata <- pglmm_add_group_cols_newdata(object, as.data.frame(newdata))
   n <- nrow(newdata)
   re.terms <- pglmm_re_form_terms(object, re.form)
@@ -233,10 +234,25 @@ pglmm_simulate_newdata <- function(object, newdata, nsim, re.form, allow.new.lev
   obs.term <- if (pglmm_has_obs_term(object)) "1|obs"
   # the terms conditioned on (predict()), and those drawn anew
   cond <- if (is.null(re.terms)) setdiff(all.terms, obs.term) else re.terms
-  eta <- predict(object, newdata = newdata, re.form = if (length(cond)) re.form else NA,
-                 type = "link", allow.new.levels = allow.new.levels, cov_ranef = cov_ranef)[, 1]
-  sim <- eta %*% matrix(1, 1, nsim)
+  if (pglmm_is_bayes(object)) {
+    if (!is.null(re.terms) && length(re.terms)) {
+      phyr_abort("For models fitted with bayes = TRUE, re.form must be NULL or NA.")
+    }
+    # (draws of the linear predictor from the posterior, instead of its estimate)
+    sim <- pglmm_bayes_predict_samples(object, newdata, pglmm_predict_X(object, newdata), in.sample = FALSE,
+                                       no.re = !length(cond), type = "link", allow.new.levels = allow.new.levels,
+                                       cov_ranef = cov_ranef, nsamp = as.integer(nsim))
+    dimnames(sim) <- NULL
+  } else {
+    eta <- predict(object, newdata = newdata, re.form = if (length(cond)) re.form else NA,
+                   type = "link", allow.new.levels = allow.new.levels, cov_ranef = cov_ranef)[, 1]
+    sim <- eta %*% matrix(1, 1, nsim)
+  }
   draw <- setdiff(all.terms, c(cond, obs.term))
+  if (length(fields <- intersect(draw, names(object$bayes_sparse$fields)))) {
+    phyr_abort("simulate() with newdata and new values of spatial or temporal terms (", paste(fields, collapse = ", "),
+               ") is available for models fitted with bayes = FALSE; use re.form = NULL.")
+  }
   for (pair in pglmm_cor_pairs(object)) {
     if (sum(pair %in% draw) == 1) {
       phyr_abort("simulate() with re.form: the terms ", pair[1], " and ", pair[2], " are correlated; give both in ",

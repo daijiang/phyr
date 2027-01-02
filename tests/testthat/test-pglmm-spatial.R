@@ -507,8 +507,12 @@ test_that("bayes = TRUE: a mesh term is the SPDE model of INLA, with its summari
   sdres <- sd(residuals(lm(y ~ x, d)))
   pc <- list(prec = list(prior = "pc.prec", param = c(3 * sdres, 0.01)))
   spde <- INLA::inla.spde2.pcmatern(m$mesh, prior.range = m$prior.range, prior.sigma = c(3 * sdres, 0.01))
+  # (INLA gets the response and the covariate centred, and the covariate scaled)
+  x0 <- mean(d$x)
+  x.sd <- sqrt(mean((d$x - x0)^2))
+  to_fixed <- function(m) c(mean(d$y) + m[1] - m[2] * x0 / x.sd, m[2] / x.sd)
   pad <- rep(0, m$mesh$n)
-  dat <- list(y = d$y, inla_X1 = c(rep(1, n), pad), inla_X2 = c(d$x, pad),
+  dat <- list(y = d$y - mean(d$y), inla_X1 = c(rep(1, n), pad), inla_X2 = c((d$x - x0) / x.sd, pad),
               sp = c(as.integer(factor(d$sp)), rep(NA, m$mesh$n)), site = c(as.integer(factor(d$site)), rep(NA, m$mesh$n)),
               idx = c(rep(NA, n), seq_len(m$mesh$n)))
   hand <- quiet(INLA::inla(y ~ -1 + inla_X1 + inla_X2 + f(sp, model = "iid", hyper = pc) +
@@ -517,7 +521,7 @@ test_that("bayes = TRUE: a mesh term is the SPDE model of INLA, with its summari
                            control.predictor = list(A = cbind(Matrix::Diagonal(n), A), compute = TRUE),
                            control.inla = ci, control.mode = list(theta = fit$inla.model$mode$theta, fixed = TRUE),
                            num.threads = "1:1"))
-  expect_equal(fit$inla.model$summary.fixed$mean, hand$summary.fixed$mean, tolerance = 1e-8)
+  expect_equal(fit$inla.model$summary.fixed$mean, to_fixed(hand$summary.fixed$mean), tolerance = 1e-8)
   expect_equal(fit$inla.model$summary.random[[3]]$mean, hand$summary.random$idx$mean, tolerance = 1e-8)
   expect_equal(fit$inla.model$summary.random[[3]]$sd, hand$summary.random$idx$sd, tolerance = 1e-8)
   # the variance is the posterior mean of Stdev^2 (from the marginal of

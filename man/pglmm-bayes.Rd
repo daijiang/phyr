@@ -28,13 +28,13 @@ and the ratio did not decrease with the size of the data. Its estimates
 and log-likelihood are those of \code{lme4} and \code{glmmTMB}, and it gives REML
 estimates, likelihood ratio tests (\code{anova()}, \code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}},
 \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}}), profile likelihood intervals of the variances (\code{confint()}),
-AIC and BIC, standard errors of predictions, and simulations for new data and for
-residual diagnostics (DHARMa).
+AIC and BIC.
 \item \code{bayes = TRUE} gives posterior distributions: credible intervals of all the
 parameters, including the variances and dispersion parameters, with priors (see
 \code{prior}) that keep the uncertainty of variances that the data hardly identify
 (where maximum likelihood can give a point estimate of zero), the marginal likelihood,
-DIC and WAIC, and posterior simulations. Use it when you want these.
+DIC and WAIC, and posterior simulations. Use it when you want these. A lower credible limit of a
+variance above zero does not show that the term is needed (see below).
 }
 Large data sets are not a reason to use \code{bayes = TRUE}: with the sparse code and the Laplace approximation for all the families, the time of
 \code{bayes = FALSE} also grows about linearly with the number of species. With
@@ -87,6 +87,15 @@ same for all terms (for random slopes, the sd per unit of the covariate);
 "uninformative" sets a very flat one, \eqn{P(sd > 100) = 0.99} (generally not recommended,
 but it may give estimates closer to the maximum likelihood estimates). The residual variance
 of gaussian models keeps the default prior of INLA with all options.
+}
+
+\section{Credible intervals of small variances}{
+
+The posterior of a variance has no mass at zero, so that its lower credible limit is always above
+zero, also for a term without any effect. For variances that the data hardly identify, the lower limits of INLA are also
+too high: compared with exact posteriors, the probability below the lower 95\% limit was up to
+20\% instead of 2.5\% (the means, medians and upper limits were close). To test whether a random term
+is needed, fit the model with \code{bayes = FALSE} and use \code{\link[=pglmm_profile_LRT]{pglmm_profile_LRT()}} or \code{\link[=pglmm_boot_LRT]{pglmm_boot_LRT()}}.
 }
 
 \section{Units of the response (gaussian models)}{

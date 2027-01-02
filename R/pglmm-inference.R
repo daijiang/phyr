@@ -600,6 +600,8 @@ print.pglmm_boot_LRT <- function(x, digits = 4, ...) {
 #' credible intervals: for `level = 0.95`, those reported by INLA (`B.ci`,
 #' `s2r.ci`, `s2n.ci` and `s2resid.ci`); for other levels, the quantiles of
 #' the posterior marginals of the fixed effects and of the precisions of INLA.
+#' The lower limits of variances are always above zero, and too high for variances that
+#' the data hardly identify: they do not show that a term is needed (see ?`pglmm-bayes`).
 #'
 #' @param object A model fitted by [pglmm()] or [pglmm_compare()].
 #' @param parm The parameters: names (the names of the fixed effects, and of
