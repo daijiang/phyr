@@ -133,19 +133,20 @@ print(x, digits = max(3, getOption("digits") - 3), ...)
 - constrain_d:
 
   If `constrain_d` is `TRUE`, the estimates of `d` are constrained to be
-  between zero and 1. This can make estimation more stable and can be
-  tried if convergence is problematic. This does not necessarily lead to
-  loss of generality of the results, because before using `cor_phylo`,
-  branch lengths of `phy` can be transformed so that the "starter" tree
-  has strong phylogenetic signal. Defaults to `FALSE`.
+  between `lower_d` and 1: the estimates without the constraint if they
+  are at most 1, and otherwise the maximum of the likelihood with some
+  of them at 1. This can make estimation more stable and can be tried if
+  convergence is problematic. This does not necessarily lead to loss of
+  generality of the results, because before using `cor_phylo`, branch
+  lengths of `phy` can be transformed so that the "starter" tree has
+  strong phylogenetic signal. Defaults to `FALSE`.
 
 - lower_d:
 
   Lower bound on the phylogenetic signal parameter: \\d\\ is estimated
-  as `lower_d + exp(par)` (with `constrain_d = FALSE`), so that it
-  cannot go below `lower_d` (the likelihood keeps increasing as \\d\\
-  goes to zero for data without phylogenetic signal). Defaults to
-  `1e-7`.
+  as `lower_d + exp(par)`, so that it cannot go below `lower_d` (the
+  likelihood keeps increasing as \\d\\ goes to zero for data without
+  phylogenetic signal). Defaults to `1e-7`.
 
 - rel_tol:
 

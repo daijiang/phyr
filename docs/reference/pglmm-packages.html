@@ -88,7 +88,8 @@ the scale of the link function.</p>
 those of phyr, set <code>options(marginaleffects_model_classes = "communityPGLMM")</code>
 before using it with <code><a href="pglmm.html">pglmm()</a></code> models. For zero-inflated models fitted with <code>bayes = FALSE</code>, the
 standard errors include the uncertainty of the coefficients of zero inflation (named <code>zi~x</code>, as in
-<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>), and for ordered beta models, that of the cutpoints. emmeans (<code>type = "response"</code>)
+<code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>; for hurdle Gamma models whose zeros are predicted perfectly for some observations (separation),
+the standard errors of their predictions, and of averages and contrasts that include them, are missing), and for ordered beta models, that of the cutpoints. emmeans (<code>type = "response"</code>)
 gives the mean <code>mu</code> of the beta distribution of ordered beta models, not the mean of the response with
 its values of 0 and 1, which marginaleffects, ggeffects and <code>predict(type = "response")</code> give.
 For ordinal models, emmeans and effects use the linear predictor (the latent scale of the cumulative logit model), and

@@ -160,6 +160,22 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
 
 ### Changes in results
 
+- [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  the families that have a dispersion parameter (e.g. `"Gamma"` and
+  `"beta"`): when it is estimated at its limit, with all the variation
+  in the random terms, the optimization is also started from a larger
+  dispersion and smaller variances, as it could stop at a local maximum
+  of the likelihood.
+
+- Gaussian
+  [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
+  `sparse = FALSE` and random slopes of a covariate in large units (a
+  standard deviation of 100 or more): the optimizers could stop far
+  below the maximum of the likelihood (by 20 to 54 units in an example),
+  for the derivative-free ones without a warning. The random terms are
+  now standardized for the optimization, as they are with
+  `sparse = TRUE` (the default).
+
 - `bayes = TRUE`: INLA gets the covariates centred and scaled and the
   response of gaussian models centred, and the results are converted
   back. **Some estimates were wrong, without a warning**: for a gaussian
@@ -172,6 +188,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   as much for covariates whose standard deviation is far from 1. There
   is a warning when `bayes_options` has settings with which the data
   cannot be centred and a variable is far from zero.
+
 - `bayes = TRUE`: the default priors of the fixed effects do not depend
   on the zero of the covariates in models with interactions or
   polynomials either. **Interactions with a covariate far from zero were
@@ -180,15 +197,18 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   matrix is for its part that the columns before it do not explain; the
   marginal log-likelihoods of models with correlated covariates change.
   The same for the covariates of `ziformula`.
+
 - Interactions with a covariate very far from zero (a mean above about
   100,000 times its standard deviation, e.g. projected coordinates in a
   small plot) with `bayes = FALSE`: the standard errors were wrong, or
   zero.
+
 - [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)
   does not test lambda when its likelihood has no maximum: when the
   closest species have the same value without a standard error, also if
   other species have standard errors (the P-value could be 1e-5). There
   is a warning.
+
 - `bayes = TRUE`: the marginal log-likelihood (`logLik`) is the more
   accurate of the two estimates of INLA. **All its values change**: the
   previous ones were too low by about one unit per random term, so that
@@ -200,11 +220,14 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md)
   explains that models should have the same priors of the random terms
   to be compared.
+
 - `marginaleffects` with the random effects (`re.form = NULL`, its
   default) and a model fitted with `bayes = FALSE` gives a warning: its
   standard errors have the uncertainty of the fixed effects only.
+
 - `tidy(effects = "ran_vals")` of models with `bayes = TRUE` has
   posterior quantiles at all levels (`conf.level`), not only 0.95.
+
 - Clear errors for formulas without a response and for missing values in
   the covariates of `random.effects`, whose covariance matrices can have
   names for their rows only.
@@ -212,9 +235,11 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   and
   [`rm_site_noobs()`](https://daijiang.github.io/phyr/reference/rm_site_noobs.md)
   work with missing values.
+
 - `bayes_options = list(diagonal = )`: the marginal log-likelihood was
   wrong, and so was the variance of phylogenetic terms with
   `sparse_method = "flow"`.
+
 - The marginal log-likelihoods of gaussian models with `bayes = TRUE`
   could have an error of `log(100)` in comparisons of models with
   different fixed effects, or with and without `control.fixed`, as the
@@ -223,79 +248,105 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`INLA::inla()`](https://rdrr.io/pkg/INLA/man/inla.html) (see the
   value `logLik` in
   [`?pglmm`](https://daijiang.github.io/phyr/reference/pglmm.md)).
+
 - Models with `bayes = TRUE` and
   `bayes_options = list(control.fixed = )`: `prec` and `mean` given as
   one value are not applied to the intercept, as in INLA, those given by
   the names of the fixed effects and for the intercept
   (`prec.intercept`, `mean.intercept`) are used (they were ignored), and
   unknown names are an error.
+
 - Nested random slopes with `bayes = TRUE`, e.g. `(x | sp@site)`, had
   one slope per observation instead of one per combination of levels
   with repeated observations, and `(x | sp__@site)` stopped then, as did
   `(1 | sp__@site__)` with `sparse = FALSE`. `(x | sp__:site)` is the
   same as `(x | sp__@site)`.
+
 - Models with names with spaces and a random term with one level per
   observation, which is dropped, can be fitted.
+
 - Terms of a phylogeny nested with times or a mesh
   (e.g. `(1 | sp__@year__)`) with a phylogeny that is not ultrametric:
   the standard errors of the predictions at unknown times or sites used
   the same variance for all the species. `simulate(newdata = )` draws
   values for new species of the phylogeny in these terms, which was an
   error.
+
 - `predict(gaussian.pred = "tip_rm", se.fit = TRUE)` is an error: it
   gave the standard errors of the ordinary predictions with the
   leave-one-out ones. With `allow.new.levels = TRUE`, a missing level of
   a grouping variable has the standard error of a new level instead of
   `NA`.
+
 - [`df.residual()`](https://rdrr.io/r/stats/df.residual.html) of models
   with `bayes = TRUE` counts the estimated correlations, ranges and
   `rho`, as with `bayes = FALSE`.
+
 - [`MuMIn::dredge()`](https://rdrr.io/pkg/MuMIn/man/dredge.html) of
   models with the argument `offset` fitted each model twice, which
   halved the model weights.
+
 - [`ggeffects::ggpredict()`](https://strengejacke.github.io/ggeffects/reference/ggpredict.html)
   of models of `log(y)` and other transformed responses gives
   predictions on the scale of `y`, as with glmmTMB.
+
 - `marginaleffects` and other packages that use
   [`insight::get_data()`](https://easystats.github.io/insight/reference/get_data.html)
   work with
   [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
   models whose data have a column `sp`.
+
 - [`pglmm_matrix_structure()`](https://daijiang.github.io/phyr/reference/pglmm-matrix-structure.md)
   works with `cpp = FALSE` and with nested terms only.
+
 - [`pglmm_plot_ranef()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md)
   and
   [`plot_data()`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
   work with one site or one species.
+
 - [`confint()`](https://rdrr.io/r/stats/confint.html) of gaussian models
   with prior `weights` gave missing limits for the variances, and
   [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
   wrong likelihood ratios.
+
 - [`confint()`](https://rdrr.io/r/stats/confint.html): the lower limits
   of the correlations of intercepts and slopes, `(1 + x | sp)`, were
   often too close to the estimates. A limit that cannot be found is
   `NA`.
+
 - [`confint()`](https://rdrr.io/r/stats/confint.html) of models with a
   covariate named as a variance (e.g. `residual`) gave the interval of
   one of them for both.
+
 - `pglmm_ar1(~ year, data, group)` with `year` a factor used the codes
   of its levels (1, 2, 3, …) instead of the years, so that gaps between
   years were ignored.
+
 - Deviance residuals of zero-inflated, ordered beta and beta models
   could have the wrong sign for responses between the mean of the
   response and the mean of the saturated model (e.g. counts between
   `(1 - zi) * mu` and `mu`).
+
 - [`simulate()`](https://rdrr.io/r/stats/simulate.html) of models of
   `family = "betabinomial"` without overdispersion (`phi` estimated as
   `Inf`) used a probability of 0.5 for all the observations, also in
   [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
   and DHARMa residuals.
+
 - Models of `family = "betabinomial"` with numbers of trials that are
   not exact integers because of rounding errors (e.g. `0.29 * 100`,
   which is slightly below 29) had a wrong log-likelihood. Such numbers
   are rounded, and other numbers of trials that are not integers are an
   error for all the binomial families. Factor responses work with
   zero-inflated binomial models.
+
+- `cor_phylo(constrain_d = TRUE)`: for data with little phylogenetic
+  signal, `d` could not go below about 4.5e-5, and the fits could be far
+  from the maximum of the likelihood (by 9 units or more in simulations,
+  with other correlations). They are now those of `constrain_d = FALSE`
+  if its `d` are at most 1, and otherwise the best fits with some of
+  them at 1.
+
 - [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
   with species separated by very short branches (about 1e-9 or less of
   the height of the phylogeny, e.g. branches of length zero replaced by
@@ -307,6 +358,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   be calculated. Infinite values, variates or covariates that are linear
   combinations of others, and tips joined by branches of length zero
   give clear errors, and the names of variables can have spaces.
+
 - The standard errors of the fixed effects of all the models of
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) and
   [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)
@@ -325,6 +377,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   them; the estimates and log-likelihoods do not. The new element
   `B.cov.given` of these fits has the covariance matrix given the
   variances, as reported by lme4, nlme, metafor and phylolm.
+
 - `predict(se.fit = TRUE)` and `predict(interval = "confidence")` with
   the random effects, and `ranef(condVar = TRUE)`, include the
   uncertainty of the estimated variances (and of ranges, `rho` and
@@ -337,12 +390,14 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   deviations given these estimates, as before and as `lme4`.
   `tidy(effects = "ran_vals")` and `augment(se_fit = TRUE)` change with
   them.
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md): in
   rare cases, a fit was not at the maximum of the likelihood, without a
   warning (1.0 log-likelihood units too low for one of about 500
   simulated small gaussian data sets), because
   [`nlminb()`](https://rdrr.io/r/stats/nlminb.html) returned the
   parameters of a rejected step.
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
   spatial
   ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))
@@ -358,17 +413,20 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   third more evaluations of the likelihood; the numbers are 0 of 120 and
   about 14 of 193. Estimates can change in such data sets, always to a
   higher likelihood.
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with a
   mesh and few sites (up to about 40 with the default mesh): non-nested
   spatial terms are estimated with their values at the sites, as nested
   ones, which makes these fits 1.3 to 2.4 times faster with the same
   results.
+
 - [`confint()`](https://rdrr.io/r/stats/confint.html) and
   [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
   of gaussian models gave wrong results when the response had large or
   small units (e.g. a likelihood ratio of 318 instead of 58 with a
   residual standard deviation of 1000, and intervals of zero width with
   1e-5). They no longer depend on its units.
+
 - `predict(se.fit = TRUE)`,
   [`confint()`](https://rdrr.io/r/stats/confint.html) and
   [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
@@ -376,15 +434,18 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   to their variation, such as `year + I(year^2)` or coordinates in
   metres. Without an intercept but with a factor (`y ~ 0 + g + x`), the
   estimates of such covariates were inaccurate.
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
   correlated intercepts and slopes, e.g. `(1 + x | sp__)`: when their
   variances went to zero, the optimization could end slightly too early
   (up to 0.004 log-likelihood units too low, and the intercept off by
   0.05 standard errors, in a gamma model).
+
 - `pglmm(random.effects = )` with `sparse = FALSE` and `bayes = FALSE`:
   terms given as `list(covariate, V)` (random slopes with the covariance
   matrix `V` of the observations) were left out of the model, without a
   message.
+
 - [`predict()`](https://rdrr.io/r/stats/predict.html): new species in
   terms nested with a mesh or
   [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
@@ -392,15 +453,18 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   phylogeny in `cov_ranef`, as those of `(1 | sp__@site)`; their effects
   were set to zero with `allow.new.levels = TRUE`, and an error
   otherwise.
+
 - `predict(se.fit = TRUE)`: the standard errors of new combinations of
   nested terms with a phylogeny that is not ultrametric were too large
   or too small when the species had different numbers of observations
   (by up to 17%). A species of the phylogeny at a new site of
   `(1 | sp__@site)` has a standard error (it was `NA`), and rows with a
   missing group have none.
+
 - [`simulate()`](https://rdrr.io/r/stats/simulate.html) with `newdata`
   uses the prior weights of gaussian models (from the columns of
   `newdata`, with a warning if they are not there).
+
 - [`plot_data()`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
   and
   [`pglmm_plot_ranef()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md)
@@ -409,6 +473,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`plot_data()`](https://daijiang.github.io/phyr/reference/pglmm-plot-data.md)
   shows their mean (it showed the first one, with a warning for each
   site).
+
 - [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
   with unequal steps between the times (e.g. dates): `rho` could stop at
   an upper limit far below its estimate, with a lower log-likelihood and
@@ -418,17 +483,20 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   depends on the typical step as well. The log-likelihoods are those of
   `ou()` of glmmTMB. Fits to equal steps do not change, except for `rho`
   above 0.999 in series of more than 100 times.
+
 - [`pglmm_plot_ranef()`](https://daijiang.github.io/phyr/reference/pglmm-plot-re.md):
   with
   [`pglmm_ar1()`](https://daijiang.github.io/phyr/reference/pglmm_ar1.md)
   and times whose smallest step is not one unit, the covariance matrix
   of the term shown and returned was wrong (the fit was right).
+
 - [`predict()`](https://rdrr.io/r/stats/predict.html) with `newdata`:
   combinations of nested terms such as `(1 | sp__@site)` that were not
   in the data (a species at a site where it was not observed) are
   predicted from the phylogeny used to fit the model. Before,
   `cov_ranef` had to be given again; without it, they were an error, or
   their random effects were set to zero with `allow.new.levels = TRUE`.
+
 - `bayes = TRUE`, gaussian models: the results no longer depend on the
   units of the response. With small units (a residual standard deviation
   of 0.001 or less), the default prior of INLA made the residual
@@ -436,16 +504,19 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   units (1000 or more) INLA gave wrong variances, or crashed. INLA now
   gets the response divided by a power of ten close to its residual
   standard deviation, and its results are converted back.
+
 - Random slopes no longer depend on the units of their covariate: with
   small units (e.g. a standard deviation of 1e-6), their variance could
   stay at zero, far from the maximum of the likelihood; with large ones
   (1e5), the message about variances at zero was wrong, and the standard
   errors of the fixed effects of non-gaussian models could be.
+
 - [`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md):
   the default mesh no longer depends on the origin and the units of the
   coordinates, which changed the log-likelihood by up to 0.8 units;
   results of fits with the default mesh change slightly. Coordinates
   over a very small width (e.g. 0.01 units) work.
+
 - Gaussian models with spatial
   ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))
   or temporal
@@ -454,28 +525,34 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   uncertainty of the variances, ranges and `rho`, as those of the other
   families, and are now those of sdmTMB and glmmTMB (they were up to
   1.4% smaller).
+
 - Non-gaussian families: the standard deviations of the random terms are
   at most 100 on the scale of the link function, and those over 10 give
   a warning. When all the presences are in one species, its variance
   went to infinity: an error with `REML = TRUE`, and no warning with
   `REML = FALSE`.
+
 - [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)
   stops for a trait with the same value for all species (it returned a
   signal of rounding errors).
+
 - [`confint()`](https://rdrr.io/r/stats/confint.html): with spatial or
   temporal terms, the intervals of the variances could be too narrow,
   when the profile followed a worse local optimum of the range or `rho`;
   the limits are now checked from other starting points as well (e.g. an
   upper limit of 4.5 instead of 1.5). The other limits change by less
   than 1e-4 (relative), except in a few data sets with several optima.
+
 - [`pcd_pred()`](https://daijiang.github.io/phyr/reference/pcd_pred.md)
   (and [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md)
   without `expectation`): other random draws, so that the expected PSV
   for a given random seed changes within its simulation error, which is
   now smaller for the same `reps`.
+
 - `simulate(re.form = NA)` of the fits with nested terms of a mesh or of
   a phylogeny in data without all the combinations gives other draws (of
   the same distribution) for the same random seed.
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
   spatial
   ([`pglmm_mesh()`](https://daijiang.github.io/phyr/reference/pglmm_mesh.md))
@@ -487,10 +564,12 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   and binomial data sets, by up to 2 log-likelihood units). The range or
   `rho` of a term with a variance of zero is left out of the covariance
   matrix of the fixed effects, whose standard errors could be too small.
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md): no
   more false warnings that the optimizer did not converge when it is at
   the optimum but [`nlminb()`](https://rdrr.io/r/stats/nlminb.html)
   reports a singular or false convergence.
+
 - `bayes = TRUE`: the posterior means of the variances are computed from
   the marginals of the log precisions (INLA’s internal scale) instead of
   those of the precisions, whose long grids had inaccurate tails near
@@ -498,41 +577,50 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   spatial or phylogenetic partner) the means were too large, by a factor
   of about 3, and in rare fits by up to 1e6. Well identified variances
   change by about 1e-4 relative.
+
 - [`simulate()`](https://rdrr.io/r/stats/simulate.html) with `newdata`
   or some of the terms in `re.form`: the new values of nested terms with
   a phylogeny that is not ultrametric (or with a covariance matrix of
   unequal variances), such as `(1 | sp__@site)`, had the wrong variance
   when the combinations had different numbers of observations (e.g. 0.39
   instead of 1.02).
+
 - A grouping variable called `obs`, `(1 | obs)`, is a random term as
   others: [`simulate()`](https://rdrr.io/r/stats/simulate.html) with
   `newdata` took it for the observation-level term that
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) adds,
   and left it out of gaussian models.
+
 - Zero-inflated binomial and poisson models with `1|obs`
   (`bayes = FALSE`): fits could fail (`NA/NaN gradient evaluation`) with
   many trials, or large counts, when an observed zero is far from the
   predicted value; the search for the mode of the observation-level
   effects now always converges.
+
 - [`predict()`](https://rdrr.io/r/stats/predict.html) for the data of
   the fit gives the linear predictor of the fit. It was computed from
   the fitted means, and therefore bounded for probabilities close to 0
   or 1 (e.g. 36 instead of 59 on the logit scale).
+
 - `predict(re.form = NA, se.fit = TRUE)`: the standard errors were wrong
   for predictors very far from zero relative to their variation (from
   about 1e8 standard deviations).
+
 - [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md):
   wrong results for traits very far from zero relative to their
   variation (from about 1e6 standard deviations). Blomberg’s K is
   available with a tip on a branch of length zero, unless the covariance
   matrix is singular (two identical species).
+
 - [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
   stops when `variates` and `species` have different lengths (additional
   rows of `variates` were ignored), and when tip labels of the phylogeny
   are duplicated.
+
 - `phylo_beta(index = "pcd", cpp = FALSE)` and `pcd(cpp = FALSE)` with a
   single site with species: missing values, as with `cpp = TRUE`,
   instead of an error.
+
 - [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
   with a phylogeny whose tips have different heights: the times over
   which the variates change independently were exchanged between the
@@ -544,6 +632,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   `d` is close to 1 (Brownian motion), where they were missing or wrong.
   [`?cor_phylo`](https://daijiang.github.io/phyr/reference/cor_phylo.md)
   has the formula of the covariances, and its limits.
+
 - [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)
   with standard errors (`se`) that differ among species: the likelihood
   can have several maxima in `sig2`, and the highest one is now used (a
@@ -552,6 +641,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   and `lambda` are exactly 0 (`lambda` was arbitrary). This search takes
   more time for some traits without signal: up to 1.7 times for the test
   of K with `se`, and 1.3 times for lambda with `se`.
+
 - [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md):
   for traits with strong signal, the log-likelihood could be too low (by
   more than 0.001 in 31 of 240 simulated traits with Brownian motion,
@@ -559,6 +649,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   lambda possible (e.g. within 1e-9). The estimates of lambda change
   little (by less than 0.005), and the test of lambda = 0 does not
   change in practice.
+
 - [`predict()`](https://rdrr.io/r/stats/predict.html) with
   `bayes = TRUE` (`interval` or `se.fit`), and marginaleffects: rows of
   `newdata` with the same new level of a random term (e.g. a new site)
@@ -567,39 +658,48 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   differences between predictions for the same new group varied as if
   they were for different groups. The intervals of single predictions
   change only by their simulation error.
+
 - marginaleffects with zero-inflated models (`bayes = FALSE`): the
   standard errors include the uncertainty of the zero inflation
   (e.g. 0.105 instead of 0.043 for a mean), as those of
   [`predict()`](https://rdrr.io/r/stats/predict.html).
+
 - `predict(type = "response")` of zero-inflated models with a
   probability of zero inflation very close to 1 gives the small mean and
   its interval, instead of 0 and `NaN`.
+
 - emmeans (`vcov.`), ggeffects and marginaleffects (`vcov`) use the
   covariance matrix given by the user; it was ignored without a message.
   Where it cannot be used (`bayes = TRUE`, zero inflation, random
   effects,
   [`parameters::model_parameters()`](https://easystats.github.io/parameters/reference/model_parameters.html)),
   it is an error.
+
 - [`simulate()`](https://rdrr.io/r/stats/simulate.html) with `newdata`
   uses the numbers of trials of `newdata` also when the data of the fit
   had one trial each (it simulated one trial).
+
 - [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
   works for two binomial models with the same data in different forms
   (`cbind(successes, failures)`, and proportions with `weights`) that
   need complete refits, which all failed.
+
 - [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md):
   Blomberg’s K was wrong, even negative, with branches shorter than
   about 1e-14 of the height of the tree (K = -2.97 instead of 0.69 in
   one example).
+
 - [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md)
   with `se` of zero for only one species (or for several with the same
   value): the likelihood has no maximum. There is now a warning, and no
   test of lambda; if there is no local maximum either, an error.
+
 - With `ncores > 1`, on macOS and Windows, the R sessions started for
   the call use the libraries
   ([`.libPaths()`](https://rdrr.io/r/base/libPaths.html)) of the current
   one; they could use another installed version of phyr. There is a
   warning if they still do.
+
 - [`pglmm_heterogeneity()`](https://daijiang.github.io/phyr/reference/pglmm_heterogeneity.md),
   and the heterogeneity in
   [`summary()`](https://rdrr.io/r/base/summary.html), for models with
@@ -607,18 +707,22 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   twice by the mean square of its covariate, so that its variance, `I2`
   and `share` (and those of the other terms) depended on the units of
   the covariate. The fits themselves are not affected.
+
 - DHARMa works with models fitted with `na.action = na.exclude`, and
   `DHARMa::simulateResiduals(simulateREs = "unconditional")` simulates
   new values of the random effects (this argument of DHARMa 0.5.0 was
   ignored). `refit = TRUE` works too.
+
 - `phylo_signal(method = "K")`: randomizations with the same K as the
   data up to rounding errors are counted as ties, e.g. all of them for a
   star phylogeny (P = 1).
+
 - [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
   of gaussian models fitted with `sparse = FALSE` ignored the offset
   (e.g. a likelihood ratio of 0 instead of 35). `re.number` must be
   different positions: a position given twice counted as two degrees of
   freedom.
+
 - [`anova()`](https://rdrr.io/r/stats/anova.html) and
   [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
   stop for models with different numbers of trials, weights, sampling
@@ -626,12 +730,14 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   the response and the number of rows were compared.
   [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
   also stops when the fixed effects of the models are not nested.
+
 - [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md):
   refits that do not converge are fitted again from other starting
   values with more iterations, and are left out of the p-value (and
   counted in `n.failed`) if they still do not; they were used as if they
   had converged. A larger model with a lower log-likelihood than the
   smaller one is also fitted again.
+
 - [`phylo_signal()`](https://daijiang.github.io/phyr/reference/phylo_signal.md):
   the likelihood can have a second, very narrow maximum next to the
   largest lambda, when the closest species have almost the same value.
@@ -642,6 +748,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   maximum is used, or there is a warning. A species with several values
   in `se` is an error (the first one was used), and traits far from
   zero, such as `x + 1e13`, are no longer taken for constant ones.
+
 - [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md):
   [`augment()`](https://generics.r-lib.org/reference/augment.html),
   [`model.matrix()`](https://rdrr.io/r/stats/model.matrix.html) and
@@ -652,51 +759,62 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   the order of the tips of the phylogeny, so that
   [`augment()`](https://generics.r-lib.org/reference/augment.html) put
   the fitted values next to the data of other species.
+
 - `augment(newdata, na.action = na.omit)` gives the rows with
   predictions only; the predictions were recycled over all the rows, or
   it stopped.
+
 - [`update()`](https://rdrr.io/r/stats/update.html) of models fitted
   with the argument `offset`: a new `offset` replaces the previous one
   (both were used), and `offset = NULL` removes it (it was kept).
+
 - [`pglmm_boot_LRT()`](https://daijiang.github.io/phyr/reference/pglmm_boot_LRT.md)
   stops for zero-inflated models whose `ziformula` are not nested.
   Refits of the larger model that stay below the log-likelihood of the
   smaller one are counted as failed.
   [`anova()`](https://rdrr.io/r/stats/anova.html) shows the `ziformula`
   of the models.
+
 - [`pcd()`](https://daijiang.github.io/phyr/reference/pcd.md) and
   `phylo_beta(index = "pcd")`: the PCD of two sites with the same
   species is exactly 0, and its phylogenetic component `NA` (it is 0/0;
   it was infinite, from rounding errors). The values of `expectation`
   are matched by their numbers of species: with those of `psv_bar` in
   another order, the results were wrong with `cpp = TRUE`.
+
 - [`cor_phylo()`](https://daijiang.github.io/phyr/reference/cor_phylo.md):
   very small P-values of the coefficients are no longer exactly 0. The
   bootstrap with `method = "sann"` gives the same results for any number
   of cores.
+
 - Ordered beta models: `predict(type = "response")` is accurate for
   predictions very close to 0 or 1, and their intervals are no longer
   missing or, rarely, without the estimate.
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) always
   names the combinations of factor levels whose responses are all 0, or
   all successes, when their fixed effects are in the model. There was no
   warning when the optimizer stopped at a large value (e.g. -37 on the
   logit scale, with a standard error of 200), in about 4% of our
   simulated data sets.
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
   non-gaussian families and `REML = FALSE` (the default) works when the
   package RTMB is loaded: it stopped with the error
   `unused argument (tol = 0)`.
+
 - [`simulate()`](https://rdrr.io/r/stats/simulate.html) with `newdata`
   stops for weights, sampling variances or numbers of trials that are
   not valid, with their rows. One invalid weight set all of them to one,
   with a warning that they were missing.
+
 - Zero-inflated poisson models with `weights` and the observation-level
   term `1|obs` (added by default, `bayes = FALSE`): the estimates of
   `1|obs`, and so the fitted values, the predictions for the data of the
   fit and their standard errors, were wrong for rows with weights other
   than 1 (e.g. fitted values 17 times too large with a weight of 3). The
   estimates of the parameters and the log-likelihood were right.
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) with
   correlated intercepts and slopes, e.g. `(1 + x | sp)`, of a covariate
   far from zero (e.g. raw years): everything is now calculated for the
@@ -724,6 +842,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`pglmm_is_singular()`](https://daijiang.github.io/phyr/reference/pglmm_is_singular.md)
   also finds pairs that are singular at the mean of the covariate. These
   fits are also 2 to 3 times faster.
+
 - [`pglmm_profile_LRT()`](https://daijiang.github.io/phyr/reference/pglmm-profile-LRT.md)
   and the profile intervals of
   [`confint()`](https://rdrr.io/r/stats/confint.html) for the variances
@@ -734,6 +853,7 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   = 0.12 with a covariate in seconds instead of 0.002 in days, and for a
   slope without variance, P could be close to zero. The estimates were
   right.
+
 - [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
   stopped (“system is computationally singular”) with correlated slopes
   of covariates with a very large mean, such as dates in seconds.

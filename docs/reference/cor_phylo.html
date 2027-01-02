@@ -201,7 +201,8 @@ Defaults to <code>FALSE</code>.</p></dd>
 
 <dt id="arg-constrain-d">constrain_d<a class="anchor" aria-label="anchor" href="#arg-constrain-d"></a></dt>
 <dd><p>If <code>constrain_d</code> is <code>TRUE</code>, the estimates of <code>d</code> are
-constrained to be between zero and 1. This can make estimation more stable and
+constrained to be between <code>lower_d</code> and 1: the estimates without the constraint if they
+are at most 1, and otherwise the maximum of the likelihood with some of them at 1. This can make estimation more stable and
 can be tried if convergence is problematic. This does not necessarily lead to
 loss of generality of the results, because before using <code>cor_phylo</code>,
 branch lengths of <code>phy</code> can be transformed so that the "starter" tree
@@ -211,7 +212,7 @@ Defaults to <code>FALSE</code>.</p></dd>
 
 <dt id="arg-lower-d">lower_d<a class="anchor" aria-label="anchor" href="#arg-lower-d"></a></dt>
 <dd><p>Lower bound on the phylogenetic signal parameter:
-\(d\) is estimated as <code>lower_d + exp(par)</code> (with <code>constrain_d = FALSE</code>), so that
+\(d\) is estimated as <code>lower_d + exp(par)</code>, so that
 it cannot go below <code>lower_d</code> (the likelihood keeps increasing as \(d\) goes to
 zero for data without phylogenetic signal). Defaults to <code>1e-7</code>.</p></dd>
 

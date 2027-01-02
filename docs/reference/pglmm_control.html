@@ -155,7 +155,8 @@ effect that scales the variance. If <code>s2.init</code> is not provided, with
 (<code>method = "Laplace"</code> and PQL with the sparse code) and, for gaussian models with the
 sparse code, the ratios of the variances (multiplied by their <code>scale_factors</code>) to the
 residual variance at 1 (with
-<code>sparse = FALSE</code>, at <code>1 / q</code> for <code>q</code> random terms); with <code>bayes = TRUE</code>,
+<code>sparse = FALSE</code>, at <code>1 / q</code> for <code>q</code> random terms). Several values are in the
+order of <code>ss</code> of the fitted model: the nested terms after the others. With <code>bayes = TRUE</code>,
 they are the variance of the residuals of <code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">lm</a></code> (gaussian) or <code><a href="https://rdrr.io/r/stats/glm.html" class="external-link">glm</a></code>
 (the other families) without random terms, divided by the number of random terms (see
 also <code>ML.init</code>). A better approach might be to run <code><a href="https://rdrr.io/pkg/lme4/man/lmer.html" class="external-link">lmer</a></code>

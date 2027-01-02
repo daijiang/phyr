@@ -398,7 +398,7 @@ fit_bayes <- pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d,
 | beta                   | 1.85 / 6.13 | 6.45 / 17.5 | 15.4 / 37.5 |             |
 | betabinomial           | 1.03 / 5.90 | 4.05 / 15.1 | 10.4 / 31.9 |             |
 | ordbeta                | 1.76 / 8.82 | 6.69 / 23.3 | 14.5 / 52.5 |             |
-| ordinal                | 1.13 / 11.0 | 3.52 / 28.1 | 8.98 / 78.2 |             |
+| ordinal                | 1.35 / 8.79 | 3.59 / 20.8 | 9.15 / 54.5 |             |
 | tweedie                | 1.29 / 6.07 | 3.92 / 12.5 | 9.27 / 28.8 |             |
 | hurdle.Gamma           | 1.87 / 6.66 | 5.41 / 17.6 | 12.8 / 35.9 |             |
 | zeroinflated.poisson   | 1.30 / 5.86 | 3.57 / 17.1 | 12.4 / 40.9 |  22.9 / 110 |
@@ -406,7 +406,7 @@ fit_bayes <- pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d,
 | zeroinflated.binomial  | 1.12 / 6.44 | 3.68 / 21.9 | 9.19 / 42.8 |             |
 
 Time (seconds, REML / `bayes = TRUE`) for species × sites (5000 to
-100,000 observations). `bayes = TRUE` took 2 to 6 times as long (8 to 10
+100,000 observations). `bayes = TRUE` took 2 to 6 times as long (6 to 7
 times for ordinal models, whose observations are two binary data for
 INLA, and 18 to 30 times for gaussian models with up to 1000 species,
 whose REML fits with complete data need no factorizations), and the

@@ -100,8 +100,9 @@ pglmm_control(
   (`method = "Laplace"` and PQL with the sparse code) and, for gaussian
   models with the sparse code, the ratios of the variances (multiplied
   by their `scale_factors`) to the residual variance at 1 (with
-  `sparse = FALSE`, at `1 / q` for `q` random terms); with
-  `bayes = TRUE`, they are the variance of the residuals of
+  `sparse = FALSE`, at `1 / q` for `q` random terms). Several values are
+  in the order of `ss` of the fitted model: the nested terms after the
+  others. With `bayes = TRUE`, they are the variance of the residuals of
   [`lm`](https://rdrr.io/r/stats/lm.html) (gaussian) or
   [`glm`](https://rdrr.io/r/stats/glm.html) (the other families) without
   random terms, divided by the number of random terms (see also

@@ -140,14 +140,15 @@ both free, numerical errors made the credible intervals of the variances
 of large data several times too narrow. Their posterior is a normal
 approximation on the scales \\\log(\phi)\\ and logit of \\p - 1\\, from
 the maximum likelihood fit and the normal priors with means of 0 and
-standard deviations of 10 and 1.5; its uncertainty is not in the
-intervals of the other parameters, which depend little on it. The DIC
-and the WAIC include it, by a second-order approximation: about 2 units
-for each of the two parameters, and 0 if its prior determines it. A
-power within 0.01 of 1 or 2, the limits of its range, gives a warning
-(an error with `bayes = TRUE`, unless \\\phi\\ and \\p\\ are both given
-as fixed hyperparameters): at 2, e.g. for responses without zeros, the
-distribution is a "Gamma" one.
+standard deviations of 10 and 1.5 (with other priors or fixed values in
+`control.family` of `bayes_options`, from the maximum of the likelihood
+times these priors); its uncertainty is not in the intervals of the
+other parameters, which depend little on it. The DIC and the WAIC
+include it, by a second-order approximation: about 2 units for each of
+the two parameters, and 0 if its prior determines it. A power within
+0.01 of 1 or 2, the limits of its range, gives a warning (an error with
+`bayes = TRUE`, unless \\p\\ is given as a fixed hyperparameter): at 2,
+e.g. for responses without zeros, the distribution is a "Gamma" one.
 
 "hurdle.Gamma" is for the same responses, with separate models of the
 zeros and of the positive values: \\y = 0\\ with the probability `zi`,

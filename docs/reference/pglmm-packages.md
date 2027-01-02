@@ -61,10 +61,13 @@ it with [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md)
 models. For zero-inflated models fitted with `bayes = FALSE`, the
 standard errors include the uncertainty of the coefficients of zero
 inflation (named `zi~x`, as in
-[`confint()`](https://rdrr.io/r/stats/confint.html)), and for ordered
-beta models, that of the cutpoints. emmeans (`type = "response"`) gives
-the mean `mu` of the beta distribution of ordered beta models, not the
-mean of the response with its values of 0 and 1, which marginaleffects,
+[`confint()`](https://rdrr.io/r/stats/confint.html); for hurdle Gamma
+models whose zeros are predicted perfectly for some observations
+(separation), the standard errors of their predictions, and of averages
+and contrasts that include them, are missing), and for ordered beta
+models, that of the cutpoints. emmeans (`type = "response"`) gives the
+mean `mu` of the beta distribution of ordered beta models, not the mean
+of the response with its values of 0 and 1, which marginaleffects,
 ggeffects and `predict(type = "response")` give. For ordinal models,
 emmeans and effects use the linear predictor (the latent scale of the
 cumulative logit model), and marginaleffects and ggeffects the mean
