@@ -33,6 +33,10 @@ d$cover <- ifelse(eta < -0.8, 0, ifelse(eta > 1.6, 1, d$proportion))
 d$count.zero <- present * d$count
 d$count.nb.zero <- present * d$count.nb
 d$k.zero <- present * d$k
+d$class <- 1 + findInterval(eta + rlogis(n), c(0, 0.8, 2))
+d$positive.zero <- present * d$positive
+d$biomass <- rgamma(n, shape = rpois(n, exp(0.5 * eta) / 0.6) * 0.9, scale = 1.1 * exp(0.5 * eta))
+stopifnot(length(unique(d$class)) == 4, any(d$biomass == 0))
 
 terms <- "+ (1 | sp__) + (1 | site)"
 nested <- "+ (1 | sp__) + (1 | site) + (1 | sp__@site)"
@@ -50,7 +54,11 @@ models <- list(
   model("zeroinflated.poisson", "count.zero"), model("zeroinflated.nbinomial", "count.nb.zero"), model("zeroinflated.binomial", "k.zero"),
   model("zeroinflated.poisson", "count.zero", zi = TRUE), model("zeroinflated.nbinomial", "count.nb.zero", zi = TRUE),
   model("zeroinflated.binomial", "k.zero", zi = TRUE), model("zeroinflated.poisson", "count.zero", obs = TRUE),
-  model("zeroinflated.binomial", "k.zero", obs = TRUE, zi = TRUE))
+  model("zeroinflated.binomial", "k.zero", obs = TRUE, zi = TRUE),
+  model("ordinal", "class"), model("ordinal", "class", nested), model("ordinal", "class", weights = TRUE, offset = TRUE),
+  model("tweedie", "biomass"), model("tweedie", "biomass", nested), model("tweedie", "biomass", weights = TRUE, offset = TRUE),
+  model("hurdle.Gamma", "positive.zero"), model("hurdle.Gamma", "positive.zero", weights = TRUE, offset = TRUE),
+  model("hurdle.Gamma", "positive.zero", nested, zi = TRUE))
 
 check <- function(m, REML) {
   trials <- m$response %in% c("k", "k.zero")

@@ -13,8 +13,8 @@ Description: Model-based phylogenetic analysis of ecological communities
     It fits phylogenetic generalized linear mixed models for communities
     and comparative data, by maximum likelihood with sparse matrices that
     scale to tens of thousands of species (gaussian, binomial, poisson,
-    negative binomial, Gamma, beta, ordered beta, beta-binomial and zero-inflated
-    families) or by Bayesian inference with the 'INLA' package
+    negative binomial, Gamma, beta, ordered beta, beta-binomial, ordinal,
+    Tweedie, hurdle Gamma and zero-inflated families) or by Bayesian inference with the 'INLA' package
     (<https://www.r-inla.org>), with random terms that can follow
     phylogenies and autocorrelation in space and time.
     It also estimates correlations among functional traits while
@@ -80,6 +80,7 @@ Suggests:
     parameters,
     performance,
     metafor,
+    ordinal,
     splines
 VignetteBuilder: knitr
 URL: https://daijiang.github.io/phyr/, https://github.com/daijiang/phyr/

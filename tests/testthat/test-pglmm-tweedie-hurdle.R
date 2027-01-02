@@ -1,0 +1,137 @@
+# family = "tweedie" and family = "hurdle.Gamma": zeros and positive continuous values
+
+biomass_data <- function(seed = 2, nsp = 20, nsite = 15) {
+  s <- sim_pglmm_data(nsp = nsp, nsite = nsite, seed = seed, sd_sp = 0.5)
+  d <- s$d
+  n <- nrow(d)
+  id <- function(x) match(x, unique(x))
+  mu <- exp(0.4 + 0.5 * d$x + rnorm(nsp, sd = 0.6)[id(d$sp)] + rnorm(nsite, sd = 0.4)[id(d$site)])
+  d$z <- rnorm(n)
+  d$tw <- pglmm_family_tweedie()$simulate(mu, c(1.4, 1.6), 1)
+  d$hg <- rgamma(n, 2, 2 / mu) * rbinom(n, 1, plogis(0.6 - 0.8 * d$z))
+  d$w <- rep(1:2, length.out = n)
+  list(d = d, phy = s$phy)
+}
+
+test_that("Tweedie: the density adds up to one, with the mean, the variance and the probability of zero", {
+  for (value in list(c(0.5, 1.2), c(1.5, 1.5), c(3, 1.8))) {
+    spec <- pglmm_family_tweedie()
+    phi <- spec$disp$phi(value)
+    expect_equal(unlist(spec$disp$value(phi)), value, tolerance = 1e-12)
+    mu <- 1.7
+    dens <- Vectorize(function(y) exp(spec$laplace(y, NULL)$fam(log(mu), phi)$logp + spec$laplace(y, NULL)$const))
+    p0 <- dens(0)
+    expect_equal(p0, exp(-mu^(2 - value[2]) / (value[1] * (2 - value[2]))), tolerance = 1e-10)
+    moment <- function(k) integrate(function(y) y^k * dens(y), 0, 1, rel.tol = 1e-8)$value +
+      integrate(function(y) y^k * dens(y), 1, Inf, rel.tol = 1e-8)$value
+    expect_equal(c(moment(0) + p0, moment(1), moment(2) - moment(1)^2), c(1, mu, value[1] * mu^value[2]), tolerance = 1e-5)
+  }
+  set.seed(1)
+  y <- spec$simulate(rep(mu, 2e5), c(1.5, 1.5), 1)
+  expect_equal(c(mean(y == 0), mean(y), var(y)), c(exp(-mu^0.5 / (1.5 * 0.5)), mu, 1.5 * mu^1.5), tolerance = 0.02)
+})
+
+test_that("Tweedie and hurdle Gamma models: methods of the fits", {
+  s <- biomass_data()
+  d <- s$d
+  for (family in c("tweedie", "hurdle.Gamma", "ziformula")) {
+    d$y <- if (family == "tweedie") d$tw else d$hg
+    fit <- function(formula, data = d, ...) {
+      if (family == "ziformula") return(qpglmm(formula, data, "Gamma", ziformula = ~z, ...))
+      qpglmm(formula, data, family, ...)
+    }
+    fm <- y ~ x + (1 | sp) + (1 | site)
+    m <- fit(fm)
+    expect_equal(m$convcode, 0, info = family)
+    expect_identical(m$family, if (family == "ziformula") "hurdle.Gamma" else family)
+    expect_equal(attr(logLik(m), "df"), if (family == "ziformula") 7 else 6, info = family)
+    expect_output(print(m), if (family == "tweedie") "Power of the Tweedie" else "Probability of zero")
+    mu <- exp(unname(predict(m)[, 1]))
+    zi <- if (family == "tweedie") 0 else unname(m$zi)
+    expect_equal(unname(fitted(m)), (1 - zi) * mu, tolerance = 1e-10, info = family)
+    expect_equal(unname(predict(m, type = "response")[, 1]), unname(fitted(m)), tolerance = 1e-10)
+    expect_equal(unname(predict(m, type = "conditional")[, 1]), mu, tolerance = 1e-10)
+    expect_equal(mean(residuals(m, "pearson")^2), 1, tolerance = 0.3, info = family)
+    expect_true(all(is.finite(residuals(m))))
+    y <- as.matrix(simulate(m, 200, seed = 1))
+    expect_equal(mean(y == 0), mean(d$y == 0), tolerance = 0.1, info = family)
+    expect_equal(unname(rowMeans(y)), unname(fitted(m)), tolerance = 0.2, info = family)
+    p <- predict(m, transform(d[1:3, ], sp = "new"), type = "response", se.fit = TRUE, interval = "confidence", re.form = NA)
+    expect_true(all(p$fit[, 2] < p$fit[, 1] & p$fit[, 1] < p$fit[, 3]))
+    # weights: repeated rows
+    a <- fit(fm, weights = w)
+    b <- fit(fm, d[rep(seq_len(nrow(d)), d$w), ])
+    expect_equal(a$logLik, b$logLik, tolerance = 1e-7, info = family)
+    expect_equal(as.vector(a$B), as.vector(b$B), tolerance = 1e-4, info = family)
+    # units of the response
+    u <- fit(I(1000 * y) ~ x + (1 | sp) + (1 | site))
+    expect_equal(u$B[, 1] - m$B[, 1], c(log(1000), 0), tolerance = 1e-3, ignore_attr = TRUE)
+    expect_equal(u$logLik, m$logLik - sum(d$y > 0) * log(1000), tolerance = 1e-7, info = family)
+    m0 <- fit(y ~ 1 + (1 | sp) + (1 | site))
+    expect_lt(anova(m0, m)$Pr[2], 1e-3)
+    expect_equal(pglmm_boot_LRT(m, m0, nsim = 4, seed = 1)$n.failed, 0)
+  }
+})
+
+test_that("hurdle Gamma models are a Gamma model of the positive values and a binomial one of the zeros", {
+  s <- biomass_data()
+  d <- s$d
+  cr <- list(sp = s$phy)
+  m <- qpglmm(hg ~ x + (1 | sp__) + (1 | site), d, "hurdle.Gamma", ziformula = ~z, cov_ranef = cr)
+  pos <- qpglmm(hg ~ x + (1 | sp__) + (1 | site), d[d$hg > 0, ], "Gamma", cov_ranef = cr)
+  zero <- glm(hg == 0 ~ z, binomial, d)
+  expect_equal(m$logLik, pos$logLik + as.numeric(logLik(zero)), tolerance = 1e-7)
+  expect_equal(as.vector(m$B), as.vector(pos$B), tolerance = 1e-4)
+  expect_equal(as.vector(m$B.se), as.vector(pos$B.se), tolerance = 1e-3)
+  expect_equal(m$shape, pos$shape, tolerance = 1e-4, ignore_attr = TRUE)
+  expect_equal(m$zi.coef, coef(zero), tolerance = 1e-4)
+  expect_equal(unname(m$zi.se), unname(sqrt(diag(vcov(zero)))), tolerance = 1e-3)
+  constant <- qpglmm(hg ~ x + (1 | sp), d, "hurdle.Gamma")
+  expect_equal(constant$zi, mean(d$hg == 0), tolerance = 1e-5, ignore_attr = TRUE)
+})
+
+test_that("Tweedie and hurdle Gamma models: errors of the response, and the names of the families", {
+  d <- biomass_data()$d
+  d$neg <- d$tw - 1
+  d$none <- 0
+  for (family in c("tweedie", "hurdle.Gamma")) {
+    expect_error(quiet(pglmm(neg ~ x + (1 | sp), d, family)), "zeros and positive|positive")
+    expect_error(quiet(pglmm(none ~ x + (1 | sp), d, family)), "0 for all")
+  }
+  expect_error(quiet(pglmm(I(hg + 1) ~ x + (1 | sp), d, "hurdle.Gamma")), "no zeros")
+  expect_error(quiet(pglmm(I(hg > 0) ~ x + (1 | sp), d, "hurdle.Gamma")), "binomial")
+  expect_error(quiet(pglmm(hg ~ x + (1 | sp), d, "Gamma")), "hurdle.Gamma.*tweedie|tweedie.*hurdle.Gamma")
+  expect_identical(pglmm_family_name("ziGamma"), "hurdle.Gamma")
+  expect_identical(pglmm_family_name("cumulative"), "ordinal")
+})
+
+test_that("Tweedie and hurdle Gamma models: as glmmTMB()", {
+  skip_on_cran() # (compares with another package)
+  skip_if_not_installed("glmmTMB")
+  s <- biomass_data(seed = 4)
+  d <- s$d
+  expect_identical(pglmm_family_name(glmmTMB::tweedie()), "tweedie")
+  fm <- function(y) as.formula(paste(y, "~ x + (1 | sp) + (1 | site)"))
+  for (reml in c(FALSE, TRUE)) {
+    m <- qpglmm(fm("tw"), d, "tweedie", REML = reml, weights = w)
+    g <- glmmTMB::glmmTMB(fm("tw"), d, family = glmmTMB::tweedie(), REML = reml, weights = w)
+    expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-7)
+    expect_equal(as.vector(m$B), unname(glmmTMB::fixef(g)$cond), tolerance = 1e-3)
+    expect_equal(as.vector(m$B.se), unname(sqrt(diag(vcov(g)$cond))), tolerance = 1e-3)
+    expect_equal(unname(c(m$phi, m$power)), unname(c(sigma(g), glmmTMB::family_params(g))), tolerance = 1e-3)
+    m <- qpglmm(fm("hg"), d, "hurdle.Gamma", ziformula = ~z, REML = reml)
+    g <- glmmTMB::glmmTMB(fm("hg"), d, family = glmmTMB::ziGamma(link = "log"), ziformula = ~z, REML = reml)
+    expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-7)
+    expect_equal(as.vector(m$B), unname(glmmTMB::fixef(g)$cond), tolerance = 1e-3)
+    expect_equal(as.vector(m$B.se), unname(sqrt(diag(vcov(g)$cond))), tolerance = 1e-3)
+    expect_equal(unname(m$zi.coef), unname(glmmTMB::fixef(g)$zi), tolerance = 1e-3)
+    expect_equal(unname(1 / sqrt(m$shape)), sigma(g), tolerance = 1e-3)
+  }
+  # with a phylogeny
+  C <- ape::vcv(s$phy, corr = TRUE)
+  d$spf <- factor(d$sp, levels = s$phy$tip.label)
+  d$g <- factor(1)
+  m <- qpglmm(tw ~ x + (1 | sp__) + (1 | site), d, "tweedie", cov_ranef = list(sp = s$phy))
+  g <- glmmTMB::glmmTMB(tw ~ x + (1 | spf) + propto(0 + spf | g, C) + (1 | site), d, family = glmmTMB::tweedie())
+  expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
+})

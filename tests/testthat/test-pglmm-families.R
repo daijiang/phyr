@@ -585,8 +585,8 @@ test_that("families of glmmTMB and MASS: the same models as the names of pglmm()
                "link \"probit\" is not available for family = \"beta\"")
   expect_error(pglmm_family_name(glmmTMB::nbinom1()), "nbinom1.*family = \"nbinomial\"")
   expect_error(pglmm_family_name(MASS::negative.binomial(2)), "theta fixed \\(2\\).*\"nbinomial\"")
-  expect_error(qpglmm(y ~ x + (1 | site), data = dn, family = glmmTMB::tweedie()),
-               "family = \"tweedie\" is not available")
+  expect_error(qpglmm(y ~ x + (1 | site), data = dn, family = glmmTMB::t_family()),
+               "family = \"t\" is not available")
 
   m <- qpglmm(y ~ x + (1 | sp__) + (1 | site), data = dn, family = "nbinomial",
               cov_ranef = list(sp = nb$phy))
@@ -649,7 +649,10 @@ test_that("the C++ code of the families: gamma functions, and derivatives of the
     list("zeroinflated.binomial", rbinom(n, size, 0.2), 0.5),
     list("zeroinflated.poisson", rpois(n, 1), c(-0.5, 0.3), size, Zz),
     list("zeroinflated.nbinomial", rnbinom(n, mu = 1, size = 1), c(0.4, -0.5, 0.3), size, Zz),
-    list("zeroinflated.binomial", rbinom(n, size, 0.2), c(-0.5, 0.3), size, Zz)
+    list("zeroinflated.binomial", rbinom(n, size, 0.2), c(-0.5, 0.3), size, Zz),
+    list("tweedie", replace(rgamma(n, 2), 1:12, 0), c(0.3, 0.2)),
+    list("hurdle.Gamma", replace(rgamma(n, 2), 1:12, 0), c(0.5, 0.4)),
+    list("hurdle.Gamma", replace(rgamma(n, 2), 1:12, 0), c(0.5, -0.5, 0.3), size, Zz)
   )
   for (case in cases) {
     args <- list(case[[2]], if (length(case) > 3) case[[4]] else size, NULL)

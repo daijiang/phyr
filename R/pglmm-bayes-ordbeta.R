@@ -63,6 +63,7 @@ pglmm_bayes_cut_rows <- function(x) grep("offset (location|width)-parameter for 
 # The cutpoints (a 2 x k matrix, -Inf and Inf for those not estimated) from k values of loc
 # and width (the rows of x: width only when loc is fixed)
 pglmm_bayes_cutpoints <- function(setup, x) {
+  if (isTRUE(setup$ordinal)) phyr_abort("internal error: the cutpoints of ordinal models are latent values")
   k <- ncol(x)
   width <- x[nrow(x), ]
   loc <- if (is.null(setup$loc)) x[1, ] else setup$loc
@@ -72,6 +73,12 @@ pglmm_bayes_cutpoints <- function(setup, x) {
 
 # k draws of the cutpoints from the joint posterior of the hyperparameters
 pglmm_bayes_cut_draws <- function(fit, setup, k) {
+  if (isTRUE(setup$ordinal)) {
+    if (length(setup$start) == 1) return(matrix(0, 1, k))
+    # (correlated with the intercept)
+    phyr_abort("The predictions of ordinal models fitted with bayes = TRUE on the scale of the response need the posterior samples: ",
+               "refit the model with posterior.sample = TRUE.")
+  }
   if (!any(setup$cuts)) return(pglmm_bayes_cutpoints(setup, matrix(0, 1, k)))
   s <- INLA::inla.hyperpar.sample(k, fit, intern = TRUE, improve.marginals = !is.null(fit$internal.marginals.hyperpar))
   if (!is.matrix(s)) s <- matrix(s, nrow = k, dimnames = list(NULL, names(s)))

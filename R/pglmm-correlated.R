@@ -577,6 +577,8 @@ pglmm_bayes_cor_results <- function(out, sparse_terms) {
   plain <- function(x) gsub("'", "\"", x, fixed = TRUE)
   ord <- match(label(names(sparse_terms)), plain(names(out$summary.random)))
   stopifnot(!anyNA(ord))
+  # (the cutpoints of ordinal models are after the terms)
+  ord <- c(ord, match("inla_cut", names(out$summary.random), nomatch = 0L))
   out$summary.random <- out$summary.random[ord]
   if (length(out$marginals.random) == length(ord)) out$marginals.random <- out$marginals.random[ord]
 

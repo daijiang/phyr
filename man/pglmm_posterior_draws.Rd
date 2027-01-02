@@ -15,7 +15,8 @@ pglmm_posterior_draws(object, ndraws = 1000)
 A data frame with one row per draw and one column per parameter, with the names of
 \code{\link[=confint]{confint()}}: the fixed effects, the variances of the random terms (and \code{residual}), and
 if the model has them, ranges, \code{rho} and correlations of random terms, the dispersion parameter
-(\code{theta}, \code{shape} or \code{phi}), the cutpoints \code{cutzero} and \code{cutone} of ordered beta models, and the
+(\code{theta}, \code{shape} or \code{phi}), the \code{power} of Tweedie models, the cutpoints \code{cutzero} and \code{cutone} of ordered
+beta models and those of ordinal models (e.g. \code{low|medium}, without the first one, 0), and the
 probability of zero inflation \code{zi} (or the
 coefficients of \code{ziformula}, \code{zi~...}). Use \code{\link[=set.seed]{set.seed()}} for reproducible draws.
 }

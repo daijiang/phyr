@@ -59,7 +59,7 @@ gaussian models, with \code{method = "Laplace"} and with \code{bayes = TRUE} (no
 \code{method = "PQL"}).}
 
 \item{family}{Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
-"nbinomial" (negative binomial), "Gamma", "beta", "ordbeta", "betabinomial", "zeroinflated.poisson",
+"nbinomial" (negative binomial), "Gamma", "beta", "ordbeta", "betabinomial", "ordinal", "tweedie", "hurdle.Gamma", "zeroinflated.poisson",
 "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized Linear Mixed Models,
 as a character string or a family object (e.g. \code{binomial(link = "probit")}, or
 \code{glmmTMB::nbinom2()} for "nbinomial", as for \code{\link[=pglmm]{pglmm()}}); all are

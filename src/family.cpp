@@ -259,6 +259,125 @@ List family_ordbeta_cpp(const NumericVector& eta, double P, double cut0, double 
   return List::create(_["m"] = m, _["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
 }
 
+// Ordinal family (see pglmm_family_ordinal()): y the number of the category (1 to K), cuts
+// the K - 1 cutpoints, log_gap the logs of 1 - exp(-(cuts[k] - cuts[k - 1])) (K - 2 values).
+// dphi = TRUE: the derivatives in each cutpoint of log p, g and w instead, without those of
+// log_gap.
+// [[Rcpp::export]]
+List family_ordinal_cpp(const NumericVector& eta, const NumericVector& cuts, const NumericVector& log_gap,
+                        const IntegerVector& y, const NumericVector& wt, bool dphi) {
+  const R_xlen_t n = eta.size();
+  const int k1 = cuts.size();
+  if (y.size() != n || log_gap.size() != k1 - 1) stop("family_ordinal: lengths differ");
+  const Recycled wts(wt, n, "wt");
+  for (R_xlen_t i = 0; i < n; i++) {
+    if (y[i] < 1 || y[i] > k1 + 1) stop("family_ordinal: category out of range");
+  }
+  if (dphi) {
+    NumericVector l(k1);
+    NumericMatrix g(n, k1), w(n, k1);
+    for (R_xlen_t i = 0; i < n; i++) {
+      const double wi = wts[i];
+      // (the cutpoint below the category, y > cuts[lo], and that above it; the derivatives in
+      // a cutpoint are those in eta with the opposite sign)
+      const int lo = y[i] - 2, up = y[i] - 1;
+      if (lo >= 0) {
+        const Logistic A(eta[i] - cuts[lo]);
+        const double v = wi * A.p * A.q;
+        l[lo] -= wi * A.q;
+        g(i, lo) = v;
+        w(i, lo) = -v * (A.q - A.p);
+      }
+      if (up < k1) {
+        const Logistic B(eta[i] - cuts[up]);
+        const double v = wi * B.p * B.q;
+        l[up] += wi * B.p;
+        g(i, up) = v;
+        w(i, up) = -v * (B.q - B.p);
+      }
+    }
+    return List::create(_["lphi"] = l, _["gphi"] = g, _["wphi"] = w);
+  }
+  NumericVector g(n), w(n), dw(n);
+  double sum = 0;
+  for (R_xlen_t i = 0; i < n; i++) {
+    const int lo = y[i] - 2, up = y[i] - 1;
+    double li = 0, gi = 0, hi = 0, di = 0;
+    if (lo >= 0) {
+      const Logistic A(eta[i] - cuts[lo]);
+      const double v = A.p * A.q;
+      li += A.log_p(true);
+      gi += A.q;
+      hi += v;
+      di += v * (A.q - A.p);
+    }
+    if (up < k1) {
+      const Logistic B(eta[i] - cuts[up]);
+      const double v = B.p * B.q;
+      li += B.log_p(false);
+      gi -= B.p;
+      hi += v;
+      di += v * (B.q - B.p);
+      if (lo >= 0) li += log_gap[lo];
+    }
+    const double wi = wts[i];
+    sum += wi * li;
+    g[i] = wi * gi;
+    w[i] = wi * hi;
+    dw[i] = wi * di;
+  }
+  return List::create(_["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
+}
+
+// The part of the log density of Tweedie distributions that does not depend on the mean, log
+// W - log(y), for y > 0 (Dunn and Smyth 2005), with W the sum over j = 1, 2, ... of
+//   W_j = z^j / (j! gamma(a j)), a = (2 - p) / (p - 1),
+//   log(z) = a (log(y) - log(p - 1)) - (1 + a) log(phi) - log(2 - p),
+// and its derivatives in log(phi) and p. The terms have their maximum near j = y^(2 - p) /
+// (phi (2 - p)), and a width of about sd = sqrt(j / (1 + a)), i.e. many terms for small phi: the
+// sum is then over each step-th term only, times step, with step at most sd / 2 (for such smooth
+// terms, the error of this trapezoidal rule is about exp(-2 pi^2 sd^2 / step^2), below the
+// rounding errors). The columns: the value, and the derivatives in log(phi) and p.
+// [[Rcpp::export]]
+NumericMatrix tweedie_series_cpp(const NumericVector& y, double phi, double p) {
+  const R_xlen_t n = y.size();
+  NumericMatrix out(n, 3);
+  const double p1 = p - 1, p2 = 2 - p, a = p2 / p1, da = -1 / (p1 * p1), lphi = std::log(phi);
+  for (R_xlen_t i = 0; i < n; i++) {
+    const double ly = std::log(y[i]), u = ly - std::log(p1);
+    const double lz = a * u - (1 + a) * lphi - std::log(p2);
+    const double dlz = da * (u - lphi) - a / p1 + 1 / p2;
+    const double peak = std::exp(p2 * ly - lphi) / p2;
+    if (!R_finite(lz) || !R_finite(dlz) || !(peak < 1e15)) {
+      out(i, 0) = out(i, 1) = out(i, 2) = R_NaN;
+      continue;
+    }
+    const double j0 = std::max(1.0, std::floor(peak + 0.5));
+    const double step = std::max(1.0, std::floor(0.5 * std::sqrt(j0 / (1 + a))));
+    // (relative to the term j0)
+    double l0 = 0, s0 = 0, s1 = 0, s2 = 0;
+    for (int side = 0; side < 2; side++) {
+      double previous = R_PosInf;
+      for (double j = side ? j0 - step : j0; j >= 1; j += side ? -step : step) {
+        const Gammas G = gammas(a * j);
+        const double lw = j * lz - gammas(j + 1).l - G.l;
+        if (!side && j == j0) l0 = lw;
+        const double d = lw - l0;
+        if (d < -40 && d < previous) break;
+        previous = d;
+        const double v = std::exp(d);
+        s0 += v;
+        s1 += v * j;
+        s2 += v * j * (dlz - da * G.d1);
+      }
+    }
+    out(i, 0) = l0 + std::log(s0 * step) - ly;
+    out(i, 1) = -(1 + a) * s1 / s0;
+    out(i, 2) = s2 / s0;
+  }
+  return out;
+}
+
 // Beta-binomial family: y successes and nf failures, P the precision (log p
 // and its derivative in P without the terms that depend on P only).
 // dphi = TRUE: the derivatives in P instead.

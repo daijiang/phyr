@@ -313,6 +313,8 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
   zi.row <- function(nm) grep("zero-probability", nm, fixed = TRUE)[1]
   # (ziformula with covariates: draws of its coefficients, zi.coef, instead of zi)
   zi.A <- object$zi.scaling
+  is.hurdle <- !is.null(fit$hurdle) # (the probability of zero is independent of the rest)
+  is.ordinal <- isTRUE(object$cut.setup$ordinal)
   configs <- !is.null(fit$misc$configs)
   if ((predictor || ranef) && !configs) {
     phyr_abort("se.fit and interval with the random effects (re.form = NULL) of models fitted with ",
@@ -324,29 +326,40 @@ pglmm_bayes_predict_draws <- function(object, k, predictor = FALSE, ranef = FALS
     i <- zi.row(rownames(fit$summary.hyperpar))
     if (!is.na(i) && !is.null(fit$marginals.hyperpar)) {
       zi <- INLA::inla.rmarginal(k, fit$marginals.hyperpar[[i]])
+    } else if (is.hurdle) {
+      zi <- pglmm_bayes_zi_quantile(fit, stats::runif(k))
     }
     return(list(beta = pglmm_bayes_draw_fixed(object, k), zi = zi,
-                cuts = if (!is.null(object$cut.setup)) pglmm_bayes_cut_draws(fit, object$cut.setup, k),
+                cuts = if (!is.null(object$cut.setup) && (!is.ordinal || zi.joint)) pglmm_bayes_cut_draws(fit, object$cut.setup, k),
                 zi.coef = if (!is.null(zi.A)) pglmm_bayes_zi_draws(fit, zi.A, k)))
   }
-  sr.names <- names(fit$summary.random)
+  sr.names <- setdiff(names(fit$summary.random), "inla_cut")
+  cut.name <- if (is.ordinal && length(object$cut.setup$start) > 1) "inla_cut"
   sel <- if (predictor) {
     if (pglmm_bayes_has_A(object)) "APredictor" else "Predictor"
   } else {
-    c(fixed.names, if (ranef) sr.names)
+    c(fixed.names, if (ranef) sr.names, cut.name)
   }
   draws <- pglmm_bayes_posterior_draws(fit, k, sel)
   latent <- draws$latent
   hyper <- draws$hyper
   rownames(hyper) <- pglmm_bayes_cor_draw_names(rownames(hyper))
   i <- zi.row(rownames(hyper))
-  out <- list(zi = if (!is.na(i)) hyper[i, ],
+  n <- nrow(object$X)
+  # (ordinal models: the cutpoints are latent values, after those of the observations in the linear
+  # predictor, see pglmm_bayes_ordinal_args())
+  ordinal_cuts <- function() {
+    if (!predictor || is.null(cut.name)) return(pglmm_bayes_ordinal_cuts(object$cut.setup, latent))
+    cuts <- latent[n + seq_len(length(object$cut.setup$start) - 1), , drop = FALSE]
+    pglmm_bayes_ordinal_cuts(object$cut.setup, cuts = cuts, k = k)
+  }
+  out <- list(zi = if (!is.na(i)) hyper[i, ] else if (is.hurdle) pglmm_bayes_zi_quantile(fit, stats::runif(k)),
               # (the cutpoints of ordered beta models: a 2 x k matrix)
-              cuts = if (!is.null(object$cut.setup)) {
+              cuts = if (is.ordinal) ordinal_cuts() else if (!is.null(object$cut.setup)) {
                 x <- hyper[pglmm_bayes_cut_rows(rownames(hyper)), , drop = FALSE]
                 pglmm_bayes_cutpoints(object$cut.setup, if (nrow(x)) x else matrix(0, 1, k))
               },
-              zi.coef = if (!is.null(zi.A)) zi.A %*% hyper[pglmm_bayes_zi_rows(rownames(hyper)), , drop = FALSE])
+              zi.coef = if (!is.null(zi.A)) if (is.hurdle) pglmm_bayes_zi_draws(fit, zi.A, k) else zi.A %*% hyper[pglmm_bayes_zi_rows(rownames(hyper)), , drop = FALSE])
   if (predictor) {
     out$eta <- latent[seq_len(nrow(object$X)), , drop = FALSE]
     return(out)
@@ -699,10 +712,10 @@ pglmm_bayes_dense_ml_init <- function(m, formula, data, random.effects) {
       warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
               call. = FALSE)
     }
-  } else if (m$prep_re) {
+  } else if (m$prep_re || fam.name == "tweedie") {
     init <- pglmm_bayes_ml_init(
       formula = m$fm_original, data = data, family = fam.name, cov_ranef = m$cov_ranef,
-      random.effects = NULL, REML = m$REML, add.obs.re = m$add.obs.re, maxit = m$maxit,
+      random.effects = if (!m$prep_re) m$random.effects, REML = m$REML, add.obs.re = m$add.obs.re, maxit = m$maxit,
       standardize_cov = m$standardize_cov, phylo_only = m$phylo_only, terms = names(random.effects),
       repulsion = m$repulsion, B.init = B.init, quiet = m$ML.init.quiet
     )

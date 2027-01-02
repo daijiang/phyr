@@ -10,7 +10,9 @@ quantities <- c("logp", "g", "w", "dw", "lphi", "gphi", "wphi")
 
 phyr_derivatives <- function(case, eta, phi, y) {
   spec <- phyr.ns$pglmm_family_spec(if (case$link == "logit") case$family else structure(case$family, link = case$link))
-  args <- c(list(y, case$n, case$wt), if (startsWith(case$family, "zero")) list(case$Z), if (case$obs) list(obs = TRUE))
+  # (the number of categories of ordinal models)
+  if (case$family == "ordinal") spec <- spec$for_response(y)
+  args <- c(list(y, case$n, case$wt), if (grepl("^(zero|hurdle)", case$family)) list(case$Z), if (case$obs) list(obs = TRUE))
   laplace <- do.call(spec$laplace, args)
   f <- laplace$fam(eta, if (length(phi)) phi else 0)
   f$logp <- f$logp + laplace$const
@@ -64,6 +66,19 @@ accurate_density <- function(case, eta0, phi0) {
       base::lchoose(n, y) + log_rising(y, 1 / (1 + exp(-eta)), phi[1]) + log_rising(n - y, 1 / (1 + exp(eta)), phi[1]) -
         log_rising(n, 1 + 0 * n + 0 * phi[1], phi[1])
     },
+    # (products: the difference of the probabilities of two close cutpoints loses its digits)
+    ordinal = function(eta, phi, y, n, Z) {
+      cuts <- c(0, if (length(phi)) cumsum(exp(phi)))
+      out <- 0 * eta
+      for (k in seq_len(length(cuts) + 1)) {
+        i <- which(y == k)
+        if (!length(i)) next
+        if (k > 1) out[i] <- out[i] - ref_softplus(-(eta[i] - cuts[k - 1]))
+        if (k <= length(cuts)) out[i] <- out[i] - ref_softplus(eta[i] - cuts[k])
+        if (k > 1 && k <= length(cuts)) out[i] <- out[i] + log(-expm1(-exp(phi[k - 1])))
+      }
+      out
+    },
     ref_density(case$family, case$link))
 }
 
@@ -102,7 +117,20 @@ add("betabinomial", successes(large), dispersions, n = large, label = "up to 200
 cuts <- lapply(list(0.001, 0.05, 0.7, 5), c, -1, 0.7)
 add("ordbeta", at_bounds, c(cuts, list(c(0.3, -4, 2.5), c(0.3, 1, -5))))
 add("ordbeta", at_bounds, cuts, wt = wt, label = "weights")
+# (all the k categories in the data)
+categories <- function(k) function(eta) replace(1 + findInterval(eta + rlogis(n), seq(0, 2.5, length.out = k - 1)), seq_len(k), seq_len(k))
+add("ordinal", categories(4), list(log(c(0.8, 1.2)), c(-7, 2), c(1.5, -3)))
+add("ordinal", categories(4), list(log(c(0.8, 1.2))), wt = wt, label = "weights")
+add("ordinal", categories(3), list(0.2, -8))
+add("ordinal", categories(7), list(rep(-0.7, 5), c(-3, 0, 1, -1, 0.5)), label = "7 categories")
+# (phi >= 0.05: the reference sums 150 terms)
+powers <- list(c(0, 0), c(-1.5, 0.5), c(1, -2), c(0.5, 2), c(2, -3), c(-0.5, 3))
+biomass <- function(eta) replace(pmin(rgamma(n, 1.5) * exp(pmin(eta, 1.5)) / 1.5 + 1e-3, 8), seq(1, n, 3), 0)
+add("tweedie", biomass, powers)
+add("tweedie", biomass, powers, wt = wt, label = "weights")
 odds <- list(1e-6, 0.01, 0.5, 20)
+add("hurdle.Gamma", with_zeros(gammas), list(c(1e-3, 0.5), c(0.5, 1e-4), c(5, 20)))
+add("hurdle.Gamma", with_zeros(gammas), list(c(0.5, 0.5)), wt = wt, label = "weights")
 add("zeroinflated.poisson", with_zeros(counts), odds)
 add("zeroinflated.poisson", with_zeros(counts), odds, wt = wt, label = "weights")
 add("zeroinflated.binomial", with_zeros(successes(size)), odds)
@@ -110,6 +138,7 @@ add("zeroinflated.nbinomial", with_zeros(counts), list(c(1e-5, 0.5), c(0.05, 0.0
 coefs <- list(c(-0.5, 0.3), c(-6, 1), c(3, -1))
 add("zeroinflated.poisson", with_zeros(counts), coefs, Z = Z, label = "ziformula")
 add("zeroinflated.binomial", with_zeros(successes(size)), coefs, Z = Z, label = "ziformula")
+add("hurdle.Gamma", with_zeros(gammas), lapply(coefs, function(x) c(0.4, x)), Z = Z, wt = wt, label = "ziformula, weights")
 add("zeroinflated.nbinomial", with_zeros(counts), lapply(coefs, function(x) c(0.4, x)), Z = Z, wt = wt, label = "ziformula, weights")
 with.obs <- list(c(0.5, 0.01), c(0.5, 0.5), c(0.05, 2))
 add("zeroinflated.poisson", with_zeros(counts), with.obs, obs = TRUE, wt = wt, label = "1|obs, weights")

@@ -164,7 +164,8 @@ pglmm_bayes_leave_one_out <- function(x) {
 #' @return A data frame with one row per draw and one column per parameter, with the names of
 #'   [confint()]: the fixed effects, the variances of the random terms (and `residual`), and
 #'   if the model has them, ranges, `rho` and correlations of random terms, the dispersion parameter
-#'   (`theta`, `shape` or `phi`), the cutpoints `cutzero` and `cutone` of ordered beta models, and the
+#'   (`theta`, `shape` or `phi`), the `power` of Tweedie models, the cutpoints `cutzero` and `cutone` of ordered
+#'   beta models and those of ordinal models (e.g. `low|medium`, without the first one, 0), and the
 #'   probability of zero inflation `zi` (or the
 #'   coefficients of `ziformula`, `zi~...`). Use [set.seed()] for reproducible draws.
 #' @seealso [plot_bayes()], [confint.communityPGLMM()]
@@ -207,7 +208,8 @@ pglmm_posterior_draws <- function(object, ndraws = 1000) {
   # (at least 1000 draws, for the ranks below; ndraws of them are returned)
   k <- max(ndraws, 1000L)
   fixed.names <- if (!is.null(fit$names.fixed)) fit$names.fixed else rownames(fit$summary.fixed)
-  joint <- pglmm_bayes_posterior_draws(fit, k, fixed.names)
+  is.ordinal <- isTRUE(object$cut.setup$ordinal) && length(object$cut.setup$start) > 1
+  joint <- pglmm_bayes_posterior_draws(fit, k, c(fixed.names, if (is.ordinal) "inla_cut"))
   # each parameter: the quantiles of its marginal posterior at the ranks of its joint
   # draws (a copula), as the joint draws are Gaussian mixtures over a few values of the
   # hyperparameters
@@ -246,6 +248,20 @@ pglmm_posterior_draws <- function(object, ndraws = 1000) {
     names(natural)[is.cut] <- rownames(cuts)[object$cut.setup$cuts]
   }
   parts <- c(fixed, natural[!is.zi.coef])
+  if (is.ordinal) {
+    cuts <- pglmm_bayes_ordinal_cuts(object$cut.setup, joint$latent)[-1, , drop = FALSE]
+    # (not with the quantiles of their marginals, which could change their order)
+    parts[names(object$cutpoints)[-1]] <- lapply(seq_len(nrow(cuts)), function(j) cuts[j, ])
+  }
+  if (!is.null(fit$tweedie)) parts[c("phi", "power")] <- pglmm_bayes_tweedie_draws(fit, k)
+  if (!is.null(fit$hurdle)) {
+    if (is.null(object$zi.coef)) {
+      parts$zi <- pglmm_bayes_zi_quantile(fit, stats::runif(k))
+    } else {
+      coefs <- pglmm_bayes_zi_draws(fit, object$zi.scaling, k)
+      parts[paste0("zi~", names(object$zi.coef))] <- lapply(seq_len(nrow(coefs)), function(j) coefs[j, ])
+    }
+  }
   if (any(is.zi.coef)) {
     coefs <- object$zi.scaling %*% do.call(rbind, hyper[is.zi.coef])
     zi.names <- paste0("zi~", names(object$zi.coef))

@@ -107,14 +107,14 @@ effects are dropped, together with their values in \code{random.effects}.}
 
 \item{family}{Either "gaussian" for a Linear Mixed Model, or
 "binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta",
-"ordbeta", "zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
-Linear Mixed Models.
+"ordbeta", "ordinal", "tweedie", "hurdle.Gamma", "zeroinflated.poisson", "zeroinflated.nbinomial" or
+"zeroinflated.binomial" for Generalized Linear Mixed Models (see \link{pglmm-families}).
 "family" should be specified as a character string (i.e., quoted), or as a family
 object (e.g. \code{binomial(link = "cloglog")}). The family objects and names of
 glmmTMB for these families are also accepted (glmmTMB is not needed: they are matched
 by their names and links): \code{nbinom2()} or \code{"nbinom2"} for \code{"nbinomial"},
 \code{beta_family()} or \code{"beta_family"} for \code{"beta"}, \code{betabinomial()},
-\code{ordbeta()},
+\code{ordbeta()}, \code{tweedie()}, \code{"ziGamma"} for \code{"hurdle.Gamma"},
 and \code{Gamma(link = "log")} for \code{"Gamma"} (whose link is the log); links other
 than those of the families of \code{pglmm()}, the other negative binomials of glmmTMB
 (\code{nbinom1}) and \code{MASS::negative.binomial(theta)} (whose \code{theta} is
@@ -293,7 +293,8 @@ families by them (its \code{weights}, which INLA describes as experimental).}
 in \code{glmmTMB()}: \verb{zi = plogis(Z g)}, with \code{Z} the model matrix of \code{ziformula} (fixed
 effects only) and coefficients \code{g} estimated with the other parameters. Available for the
 families \code{"poisson"}, \code{"nbinomial"} and \code{"binomial"} (logit link), which then become \code{"zeroinflated.poisson"},
-\code{"zeroinflated.nbinomial"} and \code{"zeroinflated.binomial"} (as \code{glmmTMB(family = poisson, ziformula = ~ x)}), and for these zero-inflated families. \code{NULL} (default): the family as
+\code{"zeroinflated.nbinomial"} and \code{"zeroinflated.binomial"} (as \code{glmmTMB(family = poisson, ziformula = ~ x)}), for these zero-inflated families, and for \code{"Gamma"}, which becomes \code{"hurdle.Gamma"}
+(\code{zi} is then the probability of zero, also with \code{bayes = TRUE} and any number of coefficients). \code{NULL} (default): the family as
 given (a constant \code{zi} for the zero-inflated families); \code{~1}: a constant \code{zi} (the
 zero-inflated family, also with \code{bayes = TRUE}); \code{~0}: no zero inflation (the count
 family). Formulas with covariates (or an offset, e.g. \code{~ 1 + offset(o)}, a known part of
@@ -385,7 +386,7 @@ nested (\code{nested}) and, for nested terms, whether each covariance matrix is 
 \item{data}{the dataset}
 \item{family}{the family, as a character string: \code{"gaussian"}, \code{"binomial"},
 \code{"poisson"}, \code{"nbinomial"}, \code{"Gamma"}, \code{"beta"}, \code{"ordbeta"}, \code{"betabinomial"},
-\code{"zeroinflated.poisson"}, \code{"zeroinflated.nbinomial"} or
+\code{"ordinal"}, \code{"tweedie"}, \code{"hurdle.Gamma"}, \code{"zeroinflated.poisson"}, \code{"zeroinflated.nbinomial"} or
 \code{"zeroinflated.binomial"}; for binomial models with the probit or cloglog link, with the
 link as its attribute \code{"link"}}
 \item{theta}{for negative binomial models, the estimate of the dispersion parameter
@@ -393,18 +394,26 @@ link as its attribute \code{"link"}}
 \code{bayes = TRUE}, its posterior summary, with the credible interval in \code{theta.ci}.
 It is \code{sigma()} of \code{glmmTMB(family = nbinom2)} models and
 \code{getME(, "glmer.nb.theta")} of \code{lme4::glmer.nb()} models.}
-\item{shape}{for Gamma models, the estimate of the shape parameter \eqn{\nu}{shape} (the
+\item{shape}{for Gamma and hurdle Gamma models, the estimate of the shape parameter \eqn{\nu}{shape} (the
 variance is \eqn{\mu^2 / \nu}{mu^2 / shape}); \code{1 / sigma()^2} of \code{glmmTMB()} models
 with \code{family = Gamma(link = "log")}. For \code{bayes = TRUE}, its posterior summary,
 with the credible interval in \code{shape.ci}.}
 \item{phi}{for beta and beta-binomial models, the estimate of the precision parameter
 \eqn{\phi}{phi}; \code{sigma()} of \code{glmmTMB()} models. For \code{bayes = TRUE}, its
-posterior summary, with the credible interval in \code{phi.ci}. Also for ordered beta models.}
+posterior summary, with the credible interval in \code{phi.ci}. Also for ordered beta models, and the
+dispersion parameter of Tweedie models.}
+\item{power}{for Tweedie models, the estimate of the power of the variance, between 1 and 2. For
+\code{bayes = TRUE}, its posterior summary, with the credible interval in \code{power.ci}.}
+\item{cutpoints, categories, cut.cov, cut.Bcov}{for ordinal models, the cutpoints between the
+categories (logit scale; the first one is 0) and the categories in order; with \code{bayes = FALSE},
+the covariance matrix of the other cutpoints, and their covariances with the fixed effects; for
+\code{bayes = TRUE}, the cutpoints are posterior summaries, with credible intervals in \code{cutpoints.ci}}
 \item{cutzero, cutone, cut.cov, cut.Bcov}{for ordered beta models, the cutpoints (logit scale), the
 covariance matrix of those estimated, and their covariances with the fixed effects; for
 \code{bayes = TRUE}, posterior summaries, with credible intervals in \code{cutzero.ci} and
 \code{cutone.ci}}
-\item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation
+\item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation, and for
+hurdle Gamma models, of the probability of zero
 (with \code{ziformula}, one for each observation).
 For \code{bayes = TRUE}, its posterior summary, with the credible interval in
 \code{zi.ci}.}
@@ -1160,6 +1169,9 @@ New Phytologist, 214(2), 607-618.
 
 Kubinec, R. 2023. Ordered beta regression: a parsimonious, well-fitting model for
 continuous data with lower and upper bounds. Political Analysis 31:519-536.
+
+Dunn, P. K. and G. K. Smyth. 2005. Series evaluation of Tweedie exponential dispersion
+model densities. Statistics and Computing 15:267-280.
 
 Li, D. and A. R. Ives. 2017. The statistical need to include
 phylogeny in trait-based analyses of community composition.

@@ -55,6 +55,11 @@ standard errors include the uncertainty of the coefficients of zero inflation (n
 \code{confint()}), and for ordered beta models, that of the cutpoints. emmeans (\code{type = "response"})
 gives the mean \code{mu} of the beta distribution of ordered beta models, not the mean of the response with
 its values of 0 and 1, which marginaleffects, ggeffects and \code{predict(type = "response")} give.
+For ordinal models, emmeans and effects use the linear predictor (the latent scale of the cumulative logit model), and
+marginaleffects and ggeffects the mean category number, or with \code{type = "prob"} in marginaleffects
+(e.g. \code{avg_slopes(fit, variables = "x", type = "prob", re.form = NA)}), the probability of each category.
+For hurdle Gamma models, emmeans and effects give the mean of the positive values, and
+marginaleffects the mean with the zeros.
 
 Other packages that work with these models, through \code{coef()}, \code{vcov()},
 \code{terms()}, \code{model.matrix()}, \code{logLik()}, \code{nobs()} and \code{update()}: Wald tests

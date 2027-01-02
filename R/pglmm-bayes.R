@@ -41,7 +41,10 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   sparse <- !is.null(sparse_terms)
   n.random <- if (sparse) length(sparse_terms) else length(random.effects)
 
-  base_family <- gsub("zeroinflated.", "", family, fixed = TRUE)
+  # (hurdle Gamma models: the Gamma model of the positive values, see pglmm_bayes_hurdle_zeros())
+  is.hurdle <- family == "hurdle.Gamma"
+  base_family <- gsub("zeroinflated.", "", gsub("hurdle.", "", family, fixed = TRUE), fixed = TRUE)
+  categories <- if (base_family == "ordinal") as.character(pglmm_categories(Y))
   resp <- pglmm_bayes_response(model.response(mframe), data, family, base_family)
   Y <- resp$Y
   Ntrials <- resp$Ntrials
@@ -54,11 +57,14 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   # are converted back (see pglmm_bayes_y_scale())
   y.scale <- pglmm_bayes_y_scale(family, formula, data, prior.weights, bayes_options)
   # zero inflation with covariates (see pglmm_bayes_zi_setup())
-  zi.setup <- if (!is.null(ziformula)) pglmm_bayes_zi_setup(ziformula, data, zi.init)
+  zi.setup <- if (!is.null(ziformula)) pglmm_bayes_zi_setup(ziformula, data, zi.init, hurdle = is.hurdle)
+  hurdle.setup <- if (is.hurdle) zi.setup
+  if (is.hurdle) zi.setup <- NULL
   # the cutpoints of ordered beta models (see pglmm_bayes_cut_setup())
   cut.setup <- if (base_family == "ordbeta") pglmm_bayes_cut_setup(Y, disp.init)
+  ordinal.setup <- if (base_family == "ordinal") pglmm_bayes_ordinal_setup(Y)
   init <- pglmm_bayes_init(formula, data, family, base_family, link, prior.weights, s2.init, B.init,
-                           p, n.random, sparse, sparse_terms, random.effects, y.scale)
+                           p, n.random, sparse, sparse_terms, random.effects, y.scale, family.given, X, Y, model.offset(mframe))
   B.init <- init$B.init
   s2.init <- init$s2.init
   resid.init <- init$resid.init
@@ -187,6 +193,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   Y.inla <- Y
   if (!is.null(x.scaling) && x.scaling$center != 0) Y.inla <- Y.inla - x.scaling$center
   if (y.scale != 1) Y.inla <- Y.inla / y.scale
+  if (is.hurdle) Y.inla[Y.inla == 0] <- NA
   argus <- pglmm_bayes_inla_args(environment(), family, base_family, X, Y.inla,
                                  mframe, n, p, f_form, sparse, inla_A, resid.init, Ntrials, link, prior.weights, verbose,
                                  bayes_options, calc.DIC, calc.WAIC, posterior.sample,
@@ -196,6 +203,15 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   if (!is.null(x.scaling)) argus <- pglmm_bayes_x_args(argus, X, x.scaling)
   if (!is.null(zi.setup)) argus <- pglmm_bayes_zi_args(argus, zi.setup, base_family, Y, Ntrials)
   if (!is.null(cut.setup)) argus <- pglmm_bayes_cut_args(argus, cut.setup)
+  if (family == "tweedie") {
+    tweedie.setup <- pglmm_bayes_tweedie_setup(disp.init, argus$control.family$hyper)
+    argus$control.family$hyper <- tweedie.setup$hyper
+  }
+  ordinal.ic <- NULL
+  if (!is.null(ordinal.setup)) {
+    argus <- pglmm_bayes_ordinal_args(argus, ordinal.setup, Y, prior.weights, environment())
+    if ((calc.DIC || calc.WAIC) && length(categories) > 2) argus$control.compute$config <- TRUE
+  }
   # (the quantiles of the results)
   if (!is.null(argus$quantiles)) argus$quantiles <- sort(unique(c(argus$quantiles, 0.025, 0.5, 0.975)))
   out <- if (any(is.cor)) pglmm_bayes_cor_inla(argus) else do.call(INLA::inla, argus)
@@ -228,14 +244,22 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   rownames(out$summary.fixed) <- colnames(X)
   names(out$marginals.fixed) <- colnames(X)
 
+  if (!is.null(ordinal.setup)) ordinal.setup <- pglmm_bayes_ordinal_gaps(ordinal.setup, out, Y)
+  if (!is.null(ordinal.setup) && (calc.DIC || calc.WAIC) && length(categories) > 2) {
+    ordinal.ic <- pglmm_bayes_ordinal_ic(out, ordinal.setup, Y, prior.weights)
+    if (!posterior.sample) out$misc$configs <- NULL
+  }
+  if (family == "tweedie") out$tweedie <- tweedie.setup
+  if (is.hurdle) out$hurdle <- pglmm_bayes_hurdle_zeros(Y, hurdle.setup, prior.weights, calc.DIC, calc.WAIC)
   if (calc.DIC) {
-    DIC <- out$dic$dic
+    # (ordinal models: that of INLA is the same, without the error of simulations, unless it is missing)
+    DIC <- if (is.null(ordinal.ic) || is.finite(out$dic$dic)) out$dic$dic + (if (is.hurdle) out$hurdle$dic else 0) + pglmm_bayes_tweedie_ic(out) else ordinal.ic$DIC
   } else {
     DIC <- NULL
   }
 
   if (calc.WAIC) {
-    WAIC <- out$waic$waic
+    WAIC <- if (is.null(ordinal.ic)) out$waic$waic + (if (is.hurdle) out$hurdle$waic else 0) + pglmm_bayes_tweedie_ic(out) else ordinal.ic$WAIC
   } else {
     WAIC <- NULL
   }
@@ -262,7 +286,15 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
                                                                   if (base_family == "poisson" && !is.null(prior.weights)) prior.weights else 1,
                                                                   priors.given = !is.null(bayes_options$control.family$hyper))
   cut.results <- if (!is.null(cut.setup)) pglmm_bayes_cut_results(out, cut.setup, marginal.summ)
-  zeroinflated_param <- if (is.null(zi.setup)) hyper.summ$zi else zi.results$zi
+  if (!is.null(ordinal.setup)) cut.results <- pglmm_bayes_ordinal_results(out, ordinal.setup, marginal.summ, categories)
+  # (the power of Tweedie models)
+  cut.results <- c(cut.results, hyper.summ$power)
+  if (!is.null(hurdle.setup)) {
+    zi.results <- pglmm_bayes_zi_results(out, hurdle.setup, marginal.summ)
+  } else if (is.hurdle) {
+    hyper.summ[c("zi", "zi.ci")] <- pglmm_bayes_hurdle_zi(out$hurdle, marginal.summ)
+  }
+  zeroinflated_param <- if (is.null(zi.results)) hyper.summ$zi else zi.results$zi
   zeroinflated_param.ci <- hyper.summ$zi.ci
   hyper.terms <- hyper.summ$hyper.terms
 
@@ -300,7 +332,7 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   # about one unit for each variance (e.g. 2.4 with three random terms, for 0.2 to
   # 0.4 of the second one, compared with exact values), so that the
   # comparisons of models favoured those with fewer random terms
-  mlik <- unname(out$mlik[nrow(out$mlik), 1])
+  mlik <- unname(out$mlik[nrow(out$mlik), 1]) + (if (is.hurdle) out$hurdle$mlik else 0) + pglmm_bayes_tweedie_mlik(out)
   if (sparse) {
     scale_factors <- vapply(sparse_terms, function(z) z$mean.diag, 1)
     # INLA leaves out log|Cmatrix| / 2 of 'generic0' models from the marginal
@@ -344,7 +376,8 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
       method = if (any(vapply(sparse_terms, function(z) z$type == "flow", TRUE))) "flow" else "precision",
       # (the observations are the first n rows of APredictor, see
       # pglmm_bayes_has_A())
-      has.A = !is.null(inla_A),
+      # (ordinal models have one too, see pglmm_bayes_ordinal_args())
+      has.A = !is.null(inla_A) || length(categories) > 2,
       # spatial terms: what predictions at new sites need (see
       # pglmm_bayes_field_term())
       fields = lapply(Filter(function(z) z$type %in% c("spde", "ar1"), sparse_terms), function(z) {
@@ -379,6 +412,8 @@ pglmm_bayes_response <- function(Y, data, family, base_family) {
     Ntrials <- NULL
   }
   Y <- as.vector(Y)
+  spec <- pglmm_family_spec(family)
+  if (base_family %in% c("ordinal", "tweedie") || family == "hurdle.Gamma") spec$check(Y, 1)
   # (INLA crashed on non-integer counts, after a retry)
   if (base_family %in% c("poisson", "nbinomial", "binomial", "betabinomial") &&
       any(Y < 0 | abs(Y - round(Y)) > 1e-7, na.rm = TRUE) &&
@@ -603,7 +638,7 @@ pglmm_bayes_family <- function(family) {
   # (Gamma: the log link, whose precision parameter is the shape; beta: the
   # precision phi; beta-binomial: the overdispersion rho = 1 / (1 + phi), with
   # the parameters of bayes = FALSE)
-  if (family == "Gamma") family <- "gamma"
+  if (family %in% c("Gamma", "hurdle.Gamma")) family <- "gamma"
 
   list(family = family, family.given = family.given, link = link)
 }
@@ -626,7 +661,8 @@ pglmm_bayes_init_fit <- function(fun, formula, data, prior.weights, ...) {
 # precisions; q: the number of random terms (with the residual variance of
 # gaussian models)
 pglmm_bayes_init <- function(formula, data, family, base_family, link, prior.weights, s2.init, B.init,
-                             p, n.re, sparse, sparse_terms, random.effects, y.scale = 1) {
+                             p, n.re, sparse, sparse_terms, random.effects, y.scale = 1, family.given = family,
+                             X = NULL, Y = NULL, offset = NULL) {
   if (family == "gaussian") n.re <- n.re + 1
   # s2.init: one value, or one per random term (and the residual variance)
   if (!is.null(s2.init)) {
@@ -640,7 +676,14 @@ pglmm_bayes_init <- function(formula, data, family, base_family, link, prior.wei
     }
   }
 
-  if (family == "gaussian") {
+  if (family.given %in% c("ordinal", "tweedie", "hurdle.Gamma")) {
+    # (the starting values of bayes = FALSE: not all of them have a family of glm())
+    spec <- pglmm_family_spec(family.given)
+    start <- suppressWarnings(spec$start(formula, data, X, Y, 1, if (!is.null(offset)) as.numeric(offset)))
+    if (length(B.init) != p) B.init <- start$B
+    B.init <- matrix(as.numeric(B.init), ncol = 1)
+    if (is.null(s2.init)) s2.init <- rep(0.5 / n.re, n.re)
+  } else if (family == "gaussian") {
     if (!is.null(B.init) & length(B.init) != p) {
       phyr_warn("B.init not correct length, so computed B.init using glm()")
     }
@@ -1014,7 +1057,7 @@ pglmm_bayes_inla_args <- function(env, family, base_family, X, Y, mframe, n, p, 
   }
   if (!is.null(prior.weights)) {
     if (family == "gaussian") argus$scale <- prior.weights
-    if (family %in% c("poisson", "nbinomial", "gamma", "beta", "ordbeta", "zeroinflatedpoisson1",
+    if (family %in% c("poisson", "nbinomial", "gamma", "beta", "ordbeta", "tweedie", "zeroinflatedpoisson1",
                       "zeroinflatednbinomial1")) {
       argus$weights <- prior.weights
     }
@@ -1046,7 +1089,7 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
     estimated <- lapply(field.terms, function(z) z$what[vapply(z$what, function(w) is.null(z$fixed.value[[w]]), TRUE)])
     spatial <- pglmm_bayes_field_par(out, which(is.range), rep(names(estimated), lengths(estimated)),
                                      as.character(unlist(estimated)), marginal.summ, sparse_terms)
-    out <- list(summary.hyperpar = out$summary.hyperpar[!is.range, , drop = FALSE],
+    out <- list(tweedie = out$tweedie, summary.hyperpar = out$summary.hyperpar[!is.range, , drop = FALSE],
                 marginals.hyperpar = if (!is.null(out$marginals.hyperpar)) out$marginals.hyperpar[!is.range],
                 internal.marginals.hyperpar = if (!is.null(out$internal.marginals.hyperpar)) {
                   out$internal.marginals.hyperpar[!is.range]
@@ -1087,8 +1130,15 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
   # overdispersion rho of INLA, phi = (1 - rho) / rho
   disp.name <- switch(base_family, nbinomial = "theta", Gamma = "shape", beta = "phi", ordbeta = "phi",
                       betabinomial = "phi", NULL)
-  disp <- disp.ci <- NULL
-  if (!is.null(disp.name)) {
+  disp <- disp.ci <- power <- NULL
+  if (family == "tweedie") {
+    # (not hyperparameters of INLA, see pglmm_bayes_tweedie_setup())
+    tweedie <- pglmm_bayes_tweedie_results(out, marginal.summ)
+    power <- tweedie[c("power", "power.ci")]
+    disp.name <- "phi"
+    disp <- tweedie$phi
+    disp.ci <- tweedie$phi.ci
+  } else if (!is.null(disp.name)) {
     if (base_family == "betabinomial") {
       to.phi <- function(r) (1 - r) / r
       disp <- pglmm_bayes_hyper_summary(out, 1, to.phi, marginal.summ)
@@ -1131,7 +1181,7 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
   }
 
   # the name of each hyperparameter of INLA, in their order (for confint())
-  hyper.terms <- c(if (family == "gaussian") "residual", disp.name,
+  hyper.terms <- c(if (family == "gaussian") "residual", if (family != "tweedie") disp.name,
                    if (n.cut) utils::tail(c("cut.loc", "cut.width"), n.cut),
                    if (grepl("zeroinflated", family)) rep("zi", if (is.null(n.zi)) 1 else n.zi),
                    re_term_names(list(random.effects = random.effects)))
@@ -1155,7 +1205,7 @@ pglmm_bayes_hyperpar <- function(out, family, base_family, marginal.summ, prior,
   }
 
   list(variances = variances, variances.ci = variances.ci, resid_var = resid_var,
-       resid_var.ci = resid_var.ci, disp.name = disp.name, disp = disp, disp.ci = disp.ci,
+       resid_var.ci = resid_var.ci, disp.name = disp.name, disp = disp, disp.ci = disp.ci, power = power,
        zi = zeroinflated_param, zi.ci = zeroinflated_param.ci, hyper.terms = hyper.terms, spatial = spatial)
 }
 
@@ -1342,11 +1392,16 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
   # (such a fit is a bad start: the posterior of the zero inflation of models with
   # repulsion was then wrong)
   if (degenerate) {
+    if (family == "tweedie" && !inherits(ml, "try-error")) return(list(disp = pglmm_tweedie_disp_cov(ml)))
     if (!quiet) phyr_inform("The maximum likelihood fit of ML.init = TRUE is not reliable for these data: INLA starts from its default ",
                 "values.")
     return(NULL)
   }
   if (inherits(ml, "try-error")) {
+    if (family == "tweedie") {
+      phyr_abort("Tweedie models with bayes = TRUE need the fit by maximum likelihood, for the dispersion phi and the power, and it ",
+                 "failed: ", conditionMessage(attr(ml, "condition")))
+    }
     if (!quiet) warning("Initial model fitting with maximum likelihood approach failed.", immediate. = TRUE,
             call. = FALSE)
     return(NULL)
@@ -1356,11 +1411,12 @@ pglmm_bayes_ml_init <- function(formula, data, family, cov_ranef, random.effects
   if (family == "gaussian") s2 <- c(s2, v["residual", "Variance"])
   # INLA starts from the log precisions: no zero variances
   s2[is.na(s2)] <- 0.25
+  if (!length(s2)) s2 <- NULL
   # (ordered beta models: not from small ones either: the posterior is flat there, and with
   # few data, INLA could then give standard deviations far too large)
   if (family == "ordbeta") s2 <- pmax(s2, 0.1)
   # (see pglmm_bayes_init())
   # (spatial terms: the ranges, by term)
   list(s2 = s2, B = ml$B[, 1, drop = TRUE], field = ml$spatial, zi.coef = ml$zi.coef,
-       disp = if (family == "ordbeta") c(ml$phi, ml$cutzero, ml$cutone))
+       disp = switch(family, ordbeta = c(ml$phi, ml$cutzero, ml$cutone), tweedie = pglmm_tweedie_disp_cov(ml)))
 }

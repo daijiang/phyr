@@ -292,7 +292,7 @@ test_that("ziformula: ~1, ~0, the methods and the errors", {
   }
   expect_equal(g(TRUE)$logLik, g(FALSE)$logLik)
   # errors
-  expect_error(qpglmm(f, d, "Gamma", cov_ranef = cr, ziformula = ~z), "poisson, nbinomial and binomial")
+  expect_error(qpglmm(f, d, "beta", cov_ranef = cr, ziformula = ~z), "poisson, nbinomial")
   expect_error(qpglmm(f, d, binomial(link = "probit"), cov_ranef = cr, ziformula = ~z), "logit link")
   expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = ~ z + (1 | sp)), "random terms")
   expect_error(qpglmm(f, d, "poisson", cov_ranef = cr, ziformula = y ~ z), "one-sided")

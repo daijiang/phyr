@@ -14,6 +14,13 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * The documentation warns that `(x | sp)` is the random slope alone in `pglmm()`, the same as `(0 + x | sp)`, and not `(1 + x | sp)` as in lme4 and glmmTMB. Its examples use `(0 + x | sp)`.
 * New help page ``?`pglmm-packages` ``: marginal effects, marginal means, effect plots and tables of `pglmm()` models with other packages.
 
+## New families
+
+* `"ordinal"`: cumulative logit models for ordered categories (e.g. cover classes), with the same estimates as `ordinal::clmm()`, and any number of categories with `bayes = TRUE`. `predict(type = "prob")` gives the probability of each category, with standard errors and intervals, and `marginaleffects` has `type = "prob"` too.
+* `"tweedie"`: for responses with zeros and positive continuous values (e.g. biomass per plot), with the same estimates as `glmmTMB(family = tweedie())`. The `power` of the variance is estimated.
+* `"hurdle.Gamma"`: for the same responses, with a separate model of the zeros, which can depend on covariates (`ziformula`; also `family = "Gamma"` with a `ziformula`), as `glmmTMB(family = ziGamma(link = "log"), ziformula = )`.
+* The three families work with `bayes = FALSE` and `bayes = TRUE`, all the random terms, `pglmm_compare()`, and the methods of the other families. See ``?`pglmm-families` ``.
+
 ## Fixes of issues on GitHub
 
 * `rr2::R2_resid()` of gaussian models fitted by `pglmm_compare()` no longer depends on the units of the branch lengths of the phylogeny: `fit$phy` is on the scale of the standardized covariance matrix, to which the phylogenetic variance refers (#66).

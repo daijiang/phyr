@@ -25,7 +25,8 @@ test_that("families: the log densities and their derivatives", {
   with_zeros <- function(y) replace(y, seq(1, n, 3), 0)
   check <- function(family, y, phi = numeric(0), link = "logit", wt = NULL, Z = NULL, obs = FALSE, tolerance = 1e-9) {
     spec <- pglmm_family_spec(if (link == "logit") family else structure(family, link = link))
-    laplace <- do.call(spec$laplace, c(list(y, size, wt), if (startsWith(family, "zero")) list(Z), if (obs) list(obs = TRUE)))
+    if (family == "ordinal") spec <- spec$for_response(y) # (its number of categories)
+    laplace <- do.call(spec$laplace, c(list(y, size, wt), if (grepl("^(zero|hurdle)", family)) list(Z), if (obs) list(obs = TRUE)))
     f <- laplace$fam(eta, if (length(phi)) phi else 0)
     f$logp <- f$logp + laplace$const
     if (is.function(f$dw)) f$dw <- f$dw()
@@ -43,6 +44,12 @@ test_that("families: the log densities and their derivatives", {
   check("beta", inside, 0.2, wt = wt)
   check("betabinomial", successes, 0.3)
   check("ordbeta", replace(inside, 1:6, rep(0:1, 3)), c(0.2, -1, 0.7), wt = wt)
+  category <- replace(1 + findInterval(eta + rlogis(n), c(0, 1, 2.5)), 1:4, 1:4)
+  check("ordinal", category, log(c(0.9, 1.4)), wt = wt)
+  check("ordinal", pmin(category, 2))
+  check("tweedie", with_zeros(pmin(rgamma(n, 1.5) * exp(eta), 8)), c(-0.3, 0.4), wt = wt)
+  check("hurdle.Gamma", with_zeros(rgamma(n, 2) * exp(eta)), c(0.5, 0.4), wt = wt)
+  check("hurdle.Gamma", with_zeros(rgamma(n, 2) * exp(eta)), c(0.5, -0.5, 0.3), Z = Z)
   check("zeroinflated.poisson", with_zeros(count), 0.4, wt = wt)
   check("zeroinflated.binomial", with_zeros(successes), 0.4)
   check("zeroinflated.nbinomial", with_zeros(count), c(0.6, -0.5, 0.3), wt = wt, Z = Z)

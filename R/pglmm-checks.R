@@ -205,7 +205,7 @@ pglmm_check_obs_terms <- function(terms, data, formula, family, stop.all = FALSE
   family <- as.character(family)
   resp <- tryCatch(model.response(model.frame(pglmm_nobars(formula), data, na.action = NULL)),
                    error = function(e) NULL)
-  binary <- family == "binomial" && !pglmm_has_trials(resp, data)
+  binary <- family == "binomial" && !pglmm_has_trials(resp, data) || family == "ordinal"
   spec <- pglmm_family_spec(family)
   disp <- if (!is.null(spec$disp)) {
     label <- spec$disp$name[spec$disp$name != "zi"]
@@ -214,7 +214,7 @@ pglmm_check_obs_terms <- function(terms, data, formula, family, stop.all = FALSE
   why <- if (family == "gaussian") {
     "its variance is confounded with the residual variance, so it cannot be estimated"
   } else if (binary) {
-    "its variance cannot be estimated with binary (0/1) data"
+    paste0("its variance cannot be estimated with ", if (family == "ordinal") "ordinal" else "binary (0/1)", " data")
   } else if (!is.null(disp)) {
     paste0("it overlaps the dispersion parameter (", disp[1], ") of the ", family,
            " family, so that the two are hard to separate")
@@ -299,11 +299,13 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
   # the sparse code returned a fit of NaN without an error
   y <- model.response(mframe)
   pglmm_check_response(y, family, data, bayes)
-  # (factor and logical responses are those of binomial models, as glm())
-  if ((is.factor(y) || is.logical(y)) && !is.null(family) &&
+  # (factor and logical responses are those of binomial models, as glm(), and ordered
+  # factors those of ordinal models, checked by pglmm_check_response())
+  if (!identical(as.character(family), "ordinal") && (is.factor(y) || is.logical(y)) && !is.null(family) &&
       !family %in% c("binomial", "betabinomial", "zeroinflated.binomial")) {
     phyr_abort("The response is a ", if (is.factor(y)) "factor" else "logical", "; family = \"", family,
-               "\" needs numbers (factor and logical responses are for binomial models).")
+               "\" needs numbers (factor and logical responses are for binomial models, and ordered factors for ",
+               "family = \"ordinal\").")
   }
   if (is.numeric(y) && any(!is.finite(y))) {
     n.bad <- sum(!is.finite(as.matrix(y)))
@@ -344,6 +346,18 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
                "another, or an interaction of factors with a combination without observations); drop ",
                if (length(aliased.names) > 1) "them" else "it", " from the formula.")
   }
+  # the effects of hurdle Gamma models are only for the positive values
+  if (identical(as.character(family), "hurdle.Gamma") && is.numeric(y)) {
+    X.pos <- X[y > 0, , drop = FALSE]
+    qr.of.pos <- if (nrow(X.pos)) qr(X.pos %*% pglmm_x_cond(X, joint = FALSE)$A)
+    if (!is.null(qr.of.pos) && qr.of.pos$rank < ncol(X)) {
+      phyr_abort("The fixed effects are not identifiable from the ", nrow(X.pos), " positive values of the response, which ",
+                 "are the only ones that they describe in a hurdle model: ",
+                 paste0("\"", colnames(X)[qr.of.pos$pivot[(qr.of.pos$rank + 1):ncol(X)]], "\"", collapse = ", "),
+                 " (e.g. a level of a factor with only zeros). Drop them from the formula (they can be in ziformula), or merge ",
+                 "the levels with others.")
+    }
+  }
   invisible(colnames(X))
 }
 
@@ -356,6 +370,7 @@ pglmm_check_rank <- function(formula, data, family = NULL, bayes = FALSE) {
 # 0, without a message; also Gamma and beta); a warning for non-integer poisson
 # responses
 pglmm_check_response <- function(y, family = NULL, data = NULL, bayes = FALSE) {
+  if (identical(as.character(family), "ordinal")) return(pglmm_check_ordinal(y))
   if (is.character(y)) {
     phyr_abort("The response is a character vector: give numbers",
                if (is.null(family) || family %in% pglmm_binomial_families)
@@ -382,6 +397,34 @@ pglmm_check_response <- function(y, family = NULL, data = NULL, bayes = FALSE) {
       any(abs(y - round(y)) > 1e-7)) {
     phyr_warn('The response of family = "poisson" has non-integer values: the log-likelihood ',
               "(and AIC) is not that of counts.")
+  }
+  invisible(NULL)
+}
+
+# The response of ordinal models: an ordered factor, or whole numbers for the categories (of a
+# factor without an order, and of names, the order is not known)
+pglmm_check_ordinal <- function(y) {
+  give <- "give an ordered factor with the categories from the lowest to the highest, factor(y, levels = ..., ordered = TRUE)"
+  if (is.matrix(y) && ncol(y) > 1) phyr_abort("family = \"ordinal\" needs one column as response: ", give, ".")
+  if (is.character(y) || is.logical(y) || is.factor(y) && !is.ordered(y)) {
+    phyr_abort("The response of family = \"ordinal\" is ", if (is.factor(y)) "a factor without an order"
+               else if (is.logical(y)) "logical" else "a character vector", ": ", give,
+               if (is.factor(y)) paste0(" (its levels are ", paste(utils::head(levels(y), 5), collapse = ", "),
+                                        if (nlevels(y) > 5) ", ...", ")"), ".")
+  }
+  if (is.numeric(y)) {
+    if (any(!is.finite(y))) phyr_abort("The response has infinite values.")
+    if (any(y != round(y))) {
+      phyr_abort("The response of family = \"ordinal\" has numbers that are not whole numbers: ", give, ".")
+    }
+  }
+  categories <- pglmm_categories(y)
+  if (length(categories) < 2) {
+    phyr_abort("The response is ", categories[1], " for all observations, so the model cannot be fitted.")
+  }
+  if (length(categories) > 50) {
+    phyr_abort("The response of family = \"ordinal\" has ", length(categories), " categories (at most 50): each one adds a ",
+               "parameter. Combine categories, or use a family for numbers.")
   }
   invisible(NULL)
 }
@@ -456,8 +499,9 @@ pglmm_check_extreme_levels <- function(formula, data, family) {
 # combination) already found are left out.
 pglmm_extreme_levels <- function(formula, data, family, interactions = FALSE) {
   fam <- if (is.character(family)) family else family$family
-  binom <- fam %in% c("binomial", "betabinomial", "ordbeta")
-  cnt <- fam %in% c("poisson", "nbinomial")
+  ordinal <- fam == "ordinal"
+  binom <- fam %in% c("binomial", "betabinomial", "ordbeta") || ordinal
+  cnt <- fam %in% c("poisson", "nbinomial", "tweedie")
   if (!binom && !cnt) return(character(0))
   fixed.formula <- pglmm_nobars(formula)
   mframe <- tryCatch(model.frame(fixed.formula, data = data, na.action = stats::na.omit), error = function(e) NULL)
@@ -467,6 +511,11 @@ pglmm_extreme_levels <- function(formula, data, family, interactions = FALSE) {
     if (ncol(y) != 2) return(character(0))
     total <- rowSums(y)
     y <- ifelse(total > 0, y[, 1] / total, NA)
+  }
+  # (the position between the lowest and the highest category)
+  if (ordinal) {
+    y <- pglmm_response_numeric(y, "ordinal") - 1
+    y <- y / max(y)
   }
   if (!is.numeric(y) && !is.logical(y)) return(character(0))
   y <- as.numeric(y)
@@ -488,8 +537,8 @@ pglmm_extreme_levels <- function(formula, data, family, interactions = FALSE) {
       y.lev <- y[rows]
       y.lev <- y.lev[!is.na(y.lev)]
       if (!length(y.lev) || all(found[rows])) next
-      bound <- if (all(y.lev == 0)) "all 0" else if (binom && all(y.lev == 1)) {
-        if (fam == "ordbeta") "all 1" else "all successes"
+      bound <- if (all(y.lev == 0)) if (ordinal) "all in the lowest category" else "all 0" else if (binom && all(y.lev == 1)) {
+        if (ordinal) "all in the highest category" else if (fam == "ordbeta") "all 1" else "all successes"
       }
       if (is.null(bound)) next
       lev <- vapply(values, function(x) x[rows[1]], "")

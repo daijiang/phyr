@@ -181,6 +181,35 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// family_ordinal_cpp
+List family_ordinal_cpp(const NumericVector& eta, const NumericVector& cuts, const NumericVector& log_gap, const IntegerVector& y, const NumericVector& wt, bool dphi);
+RcppExport SEXP _phyr_family_ordinal_cpp(SEXP etaSEXP, SEXP cutsSEXP, SEXP log_gapSEXP, SEXP ySEXP, SEXP wtSEXP, SEXP dphiSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type eta(etaSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type cuts(cutsSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type log_gap(log_gapSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type wt(wtSEXP);
+    Rcpp::traits::input_parameter< bool >::type dphi(dphiSEXP);
+    rcpp_result_gen = Rcpp::wrap(family_ordinal_cpp(eta, cuts, log_gap, y, wt, dphi));
+    return rcpp_result_gen;
+END_RCPP
+}
+// tweedie_series_cpp
+NumericMatrix tweedie_series_cpp(const NumericVector& y, double phi, double p);
+RcppExport SEXP _phyr_tweedie_series_cpp(SEXP ySEXP, SEXP phiSEXP, SEXP pSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< double >::type phi(phiSEXP);
+    Rcpp::traits::input_parameter< double >::type p(pSEXP);
+    rcpp_result_gen = Rcpp::wrap(tweedie_series_cpp(y, phi, p));
+    return rcpp_result_gen;
+END_RCPP
+}
 // family_betabinomial_cpp
 List family_betabinomial_cpp(const NumericVector& eta, double P, const NumericVector& y, const NumericVector& nf, bool sums, bool dphi);
 RcppExport SEXP _phyr_family_betabinomial_cpp(SEXP etaSEXP, SEXP PSEXP, SEXP ySEXP, SEXP nfSEXP, SEXP sumsSEXP, SEXP dphiSEXP) {
@@ -834,6 +863,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_gammas_cpp", (DL_FUNC) &_phyr_gammas_cpp, 1},
     {"_phyr_family_beta_cpp", (DL_FUNC) &_phyr_family_beta_cpp, 6},
     {"_phyr_family_ordbeta_cpp", (DL_FUNC) &_phyr_family_ordbeta_cpp, 12},
+    {"_phyr_family_ordinal_cpp", (DL_FUNC) &_phyr_family_ordinal_cpp, 6},
+    {"_phyr_tweedie_series_cpp", (DL_FUNC) &_phyr_tweedie_series_cpp, 3},
     {"_phyr_family_betabinomial_cpp", (DL_FUNC) &_phyr_family_betabinomial_cpp, 6},
     {"_phyr_family_binomial_cpp", (DL_FUNC) &_phyr_family_binomial_cpp, 4},
     {"_phyr_family_nbinomial_cpp", (DL_FUNC) &_phyr_family_nbinomial_cpp, 5},

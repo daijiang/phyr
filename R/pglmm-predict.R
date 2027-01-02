@@ -151,10 +151,10 @@ pglmm_offset <- function(object) {
 # families, (1 - zi) times the inverse link)
 pglmm_linkinv <- function(family, object = NULL, newdata = NULL) {
   spec <- pglmm_family_spec(family)
-  if (identical(family, "ordbeta") && !is.null(object)) {
+  if (isTRUE(family %in% pglmm_cut_families) && !is.null(object)) {
     # (from eta, not from the probability of the beta, which is bounded)
     return(function(eta) {
-      out <- pglmm_ordbeta_mean(eta, pglmm_disp_value(object))$mean
+      out <- pglmm_cut_mean(family, eta, pglmm_disp_value(object))$mean
       attributes(out) <- attributes(eta)
       out
     })
@@ -196,7 +196,7 @@ pglmm_response_var <- function(fam, mu, wt, value, family, zi.family) {
   v <- fam$variance(mu) / wt
   if (identical(family, "betabinomial")) v <- v * (1 + (wt - 1) / (value[1] + 1))
   if (zi.family) {
-    zi <- if (identical(family, "zeroinflated.nbinomial")) value[-1] else value
+    zi <- if (isTRUE(family %in% c("zeroinflated.nbinomial", "hurdle.Gamma"))) value[-1] else value
     v <- (1 - zi) * (v + zi * mu^2)
   }
   v
@@ -311,7 +311,7 @@ residuals.communityPGLMM <- function(
     # the stats family object of the family (with the estimated dispersion
     # parameter, e.g. theta of negative binomial models)
     fam <- spec$glm.family(value)
-    zi.family <- grepl("^zeroinflated", spec$family)
+    zi.family <- pglmm_is_zi_family(spec$family)
     # the mean of y (zero-inflated families: (1 - zi) mu)
     resp.mean <- pglmm_response_mean(object, mu, spec)
     res <- switch(type,
@@ -323,7 +323,7 @@ residuals.communityPGLMM <- function(
       pearson = (y - resp.mean) / sqrt(pglmm_response_var(fam, mu, wt, value, spec$family, zi.family)),
       working = {
         if (!is.null(spec$response)) {
-          phyr_abort("no working residuals for ", if (zi.family) "zero-inflated" else "ordered beta", " families")
+          phyr_abort("no working residuals for ", spec$label, " models")
         }
         (y - mu) / fam$mu.eta(fam$linkfun(mu))
       }
@@ -623,7 +623,7 @@ fitted.communityPGLMM <- function(object, ...) {
 #' @method predict communityPGLMM
 #' @export
 predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
-                                   type = c("link", "response", "conditional", "zprob", "zlink"),
+                                   type = c("link", "response", "conditional", "zprob", "zlink", "prob"),
                                    allow.new.levels = FALSE, se.fit = FALSE,
                                    interval = c("none", "confidence", "credible"), level = 0.95,
                                    cov_ranef = NULL, nsamp = 1000, na.action = stats::na.pass, ...) {
@@ -662,6 +662,11 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
                                    level <= 0 || level >= 1)) {
     phyr_abort("level should be a number between 0 and 1 (e.g. 0.95).")
   }
+  prob <- type == "prob"
+  if (prob) {
+    pglmm_check_prob_type(object)
+    type <- "link"
+  }
   if (type %in% c("conditional", "zprob", "zlink")) {
     return(pglmm_predict_zi_types(object, newdata, re.form, type, allow.new.levels, se.fit,
                                   interval, level, cov_ranef, nsamp, ...))
@@ -681,6 +686,11 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     out <- as.matrix(pglmm_predicted_values(object, re.form = if (no.re) NA, type = type, ...))
     # (rows named as those of the data, as fitted())
     rownames(out) <- names(pglmm_obs_names(object, out[, 1]))
+    # (bayes = TRUE: at the fitted values, as type = "response")
+    if (prob) {
+      eta <- if (pglmm_is_bayes(object) && !no.re) stats::qlogis(object$mu[, 1]) else out[, 1]
+      return(pglmm_predict_prob(object, eta, rownames(out)))
+    }
     return(out)
   }
   in.sample <- is.null(newdata)
@@ -713,9 +723,10 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     }
   }
   if (want.se && pglmm_is_bayes(object)) {
-    return(pglmm_predict_bayes(object, newdata, newX, eta, in.sample, no.re, type, se.fit, interval,
+    return(pglmm_predict_bayes(object, newdata, newX, eta, in.sample, no.re, if (prob) "prob" else type, se.fit, interval,
                                level, allow.new.levels, cov_ranef, nsamp, ...))
   }
+  if (prob && !want.se) return(pglmm_predict_prob(object, eta, rownames(newdata)))
   se <- NULL
   if (want.se) {
     se <- if (no.re) {
@@ -734,9 +745,10 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   # the mean of zero-inflated models, (1 - zi) mu: its standard errors by the
   # delta method, with the uncertainty of zi and its covariance with the fixed
   # effects, and the intervals from those of its log (positive)
-  # (the mean of ordered beta models depends on the cutpoints too)
-  if (want.se && type == "response" && identical(object$family, "ordbeta")) {
-    return(pglmm_predict_ordbeta(object, newX$X, eta, se, fit, isTRUE(se.fit), interval, level, J))
+  # (the mean of ordered beta and ordinal models depends on the cutpoints too, and the
+  # probabilities of the categories)
+  if (want.se && (prob || type == "response" && pglmm_has_cuts(object))) {
+    return(pglmm_predict_cuts(object, newX$X, eta, se, fit, isTRUE(se.fit), interval, level, J, prob = prob))
   }
   zi.joint <- if (want.se && type == "response") pglmm_zi_joint(object, newdata, newX$X)
   if (!is.null(zi.joint)) {
@@ -769,18 +781,18 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
   list(fit = fit, se.fit = stats::setNames(se, rownames(newdata)))
 }
 
-# predict(type = "response") with standard errors or intervals of ordered beta models: by the
+# predict(type = "response") with standard errors or intervals of ordered beta and ordinal models: by the
 # delta method for the mean of y, a function of the linear predictor eta (standard errors se)
 # and of the cutpoints, with their covariance matrix (cut.cov) and their covariances with
 # the fixed effects (cut.Bcov; without them, e.g. if the Hessian failed, the uncertainty of
-# eta only). The intervals are from the logit of the mean.
-pglmm_predict_ordbeta <- function(object, X, eta, se, fit, se.fit, interval, level, J = NULL) {
+# eta only). The intervals are from the logit of the mean (for ordinal models, of its position
+# between the first and the last category). prob = TRUE: the probability of each category instead.
+pglmm_predict_cuts <- function(object, X, eta, se, fit, se.fit, interval, level, J = NULL, prob = FALSE) {
   value <- pglmm_disp_value(object)
-  at <- pglmm_ordbeta_mean(eta, value)
-  # (from the linear predictor, not from the bounded probabilities)
-  fit[, 1] <- at$mean
+  family <- object$family
+  estimated <- pglmm_cut_estimated(family, value)
   XC <- NULL
-  if (!is.null(object$cut.Bcov) && !anyNA(object$cut.cov)) {
+  if (any(estimated) && !is.null(object$cut.Bcov) && !anyNA(object$cut.cov)) {
     # (the covariances with X b as its variances, see pglmm_fixed_var())
     scaled <- object$B.cov.scaled
     XC <- if (!is.null(J) && !is.null(object$par.cov$W.zi)) {
@@ -795,18 +807,38 @@ pglmm_predict_ordbeta <- function(object, X, eta, se, fit, se.fit, interval, lev
   delta_se <- function(d) {
     v <- (d$d.eta * se)^2
     if (!is.null(XC)) {
-      d.cut <- d$d.cut[, is.finite(value[2:3]), drop = FALSE]
+      d.cut <- d$d.cut[, estimated, drop = FALSE]
       v <- v + rowSums((d.cut %*% object$cut.cov) * d.cut) + 2 * d$d.eta * rowSums(XC * d.cut)
     }
     sqrt(pmax(as.vector(v), 0))
   }
+  z <- stats::qnorm(1 - (1 - level) / 2)
+  if (prob) {
+    n.cat <- length(object$categories)
+    fits <- pglmm_predict_prob(object, eta, rownames(fit))
+    out <- list(fit = fits, se.fit = fits, lower = fits, upper = fits)
+    for (k in seq_len(n.cat)) {
+      at <- pglmm_ordinal_prob_at(eta, value, k)
+      out$se.fit[, k] <- delta_se(at)
+      # (on the logit scale; the probability that it is not k as the sum of the others)
+      others <- rowSums(fits[, -k, drop = FALSE])
+      half <- z * out$se.fit[, k] / (at$mean * others)
+      half[at$mean <= 0 | others <= 0] <- 0
+      on.logit <- log(at$mean) - log(others)
+      out$lower[, k] <- stats::plogis(on.logit - half)
+      out$upper[, k] <- stats::plogis(on.logit + half)
+    }
+    return(out[c("fit", if (se.fit) "se.fit", if (interval == "confidence") c("lower", "upper"))])
+  }
+  at <- pglmm_cut_mean(family, eta, value)
+  # (from the linear predictor, not from the bounded probabilities)
+  fit[, 1] <- at$mean
   se.mean <- delta_se(at)
   if (interval == "confidence") {
-    z <- stats::qnorm(1 - (1 - level) / 2)
-    on.logit <- pglmm_ordbeta_logit_mean(eta, value)
+    on.logit <- pglmm_cut_mean(family, eta, value, logit = TRUE)
     se.logit <- delta_se(on.logit)
-    fit <- cbind(fit, lower = stats::plogis(on.logit$logit - z * se.logit),
-                 upper = stats::plogis(on.logit$logit + z * se.logit))
+    fit <- cbind(fit, lower = pglmm_cut_mean_inverse(family, on.logit$logit - z * se.logit, value),
+                 upper = pglmm_cut_mean_inverse(family, on.logit$logit + z * se.logit, value))
   }
   if (!se.fit) return(fit)
   list(fit = fit, se.fit = stats::setNames(se.mean, rownames(fit)))
@@ -938,19 +970,17 @@ pglmm_predict_zi_bayes <- function(object, row.names, type, se.fit, interval, le
   trans <- if (type == "zprob") identity else stats::qlogis
   fit <- trans(as.numeric(object$zi))
   if (se.fit || interval == "confidence") {
-    marg <- object$inla.model$marginals.hyperpar
-    i <- grep("zero-probability", names(marg), fixed = TRUE)[1]
-    if (is.na(i)) phyr_abort("The fit does not have the posterior marginal of the zero inflation.")
+    if (is.null(pglmm_bayes_zi_quantile(object$inla.model, 0.5))) phyr_abort("The fit does not have the posterior marginal of the zero inflation.")
   }
   if (interval == "confidence") {
-    fit <- c(fit, trans(INLA::inla.qmarginal(c((1 - level) / 2, (1 + level) / 2), marg[[i]])))
+    fit <- c(fit, trans(pglmm_bayes_zi_quantile(object$inla.model, c((1 - level) / 2, (1 + level) / 2))))
   }
   n <- length(row.names)
   fit <- matrix(fit, n, length(fit), byrow = TRUE,
                 dimnames = list(row.names, c("Y_hat", if (length(fit) == 3) c("lower", "upper"))))
   if (!se.fit) return(fit)
   # (at the quantiles of equally spaced probabilities, not random)
-  se <- stats::sd(trans(INLA::inla.qmarginal((seq_len(nsamp) - 0.5) / nsamp, marg[[i]])))
+  se <- stats::sd(trans(pglmm_bayes_zi_quantile(object$inla.model, (seq_len(nsamp) - 0.5) / nsamp)))
   list(fit = fit, se.fit = stats::setNames(rep(se, n), row.names))
 }
 
@@ -971,6 +1001,19 @@ pglmm_predict_bayes <- function(object, newdata, newX, eta, in.sample, no.re, ty
   pred.in <- in.sample && !no.re
   samples <- pglmm_bayes_predict_samples(object, newdata, newX, in.sample, no.re, type, allow.new.levels,
                                          cov_ranef, as.integer(nsamp))
+  if (type == "prob") {
+    # (a list of the samples of the probability of each category)
+    fits <- pglmm_predict_prob(object, if (pred.in) stats::qlogis(object$mu[, 1]) else eta, rownames(newdata))
+    summarize <- function(f) {
+      values <- vapply(samples, function(s) apply(s, 1, f), numeric(n))
+      matrix(values, n, dimnames = list(rownames(newdata), object$categories))
+    }
+    return(c(list(fit = fits), if (isTRUE(se.fit)) list(se.fit = summarize(stats::sd)),
+             if (interval == "confidence") {
+               list(lower = summarize(function(s) pglmm_quantile(s, (1 - level) / 2)),
+                    upper = summarize(function(s) pglmm_quantile(s, (1 + level) / 2)))
+             }))
+  }
   if (type == "response") {
     fit <- if (pred.in) {
       pglmm_predicted_values(object, type = "response", ...)$Y_hat
@@ -1003,7 +1046,8 @@ pglmm_bayes_predict_samples <- function(object, newdata, newX, in.sample, no.re,
                                         cov_ranef, nsamp) {
   pred.in <- in.sample && !no.re
   draws <- pglmm_bayes_predict_draws(object, nsamp, predictor = pred.in, ranef = !in.sample && !no.re,
-                                     zi.joint = type == "response" && (pglmm_is_zi(object) || identical(object$family, "ordbeta")))
+                                     zi.joint = type == "prob" ||
+                                       type == "response" && (pglmm_is_zi(object) || pglmm_has_cuts(object)))
   if (pred.in) {
     samples <- draws$eta
   } else {
@@ -1015,10 +1059,18 @@ pglmm_bayes_predict_samples <- function(object, newdata, newX, in.sample, no.re,
     }
   }
   spec <- pglmm_family_spec(object$family)
-  if (type != "response" || is.null(spec)) return(samples)
+  if (!type %in% c("response", "prob") || is.null(spec)) return(samples)
+  if (type == "prob") {
+    P <- array(0, c(dim(samples), length(object$categories)))
+    for (j in seq_len(ncol(samples))) P[, j, ] <- pglmm_ordinal_prob(samples[, j], draws$cuts[, j])
+    return(lapply(seq_along(object$categories), function(k) matrix(P[, , k], nrow(samples))))
+  }
   if (!is.null(draws$cuts)) {
-    # (ordered beta models: with the cutpoints of each sample)
-    for (j in seq_len(ncol(samples))) samples[, j] <- pglmm_ordbeta_mean(samples[, j], c(NA, draws$cuts[, j]))$mean
+    # (ordered beta and ordinal models: with the cutpoints of each sample)
+    for (j in seq_len(ncol(samples))) {
+      value <- if (object$family == "ordinal") draws$cuts[, j] else c(NA, draws$cuts[, j])
+      samples[, j] <- pglmm_cut_mean(object$family, samples[, j], value)$mean
+    }
     return(samples)
   }
   samples <- spec$linkinv(samples)
@@ -1043,7 +1095,7 @@ pglmm_quantile <- function(x, p) if (anyNA(x)) NA_real_ else stats::quantile(x, 
 pglmm_mu_eta <- function(object, eta, newdata = NULL) {
   spec <- pglmm_family_spec(object$family)
   link <- if (is.null(spec)) "identity" else spec$link
-  if (identical(object$family, "ordbeta")) return(pglmm_ordbeta_mean(eta, pglmm_disp_value(object))$d.eta)
+  if (pglmm_has_cuts(object)) return(pglmm_cut_mean(object$family, eta, pglmm_disp_value(object))$d.eta)
   # (zero-inflated families: times 1 - zi)
   pglmm_response_mean(object, stats::make.link(link)$mu.eta(eta), spec, newdata)
 }
@@ -1551,8 +1603,9 @@ pglmm_re_form_terms <- function(object, re.form) {
   nm
 }
 
-# Whether a family is zero-inflated (zeroinflated.poisson, ...)
-pglmm_is_zi_family <- function(family) isTRUE(grepl("^zeroinflated", as.character(family)[1]))
+# Whether a family has a probability of zero inflation zi (zeroinflated.poisson, ..., and the
+# probability of zero of hurdle.Gamma)
+pglmm_is_zi_family <- function(family) isTRUE(grepl("^(zeroinflated|hurdle)", as.character(family)[1]))
 
 # na.action of predict(newdata): "pass", "omit", "exclude" or "fail", from the
 # function or its name

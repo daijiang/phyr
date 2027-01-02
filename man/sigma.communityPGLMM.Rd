@@ -20,11 +20,12 @@ A number.
 \description{
 \code{sigma()} gives the residual standard deviation of gaussian models, as
 \code{\link[lme4:sigma]{lme4::sigma()}}: the square root of \code{s2resid} (the posterior summary for
-\code{bayes = TRUE}). For Gamma models it is the square root of the dispersion
+\code{bayes = TRUE}). For Gamma and hurdle Gamma models it is the square root of the dispersion
 (\code{1 / shape}, as \code{sigma()} of \code{\link[lme4:glmer]{lme4::glmer()}} and \code{glmmTMB}). As \code{sigma()} of
 \code{glmmTMB}, it is the dispersion parameter \code{theta} of negative binomial models
-(also zero-inflated ones) and the precision parameter \code{phi} of beta, ordered beta
-and beta-binomial models; 1 for binomial and poisson models and their
+(also zero-inflated ones), the precision parameter \code{phi} of beta, ordered beta
+and beta-binomial models, and the dispersion \code{phi} of Tweedie models (whose
+variance is \code{phi * mu^power}); 1 for binomial, ordinal and poisson models and the
 zero-inflated versions (no dispersion parameter).
 The probability of zero inflation \code{zi} is not part of \code{sigma()}.
 }

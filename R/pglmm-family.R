@@ -54,7 +54,9 @@
 # inflation in the reported dispersion value (a vector: one per observation
 # with ziformula), response(mu, value), the mean of y, and laplace(Y, size,
 # wt, Zz), with Zz the model matrix of a ziformula (NULL: a constant zi).
-# "ordbeta" has response(mu, value) too.
+# "ordbeta" and "ordinal" have response(mu, value) too, and cut.jacobian(phi): the derivatives
+# of their estimated cutpoints in their parameters, which come after the other ones
+# (n.cut: their number). Ordinal responses are the numbers of their categories (pglmm_categories()).
 
 # family spec of a family name (NULL for gaussian and unknown families)
 pglmm_family_spec <- function(family) {
@@ -70,6 +72,9 @@ pglmm_family_spec <- function(family) {
     poisson = pglmm_family_poisson(),
     nbinomial = pglmm_family_nbinomial(),
     Gamma = pglmm_family_gamma(),
+    hurdle.Gamma = pglmm_family_hurdle_gamma(),
+    tweedie = pglmm_family_tweedie(),
+    ordinal = pglmm_family_ordinal(),
     # names of the zero-inflated families of INLA (bayes = TRUE): for the
     # methods of models fitted before the version after phyr 1.9.7, which
     # stored them
@@ -81,10 +86,11 @@ pglmm_family_spec <- function(family) {
 }
 
 # families fitted with method = "Laplace", and those fitted only with it
-pglmm_laplace_families <- c("binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta", "ordbeta",
-                            "zeroinflated.poisson", "zeroinflated.nbinomial", "zeroinflated.binomial")
-pglmm_laplace_only_families <- c("nbinomial", "Gamma", "betabinomial", "beta", "ordbeta", "zeroinflated.poisson",
-                                 "zeroinflated.nbinomial", "zeroinflated.binomial")
+pglmm_laplace_families <- c("binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta", "ordbeta", "ordinal",
+                            "tweedie", "hurdle.Gamma", "zeroinflated.poisson", "zeroinflated.nbinomial",
+                            "zeroinflated.binomial")
+pglmm_laplace_only_families <- c("nbinomial", "Gamma", "betabinomial", "beta", "ordbeta", "ordinal", "tweedie",
+                                 "hurdle.Gamma", "zeroinflated.poisson", "zeroinflated.nbinomial", "zeroinflated.binomial")
 
 # binomial families (responses of 0/1, cbind(successes, failures) or proportions)
 pglmm_binomial_families <- c("binomial", "zeroinflated.binomial", "betabinomial")
@@ -95,12 +101,26 @@ pglmm_trials_family <- function(family) {
   isTRUE(family %in% c("binomial", "betabinomial", "zeroinflated.binomial", "zeroinflatedbinomial1"))
 }
 
+# The families with cutpoints, whose response has a mean that depends on them (with the
+# uncertainty of the cutpoints in its standard errors)
+pglmm_cut_families <- c("ordbeta", "ordinal")
+pglmm_has_cuts <- function(object) isTRUE(object$family %in% pglmm_cut_families)
+
 # A factor response of a family with trials as 0 (its first level, a failure) and 1
-# (the others, successes), as glm() does, and a logical response (TRUE: a success) as numbers
+# (the others, successes), as glm() does, and a logical response (TRUE: a success) as numbers;
+# the categories of ordinal models as 1, 2, ... (those in the data: a category without
+# observations has a probability of zero, and is not in the model)
 pglmm_response_numeric <- function(Y, family) {
+  if (identical(as.character(family), "ordinal")) return(match(Y, pglmm_categories(Y)))
   if (pglmm_trials_family(family) && is.factor(Y)) Y <- as.numeric(Y != levels(Y)[1])
   if (is.logical(Y)) Y <- as.numeric(Y)
   Y
+}
+
+# The categories in the response Y of an ordinal model, from the lowest to the highest:
+# the levels of an ordered factor, or the values of whole numbers
+pglmm_categories <- function(Y) {
+  if (is.factor(Y)) levels(droplevels(Y)) else sort(unique(as.vector(Y)))
 }
 
 # Numbers of trials (or successes), which must be integers: those computed from others can differ
@@ -123,7 +143,8 @@ pglmm_family_name <- function(family) {
   if (inherits(family, "family")) {
     links <- list(binomial = c("logit", "probit", "cloglog"), poisson = "log",
                   gaussian = "identity", Gamma = "log", nbinomial = "log", beta = "logit",
-                  betabinomial = "logit", ordbeta = "logit")
+                  betabinomial = "logit", ordbeta = "logit", ordinal = "logit",
+                  tweedie = "log", hurdle.Gamma = "log")
     nm <- pglmm_family_alias(family$family)
     if (nm %in% names(links) && !family$link %in% links[[nm]]) {
       phyr_abort("The link \"", family$link, "\" is not available for family = \"", nm, "\"; the links are ",
@@ -148,14 +169,16 @@ pglmm_family_name <- function(family) {
 # The names of the families of other packages (glmmTMB, MASS) that are
 # families of pglmm(): the negative binomial of glmmTMB (nbinom2(), "nbinom2")
 # and its beta family (beta_family(), whose $family is "beta"; "beta_family");
-# betabinomial() and ordbeta() of glmmTMB have the names of pglmm(). The other negative
+# betabinomial(), ordbeta() and tweedie() of glmmTMB have the names of pglmm(). Also "ziGamma" and
+# "hurdle.gamma" for the hurdle Gamma family, and "cumulative" (of brms and VGAM) for
+# the ordinal one. The other negative
 # binomials of glmmTMB (nbinom1, nbinom12) are an error, and the
 # negative binomial of MASS (negative.binomial(theta), with theta fixed, which
-# pglmm() estimates) too. (The other families, e.g. "tweedie", are an error
-# of pglmm_check_family().)
+# pglmm() estimates) too. (The other families are an error of pglmm_check_family().)
 pglmm_family_alias <- function(nm) {
   if (!is.character(nm) || length(nm) != 1) return(nm)
-  other.names <- c(nbinom2 = "nbinomial", beta_family = "beta")
+  other.names <- c(nbinom2 = "nbinomial", beta_family = "beta", ziGamma = "hurdle.Gamma", hurdle.gamma = "hurdle.Gamma",
+                   hurdle_gamma = "hurdle.Gamma", cumulative = "ordinal")
   if (nm %in% names(other.names)) return(unname(other.names[nm]))
   if (grepl("^Negative Binomial\\(", nm)) {
     phyr_abort("The family MASS::negative.binomial() has its dispersion parameter theta fixed (",
@@ -619,7 +642,7 @@ pglmm_family_ordbeta <- function(cuts = c(TRUE, TRUE)) {
                 value = function(phi) c(1 / phi[1], cutpoints(phi)),
                 phi = function(v) c(1 / v[1], if (all(cuts)) c(v[2], log(v[3] - v[2])) else v[-1][cuts]),
                 lower = c(beta.spec$disp$lower, rep(-Inf, n.cuts))),
-    cuts = cuts,
+    cuts = cuts, n.cut = n.cuts, # (number of cutpoints estimated)
     # d(c0, c1) / d parameters, for the covariances of the cutpoints estimated
     cut.jacobian = function(phi) {
       if (all(cuts)) rbind(c(1, 0), c(1, exp(phi[3]))) else diag(1, n.cuts)
@@ -1013,7 +1036,11 @@ pglmm_family_gamma <- function() {
       )
     },
     check = function(Y, size) {
-      if (any(Y <= 0)) phyr_abort('family = "Gamma" needs a response larger than zero.')
+      if (any(Y <= 0)) {
+        phyr_abort('family = "Gamma" needs a response larger than zero', if (all(Y >= 0)) {
+          '; with zeros, use family = "hurdle.Gamma" or "tweedie"'
+        }, ".")
+      }
       invisible(NULL)
     },
     # starting values from glm() with the maximum likelihood estimate of the
@@ -1036,6 +1063,295 @@ pglmm_family_gamma <- function() {
   )
 }
 
+# The hurdle Gamma family (log link) for responses that are zero or positive, as ziGamma(link =
+# "log") of glmmTMB: y = 0 with probability zi, and Gamma with mean mu = exp(eta) otherwise.
+# The zeros say nothing about eta (their g, w and dw are zero), and the positive values nothing
+# about zi, so that the log-likelihood is the sum of those of a binomial model of y > 0
+# and of a Gamma model of the positive values. zi has the parameters of the
+# zero-inflated families (after 1 / shape): its odds z, with the derivatives z^-1 - zi and
+# -zi / z (1 / (z (1 + z)) and -1 / (1 + z)) for y = 0 and y > 0, or the coefficients of a
+# ziformula with model matrix Zz, with 1 - zi and -zi times Zz.
+pglmm_family_hurdle_gamma <- function() {
+  gamma.spec <- pglmm_family_gamma()
+  list(
+    family = "hurdle.Gamma", link = "log", label = "hurdle Gamma",
+    linkfun = gamma.spec$linkfun, linkinv = gamma.spec$linkinv,
+    disp = list(name = c("shape", "zi"), label = c(gamma.spec$disp$label, "Probability of zero (zi)"),
+                value = function(phi) c(1 / phi[1], phi[2] / (1 + phi[2])),
+                phi = function(v) c(1 / v[1], v[2] / (1 - v[2])), lower = c(gamma.spec$disp$lower, 0)),
+    zi = function(value) value[-1],
+    response = function(mu, value) (1 - value[-1]) * mu,
+    laplace = function(Y, size, wt = NULL, Zz = NULL) {
+      n <- length(Y)
+      wt <- if (is.null(wt)) rep(1, n) else wt
+      pos <- which(Y > 0)
+      zero <- which(Y == 0)
+      gamma.lap <- gamma.spec$laplace(Y[pos], NULL, wt[pos])
+      zi.offset <- attr(Zz, "zi.offset")
+      if (is.null(zi.offset)) zi.offset <- 0
+      constant <- is.null(Zz)
+      if (!constant) Zz <- as.matrix(Zz)
+      logit_zi <- function(phi) {
+        rep_len(if (constant) log(phi[2]) else as.vector(Zz %*% phi[-1]) + zi.offset, n)
+      }
+      all_rows <- function(x) replace(numeric(n), pos, x)
+      list(
+        fam = function(eta, phi) {
+          f <- gamma.lap$fam(eta[pos], phi[1])
+          lz <- logit_zi(phi)
+          list(m = stats::plogis(-lz) * exp(eta), g = all_rows(f$g), w = all_rows(f$w), dw = all_rows(f$dw),
+               logp = f$logp + sum(wt[zero] * stats::plogis(lz[zero], log.p = TRUE)) +
+                 sum(wt[pos] * stats::plogis(-lz[pos], log.p = TRUE)))
+        },
+        const = gamma.lap$const,
+        dphi = function(eta, phi) {
+          d <- gamma.lap$dphi(eta[pos], phi[1])
+          lz <- logit_zi(phi)
+          l.zi <- wt * stats::plogis(-lz)
+          l.zi[pos] <- -wt[pos] * stats::plogis(lz[pos])
+          none <- matrix(0, n, if (constant) 1 else ncol(Zz))
+          list(lphi = c(d$lphi, if (constant) sum(l.zi) / phi[2] else as.vector(crossprod(Zz, l.zi))),
+               gphi = cbind(all_rows(d$gphi), none), wphi = cbind(all_rows(d$wphi), none))
+        }
+      )
+    },
+    check = function(Y, size) {
+      if (any(Y < 0)) phyr_abort('family = "hurdle.Gamma" needs a response of zeros and positive values.')
+      if (!any(Y > 0)) phyr_abort("The response is 0 for all observations, so the model cannot be fitted.")
+      if (length(unique(Y[Y > 0])) < 2) {
+        phyr_abort("The positive values of the response are all ", format(Y[Y > 0][1]), ", so the model cannot be fitted: ",
+                   'use family = "binomial" for zeros against positive values.')
+      }
+      if (!any(Y == 0)) {
+        phyr_abort('The response has no zeros: family = "hurdle.Gamma" is then family = "Gamma".')
+      }
+      invisible(NULL)
+    },
+    # starting values: the Gamma model of the positive values, and the proportion of zeros
+    start = function(formula, data, X, Y, size, offset) {
+      pos <- Y > 0
+      fit <- tryCatch(stats::glm.fit(X[pos, , drop = FALSE], Y[pos], family = stats::Gamma(link = "log"),
+                                     offset = if (!is.null(offset)) offset[pos]), error = function(e) NULL, warning = function(w) NULL)
+      B <- stats::setNames(numeric(ncol(X)), colnames(X))
+      dispersion <- stats::var(Y[pos]) / mean(Y[pos])^2
+      if (!is.null(fit) && fit$rank == ncol(X)) {
+        B[] <- fit$coefficients
+        r <- Y[pos] / fit$fitted.values - 1
+        dispersion <- mean(r^2)
+      } else {
+        B[colnames(X) == "(Intercept)"] <- log(mean(Y[pos])) - (if (is.null(offset)) 0 else mean(offset[pos]))
+      }
+      if (!is.finite(dispersion)) dispersion <- 1
+      list(B = B, phi = c(min(max(dispersion, 0.01), 100), mean(Y == 0) / mean(Y > 0)))
+    },
+    glm.family = function(value = NULL) pglmm_hurdle_gamma_family(value),
+    simulate = function(mu, value, size) {
+      stats::rgamma(length(mu), shape = value[1], rate = value[1] / mu) * (stats::runif(length(mu)) >= value[-1])
+    }
+  )
+}
+
+# family object of the hurdle Gamma distribution with value = c(shape, zi) (for family() and
+# deviance residuals: twice the difference of the log densities at mu = y, and 0 for y = 0, and
+# at the fitted mean mu of the Gamma distribution)
+pglmm_hurdle_gamma_family <- function(value = NULL) {
+  fam <- stats::Gamma(link = "log")
+  fam$family <- "hurdle.Gamma"
+  if (is.null(value)) return(fam)
+  shape <- value[1]
+  zi <- value[-1]
+  # (that of the positive values: see pglmm_response_var())
+  fam$variance <- function(mu) mu^2 / shape
+  fam$dev.resids <- function(y, mu, wt) {
+    pos <- y > 0
+    r <- ifelse(pos, y / mu, 1)
+    2 * wt * ifelse(pos, shape * (r - 1 - log(r)) , -log(zi))
+  }
+  fam
+}
+
+# Tweedie distributions (log link) with a power between 1 and 2, as tweedie() of glmmTMB: the
+# sum of a poisson number of gamma variables, zero with a positive probability and continuous
+# otherwise (e.g. biomass), with mean mu = exp(eta) and variance phi mu^p. The
+# parameters are log(phi) and logit(p - 1). With a = y mu^(1 - p) and b = mu^(2 - p), the log density is
+#   (a / (1 - p) - b / (2 - p)) / phi, plus for y > 0 a function of y, phi and p only
+#   (tweedie_series_cpp()),
+# so that its derivatives in eta are simple:
+#   g = (a - b) / phi, w = ((p - 1) a + (2 - p) b) / phi > 0, dw = (-(p - 1)^2 a + (2 - p)^2 b) / phi,
+# and, as da / dp = -eta a and db / dp = -eta b, in p: dg = -eta g, dw = (a - b) / phi - eta w; in
+# log(phi), all of them change sign.
+pglmm_family_tweedie <- function() {
+  link.funs <- stats::make.link("log")
+  list(
+    family = "tweedie", link = "log", label = "Tweedie",
+    linkfun = link.funs$linkfun, linkinv = link.funs$linkinv,
+    disp = list(name = c("phi", "power"),
+                label = c("Dispersion parameter of the Tweedie distribution (phi)",
+                          "Power of the Tweedie distribution (power; variance phi mu^power)"),
+                value = function(phi) c(exp(phi[1]), 1 + stats::plogis(phi[2])),
+                phi = function(v) c(log(v[1]), stats::qlogis(v[2] - 1)), lower = c(-Inf, -Inf)),
+    laplace = function(Y, size, wt = NULL) {
+      if (is.null(wt)) wt <- rep(1, length(Y))
+      pos <- which(Y > 0)
+      # (equal values have the same terms)
+      y.pos <- unique(Y[pos])
+      wt.pos <- as.vector(rowsum(wt[pos], match(Y[pos], y.pos)))
+      # the sum over the positive values of the terms of phi and p only, which
+      # do not change during the search for the mode
+      cache <- new.env(parent = emptyenv())
+      series <- function(phi) {
+        if (!identical(cache$phi, phi)) {
+          cache$value <- as.vector(crossprod(wt.pos, tweedie_series_cpp(y.pos, exp(phi[1]), 1 + stats::plogis(phi[2]))))
+          cache$phi <- phi
+        }
+        cache$value
+      }
+      parts <- function(eta, phi) {
+        q <- stats::plogis(phi[2]) # p - 1
+        q1 <- stats::plogis(-phi[2]) # 2 - p
+        b <- exp(q1 * eta - phi[1])
+        a <- Y * exp(-q * eta - phi[1])
+        list(a = a, b = b, q = q, q1 = q1)
+      }
+      list(
+        fam = function(eta, phi) {
+          s <- parts(eta, phi)
+          list(m = exp(eta), g = wt * (s$a - s$b), w = wt * (s$q * s$a + s$q1 * s$b),
+               dw = wt * (s$q1^2 * s$b - s$q^2 * s$a),
+               logp = series(phi)[1] - sum(wt * (s$a / s$q + s$b / s$q1)))
+        },
+        const = 0,
+        dphi = function(eta, phi) {
+          s <- parts(eta, phi)
+          g <- wt * (s$a - s$b)
+          w <- wt * (s$q * s$a + s$q1 * s$b)
+          d.p <- s$q * s$q1 # (d p / d logit(p - 1))
+          l <- series(phi)[-1] + c(sum(wt * (s$a / s$q + s$b / s$q1)),
+                                   sum(wt * (s$a * (eta / s$q + 1 / s$q^2) + s$b * (eta / s$q1 - 1 / s$q1^2))))
+          list(lphi = l * c(1, d.p), gphi = cbind(-g, -eta * g * d.p), wphi = cbind(-w, (g - eta * w) * d.p))
+        }
+      )
+    },
+    check = function(Y, size) {
+      if (any(Y < 0)) phyr_abort('family = "tweedie" needs a response of zeros and positive values.')
+      if (!any(Y > 0)) phyr_abort("The response is 0 for all observations, so the model cannot be fitted.")
+      invisible(NULL)
+    },
+    # starting values: a poisson (quasi) glm(), and phi from the variance with a power of 1.5
+    start = function(formula, data, X, Y, size, offset) {
+      fit <- pglmm_glm(formula, data, stats::quasipoisson)
+      mu <- pmax(stats::fitted(fit), 1e-8 * mean(Y))
+      phi <- mean((Y - mu)^2 / mu^1.5)
+      list(B = stats::coef(fit), phi = c(log(if (is.finite(phi) && phi > 0) phi else 1), 0))
+    },
+    glm.family = function(value = NULL) pglmm_tweedie_family(value),
+    simulate = function(mu, value, size) {
+      rate <- mu^(2 - value[2]) / (value[1] * (2 - value[2]))
+      shape <- (2 - value[2]) / (value[2] - 1)
+      # (the sum of N gamma variables: gamma with N times the shape; zero for N = 0)
+      stats::rgamma(length(mu), shape = stats::rpois(length(mu), rate) * shape,
+                    scale = value[1] * (value[2] - 1) * mu^(value[2] - 1))
+    }
+  )
+}
+
+# family object of the Tweedie distribution with value = c(phi, power) (for family() and
+# deviance residuals, divided by phi)
+pglmm_tweedie_family <- function(value = NULL) {
+  fam <- stats::quasi(link = "log", variance = "mu")
+  fam$family <- "tweedie"
+  fam$varfun <- NULL
+  if (is.null(value) || anyNA(value)) return(fam)
+  phi <- value[1]
+  p <- value[2]
+  fam$variance <- function(mu) phi * mu^p
+  fam$dev.resids <- function(y, mu, wt) {
+    d <- y^(2 - p) / ((1 - p) * (2 - p)) - y * mu^(1 - p) / (1 - p) + mu^(2 - p) / (2 - p)
+    2 * wt * pmax(d, 0) / phi
+  }
+  fam
+}
+
+# The ordinal family: ordered categories 1, ..., K (cumulative logit, or proportional odds,
+# model), as clmm() of the package ordinal: P(y <= k) = plogis(c_k - eta), with increasing
+# cutpoints c_1, ..., c_(K - 1), so that a larger eta gives higher categories. The model has an
+# intercept, and c_1 = 0 (as MCMCglmm; the cutpoints of clmm(), without intercept, are c_k
+# minus the intercept: the same model). The parameters are log(c_k - c_(k - 1)), k = 2, ..., K - 1;
+# with two categories there is none, and the model is a binomial one. As
+#   P(y = k) = P(y > k - 1) P(y <= k) (1 - exp(-(c_k - c_(k - 1)))),
+# the log density is the sum of those of two logistic regressions (one for the first and last
+# categories), log-concave in eta, and of a term without eta. n.cat: K (NULL before the response
+# is known).
+pglmm_family_ordinal <- function(n.cat = NULL) {
+  link.funs <- stats::make.link("logit")
+  n.gap <- if (is.null(n.cat)) 1L else n.cat - 2L
+  cutpoints <- function(phi) c(0, cumsum(exp(phi[seq_len(n.gap)])))
+  list(
+    family = "ordinal", link = "logit", label = "ordinal",
+    linkfun = link.funs$linkfun, linkinv = link.funs$linkinv,
+    disp = if (n.gap > 0) {
+      list(name = "cutpoints", label = "Cutpoints between the categories (logit scale)",
+           value = function(phi) list(cutpoints(phi)), phi = function(v) log(diff(v)), lower = rep(-Inf, n.gap))
+    },
+    n.cat = n.cat, n.cut = n.gap, # (number of cutpoints estimated)
+    for_response = function(Y) pglmm_family_ordinal(max(Y)),
+    # the mean of the number of the category
+    response = function(mu, value) pglmm_ordinal_mean(stats::qlogis(mu), value)$mean,
+    # d(c_2, ...) / d parameters
+    cut.jacobian = function(phi) outer(seq_len(n.gap), seq_len(n.gap), function(i, j) (j <= i) * exp(phi[j])),
+    laplace = function(Y, size, wt = NULL) {
+      if (is.null(wt)) wt <- 1
+      Y <- as.integer(Y)
+      # (the sums of the weights of the categories between two cutpoints)
+      wt.gap <- vapply(seq_len(n.gap), function(k) sum(rep_len(wt, length(Y))[Y == k + 1L]), 1)
+      log.density <- function(eta, phi, dphi) {
+        gaps <- exp(phi[seq_len(n.gap)])
+        family_ordinal_cpp(eta, c(0, cumsum(gaps)), log(-expm1(-gaps)), Y, wt, dphi)
+      }
+      list(
+        fam = function(eta, phi) log.density(eta, phi, FALSE),
+        const = 0,
+        dphi = if (n.gap > 0) function(eta, phi) {
+          d <- log.density(eta, phi, TRUE)
+          J <- rbind(0, outer(seq_len(n.gap), seq_len(n.gap), function(i, j) (j <= i) * exp(phi[j])))
+          gaps <- exp(phi)
+          # (gap / expm1(gap) is 1 for a gap of zero)
+          list(lphi = as.vector(d$lphi %*% J) + wt.gap * ifelse(gaps > 0, gaps / expm1(gaps), 1),
+               gphi = d$gphi %*% J, wphi = d$wphi %*% J)
+        }
+      )
+    },
+    check = function(Y, size) {
+      if (length(unique(Y)) < 2) phyr_abort("The response has only one category, so the model cannot be fitted.")
+      invisible(NULL)
+    },
+    # starting values: the cutpoints from the proportions of the categories, and the slopes from
+    # glm() for the categories above and below the middle
+    start = function(formula, data, X, Y, size, offset) {
+      n.cat <- max(Y)
+      above <- vapply(seq_len(n.cat - 1), function(k) mean(Y > k), 1)
+      above <- pmin(pmax(above, 0.5 / length(Y)), 1 - 0.5 / length(Y))
+      cuts <- -stats::qlogis(above) # (of a model without covariates and intercept)
+      middle <- which.min(abs(above - 0.5))
+      fit <- suppressWarnings(stats::glm.fit(X, as.numeric(Y > middle), family = stats::binomial(), offset = offset))
+      B <- fit$coefficients
+      B[is.na(B)] <- 0
+      # (separated data; not by the coefficients: the intercept is large with a covariate far from zero)
+      if (any(abs(X %*% B) > 15)) B[] <- 0
+      # (the intercept that gives P(y > 1), from that of P(y > middle))
+      shift <- qr.coef(qr(X), rep(cuts[middle] - cuts[1], nrow(X)))
+      list(B = B + ifelse(is.na(shift), 0, shift), phi = if (n.cat > 2) log(pmax(diff(cuts), 0.01)))
+    },
+    glm.family = function(value = NULL) pglmm_ordinal_family(value),
+    simulate = function(mu, value, size) {
+      # (y > k with probability plogis(eta - c_k): eta plus a logistic variable above c_k)
+      1 + findInterval(stats::qlogis(mu) + stats::rlogis(length(mu)), value)
+    }
+  )
+}
+
+# (probabilities, means and the family object of ordinal models: pglmm-ordinal.R)
+
 # the mean of the response from the mean mu of the distribution given eta
 # (for zero-inflated families, (1 - zi) mu; mu for the other families)
 pglmm_response_mean <- function(object, mu, spec = pglmm_family_spec(object$family),
@@ -1054,6 +1370,7 @@ pglmm_response_mean <- function(object, mu, spec = pglmm_family_spec(object$fami
 # (with a ziformula, zi has one value per observation of the fit, or of
 # newdata when it is given)
 pglmm_disp_value <- function(object, spec = pglmm_family_spec(object$family), newdata = NULL) {
+  if (identical(spec$family, "ordinal")) return(unname(object$cutpoints))
   if (is.null(spec) || is.null(spec$disp)) return(NULL)
   if (!is.null(newdata) && !is.null(object$zi.coef)) {
     v <- unlist(object[setdiff(spec$disp$name, "zi")])
@@ -1067,6 +1384,7 @@ pglmm_disp_value <- function(object, spec = pglmm_family_spec(object$family), ne
 # number of dispersion parameters of a fit: theta, shape, ... and zi, or the
 # coefficients of its ziformula
 pglmm_n_disp <- function(object, spec = pglmm_family_spec(object$family)) {
+  if (identical(spec$family, "ordinal")) return(length(object$cutpoints) - 1L)
   if (is.null(spec) || is.null(spec$disp)) return(0L)
   # (the infinite cutpoints of ordered beta models are not parameters)
   if (identical(spec$family, "ordbeta")) return(sum(is.finite(pglmm_disp_value(object, spec))))
@@ -1200,7 +1518,8 @@ pglmm_zi_laplace_obs <- function(Zz, count, const, Y, size, wt) {
 # The family and the ziformula of pglmm(ziformula = ), as in glmmTMB: NULL
 # (the family as given), ~0 (no zero inflation: the count family of a
 # zero-inflated family), ~1 (a constant probability of zero inflation: the
-# zero-inflated family of poisson, nbinomial and binomial models), or a
+# zero-inflated family of poisson, nbinomial and binomial models, the hurdle one of Gamma
+# models), or a
 # formula with covariates (zi = plogis(Zz gamma)), returned in `formula` (NULL
 # otherwise)
 pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
@@ -1215,11 +1534,11 @@ pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
   }
   zi.terms <- stats::terms(ziformula)
   has.offset <- !is.null(attr(zi.terms, "offset"))
-  base <- sub("^zeroinflated\\.", "", family)
+  base <- sub("^(zeroinflated|hurdle)\\.", "", family)
   link <- attr(family, "link")
-  if (!base %in% c("poisson", "nbinomial", "binomial") || (!is.null(link) && link != "logit")) {
+  if (!base %in% c("poisson", "nbinomial", "binomial", "Gamma") || (!is.null(link) && link != "logit")) {
     phyr_abort("ziformula is available for the poisson, nbinomial and binomial (logit link) families, ",
-               "and their zero-inflated versions (zeroinflated.poisson, ...).")
+               "their zero-inflated versions (zeroinflated.poisson, ...), and the Gamma family (hurdle.Gamma).")
   }
   no.terms <- length(attr(zi.terms, "term.labels")) == 0
   if (no.terms && attr(zi.terms, "intercept") == 0) {
@@ -1228,7 +1547,7 @@ pglmm_zi_arg <- function(ziformula, family, bayes = FALSE) {
     }
     return(list(family = base, formula = NULL)) # ~0
   }
-  zi.family <- paste0("zeroinflated.", base)
+  zi.family <- paste0(if (base == "Gamma") "hurdle." else "zeroinflated.", base)
   # (~1 + offset(o): an intercept with the offset, as a formula with covariates)
   if (no.terms && !has.offset) return(list(family = zi.family, formula = NULL)) # ~1
   if (bayes && base == "nbinomial") {

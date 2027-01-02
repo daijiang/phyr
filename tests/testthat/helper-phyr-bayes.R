@@ -61,7 +61,8 @@ expect_cor_families <- function(phylo) {
   families <- list(binomial = "binomial", probit = binomial("probit"), cloglog = binomial("cloglog"), trials = "binomial",
                    poisson = "poisson", nbinomial = "nbinomial", Gamma = "Gamma", beta = "beta",
                    ordbeta = "ordbeta", betabinomial = "betabinomial", zeroinflated.poisson = "zeroinflated.poisson",
-                   zeroinflated.nbinomial = "zeroinflated.nbinomial", zeroinflated.binomial = "zeroinflated.binomial")
+                   zeroinflated.nbinomial = "zeroinflated.nbinomial", zeroinflated.binomial = "zeroinflated.binomial",
+                   ordinal = "ordinal", tweedie = "tweedie", hurdle.Gamma = "hurdle.Gamma")
   s <- sim_cor_data(nsp = 40, nsite = 20, rho = 0.7, seed = 4, phylo = phylo, keep = 0.7)
   d <- s$d
   n <- nrow(d)
@@ -83,7 +84,10 @@ expect_cor_families <- function(phylo) {
       betabinomial = rbinom(n, 8, beta(6)),
       zeroinflated.poisson = present * rpois(n, mu),
       zeroinflated.nbinomial = present * rnbinom(n, mu = mu, size = 2),
-      zeroinflated.binomial = present * rbinom(n, 8, p))
+      zeroinflated.binomial = present * rbinom(n, 8, p),
+      ordinal = 1 + findInterval(d$eta + rlogis(n), c(0, 1, 2)),
+      tweedie = phyr:::pglmm_family_tweedie()$simulate(mu, c(1.2, 1.5), 1),
+      hurdle.Gamma = present * rgamma(n, 3, 3 / mu))
     trials <- name %in% c("trials", "betabinomial", "zeroinflated.binomial")
     form <- if (trials) cbind(r, size - r) ~ x + (1 | site) else r ~ x + (1 | site)
     form <- update(form, if (phylo) . ~ . + (1 + x | sp__) else . ~ . + (1 + x | sp))

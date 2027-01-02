@@ -123,6 +123,9 @@ is not concave and the contrasts of sister species have large variances under re
 
 Ordered beta models (\code{"ordbeta"}) also use it, unless \code{ML.init} or \code{s2.init} is
 given: INLA then needs about half of the evaluations or fewer, with the same results.
+
+Tweedie models (\code{"tweedie"}) always use it, as the posterior of the dispersion and the power comes from that fit
+(see \link{pglmm-families}).
 }
 
 \section{Phylogenetic terms in INLA (\code{sparse_method})}{

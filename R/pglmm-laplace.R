@@ -198,7 +198,7 @@ pglmm_engine_laplace <- function(model) {
   lap <- pglmm_laplace_prep(setup, X, Y, size, model$family, has.obs, offset.values, wt = model.data$wt, Zz = zi.X)
   spec <- lap$spec
   spec$check(Y, size)
-  if (!is.null(spec$cuts)) pglmm_ordbeta_inform(spec$cuts)
+  if (model$family == "ordbeta") pglmm_ordbeta_inform(spec$cuts)
   has.disp <- lap$has.disp # e.g. the dispersion of negative binomial models
   n.disp <- lap$ndisp
   idx.var <- seq_len(n.re)
@@ -325,7 +325,8 @@ pglmm_engine_laplace <- function(model) {
   current <- mode.fit$cur
   # working residuals, as for PQL (without the offset, and without 1|obs when it is
   # integrated out in the family)
-  H <- unname(current$eta - as.vector(X %*% B) - lap$offset + current$g / current$w)
+  # (the zeros of hurdle models have a score and a weight of zero)
+  H <- unname(current$eta - as.vector(X %*% B) - lap$offset + ifelse(current$w == 0 & current$g == 0, 0, current$g / current$w))
   if (lap$obs.integrated) current <- pglmm_laplace_obs_mode(current, unname(sd.terms[n.re])^2, model.data$wt)
   theta <- unname(sd.terms[seq_len(n.terms)])
   u <- unname(theta[setup$term.of.col] * current$v)
@@ -353,6 +354,7 @@ pglmm_engine_laplace <- function(model) {
     REML = model$REML, bayes = FALSE, method = "Laplace",
     s2.init = unname(var.init[idx.var] / scale.factors), B.init = B.init,
     Y = Y, size = size, X = X, offset = offset.values, prior.weights = model.data$prior.weights,
+    categories = model.data$categories,
     H = matrix(H, ncol = 1), mu = matrix(mu, ncol = 1, dimnames = list(seq_len(n), NULL)),
     eta = unname(as.vector(current$eta)),
     nested = list(), Zt = NULL, St = NULL,
@@ -375,7 +377,11 @@ pglmm_engine_laplace <- function(model) {
   )
   # the dispersion parameter, as reported by the family (e.g. theta = 1 / phi
   # of negative binomial models, Inf for phi = 0)
-  if (has.disp && is.null(zi.design)) {
+  if (model$family == "ordinal") {
+    # (also for two categories, whose only cutpoint is fixed at zero)
+    results$cutpoints <- stats::setNames(if (has.disp) spec$disp$value(phi)[[1]] else 0,
+                                         pglmm_cutpoint_names(model.data$categories))
+  } else if (has.disp && is.null(zi.design)) {
     results <- append(results, setNames(as.list(spec$disp$value(phi)), spec$disp$name),
                       after = match("s2resid", names(results)))
   } else if (has.disp) {
@@ -400,7 +406,10 @@ pglmm_engine_laplace <- function(model) {
     # (for refits and profiles: the model matrix of the estimated coefficients,
     # with phi)
     results$sparse$Zz <- zi.X
-    if (length(phi) > lap$nzi) zi <- c(list(theta = 1 / phi[1]), zi)
+    if (length(phi) > lap$nzi) {
+      # (theta of the negative binomial, or the shape of hurdle Gamma models)
+      zi <- c(stats::setNames(list(1 / phi[1]), spec$disp$name[1]), zi)
+    }
     results <- append(results, zi, after = match("s2resid", names(results)))
   }
   # the covariance of the fixed effects and the coefficients of zero
@@ -412,14 +421,14 @@ pglmm_engine_laplace <- function(model) {
       if (!is.null(W.zi)) results$par.cov$W.zi <- W.zi %*% t(zi.scaling$A)
       results$zi.Bcov <- fit$zi.Bcov %*% t(zi.scaling$A)
       if (!is.null(results$B.cov.scaled)) results$B.cov.scaled$zi <- results$B.cov.scaled$zi %*% t(zi.scaling$A)
-    } else if (!is.null(spec$cuts)) {
-      # (ordered beta models: the cutpoints estimated, see pglmm_cut_joint())
+    } else if (!is.null(spec$cut.jacobian)) {
+      # (ordered beta and ordinal models: the cutpoints estimated)
       J <- spec$cut.jacobian(phi)
       results$cut.Bcov <- fit$zi.Bcov %*% t(J)
       if (!is.null(W.zi)) results$par.cov$W.zi <- W.zi %*% t(J)
       if (!is.null(results$B.cov.scaled)) results$B.cov.scaled$zi <- results$B.cov.scaled$zi %*% t(J)
       results$cut.cov <- J %*% fit$zi.var %*% t(J)
-      cut.names <- c("cutzero", "cutone")[spec$cuts]
+      cut.names <- if (model$family == "ordinal") names(results$cutpoints)[-1] else c("cutzero", "cutone")[spec$cuts]
       dimnames(results$cut.cov) <- list(cut.names, cut.names)
       colnames(results$cut.Bcov) <- cut.names
     } else {
@@ -487,11 +496,12 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   # the fixed effects (zi.Bcov: the uncertainty of predictions of the mean of
   # the response, (1 - zi) mu, includes that of zi), and for a constant zi,
   # the variance of its odds (zi.var)
-  # (and the same for the cutpoints of ordered beta models, after 1 / phi)
+  # (and the same for the cutpoints of ordered beta models, after 1 / phi, and those of
+  # ordinal models)
   zi.at <- if (lap$nzi) {
     nzi.at
-  } else if (!is.null(lap$spec$cuts)) {
-    1L + seq_len(sum(lap$spec$cuts))
+  } else if (!is.null(lap$spec$cut.jacobian)) {
+    n.disp - lap$spec$n.cut + seq_len(lap$spec$n.cut)
   } else if (has.disp) {
     which(lap$spec$disp$name == "zi")
   } else {

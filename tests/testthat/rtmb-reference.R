@@ -76,6 +76,54 @@ ref_density <- function(family, link = "logit") {
         ref_beta(eta[inside], y[inside], 1 / phi[1])
       out
     },
+    # (y: the number of the category; phi: the logs of the differences of the cutpoints, the
+    # first of which is zero)
+    ordinal = function(eta, phi, y, n, Z) {
+      at.or.below <- function(k) { # P(y <= k)
+        if (k == 0) return(0 * eta)
+        if (k > length(phi) + 1) return(0 * eta + 1)
+        cut.value <- if (k == 1) 0 else sum(exp(phi[seq_len(k - 1)]))
+        1 / (1 + exp(eta - cut.value))
+      }
+      out <- 0 * eta
+      for (k in seq_len(length(phi) + 2)) {
+        i <- which(y == k)
+        if (length(i)) out[i] <- log(at.or.below(k)[i] - at.or.below(k - 1)[i])
+      }
+      out
+    },
+    # (phi: the log of the dispersion, and the logit of the power minus one) The distribution
+    # of the sum of N gamma variables, N ~ poisson: the sum over N
+    tweedie = function(eta, phi, y, n, Z) {
+      dispersion <- exp(phi[1])
+      power <- 1 + 1 / (1 + exp(-phi[2]))
+      mu <- exp(eta)
+      rate <- mu^(2 - power) / (dispersion * (2 - power))
+      shape <- (2 - power) / (power - 1)
+      scale <- dispersion * (power - 1) * mu^(power - 1)
+      out <- -rate
+      i <- which(y > 0)
+      if (length(i)) {
+        total <- NULL
+        for (N in seq_len(getOption("tweedie.terms", 150))) {
+          term <- N * log(rate[i]) - base::lgamma(N + 1) + (N * shape - 1) * log(y[i]) - y[i] / scale[i] -
+            lgamma(N * shape) - N * shape * log(scale[i])
+          total <- if (is.null(total)) term else logspace_add(total, term)
+        }
+        out[i] <- out[i] + total
+      }
+      out
+    },
+    # (phi: 1 / shape, then the zero probability as in the zero-inflated families)
+    hurdle.Gamma = function(eta, phi, y, n, Z) {
+      logit.zi <- ref_logit_zi(phi[-1], Z) + 0 * eta
+      shape <- 1 / phi[1]
+      out <- -ref_softplus(-logit.zi)
+      i <- which(y > 0)
+      out[i] <- -ref_softplus(logit.zi[i]) + shape * log(shape) - lgamma(shape) + (shape - 1) * log(y[i]) -
+        shape * (eta[i] + y[i] * exp(-eta[i]))
+      out
+    },
     zeroinflated.poisson = function(eta, phi, y, n, Z) ref_zero_inflated(ref_poisson(eta, y), y, ref_logit_zi(phi, Z)),
     zeroinflated.nbinomial = function(eta, phi, y, n, Z) {
       ref_zero_inflated(ref_nbinomial(eta, y, phi[1]), y, ref_logit_zi(phi[-1], Z))

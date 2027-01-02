@@ -695,11 +695,12 @@ family.communityPGLMM <- function(object, ...) {
 #'
 #' `sigma()` gives the residual standard deviation of gaussian models, as
 #' [lme4::sigma()]: the square root of `s2resid` (the posterior summary for
-#' `bayes = TRUE`). For Gamma models it is the square root of the dispersion
+#' `bayes = TRUE`). For Gamma and hurdle Gamma models it is the square root of the dispersion
 #' (`1 / shape`, as `sigma()` of [lme4::glmer()] and `glmmTMB`). As `sigma()` of
 #' `glmmTMB`, it is the dispersion parameter `theta` of negative binomial models
-#' (also zero-inflated ones) and the precision parameter `phi` of beta, ordered beta
-#' and beta-binomial models; 1 for binomial and poisson models and their
+#' (also zero-inflated ones), the precision parameter `phi` of beta, ordered beta
+#' and beta-binomial models, and the dispersion `phi` of Tweedie models (whose
+#' variance is `phi * mu^power`); 1 for binomial, ordinal and poisson models and the
 #' zero-inflated versions (no dispersion parameter).
 #' The probability of zero inflation `zi` is not part of `sigma()`.
 #'
@@ -727,17 +728,17 @@ sigma.communityPGLMM <- function(object, ...) {
   if (identical(object$family, "gaussian")) {
     return(if (is.null(object$s2resid)) NA_real_ else sqrt(as.numeric(object$s2resid[[1]])))
   }
-  if (identical(object$family, "Gamma") && !is.null(object$shape)) {
+  if (isTRUE(object$family %in% c("Gamma", "hurdle.Gamma")) && !is.null(object$shape)) {
     return(sqrt(1 / as.numeric(object$shape)))
   }
   if (isTRUE(object$family %in% c("nbinomial", "zeroinflated.nbinomial", "zeroinflatednbinomial1")) &&
       !is.null(object$theta)) {
     return(as.numeric(object$theta[[1]]))
   }
-  if (isTRUE(object$family %in% c("beta", "betabinomial", "ordbeta")) && !is.null(object$phi)) {
+  if (isTRUE(object$family %in% c("beta", "betabinomial", "ordbeta", "tweedie")) && !is.null(object$phi)) {
     return(as.numeric(object$phi[[1]]))
   }
-  if (isTRUE(object$family %in% c("binomial", "poisson", "zeroinflated.poisson",
+  if (isTRUE(object$family %in% c("binomial", "ordinal", "poisson", "zeroinflated.poisson",
                                   "zeroinflatedpoisson1", "zeroinflated.binomial",
                                   "zeroinflatedbinomial1"))) {
     return(1)
@@ -1748,13 +1749,25 @@ pglmm_bayes_title <- function(x) {
 pglmm_print_disp <- function(x, digits) {
   spec <- pglmm_family_spec(x$family)
   if (is.null(spec) || is.null(spec$disp)) return(invisible(NULL))
+  if (x$family == "ordinal") {
+    cat("\nCutpoints between the categories (logit scale; the first one is fixed at 0):\n")
+    table <- data.frame(Estimate = x$cutpoints, row.names = names(x$cutpoints))
+    if (pglmm_is_bayes(x)) {
+      table$lower.CI <- x$cutpoints.ci[, 1]
+      table$upper.CI <- x$cutpoints.ci[, 2]
+    } else if (!is.null(x$cut.cov)) {
+      table$Std.Error <- c(NA, sqrt(diag(x$cut.cov)))
+    }
+    print(table, digits = digits)
+    return(invisible(NULL))
+  }
   for (i in seq_along(spec$disp$name)) {
     nm <- spec$disp$name[i]
     value <- x[[nm]]
     if (is.null(value)) next
     if (nm == "zi" && !is.null(x$zi.coef)) {
       # a ziformula: its coefficients (logit scale), as glmmTMB
-      cat("\nZero-inflation model (logit link): ", deparse1(x$ziformula), "\n", sep = "")
+      cat(if (x$family == "hurdle.Gamma") "\nProbability of zero (logit link): " else "\nZero-inflation model (logit link): ", deparse1(x$ziformula), "\n", sep = "")
       if (pglmm_is_bayes(x)) {
         print(data.frame(Value = x$zi.coef, Std.Error = x$zi.se, lower.CI = x$zi.coef.ci[, 1],
                          upper.CI = x$zi.coef.ci[, 2], row.names = names(x$zi.coef)), digits = digits)

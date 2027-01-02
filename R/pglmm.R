@@ -196,14 +196,14 @@
 #'   effects are dropped, together with their values in \code{random.effects}.
 #' @param family Either "gaussian" for a Linear Mixed Model, or
 #'   "binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta",
-#'   "ordbeta", "zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
-#'   Linear Mixed Models.
+#'   "ordbeta", "ordinal", "tweedie", "hurdle.Gamma", "zeroinflated.poisson", "zeroinflated.nbinomial" or
+#'   "zeroinflated.binomial" for Generalized Linear Mixed Models (see [pglmm-families]).
 #'   "family" should be specified as a character string (i.e., quoted), or as a family
 #'   object (e.g. \code{binomial(link = "cloglog")}). The family objects and names of
 #'   glmmTMB for these families are also accepted (glmmTMB is not needed: they are matched
 #'   by their names and links): \code{nbinom2()} or \code{"nbinom2"} for \code{"nbinomial"},
 #'   \code{beta_family()} or \code{"beta_family"} for \code{"beta"}, \code{betabinomial()},
-#'   \code{ordbeta()},
+#'   \code{ordbeta()}, \code{tweedie()}, \code{"ziGamma"} for \code{"hurdle.Gamma"},
 #'   and \code{Gamma(link = "log")} for \code{"Gamma"} (whose link is the log); links other
 #'   than those of the families of \code{pglmm()}, the other negative binomials of glmmTMB
 #'   (\code{nbinom1}) and \code{MASS::negative.binomial(theta)} (whose \code{theta} is
@@ -356,7 +356,8 @@
 #'   effects only) and coefficients `g` estimated with the other parameters. Available for the
 #'   families `"poisson"`, `"nbinomial"` and `"binomial"` (logit link), which then become `"zeroinflated.poisson"`,
 #'   `"zeroinflated.nbinomial"` and `"zeroinflated.binomial"` (as `glmmTMB(family = poisson,
-#'   ziformula = ~ x)`), and for these zero-inflated families. `NULL` (default): the family as
+#'   ziformula = ~ x)`), for these zero-inflated families, and for `"Gamma"`, which becomes `"hurdle.Gamma"`
+#'   (`zi` is then the probability of zero, also with `bayes = TRUE` and any number of coefficients). `NULL` (default): the family as
 #'   given (a constant `zi` for the zero-inflated families); `~1`: a constant `zi` (the
 #'   zero-inflated family, also with `bayes = TRUE`); `~0`: no zero inflation (the count
 #'   family). Formulas with covariates (or an offset, e.g. `~ 1 + offset(o)`, a known part of
@@ -452,7 +453,7 @@
 #' \item{data}{the dataset}
 #' \item{family}{the family, as a character string: \code{"gaussian"}, \code{"binomial"},
 #'   \code{"poisson"}, \code{"nbinomial"}, \code{"Gamma"}, \code{"beta"}, \code{"ordbeta"}, \code{"betabinomial"},
-#'   \code{"zeroinflated.poisson"}, \code{"zeroinflated.nbinomial"} or
+#'   \code{"ordinal"}, \code{"tweedie"}, \code{"hurdle.Gamma"}, \code{"zeroinflated.poisson"}, \code{"zeroinflated.nbinomial"} or
 #'   \code{"zeroinflated.binomial"}; for binomial models with the probit or cloglog link, with the
 #'   link as its attribute \code{"link"}}
 #' \item{theta}{for negative binomial models, the estimate of the dispersion parameter
@@ -460,18 +461,26 @@
 #'   \code{bayes = TRUE}, its posterior summary, with the credible interval in \code{theta.ci}.
 #'   It is \code{sigma()} of \code{glmmTMB(family = nbinom2)} models and
 #'   \code{getME(, "glmer.nb.theta")} of \code{lme4::glmer.nb()} models.}
-#' \item{shape}{for Gamma models, the estimate of the shape parameter \eqn{\nu}{shape} (the
+#' \item{shape}{for Gamma and hurdle Gamma models, the estimate of the shape parameter \eqn{\nu}{shape} (the
 #'   variance is \eqn{\mu^2 / \nu}{mu^2 / shape}); \code{1 / sigma()^2} of \code{glmmTMB()} models
 #'   with \code{family = Gamma(link = "log")}. For \code{bayes = TRUE}, its posterior summary,
 #'   with the credible interval in \code{shape.ci}.}
 #' \item{phi}{for beta and beta-binomial models, the estimate of the precision parameter
 #'   \eqn{\phi}{phi}; \code{sigma()} of \code{glmmTMB()} models. For \code{bayes = TRUE}, its
-#'   posterior summary, with the credible interval in \code{phi.ci}. Also for ordered beta models.}
+#'   posterior summary, with the credible interval in \code{phi.ci}. Also for ordered beta models, and the
+#'   dispersion parameter of Tweedie models.}
+#' \item{power}{for Tweedie models, the estimate of the power of the variance, between 1 and 2. For
+#'   \code{bayes = TRUE}, its posterior summary, with the credible interval in \code{power.ci}.}
+#' \item{cutpoints, categories, cut.cov, cut.Bcov}{for ordinal models, the cutpoints between the
+#'   categories (logit scale; the first one is 0) and the categories in order; with \code{bayes = FALSE},
+#'   the covariance matrix of the other cutpoints, and their covariances with the fixed effects; for
+#'   \code{bayes = TRUE}, the cutpoints are posterior summaries, with credible intervals in \code{cutpoints.ci}}
 #' \item{cutzero, cutone, cut.cov, cut.Bcov}{for ordered beta models, the cutpoints (logit scale), the
 #'   covariance matrix of those estimated, and their covariances with the fixed effects; for
 #'   \code{bayes = TRUE}, posterior summaries, with credible intervals in \code{cutzero.ci} and
 #'   \code{cutone.ci}}
-#' \item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation
+#' \item{zi}{for the zero-inflated families, the estimate of the probability of zero inflation, and for
+#'   hurdle Gamma models, of the probability of zero
 #'   (with \code{ziformula}, one for each observation).
 #'   For \code{bayes = TRUE}, its posterior summary, with the credible interval in
 #'   \code{zi.ci}.}
@@ -656,6 +665,8 @@
 #' New Phytologist, 214(2), 607-618.
 #' @references Kubinec, R. 2023. Ordered beta regression: a parsimonious, well-fitting model for
 #'   continuous data with lower and upper bounds. Political Analysis 31:519-536.
+#' @references Dunn, P. K. and G. K. Smyth. 2005. Series evaluation of Tweedie exponential dispersion
+#'   model densities. Statistics and Computing 15:267-280.
 #' @references Li, D. and A. R. Ives. 2017. The statistical need to include
 #' phylogeny in trait-based analyses of community composition.
 #' Methods in Ecology and Evolution 8:1192-1199. \doi{10.1111/2041-210X.12767}
@@ -1607,6 +1618,8 @@ pglmm_bayes_fit_defaults <- function(family, re.store, prep_re, ML.init, ML.init
   # is not reliable: INLA then starts from its default values.)
   ML.init.quiet <- family == "ordbeta" && prep_re && !ML.init.given && is.null(s2.init)
   if (ML.init.quiet) ML.init <- TRUE
+  # Tweedie models: always, for the posterior of phi and the power (pglmm_bayes_tweedie_setup())
+  if (family == "tweedie") ML.init <- ML.init.quiet <- TRUE
   # B.init only starts the fit by maximum likelihood of ML.init = TRUE (the
   # families of bayes = FALSE): INLA finds the fixed effects itself
   if (!is.null(B.init) && !(ML.init && family %in% c("gaussian", pglmm_laplace_families))) {
@@ -1882,6 +1895,52 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'   defaults are much narrower), and INLA's prior of \eqn{\phi}{phi}, log-gamma(1, 0.1). If the response has only 0s or only 1s
 #'   besides the values in between, the other cutpoint is infinite, and the one estimated has a prior
 #'   with mean 0 and standard deviation 5.
+#'
+#'   "ordinal" is the cumulative logit (proportional odds) model for ordered categories, such as cover
+#'   classes, condition scores or "rare" < "common" < "abundant", as \code{ordinal::clmm()}. The response is an ordered factor, or
+#'   whole numbers; levels without observations are dropped. With the linear predictor \eqn{\eta}{eta} and
+#'   the cutpoints \eqn{c_1 < c_2 < \ldots}{c1 < c2 < ...}, \eqn{P(y \le k) =
+#'   logit^{-1}(c_k - \eta)}{P(y <= k) = plogis(c_k - eta)}: positive effects are towards the
+#'   higher categories, and \eqn{\exp(\beta)}{exp(beta)} is the odds ratio of being above any
+#'   cutpoint. The first cutpoint is 0 and the model has an intercept, which is
+#'   \eqn{logit(P(y > 1))}{logit(P(y > 1))} with the covariates and random effects at 0 (as in MCMCglmm);
+#'   the thresholds of \code{clmm()}, which has no intercept, are the cutpoints minus the intercept. The element
+#'   \code{cutpoints} of the fitted model has the cutpoints. With two categories, it is the
+#'   binomial model. \code{predict(type = "prob")} gives the probability of each category, and
+#'   \code{fitted()} and \code{predict(type = "response")} the mean of the category numbers 1, 2, ...,
+#'   which depends on equal distances between them. With \code{bayes = FALSE}, only with \code{method =
+#'   "Laplace"}; with \code{bayes = TRUE}, INLA fits the same likelihood as a regression of binary data (its
+#'   likelihood "pom" has no intercept and at most 10 categories), with normal priors of the
+#'   cutpoints, with a standard deviation of 10 around their values without covariates.
+#'
+#'   "tweedie" is the Tweedie distribution (compound poisson-gamma) for responses that are positive and
+#'   continuous, or exactly zero, such as the biomass of a plot: the sum of a poisson number of gamma
+#'   variables. It has the log link, the mean \eqn{\mu}{mu} and the variance \eqn{\phi \mu^p}{phi mu^p} given the
+#'   random effects (as \code{glmmTMB(family = tweedie())}). The dispersion \eqn{\phi}{phi} and the
+#'   power \eqn{p}{p}, between 1 and 2, are estimated with the other parameters (elements \code{phi}
+#'   and \code{power} of the fitted model). The probability of zero is
+#'   \eqn{\exp(-\mu^{2 - p} / (\phi (2 - p)))}{exp(-mu^(2 - p) / (phi (2 - p)))}: zeros are more likely where the mean
+#'   is small; if the zeros have other causes, use "hurdle.Gamma". With \code{bayes = FALSE}, only with \code{method = "Laplace"}; with
+#'   \code{bayes = TRUE}, with the tweedie likelihood of INLA, with \eqn{\phi}{phi} and \eqn{p}{p} fixed at
+#'   their posterior mode: with both free, numerical errors made the credible intervals of the variances of large data
+#'   several times too narrow. Their posterior is a normal approximation on the scales
+#'   \eqn{\log(\phi)}{log(phi)} and logit of \eqn{p - 1}{p - 1}, from the maximum likelihood fit and the
+#'   normal priors with means of 0 and standard deviations of 10 and 1.5; its uncertainty is not in the
+#'   intervals of the other parameters, which depend little on it.
+#'
+#'   "hurdle.Gamma" is for the same responses, with separate models of the zeros and of the positive values: \eqn{y
+#'   = 0}{y = 0} with the probability \code{zi}, and from the "Gamma" distribution with mean
+#'   \eqn{\mu}{mu} (log link) and the parameter \code{shape} otherwise, as \code{glmmTMB(family = ziGamma(link =
+#'   "log"), ziformula = ~1)}. \code{zi} is the same for all observations, or depends on the
+#'   covariates of \code{ziformula} (fixed effects only). The fixed and random effects of \code{formula}
+#'   are those of the positive values: for random effects of the zeros, fit two models, "binomial" for the presence and
+#'   "Gamma" for the positive values. \code{fitted()} and \code{predict(type =
+#'   "response")} give the mean of \eqn{y}{y}, \eqn{(1 - zi) \mu}{(1 - zi) mu}, and \code{predict(type =
+#'   "conditional")} gives \eqn{\mu}{mu}. With \code{bayes = FALSE}, only with \code{method =
+#'   "Laplace"}; with \code{bayes = TRUE}, INLA fits the two parts separately, as they have no
+#'   common parameters, with the priors of "Gamma" and those of \code{zi} of the zero-inflated families
+#'   (the element \code{inla.model} is the fit of the positive values, and its element \code{hurdle} has
+#'   that of the zeros).
 #'
 #'   "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and negative binomial
 #'   distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from
@@ -2193,6 +2252,9 @@ NULL
 #'
 #'   Ordered beta models (\code{"ordbeta"}) also use it, unless \code{ML.init} or \code{s2.init} is
 #'   given: INLA then needs about half of the evaluations or fewer, with the same results.
+#'
+#'   Tweedie models (\code{"tweedie"}) always use it, as the posterior of the dispersion and the power comes from that fit
+#'   (see [pglmm-families]).
 #'
 #' @section Phylogenetic terms in INLA (`sparse_method`):
 #'   With \code{sparse = TRUE} and \code{bayes = TRUE}, how the

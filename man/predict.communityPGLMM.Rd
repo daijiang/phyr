@@ -8,7 +8,7 @@
   object,
   newdata = NULL,
   re.form = NULL,
-  type = c("link", "response", "conditional", "zprob", "zlink"),
+  type = c("link", "response", "conditional", "zprob", "zlink", "prob"),
   allow.new.levels = FALSE,
   se.fit = FALSE,
   interval = c("none", "confidence", "credible"),

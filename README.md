@@ -84,12 +84,13 @@ The phyr package has four groups of functions:
     Bayesian model fitting framework based on INLA.
     - Gaussian, binomial (logit, probit and cloglog links), poisson,
       negative binomial (`"nbinomial"`), Gamma, beta, ordered beta,
-      beta-binomial, and zero-inflated poisson, negative binomial and
-      binomial families, with maximum likelihood (the Laplace
-      approximation for the non-gaussian families) or with INLA
-      (`bayes = TRUE`); the maximum likelihood estimates are those of
-      `lme4::glmer()` and `glmmTMB()` (see the table of families in the
-      vignette [“Usage of
+      beta-binomial, ordinal (cumulative logit), Tweedie, hurdle Gamma,
+      and zero-inflated poisson, negative binomial and binomial
+      families, with maximum likelihood (the Laplace approximation for
+      the non-gaussian families) or with INLA (`bayes = TRUE`); the
+      maximum likelihood estimates are those of `lme4::glmer()`,
+      `glmmTMB()` and `ordinal::clmm()` (see the table of families in
+      the vignette [“Usage of
       pglmm()”](https://daijiang.github.io/phyr/articles/pglmm.html)).
     - Random terms that follow phylogenies (one or two, also nested in
       sites), autocorrelation in space (`pglmm_mesh()`) and time

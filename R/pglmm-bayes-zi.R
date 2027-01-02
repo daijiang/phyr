@@ -18,13 +18,13 @@
 # The zero inflation for pglmm_engine_bayes(), from pglmm_zi_design(): Z, the
 # covariates (centred and scaled) and the offset (a last column, if any), and the
 # hyperparameters. coef.init: initial values of the coefficients (NULL: the prior
-# means)
-pglmm_bayes_zi_setup <- function(ziformula, data, coef.init = NULL) {
+# means). hurdle: for the logistic regression of a hurdle model, without the limit of 10 coefficients
+pglmm_bayes_zi_setup <- function(ziformula, data, coef.init = NULL, hurdle = FALSE) {
   design <- pglmm_zi_design(ziformula, data)
   A <- pglmm_bayes_x_basis(design$X)$A
   k <- ncol(design$X)
   has.offset <- any(design$offset != 0)
-  if (k + has.offset > 10) {
+  if (k + has.offset > 10 && !hurdle) {
     phyr_abort("With bayes = TRUE, ziformula can have 10 coefficients at most (this one has ", k,
                if (has.offset) ", and an offset", "): INLA has no more. Use bayes = FALSE, or fewer covariates.")
   }
@@ -64,6 +64,7 @@ pglmm_bayes_zi_args <- function(argus, zi.setup, base_family, Y, Ntrials) {
 # random numbers of R (for the summaries)
 pglmm_bayes_zi_draws <- function(fit, A, k, fixed.seed = FALSE) {
   if (fixed.seed) return(pglmm_fixed_seed(pglmm_bayes_zi_draws(fit, A, k)))
+  if (!is.null(fit$hurdle)) return(A %*% pglmm_bayes_draw_copula(fit$hurdle$marginals, fit$hurdle$cor, k))
   s <- INLA::inla.hyperpar.sample(k, fit, intern = TRUE, improve.marginals = !is.null(fit$internal.marginals.hyperpar))
   if (!is.matrix(s)) s <- matrix(s, nrow = k, dimnames = list(NULL, names(s)))
   A %*% t(s[, pglmm_bayes_zi_rows(colnames(s)), drop = FALSE])
@@ -87,8 +88,7 @@ pglmm_bayes_zi_rows <- function(x) grep("^beta[0-9]+ for 0(poisson|binomial)", x
 # each tail): from the marginals for those that are one of the coefficients of
 # INLA times a constant, and from draws for the others (the intercept)
 pglmm_bayes_zi_ci <- function(fit, A, alpha) {
-  rows <- pglmm_bayes_zi_rows(rownames(fit$summary.hyperpar))
-  marg <- fit$internal.marginals.hyperpar[rows]
+  marg <- pglmm_bayes_zi_coef_marginals(fit)
   draws <- NULL
   out <- t(vapply(seq_len(nrow(A)), function(i) {
     j <- which(A[i, ] != 0)
@@ -107,7 +107,7 @@ pglmm_bayes_zi_results <- function(out, zi.setup, marginal.summ, weights = 1, pr
   design <- zi.setup$design
   A <- zi.setup$A
   nm <- colnames(design$X)
-  s <- out$summary.hyperpar[pglmm_bayes_zi_rows(rownames(out$summary.hyperpar)), , drop = FALSE]
+  s <- pglmm_bayes_zi_coef_summary(out)
   coefs <- stats::setNames(as.vector(A %*% s[, marginal.summ]), nm)
   draws <- solve(A, pglmm_bayes_zi_draws(out, A, 20000, fixed.seed = TRUE))
   V <- pglmm_x_unscale_cov(A, stats::cor(t(draws)) * tcrossprod(s[, "sd"]))
@@ -116,7 +116,7 @@ pglmm_bayes_zi_results <- function(out, zi.setup, marginal.summ, weights = 1, pr
   dimnames(ci) <- list(nm, c("0.025quant", "0.975quant"))
   zi <- unname(stats::plogis(as.vector(design$X %*% coefs) + design$offset))
   # (priors given by the user can be as narrow as they like)
-  if (!priors.given) pglmm_bayes_zi_warn(design$X %*% A, zi, s[, "sd"], zi.setup$hyper, weights, nm)
+  if (!priors.given && is.null(out$hurdle)) pglmm_bayes_zi_warn(design$X %*% A, zi, s[, "sd"], zi.setup$hyper, weights, nm)
   list(zi = zi, zi.coef = coefs, zi.cov = V,
        zi.se = sqrt(diag(V)), zi.coef.ci = as.data.frame(ci), zi.scaling = A, ziformula = zi.setup$ziformula,
        zi.terms = design$terms, zi.xlevels = design$xlevels, zi.contrasts = design$contrasts)

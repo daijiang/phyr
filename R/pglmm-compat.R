@@ -55,6 +55,11 @@
 #' `confint()`), and for ordered beta models, that of the cutpoints. emmeans (`type = "response"`)
 #' gives the mean `mu` of the beta distribution of ordered beta models, not the mean of the response with
 #' its values of 0 and 1, which marginaleffects, ggeffects and `predict(type = "response")` give.
+#' For ordinal models, emmeans and effects use the linear predictor (the latent scale of the cumulative logit model), and
+#' marginaleffects and ggeffects the mean category number, or with `type = "prob"` in marginaleffects
+#' (e.g. `avg_slopes(fit, variables = "x", type = "prob", re.form = NA)`), the probability of each category.
+#' For hurdle Gamma models, emmeans and effects give the mean of the positive values, and
+#' marginaleffects the mean with the zeros.
 #'
 #' Other packages that work with these models, through `coef()`, `vcov()`,
 #' `terms()`, `model.matrix()`, `logLik()`, `nobs()` and `update()`: Wald tests
@@ -203,7 +208,8 @@ emm_basis.communityPGLMM <- function(object, trms, xlev, grid, component = "cond
   X <- stats::model.matrix(trms, mframe, contrasts.arg = attr(object$X, "contrasts"))
   bhat <- fixef(object)[, 1]
   V <- pglmm_vcov_arg(object, override, name = "vcov.")
-  misc <- emmeans::.std.link.labels(family.communityPGLMM(object), list())
+  # (ordinal models: the linear predictor only, the latent scale of the cutpoints)
+  misc <- if (identical(object$family, "ordinal")) list() else emmeans::.std.link.labels(family.communityPGLMM(object), list())
   out <- list(X = X, bhat = bhat, nbasis = estimability::all.estble, V = V,
               dffun = function(k, dfargs) Inf, dfargs = list(), misc = misc)
   # bayes = TRUE: draws of the fixed effects from their posterior, as emmeans
@@ -296,14 +302,15 @@ pglmm_emm_zi_terms <- function(object) {
 # pglmm_zi_joint())
 pglmm_marginaleffects_zi <- function(model) {
   if (pglmm_is_bayes(model)) return(NULL)
-  if (identical(model$family, "ordbeta")) {
-    # (the cutpoints of ordered beta models, cutzero and cutone)
+  if (pglmm_has_cuts(model)) {
+    # (the cutpoints of ordered beta models, cutzero and cutone, and of ordinal models)
     if (is.null(model$cut.Bcov) || anyNA(model$cut.cov) || anyNA(model$cut.Bcov)) return(NULL)
     cut.names <- colnames(model$cut.cov)
     parameter.names <- c(pglmm_coef_names(model), cut.names)
     V <- rbind(cbind(vcov(model), model$cut.Bcov), cbind(t(model$cut.Bcov), model$cut.cov))
     dimnames(V) <- list(parameter.names, parameter.names)
-    return(list(coef = unlist(model[cut.names]), cov = V))
+    coefs <- if (model$family == "ordinal") model$cutpoints[cut.names] else unlist(model[cut.names])
+    return(list(coef = coefs, cov = V))
   }
   zi.coefs <- pglmm_zi_coefs(model)
   if (is.null(zi.coefs) || is.null(model$zi.Bcov) || anyNA(zi.coefs$cov) || anyNA(model$zi.Bcov)) return(NULL)
@@ -325,7 +332,9 @@ set_coef.communityPGLMM <- function(model, coefs, ...) {
   zi.joint <- pglmm_marginaleffects_zi(model)
   zi.names <- names(zi.joint$coef)
   if (length(zi.names) && all(zi.names %in% names(coefs))) {
-    if (identical(model$family, "ordbeta")) {
+    if (model$family == "ordinal") {
+      model$cutpoints[zi.names] <- unname(coefs[zi.names])
+    } else if (model$family == "ordbeta") {
       model[zi.names] <- as.list(unname(coefs[zi.names]))
     } else if (is.null(model$zi.coef)) {
       model$zi <- unname(stats::plogis(coefs[[zi.names]]))
@@ -371,9 +380,19 @@ get_predict.communityPGLMM <- function(model, newdata, type = "response", ...) {
   }
   p <- predict(model, newdata = as.data.frame(newdata), type = type, re.form = re.form,
                allow.new.levels = TRUE)
+  if (type == "prob") return(pglmm_marginaleffects_prob(model, p, newdata))
   out <- data.frame(estimate = as.numeric(p))
   if ("rowid" %in% names(newdata)) out$rowid <- newdata$rowid
   out
+}
+
+# The probabilities of the categories (p: one column for each) as marginaleffects has them: one row
+# for each row of newdata and category (group)
+pglmm_marginaleffects_prob <- function(model, p, newdata) {
+  n <- nrow(newdata)
+  categories <- factor(model$categories, levels = model$categories)
+  rows <- if ("rowid" %in% names(newdata)) newdata$rowid else seq_len(n)
+  data.frame(rowid = rep(rows, length(categories)), group = rep(categories, each = n), estimate = as.vector(p))
 }
 
 # get_predict() of models fitted with bayes = TRUE: samples of the posterior of
@@ -382,9 +401,10 @@ get_predict.communityPGLMM <- function(model, newdata, type = "response", ...) {
 # computes the slopes, contrasts and averages of each sample, from several calls
 # (e.g. at x and x + h): the samples must be the same ones each time
 pglmm_marginaleffects_bayes <- function(model, newdata, type, re.form, nsamp) {
-  if (!type %in% c("response", "link", "conditional")) {
+  if (type == "prob") pglmm_check_prob_type(model)
+  if (!type %in% c("response", "link", "conditional", "prob")) {
     phyr_abort("marginaleffects of pglmm() models fitted with bayes = TRUE has the types \"response\", ",
-               "\"link\" and \"conditional\".")
+               "\"link\", \"conditional\" and \"prob\" (ordinal models).")
   }
   re.terms <- pglmm_re_form_terms(model, re.form)
   no.re <- identical(re.terms, character(0))
@@ -395,9 +415,15 @@ pglmm_marginaleffects_bayes <- function(model, newdata, type, re.form, nsamp) {
   grid.values <- pglmm_add_group_cols_newdata(model, newdata)
   samples <- pglmm_fixed_seed(pglmm_bayes_predict_samples(
     model, grid.values, pglmm_predict_X(model, grid.values), in.sample = FALSE, no.re = no.re,
-    type = if (type == "response") "response" else "link", allow.new.levels = TRUE,
+    type = if (type %in% c("response", "prob")) type else "link", allow.new.levels = TRUE,
     cov_ranef = NULL, nsamp = nsamp
   ))
+  if (type == "prob") {
+    samples <- do.call(rbind, samples)
+    dimnames(samples) <- NULL
+    p <- apply(samples, 1, pglmm_quantile, 0.5)
+    return(structure(pglmm_marginaleffects_prob(model, p, newdata), posterior_draws = samples))
+  }
   if (type == "conditional") samples <- family.communityPGLMM(model)$linkinv(samples)
   dimnames(samples) <- NULL
   out <- data.frame(estimate = apply(samples, 1, pglmm_quantile, 0.5))
@@ -416,8 +442,30 @@ effSources.communityPGLMM <- function(mod) {
   # them where the model was fitted
   list(type = "glm",
        call = as.call(list(as.name("glm"), formula = fixed, data = mod$data)),
-       formula = fixed, family = family.communityPGLMM(mod),
+       formula = fixed, family = pglmm_effects_family(mod),
        coefficients = b, vcov = vcov(mod))
+}
+
+# The family for effects, which fits glm() to the data to have its parts and then sets the coefficients:
+# ordinal models: effects on the latent scale, with the category numbers as the response of glm(); hurdle
+# Gamma models: the mean of the positive values, with a start that accepts the zeros
+pglmm_effects_family <- function(mod) {
+  fam <- if (identical(mod$family, "ordinal")) stats::gaussian() else family.communityPGLMM(mod)
+  if (identical(mod$family, "ordinal")) {
+    fam$initialize <- expression({
+      y <- as.numeric(factor(y))
+      n <- rep.int(1, nobs)
+      mustart <- y
+    })
+  } else if (identical(mod$family, "hurdle.Gamma")) {
+    fam <- stats::Gamma("log")
+    fam$initialize <- expression({
+      y <- pmax(y, min(y[y > 0]))
+      n <- rep.int(1, nobs)
+      mustart <- y
+    })
+  }
+  fam
 }
 
 # MuMIn ----
@@ -517,6 +565,10 @@ get_data.communityPGLMM <- function(x, source = "environment", verbose = TRUE, .
 model_info.communityPGLMM <- function(x, ...) {
   out <- NextMethod()
   if (pglmm_is_zi(x)) out$is_zero_inflated <- out$is_zeroinf <- TRUE
+  if (identical(x$family, "ordinal")) {
+    out$is_ordinal <- TRUE
+    out$is_binomial <- out$is_logit <- out$is_bernoulli <- FALSE
+  }
   out
 }
 
@@ -558,9 +610,10 @@ get_predictions.communityPGLMM <- function(model, data_grid = NULL, terms = NULL
   }
   ci <- !is.null(ci_level) && !is.na(ci_level)
   se <- ci && !pglmm_is_bayes(model)
-  # (ordered beta models: the mean of the response, with its values of 0 and 1)
-  linkinv <- if (identical(model$family, "ordbeta")) {
-    pglmm_linkinv("ordbeta", model)
+  # (ordered beta models: the mean of the response, with its values of 0 and 1; ordinal models: the
+  # mean of the number of the category)
+  linkinv <- if (pglmm_has_cuts(model)) {
+    pglmm_linkinv(model$family, model)
   } else {
     family.communityPGLMM(model)$linkinv
   }
@@ -670,6 +723,14 @@ getRefit.communityPGLMM <- function(object, newresp, ...) {
   size <- if (pglmm_trials_family(object$family)) rep_len(pglmm_binomial_size(object), nrow(dat)) else 1
   dat$.pglmm_size <- size
   pglmm_refit(object, formula = pglmm_sim_formula(object, size), data = dat)
+}
+
+# (the categories of ordinal models as numbers, as their simulations)
+#' @exportS3Method DHARMa::getObservedResponse
+getObservedResponse.communityPGLMM <- function(object, ...) {
+  if (identical(object$family, "ordinal")) return(as.numeric(pglmm_na_strip(object)$Y))
+  if (pglmm_na_pad(object)) return(DHARMa::getObservedResponse(pglmm_na_strip(object), ...))
+  NextMethod()
 }
 
 #' @exportS3Method DHARMa::getFitted

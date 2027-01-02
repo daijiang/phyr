@@ -132,6 +132,7 @@ pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = 
   mframe <- model.frame(formula.nobars, data = data, na.action = NULL)
   X <- model.matrix(attr(mframe, "terms"), data = mframe)
   Y <- model.response(mframe)
+  categories <- if (identical(as.character(family), "ordinal")) as.character(pglmm_categories(Y))
   Y <- pglmm_response_numeric(Y, family)
   if (is.matrix(Y) && ncol(Y) == 2) { # success, failure
     size <- rowSums(Y)
@@ -173,7 +174,8 @@ pglmm_glmm_data <- function(formula, data, family, add.obs.re = TRUE, re.list = 
   offset.values <- model.offset(mframe)
   if (!is.null(offset.values)) offset.values <- as.numeric(offset.values)
   list(formula.nobars = formula.nobars, data = data, X = X, Y = Y, size = size,
-       has.obs = has.obs, offset = offset.values, wt = wt, prior.weights = prior.weights)
+       has.obs = has.obs, offset = offset.values, wt = wt, prior.weights = prior.weights,
+       categories = categories)
 }
 
 # Fit a binomial or poisson pglmm (PQL) with the sparse precision matrix of the

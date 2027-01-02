@@ -27,6 +27,9 @@ combination_data <- function(seed = 3, n = 180) {
   d$ordbeta <- replace(replace(d$beta, d$beta < 0.25, 0), d$beta > 0.9, 1)
   d$zeroinflated.poisson <- present * d$poisson
   d$zeroinflated.nbinomial <- present * d$nbinomial
+  d$hurdle.Gamma <- present * d$Gamma
+  d$tweedie <- pglmm_family_tweedie()$simulate(exp(eta), c(1.2, 1.5), 1)
+  d$ordinal <- 1 + findInterval(eta + rlogis(n), c(0, 1, 2))
   d$n <- sample(2:6, n, replace = TRUE)
   d$binomial <- rbinom(n, d$n, plogis(eta))
   d$betabinomial <- rbinom(n, d$n, beta(5))
@@ -51,7 +54,7 @@ expect_same_model <- function(a, b, info, shift = 0) {
 }
 
 all.families <- c("poisson", "binomial", "nbinomial", "Gamma", "beta", "ordbeta", "betabinomial", "zeroinflated.poisson",
-                  "zeroinflated.nbinomial")
+                  "zeroinflated.nbinomial", "ordinal", "tweedie", "hurdle.Gamma")
 
 test_that("temporal terms of all the families are the models with their covariance matrix", {
   V <- 0.6^abs(outer(2000:2006, 2000:2006, "-"))
@@ -107,8 +110,10 @@ test_that("weights with spatial, temporal and correlated terms are duplicated ro
   terms <- combined_terms()
   for (k in names(terms)) {
     cr <- terms[[k]][[2]]
-    for (family in c("poisson", "nbinomial", "Gamma", "zeroinflated.poisson")) {
+    for (family in c("poisson", "nbinomial", "Gamma", "zeroinflated.poisson", "ordinal", "tweedie", "hurdle.Gamma")) {
       if (family == "zeroinflated.poisson" && k == "nested.temporal") next
+      # (two optima, 0.45 apart in log-likelihood, and the two fits end at different ones)
+      if (family == "tweedie" && k == "phylo.correlated") next
       expect_same_model(fit_combination(family, terms[[k]][[1]], cov_ranef = cr, weights = "w"),
                         fit_combination(family, terms[[k]][[1]], repeated, cov_ranef = cr), paste(family, k))
     }
