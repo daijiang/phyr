@@ -25,6 +25,7 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-choosing.html">Choosing a model for ecological data with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
@@ -66,6 +67,16 @@
 <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> says when the observation-level term <code>1|obs</code> was added by <code><a href="../reference/pglmm.html">pglmm()</a></code> (<code>add.obs.re = TRUE</code>), and the message of singular fits explains its variance of zero.</li>
 <li>The documentation warns that <code>(x | sp)</code> is the random slope alone in <code><a href="../reference/pglmm.html">pglmm()</a></code>, the same as <code>(0 + x | sp)</code>, and not <code>(1 + x | sp)</code> as in lme4 and glmmTMB. Its examples use <code>(0 + x | sp)</code>.</li>
 <li>New help page <code><a href="../reference/pglmm-packages.html">?`pglmm-packages`</a></code>: marginal effects, marginal means, effect plots and tables of <code><a href="../reference/pglmm.html">pglmm()</a></code> models with other packages.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="new-families-1-9-9">New families<a class="anchor" aria-label="anchor" href="#new-families-1-9-9"></a></h3>
+<ul><li>
+<code>"ordinal"</code>: cumulative logit models for ordered categories (e.g. cover classes), with the same estimates as <code><a href="https://rdrr.io/pkg/ordinal/man/clmm.html" class="external-link">ordinal::clmm()</a></code>, and any number of categories with <code>bayes = TRUE</code>. <code>predict(type = "prob")</code> gives the probability of each category, with standard errors and intervals, and <code>marginaleffects</code> has <code>type = "prob"</code> too.</li>
+<li>
+<code>"tweedie"</code>: for responses with zeros and positive continuous values (e.g. biomass per plot), with the same estimates as <code>glmmTMB(family = tweedie())</code>. The <code>power</code> of the variance is estimated.</li>
+<li>
+<code>"hurdle.Gamma"</code>: for the same responses, with a separate model of the zeros, which can depend on covariates (<code>ziformula</code>; also <code>family = "Gamma"</code> with a <code>ziformula</code>), as <code>glmmTMB(family = ziGamma(link = "log"), ziformula = )</code>.</li>
+<li>The three families work with <code>bayes = FALSE</code> and <code>bayes = TRUE</code>, all the random terms, <code><a href="../reference/pglmm_compare.html">pglmm_compare()</a></code>, and the methods of the other families. See <code><a href="../reference/pglmm-families.html">?`pglmm-families`</a></code>.</li>
 </ul></div>
 <div class="section level3">
 <h3 id="fixes-of-issues-on-github-1-9-9">Fixes of issues on GitHub<a class="anchor" aria-label="anchor" href="#fixes-of-issues-on-github-1-9-9"></a></h3>

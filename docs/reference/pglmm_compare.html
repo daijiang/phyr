@@ -45,6 +45,7 @@ will be helpful."><meta property="og:image" content="https://daijiang.github.io/
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-choosing.html">Choosing a model for ecological data with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
@@ -146,7 +147,7 @@ gaussian models, with <code>method = "Laplace"</code> and with <code>bayes = TRU
 
 <dt id="arg-family">family<a class="anchor" aria-label="anchor" href="#arg-family"></a></dt>
 <dd><p>Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
-"nbinomial" (negative binomial), "Gamma", "beta", "ordbeta", "betabinomial", "zeroinflated.poisson",
+"nbinomial" (negative binomial), "Gamma", "beta", "ordbeta", "betabinomial", "ordinal", "tweedie", "hurdle.Gamma", "zeroinflated.poisson",
 "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized Linear Mixed Models,
 as a character string or a family object (e.g. <code>binomial(link = "probit")</code>, or
 <code><a href="https://rdrr.io/pkg/glmmTMB/man/nbinom2.html" class="external-link">glmmTMB::nbinom2()</a></code> for "nbinomial", as for <code><a href="pglmm.html">pglmm()</a></code>); all are
@@ -654,7 +655,7 @@ package <span class="pkg">phylolm</span> and its function <code>phyloglm</code>;
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Call:Y ~ X1</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x79661c9930&gt;</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> &lt;environment: 0x77aff1e2e0&gt;</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Random effect (phylogenetic signal s2):</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       s2       Pr</span>

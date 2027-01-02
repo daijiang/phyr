@@ -4,15 +4,16 @@
 standard deviation of gaussian models, as
 [`lme4::sigma()`](https://rdrr.io/pkg/lme4/man/sigma.html): the square
 root of `s2resid` (the posterior summary for `bayes = TRUE`). For Gamma
-models it is the square root of the dispersion (`1 / shape`, as
-[`sigma()`](https://rdrr.io/r/stats/sigma.html) of
+and hurdle Gamma models it is the square root of the dispersion
+(`1 / shape`, as [`sigma()`](https://rdrr.io/r/stats/sigma.html) of
 [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html) and
 `glmmTMB`). As [`sigma()`](https://rdrr.io/r/stats/sigma.html) of
 `glmmTMB`, it is the dispersion parameter `theta` of negative binomial
-models (also zero-inflated ones) and the precision parameter `phi` of
-beta, ordered beta and beta-binomial models; 1 for binomial and poisson
-models and their zero-inflated versions (no dispersion parameter). The
-probability of zero inflation `zi` is not part of
+models (also zero-inflated ones), the precision parameter `phi` of beta,
+ordered beta and beta-binomial models, and the dispersion `phi` of
+Tweedie models (whose variance is `phi * mu^power`); 1 for binomial,
+ordinal and poisson models and the zero-inflated versions (no dispersion
+parameter). The probability of zero inflation `zi` is not part of
 [`sigma()`](https://rdrr.io/r/stats/sigma.html).
 
 ## Usage

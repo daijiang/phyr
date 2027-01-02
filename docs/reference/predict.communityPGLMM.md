@@ -11,7 +11,7 @@ predict(
   object,
   newdata = NULL,
   re.form = NULL,
-  type = c("link", "response", "conditional", "zprob", "zlink"),
+  type = c("link", "response", "conditional", "zprob", "zlink", "prob"),
   allow.new.levels = FALSE,
   se.fit = FALSE,
   interval = c("none", "confidence", "credible"),
@@ -352,18 +352,18 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   print(predict(fit_b, newdata = newdat, re.form = NA, se.fit = TRUE))
 }
 #>       Y_hat     lower     upper
-#> 1 0.3140595 0.1284739 0.5667208
-#> 2 0.4824223 0.2579564 0.7301571
-#> 3 0.3610041 0.1214860 0.6783565
+#> 1 0.3140605 0.1284748 0.5667227
+#> 2 0.4824227 0.2579498 0.7301462
+#> 3 0.3610048 0.1214865 0.6783522
 #> $fit
 #>        Y_hat
-#> 1 -1.8386265
-#> 2 -1.3016160
-#> 3 -0.7646054
+#> 1 -1.8386300
+#> 2 -1.3016192
+#> 3 -0.7646085
 #> 
 #> $se.fit
 #>         1         2         3 
-#> 0.5142719 0.4423015 0.5475849 
+#> 0.5142742 0.4423044 0.5475866 
 #> 
 # }
 ```

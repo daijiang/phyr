@@ -45,6 +45,7 @@
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
 <li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-choosing.html">Choosing a model for ecological data with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
@@ -76,7 +77,7 @@
                         <h4 data-toc-skip class="author">Daijiang
 Li</h4>
             
-            <h4 data-toc-skip class="date">2027-01-01</h4>
+            <h4 data-toc-skip class="date">2027-01-02</h4>
       
       <small class="dont-index">Source: <a href="https://github.com/daijiang/phyr/blob/HEAD/vignettes/pglmm.Rmd" class="external-link"><code>vignettes/pglmm.Rmd</code></a></small>
       <div class="d-none name"><code>pglmm.Rmd</code></div>
@@ -259,6 +260,10 @@ correlation. See the section “Correlated intercepts and slopes” of
 <div class="section level3">
 <h3 id="families">Families<a class="anchor" aria-label="anchor" href="#families"></a>
 </h3>
+<p>For help choosing a family, see <a href="pglmm-choosing.html">Choosing a model for ecological data with
+pglmm()</a>. It uses a simulated plant survey to check whether counts
+need zero inflation, and to analyze individual mass, total biomass with
+zeros, and abundance classes.</p>
 <p>The families of <code><a href="../reference/pglmm.html">pglmm()</a></code> (and
 <code><a href="../reference/pglmm_compare.html">pglmm_compare()</a></code>), with what each supports. With
 <code>bayes = FALSE</code> (the default), models are fitted by maximum
@@ -381,6 +386,40 @@ absences): ordered beta regression</td>
 <td><code>glmmTMB(family = ordbeta())</code></td>
 </tr>
 <tr class="odd">
+<td><code>"ordinal"</code></td>
+<td>ordered categories (e.g. cover classes): an ordered factor, or whole
+numbers</td>
+<td>logit of the cumulative probabilities</td>
+<td>
+<code>cutpoints</code> (the first one is 0)</td>
+<td>Laplace</td>
+<td>yes</td>
+<td><code><a href="https://rdrr.io/pkg/ordinal/man/clmm.html" class="external-link">ordinal::clmm()</a></code></td>
+</tr>
+<tr class="even">
+<td><code>"tweedie"</code></td>
+<td>zeros and positive continuous values (e.g. biomass per plot)</td>
+<td>log</td>
+<td>
+<code>phi</code> and <code>power</code> (variance
+<code>phi * mu^power</code>, <code>1 &lt; power &lt; 2</code>)</td>
+<td>Laplace</td>
+<td>yes</td>
+<td><code>glmmTMB(family = tweedie())</code></td>
+</tr>
+<tr class="odd">
+<td><code>"hurdle.Gamma"</code></td>
+<td>zeros and positive continuous values, with a separate model of the
+zeros</td>
+<td>log</td>
+<td>
+<code>shape</code>, <code>zi</code> (probability of zero, or
+depending on covariates with <code>ziformula</code>)</td>
+<td>Laplace</td>
+<td>yes</td>
+<td><code>glmmTMB(family = ziGamma(link = "log"), ziformula = )</code></td>
+</tr>
+<tr class="even">
 <td><code>"zeroinflated.poisson"</code></td>
 <td>counts with excess zeros</td>
 <td>log</td>
@@ -392,7 +431,7 @@ observations, or depending on covariates with
 <td>yes</td>
 <td><code>glmmTMB(family = poisson, ziformula = )</code></td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td><code>"zeroinflated.nbinomial"</code></td>
 <td>overdispersed counts with excess zeros</td>
 <td>log</td>
@@ -403,7 +442,7 @@ observations, or depending on covariates with
 <td>yes (constant <code>zi</code>)</td>
 <td><code>glmmTMB(family = nbinom2, ziformula = )</code></td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td><code>"zeroinflated.binomial"</code></td>
 <td>successes out of trials (or 0/1) with excess zeros</td>
 <td>logit</td>
@@ -459,6 +498,24 @@ the mean with the values of 0 and 1. If the predictors can affect the
 presence and the cover where present in different ways, fit two models
 (<code>"binomial"</code> for the presence, and <code>"beta"</code> for
 the values above zero).</li>
+<li>
+<code>"ordinal"</code> models have an intercept, and their first
+cutpoint is 0: the thresholds of <code><a href="https://rdrr.io/pkg/ordinal/man/clmm.html" class="external-link">ordinal::clmm()</a></code> are
+<code>fit$cutpoints</code> minus the intercept. Positive effects are
+towards the higher categories. <code>predict(type = "prob")</code> gives
+the probability of each category; <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> and
+<code>predict(type = "response")</code> give the mean of the category
+numbers (1, 2, …).</li>
+<li>
+<code>"tweedie"</code> or <code>"hurdle.Gamma"</code>? In Tweedie
+models, zeros are more likely where the mean is small, with one set of
+effects for both. In hurdle Gamma models, the effects in the formula are
+those of the positive values only, and the probability of zero has its
+own covariates (<code>ziformula</code>), without random effects. If
+species or sites differ in their probabilities of zero, fit two models,
+<code>"binomial"</code> for the presence and <code>"Gamma"</code> for
+the positive values, or a Tweedie model. Models fitted to the same
+response can be compared with <code><a href="https://rdrr.io/r/stats/AIC.html" class="external-link">AIC()</a></code>.</li>
 <li>
 <code>family</code> also accepts the family objects and names of
 glmmTMB for these families (e.g. <code><a href="https://rdrr.io/pkg/glmmTMB/man/nbinom2.html" class="external-link">glmmTMB::nbinom2()</a></code>,

@@ -45,6 +45,7 @@ in R.'><meta property="og:image" content="https://daijiang.github.io/phyr/logo.p
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-choosing.html">Choosing a model for ecological data with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
@@ -188,14 +189,14 @@ effects are dropped, together with their values in <code>random.effects</code>.<
 <dt id="arg-family">family<a class="anchor" aria-label="anchor" href="#arg-family"></a></dt>
 <dd><p>Either "gaussian" for a Linear Mixed Model, or
 "binomial", "poisson", "nbinomial", "Gamma", "betabinomial", "beta",
-"ordbeta", "zeroinflated.poisson", "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
-Linear Mixed Models.
+"ordbeta", "ordinal", "tweedie", "hurdle.Gamma", "zeroinflated.poisson", "zeroinflated.nbinomial" or
+"zeroinflated.binomial" for Generalized Linear Mixed Models (see <a href="pglmm-families.html">pglmm-families</a>).
 "family" should be specified as a character string (i.e., quoted), or as a family
 object (e.g. <code>binomial(link = "cloglog")</code>). The family objects and names of
 glmmTMB for these families are also accepted (glmmTMB is not needed: they are matched
 by their names and links): <code>nbinom2()</code> or <code>"nbinom2"</code> for <code>"nbinomial"</code>,
 <code>beta_family()</code> or <code>"beta_family"</code> for <code>"beta"</code>, <code>betabinomial()</code>,
-<code>ordbeta()</code>,
+<code>ordbeta()</code>, <code>tweedie()</code>, <code>"ziGamma"</code> for <code>"hurdle.Gamma"</code>,
 and <code>Gamma(link = "log")</code> for <code>"Gamma"</code> (whose link is the log); links other
 than those of the families of <code>pglmm()</code>, the other negative binomials of glmmTMB
 (<code>nbinom1</code>) and <code>MASS::negative.binomial(theta)</code> (whose <code>theta</code> is
@@ -402,7 +403,8 @@ families by them (its <code>weights</code>, which INLA describes as experimental
 in <code>glmmTMB()</code>: <code>zi = plogis(Z g)</code>, with <code>Z</code> the model matrix of <code>ziformula</code> (fixed
 effects only) and coefficients <code>g</code> estimated with the other parameters. Available for the
 families <code>"poisson"</code>, <code>"nbinomial"</code> and <code>"binomial"</code> (logit link), which then become <code>"zeroinflated.poisson"</code>,
-<code>"zeroinflated.nbinomial"</code> and <code>"zeroinflated.binomial"</code> (as <code>glmmTMB(family = poisson, ziformula = ~ x)</code>), and for these zero-inflated families. <code>NULL</code> (default): the family as
+<code>"zeroinflated.nbinomial"</code> and <code>"zeroinflated.binomial"</code> (as <code>glmmTMB(family = poisson, ziformula = ~ x)</code>), for these zero-inflated families, and for <code>"Gamma"</code>, which becomes <code>"hurdle.Gamma"</code>
+(<code>zi</code> is then the probability of zero, also with <code>bayes = TRUE</code> and any number of coefficients). <code>NULL</code> (default): the family as
 given (a constant <code>zi</code> for the zero-inflated families); <code>~1</code>: a constant <code>zi</code> (the
 zero-inflated family, also with <code>bayes = TRUE</code>); <code>~0</code>: no zero inflation (the count
 family). Formulas with covariates (or an offset, e.g. <code>~ 1 + offset(o)</code>, a known part of
@@ -521,7 +523,7 @@ nested (<code>nested</code>) and, for nested terms, whether each covariance matr
 <dt>family</dt>
 <dd><p>the family, as a character string: <code>"gaussian"</code>, <code>"binomial"</code>,
 <code>"poisson"</code>, <code>"nbinomial"</code>, <code>"Gamma"</code>, <code>"beta"</code>, <code>"ordbeta"</code>, <code>"betabinomial"</code>,
-<code>"zeroinflated.poisson"</code>, <code>"zeroinflated.nbinomial"</code> or
+<code>"ordinal"</code>, <code>"tweedie"</code>, <code>"hurdle.Gamma"</code>, <code>"zeroinflated.poisson"</code>, <code>"zeroinflated.nbinomial"</code> or
 <code>"zeroinflated.binomial"</code>; for binomial models with the probit or cloglog link, with the
 link as its attribute <code>"link"</code></p></dd>
 
@@ -533,7 +535,7 @@ It is <code><a href="https://rdrr.io/r/stats/sigma.html" class="external-link">s
 <code>getME(, "glmer.nb.theta")</code> of <code><a href="https://rdrr.io/pkg/lme4/man/glmer.nb.html" class="external-link">lme4::glmer.nb()</a></code> models.</p></dd>
 
 <dt>shape</dt>
-<dd><p>for Gamma models, the estimate of the shape parameter \(\nu\) (the
+<dd><p>for Gamma and hurdle Gamma models, the estimate of the shape parameter \(\nu\) (the
 variance is \(\mu^2 / \nu\)); <code>1 / sigma()^2</code> of <code>glmmTMB()</code> models
 with <code>family = Gamma(link = "log")</code>. For <code>bayes = TRUE</code>, its posterior summary,
 with the credible interval in <code>shape.ci</code>.</p></dd>
@@ -541,7 +543,18 @@ with the credible interval in <code>shape.ci</code>.</p></dd>
 <dt>phi</dt>
 <dd><p>for beta and beta-binomial models, the estimate of the precision parameter
 \(\phi\); <code><a href="https://rdrr.io/r/stats/sigma.html" class="external-link">sigma()</a></code> of <code>glmmTMB()</code> models. For <code>bayes = TRUE</code>, its
-posterior summary, with the credible interval in <code>phi.ci</code>. Also for ordered beta models.</p></dd>
+posterior summary, with the credible interval in <code>phi.ci</code>. Also for ordered beta models, and the
+dispersion parameter of Tweedie models.</p></dd>
+
+<dt>power</dt>
+<dd><p>for Tweedie models, the estimate of the power of the variance, between 1 and 2. For
+<code>bayes = TRUE</code>, its posterior summary, with the credible interval in <code>power.ci</code>.</p></dd>
+
+<dt>cutpoints, categories, cut.cov, cut.Bcov</dt>
+<dd><p>for ordinal models, the cutpoints between the
+categories (logit scale; the first one is 0) and the categories in order; with <code>bayes = FALSE</code>,
+the covariance matrix of the other cutpoints, and their covariances with the fixed effects; for
+<code>bayes = TRUE</code>, the cutpoints are posterior summaries, with credible intervals in <code>cutpoints.ci</code></p></dd>
 
 <dt>cutzero, cutone, cut.cov, cut.Bcov</dt>
 <dd><p>for ordered beta models, the cutpoints (logit scale), the
@@ -550,7 +563,8 @@ covariance matrix of those estimated, and their covariances with the fixed effec
 <code>cutone.ci</code></p></dd>
 
 <dt>zi</dt>
-<dd><p>for the zero-inflated families, the estimate of the probability of zero inflation
+<dd><p>for the zero-inflated families, the estimate of the probability of zero inflation, and for
+hurdle Gamma models, of the probability of zero
 (with <code>ziformula</code>, one for each observation).
 For <code>bayes = TRUE</code>, its posterior summary, with the credible interval in
 <code>zi.ci</code>.</p></dd>
@@ -1067,6 +1081,8 @@ Can functional traits account for phylogenetic signal in community composition?
 New Phytologist, 214(2), 607-618.</p>
 <p>Kubinec, R. 2023. Ordered beta regression: a parsimonious, well-fitting model for
 continuous data with lower and upper bounds. Political Analysis 31:519-536.</p>
+<p>Dunn, P. K. and G. K. Smyth. 2005. Series evaluation of Tweedie exponential dispersion
+model densities. Statistics and Computing 15:267-280.</p>
 <p>Li, D. and A. R. Ives. 2017. The statistical need to include
 phylogeny in trait-based analyses of community composition.
 Methods in Ecology and Evolution 8:1192-1199. <a href="https://doi.org/10.1111/2041-210X.12767" class="external-link">doi:10.1111/2041-210X.12767</a></p>

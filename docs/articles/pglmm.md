@@ -172,6 +172,13 @@ correlation. See the section “Correlated intercepts and slopes” of
 
 ### Families
 
+For help choosing a family, see [Choosing a model for ecological data
+with
+pglmm()](https://daijiang.github.io/phyr/articles/pglmm-choosing.md). It
+uses a simulated plant survey to check whether counts need zero
+inflation, and to analyze individual mass, total biomass with zeros, and
+abundance classes.
+
 The families of
 [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) (and
 [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md)),
@@ -192,6 +199,9 @@ packages fit only with the full covariance matrix of the observations).
 | `"betabinomial"` | overdispersed successes out of trials ([`cbind()`](https://rdrr.io/r/base/cbind.html), or proportions with `weights`) | logit | `phi` (precision) | Laplace | yes | `glmmTMB(family = betabinomial())` |
 | `"beta"` | proportions strictly between 0 and 1 (e.g. cover) | logit | `phi` (precision) | Laplace | yes | `glmmTMB(family = beta_family())` |
 | `"ordbeta"` | proportions with values of exactly 0 or 1 (e.g. cover with absences): ordered beta regression | logit | `phi` (precision), `cutzero` and `cutone` (cutpoints) | Laplace | yes | `glmmTMB(family = ordbeta())` |
+| `"ordinal"` | ordered categories (e.g. cover classes): an ordered factor, or whole numbers | logit of the cumulative probabilities | `cutpoints` (the first one is 0) | Laplace | yes | [`ordinal::clmm()`](https://rdrr.io/pkg/ordinal/man/clmm.html) |
+| `"tweedie"` | zeros and positive continuous values (e.g. biomass per plot) | log | `phi` and `power` (variance `phi * mu^power`, `1 < power < 2`) | Laplace | yes | `glmmTMB(family = tweedie())` |
+| `"hurdle.Gamma"` | zeros and positive continuous values, with a separate model of the zeros | log | `shape`, `zi` (probability of zero, or depending on covariates with `ziformula`) | Laplace | yes | `glmmTMB(family = ziGamma(link = "log"), ziformula = )` |
 | `"zeroinflated.poisson"` | counts with excess zeros | log | `zi` (probability of zero inflation: the same for all observations, or depending on covariates with `ziformula`) | Laplace | yes | `glmmTMB(family = poisson, ziformula = )` |
 | `"zeroinflated.nbinomial"` | overdispersed counts with excess zeros | log | `theta`, `zi` | Laplace | yes (constant `zi`) | `glmmTMB(family = nbinom2, ziformula = )` |
 | `"zeroinflated.binomial"` | successes out of trials (or 0/1) with excess zeros | logit | `zi` | Laplace | yes | `glmmTMB(family = binomial, ziformula = )` |
@@ -238,6 +248,24 @@ Notes:
   If the predictors can affect the presence and the cover where present
   in different ways, fit two models (`"binomial"` for the presence, and
   `"beta"` for the values above zero).
+- `"ordinal"` models have an intercept, and their first cutpoint is 0:
+  the thresholds of
+  [`ordinal::clmm()`](https://rdrr.io/pkg/ordinal/man/clmm.html) are
+  `fit$cutpoints` minus the intercept. Positive effects are towards the
+  higher categories. `predict(type = "prob")` gives the probability of
+  each category;
+  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
+  `predict(type = "response")` give the mean of the category numbers (1,
+  2, …).
+- `"tweedie"` or `"hurdle.Gamma"`? In Tweedie models, zeros are more
+  likely where the mean is small, with one set of effects for both. In
+  hurdle Gamma models, the effects in the formula are those of the
+  positive values only, and the probability of zero has its own
+  covariates (`ziformula`), without random effects. If species or sites
+  differ in their probabilities of zero, fit two models, `"binomial"`
+  for the presence and `"Gamma"` for the positive values, or a Tweedie
+  model. Models fitted to the same response can be compared with
+  [`AIC()`](https://rdrr.io/r/stats/AIC.html).
 - `family` also accepts the family objects and names of glmmTMB for
   these families
   (e.g. [`glmmTMB::nbinom2()`](https://rdrr.io/pkg/glmmTMB/man/nbinom2.html),

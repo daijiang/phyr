@@ -329,13 +329,14 @@ dense and the sparse code give the same fits (log-likelihoods within
 Most data sets are smaller. The table shows the time of phyr (seconds),
 and in parentheses how many times longer glmmTMB took (sdmTMB with the
 same mesh for the last two models; it has no zero-inflated families, for
-which only the time of phyr is given), as medians of 12 fits (6
-simulated data sets of 400 to 700 observations, ML and REML, one
-thread). The models are `(1 | sp) + (1 | site)`; the same with
-`(0 + x | sp)`; `(1 | sp__) + (1 | site)`; the same with
-`(1 | sp__@site)`; `(1 | sp) + (1 | year__)`;
-`(1 | sp) + (1 | sp@year__)`; `(1 | site__)` and `(1 | site__@year__)`,
-with 40 species (10 and 2 for the last two):
+which only the time of phyr is given; ordinal models are compared with
+[`ordinal::clmm()`](https://rdrr.io/pkg/ordinal/man/clmm.html), ML only,
+for the first model), as medians of 12 fits (6 simulated data sets of
+400 to 700 observations, ML and REML, one thread). The models are
+`(1 | sp) + (1 | site)`; the same with `(0 + x | sp)`;
+`(1 | sp__) + (1 | site)`; the same with `(1 | sp__@site)`;
+`(1 | sp) + (1 | year__)`; `(1 | sp) + (1 | sp@year__)`; `(1 | site__)`
+and `(1 | site__@year__)`, with 40 species (10 and 2 for the last two):
 
 | Family | no phylogeny | slopes | phylogeny | nested | years | years per species | space | space-time |
 |----|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -347,15 +348,21 @@ with 40 species (10 and 2 for the last two):
 | beta | 0.04 (4.3) | 0.05 (4.1) | 0.09 (2.2) | 0.35 (1.4) | 0.13 (2.2) | 0.17 (1.7) | 0.31 (3.1) | 0.48 (19) |
 | betabinomial | 0.03 (9.7) | 0.04 (9.8) | 0.12 (2.8) | 0.28 (2.6) | 0.13 (4.8) | 0.15 (4.5) | 0.23 (5.3) | 0.35 (24) |
 | ordbeta | 0.05 (3.7) | 0.06 (3.9) | 0.12 (1.9) | 0.36 (1.5) | 0.14 (2.2) | 0.18 (1.8) | 0.34 (3.8) | 0.45 (26) |
+| ordinal | 0.03 (15) | 0.03 | 0.09 | 0.20 | 0.11 | 0.15 | 0.24 | 0.35 |
+| tweedie | 0.04 (2.5) | 0.04 (2.9) | 0.13 (1.1) | 0.28 (1.6) | 0.14 (1.2) | 0.18 (1.2) | 0.24 (4.1) | 0.33 (28) |
+| hurdle.Gamma | 0.04 (1.5) | 0.05 (1.4) | 0.09 (0.8) | 0.31 (1.0) | 0.12 (0.7) | 0.18 (0.8) | 0.31 | 0.48 |
 | zeroinflated.poisson | 0.03 (1.8) | 0.04 (1.8) | 0.12 (0.7) | 0.28 (1.1) | 0.13 (0.7) | 0.14 (0.9) | 0.34 | 0.38 |
 | zeroinflated.nbinomial | 0.05 (2.2) | 0.06 (2.1) | 0.15 (1.2) | 0.36 (1.2) | 0.16 (1.4) | 0.20 (1.3) | 0.38 | 0.57 |
 
 phyr was slower only for some models with a phylogenetic term of 40
-species or a temporal term (by at most 0.05 seconds). Of the 912 pairs
-of fits, 902 had the same log-likelihood (within 1e-3) and the same
-estimates (slopes within 0.002 standard errors). In three, phyr had a
-higher log-likelihood (by 0.1 to 0.9). In six, the range of the spatial
-term was at the lower bound of phyr (twice the edges of the mesh, with a
+species or a temporal term (by at most 0.05 seconds). The ordinal,
+Tweedie and hurdle Gamma models were run later; in their 174 pairs of
+fits, one had a higher log-likelihood with phyr (by 0.2), and the others
+were the same. For the other families, of the 912 pairs of fits, 902 had
+the same log-likelihood (within 1e-3) and the same estimates (slopes
+within 0.002 standard errors). In three, phyr had a higher
+log-likelihood (by 0.1 to 0.9). In six, the range of the spatial term
+was at the lower bound of phyr (twice the edges of the mesh, with a
 warning; sdmTMB has no bound), with log-likelihoods up to 0.6 lower, and
 in one the correlation between years was at its upper bound (0.002
 lower).
@@ -391,20 +398,24 @@ fit_bayes <- pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d,
 | beta                   | 1.85 / 6.13 | 6.45 / 17.5 | 15.4 / 37.5 |             |
 | betabinomial           | 1.03 / 5.90 | 4.05 / 15.1 | 10.4 / 31.9 |             |
 | ordbeta                | 1.76 / 8.82 | 6.69 / 23.3 | 14.5 / 52.5 |             |
+| ordinal                | 1.13 / 11.0 | 3.52 / 28.1 | 8.98 / 78.2 |             |
+| tweedie                | 1.29 / 6.07 | 3.92 / 12.5 | 9.27 / 28.8 |             |
+| hurdle.Gamma           | 1.87 / 6.66 | 5.41 / 17.6 | 12.8 / 35.9 |             |
 | zeroinflated.poisson   | 1.30 / 5.86 | 3.57 / 17.1 | 12.4 / 40.9 |  22.9 / 110 |
 | zeroinflated.nbinomial | 1.73 / 6.55 | 5.07 / 20.6 | 11.8 / 52.3 |             |
 | zeroinflated.binomial  | 1.12 / 6.44 | 3.68 / 21.9 | 9.19 / 42.8 |             |
 
 Time (seconds, REML / `bayes = TRUE`) for species × sites (5000 to
-100,000 observations). `bayes = TRUE` took 2 to 6 times as long (18 to
-30 times for gaussian models with up to 1000 species, whose REML fits
-with complete data need no factorizations), and the ratio did not
-decrease with the size of the data. The estimates were similar: the
-slopes agreed within 0.02, and the nested variances within 7%. The
-posterior means of the phylogenetic and site variances were within 13%
-of the REML estimates (most site variances were larger, as their
-posteriors are skewed to the right) in 33 of the 38 data sets; in the
-other five (gaussian, Gamma and beta-binomial models), one of them
+100,000 observations). `bayes = TRUE` took 2 to 6 times as long (8 to 10
+times for ordinal models, whose observations are two binary data for
+INLA, and 18 to 30 times for gaussian models with up to 1000 species,
+whose REML fits with complete data need no factorizations), and the
+ratio did not decrease with the size of the data. The estimates were
+similar: the slopes agreed within 0.02, and the nested variances within
+7%. The posterior means of the phylogenetic and site variances were
+within 13% of the REML estimates (most site variances were larger, as
+their posteriors are skewed to the right) in 33 of the 38 data sets; in
+the other five (gaussian, Gamma and beta-binomial models), one of them
 differed by 13 to 41%, in either direction.
 
 With `repulsion = TRUE` and 500 species at 30 sites, REML took 3.5 to

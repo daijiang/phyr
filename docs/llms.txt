@@ -81,12 +81,15 @@ The phyr package has four groups of functions:
     Bayesian model fitting framework based on INLA.
     - Gaussian, binomial (logit, probit and cloglog links), poisson,
       negative binomial (`"nbinomial"`), Gamma, beta, ordered beta,
-      beta-binomial, and zero-inflated poisson, negative binomial and
-      binomial families, with maximum likelihood (the Laplace
-      approximation for the non-gaussian families) or with INLA
-      (`bayes = TRUE`); the maximum likelihood estimates are those of
-      [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html) and
-      `glmmTMB()` (see the table of families in the vignette [“Usage of
+      beta-binomial, ordinal (cumulative logit), Tweedie, hurdle Gamma,
+      and zero-inflated poisson, negative binomial and binomial
+      families, with maximum likelihood (the Laplace approximation for
+      the non-gaussian families) or with INLA (`bayes = TRUE`); the
+      maximum likelihood estimates are those of
+      [`lme4::glmer()`](https://rdrr.io/pkg/lme4/man/glmer.html),
+      `glmmTMB()` and
+      [`ordinal::clmm()`](https://rdrr.io/pkg/ordinal/man/clmm.html)
+      (see the table of families in the vignette [“Usage of
       pglmm()”](https://daijiang.github.io/phyr/articles/pglmm.html)).
     - Random terms that follow phylogenies (one or two, also nested in
       sites), autocorrelation in space
@@ -737,6 +740,8 @@ Example data sets used in the package
 ### Phylogenetic generalized linear mixed models
 
 - [Usage of pglmm()](https://daijiang.github.io/phyr/articles/pglmm.md):
+- [Choosing a model for ecological data with
+  pglmm()](https://daijiang.github.io/phyr/articles/pglmm-choosing.md):
 - [Phylogenetic, spatial and temporal models with
   pglmm()](https://daijiang.github.io/phyr/articles/pglmm-space-time.md):
 - [pglmm example with empirical

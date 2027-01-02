@@ -30,9 +30,11 @@ A data frame with one row per draw and one column per parameter, with
 the names of [`confint()`](https://rdrr.io/r/stats/confint.html): the
 fixed effects, the variances of the random terms (and `residual`), and
 if the model has them, ranges, `rho` and correlations of random terms,
-the dispersion parameter (`theta`, `shape` or `phi`), the cutpoints
-`cutzero` and `cutone` of ordered beta models, and the probability of
-zero inflation `zi` (or the coefficients of `ziformula`, `zi~...`). Use
+the dispersion parameter (`theta`, `shape` or `phi`), the `power` of
+Tweedie models, the cutpoints `cutzero` and `cutone` of ordered beta
+models and those of ordinal models (e.g. `low|medium`, without the first
+one, 0), and the probability of zero inflation `zi` (or the coefficients
+of `ziformula`, `zi~...`). Use
 [`set.seed()`](https://rdrr.io/r/base/Random.html) for reproducible
 draws.
 
@@ -80,6 +82,6 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   quantile(draws[["1|sp__"]] / (draws[["1|sp"]] + draws[["1|sp__"]]), c(0.025, 0.5, 0.975))
 }
 #>       2.5%        50%      97.5% 
-#> 0.04083285 0.80039422 0.99848442 
+#> 0.02032916 0.81465680 0.99853268 
 # }
 ```

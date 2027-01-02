@@ -3,6 +3,8 @@
 ### Phylogenetic generalized linear mixed models
 
 - [Usage of pglmm()](https://daijiang.github.io/phyr/articles/pglmm.md):
+- [Choosing a model for ecological data with
+  pglmm()](https://daijiang.github.io/phyr/articles/pglmm-choosing.md):
 - [Phylogenetic, spatial and temporal models with
   pglmm()](https://daijiang.github.io/phyr/articles/pglmm-space-time.md):
 - [pglmm example with empirical

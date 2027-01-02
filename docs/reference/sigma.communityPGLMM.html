@@ -7,19 +7,21 @@
   };
 </script><script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no"><link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet"><script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet"><link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet"><script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Residual standard deviation and deviance of a communityPGLMM model — sigma.communityPGLMM"><meta name="description" content="sigma() gives the residual standard deviation of gaussian models, as
 lme4::sigma(): the square root of s2resid (the posterior summary for
-bayes = TRUE). For Gamma models it is the square root of the dispersion
+bayes = TRUE). For Gamma and hurdle Gamma models it is the square root of the dispersion
 (1 / shape, as sigma() of lme4::glmer() and glmmTMB). As sigma() of
 glmmTMB, it is the dispersion parameter theta of negative binomial models
-(also zero-inflated ones) and the precision parameter phi of beta, ordered beta
-and beta-binomial models; 1 for binomial and poisson models and their
+(also zero-inflated ones), the precision parameter phi of beta, ordered beta
+and beta-binomial models, and the dispersion phi of Tweedie models (whose
+variance is phi * mu^power); 1 for binomial, ordinal and poisson models and the
 zero-inflated versions (no dispersion parameter).
 The probability of zero inflation zi is not part of sigma()."><meta property="og:description" content="sigma() gives the residual standard deviation of gaussian models, as
 lme4::sigma(): the square root of s2resid (the posterior summary for
-bayes = TRUE). For Gamma models it is the square root of the dispersion
+bayes = TRUE). For Gamma and hurdle Gamma models it is the square root of the dispersion
 (1 / shape, as sigma() of lme4::glmer() and glmmTMB). As sigma() of
 glmmTMB, it is the dispersion parameter theta of negative binomial models
-(also zero-inflated ones) and the precision parameter phi of beta, ordered beta
-and beta-binomial models; 1 for binomial and poisson models and their
+(also zero-inflated ones), the precision parameter phi of beta, ordered beta
+and beta-binomial models, and the dispersion phi of Tweedie models (whose
+variance is phi * mu^power); 1 for binomial, ordinal and poisson models and the
 zero-inflated versions (no dispersion parameter).
 The probability of zero inflation zi is not part of sigma()."><meta property="og:image" content="https://daijiang.github.io/phyr/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -41,6 +43,7 @@ The probability of zero inflation zi is not part of sigma()."><meta property="og
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-choosing.html">Choosing a model for ecological data with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
@@ -67,11 +70,12 @@ The probability of zero inflation zi is not part of sigma()."><meta property="og
     <div class="ref-description section level2">
     <p><code><a href="https://rdrr.io/r/stats/sigma.html" class="external-link">sigma()</a></code> gives the residual standard deviation of gaussian models, as
 <code><a href="https://rdrr.io/pkg/lme4/man/sigma.html" class="external-link">lme4::sigma()</a></code>: the square root of <code>s2resid</code> (the posterior summary for
-<code>bayes = TRUE</code>). For Gamma models it is the square root of the dispersion
+<code>bayes = TRUE</code>). For Gamma and hurdle Gamma models it is the square root of the dispersion
 (<code>1 / shape</code>, as <code><a href="https://rdrr.io/r/stats/sigma.html" class="external-link">sigma()</a></code> of <code><a href="https://rdrr.io/pkg/lme4/man/glmer.html" class="external-link">lme4::glmer()</a></code> and <code>glmmTMB</code>). As <code><a href="https://rdrr.io/r/stats/sigma.html" class="external-link">sigma()</a></code> of
 <code>glmmTMB</code>, it is the dispersion parameter <code>theta</code> of negative binomial models
-(also zero-inflated ones) and the precision parameter <code>phi</code> of beta, ordered beta
-and beta-binomial models; 1 for binomial and poisson models and their
+(also zero-inflated ones), the precision parameter <code>phi</code> of beta, ordered beta
+and beta-binomial models, and the dispersion <code>phi</code> of Tweedie models (whose
+variance is <code>phi * mu^power</code>); 1 for binomial, ordinal and poisson models and the
 zero-inflated versions (no dispersion parameter).
 The probability of zero inflation <code>zi</code> is not part of <code><a href="https://rdrr.io/r/stats/sigma.html" class="external-link">sigma()</a></code>.</p>
     </div>

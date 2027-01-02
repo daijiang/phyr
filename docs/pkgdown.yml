@@ -3,13 +3,14 @@ pkgdown: 2.2.0
 pkgdown_sha: ~
 articles:
   benchmarks: benchmarks.html
+  pglmm-choosing: pglmm-choosing.html
   pglmm-space-time: pglmm-space-time.html
   pglmm: pglmm.html
   phylo-diversity: phylo-diversity.html
   phyr_example_empirical: phyr_example_empirical.html
   plot-re: plot-re.html
   trait-models: trait-models.html
-last_built: 2027-01-02T04:08Z
+last_built: 2027-01-02T14:04Z
 urls:
   reference: https://daijiang.github.io/phyr/reference
   article: https://daijiang.github.io/phyr/articles

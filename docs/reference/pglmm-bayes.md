@@ -147,6 +147,10 @@ Ordered beta models (`"ordbeta"`) also use it, unless `ML.init` or
 `s2.init` is given: INLA then needs about half of the evaluations or
 fewer, with the same results.
 
+Tweedie models (`"tweedie"`) always use it, as the posterior of the
+dispersion and the power comes from that fit (see
+[pglmm-families](https://daijiang.github.io/phyr/reference/pglmm-families.md)).
+
 ## Phylogenetic terms in INLA (`sparse_method`)
 
 With `sparse = TRUE` and `bayes = TRUE`, how the phylogenetic terms are
@@ -229,18 +233,18 @@ if (requireNamespace("INLA", quietly = TRUE)) {
 #> 
 #> Random effects:
 #>        Variance Std.Dev  lower.CI upper.CI
-#> 1|sp    0.01080  0.1039 0.0001216  0.05904
-#> 1|sp__  0.02221  0.1490 0.0002633  0.12755
-#> 1|site  0.24445  0.4944 0.0642890  0.67668
-#> 1|obs   0.02619  0.1618 0.0004278  0.12290
+#> 1|sp    0.01082  0.1040 0.0001219  0.05919
+#> 1|sp__  0.02221  0.1490 0.0002631  0.12746
+#> 1|site  0.24442  0.4944 0.0643953  0.67648
+#> 1|obs   0.02618  0.1618 0.0004220  0.12297
 #> (1|obs: observation-level term for overdispersion, added by add.obs.re = TRUE)
 #> 
 #> Number of observations: 160; groups: sp, 20; site, 8
 #> 
 #> Fixed effects:
 #>               Value Std.Error lower.CI upper.CI
-#> (Intercept) 0.43976   0.20865  0.01219  0.84914
-#> x           0.40606   0.06294  0.28240  0.52940
+#> (Intercept) 0.43971   0.20867  0.01213  0.84915
+#> x           0.40606   0.06295  0.28239  0.52941
 #> 
 # }
 ```

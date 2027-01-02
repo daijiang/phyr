@@ -27,6 +27,7 @@ models work with these packages, with bayes = FALSE and bayes = TRUE."><meta pro
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/pglmm.html">Usage of pglmm()</a></li>
+    <li><a class="dropdown-item" href="../articles/pglmm-choosing.html">Choosing a model for ecological data with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/pglmm-space-time.html">Phylogenetic, spatial and temporal models with pglmm()</a></li>
     <li><a class="dropdown-item" href="../articles/phyr_example_empirical.html">pglmm example with empirical data</a></li>
     <li><a class="dropdown-item" href="../articles/plot-re.html">Plotting the random terms of pglmm() models</a></li>
@@ -89,7 +90,12 @@ before using it with <code><a href="pglmm.html">pglmm()</a></code> models. For z
 standard errors include the uncertainty of the coefficients of zero inflation (named <code>zi~x</code>, as in
 <code><a href="https://rdrr.io/r/stats/confint.html" class="external-link">confint()</a></code>), and for ordered beta models, that of the cutpoints. emmeans (<code>type = "response"</code>)
 gives the mean <code>mu</code> of the beta distribution of ordered beta models, not the mean of the response with
-its values of 0 and 1, which marginaleffects, ggeffects and <code>predict(type = "response")</code> give.</p>
+its values of 0 and 1, which marginaleffects, ggeffects and <code>predict(type = "response")</code> give.
+For ordinal models, emmeans and effects use the linear predictor (the latent scale of the cumulative logit model), and
+marginaleffects and ggeffects the mean category number, or with <code>type = "prob"</code> in marginaleffects
+(e.g. <code>avg_slopes(fit, variables = "x", type = "prob", re.form = NA)</code>), the probability of each category.
+For hurdle Gamma models, emmeans and effects give the mean of the positive values, and
+marginaleffects the mean with the zeros.</p>
 <p>Other packages that work with these models, through <code><a href="https://rdrr.io/r/stats/coef.html" class="external-link">coef()</a></code>, <code><a href="https://rdrr.io/r/stats/vcov.html" class="external-link">vcov()</a></code>,
 <code><a href="https://rdrr.io/r/stats/terms.html" class="external-link">terms()</a></code>, <code><a href="https://rdrr.io/r/stats/model.matrix.html" class="external-link">model.matrix()</a></code>, <code><a href="https://rdrr.io/r/stats/logLik.html" class="external-link">logLik()</a></code>, <code><a href="https://rdrr.io/r/stats/nobs.html" class="external-link">nobs()</a></code> and <code><a href="https://rdrr.io/r/stats/update.html" class="external-link">update()</a></code>: Wald tests
 of the terms with <code><a href="https://rdrr.io/pkg/car/man/Anova.html" class="external-link">car::Anova()</a></code> and of linear hypotheses with

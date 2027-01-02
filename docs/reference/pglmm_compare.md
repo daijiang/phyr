@@ -80,7 +80,8 @@ weights(object, ...)
 
   Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
   "nbinomial" (negative binomial), "Gamma", "beta", "ordbeta",
-  "betabinomial", "zeroinflated.poisson", "zeroinflated.nbinomial" or
+  "betabinomial", "ordinal", "tweedie", "hurdle.Gamma",
+  "zeroinflated.poisson", "zeroinflated.nbinomial" or
   "zeroinflated.binomial" for Generalized Linear Mixed Models, as a
   character string or a family object (e.g. `binomial(link = "probit")`,
   or
@@ -719,7 +720,7 @@ ape::binaryPGLMM(Y ~ X1, phy = phy, data = sim.dat)
 #> 
 #> 
 #> Call:Y ~ X1
-#> <environment: 0x79661c9930>
+#> <environment: 0x77aff1e2e0>
 #> 
 #> Random effect (phylogenetic signal s2):
 #>       s2       Pr

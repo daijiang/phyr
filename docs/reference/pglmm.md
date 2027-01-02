@@ -145,22 +145,25 @@ pglmm(
 - family:
 
   Either "gaussian" for a Linear Mixed Model, or "binomial", "poisson",
-  "nbinomial", "Gamma", "betabinomial", "beta", "ordbeta",
-  "zeroinflated.poisson", "zeroinflated.nbinomial" or
-  "zeroinflated.binomial" for Generalized Linear Mixed Models. "family"
-  should be specified as a character string (i.e., quoted), or as a
-  family object (e.g. `binomial(link = "cloglog")`). The family objects
-  and names of glmmTMB for these families are also accepted (glmmTMB is
-  not needed: they are matched by their names and links): `nbinom2()` or
-  `"nbinom2"` for `"nbinomial"`, `beta_family()` or `"beta_family"` for
-  `"beta"`, `betabinomial()`, `ordbeta()`, and `Gamma(link = "log")` for
-  `"Gamma"` (whose link is the log); links other than those of the
-  families of `pglmm()`, the other negative binomials of glmmTMB
-  (`nbinom1`) and `MASS::negative.binomial(theta)` (whose `theta` is
-  fixed; that of `"nbinomial"` is estimated) are errors. For binomial
-  and Poisson data, we use the canonical logit and log link functions,
-  respectively, by default; binomial models can also have the probit or
-  the complementary log-log link, with
+  "nbinomial", "Gamma", "betabinomial", "beta", "ordbeta", "ordinal",
+  "tweedie", "hurdle.Gamma", "zeroinflated.poisson",
+  "zeroinflated.nbinomial" or "zeroinflated.binomial" for Generalized
+  Linear Mixed Models (see
+  [pglmm-families](https://daijiang.github.io/phyr/reference/pglmm-families.md)).
+  "family" should be specified as a character string (i.e., quoted), or
+  as a family object (e.g. `binomial(link = "cloglog")`). The family
+  objects and names of glmmTMB for these families are also accepted
+  (glmmTMB is not needed: they are matched by their names and links):
+  `nbinom2()` or `"nbinom2"` for `"nbinomial"`, `beta_family()` or
+  `"beta_family"` for `"beta"`, `betabinomial()`, `ordbeta()`,
+  `tweedie()`, `"ziGamma"` for `"hurdle.Gamma"`, and
+  `Gamma(link = "log")` for `"Gamma"` (whose link is the log); links
+  other than those of the families of `pglmm()`, the other negative
+  binomials of glmmTMB (`nbinom1`) and `MASS::negative.binomial(theta)`
+  (whose `theta` is fixed; that of `"nbinomial"` is estimated) are
+  errors. For binomial and Poisson data, we use the canonical logit and
+  log link functions, respectively, by default; binomial models can also
+  have the probit or the complementary log-log link, with
   `family = binomial(link = "probit")` or `binomial(link = "cloglog")`
   (with `bayes = FALSE` and `method = "Laplace"`, or with
   `bayes = TRUE`). The cloglog link is the usual one for
@@ -419,10 +422,12 @@ pglmm(
   `"nbinomial"` and `"binomial"` (logit link), which then become
   `"zeroinflated.poisson"`, `"zeroinflated.nbinomial"` and
   `"zeroinflated.binomial"` (as
-  `glmmTMB(family = poisson, ziformula = ~ x)`), and for these
-  zero-inflated families. `NULL` (default): the family as given (a
-  constant `zi` for the zero-inflated families); `~1`: a constant `zi`
-  (the zero-inflated family, also with `bayes = TRUE`); `~0`: no zero
+  `glmmTMB(family = poisson, ziformula = ~ x)`), for these zero-inflated
+  families, and for `"Gamma"`, which becomes `"hurdle.Gamma"` (`zi` is
+  then the probability of zero, also with `bayes = TRUE` and any number
+  of coefficients). `NULL` (default): the family as given (a constant
+  `zi` for the zero-inflated families); `~1`: a constant `zi` (the
+  zero-inflated family, also with `bayes = TRUE`); `~0`: no zero
   inflation (the count family). Formulas with covariates (or an offset,
   e.g. `~ 1 + offset(o)`, a known part of the logit of `zi`, as in
   `glmmTMB`) are available with `bayes = TRUE` for the poisson and
@@ -590,8 +595,9 @@ An object (list) of class `communityPGLMM` with the following elements:
 
   the family, as a character string: `"gaussian"`, `"binomial"`,
   `"poisson"`, `"nbinomial"`, `"Gamma"`, `"beta"`, `"ordbeta"`,
-  `"betabinomial"`, `"zeroinflated.poisson"`, `"zeroinflated.nbinomial"`
-  or `"zeroinflated.binomial"`; for binomial models with the probit or
+  `"betabinomial"`, `"ordinal"`, `"tweedie"`, `"hurdle.Gamma"`,
+  `"zeroinflated.poisson"`, `"zeroinflated.nbinomial"` or
+  `"zeroinflated.binomial"`; for binomial models with the probit or
   cloglog link, with the link as its attribute `"link"`
 
 - theta:
@@ -607,17 +613,33 @@ An object (list) of class `communityPGLMM` with the following elements:
 
 - shape:
 
-  for Gamma models, the estimate of the shape parameter \\\nu\\ (the
-  variance is \\\mu^2 / \nu\\); `1 / sigma()^2` of `glmmTMB()` models
-  with `family = Gamma(link = "log")`. For `bayes = TRUE`, its posterior
-  summary, with the credible interval in `shape.ci`.
+  for Gamma and hurdle Gamma models, the estimate of the shape parameter
+  \\\nu\\ (the variance is \\\mu^2 / \nu\\); `1 / sigma()^2` of
+  `glmmTMB()` models with `family = Gamma(link = "log")`. For
+  `bayes = TRUE`, its posterior summary, with the credible interval in
+  `shape.ci`.
 
 - phi:
 
   for beta and beta-binomial models, the estimate of the precision
   parameter \\\phi\\; [`sigma()`](https://rdrr.io/r/stats/sigma.html) of
   `glmmTMB()` models. For `bayes = TRUE`, its posterior summary, with
-  the credible interval in `phi.ci`. Also for ordered beta models.
+  the credible interval in `phi.ci`. Also for ordered beta models, and
+  the dispersion parameter of Tweedie models.
+
+- power:
+
+  for Tweedie models, the estimate of the power of the variance, between
+  1 and 2. For `bayes = TRUE`, its posterior summary, with the credible
+  interval in `power.ci`.
+
+- cutpoints, categories, cut.cov, cut.Bcov:
+
+  for ordinal models, the cutpoints between the categories (logit scale;
+  the first one is 0) and the categories in order; with `bayes = FALSE`,
+  the covariance matrix of the other cutpoints, and their covariances
+  with the fixed effects; for `bayes = TRUE`, the cutpoints are
+  posterior summaries, with credible intervals in `cutpoints.ci`
 
 - cutzero, cutone, cut.cov, cut.Bcov:
 
@@ -629,9 +651,9 @@ An object (list) of class `communityPGLMM` with the following elements:
 - zi:
 
   for the zero-inflated families, the estimate of the probability of
-  zero inflation (with `ziformula`, one for each observation). For
-  `bayes = TRUE`, its posterior summary, with the credible interval in
-  `zi.ci`.
+  zero inflation, and for hurdle Gamma models, of the probability of
+  zero (with `ziformula`, one for each observation). For `bayes = TRUE`,
+  its posterior summary, with the credible interval in `zi.ci`.
 
 - zi.coef, zi.cov, zi.se, ziformula:
 
@@ -1317,6 +1339,10 @@ for phylogenetic signal in community composition? New Phytologist,
 Kubinec, R. 2023. Ordered beta regression: a parsimonious, well-fitting
 model for continuous data with lower and upper bounds. Political
 Analysis 31:519-536.
+
+Dunn, P. K. and G. K. Smyth. 2005. Series evaluation of Tweedie
+exponential dispersion model densities. Statistics and Computing
+15:267-280.
 
 Li, D. and A. R. Ives. 2017. The statistical need to include phylogeny
 in trait-based analyses of community composition. Methods in Ecology and

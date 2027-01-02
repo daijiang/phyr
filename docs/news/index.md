@@ -81,6 +81,28 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   [`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) models
   with other packages.
 
+### New families
+
+- `"ordinal"`: cumulative logit models for ordered categories
+  (e.g. cover classes), with the same estimates as
+  [`ordinal::clmm()`](https://rdrr.io/pkg/ordinal/man/clmm.html), and
+  any number of categories with `bayes = TRUE`. `predict(type = "prob")`
+  gives the probability of each category, with standard errors and
+  intervals, and `marginaleffects` has `type = "prob"` too.
+- `"tweedie"`: for responses with zeros and positive continuous values
+  (e.g. biomass per plot), with the same estimates as
+  `glmmTMB(family = tweedie())`. The `power` of the variance is
+  estimated.
+- `"hurdle.Gamma"`: for the same responses, with a separate model of the
+  zeros, which can depend on covariates (`ziformula`; also
+  `family = "Gamma"` with a `ziformula`), as
+  `glmmTMB(family = ziGamma(link = "log"), ziformula = )`.
+- The three families work with `bayes = FALSE` and `bayes = TRUE`, all
+  the random terms,
+  [`pglmm_compare()`](https://daijiang.github.io/phyr/reference/pglmm_compare.md),
+  and the methods of the other families. See
+  [`` ?`pglmm-families` ``](https://daijiang.github.io/phyr/reference/pglmm-families.md).
+
 ### Fixes of issues on GitHub
 
 - [`rr2::R2_resid()`](https://rdrr.io/pkg/rr2/man/R2_resid.html) of

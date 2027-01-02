@@ -100,6 +100,67 @@ the response has only 0s or only 1s besides the values in between, the
 other cutpoint is infinite, and the one estimated has a prior with mean
 0 and standard deviation 5.
 
+"ordinal" is the cumulative logit (proportional odds) model for ordered
+categories, such as cover classes, condition scores or "rare" \<
+"common" \< "abundant", as
+[`ordinal::clmm()`](https://rdrr.io/pkg/ordinal/man/clmm.html). The
+response is an ordered factor, or whole numbers; levels without
+observations are dropped. With the linear predictor \\\eta\\ and the
+cutpoints \\c_1 \< c_2 \< \ldots\\, \\P(y \le k) = logit^{-1}(c_k -
+\eta)\\: positive effects are towards the higher categories, and
+\\\exp(\beta)\\ is the odds ratio of being above any cutpoint. The first
+cutpoint is 0 and the model has an intercept, which is \\logit(P(y \>
+1))\\ with the covariates and random effects at 0 (as in MCMCglmm); the
+thresholds of `clmm()`, which has no intercept, are the cutpoints minus
+the intercept. The element `cutpoints` of the fitted model has the
+cutpoints. With two categories, it is the binomial model.
+`predict(type = "prob")` gives the probability of each category, and
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
+`predict(type = "response")` the mean of the category numbers 1, 2, ...,
+which depends on equal distances between them. With `bayes = FALSE`,
+only with `method = "Laplace"`; with `bayes = TRUE`, INLA fits the same
+likelihood as a regression of binary data (its likelihood "pom" has no
+intercept and at most 10 categories), with normal priors of the
+cutpoints, with a standard deviation of 10 around their values without
+covariates.
+
+"tweedie" is the Tweedie distribution (compound poisson-gamma) for
+responses that are positive and continuous, or exactly zero, such as the
+biomass of a plot: the sum of a poisson number of gamma variables. It
+has the log link, the mean \\\mu\\ and the variance \\\phi \mu^p\\ given
+the random effects (as `glmmTMB(family = tweedie())`). The dispersion
+\\\phi\\ and the power \\p\\, between 1 and 2, are estimated with the
+other parameters (elements `phi` and `power` of the fitted model). The
+probability of zero is \\\exp(-\mu^{2 - p} / (\phi (2 - p)))\\: zeros
+are more likely where the mean is small; if the zeros have other causes,
+use "hurdle.Gamma". With `bayes = FALSE`, only with
+`method = "Laplace"`; with `bayes = TRUE`, with the tweedie likelihood
+of INLA, with \\\phi\\ and \\p\\ fixed at their posterior mode: with
+both free, numerical errors made the credible intervals of the variances
+of large data several times too narrow. Their posterior is a normal
+approximation on the scales \\\log(\phi)\\ and logit of \\p - 1\\, from
+the maximum likelihood fit and the normal priors with means of 0 and
+standard deviations of 10 and 1.5; its uncertainty is not in the
+intervals of the other parameters, which depend little on it.
+
+"hurdle.Gamma" is for the same responses, with separate models of the
+zeros and of the positive values: \\y = 0\\ with the probability `zi`,
+and from the "Gamma" distribution with mean \\\mu\\ (log link) and the
+parameter `shape` otherwise, as
+`glmmTMB(family = ziGamma(link = "log"), ziformula = ~1)`. `zi` is the
+same for all observations, or depends on the covariates of `ziformula`
+(fixed effects only). The fixed and random effects of `formula` are
+those of the positive values: for random effects of the zeros, fit two
+models, "binomial" for the presence and "Gamma" for the positive values.
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
+`predict(type = "response")` give the mean of \\y\\, \\(1 - zi) \mu\\,
+and `predict(type = "conditional")` gives \\\mu\\. With `bayes = FALSE`,
+only with `method = "Laplace"`; with `bayes = TRUE`, INLA fits the two
+parts separately, as they have no common parameters, with the priors of
+"Gamma" and those of `zi` of the zero-inflated families (the element
+`inla.model` is the fit of the positive values, and its element `hurdle`
+has that of the zeros).
+
 "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and
 negative binomial distributions with zero inflation: \\y = 0\\ with the
 probability `zi`, and from the count distribution with mean \\\mu\\ (log
