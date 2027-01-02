@@ -40,63 +40,6 @@
 # precision matrix instead: there, the phylogeny of a term with repulsion is a
 # field over the branches with a stiff penalty (phylo_repulsion_kirchhoff()).
 
-# Everything that does not depend on theta, for the profiled likelihood.
-# Terms with repulsion have auxiliary variables (see pglmm_sparse_terms()):
-# the matrix factorized is then K = [M0, C; C', -B], with M = M0 + C B^-1 C'
-# the Schur complement of -B. K is symmetric indefinite but quasi-definite
-# (M0 and B are positive definite for all theta), so its LDL' factorization
-# exists for any ordering; the top block of K^-1 is M^-1, and
-# log|M| = log|det K| - log|B|.
-#
-# With weights = TRUE (binomial and poisson models), the values of
-# A = Z' diag(w) Z on the pattern of M are wmap %*% w: each row of Z has at
-# most one non-zero value for each term, so the map is built from the pairs of
-# terms, without forming Z' diag(w) Z for each value of the weights w.
-# Linear map A of the columns of X used for the computations, Xs = X A: the
-# columns other than the intercept are centred (when X has an intercept, or
-# when some of its columns of 0 and 1 add up to one, as those of the factor g in
-# ~ 0 + g + x) and scaled to a standard deviation of one (those not centred: to
-# a root mean square of one). The normal equations square the condition number of X, so
-# that covariates with a large mean (e.g. years, or coordinates in metres) give
-# inaccurate or singular X' V^-1 X otherwise. The coefficients of X are A b,
-# with b those of Xs, and log|X' V^-1 X| = log|Xs' V^-1 Xs| - 2 log|det A|.
-# Returns A, logdetA (log|det A|) and ones (the coefficients that make a
-# constant of one, X %*% ones = 1; NULL if none).
-pglmm_x_cond <- function(X) {
-  p <- ncol(X)
-  A <- diag(p)
-  if (p == 0 || nrow(X) < 2) return(list(A = A, logdetA = 0, ones = NULL))
-  ones <- pglmm_x_ones(X)
-  intercept.col <- if (sum(ones != 0) == 1) which(ones != 0)
-  logdetA <- 0
-  for (j in setdiff(seq_len(p), intercept.col)) {
-    x <- X[, j]
-    # (the columns that add up to one are not centred)
-    center <- if (is.null(ones) || ones[j] != 0) 0 else mean(x)
-    sd.x <- sqrt(mean((x - center)^2))
-    if (!is.finite(sd.x) || sd.x <= 0) next
-    A[j, j] <- 1 / sd.x
-    if (center != 0) A[, j] <- A[, j] - ones * center / sd.x
-    logdetA <- logdetA - log(sd.x)
-  }
-  list(A = A, logdetA = logdetA, ones = ones)
-}
-
-# The coefficients with which the columns of X make a constant of one (NULL if
-# none): the intercept, or columns of 0 and 1
-pglmm_x_ones <- function(X) {
-  ones <- numeric(ncol(X))
-  constant <- which(apply(X, 2, function(x) all(x == 1)))
-  if (length(constant)) return(replace(ones, constant[1], 1))
-  binary <- which(apply(X, 2, function(x) all(x == 0 | x == 1)))
-  if (!length(binary)) return(NULL)
-  B <- X[, binary, drop = FALSE]
-  coefs <- qr.coef(qr(B), rep(1, nrow(X)))
-  coefs[is.na(coefs) | abs(coefs) < 1e-10] <- 0
-  if (max(abs(B %*% coefs - 1)) > 1e-10) return(NULL)
-  replace(ones, binary, coefs)
-}
-
 # Coefficients of X from those (bs) of the centred and scaled Xs and response
 # of pglmm_sparse_setup() (identity for setup without them, e.g. of models
 # fitted with earlier versions)
@@ -109,13 +52,6 @@ pglmm_sparse_B <- function(setup, bs) {
     B[setup$xint] <- B[setup$xint] + setup$yc
   }
   B
-}
-
-# The element B.cov.scaled of fitted models: the covariance matrix cov of the
-# coefficients of X A, and for zero-inflated models, their covariances with the
-# coefficients of zero inflation (zi)
-pglmm_scaled_bcov <- function(A, cov, zi = NULL) {
-  c(list(A = unname(as.matrix(A)), cov = unname(as.matrix(cov))), if (!is.null(zi)) list(zi = unname(as.matrix(zi))))
 }
 
 # Cross products of [Xs y] (centred and scaled as in pglmm_sparse_setup())
@@ -134,6 +70,18 @@ pglmm_sparse_set_y <- function(setup, X, y) {
   setup
 }
 
+# Everything that does not depend on theta, for the profiled likelihood.
+# Terms with repulsion have auxiliary variables (see pglmm_sparse_terms()):
+# the matrix factorized is then K = [M0, C; C', -B], with M = M0 + C B^-1 C'
+# the Schur complement of -B. K is symmetric indefinite but quasi-definite
+# (M0 and B are positive definite for all theta), so its LDL' factorization
+# exists for any ordering; the top block of K^-1 is M^-1, and
+# log|M| = log|det K| - log|B|.
+#
+# With weights = TRUE (binomial and poisson models), the values of
+# A = Z' diag(w) Z on the pattern of M are wmap %*% w: each row of Z has at
+# most one non-zero value for each term, so the map is built from the pairs of
+# terms, without forming Z' diag(w) Z for each value of the weights w.
 # (factor = FALSE: without the factorization, whose elimination ordering is most
 # of the time for large meshes, see pglmm_field_reduce())
 pglmm_sparse_setup <- function(X, Y, terms, weights = FALSE, prior.weights = NULL, factor = TRUE) {
@@ -693,8 +641,8 @@ pglmm_engine_sparse_gaussian <- function(model) {
   par.cov <- pglmm_sparse_par_cov(setup.par, fields, theta, optim.result$field.par, scale.factors, model$REML)
   if (is.null(par.cov)) pglmm_warn_given()
   B.cov.scaled <- pglmm_scaled_bcov(A, if (is.null(par.cov)) cov.given else pglmm_add_par_cov(cov.given, par.cov))
-  B.cov <- unname(A %*% B.cov.scaled$cov %*% t(A))
-  B.cov.given <- unname(as.matrix(A %*% cov.given %*% t(A)))
+  B.cov <- unname(pglmm_x_unscale_cov(A, B.cov.scaled$cov))
+  B.cov.given <- unname(as.matrix(pglmm_x_unscale_cov(A, cov.given)))
   B.se <- matrix(sqrt(diag(B.cov)), ncol = 1)
   H <- Y - as.vector(X %*% B)
   # conditional modes of all levels and nodes: u = Theta M^-1 Theta Z'H

@@ -165,10 +165,10 @@ pglmm_sv_optim <- function(setup, X, Y, samp.var, scale.factors, pairs, REML, ha
     }
   }
   list(
-    B = sd.y * B, B.cov = sd.y^2 * x.scaling$A %*% cov.s %*% t(x.scaling$A),
+    B = sd.y * B, B.cov = sd.y^2 * pglmm_x_unscale_cov(x.scaling$A, cov.s),
     B.cov.scaled = pglmm_scaled_bcov(x.scaling$A, sd.y^2 * cov.s),
     par.cov = pglmm_keep_par_cov(par.cov, sd.y^2 * cov.given, x.scaling$A),
-    B.cov.given = sd.y^2 * x.scaling$A %*% cov.given %*% t(x.scaling$A),
+    B.cov.given = sd.y^2 * pglmm_x_unscale_cov(x.scaling$A, cov.given),
     theta = sd.terms[seq_len(n.terms)] * sd.y, s2e = if (has.resid) sd.terms[n.re]^2 * sd.y^2 else 0,
     # conditional modes u = Theta M^-1 Theta Z' Wt H
     u = sd.y * evaluation$th[setup$term.of.col] * evaluation$MiR[, p + 1L],

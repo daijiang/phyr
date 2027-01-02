@@ -384,7 +384,7 @@ pglmm_engine_laplace <- function(model) {
     # scale) and their covariance matrix, and what predict() needs for newdata
     idx.zi <- n.disp - lap$nzi + seq_len(lap$nzi)
     zi.coef <- stats::setNames(as.vector(zi.scaling$A %*% phi[idx.zi]), colnames(zi.design$X))
-    zi.cov <- if (is.null(fit$zi.cov)) matrix(NA_real_, lap$nzi, lap$nzi) else zi.scaling$A %*% fit$zi.cov %*% t(zi.scaling$A)
+    zi.cov <- if (is.null(fit$zi.cov)) matrix(NA_real_, lap$nzi, lap$nzi) else pglmm_x_unscale_cov(zi.scaling$A, fit$zi.cov)
     dimnames(zi.cov) <- list(names(zi.coef), names(zi.coef))
     zi <- list(
       zi = unname(stats::plogis(as.vector(zi.design$X %*% zi.coef) + zi.design$offset)), zi.coef = zi.coef,
@@ -789,7 +789,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
   # -log|X' V^-1 X| / 2 = -log|Xs' V^-1 Xs| / 2 + log|det A|
   B <- as.vector(x.scaling$A %*% B)
   B.cov.scaled <- if (!is.null(B.cov)) pglmm_scaled_bcov(x.scaling$A, B.cov, zi.Bcov)
-  if (!is.null(B.cov)) B.cov <- x.scaling$A %*% B.cov %*% t(x.scaling$A)
+  if (!is.null(B.cov)) B.cov <- pglmm_x_unscale_cov(x.scaling$A, B.cov)
   if (!is.null(zi.Bcov)) zi.Bcov <- x.scaling$A %*% zi.Bcov
   if (REML) LL <- LL + x.scaling$logdetA
   # (W.zi: the covariances of psi with the parameters of zi or the cutpoints, for the
@@ -877,7 +877,7 @@ pglmm_laplace_prep_fit <- function(object, setup) {
                             object$sparse$has.obs, object$offset, wt = pglmm_laplace_wt(object), Zz = object$sparse$Zz)
   back <- if (ncol(object$X)) solve.default(scaling$A, tol = 0) else scaling$A
   list(lap = lap, B = as.vector(back %*% as.vector(object$B)),
-       B.se = sqrt(pmax(diag(back %*% object$B.cov %*% t(back)), 0)), logdetA = scaling$logdetA)
+       B.se = sqrt(pmax(diag(pglmm_x_unscale_cov(back, object$B.cov)), 0)), logdetA = scaling$logdetA)
 }
 
 # Laplace approximation of the log-likelihood of a fitted model at the

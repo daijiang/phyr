@@ -366,8 +366,8 @@ pglmm_engine_sparse_pql <- function(model) {
   B.orig <- x.scaling$A %*% B
   rownames(B.orig) <- colnames(X.orig)
   B.cov.scaled <- pglmm_scaled_bcov(x.scaling$A, B.cov)
-  B.cov <- as.matrix(x.scaling$A %*% B.cov %*% t(x.scaling$A))
-  B.cov.given <- as.matrix(x.scaling$A %*% B.cov.given %*% t(x.scaling$A))
+  B.cov <- as.matrix(pglmm_x_unscale_cov(x.scaling$A, B.cov))
+  B.cov.given <- as.matrix(pglmm_x_unscale_cov(x.scaling$A, B.cov.given))
   dimnames(B.cov) <- list(colnames(X.orig), colnames(X.orig))
   B.se <- as.matrix(unname(diag(B.cov)))^0.5
   B.zscore <- B.orig / B.se

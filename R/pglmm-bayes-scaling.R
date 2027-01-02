@@ -1,7 +1,7 @@
 # The data given to INLA (bayes = TRUE): centred and scaled ----
 #
-# INLA gets the columns of X centred and scaled (pglmm_x_cond(), as in the
-# maximum likelihood code), and the response of gaussian models minus its mean. Its
+# INLA gets the columns of X centred and scaled (pglmm_x_cond() of
+# pglmm-scaling.R, as in the maximum likelihood code), and the response of gaussian models minus its mean. Its
 # results depended on them otherwise:
 # - gaussian models with a response far from zero (the mean 1000 times the
 #   residual standard deviation) had wrong variances, and with 10000 times,
@@ -117,7 +117,7 @@ pglmm_bayes_unscale_x <- function(out, X, scaling, prec) {
     if (anyNA(at)) at <- nrow(R) - p + seq_len(p)
     as.matrix(R)[at, at, drop = FALSE]
   }
-  V <- if (!is.null(R)) A %*% (R * tcrossprod(s$sd)) %*% t(A)
+  V <- if (!is.null(R)) pglmm_x_unscale_cov(A, R * tcrossprod(s$sd))
 
   # the coefficients: means (and medians and modes: nearly so, but predictions far
   # from zero need coefficients that go together) as A g + shift, standard deviations

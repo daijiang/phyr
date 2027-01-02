@@ -109,7 +109,7 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
   # the uncertainty of the variances (see pglmm_dense_par_cov(); the residual variance is one
   # of them)
   cov.given <- as.matrix(out$B.cov)
-  B.cov.given <- as.matrix(x.scaling$A %*% cov.given %*% t(x.scaling$A))
+  B.cov.given <- as.matrix(pglmm_x_unscale_cov(x.scaling$A, cov.given))
   psi <- as.numeric(c(out$s2r, out$s2n, out$s2resid))
   G <- pglmm_dense_G(Zt, St, nested, out$s2r * (out$s2r > 1e-6 * out$s2resid), out$s2n * (out$s2n > 1e-6 * out$s2resid),
                      residual = TRUE)
@@ -122,7 +122,7 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
   out$B <- x.scaling$A %*% out$B
   row.names(out$B) <- colnames(X.orig)
   B.cov.scaled <- pglmm_scaled_bcov(x.scaling$A, out$B.cov)
-  out$B.cov <- as.matrix(x.scaling$A %*% out$B.cov %*% t(x.scaling$A))
+  out$B.cov <- as.matrix(pglmm_x_unscale_cov(x.scaling$A, out$B.cov))
   dimnames(out$B.cov) <- list(colnames(X.orig), colnames(X.orig))
   out$B.se <- as.matrix(sqrt(unname(diag(out$B.cov))))
   if (REML) log.lik <- log.lik + x.scaling$logdetA
@@ -403,8 +403,8 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
   B <- x.scaling$A %*% B
   row.names(B) <- colnames(X.orig)
   B.cov.scaled <- pglmm_scaled_bcov(x.scaling$A, B.cov)
-  B.cov <- as.matrix(x.scaling$A %*% B.cov %*% t(x.scaling$A))
-  B.cov.given <- as.matrix(x.scaling$A %*% B.cov.given %*% t(x.scaling$A))
+  B.cov <- as.matrix(pglmm_x_unscale_cov(x.scaling$A, B.cov))
+  B.cov.given <- as.matrix(pglmm_x_unscale_cov(x.scaling$A, B.cov.given))
   dimnames(B.cov) <- list(colnames(X.orig), colnames(X.orig))
   B.init <- B.init.orig
   X <- X.orig

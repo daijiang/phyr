@@ -110,7 +110,7 @@ pglmm_bayes_zi_results <- function(out, zi.setup, marginal.summ, weights = 1, pr
   s <- out$summary.hyperpar[pglmm_bayes_zi_rows(rownames(out$summary.hyperpar)), , drop = FALSE]
   coefs <- stats::setNames(as.vector(A %*% s[, marginal.summ]), nm)
   draws <- solve(A, pglmm_bayes_zi_draws(out, A, 20000, fixed.seed = TRUE))
-  V <- A %*% (stats::cor(t(draws)) * tcrossprod(s[, "sd"])) %*% t(A)
+  V <- pglmm_x_unscale_cov(A, stats::cor(t(draws)) * tcrossprod(s[, "sd"]))
   dimnames(V) <- list(nm, nm)
   ci <- pglmm_bayes_zi_ci(out, A, 0.025)
   dimnames(ci) <- list(nm, c("0.025quant", "0.975quant"))
