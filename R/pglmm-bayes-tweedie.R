@@ -13,6 +13,11 @@
 
 # The estimates of log(phi) and logit(power - 1) of a fit by maximum likelihood, and their covariance matrix
 pglmm_tweedie_disp_cov <- function(ml) {
+  if (abs(stats::qlogis(ml$power - 1)) > stats::qlogis(0.99)) {
+    phyr_abort("The power of the Tweedie distribution is at ", if (ml$power > 1.5) 2 else 1, ", the limit of its range, and the model cannot be ",
+               "fitted with bayes = TRUE: ", if (ml$power > 1.5) 'use family = "Gamma" (or "hurdle.Gamma", with zeros).' else
+                 'use family = "poisson" or "nbinomial" for counts.')
+  }
   estimate <- unname(c(log(ml$phi), stats::qlogis(ml$power - 1)))
   V <- NULL
   # (its parameters: the standard deviations of the random terms, without those at zero, these two, and
@@ -120,7 +125,7 @@ pglmm_bayes_tweedie_draws <- function(fit, k) {
 }
 
 # The log marginal likelihood integrated over the two parameters (Laplace's method), to add to that of INLA at their
-# values, and their part of the DIC and the WAIC: two units for each parameter estimated
+# values
 pglmm_bayes_tweedie_mlik <- function(fit) {
   s <- fit$tweedie
   if (is.null(s) || !any(s$free)) return(0)
@@ -129,4 +134,23 @@ pglmm_bayes_tweedie_mlik <- function(fit) {
     as.numeric(determinant(s$cov[k, k, drop = FALSE])$modulus) / 2
 }
 
-pglmm_bayes_tweedie_ic <- function(fit) if (is.null(fit$tweedie)) 0 else 2 * sum(fit$tweedie$free)
+# Their part of the DIC and the WAIC, to add to those of INLA, which are for fixed values. With a normal posterior with
+# the covariance matrix V, independent of that of the linear predictor, and a quadratic log likelihood with the
+# Hessian matrix H (the gradients g_i for observation i), the mean deviance increases by -tr(H V), and so does the effective
+# number of parameters of the DIC; that of the WAIC by the sum of g_i' V g_i (the variances of the log densities),
+# and the log pointwise predictive density by half of this sum plus half of tr(H V). Both are about two
+# units for each parameter that the data determine, and zero for fixed ones.
+pglmm_bayes_tweedie_ic <- function(fit, Y, prior.weights) {
+  s <- fit$tweedie
+  if (!any(s$free)) return(list(DIC = 0, WAIC = 0))
+  lap <- pglmm_family_tweedie()$laplace(Y, NULL, prior.weights)
+  eta <- fit$summary.linear.predictor[["mean"]][seq_along(Y)]
+  h <- 1e-4
+  H <- vapply(1:2, function(j) {
+    step <- h * (1:2 == j)
+    (lap$dphi(eta, s$mean + step)$lphi - lap$dphi(eta, s$mean - step)$lphi) / (2 * h)
+  }, numeric(2))
+  curvature <- -sum(H * s$cov)
+  g <- lap$dphi.each(eta, s$mean)
+  list(DIC = 2 * curvature, WAIC = curvature + sum((g %*% s$cov) * g))
+}

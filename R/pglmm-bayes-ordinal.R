@@ -114,33 +114,64 @@ pglmm_bayes_ordinal_cuts <- function(setup, latent, k = ncol(latent), cuts = NUL
   unname(rbind(0, matrix(apply(gaps, 2, cumsum), n.cut)))
 }
 
-# What the fit has for the cutpoints: posterior summaries, with 95% credible intervals
+# What the fit has for the cutpoints: posterior summaries, with 95% credible intervals. Each cutpoint is positive (the
+# first one is 0), with the lognormal distribution that has the posterior mean and standard deviation of INLA: as in
+# the draws for the second one, and very nearly for the others, sums of lognormal distances (the quantiles of
+# INLA could be negative for a category with few observations)
 pglmm_bayes_ordinal_results <- function(fit, setup, marginal.summ, categories) {
   s <- fit$summary.random$inla_cut
   stopifnot(length(setup$start) == 1 || !is.null(s))
   cut.names <- pglmm_cutpoint_names(categories)
-  cuts <- setup$start + c(0, s[[marginal.summ]])
-  ci <- data.frame("0.025quant" = setup$start + c(0, s[["0.025quant"]]), "0.975quant" = setup$start + c(0, s[["0.975quant"]]),
+  average <- pmax(setup$start[-1] + s[["mean"]], 1e-8)
+  log.var <- log1p((s[["sd"]] / average)^2)
+  log.mean <- log(average) - log.var / 2
+  quantile_at <- function(p) exp(log.mean + stats::qnorm(p) * sqrt(log.var))
+  cuts <- switch(marginal.summ, mean = average, mode = exp(log.mean - log.var), quantile_at(0.5))
+  ci <- data.frame("0.025quant" = c(0, quantile_at(0.025)), "0.975quant" = c(0, quantile_at(0.975)),
                    row.names = cut.names, check.names = FALSE)
-  list(categories = categories, cutpoints = stats::setNames(cuts, cut.names), cutpoints.ci = ci, cut.setup = setup)
+  list(categories = categories, cutpoints = stats::setNames(c(0, cuts), cut.names), cutpoints.ci = ci, cut.setup = setup)
+}
+
+# The log densities of the observations of ordinal models: y (1, ..., K), eta (a vector, or a matrix with a column for each
+# draw) and the cutpoints cuts (a vector, or a matrix with a column for each draw), from the thresholds on both sides
+# of the observed category only (the formula at the top of this file)
+pglmm_ordinal_log_density <- function(y, eta, cuts) {
+  thresholds <- rbind(-Inf, as.matrix(cuts), Inf)
+  below <- thresholds[y, , drop = FALSE]
+  above <- thresholds[y + 1, , drop = FALSE]
+  stats::plogis(eta - below, log.p = TRUE) + stats::plogis(above - eta, log.p = TRUE) + log(-expm1(below - above))
 }
 
 # The DIC and the WAIC of the model with more than two categories, from draws of the joint posterior: for INLA,
 # the binary data of an observation are independent observations, which changes the WAIC, and the DIC is missing if the posterior of the distance between
 # two cutpoints has negative values. DIC: the deviance at the posterior means of the linear predictor and the
-# cutpoints, plus two times the effective number of parameters, as in INLA
-pglmm_bayes_ordinal_ic <- function(fit, setup, Y, prior.weights, k = 4000) {
+# cutpoints, plus two times the effective number of parameters, as in INLA. The draws are in
+# batches of at most max.size values, for the memory used with many observations
+pglmm_bayes_ordinal_ic <- function(fit, setup, Y, prior.weights, k = 4000, max.size = 2e7) {
   n <- length(Y)
   n.cut <- length(setup$start) - 1
-  latent <- pglmm_fixed_seed(pglmm_bayes_posterior_draws(fit, k, "APredictor")$latent)
-  cuts <- pglmm_bayes_ordinal_cuts(setup, cuts = latent[n + seq_len(n.cut), , drop = FALSE], k = k)
   wt <- if (is.null(prior.weights)) 1 else prior.weights
-  log_density <- function(eta, cuts) log(pglmm_ordinal_prob(eta, cuts)[cbind(seq_len(n), Y)]) * wt
-  logp <- vapply(seq_len(k), function(j) log_density(latent[seq_len(n), j], cuts[, j]), numeric(n))
-  largest <- apply(logp, 1, max)
-  log.mean <- largest + log(rowMeans(exp(logp - largest)))
+  n.batch <- min(max(ceiling(k * nrow(fit$summary.linear.predictor) / max.size), 1), k)
+  sizes <- tabulate(rep_len(seq_len(n.batch), k), n.batch)
+  # (for each observation: the largest log density, the sum of the densities relative to it, and the
+  # mean and the sum of squares of the log densities)
+  largest <- rep(-Inf, n)
+  total <- average <- squares <- numeric(n)
+  done <- 0
+  pglmm_fixed_seed(for (size in sizes) {
+    latent <- pglmm_bayes_posterior_draws(fit, size, "APredictor")$latent
+    cuts <- pglmm_bayes_ordinal_cuts(setup, cuts = latent[n + seq_len(n.cut), , drop = FALSE], k = size)
+    logp <- pglmm_ordinal_log_density(Y, latent[seq_len(n), , drop = FALSE], cuts) * wt
+    new.largest <- pmax(largest, apply(logp, 1, max))
+    total <- total * exp(largest - new.largest) + rowSums(exp(logp - new.largest))
+    largest <- new.largest
+    batch <- rowMeans(logp)
+    squares <- squares + rowSums((logp - batch)^2) + (batch - average)^2 * done * size / (done + size)
+    average <- average + (batch - average) * size / (done + size)
+    done <- done + size
+  })
   s <- fit$summary.linear.predictor[["mean"]]
-  at.mean <- sum(log_density(s[seq_len(n)], c(0, cumsum(setup$gaps$mean))))
-  deviance <- -2 * mean(colSums(logp))
-  list(DIC = 2 * deviance + 2 * at.mean, WAIC = -2 * sum(log.mean - apply(logp, 1, stats::var)))
+  at.mean <- sum(pglmm_ordinal_log_density(Y, s[seq_len(n)], c(0, cumsum(setup$gaps$mean))) * wt)
+  deviance <- -2 * sum(average)
+  list(DIC = 2 * deviance + 2 * at.mean, WAIC = -2 * sum(largest + log(total / k) - squares / (k - 1)))
 }

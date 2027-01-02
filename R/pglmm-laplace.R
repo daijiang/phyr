@@ -288,6 +288,7 @@ pglmm_engine_laplace <- function(model) {
               "estimates are not reliable. Use fewer random terms or fixed effects",
               if (model$family == "ordbeta") ", or model the presence only (family = \"binomial\")", ".")
   }
+  if (model$family == "tweedie") pglmm_tweedie_warn_power(phi[2])
   if (!mode.fit$conv && !few.inside) {
     phyr_warn("The search for the mode of the random effects did not converge.")
   }
@@ -392,6 +393,11 @@ pglmm_engine_laplace <- function(model) {
     zi.coef <- stats::setNames(as.vector(zi.scaling$A %*% phi[idx.zi]), colnames(zi.design$X))
     zi.cov <- if (is.null(fit$zi.cov)) matrix(NA_real_, lap$nzi, lap$nzi) else pglmm_x_unscale_cov(zi.scaling$A, fit$zi.cov)
     dimnames(zi.cov) <- list(names(zi.coef), names(zi.coef))
+    if (model$family == "hurdle.Gamma") {
+      # (the estimates only show where the optimizer stopped: no standard errors)
+      separated <- pglmm_hurdle_separation(Y == 0, zi.design$X, zi.design$offset)
+      if (length(separated)) zi.cov[separated, ] <- zi.cov[, separated] <- NA_real_
+    }
     zi <- list(
       zi = unname(stats::plogis(as.vector(zi.design$X %*% zi.coef) + zi.design$offset)), zi.coef = zi.coef,
       zi.cov = zi.cov, zi.se = sqrt(diag(zi.cov)), ziformula = model$ziformula,
@@ -913,6 +919,54 @@ pglmm_laplace_logLik_at <- function(object, sd.terms) {
 pglmm_phi_of <- function(object, lap) {
   if (!is.null(object$sparse$phi)) return(object$sparse$phi)
   lap$spec$disp$phi(pglmm_disp_value(object, lap$spec))
+}
+
+# Warns when the power of a Tweedie model (x = logit(power - 1)) is at 1 or 2, the limits of its range
+pglmm_tweedie_warn_power <- function(x) {
+  if (!is.finite(x) || abs(x) < stats::qlogis(0.99)) return(invisible(NULL))
+  if (x > 0) {
+    phyr_warn("The power of the Tweedie distribution is at its upper limit, 2, where the distribution is a Gamma ",
+              'distribution: without zeros in the response, use family = "Gamma". With zeros, family = "hurdle.Gamma" has a ',
+              "separate model for them.")
+  } else {
+    phyr_warn("The power of the Tweedie distribution is at its lower limit, 1, where the response is phi times a poisson ",
+              'variable: for counts, use family = "poisson" or "nbinomial" (a likelihood can be infinite at this limit ',
+              "for responses that are multiples of one value).")
+  }
+}
+
+# The coefficients of the ziformula of a hurdle model without finite estimates (complete separation), with a
+# warning. zero: whether each response is zero, whose logistic regression on Z (with an offset) is a model of its own.
+# With separation, each step of Newton's method moves the linear predictor of the separated observations by
+# about 1, without end; without it, the steps go to zero.
+pglmm_hurdle_separation <- function(zero, Z, offset) {
+  scale <- pmax(sqrt(colMeans(Z^2)), 1e-300)
+  X <- sweep(Z, 2, scale, "/")
+  beta <- rep(0, ncol(Z))
+  loglik <- function(eta) sum(stats::plogis(ifelse(zero, eta, -eta), log.p = TRUE))
+  eta <- offset
+  move <- beta
+  for (i in seq_len(25)) {
+    p <- stats::plogis(eta)
+    root <- sqrt(pmax(p * stats::plogis(-eta), 1e-14))
+    move <- qr.coef(qr(root * X, tol = 1e-12), ifelse(zero, stats::plogis(-eta), -p) / root)
+    move[is.na(move)] <- 0
+    # (never to a lower likelihood)
+    size <- 1
+    while (size > 1e-6 && !isTRUE(loglik(offset + as.vector(X %*% (beta + size * move))) >= loglik(eta) - 1e-8)) size <- size / 2
+    move <- size * move
+    beta <- beta + move
+    eta <- offset + as.vector(X %*% beta)
+    if (max(abs(X %*% move)) < 1e-6) return(character(0))
+  }
+  if (max(abs(X %*% move)) < 0.1) return(character(0))
+  bad <- colnames(Z)[abs(move) > 0.01]
+  phyr_warn("The zeros of the response are predicted perfectly by ziformula for some observations (complete separation: e.g. a ",
+            "level of a factor, or the values of a covariate above a limit, with only zeros or without zeros). The coefficients ",
+            paste(bad, collapse = ", "), " of ziformula have no finite estimates: their values only show where the ",
+            "optimizer stopped, and they have no standard errors. The estimates of the positive values are not affected. Simplify ",
+            "ziformula, or use bayes = TRUE, whose priors keep them finite.")
+  bad
 }
 
 # The model matrix of a ziformula for the rows of data (those of the fit), with

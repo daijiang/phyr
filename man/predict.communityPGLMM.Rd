@@ -43,7 +43,10 @@ binomial) distribution, without the zero inflation (the inverse link of
 the linear predictor; for ordered beta models, the mean of the beta distribution, i.e. of the
 responses between 0 and 1; for other models, the same as \code{"response"}),
 \code{"zprob"}, the probability of zero inflation \code{zi}, and \code{"zlink"}, its
-logit (these two do not depend on \code{re.form}).}
+logit (these two do not depend on \code{re.form}). For ordinal models, \code{"response"} and \code{"conditional"} are the mean of
+the category numbers 1, 2, ..., and \code{"prob"} gives the probability of each category: a matrix with a
+named column for each category, or with \code{se.fit} or \code{interval}, a list of such matrices: \code{fit}, and \code{se.fit}, or
+\code{lower} and \code{upper}, or all of them.}
 
 \item{allow.new.levels}{Whether to allow levels of grouping variables in
 \code{newdata} that were not in the data used to fit the model. If \code{TRUE},

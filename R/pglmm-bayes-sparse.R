@@ -223,6 +223,7 @@ pglmm_ranef_bayes <- function(object, rows = FALSE, level = 0.95) {
   }
   re <- object$random.effects
   summ.random <- object$inla.model$summary.random
+  summ.random <- summ.random[setdiff(names(summ.random), "inla_cut")] # (the cutpoints of ordinal models)
   if (is.null(summ.random) || length(summ.random) != length(re)) {
     phyr_abort("The fitted model does not have the posterior summaries of random effects.")
   }

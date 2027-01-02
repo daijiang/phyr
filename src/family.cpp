@@ -329,51 +329,67 @@ List family_ordinal_cpp(const NumericVector& eta, const NumericVector& cuts, con
   return List::create(_["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
 }
 
-// The part of the log density of Tweedie distributions that does not depend on the mean, log
-// W - log(y), for y > 0 (Dunn and Smyth 2005), with W the sum over j = 1, 2, ... of
-//   W_j = z^j / (j! gamma(a j)), a = (2 - p) / (p - 1),
-//   log(z) = a (log(y) - log(p - 1)) - (1 + a) log(phi) - log(2 - p),
-// and its derivatives in log(phi) and p. The terms have their maximum near j = y^(2 - p) /
-// (phi (2 - p)), and a width of about sd = sqrt(j / (1 + a)), i.e. many terms for small phi: the
-// sum is then over each step-th term only, times step, with step at most sd / 2 (for such smooth
-// terms, the error of this trapezoidal rule is about exp(-2 pi^2 sd^2 / step^2), below the
-// rounding errors). The columns: the value, and the derivatives in log(phi) and p.
+// The log density of Tweedie distributions at a mean equal to the response, for y > 0, with its
+// derivatives in log(phi) and t = logit(p - 1), p the power (columns). With p1 = p - 1 and p2 = 2 - p, the density
+// is that of a sum of N ~ poisson(lambda) gamma variables; for a mean of y, it is 1 / y times that for a
+// response and a mean of 1, and the dispersion xi = phi y^(-p2), i.e. the sum over j = 1, 2, ... of
+//   dpois(j, lambda) dgamma(1, shape = a j, rate = r), lambda = 1 / (xi p2), r = 1 / (xi p1), a = p2 / p1.
+// If lambda and r are large, both densities are computed by R from deviances, without differences between large
+// numbers (otherwise from log gamma functions, which is faster, with rounding errors below 1e-10): the
+// series of Dunn and Smyth (2005) and the terms of the mean are both of the order of 1 / p2 when p is near 2, and
+// of 1 / p1 when it is near 1, and the log likelihoods were wrong there (by 1e13 in an example). p1 and p2 are
+// both calculated from t, as 2 - p has no correct digits near 2. The terms have their maximum near j = lambda,
+// and a width of about sd = sqrt(j / (1 + a)), i.e. many terms for a small xi: the sum is then over each
+// step-th term only, times step, with step at most sd / 2 (for such smooth terms, the error of this trapezoidal rule is
+// about exp(-2 pi^2 sd^2 / step^2), below the rounding errors).
 // [[Rcpp::export]]
-NumericMatrix tweedie_series_cpp(const NumericVector& y, double phi, double p) {
+NumericMatrix tweedie_saturated_cpp(const NumericVector& y, double lphi, double t) {
   const R_xlen_t n = y.size();
   NumericMatrix out(n, 3);
-  const double p1 = p - 1, p2 = 2 - p, a = p2 / p1, da = -1 / (p1 * p1), lphi = std::log(phi);
+  const double p1 = 1 / (1 + std::exp(-t)), p2 = 1 / (1 + std::exp(t)), a = std::exp(-t);
   for (R_xlen_t i = 0; i < n; i++) {
-    const double ly = std::log(y[i]), u = ly - std::log(p1);
-    const double lz = a * u - (1 + a) * lphi - std::log(p2);
-    const double dlz = da * (u - lphi) - a / p1 + 1 / p2;
-    const double peak = std::exp(p2 * ly - lphi) / p2;
-    if (!R_finite(lz) || !R_finite(dlz) || !(peak < 1e15)) {
+    const double ly = std::log(y[i]), ixi = std::exp(p2 * ly - lphi), lambda = ixi / p2, rate = ixi / p1;
+    if (!(lambda > 0) || !(rate > 0) || !(lambda < 1e27) || !(rate < 1e27)) {
       out(i, 0) = out(i, 1) = out(i, 2) = R_NaN;
       continue;
     }
-    const double j0 = std::max(1.0, std::floor(peak + 0.5));
+    const double lrate = std::log(rate), llambda = std::log(lambda);
+    const bool large = lambda + rate > 1e4;
+    double digamma = 0; // (of a j, from the last call of term())
+    auto term = [&](double j) {
+      const Gammas G = gammas(a * j);
+      digamma = G.d1;
+      if (large) return R::dpois(j, lambda, 1) + R::dgamma(1, a * j, 1 / rate, 1);
+      return j * llambda - lambda - gammas(j + 1).l + a * j * lrate - rate - G.l;
+    };
+    double j0 = std::max(1.0, std::floor(lambda + 0.5)), l0 = term(j0);
     const double step = std::max(1.0, std::floor(0.5 * std::sqrt(j0 / (1 + a))));
-    // (relative to the term j0)
-    double l0 = 0, s0 = 0, s1 = 0, s2 = 0;
-    for (int side = 0; side < 2; side++) {
-      double previous = R_PosInf;
-      for (double j = side ? j0 - step : j0; j >= 1; j += side ? -step : step) {
-        const Gammas G = gammas(a * j);
-        const double lw = j * lz - gammas(j + 1).l - G.l;
-        if (!side && j == j0) l0 = lw;
-        const double d = lw - l0;
-        if (d < -40 && d < previous) break;
-        previous = d;
-        const double v = std::exp(d);
-        s0 += v;
-        s1 += v * j;
-        s2 += v * j * (dlz - da * G.d1);
+    if (step == 1) {
+      // (the largest term: the others are relative to it)
+      for (int side = 0; side < 2; side++) {
+        for (;;) {
+          const double j = j0 + (side ? -1 : 1), l = j >= 1 ? term(j) : R_NegInf;
+          if (!(l > l0)) break;
+          j0 = j;
+          l0 = l;
+        }
       }
     }
+    double s0 = 0, s1 = 0, s2 = 0;
+    for (int side = 0; side < 2; side++) {
+      for (double j = side ? j0 - step : j0; j >= 1; j += side ? -step : step) {
+        const double d = term(j) - l0;
+        if (!(d >= -40)) break;
+        const double v = std::exp(d), s = a * j;
+        s0 += v;
+        s1 += v * ((lambda - j) + (rate - s));
+        s2 += v * ((j - lambda) * p1 - s * (lrate - digamma) + (rate - s) * p2);
+      }
+    }
+    const double dxi = s1 / s0; // (the derivative in log(xi) = log(phi) - p2 log(y))
     out(i, 0) = l0 + std::log(s0 * step) - ly;
-    out(i, 1) = -(1 + a) * s1 / s0;
-    out(i, 2) = s2 / s0;
+    out(i, 1) = dxi;
+    out(i, 2) = s2 / s0 + dxi * p1 * p2 * ly;
   }
   return out;
 }

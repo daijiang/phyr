@@ -163,3 +163,101 @@ test_that("Tweedie models with bayes = TRUE: the intervals of the variances and 
   power <- 1 + plogis(qlogis(b$power - 1) + c(-1.96, 1.96) * sqrt(vcov(g, full = TRUE)["Tweedie power", "Tweedie power"]))
   expect_equal(unname(unlist(b$power.ci)), unname(power), tolerance = 1e-3)
 })
+
+test_that("ordinal models with bayes = TRUE: the same intervals with sparse = FALSE and TRUE", {
+  skip_if_no_inla()
+  set.seed(56)
+  n <- 300
+  d <- data.frame(g = factor(rep(1:30, each = 10)), x = rnorm(n))
+  u <- rnorm(30)[d$g]
+  d$o <- rnorm(n, sd = 2)
+  d$y <- 1 + findInterval(d$x + u + d$o + rlogis(n), c(-1, 0, 2))
+  for (k in c(4, 2)) {
+    d$y <- pmin(d$y, k)
+    fits <- lapply(c(dense = FALSE, sparse = TRUE), function(sparse) {
+      quiet(pglmm(y ~ x + offset(o) + (1 | g), d, "ordinal", sparse = sparse, bayes = TRUE, calc.WAIC = k == 4, calc.DIC = FALSE,
+                  bayes_options = list(num.threads = "1:1")))
+    })
+    expect_equal(fits$dense$cutpoints.ci, fits$sparse$cutpoints.ci, tolerance = 1e-3)
+    expect_equal(fits$dense$WAIC, fits$sparse$WAIC, tolerance = 1e-3)
+    intervals <- lapply(fits, function(m) {
+      set.seed(1)
+      predict(m, type = "prob", interval = "confidence", se.fit = TRUE, nsamp = 500)
+    })
+    # (the cutpoints had the wrong draws with sparse = FALSE, and the bounds differed by up to 0.33)
+    for (what in names(intervals$dense)) expect_lt(max(abs(intervals$dense[[what]] - intervals$sparse[[what]])), 0.01)
+    expect_lt(mean(intervals$dense$fit < intervals$dense$lower | intervals$dense$fit > intervals$dense$upper), 0.01)
+    expect_equal(ranef(fits$dense)[[1]]$estimate, ranef(fits$sparse)[[1]]$estimate, tolerance = 1e-3)
+    new <- lapply(fits, predict, newdata = d[1:5, ], type = "prob")
+    expect_equal(new$dense, new$sparse, tolerance = 1e-3)
+  }
+})
+
+test_that("ordinal models with bayes = TRUE: the cutpoints of a rare category, DIC and WAIC", {
+  skip_if_no_inla()
+  set.seed(2)
+  n <- 300
+  d <- data.frame(g = factor(rep(1:30, each = 10)), x = rnorm(n))
+  d$y <- 1 + findInterval(d$x + rnorm(30)[d$g] + rlogis(n), c(-1, 1, 2))
+  d$y[d$y == 2] <- 3
+  d$y[1] <- 2
+  b <- quiet(pglmm(y ~ x + (1 | g), d, "ordinal", bayes = TRUE, bayes_options = list(num.threads = "1:1")))
+  draws <- pglmm_posterior_draws(b, 20000)
+  # (the lower limit of the second one was negative)
+  expect_true(all(b$cutpoints.ci[-1, 1] > 0))
+  for (k in 2:3) {
+    x <- draws[[names(b$cutpoints)[k]]]
+    expect_equal(unname(unlist(b$cutpoints.ci[k, ])), unname(quantile(x, c(0.025, 0.975))), tolerance = 0.07)
+    expect_equal(unname(b$cutpoints[k]), mean(x), tolerance = 0.03)
+  }
+  # the log densities, and the DIC and the WAIC from draws in batches
+  cuts <- cbind(c(0, 0.3, 2), c(0, 1e-9, 1))
+  eta <- cbind(rnorm(n), rnorm(n))
+  p <- sapply(1:2, function(j) log(pglmm_ordinal_prob(eta[, j], cuts[, j])[cbind(1:n, d$y)]))
+  expect_equal(pglmm_ordinal_log_density(d$y, eta, cuts), p, tolerance = 1e-6, ignore_attr = TRUE)
+  ic <- lapply(c(Inf, 5e5), function(size) pglmm_bayes_ordinal_ic(b$inla.model, b$cut.setup, d$y, NULL, max.size = size))
+  expect_equal(ic[[1]]$WAIC, b$WAIC)
+  expect_equal(ic[[2]], ic[[1]], tolerance = 2e-3)
+  expect_equal(ic[[1]]$DIC, b$DIC, tolerance = 5e-3)
+})
+
+test_that("Tweedie models with bayes = TRUE: DIC and WAIC", {
+  skip_if_no_inla()
+  set.seed(15)
+  n <- 160
+  d <- data.frame(g = factor(rep(1:20, each = 8)), x = rnorm(n))
+  mu <- exp(0.4 * d$x + 0.5 * rnorm(20)[d$g])
+  d$y <- rgamma(n, rpois(n, 2 * sqrt(mu)), scale = sqrt(mu) / 2)
+  fit <- function(hyper) {
+    quiet(pglmm(y ~ x + (1 | g), d, "tweedie", bayes = TRUE, bayes_options = c(list(num.threads = "1:1"), if (!is.null(hyper)) {
+      list(control.family = list(hyper = list(p = hyper, dispersion = hyper)))
+    })))
+  }
+  fixed <- fit(list(fixed = TRUE, initial = 0))
+  tight <- fit(list(prior = "normal", param = c(0, 1e12)))
+  # (they differed by 4)
+  expect_equal(c(tight$DIC, tight$WAIC), c(fixed$DIC, fixed$WAIC), tolerance = 2e-4)
+  # from draws of all the parameters
+  b <- fit(NULL)
+  set.seed(1)
+  k <- 3000
+  eta <- pglmm_bayes_posterior_draws(b$inla.model, k, if (pglmm_bayes_has_A(b)) "APredictor" else "Predictor")$latent[1:n, ]
+  disp <- pglmm_bayes_tweedie_draws(b$inla.model, k)
+  logp <- vapply(seq_len(k), function(j) {
+    p <- disp$power[j]
+    mean <- exp(eta[, j])
+    saturated <- ifelse(d$y > 0, 0, NA)
+    saturated[d$y > 0] <- tweedie_saturated_cpp(d$y[d$y > 0], log(disp$phi[j]), qlogis(p - 1))[, 1]
+    ifelse(d$y > 0, saturated - mean^(2 - p) * pglmm_tweedie_half_dev(log(d$y / mean), p - 1, 2 - p) / disp$phi[j],
+           -mean^(2 - p) / (disp$phi[j] * (2 - p)))
+  }, numeric(n))
+  waic <- -2 * sum(log(rowMeans(exp(logp))) - apply(logp, 1, var))
+  # (1.1; 0.3 for 600 observations)
+  expect_lt(abs(b$WAIC - waic), 1.5)
+  # at a limit of the power
+  set.seed(1)
+  d <- data.frame(g = factor(rep(1:20, length.out = 200)), x = rnorm(200))
+  mu <- exp(0.3 + 0.4 * d$x + rnorm(20, sd = 0.5)[d$g])
+  d$y <- rgamma(200, 3, rate = 3 / mu)
+  expect_error(fit(NULL), "at 2, the limit of its range")
+})

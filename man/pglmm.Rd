@@ -530,7 +530,9 @@ constant from that of \code{INLA::inla()}}
 \item{method}{for the families other than gaussian with \code{bayes = FALSE}, the
 approximation of the likelihood, \code{"PQL"} or \code{"Laplace"} (see the argument
 \code{method})}
-\item{DIC}{for Bayesian PGLMM, this is the Deviance Information Criterion metric of model fit. This is set to NULL if \code{bayes = FALSE}.}
+\item{DIC}{for Bayesian PGLMM, this is the Deviance Information Criterion metric of model fit. This is set to NULL if
+\code{bayes = FALSE}. The DIC and WAIC of \code{"tweedie"} models are those of INLA for fixed values of the
+dispersion and the power, plus an approximation of the effect of their uncertainty, see \link{pglmm-families}.}
 \item{WAIC}{for Bayesian PGLMM, the Watanabe-Akaike information criterion (with
 \code{calc.WAIC = TRUE}). This is set to NULL if \code{bayes = FALSE}.}
 \item{REML}{whether or not REML is used (\code{TRUE} or \code{FALSE}; \code{NULL} if

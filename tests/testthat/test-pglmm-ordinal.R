@@ -203,3 +203,18 @@ test_that("ordinal models: other packages", {
   e <- as.data.frame(quiet(marginaleffects::avg_slopes(m, variables = "x", type = "prob", re.form = NA)))
   expect_equal(sum(e$estimate), 0, tolerance = 1e-8)
 })
+
+test_that("ordinal: type = \"conditional\" is the response", {
+  set.seed(4)
+  d <- data.frame(g = factor(rep(1:20, each = 10)), x = rnorm(200))
+  latent <- d$x + rnorm(20)[d$g] + rlogis(200)
+  for (cuts in list(0, c(-1, 0.5, 2))) {
+    d$y <- 1 + findInterval(latent, cuts)
+    m <- qpglmm(y ~ x + (1 | g), d, "ordinal")
+    for (new in list(NULL, d[1:5, ])) {
+      expect_equal(predict(m, new, type = "conditional"), predict(m, new, type = "response"))
+      expect_equal(predict(m, new, type = "conditional", re.form = NA, se.fit = TRUE, interval = "confidence"),
+                   predict(m, new, type = "response", re.form = NA, se.fit = TRUE, interval = "confidence"))
+    }
+  }
+})

@@ -246,20 +246,29 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
 
   if (!is.null(ordinal.setup)) ordinal.setup <- pglmm_bayes_ordinal_gaps(ordinal.setup, out, Y)
   if (!is.null(ordinal.setup) && (calc.DIC || calc.WAIC) && length(categories) > 2) {
-    ordinal.ic <- pglmm_bayes_ordinal_ic(out, ordinal.setup, Y, prior.weights)
+    # (the DIC of INLA is the same, unless it is missing)
+    if (calc.WAIC || !is.finite(out$dic$dic)) ordinal.ic <- pglmm_bayes_ordinal_ic(out, ordinal.setup, Y, prior.weights)
     if (!posterior.sample) out$misc$configs <- NULL
   }
-  if (family == "tweedie") out$tweedie <- tweedie.setup
+  # (the observations are the first n rows of APredictor, see pglmm_bayes_has_A(); also
+  # for ordinal models, in all the engines: pglmm_bayes_ordinal_args())
+  out$has.A <- !is.null(argus$control.predictor$A)
+  if (family == "tweedie") {
+    out$tweedie <- tweedie.setup
+    tweedie.ic <- pglmm_bayes_tweedie_ic(out, Y, prior.weights)
+  } else {
+    tweedie.ic <- list(DIC = 0, WAIC = 0)
+  }
   if (is.hurdle) out$hurdle <- pglmm_bayes_hurdle_zeros(Y, hurdle.setup, prior.weights, calc.DIC, calc.WAIC)
   if (calc.DIC) {
     # (ordinal models: that of INLA is the same, without the error of simulations, unless it is missing)
-    DIC <- if (is.null(ordinal.ic) || is.finite(out$dic$dic)) out$dic$dic + (if (is.hurdle) out$hurdle$dic else 0) + pglmm_bayes_tweedie_ic(out) else ordinal.ic$DIC
+    DIC <- if (is.null(ordinal.ic) || is.finite(out$dic$dic)) out$dic$dic + (if (is.hurdle) out$hurdle$dic else 0) + tweedie.ic$DIC else ordinal.ic$DIC
   } else {
     DIC <- NULL
   }
 
   if (calc.WAIC) {
-    WAIC <- if (is.null(ordinal.ic)) out$waic$waic + (if (is.hurdle) out$hurdle$waic else 0) + pglmm_bayes_tweedie_ic(out) else ordinal.ic$WAIC
+    WAIC <- if (is.null(ordinal.ic)) out$waic$waic + (if (is.hurdle) out$hurdle$waic else 0) + tweedie.ic$WAIC else ordinal.ic$WAIC
   } else {
     WAIC <- NULL
   }
@@ -374,10 +383,6 @@ pglmm_engine_bayes <- function(formula, data = list(), family = "gaussian",
   if (sparse) {
     results$bayes_sparse <- list(
       method = if (any(vapply(sparse_terms, function(z) z$type == "flow", TRUE))) "flow" else "precision",
-      # (the observations are the first n rows of APredictor, see
-      # pglmm_bayes_has_A())
-      # (ordinal models have one too, see pglmm_bayes_ordinal_args())
-      has.A = !is.null(inla_A) || length(categories) > 2,
       # spatial terms: what predictions at new sites need (see
       # pglmm_bayes_field_term())
       fields = lapply(Filter(function(z) z$type %in% c("spde", "ar1"), sparse_terms), function(z) {
@@ -1335,9 +1340,9 @@ pglmm_sample_mode <- function(x) {
 
 # Whether the linear predictor of the observations of a model fitted with
 # bayes = TRUE is APredictor of INLA (its first n rows): with the matrix A of
-# control.predictor, for sparse_method = "flow" and spatial terms
+# control.predictor, for sparse_method = "flow", spatial terms and ordinal models
 pglmm_bayes_has_A <- function(object) {
-  isTRUE(object$bayes_sparse$has.A)
+  isTRUE(object$inla.model$has.A)
 }
 
 # A seed for INLA::inla.posterior.sample(), drawn from the random number

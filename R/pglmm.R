@@ -597,7 +597,9 @@
 #' \item{method}{for the families other than gaussian with \code{bayes = FALSE}, the
 #'   approximation of the likelihood, \code{"PQL"} or \code{"Laplace"} (see the argument
 #'   \code{method})}
-#' \item{DIC}{for Bayesian PGLMM, this is the Deviance Information Criterion metric of model fit. This is set to NULL if \code{bayes = FALSE}.}
+#' \item{DIC}{for Bayesian PGLMM, this is the Deviance Information Criterion metric of model fit. This is set to NULL if
+#'   \code{bayes = FALSE}. The DIC and WAIC of \code{"tweedie"} models are those of INLA for fixed values of the
+#'   dispersion and the power, plus an approximation of the effect of their uncertainty, see [pglmm-families].}
 #' \item{WAIC}{for Bayesian PGLMM, the Watanabe-Akaike information criterion (with
 #'   \code{calc.WAIC = TRUE}). This is set to NULL if \code{bayes = FALSE}.}
 #' \item{REML}{whether or not REML is used (\code{TRUE} or \code{FALSE}; \code{NULL} if
@@ -1926,7 +1928,10 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'   several times too narrow. Their posterior is a normal approximation on the scales
 #'   \eqn{\log(\phi)}{log(phi)} and logit of \eqn{p - 1}{p - 1}, from the maximum likelihood fit and the
 #'   normal priors with means of 0 and standard deviations of 10 and 1.5; its uncertainty is not in the
-#'   intervals of the other parameters, which depend little on it.
+#'   intervals of the other parameters, which depend little on it. The DIC and the WAIC include it, by a second-order
+#'   approximation: about 2 units for each of the two parameters, and 0 if its prior determines it. A power at 1 or
+#'   2, the limits of its range, gives a warning (an error with \code{bayes = TRUE}): at 2, e.g. for
+#'   responses without zeros, the distribution is a "Gamma" one.
 #'
 #'   "hurdle.Gamma" is for the same responses, with separate models of the zeros and of the positive values: \eqn{y
 #'   = 0}{y = 0} with the probability \code{zi}, and from the "Gamma" distribution with mean
@@ -1940,7 +1945,8 @@ pglmm_store_info <- function(z, formula, re.store, standardize_cov, cov_ranef, r
 #'   "Laplace"}; with \code{bayes = TRUE}, INLA fits the two parts separately, as they have no
 #'   common parameters, with the priors of "Gamma" and those of \code{zi} of the zero-inflated families
 #'   (the element \code{inla.model} is the fit of the positive values, and its element \code{hurdle} has
-#'   that of the zeros).
+#'   that of the zeros). If covariates of \code{ziformula} separate the zeros from the positive values perfectly, their
+#'   coefficients are infinite with \code{bayes = FALSE}: there is a warning, and they have no standard errors.
 #'
 #'   "zeroinflated.poisson" and "zeroinflated.nbinomial" are the poisson and negative binomial
 #'   distributions with zero inflation: \eqn{y = 0}{y = 0} with the probability \code{zi}, and from

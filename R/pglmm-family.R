@@ -1174,9 +1174,9 @@ pglmm_hurdle_gamma_family <- function(value = NULL) {
 # sum of a poisson number of gamma variables, zero with a positive probability and continuous
 # otherwise (e.g. biomass), with mean mu = exp(eta) and variance phi mu^p. The
 # parameters are log(phi) and logit(p - 1). With a = y mu^(1 - p) and b = mu^(2 - p), the log density is
-#   (a / (1 - p) - b / (2 - p)) / phi, plus for y > 0 a function of y, phi and p only
-#   (tweedie_series_cpp()),
-# so that its derivatives in eta are simple:
+#   (a / (1 - p) - b / (2 - p)) / phi, plus for y > 0 a function of y, phi and p only,
+# calculated as the log density at a mean of y (tweedie_saturated_cpp()) minus the half deviance (which is accurate for powers
+# near 1 and 2, where these terms are huge: pglmm_tweedie_half_dev()), so that its derivatives in eta are simple:
 #   g = (a - b) / phi, w = ((p - 1) a + (2 - p) b) / phi > 0, dw = (-(p - 1)^2 a + (2 - p)^2 b) / phi,
 # and, as da / dp = -eta a and db / dp = -eta b, in p: dg = -eta g, dw = (a - b) / phi - eta w; in
 # log(phi), all of them change sign.
@@ -1196,40 +1196,59 @@ pglmm_family_tweedie <- function() {
       # (equal values have the same terms)
       y.pos <- unique(Y[pos])
       wt.pos <- as.vector(rowsum(wt[pos], match(Y[pos], y.pos)))
-      # the sum over the positive values of the terms of phi and p only, which
+      at <- match(Y[pos], y.pos)
+      ly <- log(Y[pos])
+      # the terms of the positive values that depend on phi and p only, which
       # do not change during the search for the mode
       cache <- new.env(parent = emptyenv())
-      series <- function(phi) {
+      saturated <- function(phi) {
         if (!identical(cache$phi, phi)) {
-          cache$value <- as.vector(crossprod(wt.pos, tweedie_series_cpp(y.pos, exp(phi[1]), 1 + stats::plogis(phi[2]))))
+          cache$value <- tweedie_saturated_cpp(y.pos, phi[1], phi[2])
+          cache$sum <- sum(wt.pos * cache$value[, 1])
           cache$phi <- phi
         }
-        cache$value
+        cache
       }
+      # (beyond 30, the density is that of the limits, a power of 1 or 2)
+      bounded <- function(phi) c(phi[1], min(max(phi[2], -30), 30))
       parts <- function(eta, phi) {
         q <- stats::plogis(phi[2]) # p - 1
         q1 <- stats::plogis(-phi[2]) # 2 - p
         b <- exp(q1 * eta - phi[1])
         a <- Y * exp(-q * eta - phi[1])
-        list(a = a, b = b, q = q, q1 = q1)
+        list(a = a, b = b, q = q, q1 = q1, half.dev = pglmm_tweedie_half_dev(ly - eta[pos], q, q1))
+      }
+      # the derivatives of the log density of each observation in log(phi) and logit(p - 1)
+      dphi_each <- function(eta, phi) {
+        phi <- bounded(phi)
+        s <- parts(eta, phi)
+        d.p <- s$q * s$q1
+        # (the zeros: -b / (2 - p))
+        out <- cbind(s$b / s$q1, s$b * (d.p * eta - s$q) / s$q1)
+        r <- ly - eta[pos]
+        b <- s$b[pos]
+        k <- s$half.dev
+        d.k <- r * exp(s$q1 * r) - expm1(r) - (s$q1 - s$q) * k
+        out[pos, ] <- saturated(phi)$value[at, 2:3, drop = FALSE] + cbind(b * k, b * (d.p * eta[pos] * k - d.k))
+        wt * out
       }
       list(
         fam = function(eta, phi) {
+          phi <- bounded(phi)
           s <- parts(eta, phi)
           list(m = exp(eta), g = wt * (s$a - s$b), w = wt * (s$q * s$a + s$q1 * s$b),
                dw = wt * (s$q1^2 * s$b - s$q^2 * s$a),
-               logp = series(phi)[1] - sum(wt * (s$a / s$q + s$b / s$q1)))
+               logp = saturated(phi)$sum - sum((wt * s$b)[pos] * s$half.dev) - sum((wt * s$b)[Y == 0]) / s$q1)
         },
         const = 0,
         dphi = function(eta, phi) {
-          s <- parts(eta, phi)
+          s <- parts(eta, bounded(phi))
           g <- wt * (s$a - s$b)
           w <- wt * (s$q * s$a + s$q1 * s$b)
           d.p <- s$q * s$q1 # (d p / d logit(p - 1))
-          l <- series(phi)[-1] + c(sum(wt * (s$a / s$q + s$b / s$q1)),
-                                   sum(wt * (s$a * (eta / s$q + 1 / s$q^2) + s$b * (eta / s$q1 - 1 / s$q1^2))))
-          list(lphi = l * c(1, d.p), gphi = cbind(-g, -eta * g * d.p), wphi = cbind(-w, (g - eta * w) * d.p))
-        }
+          list(lphi = colSums(dphi_each(eta, phi)), gphi = cbind(-g, -eta * g * d.p), wphi = cbind(-w, (g - eta * w) * d.p))
+        },
+        dphi.each = dphi_each
       )
     },
     check = function(Y, size) {
@@ -1255,6 +1274,15 @@ pglmm_family_tweedie <- function() {
   )
 }
 
+# Half the unit deviance of Tweedie distributions for a mean of 1 and a response of exp(r) (that of a mean mu is
+# mu^(2 - p) times it), (p2 exp(r) + p1 - exp(p2 r)) / (p1 p2), with p1 = p - 1 and p2 = 2 - p: without
+# loss of accuracy when one of them is near zero (the limits are exp(r) - 1 - r, for p = 2, and
+# r exp(r) - exp(r) + 1, for p = 1)
+pglmm_tweedie_half_dev <- function(r, p1, p2) {
+  if (p2 < 0.5) return((expm1(r) - expm1(p2 * r) / p2) / p1)
+  -(expm1(r) + exp(r) * expm1(-p1 * r) / p1) / p2
+}
+
 # family object of the Tweedie distribution with value = c(phi, power) (for family() and
 # deviance residuals, divided by phi)
 pglmm_tweedie_family <- function(value = NULL) {
@@ -1266,7 +1294,7 @@ pglmm_tweedie_family <- function(value = NULL) {
   p <- value[2]
   fam$variance <- function(mu) phi * mu^p
   fam$dev.resids <- function(y, mu, wt) {
-    d <- y^(2 - p) / ((1 - p) * (2 - p)) - y * mu^(1 - p) / (1 - p) + mu^(2 - p) / (2 - p)
+    d <- mu^(2 - p) * ifelse(y > 0, pglmm_tweedie_half_dev(log(y / mu), p - 1, 2 - p), 1 / (2 - p))
     2 * wt * pmax(d, 0) / phi
   }
   fam

@@ -135,3 +135,84 @@ test_that("Tweedie and hurdle Gamma models: as glmmTMB()", {
   g <- glmmTMB::glmmTMB(tw ~ x + (1 | spf) + propto(0 + spf | g, C) + (1 | site), d, family = glmmTMB::tweedie())
   expect_equal(m$logLik, as.numeric(logLik(g)), tolerance = 1e-6)
 })
+
+test_that("tweedie: the density near the limits of the power, 1 and 2", {
+  y <- c(0.02, 0.7, 1, 3, 250)
+  eta <- c(-3, 0.2, 0, 1.5, 5)
+  logp <- function(t, lphi = log(0.4)) {
+    vapply(seq_along(y), function(i) pglmm_family_tweedie()$laplace(y[i], NULL)$fam(eta[i], c(lphi, t))$logp, 1)
+  }
+  # (at a power of 2: the Gamma distribution with the shape 1 / phi)
+  gamma <- dgamma(y, 1 / 0.4, rate = 1 / (0.4 * exp(eta)), log = TRUE)
+  expect_equal(logp(15), gamma, tolerance = 1e-5)
+  for (t in c(20, 26, 30, 100)) expect_equal(logp(t), gamma, tolerance = 1e-7)
+  # the values do not jump (they were 1e6 too large from t = 26, and from t = -20 at the lower limit), and the density
+  # integrates to one with the probability of zero
+  for (t in c(-20, -5, 0, 5, 20)) {
+    for (lphi in c(-3, 1)) {
+      f <- function(x) vapply(x, function(z) exp(pglmm_family_tweedie()$laplace(z, NULL)$fam(0.3, c(lphi, t))$logp), 1)
+      if (t > -20) {
+        zero <- f(0)
+        expect_equal(zero + integrate(function(u) f(exp(u)) * exp(u), -60, 6, subdivisions = 5000, rel.tol = 1e-7)$value, 1,
+                     tolerance = 1e-5)
+      }
+      # the gradient, by differences
+      laplace <- pglmm_family_tweedie()$laplace(c(y, 0), NULL, 1:6)
+      value <- function(phi) laplace$fam(c(eta, 0.3), phi)$logp
+      h <- 1e-5
+      numerical <- c(value(c(lphi + h, t)) - value(c(lphi - h, t)), value(c(lphi, t + h)) - value(c(lphi, t - h))) / (2 * h)
+      expect_lt(max(abs(laplace$dphi(c(eta, 0.3), c(lphi, t))$lphi - numerical) / (1 + abs(numerical))), 1e-3)
+    }
+  }
+})
+
+test_that("tweedie: responses without zeros, for which the power is 2", {
+  set.seed(1)
+  g <- factor(rep(1:20, length.out = 200))
+  x <- rnorm(200)
+  mu <- exp(0.3 + 0.4 * x + rnorm(20, sd = 0.5)[g])
+  d <- data.frame(x, g, y = rgamma(200, 3, rate = 3 / mu))
+  gamma <- qpglmm(y ~ x + (1 | g), d, "Gamma")
+  # (the log-likelihood was 2.8e13 in the units of s = 1000, and the standard error 28 times too small)
+  for (s in c(1e-3, 1, 1000)) {
+    d$y.s <- d$y * s
+    expect_warning(m <- pglmm(y.s ~ x + (1 | g), d, "tweedie"), "upper limit, 2")
+    expect_equal(m$logLik + 200 * log(s), gamma$logLik, tolerance = 1e-5)
+    expect_equal(c(m$B[2], m$B.se[2]), c(gamma$B[2], gamma$B.se[2]), tolerance = 0.01)
+    expect_true(all(is.finite(residuals(m, "deviance"))))
+  }
+  # with one zero, the power is inside its range
+  d$y[1] <- 0
+  one <- lapply(c(1, 1000), function(s) qpglmm(y ~ x + (1 | g), transform(d, y = y * s), "tweedie"))
+  expect_equal(one[[2]]$logLik + 199 * log(1000), one[[1]]$logLik, tolerance = 1e-6)
+  expect_equal(one[[2]]$B.se[2], one[[1]]$B.se[2], tolerance = 1e-3)
+  expect_equal(one[[2]]$power, one[[1]]$power, tolerance = 1e-3)
+})
+
+test_that("hurdle.Gamma: complete separation in ziformula", {
+  set.seed(23)
+  n <- 300
+  d <- data.frame(g = factor(rep(1:30, each = 10)), x = rnorm(n), z = rnorm(n))
+  u <- rnorm(30)[d$g]
+  positive <- rgamma(n, 3, rate = 3 / exp(0.2 * d$x + u))
+  d$y <- ifelse(d$z > 0, positive, 0)
+  amount <- qpglmm(y ~ x + (1 | g), subset(d, y > 0), "Gamma")
+  d$habitat <- factor(ifelse(d$z > 1, "c", ifelse(d$z > 0, "b", "a")))
+  for (ziformula in list(~ z, ~ I(z > 0), ~ habitat)) {
+    expect_warning(m <- pglmm(y ~ x + (1 | g), d, "hurdle.Gamma", ziformula = ziformula), "complete separation")
+    expect_true(anyNA(m$zi.se))
+    expect_equal(m$B, amount$B, tolerance = 1e-4, ignore_attr = TRUE)
+    expect_output(print(summary(m)))
+  }
+  # one level without zeros, the others with some: only its coefficient
+  d$y <- ifelse(d$habitat == "c" | runif(n) < 0.5, positive, 0)
+  expect_warning(m <- pglmm(y ~ x + (1 | g), d, "hurdle.Gamma", ziformula = ~ habitat), "habitatc of ziformula")
+  expect_identical(unname(is.na(m$zi.se)), c(FALSE, FALSE, TRUE))
+  # no separation, with an offset, a covariate far from zero and a steep slope: as glm()
+  d$y <- ifelse(runif(n) < plogis(4 * d$z + 0.5 * d$x), 0, positive)
+  d$z <- d$z + 2000
+  m <- expect_no_warning(suppressMessages(pglmm(y ~ x + (1 | g), d, "hurdle.Gamma", ziformula = ~ z + offset(0.5 * x))))
+  logistic <- glm(y == 0 ~ z + offset(0.5 * x), binomial, d)
+  expect_equal(m$zi.coef, coef(logistic), tolerance = 1e-3, ignore_attr = TRUE)
+  expect_equal(m$zi.se[2], sqrt(diag(vcov(logistic)))[2], tolerance = 1e-2, ignore_attr = TRUE)
+})

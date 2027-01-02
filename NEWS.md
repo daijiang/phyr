@@ -17,7 +17,7 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 ## New families
 
 * `"ordinal"`: cumulative logit models for ordered categories (e.g. cover classes), with the same estimates as `ordinal::clmm()`, and any number of categories with `bayes = TRUE`. `predict(type = "prob")` gives the probability of each category, with standard errors and intervals, and `marginaleffects` has `type = "prob"` too.
-* `"tweedie"`: for responses with zeros and positive continuous values (e.g. biomass per plot), with the same estimates as `glmmTMB(family = tweedie())`. The `power` of the variance is estimated.
+* `"tweedie"`: for responses with zeros and positive continuous values (e.g. biomass per plot), with the same estimates as `glmmTMB(family = tweedie())`. The `power` of the variance is estimated; there is a warning when it is at 2, the limit where the distribution is a Gamma one.
 * `"hurdle.Gamma"`: for the same responses, with a separate model of the zeros, which can depend on covariates (`ziformula`; also `family = "Gamma"` with a `ziformula`), as `glmmTMB(family = ziGamma(link = "log"), ziformula = )`.
 * The three families work with `bayes = FALSE` and `bayes = TRUE`, all the random terms, `pglmm_compare()`, and the methods of the other families. See ``?`pglmm-families` ``.
 

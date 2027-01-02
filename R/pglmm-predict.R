@@ -518,7 +518,10 @@ fitted.communityPGLMM <- function(object, ...) {
 #'   the linear predictor; for ordered beta models, the mean of the beta distribution, i.e. of the
 #'   responses between 0 and 1; for other models, the same as `"response"`),
 #'   `"zprob"`, the probability of zero inflation `zi`, and `"zlink"`, its
-#'   logit (these two do not depend on `re.form`).
+#'   logit (these two do not depend on `re.form`). For ordinal models, `"response"` and `"conditional"` are the mean of
+#'   the category numbers 1, 2, ..., and `"prob"` gives the probability of each category: a matrix with a
+#'   named column for each category, or with `se.fit` or `interval`, a list of such matrices: `fit`, and `se.fit`, or
+#'   `lower` and `upper`, or all of them.
 #' @param cov_ranef A named list as `cov_ranef` of [pglmm()], with phylogenies (or
 #'   covariance matrices) that include species of `newdata` that are not in the data
 #'   used to fit the model, to predict their random effects from the phylogeny (see
@@ -667,6 +670,8 @@ predict.communityPGLMM <- function(object, newdata = NULL, re.form = NULL,
     pglmm_check_prob_type(object)
     type <- "link"
   }
+  # (the mean of the category numbers: there is no other response)
+  if (type == "conditional" && object$family == "ordinal") type <- "response"
   if (type %in% c("conditional", "zprob", "zlink")) {
     return(pglmm_predict_zi_types(object, newdata, re.form, type, allow.new.levels, se.fit,
                                   interval, level, cov_ranef, nsamp, ...))

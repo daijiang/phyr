@@ -65,8 +65,8 @@ family_ordinal_cpp <- function(eta, cuts, log_gap, y, wt, dphi) {
     .Call(`_phyr_family_ordinal_cpp`, eta, cuts, log_gap, y, wt, dphi)
 }
 
-tweedie_series_cpp <- function(y, phi, p) {
-    .Call(`_phyr_tweedie_series_cpp`, y, phi, p)
+tweedie_saturated_cpp <- function(y, lphi, t) {
+    .Call(`_phyr_tweedie_saturated_cpp`, y, lphi, t)
 }
 
 family_betabinomial_cpp <- function(eta, P, y, nf, sums, dphi) {
