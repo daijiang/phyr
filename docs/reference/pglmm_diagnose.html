@@ -87,17 +87,24 @@ interpreting the estimates, each with the terms concerned and what can be done.<
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>The checks (those that apply to the model):</p><ul><li><p><code>"convergence"</code>: whether the optimizer (or INLA) converged.</p></li>
+    <p>The checks (those that apply to the model):</p><ul><li><p><code>"likelihood"</code>: whether the response has values that the distribution does not allow (numbers that are not whole as counts).</p></li>
+<li><p><code>"convergence"</code>: whether the optimizer (or INLA) converged.</p></li>
 <li><p><code>"approximation"</code>: whether the Laplace approximation can be trusted at the estimates.</p></li>
 <li><p><code>"fixed effects"</code>: coefficients that the data do not determine, e.g. with complete separation, covariates
 that are nearly linear combinations of the others (a variance inflation factor over 100), and standard errors without
 the uncertainty of the variances.</p></li>
 <li><p><code>"variances"</code>: variances or correlations at their limits (see <code><a href="pglmm_is_singular.html">pglmm_is_singular()</a></code>), variances that are too large
-to be real, and grouping variables with few levels, whose variances maximum likelihood underestimates.</p></li>
+to be real, and grouping variables with few levels, whose variances maximum likelihood underestimates. With <code>bayes = TRUE</code>, variances whose posterior is about their prior.</p></li>
 <li><p><code>"range and correlation"</code>: ranges or autocorrelations of spatial and temporal terms at their bounds.</p></li>
-<li><p><code>"dispersion"</code>: dispersion parameters at a limit, where the distribution is a simpler one.</p></li>
+<li><p><code>"dispersion"</code>: dispersion parameters at a limit, and overdispersion that increases the variance of the
+observations by less than 1%, for which a simpler distribution may be enough.</p></li>
 <li><p><code>"zero inflation"</code>: coefficients of <code>ziformula</code> that the data do not determine, and zero inflation estimated at zero.</p></li>
-</ul><p>A <code>"warning"</code> means that estimates, standard errors or tests may be wrong, and a <code>"note"</code>, something to
+</ul><p>For hurdle models, the fixed effects and the random terms are checked with the positive values, which are the only ones that
+they describe, and <code>ziformula</code> with all observations.</p>
+<p>The warnings are those given by <code><a href="pglmm.html">pglmm()</a></code> about the estimates of the model itself, not those of later functions
+(such as <a href="predict.communityPGLMM.html">predict()</a> or tests), of the arguments, or of preliminary fits for initial values. Models
+fitted by an earlier version of phyr do not have them: this is a <code>"note"</code>, and the checks that need them are left out.</p>
+<p>A <code>"warning"</code> means that estimates, standard errors or tests may be wrong, and a <code>"note"</code>, something to
 know for a fit that is otherwise fine. A table without warnings does not show that the model is right for the data: compare
 the data with simulations of the model (<a href="simulate.communityPGLMM.html">simulate()</a>, or residuals of the package DHARMa), as in
 <code><a href="../articles/pglmm-choosing.html">vignette("pglmm-choosing", package = "phyr")</a></code>.</p>
@@ -132,9 +139,9 @@ the data with simulations of the model (<a href="simulate.communityPGLMM.html">s
 <span class="r-out co"><span class="r-pr">#&gt;</span>   the fixed effects, or simplify the model.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Note, variances (1|site):</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   The variance is estimated at zero: the data do not show variation of this</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   kind, and the fit would be the same without the term (see</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ?pglmm_is_singular).</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   The variance is estimated at (close to) zero: the data show little or no</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   variation of this kind, and the fit without the term should be about the</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   same (see ?pglmm_is_singular).</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> No problem found: approximation</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>

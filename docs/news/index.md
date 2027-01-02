@@ -115,6 +115,12 @@ were released on GitHub only (the previous version on CRAN is 1.1.3).
   includes the warnings given when the model was fitted, also if they
   were suppressed.
 
+- [`pglmm_is_singular()`](https://daijiang.github.io/phyr/reference/pglmm_is_singular.md)
+  and the message about singular fits consider the units of the
+  covariate of random slopes also with `sparse = FALSE`: with a
+  covariate in small units (large numbers), a slope that varied among
+  groups was called singular.
+
 ### Fixes of issues on GitHub
 
 - [`rr2::R2_resid()`](https://rdrr.io/pkg/rr2/man/R2_resid.html) of

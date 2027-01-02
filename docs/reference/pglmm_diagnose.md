@@ -39,6 +39,9 @@ warnings first, then the notes.
 
 The checks (those that apply to the model):
 
+- `"likelihood"`: whether the response has values that the distribution
+  does not allow (numbers that are not whole as counts).
+
 - `"convergence"`: whether the optimizer (or INLA) converged.
 
 - `"approximation"`: whether the Laplace approximation can be trusted at
@@ -52,16 +55,30 @@ The checks (those that apply to the model):
 - `"variances"`: variances or correlations at their limits (see
   [`pglmm_is_singular()`](https://daijiang.github.io/phyr/reference/pglmm_is_singular.md)),
   variances that are too large to be real, and grouping variables with
-  few levels, whose variances maximum likelihood underestimates.
+  few levels, whose variances maximum likelihood underestimates. With
+  `bayes = TRUE`, variances whose posterior is about their prior.
 
 - `"range and correlation"`: ranges or autocorrelations of spatial and
   temporal terms at their bounds.
 
-- `"dispersion"`: dispersion parameters at a limit, where the
-  distribution is a simpler one.
+- `"dispersion"`: dispersion parameters at a limit, and overdispersion
+  that increases the variance of the observations by less than 1%, for
+  which a simpler distribution may be enough.
 
 - `"zero inflation"`: coefficients of `ziformula` that the data do not
   determine, and zero inflation estimated at zero.
+
+For hurdle models, the fixed effects and the random terms are checked
+with the positive values, which are the only ones that they describe,
+and `ziformula` with all observations.
+
+The warnings are those given by
+[`pglmm()`](https://daijiang.github.io/phyr/reference/pglmm.md) about
+the estimates of the model itself, not those of later functions (such as
+[predict()](https://daijiang.github.io/phyr/reference/predict.communityPGLMM.md)
+or tests), of the arguments, or of preliminary fits for initial values.
+Models fitted by an earlier version of phyr do not have them: this is a
+`"note"`, and the checks that need them are left out.
 
 A `"warning"` means that estimates, standard errors or tests may be
 wrong, and a `"note"`, something to know for a fit that is otherwise
@@ -103,9 +120,9 @@ pglmm_diagnose(m)
 #>   the fixed effects, or simplify the model.
 #> 
 #> Note, variances (1|site):
-#>   The variance is estimated at zero: the data do not show variation of this
-#>   kind, and the fit would be the same without the term (see
-#>   ?pglmm_is_singular).
+#>   The variance is estimated at (close to) zero: the data show little or no
+#>   variation of this kind, and the fit without the term should be about the
+#>   same (see ?pglmm_is_singular).
 #> 
 #> No problem found: approximation
 #> 

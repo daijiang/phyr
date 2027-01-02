@@ -144,8 +144,9 @@ standard deviations of 10 and 1.5; its uncertainty is not in the
 intervals of the other parameters, which depend little on it. The DIC
 and the WAIC include it, by a second-order approximation: about 2 units
 for each of the two parameters, and 0 if its prior determines it. A
-power at 1 or 2, the limits of its range, gives a warning (an error with
-`bayes = TRUE`): at 2, e.g. for responses without zeros, the
+power within 0.01 of 1 or 2, the limits of its range, gives a warning
+(an error with `bayes = TRUE`, unless \\\phi\\ and \\p\\ are both given
+as fixed hyperparameters): at 2, e.g. for responses without zeros, the
 distribution is a "Gamma" one.
 
 "hurdle.Gamma" is for the same responses, with separate models of the

@@ -80,7 +80,8 @@
 </ul></div>
 <div class="section level3">
 <h3 id="checks-of-fitted-models-1-9-9">Checks of fitted models<a class="anchor" aria-label="anchor" href="#checks-of-fitted-models-1-9-9"></a></h3>
-<ul><li>New function <code><a href="../reference/pglmm_diagnose.html">pglmm_diagnose()</a></code>: the checks of a fitted model in one table, with the terms concerned and what can be done: convergence, complete separation and collinear covariates, variances and correlations at their limits, few levels, dispersion parameters, zero inflation and ranges at a limit. It includes the warnings given when the model was fitted, also if they were suppressed.</li>
+<ul><li><p>New function <code><a href="../reference/pglmm_diagnose.html">pglmm_diagnose()</a></code>: the checks of a fitted model in one table, with the terms concerned and what can be done: convergence, complete separation and collinear covariates, variances and correlations at their limits, few levels, dispersion parameters, zero inflation and ranges at a limit. It includes the warnings given when the model was fitted, also if they were suppressed.</p></li>
+<li><p><code><a href="../reference/pglmm_is_singular.html">pglmm_is_singular()</a></code> and the message about singular fits consider the units of the covariate of random slopes also with <code>sparse = FALSE</code>: with a covariate in small units (large numbers), a slope that varied among groups was called singular.</p></li>
 </ul></div>
 <div class="section level3">
 <h3 id="fixes-of-issues-on-github-1-9-9">Fixes of issues on GitHub<a class="anchor" aria-label="anchor" href="#fixes-of-issues-on-github-1-9-9"></a></h3>

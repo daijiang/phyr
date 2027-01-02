@@ -327,23 +327,23 @@ summary(mod_bayes)
 #> Formula: pres ~ disturbance + (1 | sp__) + (1 | site) + (disturbance | sp__) + (1 | sp__@site)
 #> 
 #> marginal logLik             DIC            WAIC 
-#>          -607.9          1121.7          1101.1 
+#>          -607.9          1121.8          1101.1 
 #> 
 #> Random effects:
 #>                  Variance Std.Dev  lower.CI upper.CI
-#> 1|sp               2.6792  1.6368 1.3768983    4.803
-#> 1|sp__             0.6821  0.8259 0.0076607    3.985
-#> 1|site             0.0340  0.1844 0.0006189    0.168
-#> disturbance|sp     2.4834  1.5759 1.0636160    4.904
-#> disturbance|sp__   0.6551  0.8094 0.0054565    4.170
-#> 1|sp__@site        0.4524  0.6726 0.1482655    1.004
+#> 1|sp               2.6801  1.6371 1.3791430   4.8024
+#> 1|sp__             0.6627  0.8141 0.0075304   3.8422
+#> 1|site             0.0330  0.1817 0.0004117   0.1703
+#> disturbance|sp     2.4817  1.5753 1.0626718   4.9050
+#> disturbance|sp__   0.6441  0.8026 0.0057429   4.0678
+#> 1|sp__@site        0.4517  0.6721 0.1472922   1.0039
 #> 
 #> Number of observations: 1786; groups: sp, 47; site, 38
 #> 
 #> Fixed effects:
 #>                Value Std.Error lower.CI upper.CI
-#> (Intercept) -3.27657   0.46541 -4.29670 -2.44107
-#> disturbance  0.94609   0.43573  0.09905  1.82948
+#> (Intercept) -3.27758   0.46720 -4.30312 -2.43969
+#> disturbance  0.94574   0.43589  0.09857  1.82994
 ```
 
 “pc.prior.auto” is the default prior of
@@ -470,7 +470,7 @@ flavors of R², and supports `phyr`’s `pglmm` model object. Let’s try it!
 #> Models of class pglmm do not have a R2_resid method.
 #> Models of class pglmm with bayes = TRUE do not have a R2_lik method.
 #>   R2_pred 
-#> 0.4538394
+#> 0.4536998
 ```
 
 There we go! R²_(pred) = 0.48 for `mod` and 0.45 for `mod_bayes`! We can
@@ -529,7 +529,7 @@ obs_mod_bayes = mod_bayes$data$pres
 roc_mod_bayes <- pROC::roc(obs_mod_bayes, pred_mod_bayes, percent = T,
                            direction = "<", levels = c(0,1))
 (AUC_bayes = pROC::auc(roc_mod_bayes))
-#> Area under the curve: 93.24%
+#> Area under the curve: 93.23%
 (roc_mod_bayes2 <- pROC::coords(roc_mod_bayes, "best", ret = c("sens", "spec"),
                            transpose = F) / 100)
 #>   sensitivity specificity
@@ -574,7 +574,7 @@ plot(ROCR::performance(ROCR::prediction(pred_mod_bayes_no_phy, obs_mod_bayes_no_
 
 Including species’ phylogenetic relationships in the model improved
 these measures. After dropping the phylogenetic random terms from the
-model, `AUC` decreased from 0.9324 to 0.9033 and `TSS` decreased from
+model, `AUC` decreased from 0.9323 to 0.9033 and `TSS` decreased from
 0.7161 to 0.6648. Note that they are calculated with the data used to
 fit the models, and that a model with more random terms follows these
 data more closely; data left out of the fit (cross-validation) would be
