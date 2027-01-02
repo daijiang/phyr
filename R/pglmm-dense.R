@@ -32,6 +32,15 @@ compute_scale_factors <- function(random.effects) {
   }, numeric(1))
 }
 
+# The mean variance of the observations of each random term with a variance of 1 (as pglmm_sparse_sf()), the
+# non-nested terms (the rows of St) before the nested ones, as the parameters of the optimizers
+pglmm_dense_sf <- function(Zt, St, nested) {
+  non.nested <- if (length(St)) as.vector(St^2 %*% Matrix::rowMeans(Zt^2))
+  scale.factors <- c(non.nested, vapply(nested, function(V) mean(Matrix::diag(V)), 1))
+  scale.factors[!is.finite(scale.factors) | scale.factors <= 0] <- 1
+  scale.factors
+}
+
 pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussian",
                                     sp = NULL, site = NULL, random.effects = list(),
                                     REML = TRUE, s2.init = NULL, B.init = NULL,
@@ -66,19 +75,27 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
   }
   # the variances relative to the residual one (s are relative standard
   # deviations): by default, the residual variance of lm() split equally
-  # among the random terms
-  if (is.null(s2.init)) s2.init <- 1 / n.re
+  # among the random terms. The optimizers work on the standard deviations of the values of the
+  # terms (St.opt and nested.opt: terms with a mean variance of 1): with those of the slopes of covariates in
+  # large units, they stopped far from the maximum
+  scale.factors <- pglmm_dense_sf(Zt, St, nested)
+  if (is.null(s2.init)) s2.init <- 1 / n.re / scale.factors
   B <- B.init
   # (one value, one per random term, or these and a last one that is not
   # used, as sd.terms^2 of a fit, as the sparse code: other lengths were recycled or
   # cut without a warning)
-  s.init <- sqrt(pglmm_s2_init(s2.init, n.re, has.resid = TRUE))
+  s.init <- sqrt(pglmm_s2_init(s2.init, n.re, has.resid = TRUE) * scale.factors)
+  n.non <- if (length(St)) nrow(St) else 0
+  is.non <- seq_len(n.re) <= n.non
+  St.opt <- if (n.non) Matrix::Diagonal(x = 1 / sqrt(scale.factors[is.non])) %*% St else St
+  if (n.non) St.opt <- as(as(St.opt, "generalMatrix"), "CsparseMatrix")
+  nested.opt <- Map(function(V, scale.factor) V / scale.factor, nested, scale.factors[!is.non])
 
   if (cpp) {
-    if (is.null(St)) St <- as(matrix(0, 0, 0), "sparseMatrix")
+    if (is.null(St)) St <- St.opt <- as(matrix(0, 0, 0), "sparseMatrix")
     if (is.null(Zt)) Zt <- as(matrix(0, 0, 0), "sparseMatrix")
     out_res <- pglmm_gaussian_internal_cpp(
-      par = s.init, X, Y, Zt, St, nested, REML,
+      par = s.init, X, Y, Zt, St.opt, nested.opt, REML,
       verbose, optimizer, maxit,
       reltol, n.re, n, p, pi
     )
@@ -89,14 +106,14 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
     niter <- out_res$niter[, 1]
   } else { # R version
     opt <- pglmm_dense_optim(pglmm_gaussian_LL_calc, s.init, optimizer, reltol, maxit,
-                             X = X, Y = Y, Zt = Zt, St = St, nested = nested, REML = REML,
+                             X = X, Y = Y, Zt = Zt, St = St.opt, nested = nested.opt, REML = REML,
                              verbose = verbose, optim_ll = TRUE)
 
     convcode <- opt$convergence
     niter <- opt$counts
     par_opt <- abs(Re(opt$par))
     LL <- opt$value
-    out <- pglmm_gaussian_LL_calc(par_opt, X, Y, Zt, St, nested, REML, verbose, optim_ll = FALSE)
+    out <- pglmm_gaussian_LL_calc(par_opt, X, Y, Zt, St.opt, nested.opt, REML, verbose, optim_ll = FALSE)
     out$B.cov <- as.matrix(out$B.cov)
 
     if (REML == TRUE) {
@@ -104,6 +121,14 @@ pglmm_engine_dense_gaussian <- function(formula, data = list(), family = "gaussi
     } else {
       log.lik <- as.numeric(-0.5 * n * log(2 * pi) - LL)
     }
+  }
+
+  # (back to the variances of the terms)
+  for (k in c("r", "n")) {
+    scale.k <- scale.factors[if (k == "r") is.non else !is.non]
+    if (!length(scale.k)) next
+    out[[paste0("s2", k)]] <- out[[paste0("s2", k)]] / scale.k
+    out[[paste0("s", k)]] <- out[[paste0("s", k)]] / sqrt(scale.k)
   }
 
   # the uncertainty of the variances (see pglmm_dense_par_cov(); the residual variance is one

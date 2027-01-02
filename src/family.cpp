@@ -329,6 +329,49 @@ List family_ordinal_cpp(const NumericVector& eta, const NumericVector& cuts, con
   return List::create(_["g"] = g, _["w"] = w, _["dw"] = dw, _["logp"] = sum);
 }
 
+// The sums over draws of the log densities of the observations of an ordinal model, for its DIC and WAIC
+// (see pglmm_bayes_ordinal_ic()). latent: the linear predictors of the draws (columns), in the first rows; cuts: their
+// cutpoints. sums has for each observation the largest log density of the first `done` draws, the sum of the densities
+// relative to it, and the mean and the sum of squares of the log densities; returned with these draws added.
+// [[Rcpp::export]]
+NumericMatrix ordinal_density_sums_cpp(const NumericMatrix& sums, double done, const NumericMatrix& latent,
+                                       const NumericMatrix& cuts, const IntegerVector& y, const NumericVector& wt) {
+  const R_xlen_t n = y.size();
+  const int k1 = cuts.nrow();
+  if (latent.nrow() < n || cuts.ncol() != latent.ncol() || sums.nrow() != n || sums.ncol() != 4) {
+    stop("ordinal_density_sums: lengths differ");
+  }
+  const Recycled wts(wt, n, "wt");
+  for (R_xlen_t i = 0; i < n; i++) {
+    if (y[i] < 1 || y[i] > k1 + 1) stop("ordinal_density_sums: category out of range");
+  }
+  NumericMatrix out = clone(sums);
+  std::vector<double> log_gap(k1);
+  for (int d = 0; d < latent.ncol(); d++) {
+    if (d % 100 == 0) checkUserInterrupt();
+    for (int c = 0; c + 1 < k1; c++) log_gap[c] = std::log(-std::expm1(cuts(c, d) - cuts(c + 1, d)));
+    done += 1;
+    for (R_xlen_t i = 0; i < n; i++) {
+      const int lo = y[i] - 2, up = y[i] - 1;
+      double l = 0;
+      if (lo >= 0) l += Logistic(latent(i, d) - cuts(lo, d)).log_p(true);
+      if (up < k1) l += Logistic(latent(i, d) - cuts(up, d)).log_p(false);
+      if (lo >= 0 && up < k1) l += log_gap[lo];
+      l *= wts[i];
+      if (l > out(i, 0)) {
+        out(i, 1) = out(i, 1) * std::exp(out(i, 0) - l) + 1;
+        out(i, 0) = l;
+      } else {
+        out(i, 1) += std::exp(l - out(i, 0));
+      }
+      const double from_mean = l - out(i, 2);
+      out(i, 2) += from_mean / done;
+      out(i, 3) += from_mean * (l - out(i, 2));
+    }
+  }
+  return out;
+}
+
 // The log density of Tweedie distributions at a mean equal to the response, for y > 0, with its
 // derivatives in log(phi) and t = logit(p - 1), p the power (columns). With p1 = p - 1 and p2 = 2 - p, the density
 // is that of a sum of N ~ poisson(lambda) gamma variables; for a mean of y, it is 1 / y times that for a
@@ -347,6 +390,23 @@ NumericMatrix tweedie_saturated_cpp(const NumericVector& y, double lphi, double 
   const R_xlen_t n = y.size();
   NumericMatrix out(n, 3);
   const double p1 = 1 / (1 + std::exp(-t)), p2 = 1 / (1 + std::exp(t)), a = std::exp(-t);
+  // log gamma(j + 1) + log gamma(a j) and digamma(a j), which are the same for all observations: a table, filled when
+  // a term is first needed (most of the time of the sums)
+  std::vector<double> log_gammas, digammas;
+  auto table = [&](double j) {
+    const std::size_t k = static_cast<std::size_t>(j);
+    if (k >= log_gammas.size()) {
+      const std::size_t size = std::max<std::size_t>(64, 2 * k);
+      log_gammas.resize(size, R_NaN);
+      digammas.resize(size, R_NaN);
+    }
+    if (std::isnan(log_gammas[k])) {
+      const Gammas G = gammas(a * j);
+      log_gammas[k] = gammas(j + 1).l + G.l;
+      digammas[k] = G.d1;
+    }
+    return k;
+  };
   for (R_xlen_t i = 0; i < n; i++) {
     const double ly = std::log(y[i]), ixi = std::exp(p2 * ly - lphi), lambda = ixi / p2, rate = ixi / p1;
     if (!(lambda > 0) || !(rate > 0) || !(lambda < 1e27) || !(rate < 1e27)) {
@@ -357,10 +417,13 @@ NumericMatrix tweedie_saturated_cpp(const NumericVector& y, double lphi, double 
     const bool large = lambda + rate > 1e4;
     double digamma = 0; // (of a j, from the last call of term())
     auto term = [&](double j) {
-      const Gammas G = gammas(a * j);
-      digamma = G.d1;
-      if (large) return R::dpois(j, lambda, 1) + R::dgamma(1, a * j, 1 / rate, 1);
-      return j * llambda - lambda - gammas(j + 1).l + a * j * lrate - rate - G.l;
+      if (large) {
+        digamma = gammas(a * j).d1;
+        return R::dpois(j, lambda, 1) + R::dgamma(1, a * j, 1 / rate, 1);
+      }
+      const std::size_t k = table(j);
+      digamma = digammas[k];
+      return j * llambda - lambda + a * j * lrate - rate - log_gammas[k];
     };
     double j0 = std::max(1.0, std::floor(lambda + 0.5)), l0 = term(j0);
     const double step = std::max(1.0, std::floor(0.5 * std::sqrt(j0 / (1 + a))));

@@ -72,7 +72,8 @@ effect that scales the variance. If \code{s2.init} is not provided, with
 (\code{method = "Laplace"} and PQL with the sparse code) and, for gaussian models with the
 sparse code, the ratios of the variances (multiplied by their \code{scale_factors}) to the
 residual variance at 1 (with
-\code{sparse = FALSE}, at \code{1 / q} for \code{q} random terms); with \code{bayes = TRUE},
+\code{sparse = FALSE}, at \code{1 / q} for \code{q} random terms). Several values are in the
+order of \code{ss} of the fitted model: the nested terms after the others. With \code{bayes = TRUE},
 they are the variance of the residuals of \code{\link{lm}} (gaussian) or \code{\link{glm}}
 (the other families) without random terms, divided by the number of random terms (see
 also \code{ML.init}). A better approach might be to run \code{\link[lme4:lmer]{lmer}}

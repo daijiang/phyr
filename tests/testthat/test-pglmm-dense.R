@@ -374,3 +374,27 @@ test_that("pglmm_matrix_structure(): the R code, and models with nested terms on
     expect_equal(unname(as.matrix(V)), unname(outer(site, site, "==") + 4 * V.nested))
   }
 })
+
+test_that("sparse = FALSE: the fit does not depend on the units of the covariates of random slopes", {
+  # (with a standard deviation of 100, lbfgs stopped 20 log-likelihood units below the maximum, and with
+  # 10000, Nelder-Mead and bobyqa 54 and 25 units, without a warning)
+  set.seed(3)
+  d <- data.frame(g = factor(rep(1:20, each = 10)), x = rnorm(200))
+  d$y <- 0.2 * d$x + rnorm(20)[d$g] * d$x + rnorm(20, sd = 0.5)[d$g] + rnorm(200)
+  fit <- function(data, ...) suppressMessages(pglmm(y ~ x + (1 | g) + (0 + x | g), data, ...))
+  sparse <- fit(d)
+  for (unit in c(1e-3, 1e4)) {
+    scaled <- transform(d, x = x * unit)
+    for (optimizer in c("nlminb", "subplex", "Nelder-Mead", "bobyqa")) {
+      dense <- expect_no_warning(fit(scaled, sparse = FALSE, optimizer = optimizer))
+      expect_equal(dense$logLik, sparse$logLik, tolerance = 1e-5)
+      expect_equal(unname(dense$ss * c(1, unit, 1)), unname(sparse$ss), tolerance = 1e-2)
+    }
+    # (the variances of s2.init are in the units of the data)
+    start <- fit(scaled, sparse = FALSE, s2.init = c(0.2, 1 / unit^2))
+    expect_equal(start$logLik, sparse$logLik, tolerance = 1e-6)
+  }
+  # (the R code, and a nested term)
+  scaled <- transform(d, x = x * 1e4)
+  expect_equal(fit(scaled, sparse = FALSE, cpp = FALSE)$logLik, sparse$logLik, tolerance = 1e-6)
+})

@@ -65,6 +65,10 @@ family_ordinal_cpp <- function(eta, cuts, log_gap, y, wt, dphi) {
     .Call(`_phyr_family_ordinal_cpp`, eta, cuts, log_gap, y, wt, dphi)
 }
 
+ordinal_density_sums_cpp <- function(sums, done, latent, cuts, y, wt) {
+    .Call(`_phyr_ordinal_density_sums_cpp`, sums, done, latent, cuts, y, wt)
+}
+
 tweedie_saturated_cpp <- function(y, lphi, t) {
     .Call(`_phyr_tweedie_saturated_cpp`, y, lphi, t)
 }

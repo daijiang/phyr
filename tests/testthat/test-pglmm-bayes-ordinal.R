@@ -261,3 +261,22 @@ test_that("Tweedie models with bayes = TRUE: DIC and WAIC", {
   d$y <- rgamma(200, 3, rate = 3 / mu)
   expect_error(fit(NULL), "at 2, the limit of its range")
 })
+
+test_that("the sums of the DIC and WAIC of ordinal models are those of the log densities", {
+  set.seed(1)
+  n <- 30
+  k <- 50
+  y <- rep(1:4, length.out = n)
+  latent <- rbind(matrix(rnorm(n * k, 0, 3), n), 0) # (other values can follow those of the observations)
+  latent[1:4, ] <- latent[1:4, ] * 300
+  cuts <- rbind(0, 1 + runif(k), 3 + runif(k))
+  w <- rep(1:2, length.out = n)
+  sums <- cbind(rep(-Inf, n), 0, 0, 0)
+  for (at in list(1:20, 21:k)) {
+    sums <- ordinal_density_sums_cpp(sums, at[1] - 1, latent[, at, drop = FALSE], cuts[, at, drop = FALSE], y, w)
+  }
+  logp <- pglmm_ordinal_log_density(y, latent[1:n, ], cuts) * w
+  largest <- apply(logp, 1, max)
+  expect_equal(sums, unname(cbind(largest, rowSums(exp(logp - largest)), rowMeans(logp), rowSums((logp - rowMeans(logp))^2))))
+  expect_error(ordinal_density_sums_cpp(sums, 0, latent, cuts, rep(5L, n), w), "out of range")
+})

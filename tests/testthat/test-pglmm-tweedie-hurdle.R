@@ -416,3 +416,28 @@ test_that("tweedie, bayes = TRUE: one parameter fixed, and priors, in any units 
   default <- get(NULL)
   expect_equal(c(same$phi, same$power, same$B, same$WAIC), c(default$phi, default$power, default$B, default$WAIC), tolerance = 0.01)
 })
+
+test_that("hurdle.Gamma: the same fit as the Gamma model of the positive values and the logistic regression of the zeros", {
+  d <- biomass_data()$d
+  d$off <- 0.3 * d$z
+  d$year <- rep(1:10, length.out = nrow(d))
+  pos <- droplevels(d[d$hg > 0, ])
+  re <- list(year = pglmm_ar1(1:10, rho = 0.5))
+  for (REML in c(FALSE, TRUE)) {
+    both <- suppressMessages(pglmm(hg ~ x + (1 | sp) + (1 | year__), d, family = "hurdle.Gamma", ziformula = ~ z + offset(off),
+                                   cov_ranef = re, weights = w, REML = REML))
+    positive <- suppressMessages(pglmm(hg ~ x + (1 | sp) + (1 | year__), pos, family = "Gamma", cov_ranef = re, weights = w, REML = REML))
+    zeros <- glm(hg == 0 ~ z + offset(off), binomial, d, weights = w, epsilon = 1e-14)
+    expect_equal(both$B, positive$B, tolerance = 1e-5)
+    expect_equal(both$B.se, positive$B.se, tolerance = 1e-5)
+    expect_equal(unname(both$ss), unname(positive$ss), tolerance = 1e-4)
+    expect_equal(unname(both$zi.coef), unname(coef(zeros)), tolerance = 1e-8)
+    expect_equal(unname(both$zi.cov), unname(vcov(zeros)), tolerance = 1e-5)
+    expect_equal(both$logLik, positive$logLik + as.numeric(logLik(zeros)), tolerance = 1e-7)
+  }
+  # one probability of zero: the proportion of zeros
+  one <- suppressMessages(pglmm(hg ~ x + (1 | sp), d, family = "hurdle.Gamma"))
+  p <- mean(d$hg == 0)
+  expect_equal(unname(one$zi), p, tolerance = 1e-10)
+  expect_equal(as.numeric(one$zi.logit.var), 1 / (nrow(d) * p * (1 - p)), tolerance = 1e-8)
+})

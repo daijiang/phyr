@@ -197,6 +197,22 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// ordinal_density_sums_cpp
+NumericMatrix ordinal_density_sums_cpp(const NumericMatrix& sums, double done, const NumericMatrix& latent, const NumericMatrix& cuts, const IntegerVector& y, const NumericVector& wt);
+RcppExport SEXP _phyr_ordinal_density_sums_cpp(SEXP sumsSEXP, SEXP doneSEXP, SEXP latentSEXP, SEXP cutsSEXP, SEXP ySEXP, SEXP wtSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type sums(sumsSEXP);
+    Rcpp::traits::input_parameter< double >::type done(doneSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type latent(latentSEXP);
+    Rcpp::traits::input_parameter< const NumericMatrix& >::type cuts(cutsSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type y(ySEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type wt(wtSEXP);
+    rcpp_result_gen = Rcpp::wrap(ordinal_density_sums_cpp(sums, done, latent, cuts, y, wt));
+    return rcpp_result_gen;
+END_RCPP
+}
 // tweedie_saturated_cpp
 NumericMatrix tweedie_saturated_cpp(const NumericVector& y, double lphi, double t);
 RcppExport SEXP _phyr_tweedie_saturated_cpp(SEXP ySEXP, SEXP lphiSEXP, SEXP tSEXP) {
@@ -864,6 +880,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_phyr_family_beta_cpp", (DL_FUNC) &_phyr_family_beta_cpp, 6},
     {"_phyr_family_ordbeta_cpp", (DL_FUNC) &_phyr_family_ordbeta_cpp, 12},
     {"_phyr_family_ordinal_cpp", (DL_FUNC) &_phyr_family_ordinal_cpp, 6},
+    {"_phyr_ordinal_density_sums_cpp", (DL_FUNC) &_phyr_ordinal_density_sums_cpp, 6},
     {"_phyr_tweedie_saturated_cpp", (DL_FUNC) &_phyr_tweedie_saturated_cpp, 3},
     {"_phyr_family_betabinomial_cpp", (DL_FUNC) &_phyr_family_betabinomial_cpp, 6},
     {"_phyr_family_binomial_cpp", (DL_FUNC) &_phyr_family_binomial_cpp, 4},

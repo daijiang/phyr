@@ -1091,26 +1091,32 @@ pglmm_family_hurdle_gamma <- function() {
       if (is.null(zi.offset)) zi.offset <- 0
       constant <- is.null(Zz)
       if (!constant) Zz <- as.matrix(Zz)
-      logit_zi <- function(phi) {
-        rep_len(if (constant) log(phi[2]) else as.vector(Zz %*% phi[-1]) + zi.offset, n)
+      # (kept for the last parameters, which do not change during the search for the mode)
+      cache <- new.env(parent = emptyenv())
+      zeros_of <- function(phi) {
+        if (!identical(cache$phi, phi[-1])) {
+          lz <- rep_len(if (constant) log(phi[2]) else as.vector(Zz %*% phi[-1]) + zi.offset, n)
+          l.zi <- wt * stats::plogis(-lz)
+          cache$positive <- stats::plogis(-lz)
+          cache$logp <- sum(wt[zero] * stats::plogis(lz[zero], log.p = TRUE)) + sum(wt[pos] * stats::plogis(-lz[pos], log.p = TRUE))
+          l.zi[pos] <- -wt[pos] * stats::plogis(lz[pos])
+          cache$lphi <- if (constant) sum(l.zi) / phi[2] else as.vector(crossprod(Zz, l.zi))
+          cache$phi <- phi[-1]
+        }
+        cache
       }
+      none <- matrix(0, n, if (constant) 1 else ncol(Zz))
       all_rows <- function(x) replace(numeric(n), pos, x)
       list(
         fam = function(eta, phi) {
           f <- gamma.lap$fam(eta[pos], phi[1])
-          lz <- logit_zi(phi)
-          list(m = stats::plogis(-lz) * exp(eta), g = all_rows(f$g), w = all_rows(f$w), dw = all_rows(f$dw),
-               logp = f$logp + sum(wt[zero] * stats::plogis(lz[zero], log.p = TRUE)) +
-                 sum(wt[pos] * stats::plogis(-lz[pos], log.p = TRUE)))
+          zeros <- zeros_of(phi)
+          list(m = zeros$positive * exp(eta), g = all_rows(f$g), w = all_rows(f$w), dw = all_rows(f$dw), logp = f$logp + zeros$logp)
         },
         const = gamma.lap$const,
         dphi = function(eta, phi) {
           d <- gamma.lap$dphi(eta[pos], phi[1])
-          lz <- logit_zi(phi)
-          l.zi <- wt * stats::plogis(-lz)
-          l.zi[pos] <- -wt[pos] * stats::plogis(lz[pos])
-          none <- matrix(0, n, if (constant) 1 else ncol(Zz))
-          list(lphi = c(d$lphi, if (constant) sum(l.zi) / phi[2] else as.vector(crossprod(Zz, l.zi))),
+          list(lphi = c(d$lphi, zeros_of(phi)$lphi),
                gphi = cbind(all_rows(d$gphi), none), wphi = cbind(all_rows(d$wphi), none))
         }
       )

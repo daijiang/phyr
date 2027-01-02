@@ -94,6 +94,8 @@ pglmm_laplace_prep <- function(setup, X, Y, size, family, has.obs, offset = NULL
        # also the odds of zero inflation): their number and lower bounds
        ndisp = length(disp.lower), disp.lower = disp.lower,
        nzi = if (is.null(Zz)) 0L else ncol(Zz),
+       # (of hurdle models, see pglmm_hurdle_zi())
+       Zz = Zz, wt = wt,
        offset = if (is.null(offset)) 0 else offset)
 }
 
@@ -139,8 +141,8 @@ pglmm_laplace_warn_var <- function(sd.link) {
   if (!any(bad)) return(invisible(NULL))
   phyr_warn(check = "variances", terms = names(sd.link)[bad], "The estimated standard deviation of ", paste(names(sd.link)[bad], collapse = ", "),
             " is very large on the scale of the link function (",
-            paste(signif(sd.link[bad], 2), collapse = ", "), "), and not determined by the data: this happens when ",
-            "the response is all zeros (or all ones) in most levels of the term, e.g. when all the presences are in ",
+            paste(signif(sd.link[bad], 2), collapse = ", "), "), and not determined by the data: this happens e.g. when ",
+            "the response is all zeros (or all ones) in most levels of the term, as when all the presences are in ",
             "one species. The log-likelihood hardly changes with it, and the fixed effects and their standard errors ",
             "depend on it. Consider removing the term or the levels without variation, or bayes = TRUE, whose ",
             "priors keep the variances finite.")
@@ -609,12 +611,19 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
     chain[(if (fit.beta) 0 else p) + term.idx] <- 1 / (2 * last.eval$ss[term.idx] * scale.factors[term.idx])
     H * tcrossprod(chain)
   }
+  # (hurdle models: the parameters of the zeros, whose estimates do not depend on the others, are not optimized)
+  at.fixed <- integer(0)
+  if (identical(lap$family, "hurdle.Gamma")) {
+    at.fixed <- n.re + seq_len(n.disp)[-1]
+    var.init[at.fixed] <- pglmm_hurdle_zi(lap)
+  }
   # (the parameters of the fields after the variances and the dispersion)
   var.init <- c(var.init, field.par$par)
   n.par <- length(var.init)
   # (larger when a fit starts from larger variances, those of s2.init)
   upper <- c(pmax(pglmm_laplace_var_upper, 100 * var.init[idx.var]), rep(Inf, length(lower) - n.re), field.par$upper)
   lower <- c(lower, field.par$lower)
+  lower[at.fixed] <- upper[at.fixed] <- var.init[at.fixed]
   at.field <- n.par - n.field + seq_len(n.field)
   # (each evaluation of models with fields also factors their Q: the
   # variances at zero are checked with screened starting values, see
@@ -689,6 +698,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       par.values <- c(sd.terms, if (has.disp) phi, field.est)
       keep <- c(which(sd.terms * sqrt(scale.factors) > 1e-4), if (has.disp) n.re + which(phi > lap$disp.lower + 1e-3),
                 n.re + n.disp + field.keep)
+      keep <- setdiff(keep, at.fixed)
       reml.cov <- if (length(keep)) pglmm_laplace_reml_cov(lap, state, par.values, keep, fields = fields, unit = par.unit)
       pos.zi <- match(n.re + zi.at, keep)
       par.cov <- if (!length(keep)) {
@@ -699,13 +709,13 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       cov.given <- B.cov
       if (!is.null(reml.cov)) {
         B.cov <- B.cov + reml.cov$J %*% reml.cov$V %*% t(reml.cov$J)
-        if (lap$nzi) zi.cov <- reml.cov$V[match(n.re + nzi.at, keep), match(n.re + nzi.at, keep), drop = FALSE]
+        if (lap$nzi && !length(at.fixed)) zi.cov <- reml.cov$V[match(n.re + nzi.at, keep), match(n.re + nzi.at, keep), drop = FALSE]
         # (b depends on psi through J: the covariance of b and zi is J V)
         if (length(zi.at) && !anyNA(pos.zi)) {
           zi.Bcov <- reml.cov$J %*% reml.cov$V[, pos.zi, drop = FALSE]
           zi.var <- reml.cov$V[pos.zi, pos.zi, drop = FALSE]
         }
-      } else if (lap$nzi) {
+      } else if (lap$nzi && !length(at.fixed)) {
         zi.cov <- pglmm_laplace_hess_cov(lap, state, par.values, keep, list(n.re + nzi.at), REML = TRUE, fields = fields,
                                          unit = par.unit)[[1]]
       }
@@ -736,7 +746,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
     # of corner.fit, or with fewer iterations, lost up to 7.5 log-likelihood
     # units in 5 to 7 of 1440 simulated data sets with half of zeros added)
     lower.ml <- c(rep(-Inf, p), lower) / par.scale
-    zi <- lap$nzi > 0 || isTRUE(startsWith(as.character(lap$family)[1], "zeroinflated"))
+    zi <- lap$nzi > 0 && !length(at.fixed) || isTRUE(startsWith(as.character(lap$family)[1], "zeroinflated"))
     pairs.ml <- if (zi) pairs else list()
     near <- if (!zi) Filter(function(trial) trial$objective < corner.fit$objective + 2, corner.fit$trials)
     if (n.field) near <- list()
@@ -784,6 +794,7 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       # binomial models)
       keep <- c(cols.X, p + which(sd.terms * sqrt(scale.factors) > 1e-4), if (has.disp) p + n.re + which(phi > lap$disp.lower + 1e-3),
                 p + n.re + n.disp + field.keep)
+      keep <- setdiff(keep, p + at.fixed)
       # (the derivatives of the mode at the estimates, for the starts of the
       # mode searches at the points of the differences)
       if (n.field) lap$field.par <- field.est
@@ -798,10 +809,10 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
       pos.zi.B <- p + n.re + zi.at
       joint <- length(zi.at) && all(pos.zi.B %in% keep)
       hess.cov <- pglmm_laplace_hess_cov(lap, state, c(nlminb.fit$par, field.est), keep,
-                                   c(list(cols.X, p + n.re + nzi.at, keep), if (joint) list(c(cols.X, pos.zi.B))),
+                                   c(list(cols.X, if (!length(at.fixed)) p + n.re + nzi.at, keep), if (joint) list(c(cols.X, pos.zi.B))),
                                    REML = FALSE, fields = fields, unit = c(rep(1, p), par.unit))
       B.cov <- hess.cov[[1]]
-      if (lap$nzi) zi.cov <- hess.cov[[2]]
+      if (lap$nzi && !length(at.fixed)) zi.cov <- hess.cov[[2]]
       if (joint && !is.null(hess.cov[[4]])) {
         pos.zi <- p + seq_along(zi.at)
         zi.Bcov <- hess.cov[[4]][cols.X, pos.zi, drop = FALSE]
@@ -823,6 +834,12 @@ pglmm_laplace_fit <- function(lap, scale.factors, pairs, var.init, B.init, REML 
     }
     mode.fit <- pglmm_laplace_mode_final(B, sd.terms, lap, state, phi = phi)
     LL <- mode.fit$ll
+  }
+  if (cov && length(at.fixed)) {
+    # (hurdle models: the two parts are independent)
+    zi.var <- pglmm_hurdle_zi_cov(lap, phi[-1])
+    if (lap$nzi) zi.cov <- zi.var
+    zi.Bcov <- matrix(0, p, length(at.fixed))
   }
   # back to the coefficients of X; the REML log-likelihood has
   # -log|X' V^-1 X| / 2 = -log|Xs' V^-1 Xs| / 2 + log|det A|
@@ -956,6 +973,29 @@ pglmm_tweedie_warn_power <- function(x) {
               'variable: for counts, use family = "poisson" or "nbinomial" (a likelihood can be infinite at this limit ',
               "for responses that are multiples of one value).")
   }
+}
+
+# The parameters of the zeros of a hurdle model (lap: pglmm_laplace_prep()), by maximum likelihood: the odds of a zero, or the
+# coefficients of the ziformula, from the logistic regression of the zeros. (With separation, the estimates
+# are infinite: those after 30 iterations have probabilities of zeros of 0 and 1 to about 1e-13.)
+pglmm_hurdle_zi <- function(lap) {
+  zero <- as.numeric(as.vector(lap$Y) == 0)
+  w <- if (is.null(lap$wt)) rep(1, lap$n) else lap$wt
+  if (!lap$nzi) return(sum(w[zero == 1]) / sum(w[zero == 0]))
+  offset <- attr(lap$Zz, "zi.offset")
+  fit <- suppressWarnings(stats::glm.fit(as.matrix(lap$Zz), zero, weights = w, offset = offset, family = stats::binomial(),
+                                         control = list(maxit = 30, epsilon = 1e-14)))
+  ifelse(is.na(fit$coefficients), 0, fit$coefficients)
+}
+
+# Their covariance matrix, the inverse of the information of the logistic regression (NULL if it is singular)
+pglmm_hurdle_zi_cov <- function(lap, value) {
+  w <- if (is.null(lap$wt)) rep(1, lap$n) else lap$wt
+  # (of the odds: odds^2 times that of their logarithm)
+  if (!lap$nzi) return(matrix(value^2 * (1 + value)^2 / (value * sum(w)), 1, 1))
+  offset <- attr(lap$Zz, "zi.offset")
+  eta <- as.vector(lap$Zz %*% value) + if (is.null(offset)) 0 else offset
+  tryCatch(solve(crossprod(sqrt(w * stats::plogis(eta) * stats::plogis(-eta)) * as.matrix(lap$Zz))), error = function(e) NULL)
 }
 
 # The rows of Z separated by a linear combination of its columns in a hurdle model (complete or quasi-complete
