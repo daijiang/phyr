@@ -99,6 +99,25 @@ test_that("bayes = TRUE, other families: the same fit for any units and origin o
   }
 })
 
+test_that("bayes = TRUE, ordinal, tweedie and hurdle.Gamma: the same fit for any units and origin of the covariates", {
+  skip_if_no_inla()
+  skip_long_on_cran()
+  d <- scaling_data()
+  mu <- exp(0.2 + 0.5 * d$x + rnorm(20, 0, 0.7)[d$sp])
+  d$ordinal <- 1 + findInterval(log(mu) + rlogis(160), c(0, 1.5))
+  d$tweedie <- pglmm_family_tweedie()$simulate(mu, c(1.2, 1.5), 1)
+  d$hurdle.Gamma <- rbinom(160, 1, 0.7) * rgamma(160, 3, 3 / mu)
+  for (family in c("ordinal", "tweedie", "hurdle.Gamma")) {
+    d$response <- d[[family]]
+    f <- response ~ x + f + (1 | sp) + (1 | site)
+    ref <- scaling_summary(bfit(f, d, family), d)
+    units <- transform(d, x = 100 * x)
+    expect_same_fit(ref, scaling_summary(bfit(f, units, family), units, k = 100))
+    far <- transform(d, x = x + 1e5)
+    expect_same_fit(ref, scaling_summary(bfit(f, far, family), far))
+  }
+})
+
 test_that("bayes = TRUE: the results of INLA are those of the variables as given", {
   skip_if_no_inla()
   d <- scaling_data(2)

@@ -58,6 +58,36 @@ test_that("interactions with a covariate very far from zero: the same fit", {
   }
 })
 
+test_that("ordinal, tweedie and hurdle.Gamma models: the same fit for other units and origins", {
+  d <- scaled_data()
+  set.seed(7)
+  mu <- exp(0.2 + 0.5 * d$x + rnorm(25, 0, 0.6)[d$sp])
+  d$z <- rnorm(250)
+  positive <- rgamma(250, 3, 3 / mu)
+  d$ordinal <- 1 + findInterval(log(mu) + rlogis(250), c(0, 1.5, 3))
+  d$tweedie <- pglmm_family_tweedie()$simulate(mu, c(1.4, 1.5), 1)
+  d$hurdle.Gamma <- ifelse(runif(250) < plogis(-0.7 + 0.6 * d$z), 0, positive)
+  new <- d[c(3, 50), ]
+  for (family in c("ordinal", "tweedie", "hurdle.Gamma")) {
+    # (k, x0: units and origin of the covariates; s: units of the response)
+    get <- function(k = 1, x0 = 0, s = 1) {
+      convert <- function(d) transform(d, x = k * x + x0, z = k * z + x0, o = 0.1 * z)
+      e <- convert(d)
+      e$y <- s * d[[family]]
+      m <- qpglmm(y ~ x * f + offset(o) + (1 | sp) + (1 | site), e, family, ziformula = if (family == "hurdle.Gamma") ~ z)
+      type <- if (family == "ordinal") "prob" else "response"
+      p <- predict(m, convert(new), se.fit = TRUE, re.form = NA, type = type)
+      unname(c(k * c(m$B[4], m$B.se[4], confint(m)[4, ], m$zi.coef["z"], m$zi.se["z"]), m$B.pvalue[4], m$s2r,
+               m$logLik + if (s != 1) sum(e$y > 0) * log(s) else 0, as.vector(p$fit) / s, as.vector(p$se.fit) / s))
+    }
+    ref <- get()
+    for (change in c(list(list(x0 = 1e6), list(k = 1e4), list(k = 1e-4, x0 = 2)),
+                     if (family != "ordinal") list(list(s = 1e-3), list(s = 1e6)))) {
+      expect_equal(do.call(get, change), ref, tolerance = 2e-4, info = paste(family, deparse1(change)))
+    }
+  }
+})
+
 test_that("the heterogeneity test does not depend on the origin of the response and covariates", {
   d <- scaled_data()
   set.seed(3)
