@@ -584,7 +584,8 @@ test_that("bayes = TRUE: nested, slopes, fixed ranges, offsets and sparse_method
   # same model with the other order of the columns of the term)
   a <- quiet(pglmm(z ~ x + (1 | sp@site__), data = d, family = "poisson", cov_ranef = list(site = m), bayes = TRUE))
   b <- quiet(pglmm(z ~ x + (1 | site__@sp), data = d, family = "poisson", cov_ranef = list(site = m), bayes = TRUE))
-  expect_equal(a$logLik, b$logLik, tolerance = 1e-6)
+  # (INLA's value differs between runs of the same model, by 1e-6 in relative terms when the computer is busy)
+  expect_equal(a$logLik, b$logLik, tolerance = 1e-5)
   ra <- ranef(a)[[1]]
   rb <- ranef(b)[[1]]
   expect_equal(ra$estimate, rb$estimate[match(paste(ra$sp, ra$site), paste(rb$sp, rb$site))], tolerance = 1e-3)

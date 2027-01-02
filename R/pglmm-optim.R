@@ -97,7 +97,11 @@ pglmm_same_groups <- function(Z1, Z2) {
 # run from its starting value.
 #
 # disp.idx: the positions in x of dispersion parameters that are checked as the
-# variances at zero, when they are nearly zero.
+# variances at zero, when they are nearly zero. The random terms then have the
+# variation of the observations too, and the optimization went back to a
+# dispersion of zero from a larger one: it is also started with smaller
+# variances (a hurdle Gamma model with (1 | sp@year__): 4 log-likelihood units
+# better).
 #
 # starts: other starting points, screened as the corners (those of a previous
 # optimization of nearly the same function).
@@ -194,6 +198,22 @@ pglmm_optim_corners <- function(run, x0, pairs, lower = pglmm_var_lb, screen = 2
       trial <- run(trial$par)
       n.eval <- n.eval + trial$evaluations[["function"]]
       if (trial$objective < best$objective) best <- trial
+    }
+  }
+  for (k in disp.idx[best$par[disp.idx] < 1e-4 * x0[disp.idx]]) {
+    cand <- lapply(list(c(1, 0.5), c(1, 0.1), c(0.3, 0.5), c(0.3, 0.1)), function(share) {
+      x <- best$par
+      x[k] <- x0[k] * share[1]
+      x[var.idx] <- pmax(x[var.idx] * share[2], lower)
+      free.fields(x)
+    })
+    cand.fits <- lapply(cand, run, iter.max = 4)
+    n.eval <- n.eval + sum(vapply(cand.fits, function(trial) trial$evaluations[["function"]], 1))
+    trial <- cand.fits[[which.min(vapply(cand.fits, function(trial) trial$objective, 1))]]
+    if (trial$objective < best$objective + 2) {
+      trial <- run(trial$par)
+      n.eval <- n.eval + trial$evaluations[["function"]]
+      if (trial$objective < best$objective - 1e-8 * (abs(best$objective) + 1)) best <- trial
     }
   }
   if (zeros) {

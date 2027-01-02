@@ -458,3 +458,18 @@ test_that("the solution is the best point when nlminb() returns the parameters o
   expect_equal(out$par, 1)
   expect_equal(out$objective, 1)
 })
+
+test_that("a dispersion at zero, with all the variation in the random terms, is checked for a better optimum", {
+  # (seen in a hurdle Gamma model with (1 | sp@year__), 4 log-likelihood units below the optimum, but there it
+  # depended on rounding errors: here, a function of a variance and a dispersion with two such optima)
+  f <- function(x) {
+    min(4 + 10 * (x[1] - 1.3)^2 + 10 * x[2], 40 * (x[1] - 0.3)^2 + 5 * (x[2] - 0.5)^2)
+  }
+  run <- function(x, iter.max = 100) {
+    nlminb(x, f, lower = c(pglmm_var_lb, 1e-8), control = list(iter.max = iter.max))
+  }
+  x0 <- c(1, 0.5)
+  expect_equal(run(x0)$par, c(1.3, 1e-8), tolerance = 1e-4)
+  best <- pglmm_optim_corners(run, x0, list(), var.idx = 1, disp.idx = 2)
+  expect_equal(best$par, c(0.3, 0.5), tolerance = 1e-4)
+})

@@ -25,6 +25,28 @@ pglmm_bayes_posterior_draws <- function(fit, k, select) {
   out
 }
 
+# A statistic of k draws of the first n.rows values of the linear predictor ("APredictor") that is calculated from blocks of
+# at most max.size values, for the memory: value <- add(value, latent) for each block (the draws in
+# columns), from value = start. Each configuration is factored once (and not for each block, as with several calls of
+# pglmm_bayes_posterior_draws(), most of the time of the DIC of ordinal models with 15000 observations)
+pglmm_bayes_predictor_fold <- function(fit, k, n.rows, start, add, max.size) {
+  if (pglmm_bayes_can_draw(fit$misc$configs)) {
+    value <- start
+    done <- tryCatch({
+      pglmm_bayes_draws_cholesky(fit, k, "APredictor", n.rows = n.rows, max.size = max.size,
+                                 use = function(latent) value <<- add(value, latent))
+      TRUE
+    }, phyr_no_draws = function(e) FALSE)
+    if (done) return(value)
+  }
+  value <- start
+  n.batch <- min(max(ceiling(k * nrow(fit$summary.linear.predictor) / max.size), 1), k)
+  for (size in tabulate(rep_len(seq_len(n.batch), k), n.batch)) {
+    value <- add(value, pglmm_bayes_draws_inla(fit, size, "APredictor")$latent[seq_len(n.rows), , drop = FALSE])
+  }
+  value
+}
+
 pglmm_bayes_can_draw <- function(configs) {
   isTRUE(configs$.preopt) && !isTRUE(configs$lite) && is.null(configs$constr) &&
     all(vapply(configs$config, function(cf) {
@@ -41,7 +63,8 @@ pglmm_bayes_draws_inla <- function(fit, k, select) {
        hyper = bind(lapply(s, function(x) x$hyperpar), names(s[[1]]$hyperpar)))
 }
 
-pglmm_bayes_draws_cholesky <- function(fit, k, select) {
+# (n.rows, use and max.size: see pglmm_bayes_predictor_fold())
+pglmm_bayes_draws_cholesky <- function(fit, k, select, n.rows = NULL, use = NULL, max.size = Inf) {
   # (for the coefficients given to INLA)
   configs <- pglmm_bayes_scaled_configs(fit$misc$configs)
   x.scaling <- configs$x.scaling
@@ -64,6 +87,10 @@ pglmm_bayes_draws_cholesky <- function(fit, k, select) {
     } else {
       offset.values <- offset.values[nrow(configs$pA) + seq_len(nrow(A))]
     }
+    if (!is.null(n.rows)) {
+      A <- A[seq_len(n.rows), , drop = FALSE]
+      offset.values <- offset.values[seq_len(n.rows)]
+    }
     latent.names <- paste0(predictor, ":", seq_len(nrow(A)))
   } else {
     rows <- which(tags %in% select)
@@ -72,7 +99,7 @@ pglmm_bayes_draws_cholesky <- function(fit, k, select) {
 
   log.weight <- vapply(configs$config, function(cf) cf$log.posterior, 0)
   drawn <- sort(sample.int(length(log.weight), k, replace = TRUE, prob = exp(log.weight - max(log.weight))))
-  latent <- matrix(0, length(latent.names), k, dimnames = list(latent.names, NULL))
+  if (is.null(use)) latent <- matrix(0, length(latent.names), k, dimnames = list(latent.names, NULL))
   hyper <- matrix(0, nrow(fit$summary.hyperpar), k, dimnames = list(rownames(fit$summary.hyperpar), NULL))
   # (left to INLA, see pglmm_bayes_posterior_draws())
   not.definite <- function(e) {
@@ -82,13 +109,21 @@ pglmm_bayes_draws_cholesky <- function(fit, k, select) {
     cf <- configs$config[[i]]
     cols <- which(drawn == i)
     # (Q: INLA stores its upper triangle)
-    x <- cf$improved.mean + tryCatch(
-      pglmm_draw_precision(Matrix::forceSymmetric(cf$Q, "U"), length(cols)),
-      error = not.definite, warning = not.definite
-    )
+    Q <- Matrix::forceSymmetric(cf$Q, "U")
+    if (!is.null(use)) {
+      sampler <- tryCatch(pglmm_precision_sampler(Q), error = not.definite, warning = not.definite)
+      size <- max(floor(max.size / max(nrow(Q), nrow(A))), 1)
+      for (block in split(cols, ceiling(seq_along(cols) / size))) {
+        x <- cf$improved.mean + tryCatch(sampler(length(block)), error = not.definite, warning = not.definite)
+        use(as.matrix(A %*% x) + offset.values)
+      }
+      next
+    }
+    x <- cf$improved.mean + tryCatch(pglmm_draw_precision(Q, length(cols)), error = not.definite, warning = not.definite)
     latent[, cols] <- if (is.null(A)) x[rows, , drop = FALSE] else as.matrix(A %*% x) + offset.values
     hyper[, cols] <- vapply(seq_along(cf$theta), function(j) as.numeric(fit$misc$from.theta[[j]](cf$theta[[j]])), 0)
   }
+  if (!is.null(use)) return(invisible(NULL))
   if (is.null(A) && !is.null(x.scaling) && any(rows %in% x.scaling$at)) {
     # the coefficients of X; scaled: those given to INLA
     if (!all(x.scaling$at %in% rows)) stop("the fixed effects are drawn together")

@@ -534,12 +534,19 @@ pglmm_sim_ranef_newdata <- function(object, newdata, nsim, terms, cov_ranef = NU
 }
 
 # nsim draws (as columns) from N(0, Q^-1), Q sparse
-pglmm_draw_precision <- function(Q, nsim) {
-  if (methods::is(Q, "diagonalMatrix")) return(matrix(rnorm(nrow(Q) * nsim), ncol = nsim) / sqrt(Matrix::diag(Q)))
+pglmm_draw_precision <- function(Q, nsim) pglmm_precision_sampler(Q)(nsim)
+
+# The function of nsim that makes these draws, with one factorization of Q for all its calls
+pglmm_precision_sampler <- function(Q) {
+  if (methods::is(Q, "diagonalMatrix")) {
+    return(function(nsim) matrix(rnorm(nrow(Q) * nsim), ncol = nsim) / sqrt(Matrix::diag(Q)))
+  }
   Q@factors <- list() # not the factorization of M cached by pglmm_sparse_setup()
   L <- Matrix::Cholesky(Q, perm = TRUE, LDL = FALSE, super = FALSE)
-  z <- matrix(rnorm(nrow(Q) * nsim), ncol = nsim)
-  as.matrix(Matrix::solve(L, Matrix::solve(L, z, system = "Lt"), system = "Pt"))
+  function(nsim) {
+    z <- matrix(rnorm(nrow(Q) * nsim), ncol = nsim)
+    as.matrix(Matrix::solve(L, Matrix::solve(L, z, system = "Lt"), system = "Pt"))
+  }
 }
 
 # the same for Q = Q2 x Q1 (factors: Q1, Q2): with draws R1 of N(0, Q1^-1) in

@@ -299,14 +299,14 @@ fit_bayes <- pglmm(y ~ x + (1 | sp__) + (1 | site) + (1 | sp__@site), data = d,
 | beta | 1.85 / 6.13 | 6.45 / 17.5 | 15.4 / 37.5 |  |
 | betabinomial | 1.03 / 5.90 | 4.05 / 15.1 | 10.4 / 31.9 |  |
 | ordbeta | 1.76 / 8.82 | 6.69 / 23.3 | 14.5 / 52.5 |  |
-| ordinal | 1.13 / 11.0 | 3.52 / 28.1 | 8.98 / 78.2 |  |
+| ordinal | 1.35 / 8.79 | 3.59 / 20.8 | 9.15 / 54.5 |  |
 | tweedie | 1.29 / 6.07 | 3.92 / 12.5 | 9.27 / 28.8 |  |
 | hurdle.Gamma | 1.87 / 6.66 | 5.41 / 17.6 | 12.8 / 35.9 |  |
 | zeroinflated.poisson | 1.30 / 5.86 | 3.57 / 17.1 | 12.4 / 40.9 | 22.9 / 110 |
 | zeroinflated.nbinomial | 1.73 / 6.55 | 5.07 / 20.6 | 11.8 / 52.3 |  |
 | zeroinflated.binomial | 1.12 / 6.44 | 3.68 / 21.9 | 9.19 / 42.8 |  |
 
-Time (seconds, REML / `bayes = TRUE`) for species × sites (5000 to 100,000 observations). `bayes = TRUE` took 2 to 6 times as long (8 to 10 times for ordinal models, whose observations are two binary data for INLA, and 18 to 30 times for gaussian models with up to 1000 species, whose REML fits with complete data need no factorizations), and the ratio did not decrease with the size of the data. The estimates were similar: the slopes agreed within 0.02, and the nested variances within 7%. The posterior means of the phylogenetic and site variances were within 13% of the REML estimates (most site variances were larger, as their posteriors are skewed to the right) in 33 of the 38 data sets; in the other five (gaussian, Gamma and beta-binomial models), one of them differed by 13 to 41%, in either direction.
+Time (seconds, REML / `bayes = TRUE`) for species × sites (5000 to 100,000 observations). `bayes = TRUE` took 2 to 6 times as long (6 to 7 times for ordinal models, whose observations are two binary data for INLA, and 18 to 30 times for gaussian models with up to 1000 species, whose REML fits with complete data need no factorizations), and the ratio did not decrease with the size of the data. The estimates were similar: the slopes agreed within 0.02, and the nested variances within 7%. The posterior means of the phylogenetic and site variances were within 13% of the REML estimates (most site variances were larger, as their posteriors are skewed to the right) in 33 of the 38 data sets; in the other five (gaussian, Gamma and beta-binomial models), one of them differed by 13 to 41%, in either direction.
 
 With `repulsion = TRUE` and 500 species at 30 sites, REML took 3.5 to 8.3 seconds, and `bayes = TRUE` 2 to 5 times as long (10 to 33 seconds; the slowest were ordered beta and zero-inflated negative binomial models).
 

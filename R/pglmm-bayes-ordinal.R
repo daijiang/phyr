@@ -151,18 +151,14 @@ pglmm_bayes_ordinal_ic <- function(fit, setup, Y, prior.weights, k = 4000, max.s
   n <- length(Y)
   n.cut <- length(setup$start) - 1
   wt <- if (is.null(prior.weights)) 1 else prior.weights
-  n.batch <- min(max(ceiling(k * nrow(fit$summary.linear.predictor) / max.size), 1), k)
-  sizes <- tabulate(rep_len(seq_len(n.batch), k), n.batch)
   # (for each observation: the largest log density, the sum of the densities relative to it, and the
   # mean and the sum of squares of the log densities)
-  sums <- cbind(rep(-Inf, n), 0, 0, 0)
-  done <- 0
-  pglmm_fixed_seed(for (size in sizes) {
-    latent <- pglmm_bayes_posterior_draws(fit, size, "APredictor")$latent
-    cuts <- pglmm_bayes_ordinal_cuts(setup, cuts = latent[n + seq_len(n.cut), , drop = FALSE], k = size)
-    sums <- ordinal_density_sums_cpp(sums, done, latent, cuts, as.integer(Y), wt)
-    done <- done + size
-  })
+  add <- function(value, latent) {
+    cuts <- pglmm_bayes_ordinal_cuts(setup, cuts = latent[n + seq_len(n.cut), , drop = FALSE], k = ncol(latent))
+    list(sums = ordinal_density_sums_cpp(value$sums, value$done, latent, cuts, as.integer(Y), wt), done = value$done + ncol(latent))
+  }
+  start <- list(sums = cbind(rep(-Inf, n), 0, 0, 0), done = 0)
+  sums <- pglmm_fixed_seed(pglmm_bayes_predictor_fold(fit, k, n + n.cut, start, add, max.size))$sums
   largest <- sums[, 1]
   total <- sums[, 2]
   average <- sums[, 3]
