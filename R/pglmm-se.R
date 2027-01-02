@@ -173,7 +173,7 @@ pglmm_dense_keep_par_cov <- function(par.cov, psi, limit, given, A) {
 }
 
 pglmm_warn_given <- function() {
-  phyr_warn("The standard errors of the fixed effects do not include the uncertainty of the variances of the random ",
+  phyr_warn(check = "fixed effects", "The standard errors of the fixed effects do not include the uncertainty of the variances of the random ",
             "terms, which could not be computed: the log-likelihood is too flat around the estimates. They can be too small; ",
             "consider a model with fewer random terms.")
 }

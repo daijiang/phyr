@@ -408,14 +408,14 @@ pglmm_engine_sparse_pql <- function(model) {
   # residual variance)
   k <- p + n.re
   if (if (use.grad) convcode != 0 else (convcode >= 5 || convcode < 0)) {
-    phyr_warn("Optimizer (", optimizer, ") did not converge (",
+    phyr_warn(check = "convergence", "Optimizer (", optimizer, ") did not converge (",
               if (use.grad) paste("nlminb:", corner.fit$message) else paste("nloptr status =", convcode),
               "). Estimates may be unreliable. Consider increasing maxit.")
   }
   # (convcode 0 for success with all optimizers: nloptr's 1-4)
   if (!use.grad && convcode >= 1 && convcode <= 4) convcode <- 0
   if (iteration > model$maxit.pql) {
-    phyr_warn("The PQL iterations did not converge (maxit.pql = ", model$maxit.pql, ").")
+    phyr_warn(check = "convergence", "The PQL iterations did not converge (maxit.pql = ", model$maxit.pql, ").")
   }
 
   # (random.effects lists are stored as given, by pglmm_fit())

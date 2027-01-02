@@ -283,6 +283,7 @@ All models fitted with `pglmm()` have class of `communityPGLMM`. Here is a list 
 - `logLik()`, `AIC()`, `BIC()`, `anova()`: log-likelihood and model comparison
 - `pglmm_profile_LRT()`: likelihood ratio test of random terms
 - `pglmm_boot_LRT()`: parametric bootstrap likelihood ratio test of nested models
+- `pglmm_diagnose()`: the checks of the fit in one table (convergence, separation, variances at zero, ...), with what can be done
 - `pglmm_is_singular()`: whether the fit is at the boundary (variances estimated at zero)
 - `fitted()`, `pglmm_predicted_values()`: fitted values
 - `predict()`: predicted values, also for new data (`newdata`), with standard errors and confidence intervals (`bayes = FALSE`) or posterior standard deviations and credible intervals (`bayes = TRUE`)

@@ -1399,7 +1399,8 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     bayes_nested_matrix_as_list = bayes_nested_matrix_as_list, posterior.sample = posterior.sample,
     return.fitted.marginals = return.fitted.marginals, sparse_method = sparse_method
   )
-  fit <- if (laplace) {
+  # (with the warnings about the fit, for pglmm_diagnose())
+  collected <- pglmm_collect_checks(if (laplace) {
     pglmm_fit_laplace(model)
   } else if (isTRUE(sparse) && bayes) {
     pglmm_fit_bayes_sparse(model)
@@ -1407,8 +1408,11 @@ pglmm_fit <- function(formula, data = NULL, family = "gaussian", cov_ranef = NUL
     pglmm_fit_sparse(model, has.sv)
   } else {
     pglmm_fit_dense(model, bayes)
-  }
-  pglmm_store_info(fit$z, fm_original, re.store, standardize_cov, fit$cov_ranef, fit$random.effects)
+  })
+  fit <- collected$value
+  z <- pglmm_store_info(fit$z, fm_original, re.store, standardize_cov, fit$cov_ranef, fit$random.effects)
+  if (length(collected$checks)) z$fit_warnings <- collected$checks
+  z
 }
 
 # ---- the steps of pglmm_fit() ----

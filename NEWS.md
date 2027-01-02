@@ -21,6 +21,10 @@ This version includes the changes of phyr 1.5.0 to 1.9.8 below, which were relea
 * `"hurdle.Gamma"`: for the same responses, with a separate model of the zeros, which can depend on covariates (`ziformula`; also `family = "Gamma"` with a `ziformula`), as `glmmTMB(family = ziGamma(link = "log"), ziformula = )`.
 * The three families work with `bayes = FALSE` and `bayes = TRUE`, all the random terms, `pglmm_compare()`, and the methods of the other families. See ``?`pglmm-families` ``.
 
+## Checks of fitted models
+
+* New function `pglmm_diagnose()`: the checks of a fitted model in one table, with the terms concerned and what can be done: convergence, complete separation and collinear covariates, variances and correlations at their limits, few levels, dispersion parameters, zero inflation and ranges at a limit. It includes the warnings given when the model was fitted, also if they were suppressed.
+
 ## Fixes of issues on GitHub
 
 * `rr2::R2_resid()` of gaussian models fitted by `pglmm_compare()` no longer depends on the units of the branch lengths of the phylogeny: `fit$phy` is on the scale of the standardized covariance matrix, to which the phylogenetic variance refers (#66).

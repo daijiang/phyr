@@ -140,7 +140,7 @@ pglmm_bayes_zi_warn <- function(Z, zi, post.sd, hyper, weights, names) {
   prior.prec <- vapply(hyper[seq_len(ncol(Z))], function(h) as.numeric(h$param[2]), 0)
   bad <- pglmm_zi_se_impossible(Z, zi, post.sd, weights, prior.prec)
   if (any(bad)) {
-    phyr_warn("The credible intervals of the coefficients of ziformula (", paste(names[bad], collapse = ", "),
+    phyr_warn(check = "zero inflation", terms = names[bad], "The credible intervals of the coefficients of ziformula (", paste(names[bad], collapse = ", "),
               ") are narrower than possible: INLA did not explore their posterior well, because the data hardly ",
               "identify the zero inflation (e.g. with 0/1 data, a low probability gives the same zeros). Do not rely on them: ",
               "compare with bayes = FALSE, or remove the zero inflation.")

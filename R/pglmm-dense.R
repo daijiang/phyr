@@ -328,7 +328,7 @@ pglmm_engine_dense_pql <- function(formula, data = list(), family = "binomial",
     iterations.pql <- iteration
   }
   if (!is.na(iterations.pql) && iterations.pql > maxit.pql) {
-    phyr_warn("The PQL iterations did not converge (maxit.pql = ", maxit.pql, ").")
+    phyr_warn(check = "convergence", "The PQL iterations did not converge (maxit.pql = ", maxit.pql, ").")
   }
 
   # Extract parameters
@@ -1139,13 +1139,13 @@ pglmm_dense_optim <- function(fn, par, optimizer, reltol, maxit, ...) {
 pglmm_dense_convcode <- function(convcode, optimizer) {
   if (optimizer == "Nelder-Mead") {
     if (convcode != 0) {
-      phyr_warn("Optimizer (Nelder-Mead) did not converge (convcode = ", convcode,
+      phyr_warn(check = "convergence", "Optimizer (Nelder-Mead) did not converge (convcode = ", convcode,
                 "). Estimates may be unreliable. Consider increasing maxit.")
     }
     return(convcode)
   }
   if (convcode >= 5 || convcode < 0) {
-    phyr_warn("Optimizer (", optimizer, ") did not converge (nloptr status = ", convcode,
+    phyr_warn(check = "convergence", "Optimizer (", optimizer, ") did not converge (nloptr status = ", convcode,
               "). Estimates may be unreliable. Consider increasing maxit.")
   }
   if (convcode >= 1 && convcode <= 4) 0 else convcode

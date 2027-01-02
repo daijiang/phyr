@@ -137,7 +137,7 @@ pglmm_laplace_ll <- function(par, lap, state, REML = FALSE, fit.beta = REML, kee
 pglmm_laplace_warn_var <- function(sd.link) {
   bad <- sd.link > 10
   if (!any(bad)) return(invisible(NULL))
-  phyr_warn("The estimated standard deviation of ", paste(names(sd.link)[bad], collapse = ", "),
+  phyr_warn(check = "variances", terms = names(sd.link)[bad], "The estimated standard deviation of ", paste(names(sd.link)[bad], collapse = ", "),
             " is very large on the scale of the link function (",
             paste(signif(sd.link[bad], 2), collapse = ", "), "), and not determined by the data: this happens when ",
             "the response is all zeros (or all ones) in most levels of the term, e.g. when all the presences are in ",
@@ -276,21 +276,21 @@ pglmm_engine_laplace <- function(model) {
   n.eval <- fit$n.eval
   sd.terms <- abs(sd.terms)
   if (convcode != 0) {
-    phyr_warn("The optimizer (nlminb) did not converge: ", message.opt,
+    phyr_warn(check = "convergence", "The optimizer (nlminb) did not converge: ", message.opt,
               ". Estimates may be unreliable. Consider increasing maxit.")
   }
   # beta and ordered beta models: with few values strictly between 0 and 1, the random effects
   # can fit them exactly, and the likelihood increases without limit with phi
   few.inside <- model$family %in% c("beta", "ordbeta") && phi[1] < 1e-6
   if (few.inside) {
-    phyr_warn("The precision phi of the beta distribution is at the limit of its range (", signif(1 / phi[1], 2),
+    phyr_warn(check = "dispersion", terms = "phi", "The precision phi of the beta distribution is at the limit of its range (", signif(1 / phi[1], 2),
               "): the model fits the ", sum(lap$Y > 0 & lap$Y < 1), " values between 0 and 1 almost exactly, and the ",
               "estimates are not reliable. Use fewer random terms or fixed effects",
               if (model$family == "ordbeta") ", or model the presence only (family = \"binomial\")", ".")
   }
   if (model$family == "tweedie") pglmm_tweedie_warn_power(phi[2])
   if (!mode.fit$conv && !few.inside) {
-    phyr_warn("The search for the mode of the random effects did not converge.")
+    phyr_warn(check = "convergence", "The search for the mode of the random effects did not converge.")
   }
   B <- matrix(B, ncol = 1, dimnames = list(colnames(X), NULL))
   dimnames(B.cov) <- list(colnames(X), colnames(X))
@@ -308,7 +308,7 @@ pglmm_engine_laplace <- function(model) {
   if (pglmm_laplace_warn_ratio(fit$var.ratio, model$family)) {
     bad[] <- FALSE
   } else if (any(bad)) {
-    phyr_warn("The standard errors of the fixed effects ", paste(rownames(B)[bad], collapse = ", "),
+    phyr_warn(check = "fixed effects", terms = rownames(B)[bad], "The standard errors of the fixed effects ", paste(rownames(B)[bad], collapse = ", "),
               " are huge or not available: the data may not determine them, e.g. with ",
               "complete separation (a predictor, or a combination of them, predicts a ",
               "response at its bound perfectly, as all zeros above a value of a covariate). ",
@@ -318,7 +318,7 @@ pglmm_engine_laplace <- function(model) {
              nzchar(at.bound <- pglmm_extreme_levels_msg(formula.nobars, dat, model$family))) {
     # (the optimizer can also stop at a large finite value, e.g. -37 with a standard error
     # of 200, where the likelihood is flat)
-    phyr_warn("Some estimates of the fixed effects have no meaning: they only show where the optimizer stopped. ", at.bound)
+    phyr_warn(check = "fixed effects", "Some estimates of the fixed effects have no meaning: they only show where the optimizer stopped. ", at.bound)
   }
 
   if (!isTRUE(fit$var.ratio > pglmm_var_ratio_max)) pglmm_laplace_warn_degenerate(X, B.se[, 1], mode.fit$cur$w)
@@ -405,7 +405,7 @@ pglmm_engine_laplace <- function(model) {
     )
     zi.weights <- if (is.null(model.data$prior.weights) || pglmm_trials_family(model$family)) 1 else model.data$prior.weights
     if (any(bad.zi <- pglmm_zi_se_impossible(zi.design$X, zi$zi, zi$zi.se, zi.weights))) {
-      phyr_warn("The standard errors of the coefficients of ziformula (", paste(names(zi.coef)[bad.zi], collapse = ", "),
+      phyr_warn(check = "zero inflation", terms = names(zi.coef)[bad.zi], "The standard errors of the coefficients of ziformula (", paste(names(zi.coef)[bad.zi], collapse = ", "),
                 ") are smaller than possible: the fit is not reliable, e.g. at a degenerate solution, where the Laplace ",
                 "approximation breaks down. Simplify the random terms (e.g. without repulsion) or ziformula.")
     }
@@ -839,7 +839,7 @@ pglmm_laplace_warn_degenerate <- function(X, B.se, w) {
   if (is.null(known)) return(invisible(FALSE))
   bad <- is.finite(B.se) & is.finite(known) & B.se < 0.1 * known
   if (any(bad)) {
-    phyr_warn("The standard errors of the fixed effects ", paste(colnames(X)[bad], collapse = ", "),
+    phyr_warn(check = "approximation", terms = colnames(X)[bad], "The standard errors of the fixed effects ", paste(colnames(X)[bad], collapse = ", "),
               " are smaller than possible: the fit is at a degenerate solution, where the Laplace approximation ",
               "breaks down, and its log-likelihood, estimates and tests are not reliable. Simplify the random terms, ",
               "or try other starting values (s2.init, e.g. 0.5) and check that the standard errors are plausible.")
@@ -869,7 +869,7 @@ pglmm_var_ratio_max <- 10
 
 pglmm_laplace_warn_ratio <- function(ratio, family) {
   if (!isTRUE(ratio > pglmm_var_ratio_max)) return(invisible(FALSE))
-  phyr_warn("The Laplace approximation breaks down at the estimates of this model: the data say almost nothing about the ",
+  phyr_warn(check = "approximation", "The Laplace approximation breaks down at the estimates of this model: the data say almost nothing about the ",
             "random effects of some levels, ",
             if (startsWith(family, "zeroinflated.")) "e.g. groups with only zeros, which can be extra zeros or have a small mean, ",
             "and the log-likelihood is too high there. The estimates, standard errors and tests are not reliable. ",
@@ -925,11 +925,11 @@ pglmm_phi_of <- function(object, lap) {
 pglmm_tweedie_warn_power <- function(x) {
   if (!is.finite(x) || abs(x) < stats::qlogis(0.99)) return(invisible(NULL))
   if (x > 0) {
-    phyr_warn("The power of the Tweedie distribution is at its upper limit, 2, where the distribution is a Gamma ",
+    phyr_warn(check = "dispersion", terms = "power", "The power of the Tweedie distribution is at its upper limit, 2, where the distribution is a Gamma ",
               'distribution: without zeros in the response, use family = "Gamma". With zeros, family = "hurdle.Gamma" has a ',
               "separate model for them.")
   } else {
-    phyr_warn("The power of the Tweedie distribution is at its lower limit, 1, where the response is phi times a poisson ",
+    phyr_warn(check = "dispersion", terms = "power", "The power of the Tweedie distribution is at its lower limit, 1, where the response is phi times a poisson ",
               'variable: for counts, use family = "poisson" or "nbinomial" (a likelihood can be infinite at this limit ',
               "for responses that are multiples of one value).")
   }
@@ -961,7 +961,7 @@ pglmm_hurdle_separation <- function(zero, Z, offset) {
   }
   if (max(abs(X %*% move)) < 0.1) return(character(0))
   bad <- colnames(Z)[abs(move) > 0.01]
-  phyr_warn("The zeros of the response are predicted perfectly by ziformula for some observations (complete separation: e.g. a ",
+  phyr_warn(check = "zero inflation", terms = bad, "The zeros of the response are predicted perfectly by ziformula for some observations (complete separation: e.g. a ",
             "level of a factor, or the values of a covariate above a limit, with only zeros or without zeros). The coefficients ",
             paste(bad, collapse = ", "), " of ziformula have no finite estimates: their values only show where the ",
             "optimizer stopped, and they have no standard errors. The estimates of the positive values are not affected. Simplify ",

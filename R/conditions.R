@@ -25,8 +25,11 @@ phyr_abort <- function(..., class = NULL, call = phyr_call()) {
   stop(errorCondition(phyr_symbol(phyr_msg(...), "x", 31), class = c(class, "phyr_error"), call = call))
 }
 
-phyr_warn <- function(..., class = NULL, call = phyr_call()) {
-  warning(warningCondition(phyr_symbol(phyr_msg(...), "!", 33), class = c(class, "phyr_warning"), call = call))
+# check, terms: for the warnings about the fit of a model, what is checked (one of pglmm_check_names) and the
+# terms or parameters concerned, for pglmm_diagnose()
+phyr_warn <- function(..., class = NULL, call = phyr_call(), check = NULL, terms = NULL) {
+  warning(warningCondition(phyr_symbol(phyr_msg(...), "!", 33), class = c(class, "phyr_warning"), call = call,
+                           check = check, terms = terms))
 }
 
 phyr_inform <- function(..., class = NULL) {

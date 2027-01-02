@@ -209,7 +209,7 @@ pglmm_engine_sparse_sv <- function(model) {
   fit <- pglmm_sv_optim(setup, X, Y, samp.var, scale.factors, index.pairs, model$REML, has.resid, model$s2.init, reltol,
                         model$maxit, model$verbose)
   if (!is.null(fit$conv.msg)) {
-    phyr_warn("The optimizer did not converge (", fit$conv.msg,
+    phyr_warn(check = "convergence", "The optimizer did not converge (", fit$conv.msg,
               "). Estimates may be unreliable. Consider increasing maxit.")
   }
   B <- matrix(fit$B, ncol = 1, dimnames = list(colnames(X), NULL))

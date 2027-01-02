@@ -664,7 +664,7 @@ pglmm_engine_sparse_gaussian <- function(model) {
   B.zscore <- B / B.se
   k <- p + n.terms + 1 + length(optim.result$field.par)
   if (!is.null(conv.msg)) {
-    phyr_warn("The optimizer did not converge (", conv.msg,
+    phyr_warn(check = "convergence", "The optimizer did not converge (", conv.msg,
               "). Estimates may be unreliable. Consider increasing maxit.")
   }
 

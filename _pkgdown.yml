@@ -81,6 +81,7 @@ reference:
       - pglmm_boot_LRT
       - pglmm_heterogeneity
       - pglmm_is_singular
+      - pglmm_diagnose
       - pglmm_posterior_draws
       - plot_bayes
   - title: "PGLMM: predictions and diagnostics"

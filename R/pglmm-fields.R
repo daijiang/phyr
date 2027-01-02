@@ -522,7 +522,7 @@ pglmm_field_warn_bound <- function(par, field.par) {
   label <- ifelse(is.rho, paste("rho of", sub(":atanh.rho$", "", name)), paste("range of", sub(":log.range$", "", name)))
   which.bound <- ifelse(at.lower, "lower", "upper")
   bad <- at.bound
-  phyr_warn("The estimated ", paste0(label[bad], " is at its ", which.bound[bad], " bound", collapse = "; "),
+  phyr_warn(check = "range and correlation", terms = label[bad], "The estimated ", paste0(label[bad], " is at its ", which.bound[bad], " bound", collapse = "; "),
             ": the data do not estimate it well. ",
             if (any(at.lower[bad] & !is.rho[bad])) {
               "A range at its lower bound is shorter than the mesh can represent: use a finer mesh (smaller max.edge), or an independent term. "

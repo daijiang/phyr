@@ -109,7 +109,7 @@ pglmm_bayes_far_warn <- function(X, Y, family, offset.values, given) {
     if (is.finite(s) && abs(mean(y[ok])) > 100 * s) far <- c("the response", far)
   }
   if (length(far)) {
-    phyr_warn("bayes = TRUE: ", paste(far, collapse = ", "), " far from zero, compared with the variation around the mean. ",
+    phyr_warn(check = "fixed effects", "bayes = TRUE: ", paste(far, collapse = ", "), " far from zero, compared with the variation around the mean. ",
               "INLA can give wrong estimates then, and pglmm() does not center the data because bayes_options has ",
               paste(given, collapse = " and "), ". Center these variables, e.g. x - mean(x).")
   }
